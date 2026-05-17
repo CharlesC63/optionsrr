@@ -1,0 +1,36 @@
+{
+  "// Pinned to kill the auto-formatter reflow loop that hit during Phase 4 and Phase 6.": "",
+  "// Repo uses Ruff (see pyproject.toml [tool.ruff]); VS Code defaults to Black, which reflows": "",
+  "// tests/contracts/* and tests/indicators/* differently and creates phantom dirty trees on": "",
+  "// every save.  Pin once, ship.": "",
+
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll": "explicit",
+      "source.organizeImports": "explicit"
+    }
+  },
+
+  "python.analysis.typeCheckingMode": "basic",
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["-q"],
+
+  "ruff.nativeServer": "on",
+  "ruff.organizeImports": true,
+  "ruff.fixAll": true,
+
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "files.trimFinalNewlines": true,
+
+  "files.exclude": {
+    "**/.pytest_cache": true,
+    "**/.ruff_cache": true,
+    "**/.mypy_cache": true,
+    "**/__pycache__": true,
+    "**/.venv": true
+  }
+}
