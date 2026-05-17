@@ -1,0 +1,72 @@
+signal_id: S_SM
+description: |
+  Smart-money / congressional trades.  f13 aggregates the lag-respecting
+  trades of the top-N most active members of Congress in the payload,
+  filtered to the requested ticker, summed as signed dollar notional
+  (purchase = positive, sale = negative).  Pitfall #3 is enforced
+  inside the compute function: any trade whose reported_date is within
+  45 calendar days of as_of is dropped.  Sleeve does not trade;
+  strategy sleeves consume it as a confirmation-only feature.
+
+owner: charles
+status: scaffolded
+phase: 7
+
+# Data sources.  Endpoints are duplicated from src/optionsr/signals/S_SM/client.py::ENDPOINTS
+# and serve as the canonical declaration the unusual-whales-api skill
+# hallucination guard checks against.
+data_source: unusual_whales
+base_url: https://api.unusualwhales.com
+endpoints:
+  - path: /api/congress/recent-trades
+    cache_ttl_seconds: 3600
+    notes: |
+      Politician / congressional trade disclosures.  Cache TTL is one
+      hour - filings update on a slow cadence (days-to-weeks STOCK Act
+      lag), so a long cache is safe and well below the 1d feature
+      horizon (pitfall #7).
+
+auth:
+  resolver: optionsr.data.uw.resolve_uw_token
+  precedence:
+    - aws_secrets_manager  # optionsr/prod/uw/token
+    - env_var              # UW_API_KEY
+    - dotfile              # ~/.optionsrr/.env
+
+cache:
+  backend: redis_compatible
+  default_ttl_seconds: 3600  # endpoint-specific override of the 60s sleeve default
+
+snapshot:
+  backend: s3
+  bucket: optionsr-uw
+  key_template: "snapshots/{sleeve}/{ticker}/{trade_date}/{HHMMSS}_{endpoint}.json"
+  fire_and_forget: true
+
+features:
+  - id: f13
+    name: congress_leader_signal
+    impl: src/optionsr/signals/S_SM/f13.py::compute
+    timeframe: 1d
+    stationarity: non_stationary
+    inputs:
+      - "/api/congress/recent-trades payload (market-wide)"
+      - "ticker (filter target)"
+      - "as_of date (for STOCK Act lag enforcement)"
+    output: |
+      float - net signed dollar notional from top-N members' lagged
+      trades in the rolling window.  0.0 when no qualifying trades.
+
+# §13 pitfall audit - every signal sleeve PR must explicitly map each
+# pitfall as APPLIES / N/A / DEFERRED with a one-line rationale.
+pitfall_audit:
+  p1_never_trade_iv_alone:    N/A      # not S-IV
+  p2_retail_vs_institutional: N/A      # congressional flow is its own segment
+  p3_politician_lag:          APPLIES_HARD_GUARD   # enforced inside f13.compute via apply_stock_act_lag (45-calendar-day floor); also APPLIES_AT_STRATEGY (confirmation-only)
+  p4_dp_secondary:            N/A      # S-DP concern
+  p5_market_tide_calm:        N/A      # S-NETP/S-GEX concern
+  p6_ignore_decay:            DEFERRED # walk-forward in Phase 9
+  p7_never_mix_horizons:      APPLIES  # single as_of snapshot; long cache TTL below 1d horizon
+
+locks_cited:
+  - LOCK-007  # two sleeve layers; signals never trade
