@@ -1,0 +1,66 @@
+signal_id: S_DP
+description: |
+  Dark-pool directional imbalance.  Each /api/darkpool/{ticker} print
+  carries a price and the prevailing NBBO at execution; the sleeve
+  classifies prints at the NBBO edges (>=ask -> buy, <=bid -> sell,
+  inside -> mid) and emits f12 = (buy_vol - sell_vol) / total_vol.
+  Sleeve does not trade; strategy sleeves consume it.
+
+owner: charles
+status: scaffolded
+phase: 7
+
+# Data sources.  Endpoints are duplicated from src/optionsr/signals/S_DP/client.py::ENDPOINTS
+# and serve as the canonical declaration the unusual-whales-api skill
+# hallucination guard checks against.
+data_source: unusual_whales
+base_url: https://api.unusualwhales.com
+endpoints:
+  - path: /api/darkpool/{ticker}
+    cache_ttl_seconds: 60
+    notes: |
+      Per-print dark-pool stream.  No buy/sell flag in the payload -
+      side is inferred from price-vs-NBBO comparison in
+      _common.infer_side / _common.rows_to_frame.  Cancelled prints
+      (canceled=true) are dropped before computing the ratio.
+
+auth:
+  resolver: optionsr.data.uw.resolve_uw_token
+  precedence:
+    - aws_secrets_manager  # optionsr/prod/uw/token
+    - env_var              # UW_API_KEY
+    - dotfile              # ~/.optionsrr/.env
+
+cache:
+  backend: redis_compatible
+  default_ttl_seconds: 60
+
+snapshot:
+  backend: s3
+  bucket: optionsr-uw
+  key_template: "snapshots/{sleeve}/{ticker}/{trade_date}/{HHMMSS}_{endpoint}.json"
+  fire_and_forget: true
+
+features:
+  - id: f12
+    name: dp_imbalance
+    impl: src/optionsr/signals/S_DP/f12.py::compute
+    timeframe: 1d
+    stationarity: bounded
+    inputs:
+      - "/api/darkpool/{ticker} payload (one ticker, intraday-to-daily)"
+    output: float in [-1, 1] (NaN if total volume is zero)
+
+# §13 pitfall audit - every signal sleeve PR must explicitly map each
+# pitfall as APPLIES / N/A / DEFERRED with a one-line rationale.
+pitfall_audit:
+  p1_never_trade_iv_alone:    N/A      # not S-IV
+  p2_retail_vs_institutional: N/A      # dark prints are venue-classified institutional flow
+  p3_politician_lag:          N/A      # S-SM concern
+  p4_dp_secondary:            APPLIES_AT_STRATEGY  # f12 must NOT be a standalone trigger - require independent confirmation
+  p5_market_tide_calm:        APPLIES_AT_STRATEGY  # near-zero imbalance must not trade
+  p6_ignore_decay:            DEFERRED # walk-forward in Phase 9
+  p7_never_mix_horizons:      APPLIES  # single-payload window; cache TTL well below 1d horizon
+
+locks_cited:
+  - LOCK-007  # two sleeve layers; signals never trade
