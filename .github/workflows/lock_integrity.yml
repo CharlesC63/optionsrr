@@ -1,0 +1,72 @@
+name: lock_integrity
+
+# Hashes every `optionsr_logs/decisions/LOCK-*.md` against the manifest at
+# `optionsr_logs/decisions/lock_manifest.txt`. Rejects modification of any
+# existing LOCK file. New LOCK files must be appended to the manifest in the
+# same PR. Source: §7.2.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lock_integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify every LOCK file's hash matches the manifest
+        run: |
+          set -euo pipefail
+
+          MANIFEST="optionsr_logs/decisions/lock_manifest.txt"
+          if [[ ! -f "$MANIFEST" ]]; then
+            echo "::error::$MANIFEST is missing."
+            exit 1
+          fi
+
+          # Manifest format: one line per LOCK file:
+          #   <sha256>  LOCK-NNN.md
+          # (two spaces, sha256sum-style, paths relative to optionsr_logs/decisions/)
+
+          cd optionsr_logs/decisions
+
+          # Verify every entry in the manifest still hashes correctly.
+          FAIL=0
+          while IFS= read -r LINE; do
+            [[ -z "$LINE" ]] && continue
+            [[ "$LINE" =~ ^# ]] && continue
+            EXPECTED_HASH="$(echo "$LINE" | awk '{print $1}')"
+            FILENAME="$(echo "$LINE" | awk '{print $2}')"
+            if [[ ! -f "$FILENAME" ]]; then
+              echo "::error::Manifest references missing file: $FILENAME"
+              FAIL=1
+              continue
+            fi
+            ACTUAL_HASH="$(sha256sum "$FILENAME" | awk '{print $1}')"
+            if [[ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]]; then
+              echo "::error::LOCK file modified: $FILENAME"
+              echo "  expected sha256: $EXPECTED_HASH"
+              echo "  actual sha256:   $ACTUAL_HASH"
+              FAIL=1
+            fi
+          done < lock_manifest.txt
+
+          # Verify every LOCK-*.md file is covered by the manifest.
+          for f in LOCK-*.md; do
+            [[ -f "$f" ]] || continue
+            if ! grep -qE "[[:space:]]${f}\$" lock_manifest.txt; then
+              echo "::error::LOCK file present but not in manifest: $f"
+              FAIL=1
+            fi
+          done
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "lock_integrity: all LOCK files verified against manifest."

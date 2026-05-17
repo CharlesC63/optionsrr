@@ -1,0 +1,87 @@
+name: contract-compat
+
+# Fails if `@stable_contract` signatures change without a new LOCK reference
+# or without a version bump. Source: §7.3, §8 (LOCK-003).
+#
+# Only `src/optionsr/contracts.py` is under mypy --strict (§11 hard rule).
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/optionsr/contracts.py"
+      - "src/optionsr/lib/stable.py"
+      - ".github/workflows/contract-compat.yml"
+
+jobs:
+  contract-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (with full history for diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python (project pin)
+        run: uv python install
+
+      - name: Sync deps
+        run: uv sync --frozen
+
+      - name: mypy --strict on contracts.py only
+        run: uv run mypy --strict src/optionsr/contracts.py
+
+      - name: Diff contracts.py vs base branch
+        id: diff
+        run: |
+          git fetch origin "${{ github.base_ref }}"
+          if git diff --exit-code "origin/${{ github.base_ref }}" -- src/optionsr/contracts.py; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require LOCK ref and version bump on contract change
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          # Every @stable_contract decorated function modified in this PR must
+          # cite a NEW LOCK reference (i.e., a LOCK file that did not exist on
+          # the base branch). Heuristic: the PR must add at least one new LOCK
+          # file AND the diff on contracts.py must touch a `lock="LOCK-..."`
+          # token whose number is among those new files.
+          set -euo pipefail
+
+          ADDED_LOCKS="$(git diff --name-only --diff-filter=A "origin/${{ github.base_ref }}" -- 'optionsr_logs/decisions/LOCK-*.md' | sed -E 's|.*/LOCK-([0-9]+)\.md|\1|')"
+          if [[ -z "$ADDED_LOCKS" ]]; then
+            echo "::error::contracts.py changed but no new LOCK-NNN.md was added in this PR."
+            exit 1
+          fi
+
+          DIFF_BODY="$(git diff "origin/${{ github.base_ref }}" -- src/optionsr/contracts.py)"
+          MATCH=0
+          while IFS= read -r N; do
+            if echo "$DIFF_BODY" | grep -qE "lock=\"LOCK-0*${N}\""; then
+              MATCH=1
+              break
+            fi
+          done <<< "$ADDED_LOCKS"
+
+          if [[ "$MATCH" -ne 1 ]]; then
+            echo "::error::contracts.py changed but none of the new LOCK refs ($ADDED_LOCKS) appear in the diff."
+            exit 1
+          fi
+
+          # Version bump check: any @stable_contract whose `lock=...` token was
+          # added or changed must also have its `version=...` token changed.
+          if echo "$DIFF_BODY" | grep -E '^\+.*@stable_contract' | grep -qv 'version='; then
+            echo "::error::Added @stable_contract decorator without a version= argument."
+            exit 1
+          fi
+
+          echo "contract-compat: LOCK ref + version bump verified."

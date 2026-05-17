@@ -1,0 +1,52 @@
+name: registry_guard
+
+# Rejects writes to `models/registry.yaml` outside `scripts/promote.py`.
+# Source: §7.1, §8 (LOCK-002).
+#
+# Mechanism: if the PR modifies `models/registry.yaml`, the same PR MUST
+# include a commit by the `scripts/promote.py` automation (signed-off-by:
+# promote.py) AND must not modify the file via any other commit.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "models/registry.yaml"
+
+jobs:
+  registry_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (with full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify registry.yaml only changed via promote.py
+        run: |
+          set -euo pipefail
+
+          # Inspect every commit in the PR that touched models/registry.yaml.
+          COMMITS="$(git log --format=%H "origin/${{ github.base_ref }}..HEAD" -- models/registry.yaml)"
+          if [[ -z "$COMMITS" ]]; then
+            echo "registry.yaml not actually changed by this PR head; nothing to check."
+            exit 0
+          fi
+
+          FAIL=0
+          for C in $COMMITS; do
+            MSG="$(git log -1 --format=%B "$C")"
+            TRAILER="$(echo "$MSG" | grep -E '^(Signed-off-by|X-Promoted-By):[[:space:]]*promote\.py' || true)"
+            if [[ -z "$TRAILER" ]]; then
+              echo "::error::Commit $C modifies models/registry.yaml without a 'Signed-off-by: promote.py' or 'X-Promoted-By: promote.py' trailer."
+              echo "models/registry.yaml may only be written by scripts/promote.py (LOCK-002)."
+              FAIL=1
+            fi
+          done
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "registry_guard: all registry.yaml writes are attributed to promote.py."

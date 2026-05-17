@@ -73,15 +73,26 @@ filterwarnings = [
     "ignore::DeprecationWarning:pytest_asyncio.*",
 ]
 
+# Mypy global config: lenient. The strict file (`contracts.py`) is invoked
+# directly by the `contract-compat` CI workflow as `mypy --strict src/optionsr/contracts.py`.
+# See LOCK-003: contracts.py is the only file under mypy --strict by design.
 [tool.mypy]
 python_version = "3.12"
-strict = true
+strict = false
 explicit_package_bases = true
 mypy_path = "src"
+
+# A second mypy section pinned to contracts.py only, in case anyone runs
+# `uv run mypy` without arguments. Errors on contracts.py will still fail.
+[[tool.mypy.overrides]]
+module = "optionsr.contracts"
+strict = true
 
 [tool.importlinter]
 root_packages = ["optionsr"]
 
+# Contract 1: one-way layered import chain (LOCK-007).
+# agents -> sleeves -> signals -> indicators -> validation -> data -> lib
 [[tool.importlinter.contracts]]
 name = "Three-groups isolation"
 type = "layers"
@@ -93,4 +104,40 @@ layers = [
     "optionsr.validation",
     "optionsr.data",
     "optionsr.lib",
+]
+
+# Contract 2: strategy sleeves must not import each other (LOCK-007).
+# Each sleeve is an independent module; only signal sleeves are shared substrate.
+[[tool.importlinter.contracts]]
+name = "Strategy sleeves are mutually independent"
+type = "independence"
+modules = [
+    "optionsr.sleeves.A",
+    "optionsr.sleeves.A_195",
+    "optionsr.sleeves.A2",
+    "optionsr.sleeves.B1",
+    "optionsr.sleeves.B3",
+    "optionsr.sleeves.MR",
+    "optionsr.sleeves.QB",
+    "optionsr.sleeves.I39",
+    "optionsr.sleeves.I78",
+    "optionsr.sleeves._0DTE",
+    "optionsr.sleeves.D",
+    "optionsr.sleeves.M",
+]
+
+# Contract 3: signal sleeves are forbidden from importing any strategy sleeve (LOCK-007).
+[[tool.importlinter.contracts]]
+name = "Signal sleeves never depend on strategy sleeves"
+type = "forbidden"
+source_modules = [
+    "optionsr.signals.S_IV",
+    "optionsr.signals.S_FLOW",
+    "optionsr.signals.S_GEX",
+    "optionsr.signals.S_NETP",
+    "optionsr.signals.S_DP",
+    "optionsr.signals.S_SM",
+]
+forbidden_modules = [
+    "optionsr.sleeves",
 ]

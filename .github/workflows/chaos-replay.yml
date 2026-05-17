@@ -1,0 +1,71 @@
+name: chaos-replay
+
+# Quarterly + on-demand. Replays current_live sleeves on perturbed history
+# (cost-shock, latency-shock, missing-data-shock) and asserts that no sleeve
+# silently dies. Reports drift in the four ship metrics.
+
+on:
+  schedule:
+    # 03:00 UTC on the 1st of Jan / Apr / Jul / Oct (quarterly).
+    - cron: "0 3 1 1,4,7,10 *"
+  workflow_dispatch:
+    inputs:
+      perturbation:
+        description: "Perturbation profile (cost|latency|missing|all)"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  chaos-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python (project pin)
+        run: uv python install
+
+      - name: Sync deps
+        run: uv sync --frozen
+
+      - name: Run chaos replay
+        id: replay
+        run: |
+          set -euo pipefail
+          mkdir -p optionsr_logs/chaos
+          PERT="${{ github.event.inputs.perturbation || 'all' }}"
+          uv run python scripts/chaos_replay.py \
+            --registry models/registry.yaml \
+            --perturbation "$PERT" \
+            --out optionsr_logs/chaos/chaos_$(date +%Y%m%d).json \
+          | tee optionsr_logs/chaos/chaos_$(date +%Y%m%d).log
+
+      - name: Upload chaos artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-replay-${{ github.run_id }}
+          path: optionsr_logs/chaos/
+
+      - name: Open issue on regression
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `chaos-replay regression on run ${context.runId}`,
+              body: `chaos-replay failed. See artifact \`chaos-replay-${context.runId}\` for the JSON and log. Triage per LOCK-006 (Regime Agent) or open a new LOCK if a live sleeve must be paused.`,
+              labels: ["chaos-regression", "needs-triage"]
+            });

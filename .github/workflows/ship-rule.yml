@@ -1,0 +1,67 @@
+name: ship-rule
+
+# Runs `scripts/compute_ship_metrics.py` on any PR that touches a sleeve.
+# Four-metric ship rule (mechanical): AUC >= 0.55 AND path-IC >= 0.04 AND
+# DSR > 0.95 AND post-cost Sharpe > 1.0. Any failure blocks the PR.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/optionsr/sleeves/**"
+      - "src/optionsr/signals/**"
+      - "src/optionsr/indicators/**"
+      - "scripts/compute_ship_metrics.py"
+      - ".github/workflows/ship-rule.yml"
+
+jobs:
+  ship-rule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python (project pin)
+        run: uv python install
+
+      - name: Sync deps
+        run: uv sync --frozen
+
+      - name: Detect which sleeves changed
+        id: sleeves
+        run: |
+          set -euo pipefail
+          CHANGED="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD -- 'src/optionsr/sleeves/*' \
+            | sed -E 's|src/optionsr/sleeves/([^/]+)/.*|\1|' | sort -u | grep -v '^$' || true)"
+          echo "list<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$CHANGED"  >> "$GITHUB_OUTPUT"
+          echo "EOF"       >> "$GITHUB_OUTPUT"
+
+      - name: Compute ship metrics for each touched sleeve
+        if: steps.sleeves.outputs.list != ''
+        run: |
+          set -euo pipefail
+          mkdir -p optionsr_logs/ship_runs
+          while IFS= read -r SLEEVE; do
+            [[ -z "$SLEEVE" ]] && continue
+            echo "::group::Ship metrics for sleeve $SLEEVE"
+            uv run python scripts/compute_ship_metrics.py \
+              --sleeve "$SLEEVE" \
+              --strict \
+              --out "optionsr_logs/ship_runs/${SLEEVE}-pr-${{ github.event.pull_request.number }}.json"
+            echo "::endgroup::"
+          done <<< "${{ steps.sleeves.outputs.list }}"
+
+      - name: Upload ship_runs artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ship_runs-pr-${{ github.event.pull_request.number }}
+          path: optionsr_logs/ship_runs/*.json
+          if-no-files-found: ignore
