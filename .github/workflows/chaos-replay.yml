@@ -36,7 +36,7 @@ jobs:
         run: uv python install
 
       - name: Sync deps
-        run: uv sync --frozen
+        run: uv sync --frozen --all-extras
 
       - name: Run chaos replay
         id: replay
