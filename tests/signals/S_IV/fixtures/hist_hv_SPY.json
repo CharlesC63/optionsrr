@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2026-05-16",
+      "orHv1d": 0.094,
+      "orHv5d": 0.142,
+      "orHv10d": 0.149,
+      "orHv20d": 0.152,
+      "orHv30d": 0.1551,
+      "orHv60d": 0.163,
+      "orHv90d": 0.171,
+      "orHv180d": 0.179,
+      "orHv365d": 0.182,
+      "orHv1000d": 0.184,
+      "clsHv5d": 0.139,
+      "clsHv30d": 0.158,
+      "clsHv90d": 0.169,
+      "clsHv365d": 0.181,
+      "orHvXern30d": 0.151,
+      "clsHvXern30d": 0.154
+    }
+  ]
+}
