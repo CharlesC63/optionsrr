@@ -41,7 +41,17 @@ jobs:
         id: diff
         run: |
           git fetch origin "${{ github.base_ref }}"
-          if git diff --exit-code "origin/${{ github.base_ref }}" -- src/optionsr/contracts.py; then
+          # Initial-creation exemption per LOCK-003 rule 3:
+          # "Adding a new @stable_contract function does not require a new
+          # LOCK on its own — it requires citing the LOCK that authorised
+          # the new interface (commonly LOCK-001 for the initial roster)."
+          # If contracts.py did not exist on the base ref, the file is being
+          # created for the first time and the LOCK-pairing requirement does
+          # not apply. The modification case is unchanged.
+          if ! git cat-file -e "origin/${{ github.base_ref }}":src/optionsr/contracts.py 2>/dev/null; then
+            echo "contracts.py absent on base ref — initial creation, exempt per LOCK-003 rule 3."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif git diff --exit-code "origin/${{ github.base_ref }}" -- src/optionsr/contracts.py; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

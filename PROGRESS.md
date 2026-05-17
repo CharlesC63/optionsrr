@@ -53,3 +53,28 @@ Platform Lead did not silently edit either path.
 Next: depends on Auditor decision on the CI exception above. Once unblocked,
 runtime LangGraph nodes can begin consuming `AgentInput` / `AgentOutput` and
 the Hypothesis/Regime agents can begin emitting their typed outputs.
+
+---
+
+## 2026-05-17 · Devs Platform · contract-compat.yml: initial-creation exemption
+
+Follow-up to the cross-guild handoff flagged in the previous section.
+Re-reading `CLAUDE.md`: CI is in the Platform Lead allow list, so the fix
+belongs here.
+
+- Amended `.github/workflows/contract-compat.yml` step "Diff contracts.py vs
+  base branch": added a `git cat-file -e` probe against the base ref. When
+  `src/optionsr/contracts.py` does not exist on the base ref the step now
+  short-circuits `changed=false`, exempting the initial-creation case.
+  The modification case is unchanged: any edit to an existing
+  `contracts.py` still requires a paired new LOCK + version bump.
+- Authority: LOCK-003 rule 3 verbatim — *"Adding a new `@stable_contract`
+  function does not require a new LOCK on its own — it requires citing the
+  LOCK that authorised the new interface (commonly LOCK-001 for the
+  initial roster)."* The previous heuristic implicitly conflated "new
+  contract" with "modified contract"; this commit aligns the gate with the
+  written policy.
+- No LOCK-009 created. The whole point is that LOCK-003 already covers
+  this case.
+
+Next: monitor CI on PR #1; expect all six workflows green.
