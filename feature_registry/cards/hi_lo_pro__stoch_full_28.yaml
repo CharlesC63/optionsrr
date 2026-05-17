@@ -1,0 +1,16 @@
+feature_id: hi_lo_pro__stoch_full_28
+indicator: hi_lo_pro
+sub_part: stoch_full_28
+description: Slow StochasticFull %D series (28-period %K, 5-period EMA smoothing);
+  secondary timeframe context in [0, 100].
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 6
+implementation_uri: src/optionsr/indicators/hi_lo_pro.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: k_period_slow=28, d_period_slow=5, slowing_slow=3.

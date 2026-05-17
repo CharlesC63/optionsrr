@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__iv_regime_percentile
+indicator: b3_ensemble
+sub_part: iv_regime_percentile
+description: 'IV rank vs trailing 252-bar window: (IV_t - min) / (max - min); gated
+  at 0.85 ceiling for long-premium structure.'
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Inverted in score component (1 - rank) * 10; B3 prefers low-to-mid IV. Shared
+  component (not per-lookback).

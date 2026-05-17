@@ -1,0 +1,16 @@
+feature_id: ten_x_bars__adx
+indicator: ten_x_bars
+sub_part: adx
+description: Average Directional Index (14-period Wilder smoothing); measures trend
+  strength irrespective of direction, in [0, 100].
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 5
+implementation_uri: src/optionsr/indicators/ten_x_bars.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: ADX = Wilder_smooth(DX, 14); DX = 100 * |DI+ - DI-| / (DI+ + DI-).

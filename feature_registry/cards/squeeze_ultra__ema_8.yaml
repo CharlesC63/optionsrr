@@ -1,0 +1,15 @@
+feature_id: squeeze_ultra__ema_8
+indicator: squeeze_ultra
+sub_part: ema_8
+description: 8-period EMA of close; the fast leg of the three-EMA directional stack.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 7
+implementation_uri: src/optionsr/indicators/squeeze_ultra.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Raw price level; normalize before cross-ticker comparison.

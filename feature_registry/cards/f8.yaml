@@ -1,0 +1,17 @@
+feature_id: f8
+indicator: S_FLOW
+sub_part: aggressive_flow
+description: Sum of (premium times side) for option trades passing strict size > OI
+  and ask-pct >= 70% filters from UW /option-trades/flow-alerts.
+lineage: Unusual Whales /option-trades/flow-alerts (aggressive premium sum)
+implementation_uri: src/optionsr/signals/S_FLOW/f8.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1m
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 2: never aggregate retail-vs-institutional flow without strict
+  size > OI + ask% >= 70% filters; retail flow is noise.'

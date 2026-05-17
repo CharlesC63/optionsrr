@@ -1,0 +1,16 @@
+feature_id: reversal_signals__holb_mask
+indicator: reversal_signals
+sub_part: holb_mask
+description: 'Boolean flag: True when the HOLB (Higher-Open-Lower-Body) exhaustion
+  pattern fires at the 21-bar high.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 3
+implementation_uri: src/optionsr/indicators/reversal_signals.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Conditions: high==extreme_high_21 AND open>prev_close AND close<open AND close<=prev_high.'

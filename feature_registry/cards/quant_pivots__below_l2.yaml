@@ -1,0 +1,17 @@
+feature_id: quant_pivots__below_l2
+indicator: quant_pivots
+sub_part: below_l2
+description: 'Boolean flag: True when current close is at or below L2 level; signals
+  downside trend extension regime.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 1
+implementation_uri: src/optionsr/indicators/quant_pivots.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Derived from close <= l2; used as a regime-state input for sleeve-level entry
+  gates.

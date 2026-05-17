@@ -1,0 +1,17 @@
+feature_id: f6
+indicator: S_GEX
+sub_part: gex_sign
+description: Sign of dealer gamma exposure at current spot from UW /stock/{ticker}/spot-exposures/strike;
+  +1=positive GEX (price-dampening), -1=negative (accelerating).
+lineage: Unusual Whales /stock/{ticker}/spot-exposures/strike (gex_sign)
+implementation_uri: src/optionsr/signals/S_GEX/f6.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 15m
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 5: never over-rely on market-tide (related GEX) on calm days;
+  directional alpha concentrated in stress regimes.'

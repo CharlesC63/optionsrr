@@ -1,0 +1,17 @@
+feature_id: ema_fib_stack__signal
+indicator: ema_fib_stack
+sub_part: signal
+description: 'Strict EMA Fibonacci stack state: ''bull'' (aligned and all rising),
+  ''bear'' (aligned and all falling), ''mixed'' (partial), or ''none''.'
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/ema_fib_stack.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Lookbacks: [8, 13, 21, 34, 55, 89]. Strict — partial alignment yields ''mixed''
+  not ''bull''/''bear''.'

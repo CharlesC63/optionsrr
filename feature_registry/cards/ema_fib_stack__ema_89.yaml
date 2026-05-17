@@ -1,0 +1,16 @@
+feature_id: ema_fib_stack__ema_89
+indicator: ema_fib_stack
+sub_part: ema_89
+description: 89-period EMA of close; slowest Fibonacci EMA, long-term trend anchor
+  of the stack.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/ema_fib_stack.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Raw price level. Computed via ewm(span=89, adjust=False).

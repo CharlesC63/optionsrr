@@ -1,0 +1,16 @@
+feature_id: squeeze_ultra__stack_long
+indicator: squeeze_ultra
+sub_part: stack_long
+description: 'Boolean flag: True when EMA8 > EMA13 > EMA21 AND both EMA13 and EMA21
+  are sloping upward over slope_lookback bars.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 7
+implementation_uri: src/optionsr/indicators/squeeze_ultra.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: slope_lookback=1 default (matches TOS EMA[1] reference).

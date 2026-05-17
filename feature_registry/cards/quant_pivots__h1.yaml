@@ -1,0 +1,16 @@
+feature_id: quant_pivots__h1
+indicator: quant_pivots
+sub_part: h1
+description: Upside pivot H1 = periodOpen + (aveUp/100) * periodOpen; expected average
+  up-move target above open.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 1
+implementation_uri: src/optionsr/indicators/quant_pivots.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: calculation_period=30 default (TOS Day/Week/Month). Use 10 for Quarter/Year.

@@ -1,0 +1,16 @@
+feature_id: f4
+indicator: S_IV
+sub_part: volspread_chg
+description: Daily change in the volspread (skew spread) over a 5-day window, capturing
+  intraday shifts in the put-call IV asymmetry.
+lineage: 'ORATS /summaries: delta(dlt25Iv30d - dlt75Iv30d) over 5d; see Appendix E'
+implementation_uri: src/optionsr/signals/S_IV/f4.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: null

@@ -1,0 +1,18 @@
+feature_id: f13
+indicator: S_SM
+sub_part: congress_leader_signal
+description: Aggregate signal from top-N congressional leader trades lagged by 45
+  days to respect the STOCK Act disclosure delay.
+lineage: Unusual Whales congressional trades (congress_leader_signal, 45-day STOCK
+  Act lag)
+implementation_uri: src/optionsr/signals/S_SM/f13.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 3: never use politician trades as entry triggers; STOCK Act 45-day
+  lag makes these confirmation signals only.'

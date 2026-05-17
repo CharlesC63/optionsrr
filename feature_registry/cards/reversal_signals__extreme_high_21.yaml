@@ -1,0 +1,16 @@
+feature_id: reversal_signals__extreme_high_21
+indicator: reversal_signals
+sub_part: extreme_high_21
+description: Rolling 21-bar maximum of high prices; resistance level where HOLB short-reversal
+  pattern must occur.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 3
+implementation_uri: src/optionsr/indicators/reversal_signals.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Inclusive of current bar per TOS Highest() semantics. NaN for first 20 bars.

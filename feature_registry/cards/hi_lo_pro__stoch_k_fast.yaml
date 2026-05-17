@@ -1,0 +1,16 @@
+feature_id: hi_lo_pro__stoch_k_fast
+indicator: hi_lo_pro
+sub_part: stoch_k_fast
+description: Slow %K of the fast StochasticFull (14-period, slowing-smoothed by EMA3)
+  before %D smoothing.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 6
+implementation_uri: src/optionsr/indicators/hi_lo_pro.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Intermediate series; useful for leading crossover signals relative to stoch_full_14.

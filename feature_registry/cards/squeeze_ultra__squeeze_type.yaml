@@ -1,0 +1,17 @@
+feature_id: squeeze_ultra__squeeze_type
+indicator: squeeze_ultra
+sub_part: squeeze_type
+description: 'Graduated TTM squeeze compression level: 0=none, 1=low (BB inside widest
+  KC), 2=mid (ideal), 3=high (tightest KC).'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 7
+implementation_uri: src/optionsr/indicators/squeeze_ultra.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: int8 series per TOS BolKelDelta classification. Higher values strictly imply
+  lower.

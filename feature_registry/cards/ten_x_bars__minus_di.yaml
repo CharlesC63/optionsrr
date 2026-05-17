@@ -1,0 +1,16 @@
+feature_id: ten_x_bars__minus_di
+indicator: ten_x_bars
+sub_part: minus_di
+description: Negative Directional Indicator (-DI, 14-period Wilder); downward price-move
+  strength scaled to [0, 100].
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 5
+implementation_uri: src/optionsr/indicators/ten_x_bars.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: minus_di = 100 * Wilder_smooth(-DM) / Wilder_smooth(TR).

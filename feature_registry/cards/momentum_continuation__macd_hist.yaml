@@ -1,0 +1,17 @@
+feature_id: momentum_continuation__macd_hist
+indicator: momentum_continuation
+sub_part: macd_hist
+description: MACD histogram (MACD line minus 9-period EMA signal line); positive values
+  confirm upward momentum at breakout.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 2
+implementation_uri: src/optionsr/indicators/momentum_continuation.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: macd_fast=12, macd_slow=26, macd_signal=9. Uses ewm(span, adjust=False) — matches
+  TOS ExpAverage.

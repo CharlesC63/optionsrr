@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__major_sell
+indicator: ready_aim_fire
+sub_part: major_sell
+description: 'Boolean flag: True when Fisher[t-1] > +1.2 AND Fisher turns downward
+  — major short exhaustion reversal.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Fires only when combined with AIM_SHORT to produce FIRE_SHORT.

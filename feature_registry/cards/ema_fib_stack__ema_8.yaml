@@ -1,0 +1,16 @@
+feature_id: ema_fib_stack__ema_8
+indicator: ema_fib_stack
+sub_part: ema_8
+description: 8-period EMA of close; fastest Fibonacci EMA, most sensitive to short-term
+  price action.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/ema_fib_stack.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Raw price level. Computed via ewm(span=8, adjust=False).

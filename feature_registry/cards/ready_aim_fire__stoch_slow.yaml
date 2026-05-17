@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__stoch_slow
+indicator: ready_aim_fire
+sub_part: stoch_slow
+description: Normalized slow stochastic k3 = StochFull(17,5,EMA) mapped to [-1,+1];
+  input to recursive Fisher transform.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: k3_period=17, k3_smoothing=5.

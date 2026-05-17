@@ -1,0 +1,16 @@
+feature_id: squeeze_ultra__ema_21
+indicator: squeeze_ultra
+sub_part: ema_21
+description: 21-period EMA of close; the slow leg of the three-EMA directional stack
+  and primary trend anchor.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 7
+implementation_uri: src/optionsr/indicators/squeeze_ultra.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Raw price level; normalize before cross-ticker comparison.
