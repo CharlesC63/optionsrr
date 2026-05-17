@@ -87,3 +87,6 @@ optionsr_logs/*.log
 # === Personal scratch (Phase 0 carry-over, not for git) ===
 optionsr_triage.md
 optionsrr_preflight.md
+
+# === Phase 4 — session boot marker (regenerated on every SessionStart) ===
+.claude/session_start_marker
