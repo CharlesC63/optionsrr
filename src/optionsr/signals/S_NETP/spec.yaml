@@ -1,0 +1,72 @@
+signal_id: S_NETP
+description: |
+  Net Premium / Put-Call sentiment.  Aggregates UW tick-level call and
+  put premium into z-scored intraday momentum (f10) and a daily PCR
+  delta (f11).  Sleeve does not trade; strategy sleeves consume it.
+
+owner: charles
+status: scaffolded
+phase: 7
+
+# Data sources.  Endpoints are duplicated from src/optionsr/signals/S_NETP/client.py::ENDPOINTS
+# and serve as the canonical declaration the unusual-whales-api skill
+# hallucination guard checks against.
+data_source: unusual_whales
+base_url: https://api.unusualwhales.com
+endpoints:
+  - path: /api/stock/{ticker}/net-prem-ticks
+    cache_ttl_seconds: 60
+    notes: |
+      Tick-level call/put net premium + side-classified volume.  Fields
+      net_call_premium and net_put_premium come back as decimal strings;
+      _common.rows_to_frame parses them to float.
+
+auth:
+  resolver: optionsr.data.uw.resolve_uw_token
+  precedence:
+    - aws_secrets_manager  # optionsr/prod/uw/token
+    - env_var              # UW_API_KEY
+    - dotfile              # ~/.optionsrr/.env
+
+cache:
+  backend: redis_compatible
+  default_ttl_seconds: 60
+
+snapshot:
+  backend: s3
+  bucket: optionsr-uw
+  key_template: "snapshots/{sleeve}/{ticker}/{trade_date}/{HHMMSS}_{endpoint}.json"
+  fire_and_forget: true
+
+features:
+  - id: f10
+    name: net_premium_z
+    impl: src/optionsr/signals/S_NETP/f10.py::compute
+    timeframe: 5m
+    stationarity: stationary
+    inputs:
+      - "/net-prem-ticks payload (one ticker, intraday)"
+    output: float (z-score)
+  - id: f11
+    name: pcr_change
+    impl: src/optionsr/signals/S_NETP/f11.py::compute
+    timeframe: 5m
+    stationarity: stationary
+    inputs:
+      - "today /net-prem-ticks payload"
+      - "prior-session /net-prem-ticks payload"
+    output: float (delta of put/call volume ratio)
+
+# §13 pitfall audit — every signal sleeve PR must explicitly map each
+# pitfall as APPLIES / N/A / DEFERRED with a one-line rationale.
+pitfall_audit:
+  p1_never_trade_iv_alone:    N/A      # not S-IV
+  p2_retail_vs_institutional: N/A      # tick-level sides already classified by UW
+  p3_politician_lag:          N/A      # S-SM concern
+  p4_dp_secondary:            N/A      # S-DP concern
+  p5_market_tide_calm:        APPLIES_AT_STRATEGY  # z-scores near zero must not trade
+  p6_ignore_decay:            DEFERRED # walk-forward in Phase 9
+  p7_never_mix_horizons:      APPLIES  # each feature is intraday-scoped; cache TTL well below horizon
+
+locks_cited:
+  - LOCK-007  # two sleeve layers; signals never trade
