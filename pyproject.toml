@@ -66,6 +66,12 @@ ignore = ["E501"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "parity: parity test against legacy CSV fixture; auto-skipped if fixture missing",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning:pytest_asyncio.*",
+]
 
 [tool.mypy]
 python_version = "3.12"
