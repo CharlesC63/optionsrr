@@ -1,0 +1,149 @@
+# S-IV signal sleeve specification (Phase 7 PR-A2).
+#
+# Manual references:
+#   * §2 (the 6 signal sleeves) — S-IV row.
+#   * §12 (the 18 OptionsRR signal features) — owns f1..f5, f5a..f5e.
+#   * §13 (UW pitfalls) — sleeve must address #1 (never IV alone) and
+#     #7 (never mix horizons) at minimum.
+#   * §15 (AWS infrastructure) — token from optionsr/prod/orats/token;
+#     Redis 15-min TTL; S3 snapshot bucket optionsrr-orats.
+#   * Appendix E — endpoint catalog + field-name mapping.
+
+sleeve_id: S-IV
+display_name: "IV-surface state"
+rating: 5            # ★★★★★ per §2
+horizon: "swing"     # 2+ wk per §2
+feeds_strategy_sleeves:  # per §2 + Appendix C
+  - A
+  - A_195   # term-structure consumer (see Appendix C "Term" column)
+  - A2
+  - B1
+  - D
+  - M
+
+data_source: ORATS Advanced Live Intraday
+base_url: "https://api.orats.io/datav2/"
+auth:
+  type: "query_param"
+  param_name: "token"
+  source_secret: "optionsr/prod/orats/token"   # AWS Secrets Manager
+  fallback_env_var: "ORATS_TOKEN"
+  fallback_env_file: "~/.optionsrr/.env"
+
+endpoints:
+  strikes:
+    path: "strikes"
+    used_for: ["f5"]
+    refresh_cadence_seconds: 900      # 15-min Redis TTL
+    snapshot: true                     # S3 parquet every 15 min
+  summaries:
+    path: "summaries"
+    used_for: ["f3", "f4", "f5a", "f5c", "f5d"]
+    refresh_cadence_seconds: 900
+    snapshot: true
+  cores:
+    path: "cores"
+    used_for: ["f1", "f2", "f5b", "f5d", "f5e"]
+    refresh_cadence_seconds: 86400    # daily — one row per ticker per tradeDate
+    snapshot: true
+  hist_hv:
+    path: "hist/hv"
+    used_for: ["f5c"]
+    refresh_cadence_seconds: 0        # cached forever per (ticker, tradeDate)
+    snapshot: false
+  ivrank:
+    path: "ivrank"
+    used_for: ["f5b"]                  # secondary source; /cores.ivPctile1y preferred
+    refresh_cadence_seconds: 900
+    snapshot: false
+
+cache:
+  backend: redis
+  intraday_ttl_seconds: 900            # /strikes, /summaries
+  historical_ttl_seconds: null         # forever
+  key_format: "orats:{endpoint}|t={ticker}[|d={trade_date}][|...sorted extras]"
+
+snapshot:
+  backend: s3
+  bucket: "optionsrr-orats"
+  key_format: "snapshots/{ticker}/{trade_date}/{HHMM}_{endpoint}.parquet"
+  fire_and_forget: true                 # outage MUST NOT block live fetch
+
+features:                                # exact f-IDs per §12
+  f1:
+    sub_part: "dCVOL_z"
+    horizon_days: 60
+    source_endpoint: "cores"
+    source_field: "cVolu"
+    implementation_uri: "src/optionsr/signals/S_IV/f1.py::compute"
+  f2:
+    sub_part: "dPVOL_z"
+    horizon_days: 60
+    source_endpoint: "cores"
+    source_field: "pVolu"
+    implementation_uri: "src/optionsr/signals/S_IV/f2.py::compute"
+  f3:
+    sub_part: "volspread"
+    horizon_days: 30
+    source_endpoint: "summaries"
+    source_field: "dlt25Iv30d - dlt75Iv30d"
+    implementation_uri: "src/optionsr/signals/S_IV/f3.py::compute"
+  f4:
+    sub_part: "volspread_chg"
+    horizon_days: 30
+    lookback_days: 5
+    source_endpoint: "summaries"
+    source_field: "Δ(dlt25Iv30d - dlt75Iv30d) over 5d"
+    implementation_uri: "src/optionsr/signals/S_IV/f4.py::compute"
+  f5:
+    sub_part: "smirk"
+    horizon_days: 30
+    source_endpoint: "strikes"
+    source_field: "putMidIv(Δ-25) - callMidIv(Δ+25)"
+    implementation_uri: "src/optionsr/signals/S_IV/f5.py::compute"
+  f5a:
+    sub_part: "term_slope_30_90"
+    horizon_days: 90
+    source_endpoint: "summaries"
+    source_field: "iv90d - iv30d"
+    implementation_uri: "src/optionsr/signals/S_IV/f5a.py::compute"
+  f5b:
+    sub_part: "iv_rank_1y"
+    horizon_days: 365
+    source_endpoint: "cores"
+    source_field_primary: "ivPctile1y"
+    source_endpoint_secondary: "ivrank"
+    source_field_secondary: "ivPct1y"
+    implementation_uri: "src/optionsr/signals/S_IV/f5b.py::compute"
+  f5c:
+    sub_part: "vrp_30d"
+    horizon_days: 30
+    source_endpoints: ["summaries", "hist/hv"]
+    source_field: "iv30d - orHv30d"
+    implementation_uri: "src/optionsr/signals/S_IV/f5c.py::compute"
+  f5d:
+    sub_part: "earn_effect_norm"
+    horizon: "next earnings event"
+    source_endpoints: ["summaries", "cores"]
+    source_field: "impliedEarningsMove / absAvgErnMv"
+    implementation_uri: "src/optionsr/signals/S_IV/f5d.py::compute"
+  f5e:
+    sub_part: "contango_signed"
+    horizon: "ORATS short-term ATM, ex-earnings"
+    source_endpoint: "cores"
+    source_field: "contango"
+    implementation_uri: "src/optionsr/signals/S_IV/f5e.py::compute"
+
+pitfall_audit:
+  # §13 — Every signal-sleeve subagent must cite which pitfalls do not apply.
+  "1_never_iv_alone":         "APPLIES — features are raw IV state; strategy consumers must combine with S-FLOW/S-GEX."
+  "2_retail_vs_institutional": "N/A — S-IV does not consume flow data."
+  "3_politician_triggers":     "N/A — S-SM's concern."
+  "4_dark_pool_primary":       "N/A — S-DP's concern."
+  "5_market_tide_calm":        "N/A — S-NETP's concern."
+  "6_ignore_decay":            "APPLIES at the promotion layer (Phase 9 walk-forward); compute layer is decay-agnostic."
+  "7_never_mix_horizons":      "APPLIES — every f is tenor-locked; cache keys include trade_date."
+
+# LOCK file references (§7.2)
+locks_cited:
+  - LOCK-007    # two sleeve layers; signal sleeves never trade

@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2026-05-16",
+      "iv10d": 0.1488,
+      "iv20d": 0.1571,
+      "iv30d": 0.1623,
+      "iv60d": 0.1701,
+      "iv90d": 0.1742,
+      "iv6m": 0.1798,
+      "iv1y": 0.1822,
+      "dlt5Iv30d": 0.2014,
+      "dlt25Iv30d": 0.1772,
+      "dlt75Iv30d": 0.1488,
+      "dlt95Iv30d": 0.1402,
+      "exErnIv30d": 0.1605,
+      "exErnIv60d": 0.1689,
+      "exErnIv90d": 0.1732,
+      "impliedMove": 0.0218,
+      "impliedEarningsMove": 0.0,
+      "fwd30_20": 0.169,
+      "fwd60_30": 0.1771,
+      "fwd90_60": 0.1812,
+      "fwd90_30": 0.1789,
+      "contango": 0.0078,
+      "skewing": -0.0284,
+      "ieeEarnEffect": 0.0,
+      "annActDiv": 6.84,
+      "annIdiv": 6.84,
+      "borrow30": 0.0021,
+      "borrow2y": 0.0019
+    }
+  ]
+}
