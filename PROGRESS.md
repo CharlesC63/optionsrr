@@ -78,3 +78,49 @@ belongs here.
   this case.
 
 Next: monitor CI on PR #1; expect all six workflows green.
+
+## 2026-05-17 · Devs Platform · Phase 6 AFML primitives (LOCK-003)
+
+Branch: `feat/afml-primitives` (forked from `main` @ 0712446).
+
+Landed nine AFML primitives under `src/optionsr/lib/afml/`, each with a
+matching test module under `tests/afml/`:
+
+- `bars.py`        / `test_bars.py`         — Ch 2: `dollar_bars`, `premium_imbalance_bars`
+- `frac_diff.py`   / `test_frac_diff.py`    — Ch 5: `find_min_d`, `frac_diff_FFD`
+- `labels.py`      / `test_labels.py`       — Ch 3: `triple_barrier_labels`, `filtered_triple_barrier`
+- `weights.py`     / `test_weights.py`      — Ch 4: `time_decay`, `uniqueness_x_return`
+- `cpcv.py`        / `test_cpcv.py`         — Ch 7: `PurgedCPCV`
+- `pbo.py`         / `test_pbo.py`          — Ch 11: `compute_pbo`
+- `dsr.py`         / `test_dsr.py`          — Ch 14: `deflated_sharpe`
+- `minbtl.py`      / `test_minbtl.py`       — Ch 8: `min_backtest_length`  (this session)
+- `importance.py`  / `test_importance.py`   — Ch 8.5: `mdi`, `mda`, `sfi`, `shap_importance` (this session)
+
+`__init__.py` wires the public surface explicitly (`from .<module> import ...`
++ `__all__`). `pyproject.toml` extends `mypy --strict` to
+`optionsr.lib.afml.*` and adds `per-file-ignores` for the AFML package /
+tests covering `N802 N803 N806 RUF002 RUF003` — these guard López de
+Prado's mathematical notation (`X` design matrices, `T` sample lengths,
+`N` trial counts, `frac_diff_FFD`, Greek letters in equation comments)
+which is intentional and scoped to the AFML paths only.
+
+Intentional deviations from manual §10:
+
+(i)  `frac_diff.py` does not write per-ticker `d` to
+     `feature_registry/per_ticker/` — that directory does not exist and
+     creating empty seeds would muddle LOCK-005. Phase 7 will wire the
+     disk write.
+(ii) `dsr.py` takes `trial_count` as a function parameter rather than
+     reading `optionsr_logs/trial_manifest.json`. Math primitives must
+     not touch disk; manifest wiring is Phase 8+.
+
+Pre-flight gates (all green):
+
+- `uv run pytest tests/afml/ -v` — 80 passed
+- `uv run mypy --strict src/optionsr/lib/afml/` — 10 files, no issues
+- `uv run ruff check src/optionsr/lib/afml/ tests/afml/` — all checks passed
+- `uv run lint-imports --config pyproject.toml` — 3 contracts kept, 0 broken
+- `uv run pytest tests/contracts/ tests/indicators/ tests/registry/ -q` — 121 passed, 7 skipped
+- `uv run mypy --strict src/optionsr/contracts.py` — no issues
+
+Next: Phase 7 — signal-sleeve clients.
