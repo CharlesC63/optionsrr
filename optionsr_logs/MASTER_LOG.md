@@ -171,3 +171,75 @@ Append-only. One section per session. Each section summarises what changed in co
 - 🔐 Rotate AWS access key `AKIAYI7AGGNGG3KFYCSF`
 - 🔐 Rotate ORATS token `de6d77b7-b354-45b3-9ad7-5bdb8a32047f`
 - 🔐 Rotate UW token `5f077096-afe8-485a-a738-ea386a35350d`
+---
+
+## 2026-05-17 · Phase 6 · AFML primitives (LOCK-003 compliant)
+
+**Commit:** `0d06fe9` — `feat(afml): Phase 6 — AFML primitives (LOCK-003 compliant) (#3)`
+**Branch merged:** `feat/afml-primitives` (squash-merged via admin bypass; path-filtered `contract-compat`, `ship-rule`, `registry_guard` did not post on `optionsr/lib/afml/**` paths — same follow-up as Phase 4/5)
+**Lead:** Devs Platform (Opus 4.7 subagent in worktree `worktrees/afml-primitives/`)
+
+### Landed
+
+Nine AFML primitives under `src/optionsr/lib/afml/`, each with a matching test file under `tests/afml/`:
+
+| Module | AFML Ch | Public surface |
+|---|---|---|
+| `bars.py` | 2 | `dollar_bars`, `premium_imbalance_bars` |
+| `frac_diff.py` | 5 | `frac_diff_FFD`, `find_min_d` |
+| `labels.py` | 3 | `triple_barrier_labels(pt=1.25, sl=1.0, vert=20)`, `filtered_triple_barrier` |
+| `weights.py` | 4 | `uniqueness_x_return`, `time_decay(c=0.5)` |
+| `cpcv.py` | 7 | `PurgedCPCV(n_splits=6, test_groups=2, embargo_pct=0.01)` (sklearn-compat) |
+| `pbo.py` | 11 | `compute_pbo` via CSCV |
+| `dsr.py` | 14 | `deflated_sharpe(returns, trial_count, kurtosis_method="pearson")` |
+| `minbtl.py` | 8 | `min_backtest_length` |
+| `importance.py` | 8.5 | `mdi`, `mda`, `sfi`, `shap_importance` (SHAP lazy-imported, not a dep) |
+
+`pyproject.toml` extended: `mypy --strict` scope now covers `optionsr.lib.afml.*` in addition to `optionsr.contracts`; ruff `per-file-ignores` for `N802 N803 N806 RUF002 RUF003` scoped to AFML paths only (López de Prado notation: `X`, `T`, `N`, `frac_diff_FFD`, Greek letters in equation comments).
+
+### Two intentional deviations from manual §10
+
+1. **`frac_diff.py` does NOT write per-ticker `d` to `feature_registry/per_ticker/<ticker>.yaml`.** That directory does not yet exist and creating empty seeds would muddle Phase 5's LOCK-005 surface. The compute path is implemented; the disk-write contract is deferred to **Phase 7** (signal-sleeve clients, which know the ticker at call time).
+2. **`dsr.py` takes `trial_count` as a function parameter** rather than reading `optionsr_logs/trial_manifest.json`. Math primitives in this package must not perform disk I/O — that's the price of putting AFML at the bottom of the three-groups layered import chain. Manifest wiring is deferred to **Phase 8+** (promotion gate).
+
+Both deviations documented in module docstrings and in the PR body.
+
+### Gates (all green)
+
+| Gate | Result |
+|---|---|
+| `uv run pytest tests/afml/` | 80 passed |
+| `uv run pytest` (full project) | **201 passed, 7 skipped** (121 baseline + 80 new) |
+| `uv run mypy --strict src/optionsr/lib/afml/` | 10 files, 0 issues |
+| `uv run mypy --strict src/optionsr/contracts.py` | unchanged, 1 file, 0 issues |
+| `uv run ruff check src/optionsr/lib/afml/ tests/afml/` | clean |
+| `uv run lint-imports --config pyproject.toml` | 3 contracts kept, 0 broken |
+| CI `import_linter` (PR #3) | ✅ 20s |
+| CI `lock_integrity` (PR #3) | ✅ 3s |
+
+### Import-graph invariant (LOCK-007)
+
+AFML package is a **new leaf** of the import graph. Imports limited to: stdlib + numpy + numpy.typing + pandas + scipy.stats + statsmodels.tsa.stattools + sklearn.base + mlfinpy.util. Zero imports from `optionsr.contracts`, `optionsr.indicators`, `optionsr.signals`, `optionsr.sleeves`, `optionsr.agents`. SHAP gated lazily inside `shap_importance` only.
+
+### LOCK-003 compliance
+
+`src/optionsr/contracts.py` unchanged. No `@stable_contract` signature modified. No paired LOCK file required.
+
+### Build-process notes (for future phases)
+
+- The first Opus subagent paused after 7/9 modules (50 tool uses, 72.2k tokens, 10m 48s) and left stray formatter-reflow edits on `tests/contracts/test_contracts.py` + 8 indicator test files — **same Phase 4 footgun**. Reverted before staging; committed PR is clean.
+- A second subagent finished modules 8–9 (`minbtl`, `importance`), ran the gates, and opened PR #3 cleanly.
+- Local working tree on `main` showed the same formatter-reflow on fast-forward post-merge; `git checkout --` on the dirty paths cleared it. Root cause is almost certainly a VS Code format-on-save (Black vs Ruff disagreement). Open item: pin VS Code's Python formatter to `charliermarsh.ruff` in `.vscode/settings.json` to stop this recurring.
+
+### Carryover for Phase 7
+
+- Signal-sleeve clients are the first consumers of `frac_diff_FFD` and `deflated_sharpe`.
+- Phase 7 owns: per-ticker `d` writes to `feature_registry/per_ticker/` (deviation i resolution) — requires creating that directory and deciding its YAML schema.
+- Phase 8+ owns: `trial_manifest.json` reads in the promotion gate (deviation ii resolution).
+
+### Outstanding CI follow-ups (carried forward)
+
+1. Convert `ship-rule.yml` + `registry_guard.yml` + `contract-compat.yml` to always-post-a-success when paths don't match (so branch-protection's "required check" doesn't permanently `BLOCKED` non-touching PRs).
+2. README note: `uv sync --all-extras && uv pip install -e .` for editable install.
+3. Top-of-session `git worktree prune` ritual before any agent dispatch.
+4. `.vscode/settings.json` — pin formatter to Ruff to stop the indicator-tests reflow loop.
