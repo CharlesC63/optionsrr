@@ -1,0 +1,58 @@
+{
+  "description": "Output of the Regime Agent: discrete label plus HMM/LightGBM agreement.\n\nValidation gates for this contract live with the Regime Agent itself\n(LOCK-006: HMM-likelihood + LightGBM-AUC + agreement, not the four-metric\nship rule). The contract only carries the typed values.",
+  "properties": {
+    "agreement": {
+      "description": "HMM/LightGBM agreement metric (LOCK-006 gate).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Agreement",
+      "type": "number"
+    },
+    "as_of": {
+      "description": "Classification time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "hmm_likelihood": {
+      "description": "Log-likelihood from the HMM model.",
+      "title": "Hmm Likelihood",
+      "type": "number"
+    },
+    "lgbm_auc": {
+      "description": "Held-out AUC of the LightGBM twin model.",
+      "title": "Lgbm Auc",
+      "type": "number"
+    },
+    "probabilities": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "Full distribution over the regime label set.",
+      "title": "Probabilities",
+      "type": "object"
+    },
+    "regime_label": {
+      "description": "Discrete regime label.",
+      "enum": [
+        "trend_up",
+        "trend_down",
+        "chop",
+        "high_vol",
+        "crisis"
+      ],
+      "title": "Regime Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "as_of",
+    "regime_label",
+    "probabilities",
+    "hmm_likelihood",
+    "lgbm_auc",
+    "agreement"
+  ],
+  "title": "RegimeState",
+  "type": "object"
+}

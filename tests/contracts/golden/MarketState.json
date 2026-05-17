@@ -1,0 +1,68 @@
+{
+  "description": "Read-only market-context snapshot consumed by Risk and Execution.",
+  "properties": {
+    "as_of": {
+      "description": "Snapshot wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "is_holiday": {
+      "description": "True if US-equities exchange holiday.",
+      "title": "Is Holiday",
+      "type": "boolean"
+    },
+    "realized_vol_5d": {
+      "description": "Trailing 5-day realized vol of the underlying basket.",
+      "title": "Realized Vol 5D",
+      "type": "number"
+    },
+    "session": {
+      "description": "US-equities session label.",
+      "enum": [
+        "pre",
+        "rth",
+        "post",
+        "closed"
+      ],
+      "title": "Session",
+      "type": "string"
+    },
+    "spx_last": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Most recent SPX print.",
+      "title": "Spx Last"
+    },
+    "vix_last": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Most recent VIX print.",
+      "title": "Vix Last"
+    }
+  },
+  "required": [
+    "as_of",
+    "session",
+    "spx_last",
+    "vix_last",
+    "realized_vol_5d",
+    "is_holiday"
+  ],
+  "title": "MarketState",
+  "type": "object"
+}

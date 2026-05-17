@@ -1,0 +1,68 @@
+{
+  "description": "Open positions, working orders, and cash for one account.\n\nIntentionally **not** frozen: Risk and Execution agents mutate this in\nplace as fills land and positions roll. Sleeve-specific position shape\nlives downstream of the contract layer; the contract carries the generic\nenvelope only.",
+  "properties": {
+    "account_id": {
+      "description": "IBKR account identifier.",
+      "title": "Account Id",
+      "type": "string"
+    },
+    "as_of": {
+      "description": "State wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "cash": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Settled cash balance.",
+      "title": "Cash"
+    },
+    "nlv": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Net liquidating value.",
+      "title": "Nlv"
+    },
+    "positions": {
+      "description": "Open positions (sleeve-specific shape).",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Positions",
+      "type": "array"
+    },
+    "working_orders": {
+      "description": "Unfilled IBKR orders.",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Working Orders",
+      "type": "array"
+    }
+  },
+  "required": [
+    "as_of",
+    "account_id",
+    "cash",
+    "nlv"
+  ],
+  "title": "TradingState",
+  "type": "object"
+}
