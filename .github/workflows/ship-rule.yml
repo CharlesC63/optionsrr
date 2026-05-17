@@ -3,37 +3,61 @@ name: ship-rule
 # Runs `scripts/compute_ship_metrics.py` on any PR that touches a sleeve.
 # Four-metric ship rule (mechanical): AUC >= 0.55 AND path-IC >= 0.04 AND
 # DSR > 0.95 AND post-cost Sharpe > 1.0. Any failure blocks the PR.
+#
+# Always runs on every PR so branch protection's "required check" is always
+# satisfied. When no sleeve / signal / indicator files changed the job exits
+# 0 with a no-op log. Path-relevance is determined inside the job rather than
+# by GitHub's workflow-level `paths:` filter (which silently skips the
+# workflow and leaves branch protection in BLOCKED state).
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "src/optionsr/sleeves/**"
-      - "src/optionsr/signals/**"
-      - "src/optionsr/indicators/**"
-      - "scripts/compute_ship_metrics.py"
-      - ".github/workflows/ship-rule.yml"
 
 jobs:
   ship-rule:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout
+      - name: Checkout (with full history for diff)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect relevant changes
+        id: relevant
+        run: |
+          set -euo pipefail
+          git fetch origin "${{ github.base_ref }}"
+          CHANGED="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD \
+            -- 'src/optionsr/sleeves/**' 'src/optionsr/signals/**' \
+               'src/optionsr/indicators/**' 'scripts/compute_ship_metrics.py' \
+               '.github/workflows/ship-rule.yml' || true)"
+          if [[ -z "$CHANGED" ]]; then
+            echo "no-op: no sleeve/signal/indicator/script/workflow files changed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant changes detected:"
+            echo "$CHANGED"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install uv
+        if: steps.relevant.outputs.run == 'true'
         uses: astral-sh/setup-uv@v3
         with:
           version: "latest"
 
       - name: Set up Python (project pin)
+        if: steps.relevant.outputs.run == 'true'
         run: uv python install
 
       - name: Sync deps
+        if: steps.relevant.outputs.run == 'true'
         run: uv sync --frozen --all-extras
 
       - name: Detect which sleeves changed
+        if: steps.relevant.outputs.run == 'true'
         id: sleeves
         run: |
           set -euo pipefail
@@ -44,7 +68,7 @@ jobs:
           echo "EOF"       >> "$GITHUB_OUTPUT"
 
       - name: Compute ship metrics for each touched sleeve
-        if: steps.sleeves.outputs.list != ''
+        if: steps.relevant.outputs.run == 'true' && steps.sleeves.outputs.list != ''
         run: |
           set -euo pipefail
           mkdir -p optionsr_logs/ship_runs
@@ -59,7 +83,7 @@ jobs:
           done <<< "${{ steps.sleeves.outputs.list }}"
 
       - name: Upload ship_runs artifacts
-        if: always()
+        if: always() && steps.relevant.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ship_runs-pr-${{ github.event.pull_request.number }}
