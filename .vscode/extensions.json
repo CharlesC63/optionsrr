@@ -1,0 +1,18 @@
+{
+  "// Two-window discipline (CLAUDE.md): VS Code = IDE, macOS Terminal = Claude Code runtime.": "",
+  "// DO NOT add anthropic.claude-code here — that would re-couple the two windows.": "",
+
+  "recommendations": [
+    "charliermarsh.ruff",
+    "ms-python.python",
+    "ms-python.mypy-type-checker",
+    "tamasfe.even-better-toml",
+    "redhat.vscode-yaml"
+  ],
+  "unwantedRecommendations": [
+    "ms-python.black-formatter",
+    "ms-python.autopep8",
+    "ms-python.isort",
+    "anthropic.claude-code"
+  ]
+}
