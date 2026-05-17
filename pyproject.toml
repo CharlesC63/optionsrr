@@ -62,6 +62,16 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "N", "RUF"]
 ignore = ["E501"]
 
+# AFML primitives (Phase 6) follow López de Prado's mathematical notation
+# (single-uppercase identifiers for design matrices ``X``, sample lengths
+# ``T``, trial counts ``N``; ``frac_diff_FFD`` matches AFML §5.5 reference).
+# Greek letters in comments mirror the source equations (γ, σ, α, Φ) and
+# would be lossy to ASCII-fold. These are intentional choices, not style
+# regressions, and are scoped to the AFML package and its tests only.
+[tool.ruff.lint.per-file-ignores]
+"src/optionsr/lib/afml/**/*.py" = ["N802", "N803", "N806", "RUF002", "RUF003"]
+"tests/afml/**/*.py" = ["N802", "N803", "N806", "RUF002", "RUF003"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
@@ -73,9 +83,12 @@ filterwarnings = [
     "ignore::DeprecationWarning:pytest_asyncio.*",
 ]
 
-# Mypy global config: lenient. The strict file (`contracts.py`) is invoked
-# directly by the `contract-compat` CI workflow as `mypy --strict src/optionsr/contracts.py`.
-# See LOCK-003: contracts.py is the only file under mypy --strict by design.
+# Mypy global config: lenient. Strict scope: `contracts.py` (LOCK-003) plus
+# the AFML primitives package (Phase 6 — Devs Platform allow list covers
+# `src/optionsr/lib/**`). The `contract-compat` CI workflow invokes
+# `mypy --strict src/optionsr/contracts.py` directly; AFML strictness is
+# enforced by `mypy --strict src/optionsr/lib/afml/` in the Phase 6
+# pre-flight gates and is reasserted here so a bare `uv run mypy` is honest.
 [tool.mypy]
 python_version = "3.12"
 strict = false
@@ -87,6 +100,31 @@ mypy_path = "src"
 [[tool.mypy.overrides]]
 module = "optionsr.contracts"
 strict = true
+
+# AFML primitives (Phase 6) are also strict-typed.
+[[tool.mypy.overrides]]
+module = "optionsr.lib.afml.*"
+strict = true
+
+# The scientific stack ships no type stubs we can rely on; tell strict mode
+# to treat third-party imports as Any so AFML strictness focuses on
+# first-party signatures rather than upstream library typings.
+[[tool.mypy.overrides]]
+module = [
+    "pandas",
+    "pandas.*",
+    "scipy",
+    "scipy.*",
+    "statsmodels",
+    "statsmodels.*",
+    "sklearn",
+    "sklearn.*",
+    "mlfinpy",
+    "mlfinpy.*",
+    "shap",
+    "shap.*",
+]
+ignore_missing_imports = true
 
 [tool.importlinter]
 root_packages = ["optionsr"]
