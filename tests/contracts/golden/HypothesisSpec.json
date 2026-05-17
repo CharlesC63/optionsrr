@@ -1,0 +1,56 @@
+{
+  "description": "Strategy spec emitted by the Hypothesis Agent.\n\nThe Hypothesis Agent has **no trading authority** (LOCK-004). A\n``HypothesisSpec`` is a candidate idea consumed by Quants, never an order.",
+  "properties": {
+    "as_of": {
+      "description": "Emission time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "confidence": {
+      "description": "Self-reported confidence in [0, 1].",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "features": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "Proposed feature vector.",
+      "title": "Features",
+      "type": "object"
+    },
+    "hypothesis_id": {
+      "description": "Unique hypothesis identifier.",
+      "title": "Hypothesis Id",
+      "type": "string"
+    },
+    "params": {
+      "additionalProperties": true,
+      "description": "Proposed sleeve parameter overrides.",
+      "title": "Params",
+      "type": "object"
+    },
+    "rationale": {
+      "description": "Opus's natural-language justification.",
+      "title": "Rationale",
+      "type": "string"
+    },
+    "sleeve_id": {
+      "description": "One of the 12 strategy sleeves (validated downstream).",
+      "title": "Sleeve Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "hypothesis_id",
+    "sleeve_id",
+    "as_of",
+    "rationale",
+    "confidence"
+  ],
+  "title": "HypothesisSpec",
+  "type": "object"
+}

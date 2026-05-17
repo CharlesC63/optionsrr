@@ -1,0 +1,47 @@
+{
+  "description": "Generic input envelope passed into a LangGraph node (\u00a76.2).",
+  "properties": {
+    "as_of": {
+      "description": "Event wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "event_id": {
+      "description": "Orchestrator-issued idempotency key.",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "node": {
+      "description": "Target node name, e.g. 'regime', 'risk'.",
+      "title": "Node",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "description": "Node-specific input data.",
+      "title": "Payload",
+      "type": "object"
+    },
+    "trace_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Distributed-trace correlation id.",
+      "title": "Trace Id"
+    }
+  },
+  "required": [
+    "node",
+    "event_id",
+    "as_of"
+  ],
+  "title": "AgentInput",
+  "type": "object"
+}

@@ -1,0 +1,58 @@
+{
+  "description": "Generic output envelope produced by a LangGraph node (\u00a76.2).",
+  "properties": {
+    "as_of": {
+      "description": "Output wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Populated iff status == 'error'.",
+      "title": "Error"
+    },
+    "event_id": {
+      "description": "Echoes AgentInput.event_id.",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "node": {
+      "description": "Source node name; echoes AgentInput.node.",
+      "title": "Node",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "description": "Node-specific output data.",
+      "title": "Payload",
+      "type": "object"
+    },
+    "status": {
+      "description": "Terminal status of the node invocation.",
+      "enum": [
+        "ok",
+        "skip",
+        "error"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "node",
+    "event_id",
+    "as_of",
+    "status"
+  ],
+  "title": "AgentOutput",
+  "type": "object"
+}
