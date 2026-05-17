@@ -4,14 +4,15 @@ name: contract-compat
 # or without a version bump. Source: §7.3, §8 (LOCK-003).
 #
 # Only `src/optionsr/contracts.py` is under mypy --strict (§11 hard rule).
+#
+# Always runs on every PR so branch protection's "required check" is always
+# satisfied. When contracts.py / stable.py are untouched the job exits 0
+# with a no-op log. Path-relevance is determined inside the job rather than
+# by GitHub's workflow-level `paths:` filter.
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "src/optionsr/contracts.py"
-      - "src/optionsr/lib/stable.py"
-      - ".github/workflows/contract-compat.yml"
 
 jobs:
   contract-compat:
@@ -23,24 +24,45 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Detect relevant changes
+        id: relevant
+        run: |
+          set -euo pipefail
+          git fetch origin "${{ github.base_ref }}"
+          CHANGED="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD \
+            -- 'src/optionsr/contracts.py' 'src/optionsr/lib/stable.py' \
+               '.github/workflows/contract-compat.yml' || true)"
+          if [[ -z "$CHANGED" ]]; then
+            echo "no-op: contracts.py / stable.py / contract-compat.yml not changed by this PR."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant changes detected:"
+            echo "$CHANGED"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install uv
+        if: steps.relevant.outputs.run == 'true'
         uses: astral-sh/setup-uv@v3
         with:
           version: "latest"
 
       - name: Set up Python (project pin)
+        if: steps.relevant.outputs.run == 'true'
         run: uv python install
 
       - name: Sync deps
+        if: steps.relevant.outputs.run == 'true'
         run: uv sync --frozen --all-extras
 
       - name: mypy --strict on contracts.py only
+        if: steps.relevant.outputs.run == 'true'
         run: uv run mypy --strict src/optionsr/contracts.py
 
       - name: Diff contracts.py vs base branch
+        if: steps.relevant.outputs.run == 'true'
         id: diff
         run: |
-          git fetch origin "${{ github.base_ref }}"
           # Initial-creation exemption per LOCK-003 rule 3:
           # "Adding a new @stable_contract function does not require a new
           # LOCK on its own — it requires citing the LOCK that authorised
@@ -58,7 +80,7 @@ jobs:
           fi
 
       - name: Require LOCK ref and version bump on contract change
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.relevant.outputs.run == 'true' && steps.diff.outputs.changed == 'true'
         run: |
           # Every @stable_contract decorated function modified in this PR must
           # cite a NEW LOCK reference (i.e., a LOCK file that did not exist on
