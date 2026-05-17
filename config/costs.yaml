@@ -1,0 +1,77 @@
+# OptionsRR — Transaction Cost Model
+# Owner: Lead-Platform (Devs Guild)
+# Authority: edited only via PR + LOCK approval (no Claude self-mutation)
+# Schema version: v1 (2026-05-16)
+#
+# All values are in USD unless noted. Costs are applied per-contract per-leg
+# at backtest + paper + live, identical formula across all three runtimes.
+
+schema_version: "1.0"
+last_updated: "2026-05-16"
+owner: "Lead-Platform"
+
+# === IBKR commission schedule (Tiered, options) ===
+# https://www.interactivebrokers.com/en/pricing/commissions-options.php
+# Tiered is cheaper than Fixed past ~30 contracts/month.
+broker:
+  name: "ibkr"
+  schedule: "tiered"
+  commission_per_contract_usd: 0.65       # ≤ 10,000 ADV; falls to 0.50/0.25 at higher tiers
+  exchange_fee_per_contract_usd: 0.30     # blended OCC + exchange + regulatory
+  clearing_fee_per_contract_usd: 0.04
+  min_commission_per_order_usd: 1.00
+  max_commission_pct_of_premium: 1.00     # IBKR caps commission at 1% of trade value
+
+# === Slippage assumptions ===
+# Applied as half-spread crossed on entry AND exit (worst-case retail liquidity).
+slippage:
+  model: "half_spread_crossed"            # alternative: "fixed_cents", "vwap_drift"
+
+  # Per-instrument tier; lookup by underlying symbol class.
+  tiers:
+    mega_cap:                             # SPY, QQQ, AAPL, MSFT, NVDA
+      half_spread_cents_per_contract: 1.0
+      max_spread_cents: 2.0
+      tickers: ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA"]
+
+    large_cap:                            # S&P 100, top sector ETFs
+      half_spread_cents_per_contract: 2.5
+      max_spread_cents: 5.0
+
+    mid_cap:                              # 150-200 spec-target universe baseline
+      half_spread_cents_per_contract: 5.0
+      max_spread_cents: 10.0
+
+    small_cap:                            # below spec target; should be excluded by universe rules
+      half_spread_cents_per_contract: 10.0
+      max_spread_cents: 25.0
+
+  # IV-rank adjustment: high-vol regimes widen spreads.
+  iv_rank_adjustments:
+    - {iv_rank_min: 0.0,  iv_rank_max: 0.5,  multiplier: 1.0}
+    - {iv_rank_min: 0.5,  iv_rank_max: 0.85, multiplier: 1.5}
+    - {iv_rank_min: 0.85, iv_rank_max: 1.01, multiplier: 2.5}   # Lock 7 ceiling territory
+
+# === SEC / FINRA fees (sell-side only, options) ===
+# Section 31 fee + ORF + TAF
+regulatory:
+  sec_section_31_per_dollar_notional: 0.0000278    # SEC fee Q2 2026 ($27.80 / $1M notional)
+  orf_per_contract_usd: 0.0494                     # OCC option regulatory fee
+  taf_per_contract_usd: 0.00279                    # FINRA TAF, sells only
+
+# === Borrow / financing (for short legs / long-dated holds) ===
+financing:
+  hard_to_borrow_rate_annual: 0.05        # placeholder until per-name HTB rates wired in
+  cash_settlement_lag_days: 1             # T+1 from May 2024
+
+# === Backtest accounting flags ===
+backtest:
+  apply_slippage_on_assignment: true      # assigned legs incur full half-spread on stock side
+  apply_commission_on_expiration: false   # OCC charges nothing on auto-expiry
+  intraday_commission_multiplier: 1.0     # set >1.0 if simulating taxi-style overtrading
+
+# === References ===
+# - IBKR pricing: https://www.interactivebrokers.com/en/pricing/commissions-options.php
+# - SEC fee rate: https://www.sec.gov/rules/other/2026/34-99000.pdf (placeholder)
+# - OCC fee schedule: https://www.theocc.com/risk-management/fees
+# - Decision lock referencing this file: docs/locks/LOCK-002_costs.md (TBD)

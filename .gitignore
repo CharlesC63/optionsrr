@@ -1,0 +1,89 @@
+# === Secrets ===
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# === Python ===
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# === Virtualenvs ===
+.venv/
+venv/
+env/
+.python-version
+
+# === Testing / coverage ===
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# === MLflow / experiment tracking ===
+mlruns/
+mlartifacts/
+*.joblib
+*.pkl
+*.pickle
+
+# === Data — all parquet except the cemetery ===
+data/*.parquet
+!data/cemetery.parquet
+
+# === Data — caches ===
+data/cache/
+data/raw/
+data/staging/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite-journal
+
+# === Notebooks ===
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# === Logs ===
+*.log
+optionsr_logs/*.log
+!optionsr_logs/decisions/
+!optionsr_logs/indicator_eval/
+!optionsr_logs/ship_runs/
+!optionsr_logs/cemetery/
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === macOS ===
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# === Claude Code session artifacts ===
+.claude/state/
+.claude/sessions/
+.claude/cache/
+
+# === Local tool outputs ===
+*.bak
+*.tmp
+
+# === Personal scratch (Phase 0 carry-over, not for git) ===
+optionsr_triage.md
+optionsrr_preflight.md
