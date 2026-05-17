@@ -243,3 +243,78 @@ AFML package is a **new leaf** of the import graph. Imports limited to: stdlib +
 2. README note: `uv sync --all-extras && uv pip install -e .` for editable install.
 3. Top-of-session `git worktree prune` ritual before any agent dispatch.
 4. `.vscode/settings.json` — pin formatter to Ruff to stop the indicator-tests reflow loop.
+---
+
+## 2026-05-17 · CI cleanup · path-filtered workflows → always-post-success
+
+**Commit:** `b42d893` — `chore(ci): convert path-filtered workflows to always-post-success (#4)`
+**Branch merged:** `chore/ci-always-post-success` (squash-merged via **green button — no admin bypass**)
+**Lead:** Devs Platform
+
+### Problem
+
+Branch protection on `main` listed 5 required checks:
+`lock_integrity`, `import_linter`, `contract-compat`, `ship-rule`, `registry_guard`.
+
+The first two ran on every PR. The latter three had workflow-level `paths:`
+filters that silently **skipped the workflow entirely** when paths didn't
+match — leaving branch protection in permanent `BLOCKED` state.
+
+This forced admin bypass on every PR:
+- PR #1 (LOCK-003 contracts) — admin bypass
+- PR #2 (92 feature cards)   — admin bypass
+- PR #3 (AFML primitives)    — admin bypass
+- Phase 4/5/6 log entries direct-pushed to main — admin bypass
+
+With Phase 7 about to ship 6 signal-sleeve PRs this would have been 6×
+more bypass noise plus indefinite Phase 8+ overhead.
+
+### Fix
+
+For each of the three workflows:
+
+- Removed the workflow-level `paths:` filter (so the workflow always runs).
+- Added a "Detect relevant changes" step that diffs against the base ref
+  and sets a job output `run=true|false`.
+- Gated all real work on `if: steps.relevant.outputs.run == 'true'`.
+- When `run=false` the job exits successfully with a clear no-op log.
+
+The actual gate logic is preserved byte-for-byte:
+- `ship-rule.yml`: sleeve detection + `compute_ship_metrics.py` invocation
+- `registry_guard.yml`: `promote.py` trailer check on `models/registry.yaml` writes
+- `contract-compat.yml`: LOCK-003 rule-3 initial-creation exemption +
+  new-LOCK pairing requirement + version-bump check on `@stable_contract`
+  signature changes
+
+Only the **gating mechanism** changed (path-filter → internal detection).
+
+### Proof
+
+PR #4 itself was the test. All 5 required checks posted statuses:
+- `lock_integrity`        ✅ pass  6s
+- `import_linter`         ✅ pass  19s
+- `ship-rule`             ✅ pass  21s  (no-op — workflow-only PR)
+- `registry_guard`        ✅ pass  6s   (no-op — workflow-only PR)
+- `contract-compat`       ✅ pass  25s  (no-op — workflow-only PR)
+
+`mergeStateStatus: CLEAN` → green merge button worked → admin override
+never invoked. **First PR in the project's history merged through the
+normal flow.**
+
+### Files touched
+
+- `.github/workflows/ship-rule.yml`        (+42 / -18)
+- `.github/workflows/registry_guard.yml`   (+11 / unchanged)
+- `.github/workflows/contract-compat.yml`  (+34)
+
+All three live in the Devs Platform Lead allow list (`.github/workflows/`).
+No LOCK file required.
+
+### Carryover
+
+- This MASTER_LOG entry is the **first one** going through a PR rather
+  than a direct admin-bypassed push to main — proving the normal flow
+  works for `optionsr_logs/` writes too (no required check matches that
+  path so all 3 converted workflows will post `no-op success`).
+- Phase 7 build prompts can now assume green-button merges for every
+  PR. Update the build-prompt template to drop the `--admin` flag.
