@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__gate_sector_breadth
+indicator: b3_ensemble
+sub_part: gate_sector_breadth
+description: Fraction of sector members trading below their own lookback MA; hard
+  gate floor 0.50 (sector-wide weakness required).
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Gate-only field per Decision Lock 8 (Q2: sector breadth floor=0.50 flat, simpler
+  than calibrated). Universe: spec-target 150-200 + 11 sector ETFs.'

@@ -1,0 +1,16 @@
+feature_id: quant_pivots__ave_up
+indicator: quant_pivots
+sub_part: ave_up
+description: Rolling SMA of per-period percentage up-moves (100*(prior_high - prior_open)/prior_close)
+  over calculation_period bars.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 1
+implementation_uri: src/optionsr/indicators/quant_pivots.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Percentage units; look-ahead safe — uses prior bar's OHLC per TOS [1] lookback.

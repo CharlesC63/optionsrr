@@ -1,0 +1,18 @@
+feature_id: f7
+indicator: S_GEX
+sub_part: gex_distance
+description: Distance from current spot price to the zero-gamma flip level, normalised
+  by ATM 1-sigma (using ORATS iv30d for consistency).
+lineage: Unusual Whales /stock/{ticker}/spot-exposures/strike (zero-gamma flip distance);
+  ORATS /summaries iv30d for normalisation
+implementation_uri: src/optionsr/signals/S_GEX/f7.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 15m
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 5: never over-rely on market-tide on calm days; GEX distance alpha
+  concentrated in stress regimes.'

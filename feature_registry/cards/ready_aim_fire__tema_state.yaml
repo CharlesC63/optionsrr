@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__tema_state
+indicator: ready_aim_fire
+sub_part: tema_state
+description: 'TEMA trend state: +1 (uptrend, low > savg+matr), -1 (downtrend, high
+  < savg-matr), 0 (neutral).'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: tema_period=28, savg_shift=14, atr_period=10, matr_coef=0.5.

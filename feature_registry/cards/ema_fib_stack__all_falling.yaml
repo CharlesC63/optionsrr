@@ -1,0 +1,16 @@
+feature_id: ema_fib_stack__all_falling
+indicator: ema_fib_stack
+sub_part: all_falling
+description: 'Boolean: True when every EMA in [8, 13, 21, 34, 55, 89] has a negative
+  first-difference at this bar.'
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/ema_fib_stack.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Slope confirmation component; combined with bear_aligned to yield state='bear'.

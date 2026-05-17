@@ -1,0 +1,16 @@
+feature_id: hi_lo_pro__band_str
+indicator: hi_lo_pro
+sub_part: band_str
+description: 'Human-readable OB/OS band label: one of OB_EXTREME, OB, MIDDLE, OS,
+  OS_EXTREME (NONE during warmup).'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 6
+implementation_uri: src/optionsr/indicators/hi_lo_pro.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: String encoding of the signal int; useful for logging and regime-state labelling.

@@ -1,0 +1,17 @@
+feature_id: f9
+indicator: S_FLOW
+sub_part: vwks
+description: Volume-weighted Kelly score aggregated from UW /stock/{ticker}/option-contracts;
+  measures aggregate directional conviction weighted by contract volume.
+lineage: Unusual Whales /stock/{ticker}/option-contracts (volume-weighted Kelly score)
+implementation_uri: src/optionsr/signals/S_FLOW/f9.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 2: strict size and ask-side filters required before aggregating
+  contract flow.'

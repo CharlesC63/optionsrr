@@ -1,0 +1,17 @@
+feature_id: f11
+indicator: S_NETP
+sub_part: pcr_change
+description: Daily change in put/call ratio; captures directional shifts in hedging
+  demand relative to the prior session.
+lineage: Unusual Whales /net-prem-ticks (put/call ratio daily delta)
+implementation_uri: src/optionsr/signals/S_NETP/f11.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 7: never mix horizons; 5m PCR ticks → intraday signals only. §13
+  pitfall 6: walk-forward validate for decay.'

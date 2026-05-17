@@ -1,0 +1,16 @@
+feature_id: ten_x_bars__volume_strength
+indicator: ten_x_bars
+sub_part: volume_strength
+description: 'Boolean flag: True when pVol = (volume - prior_SMA20) / prior_SMA20
+  * 100 >= 50 — volume spike confirming trend.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 5
+implementation_uri: src/optionsr/indicators/ten_x_bars.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: volume_period=20, volume_strength_pct=50.0. Cyan-dot signal in TOS visualization.

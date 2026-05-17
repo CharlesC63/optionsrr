@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__ensemble_fires
+indicator: b3_ensemble
+sub_part: ensemble_fires
+description: 'Boolean gate outcome: True when ensemble_score >= 12.0 AND gate_iv_rank
+  <= 0.85 AND gate_sector_breadth >= 0.50.'
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Derived from B3Ensemble.fires(score) method. All three conditions must be met
+  simultaneously.

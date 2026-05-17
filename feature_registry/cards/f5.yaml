@@ -1,0 +1,17 @@
+feature_id: f5
+indicator: S_IV
+sub_part: smirk
+description: 'IV smirk: (dlt25Iv30d - dlt75Iv30d) / iv30d from ORATS Strikes; put-call
+  skew normalized by ATM level.'
+lineage: 'ORATS /strikes: putMidIv(delta-25) - callMidIv(delta+25); /summaries iv30d;
+  see Appendix E'
+implementation_uri: src/optionsr/signals/S_IV/f5.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: null

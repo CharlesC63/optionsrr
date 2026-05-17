@@ -1,0 +1,17 @@
+feature_id: momentum_continuation__signal
+indicator: momentum_continuation
+sub_part: signal
+description: 'Breakout continuation trigger: +1 when close >= bb_upper AND MACD hist
+  > 0 AND volume surge; -1 for short; 0 none.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 2
+implementation_uri: src/optionsr/indicators/momentum_continuation.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: bb_period=20, bb_std=2.0, macd_fast=12, macd_slow=26, macd_signal=9, volume_period=20,
+  volume_multiplier=1.3.

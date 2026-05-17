@@ -1,0 +1,16 @@
+feature_id: f5a
+indicator: S_IV
+sub_part: term_slope_30_90
+description: 'IV term-structure slope: iv90d minus iv30d from ORATS Summaries; positive
+  indicates contango (vol rising with tenor).'
+lineage: 'ORATS /summaries: iv90d - iv30d; see Appendix E'
+implementation_uri: src/optionsr/signals/S_IV/f5a.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: null

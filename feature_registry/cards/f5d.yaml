@@ -1,0 +1,17 @@
+feature_id: f5d
+indicator: S_IV
+sub_part: earn_effect_norm
+description: 'Earnings IV move normalised by history: impliedEarningsMove divided
+  by absAvgErnMv from ORATS Summaries+Cores; implied vs realised earnings move ratio.'
+lineage: 'ORATS /summaries: impliedEarningsMove; /cores: absAvgErnMv; see Appendix
+  E'
+implementation_uri: src/optionsr/signals/S_IV/f5d.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: null

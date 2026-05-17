@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__adx
+indicator: ready_aim_fire
+sub_part: adx
+description: Average Directional Index (14-period Wilder) measuring trend strength
+  regardless of direction.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: adx_period=14; optional filter threshold adx_threshold=20.

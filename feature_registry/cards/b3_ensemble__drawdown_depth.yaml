@@ -1,0 +1,16 @@
+feature_id: b3_ensemble__drawdown_depth
+indicator: b3_ensemble
+sub_part: drawdown_depth
+description: Percent decline from rolling-lookback peak; larger drawdown = stronger
+  capitulation candidate (scaled x100 in score).
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Returned as positive fraction in [0, 1+]. Five-lookback aggregation.

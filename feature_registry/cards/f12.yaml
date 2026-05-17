@@ -1,0 +1,17 @@
+feature_id: f12
+indicator: S_DP
+sub_part: dp_imbalance
+description: 'Dark-pool directional imbalance: (buy print volume minus sell print
+  volume) divided by total dark-pool volume at NBBO edge.'
+lineage: Unusual Whales dark-pool aggregation (dp_imbalance ratio)
+implementation_uri: src/optionsr/signals/S_DP/f12.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 4: never trade dark-pool prints as a primary signal (non-stationary
+  per Buti-Rindi-Werner 2022).'

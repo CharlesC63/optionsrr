@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__sector_breadth
+indicator: b3_ensemble
+sub_part: sector_breadth
+description: Fraction of sector members below their own lookback MA (inverse of conventional
+  bullish breadth); sector-wide weakness indicator.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Universe: 150-200 tickers + 11 sector ETFs per Decision Lock 9 (Q3). Defaults
+  to 0.5 if sector_close not supplied.'

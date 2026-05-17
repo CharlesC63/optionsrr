@@ -1,0 +1,17 @@
+feature_id: reversal_signals__signal
+indicator: reversal_signals
+sub_part: signal
+description: 'Exhaustion reversal signal: +1=LOHB long reversal at 21-bar low, -1=HOLB
+  short reversal at 21-bar high, 0=no signal.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 3
+implementation_uri: src/optionsr/indicators/reversal_signals.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: lookback=21 default. Mutually exclusive; zero-range bars (high==low both true)
+  default to 0.

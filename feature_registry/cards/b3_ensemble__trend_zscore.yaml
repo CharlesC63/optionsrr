@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__trend_zscore
+indicator: b3_ensemble
+sub_part: trend_zscore
+description: Volatility-adjusted cumulative return z-score (Moskowitz-Ooi-Pedersen
+  2012 t-stat) aggregated across five lookbacks; inverted so negative trend scores
+  high.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Lookbacks [10,20,40,60,120]; z = log(C_t/C_{t-L}) / (sigma * sqrt(L)).

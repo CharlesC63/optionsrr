@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__ensemble_score
+indicator: b3_ensemble
+sub_part: ensemble_score
+description: Equal-weight (1/N) average of six B3 components across five lookbacks
+  [10,20,40,60,120]; dimensionless capitulation strength score.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Threshold for entry: DEFAULT_ENSEMBLE_THRESHOLD=12.0 per Decision Lock 11
+  (Q5: equal-weight 1/N, DeMiguel 2009).'

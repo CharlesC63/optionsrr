@@ -1,0 +1,16 @@
+feature_id: squeeze_ultra__bb_lower
+indicator: squeeze_ultra
+sub_part: bb_lower
+description: Lower Bollinger Band (EMA21 - 2.0 * StDev21); outer support level used
+  to compute squeeze compression.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 7
+implementation_uri: src/optionsr/indicators/squeeze_ultra.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: bb_mult=2.0 default. Price-anchored — non-stationary across tickers.

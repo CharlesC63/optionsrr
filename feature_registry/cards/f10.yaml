@@ -1,0 +1,17 @@
+feature_id: f10
+indicator: S_NETP
+sub_part: net_premium_z
+description: Z-score of net premium tick aggregation from UW /net-prem-ticks; standardised
+  measure of buy-minus-sell premium imbalance.
+lineage: Unusual Whales /net-prem-ticks (net_premium_z over rolling window)
+implementation_uri: src/optionsr/signals/S_NETP/f10.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '§13 pitfall 2: strict flow filters required before aggregating net premium
+  ticks.'

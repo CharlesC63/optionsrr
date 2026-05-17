@@ -1,0 +1,16 @@
+feature_id: b3_ensemble__volume_confirmation
+indicator: b3_ensemble
+sub_part: volume_confirmation
+description: Z-score of current volume vs trailing-lookback baseline; high positive
+  values indicate forced-selling capitulation volume.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: z = (volume - mu_lb) / sigma_lb. Five-lookback aggregation.

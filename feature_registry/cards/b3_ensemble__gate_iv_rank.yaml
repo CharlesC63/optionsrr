@@ -1,0 +1,17 @@
+feature_id: b3_ensemble__gate_iv_rank
+indicator: b3_ensemble
+sub_part: gate_iv_rank
+description: IV rank in [0, 1] over trailing 252-day window; hard gate ceiling 0.85
+  — above which call-debit-spread structure required.
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/b3_ensemble.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Gate-only field (Bakshi-Kapadia 2003 long-premium friction per Decision Lock
+  7 / Q1). Not included in score.

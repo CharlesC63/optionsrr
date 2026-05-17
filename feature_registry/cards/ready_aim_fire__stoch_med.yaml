@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__stoch_med
+indicator: ready_aim_fire
+sub_part: stoch_med
+description: Normalized medium stochastic k2 = StochFull(8,5,EMA) mapped to [-1,+1];
+  regime-gate for the SC accumulator.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: bounded
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: k2_period=8, k2_smoothing=5; sign of k2 controls accumulator direction.

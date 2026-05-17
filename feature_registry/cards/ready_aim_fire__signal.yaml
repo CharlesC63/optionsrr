@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__signal
+indicator: ready_aim_fire
+sub_part: signal
+description: 'State-machine trigger: 0=none, ±1=READY, ±2=AIM, ±3=FIRE; sign indicates
+  long/short direction.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'State codes: READY=|SC|==1, AIM=|SC|>1, FIRE=AIM+MajorSignal in matching direction.'

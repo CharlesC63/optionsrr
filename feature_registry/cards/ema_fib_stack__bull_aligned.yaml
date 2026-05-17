@@ -1,0 +1,16 @@
+feature_id: ema_fib_stack__bull_aligned
+indicator: ema_fib_stack
+sub_part: bull_aligned
+description: 'Boolean: True when close > EMA8 > EMA13 > EMA21 > EMA34 > EMA55 > EMA89
+  (strict chain).'
+lineage: OptionsR carry-forward; OptionsR carry-forward
+implementation_uri: src/optionsr/indicators/ema_fib_stack.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Price-alignment condition only; does not require all EMAs rising (that is all_rising).

@@ -1,0 +1,16 @@
+feature_id: f5c
+indicator: S_IV
+sub_part: vrp_30d
+description: '30-day variance risk premium proxy: iv30d minus orHv30d from ORATS Cores
+  + /hist/hv; measures implied-vs-realised vol spread.'
+lineage: 'ORATS /summaries+/hist/hv: iv30d - orHv30d; see Appendix E'
+implementation_uri: src/optionsr/signals/S_IV/f5c.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: null

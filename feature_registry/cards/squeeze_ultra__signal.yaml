@@ -1,0 +1,17 @@
+feature_id: squeeze_ultra__signal
+indicator: squeeze_ultra
+sub_part: signal
+description: 'Primary composite trigger: +1 ideal squeeze long (mid-compression +
+  bullish EMA stack + slope up), -1 for short, 0 none.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 7
+implementation_uri: src/optionsr/indicators/squeeze_ultra.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: categorical
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Default params: length=21, bb_mult=2.0, kc_mult_mid=1.5, ema_short=8, ema_mid=13,
+  ema_long=21, slope_lookback=1.'

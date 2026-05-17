@@ -1,0 +1,16 @@
+feature_id: ready_aim_fire__sc
+indicator: ready_aim_fire
+sub_part: sc
+description: 'Stochastic-confluence accumulator (SC): cumulative signed cross-count
+  of k1 vs k2 within each k2-regime block.'
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 4
+implementation_uri: src/optionsr/indicators/ready_aim_fire.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: '|SC|==1→READY, |SC|>=2→AIM. Block resets at every sign-flip of k2.'

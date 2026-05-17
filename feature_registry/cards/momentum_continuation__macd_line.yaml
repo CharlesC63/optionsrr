@@ -1,0 +1,16 @@
+feature_id: momentum_continuation__macd_line
+indicator: momentum_continuation
+sub_part: macd_line
+description: MACD line (EMA12 of close minus EMA26 of close); raw momentum spread
+  before signal smoothing.
+lineage: OptionsR carry-forward; charles_tos_indicators_source.md section 2
+implementation_uri: src/optionsr/indicators/momentum_continuation.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 5m+1d
+stationarity: stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: Intermediate computed series. macd_hist = macd_line - EMA9(macd_line).
