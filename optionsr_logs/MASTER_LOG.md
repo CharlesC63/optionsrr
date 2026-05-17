@@ -318,3 +318,100 @@ No LOCK file required.
   path so all 3 converted workflows will post `no-op success`).
 - Phase 7 build prompts can now assume green-button merges for every
   PR. Update the build-prompt template to drop the `--admin` flag.
+## 2026-05-17 · Phase 7 PR-A1 · per-ticker schema + 113-ticker universe + lint guard
+
+**Commit:** `75e0d41` — `feat(registry): PR-A1 per-ticker schema + 113-ticker universe + lint guard (#7)`
+**Branch merged:** `feat/phase7-pr-a1` (squash-merged via **green button — no admin bypass**)
+**Lead:** Signals Platform
+**Phase 7 progress:** 1 / 7 PRs done (PR-A1 ✅ · PR-A2 S_IV · PR-B S_NETP · PR-C S_DP · PR-D S_GEX · PR-E S_FLOW · PR-F S_SM)
+
+### What shipped
+
+PR-A1 is **infra-only** — the foundation that every Phase 7 signal PR will write into. It carves out the per-ticker frac-diff registry and pins the universe.
+
+Six artifacts in one commit (119 files / 1901 insertions):
+
+1. **`config/universe.yaml`** — 113 tickers across 7 buckets, version `v1-2026-05`. Includes `signal_eligibility_defaults` and a `data_status` block documenting which tickers have ORATS history in S3 vs which need Phase 8 backfill.
+2. **`scripts/per_ticker_lint.py`** — Pydantic v2 strict schema (`extra="forbid"`) with 8 CI-enforced invariants. Reused the loader pattern from `feature_card_lint.py`.
+3. **`.github/workflows/per_ticker_guard.yml`** — 6th required check on `main`. Follows the always-post-success pattern established in PR #4.
+4. **`src/optionsr/signals/_persistence.py`** — `write_frac_diff_d()` + `read_per_ticker()` helpers. First module under `signals/` — gated by import-linter's "signal sleeves never depend on strategy sleeves" contract.
+5. **`tests/registry/test_per_ticker_lint.py`** (15 tests) + **`tests/signals/test_persistence.py`** (11 tests). Net: +26 tests → **226 passed, 7 skipped** (was 200 + 7).
+6. **113 seed YAMLs** under `feature_registry/per_ticker/<TICKER>.yaml` — all with empty `frac_diff: {}`. PR-E (S_FLOW) is scheduled to be the first real write.
+
+### Schema — 8 invariants enforced at CI
+
+```
+1. filename match               (ticker == file stem)
+2. universe membership          (ticker ∈ config/universe.yaml::tickers)
+3. feature exists in cards/     (FK → feature_registry/cards/)
+4. stationarity gate            (frac_diff_required OR non_stationary)
+5. adf_pvalue <= adf_threshold
+6. 0 ≤ d ≤ 1
+7. extra="forbid"               (Pydantic strict)
+8. empty-at-seed valid          (frac_diff: {} OK pre-Phase-8 backfill)
+```
+
+Schema fields: `ticker`, `universe_version`, `last_updated`, `frac_diff` (dict of `FracDiffEntry`), `calibration` (reserved for Phase 8+), `regime_tags` (reserved for Phase 9+).
+
+### The 113-ticker decision
+
+Discovered during planning that the OptionsRR-40 planned universe and the S3 carry-forward (`s3://optionsr-research-raw-2026/orats_data/`) are **near-disjoint**:
+
+- **OptionsRR-40 planned:** SPY QQQ IWM + 7 mega-cap singles (NVDA TSLA AAPL MSFT AMZN META GOOGL) + 10 sector ETFs (XLB XLE XLF XLI XLK XLP XLRE XLU XLV XLY) + 4 macro (TLT UUP GLD USO) + 8 large-caps (BRKB JPM V WMT XOM UNH HD NFLX) + 6 high-beta (SMCI COIN PLTR MSTR AMD CRWD) + 2 vol (VXX UVXY) = **40**
+- **S3 actual:** 79 single names (S&P-100-ish: ABT ADBE AMAT AMD AMGN AXP BA BAC BKNG BLK ... ZTS)
+- **Overlap:** 6 tickers (AMD COIN CRWD NFLX PLTR WMT)
+- **Union:** 40 + 79 − 6 = **111**
+- **Added:** XLB + XLRE to complete GICS-10 sector coverage → **113 final**
+
+34 OptionsRR-planned tickers have **no ORATS history yet** — that backfill is a Phase 8 task. Documented in `data_status.backfill_needed` inside `universe.yaml`. Seed YAMLs exist for all 113 (`frac_diff: {}` is invariant-valid).
+
+### Proof — first 6-check green PR
+
+PR #7 ran all 6 required checks. All passed first try:
+
+- `lock_integrity`     ✅ pass  6s
+- `contract-compat`    ✅ pass  6s   (no-op — no LOCK/contract touched)
+- `import_linter`      ✅ pass  20s  (3 contracts kept — `_persistence.py` correctly placed under `signals/`)
+- `registry_guard`     ✅ pass  6s   (no-op — `models/registry.yaml` untouched)
+- `ship-rule`          ✅ pass  6s   (no-op — no sleeve metric file touched)
+- **`per_ticker_guard`** ✅ pass  18s (new — validated 113 seeds)
+
+`mergeStateStatus: CLEAN` → green button → admin bypass never invoked. Two-in-a-row clean merges (PR #6 + PR #7) confirms the always-post-success pattern from PR #4 is stable.
+
+### Build-process notes
+
+- **Two-window discipline held.** Tarball assembled in sandbox, pushed to Mac `/tmp/`, extracted into a fresh worktree (`worktrees/phase7-pr-a1`). `git add -A` showed only the 119 expected new files — no formatter-reflow drift, no stray edits. The VS Code → Ruff pin from PR #6 appears to have closed that recurring footgun.
+- **First `uv run pytest` invocation failed** with `ModuleNotFoundError: mlfinpy` because the venv was being created lazily during the same command, and pytest collection imported against system Python 3.14 instead of the newly-built `.venv/python3.12`. Fixed by `uv sync --extra dev` first, then re-running. Open item: document this in the contributing notes — always `uv sync --extra dev` after fresh worktree creation.
+- **`lint-imports` is in `[project.optional-dependencies] dev`**, not base — without `--extra dev` the entrypoint script is missing. Same fix.
+
+### Carryover for PR-A2 (S_IV)
+
+- PR-A2 implements `S_IV` features f1–f5 from the ORATS Advanced Live Intraday API. First real signal sleeve client, first vcrpy fixture batch.
+- `S_IV` does not write to `feature_registry/per_ticker/` yet (no FFD on the f1–f5 raw IV-curve features — they're stationary by construction). First per-ticker writer will be **PR-E (S_FLOW)**.
+- Test fixture pattern still TBD: `vcrpy` cassettes vs hand-rolled JSON fixtures. Decision belongs in PR-A2 design.
+- `find_min_d` cadence on 1m S_FLOW (quarterly? monthly?) still open.
+- Intraday FFD gaps — drop vs pass-through — still open.
+
+### Security carryover (from this session)
+
+- 🔐 **AWS access key `AKIAYI7AGGNGG3KFYCSF`** was pasted in chat during PR-A1 planning. Rotated outside this log. Old key disabled, new key tested against `s3://optionsr-research-raw-2026/`.
+- 🔐 ORATS token rotation — still pending, separate session.
+- 🔐 Unusual Whales token rotation — still pending, separate session.
+
+### Universe lock — deferred
+
+`config/universe.yaml` is **not yet under LOCK**. Marked as **LOCK-009 candidate** to be applied **before Phase 9** (regime calibration), once the universe has been stress-tested by PR-A2 through PR-F. Premature locking would force LOCK-paired migrations on routine ticker swaps during Phase 7 build-out.
+
+### Files touched
+
+- `.github/workflows/per_ticker_guard.yml`  (new, 60 lines)
+- `config/universe.yaml`                    (new, 279 lines)
+- `scripts/per_ticker_lint.py`              (new, 288 lines)
+- `src/optionsr/signals/_persistence.py`    (new, 146 lines)
+- `tests/registry/test_per_ticker_lint.py`  (new, 303 lines)
+- `tests/signals/test_persistence.py`       (new, 147 lines)
+- `feature_registry/per_ticker/*.yaml`      (new × 113, 6 lines each)
+
+No LOCK file required (no `@stable_contract` touched, no `models/registry.yaml` touched).
+
+---
