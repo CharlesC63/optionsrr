@@ -1,0 +1,60 @@
+name: per_ticker_guard
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  per_ticker_guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect relevant changes
+        id: relevant
+        run: |
+          # Workflow uses the always-post-success pattern (see PR #4).
+          # Run the real linter only when this PR touches paths the linter cares about:
+          #   - feature_registry/per_ticker/**  (the files being validated)
+          #   - feature_registry/cards/**       (stationarity field flows into the cross-check)
+          #   - config/universe.yaml            (universe / version drives membership + version checks)
+          #   - scripts/per_ticker_lint.py      (the linter itself)
+          #   - .github/workflows/per_ticker_guard.yml (this workflow)
+          BASE_REF="${{ github.base_ref || 'main' }}"
+          git fetch origin "$BASE_REF" --depth=1 || true
+          CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          if echo "$CHANGED" | grep -qE '^(feature_registry/per_ticker/|feature_registry/cards/|config/universe\.yaml$|scripts/per_ticker_lint\.py$|\.github/workflows/per_ticker_guard\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Relevant changes detected — running linter."
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No relevant changes — posting success as no-op."
+          fi
+
+      - name: Set up Python
+        if: steps.relevant.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        if: steps.relevant.outputs.run == 'true'
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install project
+        if: steps.relevant.outputs.run == 'true'
+        run: uv sync --frozen
+
+      - name: Run per_ticker_lint
+        if: steps.relevant.outputs.run == 'true'
+        run: uv run python scripts/per_ticker_lint.py

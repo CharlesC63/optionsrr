@@ -1,0 +1,279 @@
+# OptionsRR — Merged 113-ticker trading universe
+# Owner: Lead-Platform (Devs Guild)
+# Authority: edited only via PR. NOT YET locked under a LOCK file —
+#            LOCK-009 candidate before Phase 9.
+#
+# Schema version: v1 (2026-05-17)
+# Composition: OptionsRR-planned 40-ticker universe (mega-caps + ETFs,
+#              full GICS sector coverage) UNION the 79 single names
+#              already ingested in s3://optionsr-research-raw-2026/.
+# Overlap: 6 tickers (AMD, COIN, CRWD, NFLX, PLTR, WMT).
+# Account: 569016464204, us-east-1.
+
+schema_version: "1.0"
+version: "v1-2026-05"
+last_updated: "2026-05-17"
+owner: "Lead-Platform"
+count: 113
+
+# ---------------------------------------------------------------------------
+# Buckets — informational. signal_eligibility (per-ticker) is the truth.
+# ---------------------------------------------------------------------------
+
+buckets:
+  # ===== OptionsRR-40 new universe =====
+  optionsrr_core_index_megacap:
+    description: "Core 10 — index ETFs and mega-cap single names."
+    members: [SPY, QQQ, IWM, NVDA, TSLA, AAPL, MSFT, AMZN, META, GOOGL]
+  optionsrr_sector_etfs:
+    description: "10 sector ETFs — full GICS coverage (XLB materials + XLRE real estate added 2026-05-17)."
+    members: [XLB, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY]
+  optionsrr_macro:
+    description: "Rates, dollar, gold, oil."
+    members: [TLT, UUP, GLD, USO]
+  optionsrr_megacap_diversifiers:
+    description: "8 mega-caps beyond core 10 (NFLX WMT also in S3 carry-forward; dedup'd in `tickers`)."
+    members: [BRKB, JPM, V, WMT, XOM, UNH, HD, NFLX]
+  optionsrr_high_vol:
+    description: "6 high-vol single names (AMD COIN PLTR CRWD also in S3 carry-forward; dedup'd in `tickers`)."
+    members: [SMCI, COIN, PLTR, MSTR, AMD, CRWD]
+  optionsrr_index_vol:
+    description: "2 vol ETNs."
+    members: [VXX, UVXY]
+
+  # ===== Carry-forward S3 (data exists; OptionsR M-A3 ingest 2026-05-12) =====
+  s3_carry_forward:
+    description: "79 single names with ORATS data in S3. 6 overlap with optionsrr_* buckets above."
+    members:
+      [ABT, ADBE, AMAT, AMD, AMGN, AXP, BA, BAC, BKNG, BLK, BMY, C, CAT,
+       CMCSA, COIN, CRM, CRWD, CSCO, CVX, DDOG, DE, DELL, DHR, DIS,
+       EMR, EOG, F, FCX, FTNT, GD, GE, GILD, GM, GS, HON, HPE, IBM,
+       INTC, INTU, ISRG, KO, LMT, LRCX, MCD, MDT, MMM, MPC, MRK, MS,
+       MU, NEM, NFLX, NKE, NOC, NOW, NXPI, ORCL, OXY, PANW, PEP, PFE,
+       PLTR, PYPL, QCOM, RTX, SBUX, SCHW, SLB, T, TMO, TMUS, TXN, UBER,
+       UNP, USB, VZ, WFC, WMT, ZTS]
+
+# ---------------------------------------------------------------------------
+# Authoritative flat list — dedup'd union. Alphabetical. Linter source-of-truth.
+# Total: 113 unique tickers.
+# ---------------------------------------------------------------------------
+
+tickers:
+  - AAPL
+  - ABT
+  - ADBE
+  - AMAT
+  - AMD
+  - AMGN
+  - AMZN
+  - AXP
+  - BA
+  - BAC
+  - BKNG
+  - BLK
+  - BMY
+  - BRKB
+  - C
+  - CAT
+  - CMCSA
+  - COIN
+  - CRM
+  - CRWD
+  - CSCO
+  - CVX
+  - DDOG
+  - DE
+  - DELL
+  - DHR
+  - DIS
+  - EMR
+  - EOG
+  - F
+  - FCX
+  - FTNT
+  - GD
+  - GE
+  - GILD
+  - GLD
+  - GM
+  - GOOGL
+  - GS
+  - HD
+  - HON
+  - HPE
+  - IBM
+  - INTC
+  - INTU
+  - ISRG
+  - IWM
+  - JPM
+  - KO
+  - LMT
+  - LRCX
+  - MCD
+  - MDT
+  - META
+  - MMM
+  - MPC
+  - MRK
+  - MS
+  - MSFT
+  - MSTR
+  - MU
+  - NEM
+  - NFLX
+  - NKE
+  - NOC
+  - NOW
+  - NVDA
+  - NXPI
+  - ORCL
+  - OXY
+  - PANW
+  - PEP
+  - PFE
+  - PLTR
+  - PYPL
+  - QCOM
+  - QQQ
+  - RTX
+  - SBUX
+  - SCHW
+  - SLB
+  - SMCI
+  - SPY
+  - T
+  - TLT
+  - TMO
+  - TMUS
+  - TSLA
+  - TXN
+  - UBER
+  - UNH
+  - UNP
+  - USB
+  - USO
+  - UUP
+  - UVXY
+  - V
+  - VXX
+  - VZ
+  - WFC
+  - WMT
+  - XLB
+  - XLE
+  - XLF
+  - XLI
+  - XLK
+  - XLP
+  - XLRE
+  - XLU
+  - XLV
+  - XLY
+  - XOM
+  - ZTS
+
+# ---------------------------------------------------------------------------
+# Data availability — what's actually in S3 today vs what's planned.
+# ---------------------------------------------------------------------------
+
+data_status:
+  s3_bucket: "optionsr-research-raw-2026"
+  s3_region: "us-east-1"
+  s3_account: "569016464204"
+  s3_prefix_orats: "orats_data/"
+  s3_prefix_features: "feature_matrices/"
+  s3_manifest: "manifest_20260512T174816Z.txt"
+  s3_orats_ticker_count: 79
+  optionsrr_planned_ticker_count: 40
+  union_count: 113
+  overlap_count: 6
+  needs_orats_backfill_count: 34   # OptionsRR-planned tickers without S3 data
+  needs_orats_backfill:
+    [AAPL, AMZN, BRKB, GLD, GOOGL, HD, IWM, JPM, META, MSFT, MSTR, NVDA, QQQ,
+     SMCI, SPY, TLT, TSLA, UNH, USO, UUP, UVXY, V, VXX, XLB, XLE, XLF, XLI,
+     XLK, XLP, XLRE, XLU, XLV, XLY, XOM]
+
+# ---------------------------------------------------------------------------
+# Signal eligibility — which signal sleeves apply to which buckets.
+# Defaults per bucket; signal sleeves may override per-ticker in
+# feature_registry/per_ticker/<ticker>.yaml.
+# ---------------------------------------------------------------------------
+
+signal_eligibility_defaults:
+  optionsrr_core_index_megacap:
+    S_IV:   true
+    S_GEX:  true     # GEX is meaningful on SPY/QQQ/mega-caps
+    S_FLOW: true
+    S_NETP: true
+    S_DP:   true
+    S_SM:   true
+  optionsrr_sector_etfs:
+    S_IV:   true
+    S_GEX:  false    # sector ETFs have GEX but signal is noisy
+    S_FLOW: true
+    S_NETP: true
+    S_DP:   true
+    S_SM:   false    # no insider/congress activity on ETFs
+  optionsrr_macro:
+    S_IV:   true
+    S_GEX:  false
+    S_FLOW: false    # TLT/UUP have thin options volume
+    S_NETP: false
+    S_DP:   false
+    S_SM:   false
+  optionsrr_megacap_diversifiers:
+    S_IV:   true
+    S_GEX:  false
+    S_FLOW: true
+    S_NETP: true
+    S_DP:   true
+    S_SM:   true
+  optionsrr_high_vol:
+    S_IV:   true
+    S_GEX:  false
+    S_FLOW: true
+    S_NETP: true
+    S_DP:   true
+    S_SM:   true
+  optionsrr_index_vol:
+    S_IV:   true     # IV-on-IV signal
+    S_GEX:  false
+    S_FLOW: false    # VXX/UVXY options too thin for flow signals
+    S_NETP: false
+    S_DP:   false
+    S_SM:   false
+  s3_carry_forward:
+    S_IV:   true     # single-name IV is the primary use case for ORATS data
+    S_GEX:  false    # single-name GEX too noisy to trust
+    S_FLOW: true
+    S_NETP: true
+    S_DP:   true
+    S_SM:   true
+
+notes: |
+  STATUS: NOT YET LOCKED. LOCK-009 candidate before Phase 9 calibration.
+
+  Composition: union of (a) the OptionsRR-planned 40-ticker universe
+  (10 core + 10 sector ETFs + 4 macro + 8 megacap-div + 6 high-vol + 2
+  index-vol) and (b) the 79 single-name ORATS dataset carried over from
+  OptionsR M-A3. 6-ticker overlap (AMD, COIN, CRWD, NFLX, PLTR, WMT).
+  Union: 113.
+
+  Sector coverage: XLB (materials) and XLRE (real estate) added to round
+  out the GICS-11 sector set (10 sector ETFs; sector 11 is comm services
+  which is mostly in GOOGL/META/NFLX already in core).
+
+  Trial-count cost: jumping from 40→113 multiplies DSR's trial count by
+  ~2.8×. The ship rule (DSR > 0.95) tightens accordingly. Intentional:
+  data already exists for 79 of the 113. Phase 8 promotion gate must
+  read trial_count from a manifest, not from universe size.
+
+  Backfill plan: 34 OptionsRR-planned tickers need fresh ORATS pulls
+  (listed in data_status.needs_orats_backfill). Out of scope for Phase 7;
+  becomes a Phase 8 data-pipeline task. The 79 S3 tickers are usable
+  immediately for S_IV signal development in Phase 7 PR-A2.
+
+  Known quirks:
+  - BRKB: IBKR symbology is "BRK B" (space). Phase 8 symbology layer.
+  - VXX / UVXY: ETN tracking error; per-ticker stationarity recheck.
