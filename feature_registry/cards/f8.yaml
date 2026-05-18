@@ -1,17 +1,21 @@
 feature_id: f8
 indicator: S_FLOW
 sub_part: aggressive_flow
-description: Sum of (premium times side) for option trades passing strict size > OI
-  and ask-pct >= 70% filters from UW /option-trades/flow-alerts.
-lineage: Unusual Whales /option-trades/flow-alerts (aggressive premium sum)
+description: Alert-weighted signed-premium imbalance from UW /option-trades/flow-alerts
+  over a 30-minute rolling lookback. Numerator is the sum of (total_ask_side_prem
+  - total_bid_side_prem) across qualifying alerts; denominator is the sum of total_premium.
+  Bounded in [-1, +1].
+lineage: Unusual Whales /option-trades/flow-alerts (alert-level signed-premium imbalance,
+  algebraically equivalent to sum_a (ask_perc - bid_perc) * premium)
 implementation_uri: src/optionsr/signals/S_FLOW/f8.py::compute
 ticker_scope:
 - ALL_40_UNIVERSE
-timeframe: 1m
+timeframe: 30m
 stationarity: non_stationary
 trial_count: 0
 production_strategies: []
 importance: {}
 performance: {}
-notes: '§13 pitfall 2: never aggregate retail-vs-institutional flow without strict
-  size > OI + ask% >= 70% filters; retail flow is noise.'
+notes: '§13 pitfall 1: look-ahead is hard-guarded by keying off alert created_at (alert
+  publication time), not constituent-trade end_time. §13 pitfall 2: zero-premium alerts
+  are dropped so they cannot contribute a bogus 1-min bucket downstream in f9.'

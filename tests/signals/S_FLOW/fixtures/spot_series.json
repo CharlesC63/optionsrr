@@ -1,0 +1,17 @@
+{
+  "data": [
+    {"start_time": "2026-05-18T14:00:00.000000Z", "ticker": "SPY", "price": "600.00"},
+    {"start_time": "2026-05-18T14:01:00.000000Z", "ticker": "SPY", "price": "600.50"},
+    {"start_time": "2026-05-18T14:02:00.000000Z", "ticker": "SPY", "price": "599.5001"},
+    {"start_time": "2026-05-18T14:05:00.000000Z", "ticker": "SPY", "price": "600.00"},
+    {"start_time": "2026-05-18T14:06:00.000000Z", "ticker": "SPY", "price": "599.50"},
+    {"start_time": "2026-05-18T14:10:00.000000Z", "ticker": "SPY", "price": "599.00"},
+    {"start_time": "2026-05-18T14:11:00.000000Z", "ticker": "SPY", "price": "599.00"},
+    {"start_time": "2026-05-18T14:15:00.000000Z", "ticker": "SPY", "price": "599.00"},
+    {"start_time": "2026-05-18T14:16:00.000000Z", "ticker": "SPY", "price": "599.50"},
+    {"start_time": "2026-05-18T14:20:00.000000Z", "ticker": "SPY", "price": "599.00"},
+    {"start_time": "2026-05-18T14:21:00.000000Z", "ticker": "SPY", "price": "598.50"},
+    {"start_time": "2026-05-18T14:25:00.000000Z", "ticker": "SPY", "price": "598.50"},
+    {"start_time": "2026-05-18T14:26:00.000000Z", "ticker": "SPY", "price": "599.00"}
+  ]
+}
