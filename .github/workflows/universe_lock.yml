@@ -1,0 +1,66 @@
+name: universe_lock
+
+# Pins config/universe.yaml to the SHA256 recorded in
+# optionsr_logs/decisions/LOCK-009.md. Source: LOCK-009.
+#
+# Mechanism: extract the expected sha256 from the LOCK file (the unique
+# 64-hex-char token on the line preceding "  config/universe.yaml"),
+# compute the actual sha256, and compare. Any mismatch fails the check.
+#
+# Always runs on every PR / main push so branch protection's required-check
+# slot is always satisfied.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  universe_lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify config/universe.yaml SHA256 matches LOCK-009
+        run: |
+          set -euo pipefail
+
+          LOCK_FILE="optionsr_logs/decisions/LOCK-009.md"
+          UNIVERSE_FILE="config/universe.yaml"
+
+          if [[ ! -f "$LOCK_FILE" ]]; then
+            echo "::error::$LOCK_FILE is missing."
+            exit 1
+          fi
+          if [[ ! -f "$UNIVERSE_FILE" ]]; then
+            echo "::error::$UNIVERSE_FILE is missing."
+            exit 1
+          fi
+
+          # Extract the expected hash: the unique 64-hex token immediately
+          # before "  config/universe.yaml" on the same line of LOCK-009.md.
+          EXPECTED_HASH="$(grep -E '^[[:space:]]*[0-9a-f]{64}[[:space:]]+config/universe\.yaml[[:space:]]*$' "$LOCK_FILE" \
+                            | awk '{print $1}' | head -n1)"
+
+          if [[ -z "$EXPECTED_HASH" ]]; then
+            echo "::error::Could not find expected SHA256 line for config/universe.yaml in $LOCK_FILE."
+            echo "Expected a line like:  <64-hex-sha>  config/universe.yaml"
+            exit 1
+          fi
+
+          ACTUAL_HASH="$(sha256sum "$UNIVERSE_FILE" | awk '{print $1}')"
+
+          if [[ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]]; then
+            echo "::error::config/universe.yaml has drifted from LOCK-009."
+            echo "  expected sha256: $EXPECTED_HASH"
+            echo "  actual sha256:   $ACTUAL_HASH"
+            echo ""
+            echo "If this change is intentional, update LOCK-009.md and lock_manifest.txt"
+            echo "in the same PR (see LOCK-009 mutation procedure)."
+            exit 1
+          fi
+
+          echo "universe_lock: config/universe.yaml matches LOCK-009 (sha256=$ACTUAL_HASH)."
