@@ -1,0 +1,107 @@
+signal_id: S_FLOW
+description: |
+  Aggressive-flow signal sleeve over Unusual Whales option-trade flow
+  alerts.  f8 is the alert-weighted signed-premium imbalance over a
+  30-minute lookback (numerator: sum of total_ask_side_prem -
+  total_bid_side_prem; denominator: sum of total_premium).  f9 is a
+  volume-weighted Kyle's-lambda slope - the same alerts are bucketed
+  into 1-min windows and regressed against the 1-min change in
+  underlying spot (pulled from /api/stock/{ticker}/spot-exposures,
+  which UW returns at 1-min cadence with a ``price`` field per row).
+  Sleeve does not trade; strategy sleeves consume it as a flow
+  confirmation feature.
+
+owner: charles
+status: scaffolded
+phase: 7
+
+# Data sources.  Endpoints are duplicated from
+# src/optionsr/signals/S_FLOW/client.py::ENDPOINTS and serve as the
+# canonical declaration the unusual-whales-api skill hallucination
+# guard checks against.
+data_source: unusual_whales
+base_url: https://api.unusualwhales.com
+endpoints:
+  - path: /api/option-trades/flow-alerts
+    cache_ttl_seconds: 60
+    notes: |
+      Rule-based aggregated flow alerts (NOT a raw trade tape).  Each
+      row is one alert with constituent-fill totals: total_premium,
+      total_ask_side_prem, total_bid_side_prem.  Cache TTL is 60s - flow
+      is highly time-sensitive (pitfall #7: TTL well below the 30-min
+      lookback horizon).
+  - path: /api/stock/{ticker}/spot-exposures
+    cache_ttl_seconds: 60
+    notes: |
+      Per-minute spot rows; we use the ``start_time`` and ``price``
+      fields only (GEX columns are S-GEX territory).  60s cache TTL
+      matches the flow-alerts pull so f9's numerator and denominator
+      stay coherent over the cache window.
+
+auth:
+  resolver: optionsr.data.uw.resolve_uw_token
+  precedence:
+    - aws_secrets_manager  # optionsr/prod/uw/token
+    - env_var              # UW_API_KEY
+    - dotfile              # ~/.optionsrr/.env
+
+cache:
+  backend: redis_compatible
+  default_ttl_seconds: 60
+
+snapshot:
+  backend: s3
+  bucket: optionsr-uw
+  key_template: "snapshots/{sleeve}/{ticker}/{trade_date}/{HHMMSS}_{endpoint}.json"
+  fire_and_forget: true
+
+features:
+  - id: f8
+    name: aggressive_flow
+    impl: src/optionsr/signals/S_FLOW/f8.py::compute
+    timeframe: 30m
+    stationarity: non_stationary
+    inputs:
+      - "/api/option-trades/flow-alerts payload (filtered by ticker_symbol)"
+      - "ticker (filter target)"
+      - "as_of (tz-aware) for lookback cutoff"
+    output: |
+      float in [-1, +1] (bounded by the ask/bid premium difference
+      divided by total premium).  0.0 when no qualifying alerts exist
+      in the window.
+  - id: f9
+    name: vwks
+    impl: src/optionsr/signals/S_FLOW/f9.py::compute
+    timeframe: 30m
+    stationarity: non_stationary
+    inputs:
+      - "/api/option-trades/flow-alerts payload (filtered by ticker_symbol)"
+      - "/api/stock/{ticker}/spot-exposures payload (1-min spot series)"
+      - "ticker (filter target)"
+      - "as_of (tz-aware) for lookback cutoff"
+    output: |
+      float - Kyle's-lambda slope (price-units per dollar of signed
+      flow).  NaN when fewer than 5 1-min buckets have both spot[b] and
+      spot[b+1min] present, or when var(signed_flow, ddof=1) < 1e-6.
+
+# Bucket-edge convention (locked in PR-E):
+#   * Alert retained iff  as_of - lookback <= created_at <= as_of   (both INCLUSIVE)
+#   * Alert bucketed to  floor(created_at, '1min')  UTC
+#   * Bucket needs both  spot[b]  and  spot[b + 1min]  present;
+#     buckets missing either spot are SKIPPED (not zero-filled, not
+#     counted toward N or var/cov).
+
+# §13 pitfall audit - every signal sleeve PR must explicitly map each
+# pitfall as APPLIES / N/A / DEFERRED with a one-line rationale.
+pitfall_audit:
+  p1_lookahead:               APPLIES_HARD_GUARD  # created_at cutoff in filter_alerts; end_time would leak future info
+  p2_retail_vs_institutional: APPLIES             # total_premium > 0 filter; flow-alerts are already rule-pre-filtered for unusual activity
+  p3_politician_lag:          N/A                 # S-SM concern
+  p4_dp_secondary:            N/A                 # S-DP concern
+  p5_market_tide_calm:        APPLIES_AT_STRATEGY # vwks is most informative in stress; sleeve emits scalar, strategy gates use
+  p5_nbbo_drift:              APPLIES_HARD_GUARD  # ask/bid split is computed at trade time by UW; we consume the pre-split totals
+  p6_ignore_decay:            DEFERRED            # walk-forward in Phase 9
+  p7_never_mix_horizons:      APPLIES             # single as_of snapshot; 60s cache well below 30-min lookback
+
+locks_cited:
+  - LOCK-007  # two sleeve layers; signals never trade

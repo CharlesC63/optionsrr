@@ -124,3 +124,108 @@ Pre-flight gates (all green):
 - `uv run mypy --strict src/optionsr/contracts.py` — no issues
 
 Next: Phase 7 — signal-sleeve clients.
+
+## 2026-05-18 · Quants · PR-E: S-FLOW sleeve + per-ticker Parquet writer
+
+Branch: `feat/signal-S_FLOW` (forked from `main` @ `fbb9ef4`).
+
+### Endpoint shape verification (pre-coding)
+
+Probed the live UW API against SPY with `UNUSUAL_WHALES_TOKEN` to lock
+the actual response shape before writing a single extractor:
+
+- `/api/option-trades/flow-alerts` returns **rule-aggregated alerts**
+  (`RepeatedHits`, `FloorTradeSmallCap`, etc.), not a raw trade tape.
+  Each row carries `created_at`, `ticker`, `total_premium`,
+  `total_ask_side_prem`, `total_bid_side_prem`. No `is_aggressive`
+  field. The handoff's per-trade f8 formula was redefined to alert
+  level: `Σ (total_ask_side_prem - total_bid_side_prem) / Σ total_premium`,
+  algebraically equivalent to `Σ (ask_perc - bid_perc) * premium` but
+  computed directly off the pre-split totals.
+- `/api/stock/{ticker}/spot-exposures` per-minute rows DO carry both
+  `start_time` (minute-aligned ISO 8601 UTC) and `price` (decimal
+  string), so a single endpoint covers f9's 1-min `dP` regression
+  without adding a candles endpoint to the allow-list.
+- `/api/stock/{ticker}/option-contracts` does not exist in the OpenAPI
+  spec; the original handoff reference was dropped.
+
+User reviewed and locked the redefinitions before coding began.
+
+### Landed code
+
+Sleeve:
+- `src/optionsr/signals/S_FLOW/client.py` — `SFlowClient` with
+  `ENDPOINTS = ["/api/option-trades/flow-alerts",
+                "/api/stock/{ticker}/spot-exposures"]`.
+- `src/optionsr/signals/S_FLOW/_common.py` — `extract_rows`,
+  `parse_iso_utc` (raises on naive), `require_tz_aware`,
+  `floor_to_minute`, `filter_alerts`, `aggregate_buckets`,
+  `parse_spot_series`.
+- `src/optionsr/signals/S_FLOW/f8.py` — `aggressive_flow.compute`.
+- `src/optionsr/signals/S_FLOW/f9.py` — `vwks.compute` (sample
+  ddof=1 stats; returns NaN if N<5 or var<1e-6).
+- `src/optionsr/signals/S_FLOW/features.py` — public re-exports plus
+  `compute_and_write_aggressive_flow` and `compute_and_write_vwks`
+  that wire S_FLOW to the per-ticker Parquet writer.
+- `src/optionsr/signals/S_FLOW/spec.yaml` — sleeve manifest with the
+  §13 pitfall audit (`p1_lookahead: APPLIES_HARD_GUARD`,
+  `p2_retail_vs_institutional: APPLIES`,
+  `p5_market_tide_calm: APPLIES_AT_STRATEGY`,
+  `p5_nbbo_drift: APPLIES_HARD_GUARD`, `p7_never_mix_horizons: APPLIES`).
+- `feature_registry/cards/f8.yaml`, `f9.yaml` — descriptions, lineage,
+  and notes rewritten to match the redefinitions; `timeframe` updated
+  from `1m` / `5m` to `30m` (the actual rolling lookback).
+
+First per-ticker writer:
+- `src/optionsr/io/per_ticker_writer.py` — `write_per_ticker(...)`
+  with the handoff-locked layout
+  `{root}/{sleeve}/{feature}/ticker={TICKER}/asof_date={YYYY-MM-DD}/part-{HHMMSS}.parquet`,
+  atomic `.tmp -> os.replace` write, idempotent overwrite at the
+  one-second key, naive-datetime guard.
+
+### Bucket-edge convention (locked)
+
+Documented in `_common.py` docstring and `spec.yaml`:
+
+- Alert retained iff `as_of - lookback <= created_at <= as_of`
+  (both edges INCLUSIVE).
+- Alert bucketed to `floor(created_at, '1min')` UTC.
+- f9 bucket requires both `spot[b]` and `spot[b + 1min]` present;
+  buckets missing either spot are SKIPPED (not zero-filled, not
+  counted toward N or var/cov).
+
+### Hand-computed fixture anchors
+
+Locked in `tests/signals/S_FLOW/test_features_compute.py`:
+
+- f8 expected = `7/120 ≈ 0.0583333333` (rel=1e-6).
+- f9 expected = `5805 / 935_820_000 ≈ 6.20311598375e-06` (rel=1e-3).
+- f9 with the 14:25 spot rows pruned = `38_750 / 6_520_000_000
+  ≈ 5.94325153374e-06` (rel=1e-3) — proves missing-spot buckets are
+  skipped, not zero-filled.
+
+Fixtures include:
+- A sub-cent price (`"599.5001"`) at 14:02 (no alert at that minute,
+  so the f8/f9 anchors are unaffected) to exercise decimal-string
+  parsing.
+- A `total_premium=0` alert at 14:18 to prove the `premium > 0`
+  filter drops it (otherwise an extra 14:18 bucket would flip f9).
+- One pre-lookback row, one post-as_of row, and one QQQ row that
+  must all be dropped by the filter.
+
+### Pre-flight gates (all green)
+
+- `uv run pytest tests/io/ tests/signals/S_FLOW/ -q` — 83 passed.
+- `uv run pytest -q` — 525 passed, 7 skipped.
+- `uv run ruff check src/optionsr/signals/S_FLOW/ src/optionsr/io/
+   tests/signals/S_FLOW/ tests/io/` — all checks passed.
+- `uv run python scripts/feature_card_lint.py` — 92 cards validated.
+- `uv run python scripts/per_ticker_lint.py` — 113 per_ticker files
+  validated.
+- `uv run lint-imports --config pyproject.toml` — 3 contracts kept,
+  0 broken.
+- `uv run mypy --strict src/optionsr/contracts.py` — no issues.
+
+Next: open PR `feat/signal-S_FLOW -> main`; expect all six required
+CI checks green (`lock_integrity`, `contract-compat`, `import_linter`,
+`registry_guard` no-op, `ship-rule` no-op, `per_ticker_guard`).

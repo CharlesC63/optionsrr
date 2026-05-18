@@ -1,17 +1,23 @@
 feature_id: f9
 indicator: S_FLOW
 sub_part: vwks
-description: Volume-weighted Kelly score aggregated from UW /stock/{ticker}/option-contracts;
-  measures aggregate directional conviction weighted by contract volume.
-lineage: Unusual Whales /stock/{ticker}/option-contracts (volume-weighted Kelly score)
+description: Volume-weighted Kyle's-lambda slope of underlying 1-min mid-quote change
+  regressed on signed alert premium. Alerts from UW /option-trades/flow-alerts are
+  bucketed by floor(created_at, '1min') over a 30-minute rolling lookback; underlying
+  spot comes from UW /api/stock/{ticker}/spot-exposures (per-minute price field).
+  f9 = cov(dP, signed_flow) / var(signed_flow); NaN when fewer than 5 buckets have
+  both spot[b] and spot[b+1min] present or when var(signed_flow) is degenerate.
+lineage: Unusual Whales /option-trades/flow-alerts (signed premium) + /api/stock/{ticker}/spot-exposures
+  (1-min price); Kyle 1985 lambda regression on 1-min buckets.
 implementation_uri: src/optionsr/signals/S_FLOW/f9.py::compute
 ticker_scope:
 - ALL_40_UNIVERSE
-timeframe: 5m
+timeframe: 30m
 stationarity: non_stationary
 trial_count: 0
 production_strategies: []
 importance: {}
 performance: {}
-notes: '§13 pitfall 2: strict size and ask-side filters required before aggregating
-  contract flow.'
+notes: '§13 pitfall 1: look-ahead is hard-guarded by keying alerts off created_at.
+  §13 pitfall 5: vwks is most informative in stress regimes; sleeve emits a stationary
+  scalar, regime sensitivity is enforced at the strategy layer.'
