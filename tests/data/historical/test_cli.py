@@ -18,7 +18,6 @@ Covers:
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pandas as pd
 import pytest
@@ -484,13 +483,15 @@ class TestCmdVerifyLocal:
 
 
 class TestCmdBackfill:
-    def test_backfill_calls_all_three_fetchers(self, tmp_path, monkeypatch):
-        """Verify backfill dispatches to orats, uw_gex, uw_darkpool."""
+    def test_backfill_calls_all_five_fetchers(self, tmp_path, monkeypatch):
+        """Verify backfill dispatches to all five sources when --source is omitted."""
         from optionsr.data.historical.cli import main
 
         orats_calls: list[str] = []
         gex_calls: list[str] = []
         dp_calls: list[str] = []
+        gex_proxy_calls: list[str] = []
+        dp_proxy_calls: list[str] = []
 
         def fake_orats(ticker, start, end, *, out_uri, **kw):
             orats_calls.append(ticker)
@@ -516,15 +517,31 @@ class TestCmdBackfill:
                 ]
             )
 
-        with (
-            patch(
-                "optionsr.data.historical.cli.fetch_orats_cores_summaries"
-                if False
-                else "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
-                fake_orats,
-            ),
-        ):
-            pass  # can't easily nest 3 patches in one `with`; use monkeypatch instead
+        def fake_gex_proxy(ticker, start, end, *, out_uri, **kw):
+            gex_proxy_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "gex_total",
+                    "gex_call",
+                    "gex_put",
+                    "spot_gamma_strike",
+                ]
+            )
+
+        def fake_dp_proxy(ticker, start, end, *, out_uri, **kw):
+            dp_proxy_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "block_flow_score",
+                    "block_call_score",
+                    "block_put_score",
+                    "n_unusual_strikes",
+                ]
+            )
 
         monkeypatch.setattr(
             "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
@@ -537,6 +554,14 @@ class TestCmdBackfill:
         monkeypatch.setattr(
             "optionsr.data.historical.uw_darkpool.fetch_uw_darkpool",
             fake_dp,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_proxy.fetch_orats_gex_proxy",
+            fake_gex_proxy,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_darkpool_proxy.fetch_orats_darkpool_proxy",
+            fake_dp_proxy,
         )
 
         rc = main(
@@ -553,11 +578,12 @@ class TestCmdBackfill:
                 "1",
             ]
         )
-        # rc may be 0 even if frames are empty (no actual error)
         assert rc == 0
         assert "SPY" in orats_calls
         assert "SPY" in gex_calls
         assert "SPY" in dp_calls
+        assert "SPY" in gex_proxy_calls
+        assert "SPY" in dp_proxy_calls
 
     def test_backfill_source_filter_orats_only(self, tmp_path, monkeypatch):
         from optionsr.data.historical.cli import main
