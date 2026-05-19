@@ -5,17 +5,19 @@ No live API calls.  All vendor fetches are mocked.
 Covers:
   - argparse: --help, backfill, verify subcommand parsing.
   - build_parser: required args, defaults, choices.
+  - build_parser: new orats_gex_proxy and orats_darkpool_proxy sources accepted.
   - cmd_verify: local file:// prefix with synthetic parquet files.
   - cmd_verify: missing file returns exit code 1.
   - cmd_verify: schema mismatch returns exit code 1.
+  - cmd_verify: new sources detected as missing when absent.
   - cmd_backfill: dispatches to correct fetch functions.
+  - cmd_backfill: dispatches to orats_gex_proxy and orats_darkpool_proxy.
   - main(): exit code propagation.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pandas as pd
 import pytest
@@ -66,6 +68,36 @@ def _write_dp_parquet(path: Path, rows: int = 5) -> None:
             "dp_sell_volume": [5000.0] * rows,
             "dp_imbalance": [0.33] * rows,
             "dp_print_count": [50] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+def _write_orats_gex_proxy_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["SPY"] * rows,
+            "gex_total": [-285_000.0] * rows,
+            "gex_call": [475_000.0] * rows,
+            "gex_put": [-760_000.0] * rows,
+            "spot_gamma_strike": [380.0] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+def _write_orats_darkpool_proxy_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["SPY"] * rows,
+            "block_flow_score": [698.0] * rows,
+            "block_call_score": [698.0] * rows,
+            "block_put_score": [0.0] * rows,
+            "n_unusual_strikes": pd.array([1] * rows, dtype="Int64"),
         }
     )
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -166,6 +198,67 @@ class TestBuildParser:
         with pytest.raises(SystemExit):
             parser.parse_args(["backfill", "SPY", "--end", "2023-12-31"])
 
+    def test_orats_gex_proxy_source_accepted(self):
+        """orats_gex_proxy is a valid --source choice."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "orats_gex_proxy",
+            ]
+        )
+        assert args.source == ["orats_gex_proxy"]
+
+    def test_orats_darkpool_proxy_source_accepted(self):
+        """orats_darkpool_proxy is a valid --source choice."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "orats_darkpool_proxy",
+            ]
+        )
+        assert args.source == ["orats_darkpool_proxy"]
+
+    def test_orats_proxy_sources_with_orats_cores(self):
+        """All three ORATS sources can be combined."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2010-01-01",
+                "--end",
+                "2023-12-31",
+                "--source",
+                "orats",
+                "--source",
+                "orats_gex_proxy",
+                "--source",
+                "orats_darkpool_proxy",
+            ]
+        )
+        assert set(args.source) == {"orats", "orats_gex_proxy", "orats_darkpool_proxy"}
+
 
 # ---------------------------------------------------------------------------
 # cmd_verify — local file:// prefix
@@ -174,11 +267,13 @@ class TestBuildParser:
 
 class TestCmdVerifyLocal:
     def _setup_all_files(self, base: Path, ticker: str, start: str, end: str) -> None:
-        """Write all three expected parquet files for one ticker."""
+        """Write all five expected parquet files for one ticker."""
         hist = base / "historical" / ticker
         _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
         _write_gex_parquet(hist / f"uw_gex_{start}_{end}.parquet")
         _write_dp_parquet(hist / f"uw_darkpool_{start}_{end}.parquet")
+        _write_orats_gex_proxy_parquet(hist / f"orats_gex_proxy_{start}_{end}.parquet")
+        _write_orats_darkpool_proxy_parquet(hist / f"orats_darkpool_proxy_{start}_{end}.parquet")
 
     def test_all_present_returns_0(self, tmp_path):
         from optionsr.data.historical.cli import main
@@ -269,7 +364,7 @@ class TestCmdVerifyLocal:
         start, end = "2010-01-01", "2023-12-31"
         hist = tmp_path / "historical" / "SPY"
         _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
-        # uw_gex and uw_darkpool intentionally absent
+        # uw_gex, uw_darkpool, orats_gex_proxy, orats_darkpool_proxy intentionally absent
 
         rc = main(
             [
@@ -287,6 +382,100 @@ class TestCmdVerifyLocal:
         )
         assert rc == 0
 
+    def test_orats_gex_proxy_missing_returns_1(self, tmp_path):
+        """verify detects missing orats_gex_proxy parquet and returns 1."""
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        # orats_gex_proxy intentionally NOT written
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats_gex_proxy",
+            ]
+        )
+        assert rc == 1
+
+    def test_orats_darkpool_proxy_missing_returns_1(self, tmp_path):
+        """verify detects missing orats_darkpool_proxy parquet and returns 1."""
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        # orats_darkpool_proxy intentionally NOT written
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats_darkpool_proxy",
+            ]
+        )
+        assert rc == 1
+
+    def test_orats_gex_proxy_present_returns_0(self, tmp_path):
+        """verify passes when orats_gex_proxy parquet exists with correct schema."""
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        hist = tmp_path / "historical" / "SPY"
+        _write_orats_gex_proxy_parquet(hist / f"orats_gex_proxy_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats_gex_proxy",
+            ]
+        )
+        assert rc == 0
+
+    def test_orats_darkpool_proxy_present_returns_0(self, tmp_path):
+        """verify passes when orats_darkpool_proxy parquet exists with correct schema."""
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        hist = tmp_path / "historical" / "SPY"
+        _write_orats_darkpool_proxy_parquet(hist / f"orats_darkpool_proxy_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats_darkpool_proxy",
+            ]
+        )
+        assert rc == 0
+
 
 # ---------------------------------------------------------------------------
 # cmd_backfill — dispatches to fetch functions
@@ -294,13 +483,15 @@ class TestCmdVerifyLocal:
 
 
 class TestCmdBackfill:
-    def test_backfill_calls_all_three_fetchers(self, tmp_path, monkeypatch):
-        """Verify backfill dispatches to orats, uw_gex, uw_darkpool."""
+    def test_backfill_calls_all_five_fetchers(self, tmp_path, monkeypatch):
+        """Verify backfill dispatches to all five sources when --source is omitted."""
         from optionsr.data.historical.cli import main
 
         orats_calls: list[str] = []
         gex_calls: list[str] = []
         dp_calls: list[str] = []
+        gex_proxy_calls: list[str] = []
+        dp_proxy_calls: list[str] = []
 
         def fake_orats(ticker, start, end, *, out_uri, **kw):
             orats_calls.append(ticker)
@@ -326,15 +517,31 @@ class TestCmdBackfill:
                 ]
             )
 
-        with (
-            patch(
-                "optionsr.data.historical.cli.fetch_orats_cores_summaries"
-                if False
-                else "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
-                fake_orats,
-            ),
-        ):
-            pass  # can't easily nest 3 patches in one `with`; use monkeypatch instead
+        def fake_gex_proxy(ticker, start, end, *, out_uri, **kw):
+            gex_proxy_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "gex_total",
+                    "gex_call",
+                    "gex_put",
+                    "spot_gamma_strike",
+                ]
+            )
+
+        def fake_dp_proxy(ticker, start, end, *, out_uri, **kw):
+            dp_proxy_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "block_flow_score",
+                    "block_call_score",
+                    "block_put_score",
+                    "n_unusual_strikes",
+                ]
+            )
 
         monkeypatch.setattr(
             "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
@@ -347,6 +554,14 @@ class TestCmdBackfill:
         monkeypatch.setattr(
             "optionsr.data.historical.uw_darkpool.fetch_uw_darkpool",
             fake_dp,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_proxy.fetch_orats_gex_proxy",
+            fake_gex_proxy,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_darkpool_proxy.fetch_orats_darkpool_proxy",
+            fake_dp_proxy,
         )
 
         rc = main(
@@ -363,11 +578,12 @@ class TestCmdBackfill:
                 "1",
             ]
         )
-        # rc may be 0 even if frames are empty (no actual error)
         assert rc == 0
         assert "SPY" in orats_calls
         assert "SPY" in gex_calls
         assert "SPY" in dp_calls
+        assert "SPY" in gex_proxy_calls
+        assert "SPY" in dp_proxy_calls
 
     def test_backfill_source_filter_orats_only(self, tmp_path, monkeypatch):
         from optionsr.data.historical.cli import main
@@ -410,6 +626,92 @@ class TestCmdBackfill:
         )
         assert "SPY" in orats_calls
         assert len(gex_calls) == 0
+
+    def test_backfill_dispatches_to_orats_gex_proxy(self, tmp_path, monkeypatch):
+        """backfill --source orats_gex_proxy calls fetch_orats_gex_proxy."""
+        from optionsr.data.historical.cli import main
+
+        proxy_calls: list[str] = []
+
+        def fake_gex_proxy(ticker, start, end, *, out_uri, **kw):
+            proxy_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "gex_total",
+                    "gex_call",
+                    "gex_put",
+                    "spot_gamma_strike",
+                ]
+            )
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_proxy.fetch_orats_gex_proxy",
+            fake_gex_proxy,
+        )
+
+        rc = main(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--source",
+                "orats_gex_proxy",
+                "--workers",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert "SPY" in proxy_calls
+
+    def test_backfill_dispatches_to_orats_darkpool_proxy(self, tmp_path, monkeypatch):
+        """backfill --source orats_darkpool_proxy calls fetch_orats_darkpool_proxy."""
+        from optionsr.data.historical.cli import main
+
+        proxy_calls: list[str] = []
+
+        def fake_dp_proxy(ticker, start, end, *, out_uri, **kw):
+            proxy_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "block_flow_score",
+                    "block_call_score",
+                    "block_put_score",
+                    "n_unusual_strikes",
+                ]
+            )
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_darkpool_proxy.fetch_orats_darkpool_proxy",
+            fake_dp_proxy,
+        )
+
+        rc = main(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--source",
+                "orats_darkpool_proxy",
+                "--workers",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert "SPY" in proxy_calls
 
 
 # ---------------------------------------------------------------------------

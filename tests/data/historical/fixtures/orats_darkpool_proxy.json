@@ -1,0 +1,20 @@
+{
+  "_meta": {
+    "endpoint": "https://api.orats.io/datav2/hist/strikes",
+    "capture_date": "2026-05-19",
+    "ticker": "SPY",
+    "note": "Golden-file fixture for test_orats_darkpool_proxy.py. API-key field stripped. Synthetic 10-day strike-level volume series with known warm-up window and unusual-strike events — see test_block_flow_warmup_and_gate in test_orats_darkpool_proxy.py for expected outputs."
+  },
+  "data": [
+    {"ticker": "SPY", "tradeDate": "2023-01-02", "strike": 380.0, "callPut": "C", "volume": 100, "oi": 5000},
+    {"ticker": "SPY", "tradeDate": "2023-01-03", "strike": 380.0, "callPut": "C", "volume": 110, "oi": 5010},
+    {"ticker": "SPY", "tradeDate": "2023-01-04", "strike": 380.0, "callPut": "C", "volume": 105, "oi": 5020},
+    {"ticker": "SPY", "tradeDate": "2023-01-05", "strike": 380.0, "callPut": "C", "volume": 95,  "oi": 5015},
+    {"ticker": "SPY", "tradeDate": "2023-01-06", "strike": 380.0, "callPut": "C", "volume": 100, "oi": 5010},
+    {"ticker": "SPY", "tradeDate": "2023-01-09", "strike": 380.0, "callPut": "C", "volume": 800, "oi": 5200},
+    {"ticker": "SPY", "tradeDate": "2023-01-10", "strike": 380.0, "callPut": "C", "volume": 90,  "oi": 5190},
+    {"ticker": "SPY", "tradeDate": "2023-01-11", "strike": 380.0, "callPut": "C", "volume": 95,  "oi": 5185},
+    {"ticker": "SPY", "tradeDate": "2023-01-12", "strike": 380.0, "callPut": "C", "volume": 100, "oi": 5180},
+    {"ticker": "SPY", "tradeDate": "2023-01-13", "strike": 380.0, "callPut": "C", "volume": 105, "oi": 5175}
+  ]
+}

@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 # Source definitions
 # ---------------------------------------------------------------------------
 
-ALL_SOURCES = ("orats", "uw_gex", "uw_darkpool")
+ALL_SOURCES = ("orats", "uw_gex", "uw_darkpool", "orats_gex_proxy", "orats_darkpool_proxy")
 
 EXPECTED_COLUMNS: dict[str, list[str]] = {
     "orats": ["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"],
@@ -53,12 +53,30 @@ EXPECTED_COLUMNS: dict[str, list[str]] = {
         "dp_imbalance",
         "dp_print_count",
     ],
+    "orats_gex_proxy": [
+        "trade_date",
+        "ticker",
+        "gex_total",
+        "gex_call",
+        "gex_put",
+        "spot_gamma_strike",
+    ],
+    "orats_darkpool_proxy": [
+        "trade_date",
+        "ticker",
+        "block_flow_score",
+        "block_call_score",
+        "block_put_score",
+        "n_unusual_strikes",
+    ],
 }
 
 PARQUET_FILENAME_PATTERN: dict[str, str] = {
     "orats": "orats_cores_summaries_{start}_{end}.parquet",
     "uw_gex": "uw_gex_{start}_{end}.parquet",
     "uw_darkpool": "uw_darkpool_{start}_{end}.parquet",
+    "orats_gex_proxy": "orats_gex_proxy_{start}_{end}.parquet",
+    "orats_darkpool_proxy": "orats_darkpool_proxy_{start}_{end}.parquet",
 }
 
 
@@ -110,6 +128,18 @@ def _run_one_fetch(
             from optionsr.data.historical.uw_darkpool import fetch_uw_darkpool
 
             df = fetch_uw_darkpool(ticker, start, end, out_uri=out_uri, force_refresh=force_refresh)
+        elif source == "orats_gex_proxy":
+            from optionsr.data.historical.orats_gex_proxy import fetch_orats_gex_proxy
+
+            df = fetch_orats_gex_proxy(
+                ticker, start, end, out_uri=out_uri, force_refresh=force_refresh
+            )
+        elif source == "orats_darkpool_proxy":
+            from optionsr.data.historical.orats_darkpool_proxy import fetch_orats_darkpool_proxy
+
+            df = fetch_orats_darkpool_proxy(
+                ticker, start, end, out_uri=out_uri, force_refresh=force_refresh
+            )
         else:
             raise ValueError(f"Unknown source: {source!r}")
 
@@ -135,12 +165,12 @@ def _run_one_fetch(
 
 
 def cmd_backfill(args: argparse.Namespace) -> int:
-    """Run all three clients for each ticker, parallel where safe.
+    """Run all five clients for each ticker, parallel where safe.
 
-    ORATS and the two UW sources are independent so all three can run in
-    parallel per ticker.  Multiple tickers also run in parallel.  The
-    thread pool size is bounded by --workers (default 4) to avoid
-    overwhelming the vendor APIs.
+    All five sources (orats, uw_gex, uw_darkpool, orats_gex_proxy,
+    orats_darkpool_proxy) are independent and can run in parallel per ticker.
+    Multiple tickers also run in parallel.  The thread pool size is bounded
+    by --workers (default 4) to avoid overwhelming the vendor APIs.
     """
     start = datetime.strptime(args.start, "%Y-%m-%d").date()
     end = datetime.strptime(args.end, "%Y-%m-%d").date()
@@ -313,7 +343,7 @@ def _verify_local_prefix(
 def cmd_verify(args: argparse.Namespace) -> int:
     """Verify expected parquet files exist and pass basic schema validation.
 
-    Checks all six files (2 tickers x 3 sources) by default.  Use
+    Checks all ten files (2 tickers x 5 sources) by default.  Use
     --tickers / --source to narrow the check.
 
     Exits 0 if all files are present and schema-valid, 1 otherwise.

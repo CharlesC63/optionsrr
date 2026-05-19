@@ -260,9 +260,37 @@ Report Phase 8 complete to Charles. Next workstream: Phase 9 — Sleeve A end-to
 
 ---
 
+## PR-P.0.6 — ORATS-derived proxy sources (UW replacement)
+
+Today's backfill run found that Unusual Whales' historical Greek-Exposure
+and Dark-Pool endpoints return 403 for pre-2022 dates, so PR-P.0.5's
+`uw_gex.py` and `uw_darkpool.py` cannot cover the LOCK-006 training window
+(2010-01-01 through 2026-05-01).
+
+PR-P.0.6 ships two ORATS-derived replacements:
+
+- `orats_gex_proxy.py` — per-trade-date GEX from ORATS strike-level greeks
+  + open interest. Schema: `trade_date`, `ticker`, `gex_total`, `gex_call`,
+  `gex_put`, `spot_gamma_strike`.
+- `orats_darkpool_proxy.py` — block-size unusual-options-activity proxy
+  (5x-avg volume + OI-change gate). Schema: `trade_date`, `ticker`,
+  `block_flow_score`, `block_call_score`, `block_put_score`,
+  `n_unusual_strikes`.
+
+`uw_gex.py` and `uw_darkpool.py` are frozen as legacy in this PR and will
+be deprecated separately. LOCK-006 gates unchanged; LOCK-007 untouched
+(live S_IV client is not modified).
+
+Stage 1 prerequisite list (revised):
+- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_cores_*.parquet`
+- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_gex_proxy_*.parquet`
+- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_darkpool_proxy_*.parquet`
+
+---
+
 ## Stage 1 prerequisites (must be true before Lead-C resumes)
 
-- `s3://optionsrr-data-569016464204/historical/SPY/` and `.../VIX/` carry the parquet files for ORATS cores+summaries, UW GEX, and UW Dark-Pool across 2010-01-01..2023-12-31.
+- `s3://optionsrr-data-569016464204/historical/SPY/` and `.../VIX/` carry the parquet files for ORATS cores+summaries, ORATS GEX proxy, and ORATS dark-pool proxy across 2010-01-01..2026-05-01.
 - Verify via: `python -m optionsr.data.historical verify s3://optionsrr-data-569016464204/historical/`.
 - Backfill is run manually by Charles (paid pulls) — not in CI, not by Lead-C.
 
