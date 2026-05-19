@@ -223,3 +223,22 @@ ignore_imports = [
 # "No matches for ignored import" until then; the ignore becomes
 # active the day PR-M adds the module.
 unmatched_ignore_imports_alerting = "none"
+
+# Contract 6: labels_writer is pipeline-internal (PR-I §13.4 lock).
+# `optionsr.io.labels_writer` ships the Phase-8 §3.2 labels Parquet
+# schema and partition layout.  Only `optionsr.pipeline.*` should
+# import it — signals/sleeves/agents have no business writing labels.
+# `optionsr.io.per_ticker_writer` (feature-store writer) remains
+# unrestricted; signal sleeves import it today (e.g. S_FLOW).
+[[tool.importlinter.contracts]]
+name = "Labels writer is pipeline-internal"
+type = "forbidden"
+source_modules = [
+    "optionsr.signals",
+    "optionsr.sleeves",
+    "optionsr.agents",
+    "optionsr.indicators",
+]
+forbidden_modules = [
+    "optionsr.io.labels_writer",
+]

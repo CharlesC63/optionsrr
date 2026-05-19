@@ -476,3 +476,151 @@ scheme ever changes.
 
 Next: open PR `feat/phase8-backfill-harness -> main`; expect all seven
 required CI checks green. Then PR-I (label generator).
+
+## 2026-05-19 · Devs Platform · PR-I: Phase 8 label generator
+
+Branch: `feat/phase8-label-generator` (forked from `main` @ `9cd1a2d`,
+which is PR-H's squash merge).
+
+PR-I of the Phase-8 PR plan (`docs/design/phase8.md` §11). Replaces
+the PR-G stub at `src/optionsr/pipeline/labels.py` with the real
+triple-barrier label generator per §5. Lib-only — no live data, no
+new vendor — synthetic close series in tests.
+
+### Files edited / created
+
+```
+src/optionsr/io/labels_writer.py           # NEW — labels-Parquet writer
+src/optionsr/pipeline/labels.py            # stub → full wrapper (~290 LOC)
+src/optionsr/pipeline/__init__.py          # re-export LabelsReport
+pyproject.toml                             # +Contract 6 (labels_writer pipeline-only)
+docs/handoffs/PR-I.md                      # +§13.4 lock (labels_writer decision)
+tests/io/test_labels_writer.py             # NEW — 7 tests
+tests/pipeline/test_labels.py              # NEW — 8 tests (6 §5.4 + 2 adapter)
+tests/pipeline/test_stubs.py               # drop generate_labels from stub list
+PROGRESS.md                                # this entry
+```
+
+### Spec gap caught: writer schema mismatch (now PR-I.md §13.4 lock)
+
+Phase8.md §5.1 step 4 and PR-I.md §3.1 / §4 both said "reuse the
+existing per-ticker writer." But `write_per_ticker` emits a
+**single-scalar 5-column** row (`sleeve, feature, ticker, as_of,
+value`) and phase8.md §3.2's labels schema is **10 columns** per row
+(`ticker, as_of, t1, label, pt_touch, sl_touch, meta_ret, sigma_t,
+h_seconds, label_name`). The two schemas are structurally
+incompatible — the writer's hardcoded `pa.table({...})` only emits
+the feature-store columns. Surfaced this to Charles before writing
+any code; resolution:
+
+- New sibling writer at `src/optionsr/io/labels_writer.py`:
+  ```python
+  write_labels_partition(
+      *, label_name: str, ticker: str, asof_date: dt.date,
+      rows: pd.DataFrame, root: Path,
+  ) -> Path
+  ```
+- Pinned `pyarrow.Schema` (`LABELS_SCHEMA`) lives in the writer
+  module so PR-J's stitch reader projects exactly the §3.2 columns.
+- Partition layout (locked here — phase8.md is silent on filename):
+  `{root}/_labels/{label_name}/ticker={TICKER}/asof_date={YYYY-MM-DD}/part-000000.parquet`.
+  Leading `_labels` keeps labels outside the feature-store
+  `{sleeve}/{feature}/...` glob. Filename fixed at `part-000000` so
+  re-runs overwrite atomically (one file per `(label_name, ticker,
+  date)`).
+- `write_per_ticker` stays frozen; the new writer follows its
+  `.tmp → os.replace` atomic-rename pattern.
+- New Contract 6 ("Labels writer is pipeline-internal") forbids
+  signals/sleeves/agents/indicators from importing
+  `optionsr.io.labels_writer`. `write_per_ticker` remains
+  unrestricted (S_FLOW already imports it).
+- 7 tests in `tests/io/test_labels_writer.py`: 3 anchors (round-trip
+  with type-matched §3.2 schema; atomic-rename success + failure;
+  ticker-uppercase + date-format in partition path) + 4 guards
+  (empty rows, naive `as_of`, missing columns, etc.).
+- The decision lives at PR-I.md §13.4 alongside the other locks for
+  future reviewers.
+
+### Locked-design honor roll (PR-I.md §13)
+
+1. `label_name` synthesis: caller-supplied; no helper. ✓
+2. Non-uniform bar gaps: `# TODO(phase-9)` comment at the
+   `vert = int(horizon_seconds // bar_seconds)` site. ✓
+3. `LabelsReport` location: `pipeline/labels.py`, not
+   `pipeline/models.py`. ✓
+4. Labels-writer (new): see above. ✓
+
+### Lib-vs-spec drift table (phase8.md §5.1 vs `lib/afml/labels.py`)
+
+| §5.1 sketch / §3.2 schema | Lib reality | Adapter |
+|---|---|---|
+| `close=` (separate Series) | `events.close` column | Built via `set_index("as_of")["close"]` |
+| `pt_sl=(pt_sigma, sl_sigma)` tuple | `pt: float, sl: float` separate | `pt=pt_sigma, sl=sl_sigma` |
+| `num_bars=...` from `horizon: timedelta` | `vert: int` (bars) | `vert = int(horizon_seconds // bar_seconds)` |
+| `min_ret=0.0` | Not in lib | Dropped; tested by adapter #8 |
+| §3.2 `pt_touch` / `sl_touch` / `meta_ret` | Lib: `label, ret, barrier, t_exit` | Split `ret` by `barrier` |
+| §3.2 `t1` (UTC timestamp) | Lib: `t_exit` (int offset) | `t1 = close.index[event_pos + t_exit]` |
+
+Return convention note: the lib produces **log returns** (path =
+`log_close[i+t_exit] - log_close[i]`). phase8.md §3.2 doesn't pin a
+convention, so log returns propagate straight through `meta_ret`,
+`pt_touch`, `sl_touch`. Downstream meta-labeler consumes them on the
+same scale.
+
+### Hard guards (phase8.md §5.3)
+
+1. `events` is a DataFrame with `as_of` + `close` columns.
+2. `events.as_of` is monotonically increasing → `ValueError("sorted")`.
+3. `events.as_of` tz-aware UTC.
+4. `pt_sigma > 0` and `sl_sigma > 0`.
+5. `horizon.total_seconds() > 0`.
+6. `sigma_window >= 2` (EWM std with span 1 is undefined).
+7. Look-ahead drop: events with `as_of + horizon > close.index.max()`
+   dropped with an INFO log line; downstream Parquet has the smaller
+   row count.
+
+### Tests (15 new total: 7 writer + 8 generator)
+
+`tests/io/test_labels_writer.py`:
+- (i) round-trip 5-event table; type-matched §3.2 columns
+- (ii) no `.tmp` on success; `.tmp` cleaned on simulated failure
+- (iii) partition-path uppercase ticker + YYYY-MM-DD date
+- + 4 guard tests (empty rows, naive `as_of`, missing cols)
+
+`tests/pipeline/test_labels.py` (phase8.md §5.4 + 2 adapter):
+1. flat-then-up → `label=+1`, `pt_touch ≈ log(1+jump)`
+2. flat-then-down → `label=-1`, `sl_touch ≈ log(1-jump)`
+3. flat throughout → `label=0`, pt/sl NaN, `meta_ret ≈ 0`
+4. last 30 of 60 events dropped past horizon edge
+5. reverse-sorted events → `ValueError("sorted")`
+6. partition layout matches the locked path scheme
+7. adapter: `t_exit=10` resolves to `close.index[10]`
+8. adapter: `min_ret` kwarg is NOT in `generate_labels` signature
+   (pins drift from §5.1 sketch)
+
+### Environment notes from this session
+
+- `uv sync --extra dev` after a fresh checkout briefly broke pandas'
+  `.so` loading on macOS via Gatekeeper code-signing policy
+  ("library load disallowed by system policy"). Fix:
+  `rm -rf .venv && uv sync --extra dev` then
+  `xattr -dr com.apple.quarantine .venv`. Treat any post-sync
+  `ModuleNotFoundError` plus quarantine-related dlopen failure as
+  the same root cause.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/io/labels_writer.py
+  src/optionsr/pipeline/labels.py tests/io/test_labels_writer.py
+  tests/pipeline/test_labels.py` — clean.
+- `uv run ruff format --check ...` — 4 files already formatted.
+- `uv run pytest tests/io/test_labels_writer.py -v` — 7 passed.
+- `uv run pytest tests/pipeline/test_labels.py -v` — 8 passed.
+- `uv run pytest -q` — 649 passed, 7 skipped (baseline 635; delta
+  +14 net: +7 writer tests, +8 labels tests, -1 obsolete
+  `generate_labels` stub test removed).
+- `uv run lint-imports` — 6 contracts kept, 0 broken. Contract 6
+  ("Labels writer is pipeline-internal") is now actively verified.
+
+Next: open PR `feat/phase8-label-generator -> main`; expect all
+seven required CI checks green. Then PR-J (stitch).
