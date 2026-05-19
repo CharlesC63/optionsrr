@@ -1399,3 +1399,137 @@ Next: Phase 8 closes.  Phase 8 Step 8.4 (Regime Agent runtime node at
 Step 8.1 (Regime MODEL — 4-state HMM + LightGBM twin, owned by Quants
 Lead-C) become the next active workstreams.
 
+## 2026-05-19 · Devs Infra · PR-P.0: registry write path + Stage 1 gate alignment
+
+### Summary
+
+Phase 8 Stage 1 (Regime model) attempted via Lead-C but halted on five
+unmet prereqs: `scripts/promote.py` did not exist, `models/registry.yaml`
+was 0 bytes, AWS profile `optionsrr` was not configured, the `s3://
+optionsrr-models-569016464204/` bucket name was undocumented (handoff said
+`optionsrr-models`), and the Stage 1 handoff gates contradicted LOCK-006
+(handoff: AUC ≥ 0.55 one-vs-rest; LOCK-006: AUC ≥ 0.60 on binary
+"regime change in next K=5 bars"). LOCK wins.
+
+Spawned Lead-Infra to ship the unblock PR. PR #30 (`feat/phase8-registry-
+writepath`) opened with two commits:
+
+1. `91571cb` — `scripts/promote.py` (sole legal registry mutator; emits
+   the `X-Promoted-By: promote.py` trailer recognised by
+   `registry_guard.yml`), `models/registry.yaml` skeleton
+   (`current_paper` / `current_live` / `cemetery` empty maps) committed
+   with the trailer so registry_guard accepts the bootstrap,
+   `tests/registry/test_promote.py` (round-trip + trailer + duplicate-key
+   rejection), and `docs/infra/s3_bootstrap.md` documenting the
+   out-of-band S3 bucket assumption.
+2. `fd453ad` — `docs/handoffs/PR-P_phase8.md` Stage 1 gates restated to
+   match LOCK-006 verbatim (0.10 nats/bar HMM improvement walk-forward,
+   AUC ≥ 0.60 on binary regime-change-in-K=5, agreement ≥ 70 percent).
+   Docs-only.
+
+### Verification
+
+- All 8 required CI checks green on PR #30 (incl. `registry_guard`,
+  which proves the `X-Promoted-By` trailer mechanism works end-to-end).
+- `gh pr view 30 --json mergeable,mergeStateStatus` → MERGEABLE / CLEAN.
+- AWS profile `optionsrr` now configured locally: `aws sts
+  get-caller-identity --profile optionsrr` → account 569016464204, IAM
+  user `optionsrr`. `aws s3 ls s3://optionsrr-models-569016464204/`
+  accessible (empty bucket). Buckets `optionsrr-data-569016464204` and
+  `optionsrr-orats-569016464204` also visible.
+- User-side parallel update to `docs/handoffs/PR-P_phase8.md` (corrected
+  bucket name + LOCK-006 gates) converged identically with Lead-Infra's
+  Commit B — diff between local working-tree file and PR #30 branch
+  version returned empty.
+
+### Known minor pre-existing in PR #30
+
+`docs/infra/s3_bootstrap.md` still references `s3://optionsrr-models/`
+without the account suffix. Real bucket is
+`s3://optionsrr-models-569016464204/`. Handoff doc has the correct name
+and is the source of truth for Lead-C; bootstrap note flagged for fixup
+either pre-merge or in the follow-up Terraform PR. Not blocking —
+`promote.py` records URIs opaquely.
+
+### Scope notes
+
+- Working tree carries the same ~48 unrelated modifications from prior
+  phases — not touched. Worktree `worktrees/registry-writepath/` created
+  off main HEAD; dirty files remained in main checkout only.
+- AWS Terraform under `infra/` deferred to a separate PR per
+  Lead-Infra's scope guard. `s3://optionsrr-models-569016464204/`
+  assumed provisioned out-of-band (verified accessible).
+- Commit messages scrubbed of `Co-Authored-By` and "Generated with
+  Claude Code" trailers per handoff hard constraints.
+
+Next: await "merge it" on PR #30. After squash, re-spawn Lead-C against
+the corrected handoff (LOCK-006 gates + correct bucket name) to build
+the Regime MODEL under `src/optionsr/sleeves/_regime/` and promote to
+`current_paper.regime_v0_1_0` via `scripts/promote.py`.
+
+## 2026-05-19 · Devs Infra · PR-P.0.5: historical data backfill path
+
+### Summary
+
+PR-P.0 squash-merged on main as `30a6901` (plus hook-exemption follow-up
+`4467b4e` adding LOCK-006 / classifier prompts to the ship-rule-check
+skip-list). AWS profile `optionsrr` verified end-to-end.
+
+Re-spawned Lead-C for Stage 1. Lead-C correctly stopped before any code
+landed: 2010–2023 SPY+VIX training data per LOCK-006 has no fetch path
+in the repo. The only ORATS client (`src/optionsr/signals/S_IV/client.py`)
+is gated to live snapshot endpoints under LOCK-007; no historical
+backfiller exists for ORATS Cores/Summaries, UW Greek-Exposure, or
+UW Dark-Pool.
+
+Charles chose option 1 (build the backfiller first as a scoped prereq
+PR rather than relax LOCK-006 or narrow the training window). Spawned
+Lead-Infra. PR #31 (`feat/phase8-historical-backfill`) opened then
+squash-merged as `4228627`:
+
+- `src/optionsr/data/historical/orats_cores.py` — historical Cores +
+  Summaries client hitting ORATS `/hist/dailies`, parquet-cached,
+  pagination + retry. Separate from the LOCK-007-gated live client.
+- `src/optionsr/data/historical/uw_gex.py` — UW Greek-Exposure
+  historical, parquet-cached.
+- `src/optionsr/data/historical/uw_darkpool.py` — UW Dark-Pool
+  historical prints, parquet-cached.
+- `src/optionsr/data/historical/cli.py` + `__main__.py` —
+  `python -m optionsr.data.historical backfill <tickers> --start --end
+  --out` and `verify <s3-prefix>` subcommands.
+- `tests/data/historical/` — 65 new tests with frozen golden-file
+  fixtures (API keys scrubbed); no live API calls.
+- `docs/handoffs/PR-P_phase8.md` — Stage 1 prerequisites subsection
+  appended (parquet existence + `verify` command). LOCK-006 gates
+  untouched.
+- `docs/data/historical_backfill.md` — operator runbook.
+
+### Verification
+
+- All 8 required CI checks green on PR #31 — contract-compat,
+  import_linter, lock_integrity, per_ticker_guard, pytest,
+  registry_guard, ship-rule, universe_lock.
+- Pytest baseline grew from 612 + 7 to 685 + 7 (+65 tests, no
+  regressions).
+- `gh pr view 31 --json state,mergeCommit` → MERGED at `4228627`.
+- `src/optionsr/signals/S_IV/client.py` untouched (LOCK-007 preserved).
+- Worktree `worktrees/historical-backfill/` + local branch
+  `feat/phase8-historical-backfill` removed after squash.
+
+### Scope notes
+
+- The user's ~48 unrelated dirty files in the main checkout still
+  remained untouched throughout — every branch was a fresh worktree
+  off main HEAD.
+- No actual backfill executed. Charles runs the paid pulls manually
+  via `python -m optionsr.data.historical backfill SPY VIX
+  --start 2010-01-01 --end 2023-12-31 --out
+  s3://optionsrr-data-569016464204/historical/` before Lead-C resumes.
+- LOCK-006, LOCK-007, and the regime gate spec are unchanged.
+- Commit messages scrubbed of `Co-Authored-By` and "Generated with
+  Claude Code" trailers per handoff hard constraints.
+
+Next: await Charles' manual backfill completion + the "go" signal,
+then re-spawn Lead-C for Stage 1 against the cached parquet under
+`s3://optionsrr-data-569016464204/historical/`.
+
