@@ -415,3 +415,437 @@ PR #7 ran all 6 required checks. All passed first try:
 No LOCK file required (no `@stable_contract` touched, no `models/registry.yaml` touched).
 
 ---
+
+## Phase 7 PR-A2 · S-IV sleeve (10 features, ORATS Advanced Live) (Sat 2026-05-17, 14:19 UTC)
+
+**Merged:** PR #9 → `465434d` · 27 files · +2898 / −0 · 33 new tests
+**Phase 7 progress:** 2 / 7 PRs done (PR-A1 ✅ · **PR-A2 ✅** · PR-B S_NETP · PR-C S_DP · PR-D S_GEX · PR-E S_FLOW · PR-F S_SM)
+
+First *real* signal sleeve. Ships **10 features** (f1, f2, f3, f4, f5, f5a–f5e) over the ORATS Advanced Live Intraday API only — no ThetaData, no Polygon/Massive (both retired). Feature cards were already on `main` from Phase 5; this PR populates the `implementation_uri` targets each card pointed at.
+
+### Feature mapping (Manual §12 + Appendix E)
+
+| ID  | Name             | ORATS endpoint            | Source field                                         |
+|-----|------------------|---------------------------|------------------------------------------------------|
+| f1  | dCVOL_z          | `/cores`                  | `cVolu` z-score, 60d window                          |
+| f2  | dPVOL_z          | `/cores`                  | `pVolu` z-score, 60d window                          |
+| f3  | volspread        | `/summaries`              | `dlt25Iv30d − dlt75Iv30d`                            |
+| f4  | volspread_chg    | `/summaries`              | Δ f3 over 5 trading days                             |
+| f5  | smirk            | `/strikes`                | putMidIv@−25Δ − callMidIv@+25Δ at 30 DTE ± 7         |
+| f5a | term_slope_30_90 | `/summaries`              | `iv90d − iv30d`                                      |
+| f5b | iv_rank_1y       | `/cores` or `/ivrank`     | `ivPctile1y` (preferred), `ivPct1y` fallback         |
+| f5c | vrp_30d          | `/summaries` + `/hist/hv` | `iv30d − orHv30d` (ORATS close-to-close realized HV) |
+| f5d | earn_effect_norm | `/summaries` + `/cores`   | `impliedEarningsMove / absAvgErnMv`                  |
+| f5e | contango_signed  | `/cores`                  | `contango` (signed)                                  |
+
+All field names verified live against ORATS docs before authoring — no guessing.
+
+### Files touched
+- `src/optionsr/signals/S_IV/{client,_common,f1..f5e,features,spec.yaml,__init__}.py` — sleeve
+- `tests/signals/S_IV/{conftest,test_client,test_features_compute}.py` + 5 fixture JSONs — 33 tests
+- `pyproject.toml` — adds `redis>=5,<6` and `boto3>=1.35,<2` (lazy-imported inside client)
+
+### Auth shape
+ORATS uses `?token=...` **query parameter**, not `Authorization: Bearer`. Resolver order: AWS Secrets Manager `optionsr/prod/orats/token` → env `ORATS_TOKEN` → `~/.optionsrr/.env`. vcrpy fixture redacts the `token` query parameter on both write and read, so accidentally recorded cassettes cannot leak the token.
+
+### Pitfall audit (Manual §13)
+- **#1** never trade IV-only: APPLIES — S-IV is signals-only by LOCK-007; import-linter Contract 3 forbids `signals.* → sleeves.*`.
+- **#7** never mix horizons: APPLIES — every feature is tenor-locked (f5 enforces 30 DTE ± 7; cache keys include `trade_date`).
+- #2–#6 N/A or deferred to Phase-9 walk-forward.
+
+### LOCK citations
+- **LOCK-007** (two sleeve layers) — respected, no `sleeves.*` import.
+- **LOCK-003** (`contracts.py` strict-typed) — unchanged.
+- **LOCK-005** (feature card schema) — cards untouched; only `implementation_uri` targets populated.
+
+### Validation
+- `uv run pytest` → 259 passed, 7 skipped (from 226 + 33 new)
+- `lint-imports` → 3 contracts kept, 0 broken
+- `feature_card_lint.py` → 92 cards green
+- All 6 required GitHub checks green
+
+### Carryover for PR-B
+- vcrpy header redaction pattern for UW (header auth, not query-param) needs new conftest shape.
+- Shared `optionsr.data.uw` transport does not yet exist — PR-B introduces it.
+- LOCK-009 candidate (universe lock) still pending.
+
+---
+
+## Phase 7 PR-B · S-NETP sleeve + shared UW transport (Sat 2026-05-17, 14:33 UTC)
+
+**Merged:** PR #10 → `08ef782` · 15 files · +3150 / −0 · 33 new tests
+**Phase 7 progress:** 3 / 7 PRs done (PR-A1 ✅ · PR-A2 ✅ · **PR-B ✅** · PR-C · PR-D · PR-E · PR-F)
+
+Second signal sleeve and the substrate every remaining UW sleeve will sit on top of. Ships **f10 `net_premium_z`** and **f11 `pcr_change`** over `/api/stock/{ticker}/net-prem-ticks`, plus the shared `optionsr.data.uw` transport.
+
+### Feature mapping
+
+| ID  | Name          | UW endpoint                          | Source field(s)                                 |
+|-----|---------------|--------------------------------------|-------------------------------------------------|
+| f10 | net_premium_z | `/api/stock/{ticker}/net-prem-ticks` | rolling z(`net_call_premium − net_put_premium`) |
+| f11 | pcr_change    | `/api/stock/{ticker}/net-prem-ticks` | session-PCR(today) − session-PCR(prior)         |
+
+### The shared UW substrate — `optionsr.data.uw` (393 lines)
+- `UwClient` with token resolver (AWS Secrets Manager `optionsr/prod/uw/token` → env `UW_API_KEY` → `~/.optionsrr/.env`)
+- Cache layer + `S3Snapshotter` + protocol typing
+- **Per-sleeve endpoint allow-list, not global.** Each sleeve's `client.py` declares `ENDPOINTS = [...]`; `UwClient.fetch()` rejects any other path at runtime — the **hallucination guard** from the `unusual-whales-api` skill, lifted into code.
+
+### Auth shape (different from ORATS)
+UW uses **header auth** (`Authorization: Bearer ...` + `UW-CLIENT-API-ID: 100001`), not query-param. vcrpy fixture uses `filter_headers=[("authorization", "REDACTED"), ("uw-client-api-id", "REDACTED")]`.
+
+### Files touched
+- `src/optionsr/data/uw.py` (new, 393 lines) — shared transport
+- `src/optionsr/signals/S_NETP/{client,_common,f10,f11,features,spec.yaml,__init__}.py`
+- `tests/signals/S_NETP/{conftest,test_client,test_features_compute}.py` + 2 fixture JSONs — 33 tests (15 features + 18 client)
+
+### Pitfall audit
+- **#7** never mix horizons: APPLIES — f10 z-scores within a single payload window; f11 takes two explicit-session payloads (no silent blending); cache TTL 60s well below the 5-min horizon.
+- **#5** market-tide / calm regimes: APPLIES_AT_STRATEGY — near-zero z is a "calm" reading; strategy sleeves must not act on it.
+
+### Validation
+- `uv run pytest` → 312 passed, 7 skipped (from 259 + 33 new)
+- `lint-imports` → 3 contracts kept
+- All 6 required GitHub checks green
+
+### Carryover for PR-C
+- `optionsr.data.uw` transport is the import target for S-DP, S-GEX, S-FLOW, S-SM — no further client-substrate work.
+
+---
+
+## Phase 7 PR-C · S-DP sleeve (f12 dp_imbalance) (Sat 2026-05-17, 14:41 UTC)
+
+**Merged:** PR #11 → `c8931cc` · 12 files · +1959 / −0 · 40 new tests
+**Phase 7 progress:** 4 / 7 PRs done (PR-A1 ✅ · PR-A2 ✅ · PR-B ✅ · **PR-C ✅** · PR-D · PR-E · PR-F)
+
+Third UW-backed signal sleeve. Ships **f12 `dp_imbalance`** — dark-pool directional imbalance over `/api/darkpool/{ticker}` with NBBO-edge side inference. Reuses the shared `optionsr.data.uw` transport from PR-B.
+
+### Feature definition
+
+```
+dp_imbalance = (buy_volume − sell_volume) / total_volume   ∈ [−1, 1] or NaN
+```
+
+UW's `/api/darkpool/{ticker}` carries **no buy/sell flag**, so each print is classified by comparing its `price` to the prevailing NBBO at execution (Lee-Ready style):
+- `price >= nbbo_ask` → **buy**
+- `price <= nbbo_bid` → **sell**
+- otherwise → **mid** (excluded from numerator; counted in denominator only if size > 0)
+
+Cancelled prints (`canceled: true`) are dropped before the ratio. Returns NaN when total post-filter volume is zero.
+
+### Endpoint declared (anti-hallucination guard)
+`SDpClient(allowed_endpoints=["/api/darkpool/{ticker}"])` — any other path (including the commonly hallucinated `/api/dark-pool/{ticker}` or `/api/darkpool/recent`) is rejected at `UwClient.fetch()` before the request leaves the process.
+
+### Pitfall audit
+- **#4** dark pool as a primary signal: **APPLIES_AT_STRATEGY** — f12 is mathematically well-defined; the antipattern is wiring it to a trade trigger without an independent confirming signal. Strategy-sleeve enforcement, not signal-sleeve.
+- **#7** never mix horizons: APPLIES — single-payload window; 60s cache TTL below the 1d f12 horizon.
+
+### Test coverage (40 tests)
+- `test_client.py` (17): allow-list rejection, headers, cache, 401/403/429/5xx, fire-and-forget snapshotter (failure is silent).
+- `test_features_compute.py` (23): NBBO classification edges, ratio extremes (pure buy → +1, pure sell → −1, all mid → 0, zero volume → NaN), decimal-string parsing, cancelled-print drop (50 → 49).
+
+### Validation
+- `uv run pytest` → 352 passed, 7 skipped (from 312 + 40 new)
+- `lint-imports` → 3 contracts kept
+- All 6 required GitHub checks green
+
+### Risk
+- **NBBO-edge inference is a model, not a measurement.** Misclassifies on rare crossing-mid prints. f12's `[-1, 1]` range and NaN-on-zero-volume insulate consumers.
+- **Pitfall #4 enforcement lives downstream** — strategy sleeves must gate on an independent confirming signal.
+
+---
+
+## Phase 7 PR-D · S-GEX sleeve (f6 gex_sign + f7 gex_distance) (Sat 2026-05-17, 14:49 UTC)
+
+**Merged:** PR #12 → `afdf461` · 14 files · +1327 / −0 · 44 new tests
+**Phase 7 progress:** 5 / 7 PRs done (PR-A1 ✅ · PR-A2 ✅ · PR-B ✅ · PR-C ✅ · **PR-D ✅** · PR-E · PR-F)
+
+Fourth UW-backed sleeve. Ships **f6 `gex_sign`** and **f7 `gex_distance`** over `/api/stock/{ticker}/spot-exposures/strike`. f7 additionally consumes an ORATS `iv30d` payload **passed in by the caller** — this sleeve never instantiates an ORATS client, keeping LOCK-007's sleeve-independence rule intact.
+
+### Feature definitions
+
+**f6 (categorical, in {−1, 0, +1}):**
+```
+gex_sign = sign( Σ_strikes (call_gamma_oi + put_gamma_oi) )
+```
+UW pre-signs the put leg negative. +1 → MMs net long gamma (mean-reverting regime); −1 → MMs net short gamma (trending regime).
+
+**f7 (stationary, cross-ticker-comparable, signed sigmas):**
+```
+gex_distance = (spot − flip_strike) / atm_sigma_dollar(spot, iv30d, 30)
+atm_sigma_dollar = spot * iv30d * sqrt(30/365)
+```
+`flip_strike` is the first strike at which cumulative net GEX (low → high) crosses zero, computed by linear interpolation between bracketing strikes. NaN if no crossing exists in the payload range.
+
+### LOCK-007 — sleeve-independence preserved
+f7 receives the ORATS payload as a function argument rather than reaching into `optionsr.signals.S_IV.*`. Verified by `lint-imports` Contract 3 ("Signal sleeves never depend on strategy sleeves" + sleeve mutual-independence).
+
+### Pitfall audit
+- **#5** market-tide / calm-regime over-reliance: APPLIES_AT_STRATEGY — GEX alpha concentrates in stressed dealer regimes; strategy must gate trades by regime.
+- **#7** never mix horizons: APPLIES — f7 strictly 30d ↔ iv30d.
+
+### Test coverage (44 tests)
+- `test_client.py` (17): allow-list, headers, cache, error mapping, snapshotter contract.
+- `test_features_compute.py` (27): `zero_gamma_flip` interpolation validated against hand-computed 582.963 on the SPY fixture; `atm_sigma_dollar` BS-formula match; f6 sign cases; f7 numeric expected value `~−0.099`.
+
+### Validation
+- `uv run pytest` → 396 passed, 7 skipped (from 352 + 44 new)
+- All 6 required GitHub checks green
+
+### Risk
+- **`zero_gamma_flip` is range-sensitive.** If the UW payload doesn't span enough strikes around spot, the flip is NaN and f7 follows. Production: monitor NaN rate, widen the strike range pull.
+- Not declared (but UW exposes): `/api/stock/{ticker}/greek-exposure/strike` ("Static" GEX) — declaring only what we consume is the hallucination guard's tightest form. Future PR if Phase-9 walk-forward shows independent signal.
+
+---
+
+## Phase 7 PR-F · S-SM sleeve (f13 congress_leader_signal) (Sat 2026-05-17, 15:02 UTC)
+
+**Merged:** PR #13 → `9382e0e` · 12 files · +1310 / −0 · 46 new tests
+**Phase 7 progress:** 6 / 7 PRs done (PR-A1 ✅ · PR-A2 ✅ · PR-B ✅ · PR-C ✅ · PR-D ✅ · PR-E · **PR-F ✅**)
+
+Fifth signal sleeve, shipped **out of designed order** (PR-F before PR-E) because PR-E was being handed off to Claude Code on Mac for the per-ticker-writer integration. Ships **f13 `congress_leader_signal`** over `/api/congress/recent-trades` with hard 45-day STOCK Act lag enforcement.
+
+### Feature definition
+
+```
+f13(ticker, as_of) = Σ_{t in trades} sign(t.txn_type) * amount_dollars(t)
+```
+
+over trades filtered by:
+1. Ticker match (case-insensitive) on canonical `ticker` column.
+2. Window: `t.reported_date ∈ [as_of − (window_days + lag_days), as_of]` (defaults: `window_days=90`, `lag_days=45`).
+3. **STOCK Act lag guard:** `t.reported_date <= as_of − lag_days` (pitfall #3 hard guard).
+4. **Top-N leaders:** only the `top_n=10` most-active members in the windowed/lagged frame are retained.
+
+`amount_dollars` parses both numeric values and UW range-style strings (`"$50,001 - $100,000"`); for ranges we take the **lower bound** (conservative). `sign(txn_type)` is `+1` for Purchase/Buy variants, `−1` for Sale/Sell variants, `0` otherwise. Empty / no-match / all-lagged-out cases return **`0.0`** (not NaN) so downstream feature builders compose without null-handling.
+
+### Pitfall #3 — politician trade reporting lag — `APPLIES_HARD_GUARD`
+`apply_stock_act_lag` in `_common.py` is the single chokepoint and **drops** any trade whose `reported_date` is missing or within `lag_days` of `as_of`. Walk-forward labels are therefore guaranteed computable from public knowledge at `as_of`. Covered by `test_apply_stock_act_lag_drops_missing_reported_date` and `test_f13_enforces_45_day_lag`.
+
+### Test coverage (46 tests)
+- `test_client.py` (8): allow-list, header propagation, error mapping, cache, snapshotter.
+- `test_features_compute.py` (38): alias handling (`ticker`/`symbol`, `reported_date`/`filed_at`, `transaction_type`/`type`, `amount`/`amounts`, `member_name`/`politician`), null-ticker drop, `parse_amount_dollars` (range/plain/commas/dollar sign/numeric/garbage), `sign_from_txn_type` (variants), `apply_stock_act_lag` boundaries, `select_top_leaders` (count/ties/<N), end-to-end `compute` with hand-checked **`f13(SPY, 2026-05-16) = +217,500.50`** and the `top_n=1` Pelosi-only case **`+250,001.0`**.
+
+### Design notes
+- Allow-list of 1: `SSmClient(allowed_endpoints=["/api/congress/recent-trades"])`.
+- Cache TTL = 3600s (congress filings are stable for the day once posted).
+- `as_of` normalization accepts `date`/`datetime`/ISO `str`, returns `date`.
+- Object dtype for date columns (`.astype(object)` after `.dt.date`) so an all-NaT column cannot silently become `datetime64[ns]` and crash the lag comparison.
+
+### Validation
+- `uv run pytest` → 442 passed, 7 skipped (from 396 + 46 new)
+- All 6 required GitHub checks green
+
+### Why PR-F before PR-E
+PR-E required wiring the first per-ticker Parquet writer **and** integrating it with a live signal sleeve. That was a more involved handoff to Claude Code on Mac. PR-F is self-contained (no writer integration, congress trades are a low-cardinality time series) so it shipped from the VS Code window while Claude was working on PR-E.
+
+---
+
+## Phase 7 PR-E · S-FLOW sleeve + first per-ticker writer (Mon 2026-05-18, 23:48 UTC)
+
+**Merged:** PR #14 → `993c51c` · 21 files · +2581 / −12 · 83 new tests
+**Phase 7 progress:** **7 / 7 PRs done — Phase 7 COMPLETE** (all 13 features f1–f13 shipped across 6 sleeves)
+
+Ships **f8 `aggressive_flow`** and **f9 `vwks`** (volume-weighted Kyle's lambda) — the last 2 of Phase 7's 13 features — and `src/optionsr/io/per_ticker_writer.py`, the shared Parquet writer every signal sleeve will use going forward. S-FLOW is the first sleeve to wire `compute_and_write_*()` and exercises the writer's real code path.
+
+### Endpoint shape verification (before any code was written)
+Probed `/api/option-trades/flow-alerts` and `/api/stock/SPY/spot-exposures` **live** against `UW_API_KEY` and flagged three mismatches against the original handoff text:
+1. **`/api/option-trades/flow-alerts` is NOT a raw trade tape.** It returns rule-aggregated alerts (`RepeatedHits`, `FloorTradeSmallCap`, etc.) with per-alert `created_at`, `total_premium`, `total_ask_side_prem`, `total_bid_side_prem`. There is no per-trade `is_aggressive` or `executed_at` field.
+2. **`/api/stock/{ticker}/option-contracts` does not exist** in the OpenAPI spec.
+3. **`/api/stock/{ticker}/spot-exposures` returns per-minute GEX**, and each minute row DOES carry a `price` string field — a single endpoint covers f9's `dP` regression.
+
+User reviewed and locked the redefinitions before coding began.
+
+### Feature definitions (redefined against the real endpoint shape)
+
+**f8 `aggressive_flow` — alert-level signed-premium imbalance:**
+```
+f8(ticker, as_of) = Σ_a (a.total_ask_side_prem − a.total_bid_side_prem) / Σ_a a.total_premium
+```
+over alerts `a` with: `a.ticker == ticker` (case-insensitive), `as_of − lookback <= a.created_at <= as_of` (both edges inclusive), `a.total_premium > 0`. Default `lookback = 30min`. Returns `0.0` if denominator is 0 (natural neutral, distinct from NaN).
+
+Algebraic check: `(a.ask_perc − a.bid_perc) * a.premium` reduces to `a.total_ask_side_prem − a.total_bid_side_prem`, so the implementation uses pre-split totals to preserve magnitude.
+
+**f9 `vwks` — volume-weighted Kyle's lambda on 1-min buckets:**
+Bucket alerts by `floor(created_at, '1min')` UTC.
+```
+signed_flow[b] = Σ_{a in b} (a.total_ask_side_prem − a.total_bid_side_prem)
+dP[b]          = spot[b + 1min] − spot[b]
+f9             = cov(dP, signed_flow) / var(signed_flow)   (ddof=1)
+```
+Returns NaN if fewer than 5 buckets survive the spot-availability filter or `var < 1e-6`. Buckets missing either `spot[b]` or `spot[b+1min]` are **SKIPPED, not zero-filled**, and don't count toward N.
+
+### Pitfall audit
+- **#1 `p1_lookahead` — `APPLIES_HARD_GUARD`.** Keyed off alert `created_at` (publication time), not constituent-trade `end_time`. Observed gap between `end_time` and `created_at` is sometimes 30+ minutes; using `end_time` would silently leak future info into a backtest.
+- **#2 retail vs institutional:** `total_premium > 0` filter drops zero-premium rule firings.
+- **#5 NBBO drift — `APPLIES_HARD_GUARD`.** Ask/bid split is computed at trade time by UW; we consume pre-split totals.
+- **#5 market-tide / calm:** APPLIES_AT_STRATEGY.
+- **#7 never mix horizons:** single `as_of` snapshot; 60s cache TTL well below 30-min lookback.
+
+### Per-ticker writer contract (`src/optionsr/io/per_ticker_writer.py`)
+
+```python
+def write_per_ticker(
+    *, sleeve: str, feature: str, ticker: str,
+    as_of: dt.datetime, value: float, root: Path,
+) -> Path:
+    """Layout: {root}/{sleeve}/{feature}/ticker={TICKER}/asof_date={YYYY-MM-DD}/part-{HHMMSS}.parquet
+
+    Idempotency:  same (sleeve, feature, ticker, as_of) -> OVERWRITE
+                  (per_ticker_guard re-runs each as_of and asserts bit-identical value).
+    Concurrency:  .tmp write then os.replace; .tmp cleaned on simulated mid-write failure.
+    Timezone:     partition date and filename HHMMSS derived from as_of.astimezone(UTC)
+                  — a US/Eastern caller and a UTC caller for the same UTC instant
+                  write to the same partition.
+    """
+```
+
+Tz-aware `as_of` enforced (ValueError on naive). Uppercases ticker in partition key.
+
+### Hand-computed fixture anchors (locked in tests)
+- f8 expected = `7/120 ≈ 0.0583333333` (rel=1e-6).
+- f9 expected = `5805 / 935_820_000 ≈ 6.20311598375e-06` (rel=1e-3).
+- f9 with 14:25 spot rows pruned = `38_750 / 6_520_000_000 ≈ 5.94325153374e-06` (rel=1e-3).
+
+Fixture additions to exercise guards:
+- Sub-cent price (`"599.5001"`) at an unused minute → string→float parse survives sub-cent precision without disturbing anchors.
+- `total_premium=0` alert at 14:18 → proves the `premium > 0` filter drops it.
+- One pre-lookback, one post-as_of, one wrong-ticker row → filter must drop all three.
+
+### Validation
+- `uv run pytest -q` → **525 passed, 7 skipped** (+83 vs main).
+- `uv run pytest tests/io/ tests/signals/S_FLOW/ -q` → 83 passed (15 writer + 17 client + 51 features-compute).
+- `uv run python scripts/per_ticker_lint.py` → 113 per_ticker files validated.
+- `lint-imports` → 3 contracts kept, 0 broken.
+- `mypy --strict src/optionsr/contracts.py` → clean.
+- All 6 required GitHub checks green.
+
+### Phase 7 close-out — 13 features across 6 sleeves
+| Sleeve  | Features  | PR    | Shipped on    |
+|---------|-----------|-------|---------------|
+| S_IV    | f1..f5e   | #9    | 2026-05-17    |
+| S_NETP  | f10, f11  | #10   | 2026-05-17    |
+| S_DP    | f12       | #11   | 2026-05-17    |
+| S_GEX   | f6, f7    | #12   | 2026-05-17    |
+| S_SM    | f13       | #13   | 2026-05-17    |
+| S_FLOW  | f8, f9    | #14   | 2026-05-18    |
+
+Test count growth: 200 (post-Phase-5) → 226 (PR-A1) → 259 → 312 → 352 → 396 → 442 → **525**.
+
+### Carryover for Phase 8
+- LOCK-009 (lock `config/universe.yaml`) still pending.
+- Architecture diagram refresh still pending — current PNG/SVG still references retired ThetaData/Polygon.
+- All 13 features now write to per-ticker Parquet via `compute_and_write_*` — Phase 8 backfill harness consumes these directly.
+- `scripts/compute_ship_metrics.py` is missing despite `ship-rule.yml` invoking it (silent no-op) — Phase 8 PR-N must ship the CLI.
+
+---
+
+## 2026-05-18 · LOCK-009 (universe.yaml hash) + Mermaid architecture doc
+
+**Merged:** PR #15 → `1b9821c` · 4 files · +283 / −0 · 7 required CI checks (universe_lock is the new one)
+
+Workspace cleanup pass after Phase 7 shipped. Closes two gaps that were tracked but never executed:
+
+### 1. LOCK-009 — pin `config/universe.yaml` by SHA256
+
+The 113-ticker universe was flagged in its own header as a "LOCK-009 candidate before Phase 9" but was never actually locked. This PR closes that gap:
+
+- New `optionsr_logs/decisions/LOCK-009.md` records the pinned hash `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`.
+- LOCK-009 row appended to `lock_manifest.txt` with its own hash `776b150a38619fcd9d92db3497e950eafe6421701f012498ea5ca1d085563b73` (so `lock_integrity` covers it).
+- New CI workflow `.github/workflows/universe_lock.yml` extracts the expected hash from LOCK-009.md (unique `<sha256>  config/universe.yaml` line) and compares against `sha256sum config/universe.yaml`. Any mutation of `universe.yaml` without a paired LOCK-009 update fails CI.
+- Mutation procedure documented inside LOCK-009.md (pre-PR-O3 carve-out / formal escape hatch / archive policy).
+
+### 2. `docs/architecture.md` — Mermaid replacement for stale PNG/SVG
+
+The previous `optionsrr_architecture.png` / `.svg` still showed **ThetaData, Polygon, and Massive as live data sources** — all three are retired (we are ORATS + UW only, with IBKR reserved for Phase-9+ live trading). The new Mermaid doc reflects Phase-7 reality:
+
+- 6 sleeves: S_IV, S_GEX, S_FLOW, S_NETP, S_DP, S_SM (all with their wire-format API in scope).
+- 13 features f1–f13 mapped to their owning sleeve.
+- Per-ticker Parquet writer (added in PR #14) as the canonical materialisation layer.
+- 6 required CI checks **plus** the new `universe_lock` check.
+- A backlog box for Phase-8 components that are not yet built (backfill harness, label generator, CPCV harness, ship-metrics CLI).
+
+### Required-CI-check ruleset update (post-merge)
+
+Ruleset `16496621` on `CharlesC63/optionsrr` was patched to require **7 checks** total:
+- `lock_integrity`, `import_linter`, `contract-compat`, `ship-rule`, `registry_guard` (existing)
+- **`per_ticker_guard`** (was running but advisory; promoted to required)
+- **`universe_lock`** (new, from this PR)
+
+PR #15 itself was the first run of `universe_lock` — passed in 4s.
+
+### Why exercise CI instead of direct-push
+
+Direct pushes to main succeed via admin bypass but skip the 6 required checks. PR #15 is the first PR that actually runs the new `universe_lock` workflow alongside `lock_integrity`, so we wanted real CI on it before promoting both checks to required.
+
+### Files touched
+- `optionsr_logs/decisions/LOCK-009.md` (new)
+- `optionsr_logs/decisions/lock_manifest.txt` (append LOCK-009 row)
+- `.github/workflows/universe_lock.yml` (new)
+- `docs/architecture.md` (new, Mermaid; replaces retired PNG/SVG)
+
+### Carryover
+- Token rotation (UW + ORATS) — still deferred per Charles.
+- Phase 8 design doc — to be authored next (now landed, see following entry).
+
+---
+
+## 2026-05-18 · Phase 8 design doc landed (`docs/design/phase8.md` v2)
+
+**Commit:** docs-only, direct to main (no CI gate triggered; `docs/` outside ship-rule scan path).
+
+Authored the Phase 8 design spec end-to-end and landed it at `docs/design/phase8.md` (713 lines, 41 KB). Phase 8 is the **machinery PR set** — it converts the 13 Phase-7 features into the four ship-rule scalars (AUC, path-IC, DSR, post-cost Sharpe) and makes the `ship-rule` CI check a real blocker for the first time.
+
+### Phase 8 — one-paragraph end state
+
+A backfill harness sweeps historic windows (2024-01-04 → 2026-05-07 raw data available, ~580 trading days), calls every Phase-7 feature compute, and writes scalars to per-ticker Parquet. A label generator reads the same window grid and writes triple-barrier labels using AFML primitives that already exist in `src/optionsr/lib/afml/`. A walk-forward backtester joins features ↔ labels, runs Combinatorial Purged k-fold (CPCV), fits a per-sleeve XGBoost meta-labeler, computes the four ship-rule metrics, and writes a JSON report. `scripts/compute_ship_metrics.py` — currently *missing* even though `ship-rule.yml` already invokes it — is the public CLI; on `--strict` it exits non-zero unless all four metrics clear.
+
+### Ship-rule final state (Phase-6 hard targets)
+**AUC ≥ 0.55 AND path-IC ≥ 0.04 AND DSR > 0.95 AND post-cost Sharpe > 1.0.**
+
+### Soft-mode bring-up (tracked-and-time-boxed regression)
+
+PR-N lands the ship-rule wiring with **intentionally relaxed thresholds** (`cost_bps=0`, `dsr_threshold=0.5`) just to prove the plumbing end-to-end without conflating "wiring is wrong" with "alpha is weak."
+
+**PR-O is a mandatory same-day follow-up** that restores the Phase-6 hard targets. Tracking mechanism:
+- PR-N appends a `## SOFT MODE ACTIVE` canary section to this MASTER_LOG.md.
+- PR-O's diff must remove that section.
+- Definition of Done explicitly requires the canary to be gone before Phase 9 begins.
+- `ship_rule.mode: "soft" | "hard"` and `ship_rule.cost_bps` fields land in the JSON report so a green check can never be ambiguous about which regime produced it.
+- If PR-O is not merged within **7 days** of PR-N, the ship-rule CI check is effectively decorative and the gate has failed.
+
+### Data availability (locked in §1 of the spec)
+- **Raw data range:** 2024-01-04 → 2026-05-07 (~580 trading days).
+- **S3 bucket:** `optionsr-research-raw-2026` in `us-east-1` (account 569016464204).
+- **ORATS coverage:** 79 of the 113 tickers have ORATS history. The **34-ticker gap** is flagged as a backfill task in §1 with three resolution options (re-pull, drop, IBKR historical). Documented in `data_status.backfill_needed` inside `config/universe.yaml`.
+
+### Universe for PR-M
+**Full 113-ticker lock (LOCK-009)** via a new `ALL_S_FLOW_ELIGIBLE` resolver that intersects `config/universe.yaml`'s `tickers` list with `signal_eligibility_defaults.S_FLOW: true` — yields ~99 tickers (excludes optionsrr_macro: TLT/UUP/GLD/USO and optionsrr_index_vol: VXX/UVXY, where flow signals are noise). Earlier "20-ticker pilot" language deleted.
+
+### PR plan — 9 PRs total
+**PR-G → PR-H → PR-I → PR-J → PR-K → PR-L → PR-M → PR-N → PR-O**
+1. PR-G — backfill harness skeleton
+2. PR-H — label generator (triple-barrier via existing `lib/afml/`)
+3. PR-I — CPCV runner over per-ticker Parquet
+4. PR-J — per-sleeve XGBoost meta-labeler (+ `--baseline logistic` flag that does not count toward `n_trials`)
+5. PR-K — DSR + path-IC + post-cost Sharpe computation
+6. PR-L — `scripts/compute_ship_metrics.py` CLI (the missing file `ship-rule.yml` invokes)
+7. PR-M — full 113-ticker run (`ALL_S_FLOW_ELIGIBLE`)
+8. PR-N — wire ship-rule CI gate in **soft mode** (`cost_bps=0`, `dsr>0.5`). Adds the `SOFT MODE ACTIVE` canary.
+9. **PR-O — flip to hard mode, remove canary, mandatory within 7 days of PR-N.**
+
+### Major Phase-8 discoveries documented in the spec
+- **AFML library is already complete** at `src/optionsr/lib/afml/`: `PurgedCPCV`, `deflated_sharpe`, `triple_barrier_labels`, `mda/mdi/sfi/shap_importance`, `compute_pbo`, `min_backtest_length`, `uniqueness_x_return`, `time_decay`. Phase 8 consumes — no edits.
+- **`scripts/compute_ship_metrics.py` does NOT exist** even though `ship-rule.yml` already invokes it. Today the workflow is a silent no-op. PR-L ships this CLI.
+- **`ship-rule.yml` only scans `src/optionsr/sleeves/`** — PR-L patches it to also scan `src/optionsr/signals/*/` with `_meta` suffix mapping.
+- **Import-linter contract needs a new layer**: `optionsr.pipeline` cannot import from `signals` / `sleeves` / `agents` / `indicators`; CAN import from `lib.afml` / `io` / `contracts`.
+
+### Open questions still flagged in §13 of the spec
+6. XGBoost vs logistic baseline — spec recommends XGBoost default + `--baseline logistic` flag that does NOT count toward `n_trials` (so the baseline run is free from a DSR-deflation standpoint).
+7. `n_trials` accounting policy — recommend incrementing only on **fit-affecting** config edits; threshold-only edits like PR-O don't increment.
+
+### Carryover for PR-G handoff (next)
+- Backfill harness skeleton: read 113-ticker universe, walk the 2024-01-04 → 2026-05-07 grid, fan out to each sleeve's `compute_and_write_*()`, idempotent overwrites (per_ticker_guard re-runs and asserts bit-identical value).
+- Two-window discipline: tarball assembled in sandbox, handed to Claude Code on Mac; PR opened from Mac terminal.
+- LOCK-007 / LOCK-009 stay green by construction (harness imports only `signals.*` aggregators + `io.per_ticker_writer`).
+
+---
