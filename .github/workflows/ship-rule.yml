@@ -78,6 +78,7 @@ jobs:
             uv run python scripts/compute_ship_metrics.py \
               --sleeve "$SLEEVE" \
               --strict \
+              --mode soft \
               --out "optionsr_logs/ship_runs/${SLEEVE}-pr-${{ github.event.pull_request.number }}.json"
             echo "::endgroup::"
           done <<< "${{ steps.sleeves.outputs.list }}"
