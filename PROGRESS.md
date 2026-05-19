@@ -1343,3 +1343,59 @@ At PR-N squash on `main`:
 Next: PR-O (one-line revert of `--mode soft` from `ship-rule.yml`,
 delete the `SOFT MODE ACTIVE` section from MASTER_LOG, close the
 tracking issue).  Mandatory within 7 days per phase8.md §11.
+
+## 2026-05-19 · Devs Platform · PR-O: ship-rule flipped from SOFT to HARD mode
+
+### Summary
+
+PR #29 squash-merged as `cff1d8d` on `main`.  Two-file diff (11 deletions):
+
+1. `.github/workflows/ship-rule.yml` — removed the `--mode soft \` continuation
+   line from the per-sleeve `compute_ship_metrics.py` invocation.  CLI now
+   defaults to hard mode (Phase-6 thresholds: AUC ≥ 0.55, path-IC ≥ 0.04,
+   DSR > 0.95, post-cost Sharpe > 1.0).
+2. `optionsr_logs/MASTER_LOG.md` — deleted the 10-line `## SOFT MODE ACTIVE`
+   canary section that PR-N backfilled in commit `1beac4c`.
+
+First ship-rule CI run under HARD mode (run on PR #29) was green — the
+data-availability guard short-circuits when `data/_features` is empty, so the
+hard-mode semantic difference is only observable once real data lands
+(phase-9 real-data nightly tracked in #27).
+
+### Verification
+
+- All 8 required CI checks green on PR #29: contract-compat, import_linter,
+  lock_integrity, per_ticker_guard, pytest, registry_guard, ship-rule (20s,
+  first hard-mode run), universe_lock.
+- Local pytest under reset venv: 612 passed, 7 skipped, 2 warnings in 93.62s.
+- Canary contract satisfied: `grep "^## SOFT MODE ACTIVE" MASTER_LOG.md`
+  empty; `grep "mode soft" .github/workflows/ship-rule.yml` empty.  Residual
+  matches confined to design/handoff prose (`docs/design/phase8.md`,
+  `docs/handoffs/PR-{M,N,O,ci-hygiene}.md`, and Phase-8 plan narrative in
+  MASTER_LOG lines 810/833) — all legitimate history references.
+
+### Post-merge ritual (per phase8.md §11, PR-O.md §15)
+
+1. Issue #28 auto-closed by squash-merge (state: CLOSED).
+2. Local + remote `feat/phase8-ship-rule-hard` deleted via
+   `--delete-branch` + `git fetch --prune`.
+3. MASTER_LOG appended one-line history entry direct to main
+   (commit `e1d3e58`, per `cdb5a7d` precedent for log-only edits):
+   `2026-05-19 | PR-O squash cff1d8d | ship-rule flipped from soft to hard | issue #28 closed`.
+
+### Scope notes
+
+- No PR-N one-line MASTER_LOG entry existed to anchor under: PR-N's only
+  log record was the `## SOFT MODE ACTIVE` canary section, which PR-O
+  deletes by design.  PR-O history line placed at end-of-file instead.
+- Commit message scrubbed of `Co-Authored-By` and "Generated with Claude
+  Code" trailers per handoff instructions.
+- Working tree carries ~48 unrelated modifications (ruff-autofix
+  candidates) preserved across the PR-O branch — none staged into PR-O.
+  Still queued as a phase-9 `style:` PR candidate.
+
+Next: Phase 8 closes.  Phase 8 Step 8.4 (Regime Agent runtime node at
+`src/optionsr/agents/regime.py`, owned by Devs Runtime) and Phase 8
+Step 8.1 (Regime MODEL — 4-state HMM + LightGBM twin, owned by Quants
+Lead-C) become the next active workstreams.
+
