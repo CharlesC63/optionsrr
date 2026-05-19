@@ -25,12 +25,47 @@ import os
 import time
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import pandas as pd
 
+if TYPE_CHECKING:
+    pass  # boto3 types are dynamically imported at runtime
+
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Module-level cached boto3 Session + S3 client
+#
+# A single Session is created on first call and reused for all subsequent
+# writes.  This dodges the botocore `endpoints.json` lazy-load race that
+# occurs when a long-running backfill loop creates thousands of short-lived
+# Sessions (each triggers a fresh botocore config scan).
+# ---------------------------------------------------------------------------
+
+_S3_CLIENT: Any | None = None  # boto3 S3 client, cached at module level
+
+
+def _get_s3_client(
+    *,
+    profile_name: str = "optionsrr",
+    region_name: str = "us-east-1",
+) -> Any:
+    """Return the module-level cached S3 client, constructing it on first call."""
+    global _S3_CLIENT
+    if _S3_CLIENT is None:
+        from boto3 import Session  # type: ignore[import-untyped]
+
+        session = Session(profile_name=profile_name)
+        _S3_CLIENT = session.client("s3", region_name=region_name)
+        logger.debug(
+            "boto3 Session created (profile=%s, region=%s) — cached for module lifetime",
+            profile_name,
+            region_name,
+        )
+    return _S3_CLIENT
+
 
 # ---------------------------------------------------------------------------
 # Shared constants
@@ -230,6 +265,15 @@ def _date_chunks(start: date, end: date, chunk_days: int = CHUNK_DAYS) -> list[t
 
 
 # ---------------------------------------------------------------------------
+# Local staging root for two-phase S3 write
+# ---------------------------------------------------------------------------
+
+_LOCAL_STAGING_ROOT = Path("/tmp/optionsrr-backfill")
+
+# Retry sequence for the S3 upload phase (seconds between attempts).
+_S3_UPLOAD_RETRY_WAITS = [2, 4, 8]
+
+# ---------------------------------------------------------------------------
 # Cache helpers
 # ---------------------------------------------------------------------------
 
@@ -242,20 +286,90 @@ def _write_parquet_s3(
     profile_name: str = "optionsrr",
     region_name: str = "us-east-1",
 ) -> None:
-    """Write DataFrame to S3 as parquet (boto3 with optionsrr profile)."""
-    try:
-        from boto3 import Session  # type: ignore[import-untyped]
+    """Write DataFrame to S3 as parquet using a local-first two-phase write.
 
-        session = Session(profile_name=profile_name)
-        s3 = session.client("s3", region_name=region_name)
-        buf = io.BytesIO()
-        df.to_parquet(buf, index=False)
-        buf.seek(0)
-        s3.put_object(Bucket=bucket, Key=key, Body=buf.getvalue())
-        logger.info("Wrote s3://%s/%s (%d rows, %.1f KB)", bucket, key, len(df), buf.tell() / 1024)
+    Phase A — write the parquet to ``/tmp/optionsrr-backfill/<key>`` first.
+    Phase B — upload to S3 with up to 3 retries (2s, 4s, 8s backoff).
+
+    On final upload failure the local file is **kept** (free recovery cache)
+    and an ERROR is logged with the recovery command.  The function returns
+    rather than raising so that sibling tasks in the same backfill session
+    can still attempt their own writes.
+
+    The boto3 Session + S3 client are obtained from the module-level cache
+    (``_get_s3_client``), avoiding the botocore ``endpoints.json`` lazy-load
+    race that occurs when a new Session is created per write after many hours
+    of HTTP activity.
+    """
+    # --- Phase A: write local staging copy -----------------------------------
+    local_path = _LOCAL_STAGING_ROOT / key
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    buf = io.BytesIO()
+    df.to_parquet(buf, index=False)
+    buf.seek(0)
+    local_path.write_bytes(buf.read())
+    logger.info(
+        "Phase A: local staging write complete — %s (%d rows, %.1f KB)",
+        local_path,
+        len(df),
+        local_path.stat().st_size / 1024,
+    )
+
+    # --- Phase B: upload to S3 with retry ------------------------------------
+    s3_uri = f"s3://{bucket}/{key}"
+    buf.seek(0)
+    data = buf.read()
+    last_exc: Exception | None = None
+
+    try:
+        s3 = _get_s3_client(profile_name=profile_name, region_name=region_name)
     except Exception as exc:
-        logger.error("S3 write failed (s3://%s/%s): %s", bucket, key, exc)
-        raise
+        logger.error(
+            "S3 client construction failed for %s: %s — local copy preserved at %s. "
+            "Recover with: python -m optionsr.data.historical upload %s s3://%s/",
+            s3_uri,
+            exc,
+            local_path,
+            _LOCAL_STAGING_ROOT,
+            bucket,
+        )
+        return
+
+    for attempt, wait in enumerate(_S3_UPLOAD_RETRY_WAITS, start=1):
+        try:
+            s3.put_object(Bucket=bucket, Key=key, Body=data)
+            logger.info(
+                "Phase B: S3 upload complete — %s (%d rows, %.1f KB)",
+                s3_uri,
+                len(df),
+                len(data) / 1024,
+            )
+            # Local staging copy is intentionally kept as a free local cache.
+            return
+        except Exception as exc:
+            last_exc = exc
+            logger.warning(
+                "S3 upload attempt %d/%d failed for %s: %s — retrying in %ds",
+                attempt,
+                len(_S3_UPLOAD_RETRY_WAITS),
+                s3_uri,
+                exc,
+                wait,
+            )
+            time.sleep(wait)
+
+    # All retries exhausted — log recovery path and return without raising.
+    logger.error(
+        "S3 upload failed after %d attempts for %s: %s. "
+        "Local copy preserved at %s. "
+        "Recover with: python -m optionsr.data.historical upload %s s3://%s/",
+        len(_S3_UPLOAD_RETRY_WAITS),
+        s3_uri,
+        last_exc,
+        local_path,
+        _LOCAL_STAGING_ROOT,
+        bucket,
+    )
 
 
 def _read_parquet_s3(
@@ -265,7 +379,11 @@ def _read_parquet_s3(
     profile_name: str = "optionsrr",
     region_name: str = "us-east-1",
 ) -> pd.DataFrame | None:
-    """Read parquet from S3; return None if not found."""
+    """Read parquet from S3; return None if not found.
+
+    Uses a fresh per-call client for reads (failures are non-fatal misses,
+    so the session-cache race is not a concern here).
+    """
     try:
         from boto3 import Session  # type: ignore[import-untyped]
 

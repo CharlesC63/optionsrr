@@ -38,6 +38,7 @@ Hand-checked expected values for the 3-strike fixture (orats_gex_real.json):
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
@@ -516,3 +517,252 @@ class TestFetchOratsGexRealLocal:
             assert df2[col].dtype == "float64", f"{col} dtype wrong: {df2[col].dtype}"
         assert df2["trade_date"].dtype == object
         assert df2["ticker"].dtype == object
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7.1 — empty-body and missing/empty data key skip behaviour
+# ---------------------------------------------------------------------------
+
+
+class TestEmptyBodyAndMissingDataSkip:
+    """Verify that fetch_orats_gex_real skips days gracefully on bad responses.
+
+    Three skip conditions (only those three — other exceptions still propagate):
+      1. Empty/malformed response body → ValueError/JSONDecodeError.
+      2. Response payload missing the "data" key entirely.
+      3. Response payload has "data": null (None).
+
+    In all three cases:
+      - A WARNING is logged (not DEBUG, not ERROR).
+      - No exception propagates to the caller.
+      - The run continues to the next day.
+
+    A normal {"data": [...]} day is also exercised as a regression guard
+    confirming the happy path still produces rows after the skip logic was
+    added.
+    """
+
+    def _make_json_decode_error_response(self) -> httpx.Response:
+        """Return an httpx.Response whose .json() raises JSONDecodeError."""
+        resp = httpx.Response(
+            status_code=200,
+            content=b"",  # empty body — json() will raise
+            headers={"content-type": "application/json"},
+            request=httpx.Request(
+                "GET",
+                "https://api.orats.io/datav2/hist/strikes",
+            ),
+        )
+        return resp
+
+    def test_empty_body_day_is_skipped(self, tmp_path, monkeypatch, caplog):
+        """Empty response body → day skipped, WARNING logged, no exception."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+
+        # Day 1: empty body.  Day 2: also empty (so we get a full 2-day run).
+        def mock_get(self, url, **kwargs):
+            return self._make_json_decode_error_response()
+
+        # We patch _get_with_retry so it raises JSONDecodeError directly —
+        # that is the code path triggered when httpx returns an empty body.
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            import json as _json
+
+            raise _json.JSONDecodeError("Expecting value", "", 0)
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        with caplog.at_level(logging.WARNING, logger="optionsr.data.historical.orats_gex_real"):
+            df = fetch_orats_gex_real(
+                "SPY",
+                date(2023, 1, 3),
+                date(2023, 1, 4),
+                out_uri=f"file://{tmp_path}",
+                token="test-token",
+            )
+
+        assert len(df) == 0, "Empty-body days must produce no rows"
+        warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+        assert any("empty body" in m.lower() for m in warning_msgs), (
+            f"Expected WARNING with 'empty body', got: {warning_msgs}"
+        )
+
+    def test_empty_body_does_not_raise(self, tmp_path, monkeypatch):
+        """JSONDecodeError from empty body must not propagate to the caller."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            import json as _json
+
+            raise _json.JSONDecodeError("Expecting value", "", 0)
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        # Must not raise.
+        fetch_orats_gex_real(
+            "SPY",
+            date(2023, 1, 3),
+            date(2023, 1, 3),
+            out_uri=f"file://{tmp_path}",
+            token="test-token",
+        )
+
+    def test_missing_data_key_is_skipped(self, tmp_path, monkeypatch, caplog):
+        """Response with no 'data' key → day skipped, WARNING logged."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            # Payload with no "data" key at all.
+            return {"status": "ok", "message": "no data key"}
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        with caplog.at_level(logging.WARNING, logger="optionsr.data.historical.orats_gex_real"):
+            df = fetch_orats_gex_real(
+                "SPY",
+                date(2023, 1, 3),
+                date(2023, 1, 3),
+                out_uri=f"file://{tmp_path}",
+                token="test-token",
+            )
+
+        assert len(df) == 0
+        warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+        assert any("missing data key" in m.lower() for m in warning_msgs), (
+            f"Expected WARNING with 'missing data key', got: {warning_msgs}"
+        )
+
+    def test_null_data_value_is_skipped(self, tmp_path, monkeypatch, caplog):
+        """Response with 'data': null (None) → day skipped, WARNING logged."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            return {"data": None}
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        with caplog.at_level(logging.WARNING, logger="optionsr.data.historical.orats_gex_real"):
+            df = fetch_orats_gex_real(
+                "SPY",
+                date(2023, 1, 3),
+                date(2023, 1, 3),
+                out_uri=f"file://{tmp_path}",
+                token="test-token",
+            )
+
+        assert len(df) == 0
+        warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+        assert any("null" in m.lower() for m in warning_msgs), (
+            f"Expected WARNING mentioning 'null', got: {warning_msgs}"
+        )
+
+    def test_empty_data_array_is_skipped_silently(self, tmp_path, monkeypatch, caplog):
+        """Response with 'data': [] → day skipped at DEBUG level (non-trading day path)."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            return {"data": []}
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        with caplog.at_level(logging.DEBUG, logger="optionsr.data.historical.orats_gex_real"):
+            df = fetch_orats_gex_real(
+                "SPY",
+                date(2023, 1, 7),  # weekend — naturally empty
+                date(2023, 1, 8),
+                out_uri=f"file://{tmp_path}",
+                token="test-token",
+            )
+
+        assert len(df) == 0
+        # Empty-array skip should NOT produce a WARNING (it's a normal non-trading day).
+        warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+        assert not any("empty data array" in m.lower() for m in warning_msgs), (
+            "Empty data array should be DEBUG not WARNING"
+        )
+
+    def test_happy_path_still_produces_rows_regression_guard(self, tmp_path, monkeypatch):
+        """Non-empty data response continues to produce rows after skip logic added."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+        fixture_payload = _load_fixture("orats_gex_real.json")
+
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            return fixture_payload
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        df = fetch_orats_gex_real(
+            "SPY",
+            date(2023, 1, 3),
+            date(2023, 1, 3),
+            out_uri=f"file://{tmp_path}",
+            token="test-token",
+        )
+
+        assert len(df) == 1, "Happy path must still produce one row per trading day"
+        assert "gex_total" in df.columns
+        assert df["gex_total"].iloc[0] == pytest.approx(-376_200.0, rel=1e-6)
+
+    def test_mixed_days_skip_and_produce(self, tmp_path, monkeypatch):
+        """One bad day (empty body) followed by one good day → only good day in result."""
+        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+        monkeypatch.setenv("ORATS_TOKEN", "test-token")
+        fixture_payload = _load_fixture("orats_gex_real.json")
+
+        call_count = [0]
+
+        def fake_get_with_retry(client, endpoint, params, **kwargs):
+            import json as _json
+
+            call_count[0] += 1
+            if call_count[0] == 1:
+                raise _json.JSONDecodeError("Expecting value", "", 0)
+            return fixture_payload
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real._get_with_retry",
+            fake_get_with_retry,
+        )
+
+        df = fetch_orats_gex_real(
+            "SPY",
+            date(2023, 1, 3),
+            date(2023, 1, 4),
+            out_uri=f"file://{tmp_path}",
+            token="test-token",
+        )
+
+        # Day 1 skipped (empty body), day 2 succeeds → 1 row.
+        assert len(df) == 1
+        assert df["trade_date"].iloc[0] == "2023-01-04"

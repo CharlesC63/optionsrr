@@ -201,3 +201,21 @@ s3://optionsrr-data-569016464204/historical/
 - LOCK-001: three-group invariants — Devs-Infra owns data plumbing.
 - LOCK-006: regime validation gates — backfill makes them satisfiable.
 - LOCK-007: S_IV live-only client is untouched; this is a separate path.
+
+---
+
+### Recovery from partial backfill
+
+If a backfill task fails at the final S3 write (e.g. botocore
+endpoints lazy-load race after many hours of HTTP), the parquet is
+safe at `/tmp/optionsrr-backfill/<key-path>/`. Recover with:
+
+```bash
+python -m optionsr.data.historical upload \
+  /tmp/optionsrr-backfill \
+  s3://optionsrr-data-569016464204/
+```
+
+The subcommand walks the local tree, uploads each parquet to the
+matching S3 key, and skips files that already exist in S3 with the
+same content-length. Safe to re-run.

@@ -78,6 +78,7 @@ LOCK references: LOCK-001, LOCK-006, LOCK-007.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, timedelta
 from pathlib import Path
@@ -320,6 +321,9 @@ def fetch_orats_gex_real(
 
     # Single-day loop — /hist/strikes only accepts tradeDate (no range form)
     records: list[dict[str, Any]] = []
+    skip_empty_body = 0
+    skip_missing_key = 0
+    skip_empty_array = 0
 
     with httpx.Client(
         base_url=ORATS_BASE_URL,
@@ -352,17 +356,50 @@ def fetch_orats_gex_real(
                     exc,
                 )
                 continue
+            except (ValueError, json.JSONDecodeError) as exc:
+                # Empty or malformed response body (e.g. ORATS returns "" on
+                # transient gateway timeouts).  Log and skip — do not propagate.
+                skip_empty_body += 1
+                logger.warning(
+                    "ORATS /hist/strikes empty body for %s %s: %s — skipping day",
+                    ticker,
+                    trade_date_str,
+                    exc,
+                )
+                continue
 
-            rows: list[dict[str, Any]] = payload.get("data", [])
-            if not rows:
-                # Non-trading day or no data for this date — normal, skip silently
-                logger.debug(
-                    "ORATS /hist/strikes empty data for %s %s (non-trading day or no data)",
+            # --- data key checks ---
+            if "data" not in payload:
+                skip_missing_key += 1
+                logger.warning(
+                    "ORATS /hist/strikes missing data key for %s %s — skipping day",
                     ticker,
                     trade_date_str,
                 )
                 continue
 
+            raw_data = payload["data"]
+
+            # Distinguish None/null from empty list — both skip, different messages.
+            if raw_data is None:
+                skip_empty_array += 1
+                logger.warning(
+                    "ORATS /hist/strikes null data for %s %s — skipping day",
+                    ticker,
+                    trade_date_str,
+                )
+                continue
+
+            if not raw_data:
+                # Empty list — non-trading day or no data for this date (normal).
+                logger.debug(
+                    "ORATS /hist/strikes empty data array for %s %s (non-trading day or no data)",
+                    ticker,
+                    trade_date_str,
+                )
+                continue
+
+            rows: list[dict[str, Any]] = raw_data
             record = _compute_gex_for_day(rows, ticker, trade_date_str)
             if record is not None:
                 records.append(record)
@@ -374,6 +411,16 @@ def fetch_orats_gex_real(
                     record["gex_call"],
                     record["gex_put"],
                 )
+
+    # Log skip summary so counts are visible in the run output.
+    if skip_empty_body or skip_missing_key or skip_empty_array:
+        logger.warning(
+            "ORATS /hist/strikes %s skip summary: empty_body=%d missing_key=%d empty_array=%d",
+            ticker,
+            skip_empty_body,
+            skip_missing_key,
+            skip_empty_array,
+        )
 
     if not records:
         logger.warning("ORATS GEX real: no data returned for %s %s..%s", ticker, start, end)
