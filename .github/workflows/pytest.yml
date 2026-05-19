@@ -1,0 +1,40 @@
+name: pytest
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Pin Python 3.12 (matches pyproject.toml requires-python)
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --extra dev
+
+      - name: Assert active interpreter is Python 3.12.x
+        # Belt-and-suspenders: conftest.py at repo root also enforces
+        # this at pytest collection time, but a workflow-level check
+        # surfaces the failure mode before the suite even runs.
+        run: |
+          uv run python -c "import sys; v=sys.version_info; \
+            assert v[:2]==(3,12), \
+            f'expected Python 3.12.x, got {v.major}.{v.minor}.{v.micro}'"
+
+      - name: Run pytest
+        # §13.2 lock (pr-ci-hygiene.md): --tb=short for readable
+        # failures in CI, -q for log volume.  No -k filters — the
+        # whole suite or nothing.
+        run: uv run pytest --tb=short -q
