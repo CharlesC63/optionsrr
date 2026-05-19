@@ -345,3 +345,134 @@ Next: open PR `feat/phase8-pipeline-skeleton -> main`; expect all seven
 required CI checks green (`lock_integrity`, `contract-compat`,
 `import_linter` with 5 contracts, `registry_guard` no-op, `ship-rule`
 no-op, `per_ticker_guard`, `universe_lock`).
+
+## 2026-05-18 · Devs Platform · PR-H: Phase 8 backfill harness
+
+Branch: `feat/phase8-backfill-harness` (forked from `main` @ `755efb1`,
+which is PR-G's squash merge).
+
+PR-H of the Phase-8 PR plan (`docs/design/phase8.md` §11). Replaces
+the PR-G stub at `src/optionsr/pipeline/backfill.py` with the real
+backfill harness per §4. Logic-only — no new I/O destinations, no
+new sleeve modules, no new dependencies, no live API calls.
+
+### Files edited / created
+
+```
+src/optionsr/pipeline/backfill.py          # stub → full harness (~200 LOC)
+tests/pipeline/conftest.py                 # universe_yaml + replay/live client fixtures
+tests/pipeline/test_backfill.py            # 10 tests (8 §4.4 anchors + 2 bonus)
+tests/pipeline/test_stubs.py               # drop backfill from stub-raises list
+PROGRESS.md                                # this entry
+```
+
+### Public API (transcribed from phase8.md §4.1)
+
+```python
+backfill_feature(
+    *, sleeve, feature, ticker, start, end, step,
+    compute_fn, fetch_inputs_fn, root,
+    skip_existing=True,
+    universe_path=None,            # PR-H extension: test injection point
+) -> BackfillReport
+```
+
+`universe_path` is not in §4.1 but is needed so tests can target a
+2-ticker fixture instead of the pinned 113-ticker production universe.
+Production defaults to `config/universe.yaml` (the same file
+`universe_lock` CI checks).
+
+### Hard guards (phase8.md §4.3, in implementation order)
+
+1. `start` / `end` tz-aware UTC (re-uses the `_require_utc` pattern
+   from `pipeline/models.py`).
+2. `end > start`; `step > 0`.
+3. `(end - start) / step ≤ 100_000` — caps disk-usage explosion.
+4. `fetch_inputs_fn.__self__` is a `ReplayableClient` with
+   `replay_mode=True`. Free-function `fetch_inputs_fn` is rejected by
+   the same guard (no `__self__` → `isinstance(None, ...)` is False).
+5. `ticker.upper()` is in the loaded universe's `tickers` list.
+
+### ReplayableClient Protocol
+
+```python
+@runtime_checkable
+class ReplayableClient(Protocol):
+    replay_mode: bool
+```
+
+Sleeve fixture / replay clients (e.g. the S_FLOW VCR replay client
+from PR-E) set `replay_mode = True`; the live HTTP client leaves it
+absent or False. The bound-method requirement (`fetch_inputs_fn=
+client.fetch_inputs`, not a free function) is the design intent and
+documented in the docstring + tested by bonus test #10.
+
+### Counts accounting
+
+PR-G's `BackfillReport` model validator enforces
+`n_attempted == n_written + n_skipped_existing + n_failed + overflow_count`.
+PR-H's harness must therefore treat `n_failed` and `overflow_count`
+as **disjoint** — `n_failed` counts captured failures (`len(failures)
+≤ 100`); `overflow_count` tracks every exception past the cap. Caught
+this in test #9 before committing.
+
+### Skip-existing probe
+
+The writer's filename is deterministic
+(`part-{HHMMSS}.parquet` keyed off `as_of.astimezone(UTC)` to the
+second). PR-H reproduces the 5-line path construction locally rather
+than reaching into `per_ticker_writer` for a helper — the writer
+remains frozen, and both sites get updated together if the partition
+scheme ever changes.
+
+### Tests (10 total, phase8.md §4.4 + 2 bonus)
+
+| # | Test | Pins |
+|---|------|------|
+| 1 | writes one file per step | 4 Parquet files at deterministic paths; values match `as_of.timestamp()` |
+| 2 | skip_existing idempotent | second run: `n_written=0`, `n_skipped=4`, no `.tmp` leftovers, mtimes unchanged |
+| 3 | forced rerun overwrites in place | `skip_existing=False`: mtimes advance, values still match |
+| 4 | rejects naive datetime | `ValueError("tz-aware")` |
+| 5 | rejects step explosion | 1y / 1s ≈ 31.5M > 100_000 → `ValueError("100_000")` |
+| 6 | rejects live client | `replay_mode=False` → `ValueError("replay_mode")` |
+| 7 | rejects out-of-universe ticker | `ticker="GOOG"` vs 2-ticker fixture → `ValueError("universe")` |
+| 8 | compute exception recorded, not raised | flaky compute, 2nd call raises; `n_failed=1`, `n_written=3` |
+| 9 (bonus) | overflow truncation | 110 attempts all fail → `n_failed=100`, `overflow_count=10` |
+| 10 (bonus) | free-function fetch_inputs rejected | lambda → `ValueError("ReplayableClient")` |
+
+### Environment notes caught in this session
+
+- **`.pth` editable-install corruption.** Mid-session the editable
+  `.pth` file (`.venv/lib/python3.12/site-packages/_editable_impl_optionsr.pth`)
+  stopped being processed by Python's `site.addpackage`. Symptom:
+  `uv run pytest` passed (because pytest's `pythonpath=["src"]` is
+  set in `pyproject.toml`) but `uv run lint-imports` failed with
+  "Could not find package 'optionsr' in your Python path." Fix:
+  `rm -rf .venv && uv sync --extra dev`. Root cause unclear —
+  possibly the `uv sync --reinstall-package optionsr` invocation
+  earlier in the session left the venv inconsistent. Don't reach for
+  `--reinstall-package` next time; a clean rebuild is faster.
+- **pyarrow partition-discovery clash.** Reading a single Parquet file
+  via `pq.read_table(path)` triggers dataset discovery that infers
+  a `dictionary<string>` type for the `ticker` column from the
+  partition directory and clashes with the in-file `string` ticker
+  column. Use `pq.ParquetFile(path).read()` instead — same pattern
+  the per-ticker-writer's own tests use.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/pipeline/backfill.py tests/pipeline/`
+  — clean.
+- `uv run ruff format --check src/optionsr/pipeline/backfill.py
+  tests/pipeline/` — clean.
+- `uv run pytest tests/pipeline/test_backfill.py -v` — 10 passed.
+- `uv run pytest -q` — 635 passed, 7 skipped (baseline 626; delta
+  +9 net: +10 backfill tests, -1 obsolete `backfill_feature` stub
+  test removed from `test_stubs.py`).
+- `uv run lint-imports` — 5 contracts kept, 0 broken. "Pipeline
+  layer isolation" (contract 4) is now actively verified — backfill.py
+  imports only `yaml`, `pyarrow` (transitively), `optionsr.io`, and
+  `optionsr.pipeline.models`, no signal/sleeve/agent/indicator code.
+
+Next: open PR `feat/phase8-backfill-harness -> main`; expect all seven
+required CI checks green. Then PR-I (label generator).
