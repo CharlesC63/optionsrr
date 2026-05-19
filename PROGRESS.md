@@ -733,3 +733,115 @@ exactly.
 
 Next: open PR `feat/phase8-stitch -> main`; expect all seven
 required CI checks green. Then PR-K (walk-forward driver).
+
+## 2026-05-19 · Devs Platform · PR-K: Phase 8 walk-forward CPCV driver
+
+Branch: `feat/phase8-walk-forward` (forked from `main` @ `e088afd`,
+PR-J's squash merge).
+
+PR-K of the Phase-8 PR plan (`docs/design/phase8.md` §11). Replaces
+the PR-G stub at `src/optionsr/pipeline/walk_forward.py` with the
+real CPCV driver per §7. Logic-only — no new I/O writers, no new
+sleeves, no new dependencies, no live API calls.
+
+### Files edited / created
+
+```
+src/optionsr/pipeline/walk_forward.py      # stub → full driver (~270 LOC)
+tests/pipeline/test_walk_forward.py        # 8 tests (5 §7.5 + 3 bonus, ~220 LOC)
+tests/pipeline/test_stubs.py               # drop walk_forward from stub list
+PROGRESS.md                                # this entry
+```
+
+No edits to `pipeline/models.py` (PR-G frozen). No new contracts —
+existing 6 cover PR-K unchanged.
+
+### Locked-design honor roll (PR-K.md §13)
+
+1. Model trained on full 3-class `y`; `+1`-class proba pinned via
+   `model.classes_` lookup (helper `_positive_class_proba`). ✓
+2. AUC on binarised `{-1, +1}` rows; degenerate folds get the
+   sentinel `auc=0.5` + `logger.warning`. **§13b ping resolved:**
+   PR-G's `FoldResult.auc: float = Field(ge=0.0, le=1.0)` rejects
+   NaN, so the literal "`auc=nan`" from §13.2 is unsatisfiable
+   against PR-G's frozen validator. Charles picked the
+   `auc=0.5 + warning` sentinel before coding. ✓
+3. No `t1`-based purging in PR-K; `t1` validated (tz-aware UTC)
+   with a `# TODO(phase-9)` comment at the guard site. ✓
+4. Signed returns use `sign(pred) x sign(label)` (matches PR-L's
+   convention). ✓
+5. `n_trials = 1` hard-coded; recorded in the report for DSR
+   provenance. ✓
+6. `fold_sharpes` is per-path despite the field name (PR-G's
+   model field). ✓
+7. `sqrt(n)` annualisation in `_annualised_sharpe` (AFML §14.4). ✓
+
+### Path-building algorithm (AFML §12.2)
+
+Each "path" is `n_groups / n_test_groups` folds whose test groups
+partition `range(n_groups)`. With defaults (6, 2) → 3 folds per
+path, 5 paths total; each fold used in exactly one path (a
+1-factorisation of K_6).
+
+PR-K's initial implementation picked the `p`-th fold per group
+naively, producing paths that included 5 folds with overlapping
+groups (test #3 failed: `union of test indices = 200, unique = 120`).
+Replaced with depth-first backtracking that, for each path, picks
+the smallest uncovered group and recursively pairs it with a
+disjoint combination of remaining groups. Verified on the (6, 2)
+default; tests cover the path-coverage property explicitly.
+
+The backtracker raises `RuntimeError` if no 1-factorisation is
+found and `ValueError` if `n_groups % n_test_groups != 0`. Both are
+phase-9 concerns; Phase-8 PoC always uses (6, 2).
+
+### Hard guards (phase8.md §7.4)
+
+1. `n_groups >= 4` (tightens lib's `n_splits >= 2`).
+2. `1 <= n_test_groups < n_groups`.
+3. `0 < embargo_pct < 0.1` (tightens lib's `[0, 1)`).
+4. `matrix.events` has tz-aware UTC `t1` column with
+   `# TODO(phase-9)` comment — gate for future t1-purging.
+5. `len(matrix.X) >= n_groups`.
+6. Post-loop: `oos_predictions.notna().all()`.
+
+### Tests (8 total: 5 §7.5 + 3 adapter-seam)
+
+| # | Test | Pins |
+|---|------|------|
+| 1 | `test_cpcv_partitions_have_no_overlap` | for every fold, `train ∩ test == ∅`; `len(fold_results) == 15` |
+| 2 | `test_cpcv_embargo_excludes_t1_overlap` | embargo=5% → 6-row band; train rows excluded from `[test - emb, test + emb)` window. **Note**: verifies index-window embargo (what PurgedCPCV actually does), not t1-based purging (§13.3). |
+| 3 | `test_cpcv_paths_cover_every_test_row_exactly_once` | `len(paths) == 5`; each path's folds' test indices union to `range(120)`; no row appears twice in a path. |
+| 4 | `test_walk_forward_returns_oos_for_every_row` | `len(oos_predictions) == 120`, `notna().all()`, in `[0, 1]`. |
+| 5 | `test_walk_forward_rejects_naive_t1` | `events.t1.tz_localize(None)` → `ValueError("tz-aware")`. |
+| 6 (bonus) | `test_walk_forward_rejects_n_groups_lt_4` | `n_groups=3` → `ValueError("n_groups must be >= 4")` (wrapper guard tighter than lib's `n_splits >= 2`). |
+| 7 (bonus) | `test_walk_forward_rejects_embargo_ge_0_1` | `embargo_pct=0.15` → `ValueError("embargo_pct must satisfy")` (wrapper guard tighter than lib's `[0, 1)`). |
+| 8 (bonus) | `test_walk_forward_fold_sharpes_length_matches_paths` | `len(fold_sharpes) == len(paths)` (PR-K §13.6 — per-path semantics despite field name); all entries finite. |
+
+Synthetic fixture: 120 rows, 2 features, 3-class y with p=[0.4, 0.2,
+0.4]. Model factory: `LogisticRegression(random_state=42,
+max_iter=200)` for reproducibility.
+
+### Environment notes
+
+- Same post-merge venv corruption recurred (4th consecutive merge).
+  Fix is identical: `rm -rf .venv && uv sync --extra dev && xattr -dr
+  com.apple.quarantine .venv`. Tracking-issue territory; out of scope
+  for this PR.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/pipeline/walk_forward.py
+  tests/pipeline/test_walk_forward.py` — clean.
+- `uv run ruff format --check ...` — clean (after auto-format).
+- `uv run pytest tests/pipeline/test_walk_forward.py -v` — 8 passed.
+- `uv run pytest -q` — 663 passed, 7 skipped (baseline 656; delta
+  +7 net: +8 walk-forward tests, -1 obsolete `walk_forward` stub
+  test removed).
+- `uv run lint-imports` — 6 contracts kept, 0 broken. walk_forward.py
+  imports only `numpy, pandas, sklearn.{metrics,base},
+  optionsr.lib.afml.cpcv, optionsr.pipeline.models` — no
+  signal/sleeve/agent/indicator code.
+
+Next: open PR `feat/phase8-walk-forward -> main`; expect all seven
+required CI checks green. Then PR-L (ship-rule metrics).
