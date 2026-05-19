@@ -1,4 +1,6 @@
-"""ORATS-derived dark-pool block-flow proxy for Phase 8 backfill.
+"""DEPRECATED 2026-05-19 — superseded by vix_slope.py in PR-P.0.7 (LOCK-006 5-vector). Kept for git history only; do not extend or import in new code.
+
+ORATS-derived dark-pool block-flow proxy for Phase 8 backfill.
 
 Computes a per-trade-date "block flow score" that captures regime-discriminating
 signal similar to dark-pool prints, using unusual option volume from ORATS

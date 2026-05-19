@@ -1,4 +1,6 @@
-"""Unusual Whales Dark-Pool historical client for Phase 8 backfill.
+"""DEPRECATED 2026-05-19 — superseded by vix_slope.py in PR-P.0.7 (LOCK-006 5-vector). UW historical Dark-Pool endpoint returns 403 for pre-2022 dates; no historical depth available. Kept for git history only; do not extend or import in new code.
+
+Unusual Whales Dark-Pool historical client for Phase 8 backfill.
 
 Fetches historical dark-pool print data required by the 6-vector regime
 input (LOCK-006):

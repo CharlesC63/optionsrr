@@ -1,4 +1,6 @@
-"""ORATS-derived GEX (Gamma Exposure) proxy for Phase 8 backfill.
+"""DEPRECATED 2026-05-19 — superseded by orats_gex_real.py in PR-P.0.7 (LOCK-006 5-vector). Kept for git history only; do not extend or import in new code.
+
+ORATS-derived GEX (Gamma Exposure) proxy for Phase 8 backfill.
 
 Computes a per-trade-date GEX proxy for each ticker using ORATS strike-level
 Greek and open-interest data from ``/hist/strikes``.  This replaces

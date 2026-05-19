@@ -6,12 +6,17 @@ Covers:
   - argparse: --help, backfill, verify subcommand parsing.
   - build_parser: required args, defaults, choices.
   - build_parser: new orats_gex_proxy and orats_darkpool_proxy sources accepted.
+  - build_parser: new orats_gex_real and vix_slope sources accepted.
   - cmd_verify: local file:// prefix with synthetic parquet files.
   - cmd_verify: missing file returns exit code 1.
   - cmd_verify: schema mismatch returns exit code 1.
   - cmd_verify: new sources detected as missing when absent.
   - cmd_backfill: dispatches to correct fetch functions.
   - cmd_backfill: dispatches to orats_gex_proxy and orats_darkpool_proxy.
+  - cmd_backfill: dispatches to orats_gex_real and vix_slope.
+  - cmd_backfill: default --source (omitted) uses orats,orats_gex_real,vix_slope only.
+  - cmd_verify: default --source (omitted) checks orats,orats_gex_real,vix_slope.
+  - Deprecated sources emit DeprecationWarning and stderr line.
   - main(): exit code propagation.
 """
 
@@ -267,13 +272,16 @@ class TestBuildParser:
 
 class TestCmdVerifyLocal:
     def _setup_all_files(self, base: Path, ticker: str, start: str, end: str) -> None:
-        """Write all five expected parquet files for one ticker."""
+        """Write the three active default source parquet files for one ticker.
+
+        PR-P.0.7: default sources are orats, orats_gex_real, vix_slope.
+        Legacy files (uw_gex, uw_darkpool, orats_gex_proxy, orats_darkpool_proxy)
+        are no longer in the default set and are not written here.
+        """
         hist = base / "historical" / ticker
         _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
-        _write_gex_parquet(hist / f"uw_gex_{start}_{end}.parquet")
-        _write_dp_parquet(hist / f"uw_darkpool_{start}_{end}.parquet")
-        _write_orats_gex_proxy_parquet(hist / f"orats_gex_proxy_{start}_{end}.parquet")
-        _write_orats_darkpool_proxy_parquet(hist / f"orats_darkpool_proxy_{start}_{end}.parquet")
+        _write_orats_gex_real_parquet(hist / f"orats_gex_real_{start}_{end}.parquet")
+        _write_vix_slope_parquet(hist / f"vix_slope_{start}_{end}.parquet")
 
     def test_all_present_returns_0(self, tmp_path):
         from optionsr.data.historical.cli import main
@@ -339,9 +347,8 @@ class TestCmdVerifyLocal:
         path.parent.mkdir(parents=True, exist_ok=True)
         bad_df.to_parquet(path, index=False)
 
-        # Write correct uw files
-        _write_gex_parquet(hist / f"uw_gex_{start}_{end}.parquet")
-        _write_dp_parquet(hist / f"uw_darkpool_{start}_{end}.parquet")
+        # orats_gex_real and vix_slope intentionally absent — default verify checks all three
+        # so the schema mismatch in orats plus missing new sources → rc 1
 
         rc = main(
             [
@@ -364,7 +371,7 @@ class TestCmdVerifyLocal:
         start, end = "2010-01-01", "2023-12-31"
         hist = tmp_path / "historical" / "SPY"
         _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
-        # uw_gex, uw_darkpool, orats_gex_proxy, orats_darkpool_proxy intentionally absent
+        # orats_gex_real and vix_slope intentionally absent — filtered out by --source orats
 
         rc = main(
             [
@@ -483,8 +490,15 @@ class TestCmdVerifyLocal:
 
 
 class TestCmdBackfill:
-    def test_backfill_calls_all_five_fetchers(self, tmp_path, monkeypatch):
-        """Verify backfill dispatches to all five sources when --source is omitted."""
+    def test_backfill_calls_all_five_fetchers_when_explicit(self, tmp_path, monkeypatch):
+        """Verify backfill dispatches correctly when all five sources are specified explicitly.
+
+        PR-P.0.7: the default --source set is now orats,orats_gex_real,vix_slope.
+        Legacy sources (uw_gex, uw_darkpool, orats_gex_proxy, orats_darkpool_proxy)
+        must still dispatch correctly when specified explicitly.
+        """
+        import warnings
+
         from optionsr.data.historical.cli import main
 
         orats_calls: list[str] = []
@@ -564,20 +578,33 @@ class TestCmdBackfill:
             fake_dp_proxy,
         )
 
-        rc = main(
-            [
-                "backfill",
-                "SPY",
-                "--start",
-                "2023-01-03",
-                "--end",
-                "2023-01-04",
-                "--out",
-                f"file://{tmp_path}/",
-                "--workers",
-                "1",
-            ]
-        )
+        # Explicitly pass all five sources; deprecated ones will warn but still run
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")
+            rc = main(
+                [
+                    "backfill",
+                    "SPY",
+                    "--start",
+                    "2023-01-03",
+                    "--end",
+                    "2023-01-04",
+                    "--out",
+                    f"file://{tmp_path}/",
+                    "--source",
+                    "orats",
+                    "--source",
+                    "uw_gex",
+                    "--source",
+                    "uw_darkpool",
+                    "--source",
+                    "orats_gex_proxy",
+                    "--source",
+                    "orats_darkpool_proxy",
+                    "--workers",
+                    "1",
+                ]
+            )
         assert rc == 0
         assert "SPY" in orats_calls
         assert "SPY" in gex_calls
@@ -733,3 +760,577 @@ class TestMainExitCode:
         with pytest.raises(SystemExit) as exc_info:
             main(["--help"])
         assert exc_info.value.code == 0
+
+
+# ---------------------------------------------------------------------------
+# Helpers: synthetic parquet writers for new PR-P.0.7 sources
+# ---------------------------------------------------------------------------
+
+
+def _write_orats_gex_real_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["SPY"] * rows,
+            "gex_total": [-376_200.0] * rows,
+            "gex_call": [475_000.0] * rows,
+            "gex_put": [-851_200.0] * rows,
+            "spot_gamma_strike": [380.0] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+def _write_vix_slope_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["VIX"] * rows,
+            "vix_slope": [0.20] * rows,
+            "vx1": [0.20] * rows,
+            "vx2": [0.24] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7: new source choices in build_parser
+# ---------------------------------------------------------------------------
+
+
+class TestBuildParserNewSources:
+    def test_orats_gex_real_source_accepted(self):
+        """orats_gex_real is a valid --source choice."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "orats_gex_real",
+            ]
+        )
+        assert args.source == ["orats_gex_real"]
+
+    def test_vix_slope_source_accepted(self):
+        """vix_slope is a valid --source choice."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "vix_slope",
+            ]
+        )
+        assert args.source == ["vix_slope"]
+
+    def test_all_three_default_sources_accepted_together(self):
+        """orats, orats_gex_real, vix_slope can all be specified together."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "orats",
+                "--source",
+                "orats_gex_real",
+                "--source",
+                "vix_slope",
+            ]
+        )
+        assert set(args.source) == {"orats", "orats_gex_real", "vix_slope"}
+
+    def test_deprecated_sources_still_accepted_by_parser(self):
+        """Deprecated sources are still valid argparse choices (backwards compat)."""
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        for src in ("uw_darkpool", "orats_darkpool_proxy", "orats_gex_proxy"):
+            args = parser.parse_args(
+                ["backfill", "SPY", "--start", "2023-01-01", "--end", "2023-01-31", "--source", src]
+            )
+            assert args.source == [src]
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7: default --source behaviour
+# ---------------------------------------------------------------------------
+
+
+class TestDefaultSources:
+    def test_backfill_default_sources_are_three_active(self, tmp_path, monkeypatch):
+        """Omitting --source backfills orats, orats_gex_real, vix_slope — NOT the deprecated ones."""
+        from optionsr.data.historical.cli import main
+
+        called_sources: list[str] = []
+
+        def fake_orats(ticker, start, end, *, out_uri, **kw):
+            called_sources.append("orats")
+            return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"])
+
+        def fake_gex_real(ticker, start, end, *, out_uri, **kw):
+            called_sources.append("orats_gex_real")
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "gex_total",
+                    "gex_call",
+                    "gex_put",
+                    "spot_gamma_strike",
+                ]
+            )
+
+        def fake_vix_slope(ticker, start, end, *, out_uri, **kw):
+            called_sources.append("vix_slope")
+            return pd.DataFrame(columns=["trade_date", "ticker", "vix_slope", "vx1", "vx2"])
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries", fake_orats
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real.fetch_orats_gex_real", fake_gex_real
+        )
+        monkeypatch.setattr("optionsr.data.historical.vix_slope.fetch_vix_slope", fake_vix_slope)
+
+        rc = main(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--workers",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert set(called_sources) == {"orats", "orats_gex_real", "vix_slope"}
+        # Deprecated sources must NOT have been called
+        assert "uw_darkpool" not in called_sources
+        assert "orats_darkpool_proxy" not in called_sources
+        assert "orats_gex_proxy" not in called_sources
+
+    def test_verify_default_sources_are_three_active(self, tmp_path):
+        """Omitting --source on verify checks orats, orats_gex_real, vix_slope only."""
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        # Write the three active default source parquets for SPY only
+        hist = tmp_path / "historical" / "SPY"
+        _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
+        _write_orats_gex_real_parquet(hist / f"orats_gex_real_{start}_{end}.parquet")
+        _write_vix_slope_parquet(hist / f"vix_slope_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+            ]
+        )
+        # All three default sources present → exit 0
+        assert rc == 0
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7: cmd_backfill dispatches to new modules
+# ---------------------------------------------------------------------------
+
+
+class TestCmdBackfillNewSources:
+    def test_backfill_dispatches_to_orats_gex_real(self, tmp_path, monkeypatch):
+        """backfill --source orats_gex_real calls fetch_orats_gex_real."""
+        from optionsr.data.historical.cli import main
+
+        gex_real_calls: list[str] = []
+
+        def fake_gex_real(ticker, start, end, *, out_uri, **kw):
+            gex_real_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "gex_total",
+                    "gex_call",
+                    "gex_put",
+                    "spot_gamma_strike",
+                ]
+            )
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_gex_real.fetch_orats_gex_real", fake_gex_real
+        )
+
+        rc = main(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--source",
+                "orats_gex_real",
+                "--workers",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert "SPY" in gex_real_calls
+
+    def test_backfill_dispatches_to_vix_slope(self, tmp_path, monkeypatch):
+        """backfill --source vix_slope calls fetch_vix_slope."""
+        from optionsr.data.historical.cli import main
+
+        slope_calls: list[str] = []
+
+        def fake_vix_slope(ticker, start, end, *, out_uri, **kw):
+            slope_calls.append(ticker)
+            return pd.DataFrame(columns=["trade_date", "ticker", "vix_slope", "vx1", "vx2"])
+
+        monkeypatch.setattr("optionsr.data.historical.vix_slope.fetch_vix_slope", fake_vix_slope)
+
+        rc = main(
+            [
+                "backfill",
+                "VIX",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--source",
+                "vix_slope",
+                "--workers",
+                "1",
+            ]
+        )
+        assert rc == 0
+        assert "VIX" in slope_calls
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7: cmd_verify with new sources
+# ---------------------------------------------------------------------------
+
+
+class TestCmdVerifyNewSources:
+    def test_orats_gex_real_present_returns_0(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        hist = tmp_path / "historical" / "SPY"
+        _write_orats_gex_real_parquet(hist / f"orats_gex_real_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats_gex_real",
+            ]
+        )
+        assert rc == 0
+
+    def test_orats_gex_real_missing_returns_1(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats_gex_real",
+            ]
+        )
+        assert rc == 1
+
+    def test_vix_slope_present_returns_0(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        hist = tmp_path / "historical" / "VIX"
+        _write_vix_slope_parquet(hist / f"vix_slope_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "VIX",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "vix_slope",
+            ]
+        )
+        assert rc == 0
+
+    def test_vix_slope_missing_returns_1(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "VIX",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "vix_slope",
+            ]
+        )
+        assert rc == 1
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7: deprecated sources emit DeprecationWarning + stderr
+# ---------------------------------------------------------------------------
+
+
+class TestDeprecatedSourceWarnings:
+    @pytest.mark.parametrize(
+        "deprecated_src", ["uw_darkpool", "orats_darkpool_proxy", "orats_gex_proxy"]
+    )
+    def test_deprecated_source_emits_deprecation_warning(
+        self, deprecated_src, tmp_path, monkeypatch, capsys
+    ):
+        """Invoking a deprecated --source emits DeprecationWarning."""
+        from optionsr.data.historical.cli import main
+
+        # Patch the relevant fetch functions to avoid actual imports
+        if deprecated_src == "uw_darkpool":
+            monkeypatch.setattr(
+                "optionsr.data.historical.uw_darkpool.fetch_uw_darkpool",
+                lambda *a, **kw: pd.DataFrame(
+                    columns=[
+                        "trade_date",
+                        "ticker",
+                        "dp_volume",
+                        "dp_buy_volume",
+                        "dp_sell_volume",
+                        "dp_imbalance",
+                        "dp_print_count",
+                    ]
+                ),
+            )
+        elif deprecated_src == "orats_darkpool_proxy":
+            monkeypatch.setattr(
+                "optionsr.data.historical.orats_darkpool_proxy.fetch_orats_darkpool_proxy",
+                lambda *a, **kw: pd.DataFrame(
+                    columns=[
+                        "trade_date",
+                        "ticker",
+                        "block_flow_score",
+                        "block_call_score",
+                        "block_put_score",
+                        "n_unusual_strikes",
+                    ]
+                ),
+            )
+        elif deprecated_src == "orats_gex_proxy":
+            monkeypatch.setattr(
+                "optionsr.data.historical.orats_gex_proxy.fetch_orats_gex_proxy",
+                lambda *a, **kw: pd.DataFrame(
+                    columns=[
+                        "trade_date",
+                        "ticker",
+                        "gex_total",
+                        "gex_call",
+                        "gex_put",
+                        "spot_gamma_strike",
+                    ]
+                ),
+            )
+
+        with pytest.warns(DeprecationWarning, match=deprecated_src):
+            main(
+                [
+                    "backfill",
+                    "SPY",
+                    "--start",
+                    "2023-01-03",
+                    "--end",
+                    "2023-01-04",
+                    "--out",
+                    f"file://{tmp_path}/",
+                    "--source",
+                    deprecated_src,
+                    "--workers",
+                    "1",
+                ]
+            )
+
+    @pytest.mark.parametrize(
+        "deprecated_src", ["uw_darkpool", "orats_darkpool_proxy", "orats_gex_proxy"]
+    )
+    def test_deprecated_source_prints_stderr_line(
+        self, deprecated_src, tmp_path, monkeypatch, capsys
+    ):
+        """Invoking a deprecated --source prints a WARNING line to stderr."""
+        from optionsr.data.historical.cli import main
+
+        if deprecated_src == "uw_darkpool":
+            monkeypatch.setattr(
+                "optionsr.data.historical.uw_darkpool.fetch_uw_darkpool",
+                lambda *a, **kw: pd.DataFrame(
+                    columns=[
+                        "trade_date",
+                        "ticker",
+                        "dp_volume",
+                        "dp_buy_volume",
+                        "dp_sell_volume",
+                        "dp_imbalance",
+                        "dp_print_count",
+                    ]
+                ),
+            )
+        elif deprecated_src == "orats_darkpool_proxy":
+            monkeypatch.setattr(
+                "optionsr.data.historical.orats_darkpool_proxy.fetch_orats_darkpool_proxy",
+                lambda *a, **kw: pd.DataFrame(
+                    columns=[
+                        "trade_date",
+                        "ticker",
+                        "block_flow_score",
+                        "block_call_score",
+                        "block_put_score",
+                        "n_unusual_strikes",
+                    ]
+                ),
+            )
+        elif deprecated_src == "orats_gex_proxy":
+            monkeypatch.setattr(
+                "optionsr.data.historical.orats_gex_proxy.fetch_orats_gex_proxy",
+                lambda *a, **kw: pd.DataFrame(
+                    columns=[
+                        "trade_date",
+                        "ticker",
+                        "gex_total",
+                        "gex_call",
+                        "gex_put",
+                        "spot_gamma_strike",
+                    ]
+                ),
+            )
+
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")
+            main(
+                [
+                    "backfill",
+                    "SPY",
+                    "--start",
+                    "2023-01-03",
+                    "--end",
+                    "2023-01-04",
+                    "--out",
+                    f"file://{tmp_path}/",
+                    "--source",
+                    deprecated_src,
+                    "--workers",
+                    "1",
+                ]
+            )
+
+        captured = capsys.readouterr()
+        assert f"WARNING: --source {deprecated_src} is deprecated" in captured.err
+        assert "PR-P.0.7" in captured.err
+
+    def test_non_deprecated_source_no_warning(self, tmp_path, monkeypatch):
+        """Active sources (orats, orats_gex_real, vix_slope) must NOT emit DeprecationWarning."""
+        from optionsr.data.historical.cli import main
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
+            lambda *a, **kw: pd.DataFrame(
+                columns=["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"]
+            ),
+        )
+
+        import warnings
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            main(
+                [
+                    "backfill",
+                    "SPY",
+                    "--start",
+                    "2023-01-03",
+                    "--end",
+                    "2023-01-04",
+                    "--out",
+                    f"file://{tmp_path}/",
+                    "--source",
+                    "orats",
+                    "--workers",
+                    "1",
+                ]
+            )
+
+        dep_warnings = [
+            x
+            for x in w
+            if issubclass(x.category, DeprecationWarning)
+            and "deprecated" in str(x.message).lower()
+            and "orats" in str(x.message).lower()
+            and "source" in str(x.message).lower()
+        ]
+        assert len(dep_warnings) == 0

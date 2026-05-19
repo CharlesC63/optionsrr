@@ -1,0 +1,49 @@
+{
+  "_meta": {
+    "endpoint": "https://api.orats.io/datav2/hist/strikes",
+    "capture_date": "2026-05-19",
+    "ticker": "SPY",
+    "trade_date": "2023-01-03",
+    "note": "Golden-file fixture for test_orats_gex_real.py. Three-strike toy chain using callOpenInterest/putOpenInterest fields (the real /hist/strikes schema). Values chosen for hand-checkable OI-weighted GEX arithmetic — see test_gex_formula_toy_chain in test_orats_gex_real.py for expected outputs.",
+    "hand_computed": {
+      "ATM_call_gex":  "0.01 * 1000 * 100 * 380  =  380000",
+      "ATM_put_gex":   "0.01 * 2000 * 100 * 380 * -1 = -760000",
+      "OTM_call_gex":  "0.005 * 500 * 100 * 380  =  95000",
+      "gex_call":      "380000 + 95000 = 475000",
+      "OTM_put_gex":   "0.003 * 800 * 100 * 380 * -1 = -91200",
+      "gex_call":      "380000 + 95000 = 475000",
+      "gex_put":       "-760000 + -91200 = -851200",
+      "gex_total":     "475000 - 851200 = -376200",
+      "spot_gamma_strike": "380.0  (K=380: |gamma*(callOI+putOI)| = 0.01*3000=30 — largest)"
+    }
+  },
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "strike": 380.0,
+      "gamma": 0.01,
+      "callOpenInterest": 1000,
+      "putOpenInterest": 2000,
+      "stockPrice": 380.0
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "strike": 400.0,
+      "gamma": 0.005,
+      "callOpenInterest": 500,
+      "putOpenInterest": 0,
+      "stockPrice": 380.0
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "strike": 360.0,
+      "gamma": 0.003,
+      "callOpenInterest": 0,
+      "putOpenInterest": 800,
+      "stockPrice": 380.0
+    }
+  ]
+}
