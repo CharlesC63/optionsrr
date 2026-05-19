@@ -1001,3 +1001,155 @@ Apologies for the inflated numbers across PR-G..PR-L entries.
 The functional outcomes — all PRs merged green, all locked
 designs honored, all spec supersessions documented — are
 unchanged. Only the absolute test counts were wrong.
+
+## 2026-05-19 · Devs Platform · PR-M: Phase 8 S_FLOW_meta sleeve
+
+Branch: `feat/phase8-s-flow-meta` (forked from `main` @ `cdb5a7d`,
+the test-count-correction commit on top of PR-L).
+
+PR-M of the Phase-8 PR plan (`docs/design/phase8.md` §10, §11).
+First end-to-end consumer of the PR-G..PR-L primitive chain.
+Scaffolding-only PoC: no S3 reads, no live SFlowClient, no
+.github/workflows/ edits.  PR-M2 (deferred) lands the
+S3UWReplayClient impl; PR-N lands the ship-rule.yml SOFT-MODE
+bring-up.
+
+### Implementation order (5 commits)
+
+| # | SHA | Step | Scope |
+|---|-----|------|-------|
+| 1 | `4121bbb` | (handoff) | `docs/handoffs/PR-M.md` (664 LOC) |
+| 2 | `e2cca5c` | §4 step 1 | `UWReplayClient` Protocol + structural-check test |
+| 3 | `965a14c` | §4 steps 2+3 | scaffolding (`__init__.py`, `config.yaml`) + universe resolver |
+| 4 | `c4fa10b` | §4 step 4 | `SFlowMetaModel` XGBoost wrapper + unit tests |
+| 5 | `4f5baab` | §4 steps 5+6 | `SyntheticUWReplayClient` fixture + 3 integration tests |
+
+### Pre-flight supersession of phase8.md §10:584 (audit trail)
+
+| phase8.md line | OLD value | NEW value | Reason |
+|---|---|---|---|
+| §10 line 584 | `objective: binary:logistic` | `objective: multi:softprob` | y from PR-I is 3-class {-1, 0, +1}; binary:logistic requires binary labels |
+| §10 line 584+1 | (absent) | `num_class: 3` | required by XGBoost when `objective=multi:softprob` |
+
+`SFlowMetaModel` enforces both at two boundaries: default
+`config.yaml` load AND caller-supplied config dict.  PR-K's
+`_positive_class_proba` works unchanged because `model.classes_`
+returns the original `[-1, 0, +1]` labels (NOT sklearn-canonical
+`[0, 1, 2]`) — `list(classes_).index(1)` coincides with the
+remapped column index 2.  Documented in §13.b ping-2 and pinned by
+`test_classes_is_non_canonical_documented`.
+
+### Locked-design honor roll (PR-M.md §13)
+
+1. §13.1 "Meta" = meta-features (not AFML §3.5). ✓
+2. §13.2 SUPERSEDED phase8.md §10:584 (see audit above). ✓
+3. §13.3 No `.github/workflows/` edits; integration test uses
+   `mode="hard"`. ✓
+4. §13.4 `UWReplayClient` lives in `pipeline/backfill.py` (next to
+   its consumer); not parallel-defined in `data/`. ✓
+5. §13.5 Synthetic fixture is 2 tickers × 30 days × 15-min
+   cadence; 1440-1560 events clear all PR-G..PR-L guards by ≥10×. ✓
+6. §13.6 `resolve_all_s_flow_eligible` is non-caching; mutation
+   test confirms re-read on every call. ✓
+7. §13.7 Two test files: `test_model.py` (5+3 guards) +
+   `test_integration.py` (4 universe + 3 chain). ✓
+
+### §13b pre-flight ambiguities — all RESOLVED before draft
+
+1. SFlowClient does NOT satisfy UWReplayClient — INTENTIONAL.
+   `test_uw_replay_client_protocol_check` asserts the asymmetry
+   explicitly.
+2. `classes_` returns non-canonical `[-1, 0, +1]` — KEEP THE TRICK.
+   Pinned by `test_classes_is_non_canonical_documented` + inline
+   docstring warning.
+3. Synthetic-seed degeneracy — seed pinned at 20260519 +
+   `test_synthetic_fixture_has_balanced_nonzero_classes` guards
+   against future drift.
+
+### Tests delta (vs PR-M.md §12 prediction of +10 net)
+
+PR-M.md §12 predicted +10 net (599 passed).  Actual delta is
+**+16 net (605 passed)**.  The +6 extras are guard tests I added
+while implementing:
+
+- `test_model.py` (+3): `test_classes_before_fit_raises`,
+  `test_config_rejects_wrong_num_class`,
+  `test_fit_rejects_y_outside_minus1_zero_plus1`.
+- `test_integration.py` universe block (+3):
+  `test_universe_resolver_honors_per_ticker_override`,
+  `test_universe_resolver_is_non_caching` (pins §13.6 lock),
+  `test_universe_resolver_raises_on_empty_result` (pins PR-M.md
+  §6 guard 4).
+
+All additive; no scope creep beyond §4 build order.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/sleeves/S_FLOW_meta/
+  tests/sleeves/S_FLOW_meta/ src/optionsr/pipeline/backfill.py
+  tests/pipeline/test_backfill.py` — clean.
+- `uv run ruff format --check ...` — clean (`8 files already
+  formatted`).
+- `uv run pytest tests/sleeves/S_FLOW_meta/ -v` — 15 passed
+  (4 universe + 8 model + 3 chain).
+- `uv run pytest tests/pipeline/test_backfill.py -v` — 11 passed
+  (10 existing + 1 protocol).
+- `uv run pytest -q` — **605 passed, 7 skipped** (baseline 589;
+  +16 net; +1 expected ConstantInputWarning from PR-L's
+  path_ic Spearman on degenerate input).
+- `uv run lint-imports` — 6 contracts kept, 0 broken.  Contract 5
+  (`Only S_FLOW_meta may import from pipeline`) is now actively
+  exercised — `test_model.py` imports
+  `pipeline.walk_forward._positive_class_proba` and the
+  integration test imports `pipeline.{walk_forward,ship_metrics}`.
+
+### Scope deviation (added post-push)
+
+PR-M.md §2 explicitly excluded `scripts/compute_ship_metrics.py`
+(reserved for PR-N) and `.github/workflows/` (reserved for PR-N).
+phase8.md §11 line 615 stated PR-M's ship-rule would be "a no-op
+until PR-N lands the CLI" — implicitly relying on §2.5's claim that
+the workflow's path-relevance filter would skip when the script is
+absent.
+
+That promise didn't hold for PR-M.  §9.3's `ship-rule.yml` path
+filter scans `src/optionsr/sleeves/*/` (verbatim from phase8.md);
+PR-M's new `src/optionsr/sleeves/S_FLOW_meta/` directory triggered
+the filter, the workflow ran through, and the missing
+`scripts/compute_ship_metrics.py` failed with exit code 2.  Spec
+inconsistency between phase8.md §11 and §2.5/§9.3.
+
+Resolution (option 3 of 4; option 1 sequencing was rejected to keep
+PR-M small):
+
+* Added `scripts/compute_ship_metrics.py` as a **minimal no-op
+  stub** (~50 LOC).  Returns `{"sleeve": ..., "ship": null,
+  "reason": "stub-pending-PR-N", "stub_version": "PR-M"}` and
+  exits 0.  `ship: null` is strictly weaker than PR-N's eventual
+  `true`/`false` — no decision is made; the gate is only
+  unblocked from the workflow's POV.
+* Added `tests/scripts/test_compute_ship_metrics_stub.py` (2
+  tests): exit code 0, JSON shape pin, unknown-arg tolerance.
+* `.github/workflows/ship-rule.yml` was NOT edited (PR-M.md §13.3
+  lock honored).
+* PR-N replaces the stub with the real CLI invoking
+  :func:`optionsr.pipeline.ship_metrics.compute_ship_metrics`.
+
+Updated test count delta: **+18 net** (was +16; +2 stub tests).
+Post-PR-M baseline: **607 passed, 7 skipped**.
+
+### What's still open after PR-M
+
+- **PR-M2** (deferred): `S3UWReplayClient` implementation reading
+  `s3://optionsr-uw/snapshots/...`.  Satisfies same
+  `UWReplayClient` Protocol structurally.
+- **PR-N**: CLI (`scripts/compute_ship_metrics.py`) +
+  `.github/workflows/ship-rule.yml` SOFT-MODE bring-up.  Also
+  the natural home for Issue #23 (`pytest` workflow + interpreter
+  assertion), per the standalone-CI-hygiene-PR-before-PR-N
+  recommendation in that issue's "Proposed fix" preamble.
+- **PR-O**: HARD-MODE flip; mandatory ≤7 days after PR-N per
+  phase8.md §15.
+
+Next: open PR `feat/phase8-s-flow-meta -> main`; expect all
+seven required CI checks green.
