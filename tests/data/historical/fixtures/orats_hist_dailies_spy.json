@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "ivPctile1y": 0.72,
+      "iv90d": 0.2341,
+      "iv30d": 0.2105,
+      "hv20d": 0.1987,
+      "atmiv30d": 0.2105
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-04",
+      "ivPctile1y": 0.68,
+      "iv90d": 0.2298,
+      "iv30d": 0.2071,
+      "hv20d": 0.1954,
+      "atmiv30d": 0.2071
+    }
+  ]
+}

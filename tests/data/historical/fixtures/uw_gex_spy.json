@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "strike": 380.0,
+      "call_gamma_oi": 12500000.0,
+      "put_gamma_oi": -8000000.0,
+      "price": 382.5
+    },
+    {
+      "strike": 385.0,
+      "call_gamma_oi": 9800000.0,
+      "put_gamma_oi": -11200000.0,
+      "price": 382.5
+    },
+    {
+      "strike": 390.0,
+      "call_gamma_oi": 7200000.0,
+      "put_gamma_oi": -14500000.0,
+      "price": 382.5
+    },
+    {
+      "strike": 395.0,
+      "call_gamma_oi": 5100000.0,
+      "put_gamma_oi": -6300000.0,
+      "price": 382.5
+    }
+  ]
+}
