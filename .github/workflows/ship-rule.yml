@@ -99,7 +99,6 @@ jobs:
             echo "::group::Ship metrics for sleeve $SLEEVE"
             uv run python scripts/compute_ship_metrics.py \
               --sleeve "$SLEEVE" \
-              --mode soft \
               --strict \
               --out "optionsr_logs/ship_runs/${SLEEVE}-pr-${{ github.event.pull_request.number }}.json"
             echo "::endgroup::"
