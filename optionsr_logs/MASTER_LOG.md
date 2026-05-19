@@ -849,13 +849,3 @@ PR-N lands the ship-rule wiring with **intentionally relaxed thresholds** (`cost
 - LOCK-007 / LOCK-009 stay green by construction (harness imports only `signals.*` aggregators + `io.per_ticker_writer`).
 
 ---
-
-## SOFT MODE ACTIVE
-
-**Activated:** 2026-05-19 at PR-N merge (squash commit `<FILLED_AT_MERGE>`).
-**Target deactivation:** 2026-05-26 (PR-N + 7 days) via PR-O.
-**Scope:** ship-rule CI runs use `--mode soft` (`dsr_threshold=0.5`, `cost_bps=0.0`). AUC ≥ 0.55, path-IC ≥ 0.04, and post-cost Sharpe > 1.0 remain HARD even under `--mode soft` — per `src/optionsr/pipeline/ship_metrics.py` lines 315-325.
-**Tracking issue:** #`<FILLED_AT_MERGE>` (created via §14 ritual 1 in `docs/handoffs/PR-N.md`).
-**Removal contract:** PR-O deletes this section in the same PR that removes `--mode soft` from `.github/workflows/ship-rule.yml`. If this section survives past 2026-05-26, the soft-mode flip is overdue and the ship-rule gate is effectively decorative (per phase8.md §11).
-
----
