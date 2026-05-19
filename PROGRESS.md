@@ -1604,3 +1604,102 @@ VIX 2010-2023. After `python -m optionsr.data.historical verify
 s3://optionsrr-data-569016464204/historical/` passes, re-spawn Lead-C
 for Stage 1 against the cached parquet.
 
+## 2026-05-19 · Devs Infra · PR-P.0.7: real OI-weighted GEX + VIX term-structure slope
+
+### Summary
+
+Charles' production attempt at the PR-P.0.6 proxy backfill returned
+HTTP 502 from ORATS. The endpoint itself is reachable — a `curl` with
+`?token=…&ticker=SPY&tradeDate=2023-01-03` against `/datav2/hist/strikes`
+returned 200 with full strike-level greeks, OI per side, and stockPrice.
+At the same time, the dark-pool input was dropped from the LOCK-006
+input set (UW historical 403 pre-2022; ORATS has no dark-pool endpoint)
+and replaced by VIX term-structure slope.
+
+Spawned Lead-Infra for PR-P.0.7. PR #33 (`feat/phase8-real-gex-vix-slope`)
+opened, all 8 CI checks green, then squash-merged as `962fb5b`.
+
+### Diagnosis of the PR-P.0.6 502
+
+`orats_gex_proxy.py` copied the date-chunking loop from `orats_cores.py`
+and sent `startDate` + `endDate` range parameters — the form
+`/hist/dailies` accepts. `/hist/strikes` accepts only a single
+`tradeDate` per request. ORATS returned 502 (instead of 400/422),
+masking the cause. Fix: single-day loop with `?token=…&ticker=…
+&tradeDate=YYYY-MM-DD`. The bug is regression-guarded by a URL-shape
+assertion in `test_orats_gex_real.py` (mocked transport asserts the
+request URL carries the three required query parameters and no
+Authorization header).
+
+### LOCK-006 5-vector (revised)
+
+1. spot return (orats_cores)
+2. ATM IV level (orats_cores)
+3. IV term-structure slope (`vix_slope` — REPLACES dark-pool)
+4. GEX total (`orats_gex_real`)
+5. GEX call/put ratio (`orats_gex_real`)
+
+LOCK-006 gates UNCHANGED: HMM ≥ 0.10 nats/bar, LightGBM AUC ≥ 0.60
+(binary, K=5), HMM-vs-LightGBM agreement ≥ 70%. LOCK file itself
+untouched; the dimensionality change lives in the handoff doc only.
+
+### Shipped
+
+- `src/optionsr/data/historical/orats_gex_real.py` — new. Single-day
+  `/hist/strikes` loop. URL pattern curl-verified. GEX formula:
+  `GEX_call = Σ_K (gamma · callOI · 100 · stockPrice)`,
+  `GEX_put = Σ_K (gamma · putOI · 100 · stockPrice · -1)`,
+  `spot_gamma_strike = argmax_K |gamma · (callOI + putOI)|`.
+- `src/optionsr/data/historical/vix_slope.py` — new. Pure local compute
+  from the existing VIX cores parquet. Schema discovery showed columns
+  `trade_date, ticker, iv_pctile1y, iv90d, iv30d` (5,133 rows; no M1/M2
+  columns). Fallback path taken: `VX1 = iv30d`, `VX2 = iv90d`,
+  `slope = (VX2 - VX1) / VX1`. Positive = contango, negative =
+  backwardation. Documented in module docstring.
+- `src/optionsr/data/historical/cli.py` — `--source` accepts the new
+  `orats_gex_real` + `vix_slope`. Default backfill source set:
+  `orats,orats_gex_real,vix_slope`. `verify` default matches. Deprecated
+  sources (`uw_darkpool`, `orats_darkpool_proxy`, `orats_gex_proxy`)
+  still accepted for backwards compatibility but emit a
+  `DeprecationWarning` plus a stderr message.
+- `tests/data/historical/test_orats_gex_real.py` (+21 tests),
+  `test_vix_slope.py` (+15 tests), extended `test_cli.py` (+19 tests).
+  Hand-checkable 3-strike toy chain for GEX math; synthetic 10-row VIX
+  parquet for slope; URL-shape regression guard for the 502 bug.
+- Three frozen-as-legacy modules with deprecation docstrings added
+  (logic untouched): `orats_gex_proxy.py`, `orats_darkpool_proxy.py`,
+  `uw_darkpool.py`. `uw_gex.py` left untouched (frozen since
+  PR-P.0.6).
+- `docs/handoffs/PR-P_phase8.md` — PR-P.0.7 section appended with
+  revised 5-vector definition, dark-pool drop rationale, and revised
+  Stage 1 prerequisites. LOCK-006 gates section untouched.
+- `docs/data/historical_backfill.md` — `orats_gex_real` + `vix_slope`
+  documented, deprecated-sources section added, LOCK-006 5-vector
+  backfill example command added.
+
+### Verification
+
+- All 8 required CI checks green on PR #33.
+- Pytest baseline 721 + 7 → 776 + 7 (+55 tests, no regressions).
+- `gh pr view 33 --json state,mergeCommit` → MERGED at `962fb5b`.
+- Worktree `worktrees/real-gex-vix-slope/` + local branch
+  `feat/phase8-real-gex-vix-slope` removed after squash.
+
+### Scope notes
+
+- `src/optionsr/signals/S_IV/client.py` untouched (LOCK-007 preserved).
+- `.claude/hooks/ship-rule-check.sh` untouched (LOCK-006 exemption
+  remains from `fd1bef2`/`4467b4e`).
+- No LOCK file modified.
+- No backfill executed in this PR. Charles re-runs the paid pulls
+  manually now that `orats_gex_real` + `vix_slope` are available.
+- The user's ~48 unrelated dirty files in the main checkout remained
+  untouched.
+- Commit messages scrubbed of `Co-Authored-By` and "Generated with
+  Claude Code" trailers.
+
+Next: Charles re-runs the manual paid backfill with
+`--source orats,orats_gex_real,vix_slope` for SPY+VIX 2010-2026. After
+the new parquet caches land and `verify` passes, re-spawn Lead-C for
+Stage 1 against the cached 5-vector feature set.
+
