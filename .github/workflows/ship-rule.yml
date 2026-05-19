@@ -71,11 +71,13 @@ jobs:
             | sed -E 's|src/optionsr/sleeves/([^/]+)/.*|\1|' | sort -u | grep -v '^$' || true)"
           if [[ -z "$CHANGED" ]]; then
             # CLI or workflow file changed but no sleeve files — fall back
-            # to running against ALL registered sleeves so the change is
-            # actually validated.  Without this, PR-N (CLI bring-up) and
-            # PR-O (soft→hard flip) both skip ship-rule vacuously.
-            CHANGED="$(ls -1 src/optionsr/sleeves/ 2>/dev/null | grep -v '^__' || true)"
-            echo "::notice::No sleeve diff; falling back to all sleeves: $(echo "$CHANGED" | tr '\n' ' ')"
+            # to running against all WIRED sleeves (those with a
+            # config.yaml; placeholder scaffold dirs like A/B1/MR/etc. are
+            # excluded).  Without this, PR-N (CLI bring-up) and PR-O
+            # (soft→hard flip) both skip ship-rule vacuously.
+            CHANGED="$(find src/optionsr/sleeves -mindepth 2 -maxdepth 2 -name 'config.yaml' 2>/dev/null \
+              | sed -E 's|src/optionsr/sleeves/([^/]+)/config.yaml|\1|' | sort -u || true)"
+            echo "::notice::No sleeve diff; falling back to wired sleeves: $(echo "$CHANGED" | tr '\n' ' ')"
           fi
           echo "list<<EOF" >> "$GITHUB_OUTPUT"
           echo "$CHANGED"  >> "$GITHUB_OUTPUT"
