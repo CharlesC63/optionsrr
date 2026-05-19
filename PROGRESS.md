@@ -1153,3 +1153,89 @@ Post-PR-M baseline: **607 passed, 7 skipped**.
 
 Next: open PR `feat/phase8-s-flow-meta -> main`; expect all
 seven required CI checks green.
+
+## 2026-05-19 · Devs Platform · CI-hygiene — pytest + interpreter assertion
+
+Branch: `feat/ci-hygiene` (forked from `main` @ `bdde144`,
+PR-M's squash merge).
+
+Closes Issue #23.  Three-part CI gap closure landed before PR-N
+per the issue's "Proposed fix" preamble:
+
+1. New `.github/workflows/pytest.yml` runs the full test suite on
+   every PR + push to `main` via `uv run pytest --tb=short -q`.
+   Will become the 8th required check via a manual GitHub UI step
+   after this PR merges (see §14 of `pr-ci-hygiene.md`).
+2. New root `conftest.py` asserts
+   `sys.version_info[:2] == (3, 12)` at pytest collection time —
+   fires BEFORE any test module collects, so the Apple Framework
+   Python 3.14 / `uv` 3.12 shadowing failure mode that inflated
+   PROGRESS.md counts across PR-G..PR-L cannot recur silently.
+3. One-paragraph patch to `docs/design/phase8.md` §11
+   reconciling the "no-op via path filter" promise with §2.5/§9.3
+   reality (path-only, not path-AND-script-exists).  References
+   PR-M's stub commit `6442821` as the bridge pattern.
+
+### Implementation order (4 commits)
+
+| # | SHA | Scope |
+|---|-----|-------|
+| 1 | `2c5f890` | handoff: `docs/handoffs/pr-ci-hygiene.md` (421 LOC) |
+| 2 | `157f65f` | `.github/workflows/pytest.yml` + root `conftest.py` |
+| 3 | `31ac788` | `docs/design/phase8.md` §11 paragraph patch (+2 lines) |
+| 4 | (this) | PROGRESS.md entry |
+
+### Locked-design honor roll (pr-ci-hygiene.md §13)
+
+1. §13.1 Python pin is **3.12.x hard-coded** in `conftest.py`'s
+   `_EXPECTED_MAJOR_MINOR = (3, 12)` constant.  Does not parse
+   `pyproject.toml`; the constant moves together with
+   `requires-python` if that ever changes (a phase-9 concern). ✓
+2. §13.2 pytest CI invocation is **`uv run pytest --tb=short -q`**
+   — no `-k` filters, no `--maxfail=1`, no shard splitting.  Full
+   suite or nothing. ✓
+3. §13.3 phase8.md §11 patch is **one paragraph** appended after
+   the PR-table block (PR-O row).  §2.5 and §9.3 untouched —
+   they describe the filter mechanism correctly; §11's runtime
+   claim was the inaccuracy. ✓
+
+### Branch-protection follow-up (MANUAL, post-merge)
+
+Adding the workflow file does NOT make it a required check.  After
+this PR merges:
+
+1. Visit
+   https://github.com/CharlesC63/optionsrr/settings/branches.
+2. Edit the `main` branch protection rule.
+3. Under "Require status checks to pass before merging", add
+   `pytest` to the required list (appears in the picker only
+   after running at least once on `main`, which this PR's merge
+   triggers).
+4. Save.
+
+Once that's done the required-check count goes **7 → 8** and a
+future PR that breaks tests fails the gate instead of merging.
+
+### Pre-flight gates (all green)
+
+- `uv run pytest -q` — 607 passed, 7 skipped (no change from
+  baseline; this PR adds no test code).
+- `uv run lint-imports` — 6 contracts kept.
+- `uv run ruff check conftest.py` — clean.
+- `uv run ruff format --check conftest.py` — clean.
+- `uv run python -c "import yaml; yaml.safe_load(open('.github/workflows/pytest.yml').read())"`
+  — YAML parses.
+- `conftest.py` is 36 LOC; `pytest.yml` is 40 LOC; phase8.md +2.
+
+### Test-count delta
+
+**0 net** (predicted by `pr-ci-hygiene.md` §12; matched exactly).
+Post-PR baseline: **607 passed, 7 skipped**.  No test code added;
+the conftest assertion fires at import time and would short-circuit
+the entire test session if the interpreter is wrong — by design,
+it's a guard, not a test.
+
+Next: PR-N (CLI + `ship-rule.yml` SOFT-MODE bring-up) is the first
+non-trivial PR the new pytest workflow exercises.  PR-N replaces
+the PR-M-era `compute_ship_metrics.py` stub with the real CLI
+invoking `optionsr.pipeline.ship_metrics.compute_ship_metrics`.
