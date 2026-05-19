@@ -425,6 +425,92 @@ def _verify_local_prefix(
     return results
 
 
+def cmd_upload(args: argparse.Namespace) -> int:
+    """Walk LOCAL_ROOT recursively, upload every *.parquet to S3.
+
+    Skips files already in S3 with a matching Content-Length.
+    Fails individual files without aborting the whole run.
+    Exit code 0 if no files failed; 1 if any file failed.
+    """
+    from optionsr.data.historical._orats_base import _get_s3_client
+
+    local_root = Path(args.local_root)
+    s3_uri = args.s3_uri.rstrip("/") + "/"
+
+    if not s3_uri.startswith("s3://"):
+        print(f"ERROR: S3_URI must start with s3://, got: {s3_uri}", file=sys.stderr)
+        return 1
+
+    without_scheme = s3_uri[len("s3://") :]
+    bucket, _, prefix = without_scheme.partition("/")
+    prefix = prefix.rstrip("/")
+
+    if not local_root.is_dir():
+        print(
+            f"ERROR: LOCAL_ROOT does not exist or is not a directory: {local_root}", file=sys.stderr
+        )
+        return 1
+
+    parquet_files = sorted(local_root.rglob("*.parquet"))
+    if not parquet_files:
+        print(f"No .parquet files found under {local_root}", file=sys.stderr)
+        return 0
+
+    print(
+        f"Upload: local_root={local_root} → s3://{bucket}/{prefix}/ ({len(parquet_files)} files found)",
+        file=sys.stderr,
+    )
+
+    try:
+        s3 = _get_s3_client()
+    except Exception as exc:
+        print(f"ERROR: could not create S3 client: {exc}", file=sys.stderr)
+        return 1
+
+    n_uploaded = 0
+    n_skipped = 0
+    n_failed = 0
+
+    for local_file in parquet_files:
+        rel = local_file.relative_to(local_root)
+        key = f"{prefix}/{rel}" if prefix else str(rel)
+
+        # Check whether S3 already has a matching object by content-length.
+        local_size = local_file.stat().st_size
+        try:
+            head = s3.head_object(Bucket=bucket, Key=key)
+            remote_size = head.get("ContentLength", -1)
+            if remote_size == local_size:
+                print(f"  skipped {key}", file=sys.stderr)
+                n_skipped += 1
+                continue
+            # Size mismatch — re-upload.
+        except Exception as exc:
+            exc_str = str(exc)
+            # botocore wraps 404 as ClientError with code "404" or "NoSuchKey".
+            if "404" in exc_str or "NoSuchKey" in exc_str or "Not Found" in exc_str:
+                pass  # file does not exist in S3 — proceed to upload
+            else:
+                print(f"  failed  {key}: head_object error — {exc}", file=sys.stderr)
+                n_failed += 1
+                continue
+
+        try:
+            s3.upload_file(str(local_file), bucket, key)
+            print(f"  uploaded {key}", file=sys.stderr)
+            n_uploaded += 1
+        except Exception as exc:
+            print(f"  failed  {key}: {exc}", file=sys.stderr)
+            n_failed += 1
+
+    print(
+        f"\nUpload complete: {len(parquet_files)} found, "
+        f"{n_uploaded} uploaded, {n_skipped} skipped, {n_failed} failed.",
+        file=sys.stderr,
+    )
+    return 0 if n_failed == 0 else 1
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     """Verify expected parquet files exist and pass basic schema validation.
 
@@ -588,6 +674,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_verify.add_argument("--verbose", action="store_true", default=False)
 
+    # --- upload -------------------------------------------------------------
+    p_upload = sub.add_parser(
+        "upload",
+        help=(
+            "Walk a local directory tree and upload every *.parquet file to S3.  "
+            "Skips files already in S3 with matching content-length.  "
+            "Use this to recover partial backfills without re-burning API quota."
+        ),
+    )
+    p_upload.add_argument(
+        "local_root",
+        metavar="LOCAL_ROOT",
+        help=(
+            "Local directory to walk recursively.  "
+            "Typically /tmp/optionsrr-backfill (the staging root used by the "
+            "local-first parquet write path)."
+        ),
+    )
+    p_upload.add_argument(
+        "s3_uri",
+        metavar="S3_URI",
+        help=(
+            "S3 destination prefix, e.g. s3://optionsrr-data-569016464204/  "
+            "Trailing slash is optional and is normalised internally.  "
+            "Each file's S3 key is <prefix><rel_path_from_LOCAL_ROOT>."
+        ),
+    )
+    p_upload.add_argument("--verbose", action="store_true", default=False)
+
     return parser
 
 
@@ -605,6 +720,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_backfill(args)
     if args.command == "verify":
         return cmd_verify(args)
+    if args.command == "upload":
+        return cmd_upload(args)
 
     parser.print_help()
     return 1

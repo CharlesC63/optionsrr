@@ -1334,3 +1334,241 @@ class TestDeprecatedSourceWarnings:
             and "source" in str(x.message).lower()
         ]
         assert len(dep_warnings) == 0
+
+
+# ---------------------------------------------------------------------------
+# PR-P.0.7.1: upload subcommand
+# ---------------------------------------------------------------------------
+
+
+class TestCmdUpload:
+    """Tests for the `upload <LOCAL_ROOT> <S3_URI>` subcommand.
+
+    No live AWS calls.  S3 interactions are mocked via monkeypatch on the
+    module-level cached client (_S3_CLIENT).
+    """
+
+    def _make_parquet(self, path: Path) -> None:
+        """Write a minimal valid parquet to path (creates parents)."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        df = pd.DataFrame({"trade_date": ["2023-01-03"], "ticker": ["SPY"], "gex_total": [-1.0]})
+        df.to_parquet(path, index=False)
+
+    def _reset_s3_cache(self) -> None:
+        import optionsr.data.historical._orats_base as base
+
+        base._S3_CLIENT = None
+
+    # ------------------------------------------------------------------
+    # parser: upload subcommand is accepted
+    # ------------------------------------------------------------------
+
+    def test_upload_subcommand_accepted_by_parser(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            ["upload", "/tmp/optionsrr-backfill", "s3://optionsrr-data-569016464204/"]
+        )
+        assert args.command == "upload"
+        assert args.local_root == "/tmp/optionsrr-backfill"
+        assert args.s3_uri == "s3://optionsrr-data-569016464204/"
+
+    # ------------------------------------------------------------------
+    # happy path: two files at different depths, both uploaded
+    # ------------------------------------------------------------------
+
+    def test_upload_walks_tree_and_uploads_both_files(self, tmp_path, monkeypatch):
+        """Two parquet files at different depths are each uploaded with the correct key."""
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+
+        # Create two parquet files at different depths.
+        f1 = tmp_path / "historical" / "SPY" / "orats_gex_real_2010-01-01_2026-05-01.parquet"
+        f2 = tmp_path / "historical" / "VIX" / "vix_slope_2010-01-01_2026-05-01.parquet"
+        self._make_parquet(f1)
+        self._make_parquet(f2)
+
+        uploaded_keys: list[str] = []
+        mock_s3 = type("MockS3", (), {})()
+
+        def fake_head(**kwargs):
+            raise Exception("404 Not Found")
+
+        def fake_upload(local, bucket, key):
+            uploaded_keys.append(key)
+
+        mock_s3.head_object = fake_head
+        mock_s3.upload_file = fake_upload
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://optionsrr-data-569016464204/"])
+        assert rc == 0, "exit code must be 0 when no failures"
+
+        # Both files should have been uploaded.
+        assert len(uploaded_keys) == 2
+        # Keys should be relative paths under the prefix.
+        assert any("SPY" in k and "orats_gex_real" in k for k in uploaded_keys)
+        assert any("VIX" in k and "vix_slope" in k for k in uploaded_keys)
+        self._reset_s3_cache()
+
+    # ------------------------------------------------------------------
+    # skip: file already in S3 with matching content-length
+    # ------------------------------------------------------------------
+
+    def test_upload_skips_file_with_matching_content_length(self, tmp_path, monkeypatch):
+        """head_object returns matching ContentLength → file is skipped, not uploaded."""
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+
+        f1 = tmp_path / "historical" / "SPY" / "test.parquet"
+        self._make_parquet(f1)
+        local_size = f1.stat().st_size
+
+        uploaded_keys: list[str] = []
+        mock_s3 = type("MockS3", (), {})()
+
+        def fake_head(**kwargs):
+            return {"ContentLength": local_size}  # matches → skip
+
+        def fake_upload(local, bucket, key):
+            uploaded_keys.append(key)
+
+        mock_s3.head_object = fake_head
+        mock_s3.upload_file = fake_upload
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://my-bucket/"])
+        assert rc == 0
+        assert len(uploaded_keys) == 0, "File with matching size must be skipped"
+        self._reset_s3_cache()
+
+    # ------------------------------------------------------------------
+    # upload: head_object returns 404 → file is uploaded
+    # ------------------------------------------------------------------
+
+    def test_upload_uploads_when_head_object_raises_404(self, tmp_path, monkeypatch):
+        """head_object raises 404-like error → file does not exist in S3 → upload it."""
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+
+        f1 = tmp_path / "historical" / "SPY" / "test.parquet"
+        self._make_parquet(f1)
+
+        uploaded_keys: list[str] = []
+        mock_s3 = type("MockS3", (), {})()
+
+        def fake_head(**kwargs):
+            raise Exception("404 Not Found")
+
+        def fake_upload(local, bucket, key):
+            uploaded_keys.append(key)
+
+        mock_s3.head_object = fake_head
+        mock_s3.upload_file = fake_upload
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://my-bucket/"])
+        assert rc == 0
+        assert len(uploaded_keys) == 1
+        self._reset_s3_cache()
+
+    # ------------------------------------------------------------------
+    # fail: head_object raises 5xx → file counted as failed
+    # ------------------------------------------------------------------
+
+    def test_upload_counts_as_failed_when_head_raises_5xx(self, tmp_path, monkeypatch):
+        """head_object raises a non-404 error → file is counted as failed, run continues."""
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+
+        f1 = tmp_path / "historical" / "SPY" / "test.parquet"
+        self._make_parquet(f1)
+
+        mock_s3 = type("MockS3", (), {})()
+
+        def fake_head(**kwargs):
+            raise Exception("500 Internal Server Error")
+
+        def fake_upload(local, bucket, key):
+            raise AssertionError("upload_file should not be called on head 5xx")
+
+        mock_s3.head_object = fake_head
+        mock_s3.upload_file = fake_upload
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://my-bucket/"])
+        assert rc == 1, "exit code must be 1 when any file failed"
+        self._reset_s3_cache()
+
+    # ------------------------------------------------------------------
+    # exit codes: 0 when none failed, 1 when any failed
+    # ------------------------------------------------------------------
+
+    def test_exit_code_0_when_no_failures(self, tmp_path, monkeypatch):
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+        f1 = tmp_path / "a.parquet"
+        self._make_parquet(f1)
+
+        mock_s3 = type("MockS3", (), {})()
+        mock_s3.head_object = lambda **kw: (_ for _ in ()).throw(Exception("404"))
+        mock_s3.upload_file = lambda *a, **kw: None
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://my-bucket/"])
+        assert rc == 0
+        self._reset_s3_cache()
+
+    def test_exit_code_1_when_upload_fails(self, tmp_path, monkeypatch):
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+        f1 = tmp_path / "a.parquet"
+        self._make_parquet(f1)
+
+        mock_s3 = type("MockS3", (), {})()
+        mock_s3.head_object = lambda **kw: (_ for _ in ()).throw(Exception("404"))
+        mock_s3.upload_file = lambda *a, **kw: (_ for _ in ()).throw(Exception("upload boom"))
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://my-bucket/"])
+        assert rc == 1
+        self._reset_s3_cache()
+
+    def test_upload_no_parquet_files_returns_0(self, tmp_path, monkeypatch):
+        """Empty directory with no parquet files → exit 0 (nothing to do)."""
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+        mock_s3 = type("MockS3", (), {})()
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path), "s3://my-bucket/"])
+        assert rc == 0
+        self._reset_s3_cache()
+
+    def test_upload_missing_local_root_returns_1(self, tmp_path, monkeypatch):
+        """Non-existent LOCAL_ROOT → exit 1."""
+        import optionsr.data.historical._orats_base as base
+        from optionsr.data.historical.cli import main
+
+        self._reset_s3_cache()
+        mock_s3 = type("MockS3", (), {})()
+        monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
+
+        rc = main(["upload", str(tmp_path / "does_not_exist"), "s3://my-bucket/"])
+        assert rc == 1
+        self._reset_s3_cache()

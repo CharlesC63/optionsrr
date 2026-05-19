@@ -308,6 +308,33 @@ LOCK-006 gates UNCHANGED: HMM ≥ 0.10 nats/bar, LightGBM AUC ≥ 0.60
 
 ---
 
+## PR-P.0.7.1 — Backfill resilience hot-fix
+
+PR-P.0.7's backfill ran to completion but two of four `orats_gex_real`
+tasks failed at the very end:
+
+- SPY × orats_gex_real: empty-body JSON parse error mid-run, killed
+  the task before its in-memory rows could be written.
+- VIX × orats_gex_real: botocore `endpoints.json` lazy-load race
+  during the final S3 write, after 80k+ HTTP calls in the session.
+
+PR-P.0.7.1 ships:
+
+- `orats_gex_real.py` — skips days with empty bodies / missing
+  `data` keys / empty `data` arrays, logging WARNINGs instead of
+  raising.
+- `_orats_base.py` — writes parquet locally first
+  (`/tmp/optionsrr-backfill/...`) before uploading to S3, with
+  3-attempt exponential-backoff retry and a non-raising recovery
+  path. Caches the boto3 Session/S3 client at module level to
+  dodge the endpoints race.
+- `cli.py` — new `upload <LOCAL_ROOT> <S3_URI>` subcommand to
+  recover partial backfills.
+
+LOCK-006 gates and 5-vector definition unchanged.
+
+---
+
 ## PR-P.0.6 — ORATS-derived proxy sources (UW replacement)
 
 Today's backfill run found that Unusual Whales' historical Greek-Exposure
