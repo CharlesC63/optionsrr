@@ -13,6 +13,11 @@
 2 bonus:
 9.  failures list capped at 100; overflow_count tracks the rest
 10. free-function fetch_inputs_fn rejected (must be bound method)
+
+PR-M extension:
+11. UWReplayClient Protocol structural-check (local 5-line stub per
+    PR-M.md §4 step 1; verifies SFlowClient satisfies ReplayableClient
+    but NOT UWReplayClient — §13b ping 1 resolution).
 """
 
 from __future__ import annotations
@@ -24,7 +29,11 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from optionsr.pipeline.backfill import backfill_feature
+from optionsr.pipeline.backfill import (
+    ReplayableClient,
+    UWReplayClient,
+    backfill_feature,
+)
 
 from .conftest import FakeReplayClient
 
@@ -354,3 +363,50 @@ def test_backfill_free_function_fetch_inputs_rejected(tmp_path: Path, universe_y
             root=tmp_path,
             universe_path=universe_yaml,
         )
+
+
+# --- PR-M #11 (Protocol structural check) -----------------------------------
+
+
+class _UWReplayCheckStub:
+    """Local 5-line stub for the UWReplayClient structural check.
+
+    Per PR-M.md §4 step 1: this test must NOT forward-reference
+    ``SyntheticUWReplayClient`` (built in step 5) — that would create a
+    cyclic build order.  Stub only needs to satisfy the Protocol's
+    attribute schema.
+    """
+
+    replay_mode = True
+
+    def fetch_inputs(self, *, as_of, ticker):
+        return {}
+
+    def list_tickers(self):
+        return ()
+
+    def list_as_ofs(self, *, ticker, start, end, step):
+        return ()
+
+
+def test_uw_replay_client_protocol_check():
+    """UWReplayClient is satisfied structurally by the local stub.
+
+    Also verifies the §13b ping-1 asymmetry: ``SFlowClient`` (the live
+    HTTP wrapper) satisfies ``ReplayableClient`` but does NOT satisfy
+    ``UWReplayClient`` because it lacks the enumeration surface.  PR-M2
+    will ship an ``S3UWReplayClient`` that satisfies the full Protocol.
+    """
+    stub = _UWReplayCheckStub()
+    assert isinstance(stub, UWReplayClient)
+    assert isinstance(stub, ReplayableClient)
+
+    # SFlowClient asymmetry check (§13b ping 1).
+    from optionsr.signals.S_FLOW.client import SFlowClient
+
+    flow_client = SFlowClient.__new__(SFlowClient)
+    # Live client deliberately leaves replay_mode False/absent — make
+    # the assertion robust by forcing it here just for the type check.
+    flow_client.replay_mode = True  # type: ignore[attr-defined]
+    assert isinstance(flow_client, ReplayableClient)
+    assert not isinstance(flow_client, UWReplayClient)

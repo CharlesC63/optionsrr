@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -26,7 +26,7 @@ import yaml
 from optionsr.io.per_ticker_writer import write_per_ticker
 from optionsr.pipeline.models import BackfillFailure, BackfillReport
 
-__all__ = ["ReplayableClient", "backfill_feature"]
+__all__ = ["ReplayableClient", "UWReplayClient", "backfill_feature"]
 
 
 @runtime_checkable
@@ -42,6 +42,59 @@ class ReplayableClient(Protocol):
     """
 
     replay_mode: bool
+
+
+@runtime_checkable
+class UWReplayClient(Protocol):
+    """Read-only typed interface for UW backfill-replay data sources (PR-M).
+
+    Adds an enumeration surface on top of :class:`ReplayableClient`:
+    callers need to know which ``(ticker, as_of)`` pairs the source can
+    answer *before* calling :func:`backfill_feature`.
+
+    PR-M ships:
+      * ``SyntheticUWReplayClient`` in
+        ``tests/sleeves/S_FLOW_meta/conftest.py`` — in-memory
+        deterministic payloads keyed on ``(ticker, as_of)``.
+
+    PR-M2 (deferred) ships:
+      * ``S3UWReplayClient`` — reads
+        ``s3://optionsr-uw/snapshots/...``.
+
+    The existing :class:`SFlowClient` (PR-E) intentionally does NOT
+    satisfy this Protocol — it lacks ``list_tickers`` / ``list_as_ofs``
+    because it's a live HTTP wrapper, not a replay source.  That
+    asymmetry is the §13b ping-1 resolution in PR-M.md.  Python
+    Protocols are structural (no inheritance required), so the
+    Synthetic and S3 implementations satisfy it without importing
+    from this module.
+    """
+
+    replay_mode: bool
+
+    def fetch_inputs(self, *, as_of: dt.datetime, ticker: str) -> Mapping[str, Any]:
+        """Return the dict that the sleeve's ``compute(...)`` unpacks.
+
+        For S_FLOW this is
+        ``{"payload": flow_alerts_response, "spot_payload": spot_exposures_response}``
+        — the shape ``SFlowClient.fetch_*`` already produces today.
+        """
+
+    def list_tickers(self) -> Sequence[str]:
+        """All tickers with at least one snapshot in this source."""
+
+    def list_as_ofs(
+        self,
+        *,
+        ticker: str,
+        start: dt.datetime,
+        end: dt.datetime,
+        step: dt.timedelta,
+    ) -> Sequence[dt.datetime]:
+        """All available ``as_of`` times in ``[start, end)`` at ``step``
+        cadence for ``ticker``.  ``backfill_feature`` enumerates sweeps
+        from this surface.
+        """
 
 
 def _require_utc(value: dt.datetime, name: str) -> None:
