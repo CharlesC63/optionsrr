@@ -229,3 +229,119 @@ Fixtures include:
 Next: open PR `feat/signal-S_FLOW -> main`; expect all six required
 CI checks green (`lock_integrity`, `contract-compat`, `import_linter`,
 `registry_guard` no-op, `ship-rule` no-op, `per_ticker_guard`).
+
+## 2026-05-18 · Devs Platform · PR-G: Phase 8 pipeline skeleton
+
+Branch: `feat/phase8-pipeline-skeleton` (forked from `main` @ `db4e5f9`).
+
+PR-G of the Phase-8 PR plan (`docs/design/phase8.md` §11). Pure
+scaffolding — no business logic. Lands the `optionsr.pipeline` package
+layout, the Pydantic report models that PR-H..PR-L will return, and the
+two new import-linter contracts (§12) that wall `pipeline/` off from
+`signals/`, `sleeves/`, `agents/`, `indicators/`.
+
+### Spec deviations caught between `docs/handoffs/PR-G.md` and `docs/design/phase8.md`
+
+The handoff paraphrased the design doc; phase8.md wins per the
+handoff's own "trust phase8.md" clause. Six divergences, all resolved
+in favour of phase8.md:
+
+1. **`StitchReport`** — uses §6.2's four counters
+   (`n_features_pre_join`, `n_labels_pre_join`, `n_inner_join_rows`,
+   `n_after_nan_drop`). The handoff's `ticker / n_events /
+   feature_columns / start / end / n_rows_dropped_for_nan` list is not
+   in phase8.md.
+2. **`TrainingMatrix`** — per §6.1 the container holds `X`, `y`, `w`,
+   `events`, `report` (a `StitchReport`). No `ticker`, no `t1`, no
+   `feature_columns`.
+3. **`WalkForwardReport`** — per §7.3: `n_groups`, `n_test_groups`,
+   `embargo_pct`, `fold_results: list[FoldResult]`, `paths`,
+   `oos_predictions: pd.Series` (in-memory, not a path),
+   `fold_sharpes`, `n_trials`.
+4. **Stitch stub function name** — `build_training_matrix` per §6.1,
+   not the handoff's `stitch_training_matrix`.
+5. **`arbitrary_types_allowed`** — set per-class on **both**
+   `TrainingMatrix` (holds DataFrame/Series) and `WalkForwardReport`
+   (holds `pd.Series oos_predictions`). The handoff said
+   `TrainingMatrix` only.
+6. **`FoldResult`** — phase8.md §7.3 references the type without
+   defining its fields. Ships in PR-G with a minimal shape
+   (`fold_idx`, `n_train ≥ 1`, `n_test ≥ 1`, `auc ∈ [0, 1]`) and a
+   docstring noting "extended by PR-K." Confirmed with Charles before
+   landing.
+
+### Files created
+
+```
+src/optionsr/pipeline/__init__.py       # re-exports the 9 model classes
+src/optionsr/pipeline/models.py         # only real code in PR-G
+src/optionsr/pipeline/backfill.py       # stub: raises NotImplementedError("PR-H")
+src/optionsr/pipeline/labels.py         # stub: raises NotImplementedError("PR-I")
+src/optionsr/pipeline/stitch.py         # stub: raises NotImplementedError("PR-J")
+src/optionsr/pipeline/walk_forward.py   # stub: raises NotImplementedError("PR-K")
+src/optionsr/pipeline/ship_metrics.py   # stub: raises NotImplementedError("PR-L")
+
+tests/pipeline/__init__.py              # empty
+tests/pipeline/test_models.py           # 13 model tests
+tests/pipeline/test_stubs.py            # 5 stub-raises tests
+```
+
+### Files edited
+
+- `pyproject.toml` — appended import-linter contracts 4
+  ("Pipeline layer isolation") and 5
+  ("Only S_FLOW_meta may import from pipeline"). Contract 5 sets
+  `unmatched_ignore_imports_alerting = "none"` so the
+  `S_FLOW_meta -> pipeline` ignore (the meta-labeler lands in PR-M)
+  does not fail lint today.
+
+### Models shipped (`pipeline/models.py`)
+
+- `BackfillFailure` — `as_of` (tz-aware UTC), `exception_class`,
+  `exception_message` (≤500 chars).
+- `BackfillReport` — phase8.md §4.2. Includes a model validator that
+  enforces
+  `n_attempted == n_written + n_skipped_existing + n_failed + overflow_count`
+  and a `failures` length cap of 100.
+- `StitchReport` — phase8.md §6.2's four counters.
+- `TrainingMatrix` — phase8.md §6.1 (in-memory only).
+  `arbitrary_types_allowed=True` per-class.
+- `FoldResult` — minimal nested helper (item 6 above).
+- `WalkForwardReport` — phase8.md §7.3.
+  `arbitrary_types_allowed=True` per-class. Model validator enforces
+  `n_test_groups < n_groups`.
+- `ShipRuleMetrics`, `ShipRuleDecision`, `ShipMetricsReport` —
+  phase8.md §3.4 JSON shape. JSON round-trip test pins the exact key
+  set so `ship-rule.yml` (PR-N) sees a stable parse target.
+
+### Includes `.python-version` pin
+
+Adds a `.python-version` file pinning the project to 3.12. Apple
+Framework Python 3.14 was shadowing `uv`'s managed Python on PATH and
+breaking the venv on a fresh checkout (`uv sync` reported clean but
+`uv run pytest` could not import `vcr` because pytest resolved to the
+3.14 binary outside the venv). Pinning forces `uv` to use its managed
+3.12 interpreter and makes `rm -rf .venv && uv sync --extra dev`
+reproducible across machines.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/pipeline tests/pipeline` — clean.
+- `uv run ruff format --check src/optionsr/pipeline tests/pipeline` —
+  10 files already formatted.
+- `uv run pytest tests/pipeline -v` — 18 passed.
+- `uv run pytest -q` — 626 passed, 7 skipped (baseline was 608
+  passed; delta +18).
+- `uv run lint-imports` — 5 contracts kept, 0 broken (was 3 kept).
+
+Test-count delta is 18 vs the handoff's "expect +10 to +14" guideline,
+all in the models file: the JSON round-trip key-set assertion, the
+tz-aware-vs-non-UTC-offset split, and the `WalkForwardReport`
+`n_test_groups < n_groups` validator each picked up an extra test.
+None of them introduces business logic — every test exercises a
+Pydantic constraint declared in §3.4 / §4.2 / §6.2 / §7.3.
+
+Next: open PR `feat/phase8-pipeline-skeleton -> main`; expect all seven
+required CI checks green (`lock_integrity`, `contract-compat`,
+`import_linter` with 5 contracts, `registry_guard` no-op, `ship-rule`
+no-op, `per_ticker_guard`, `universe_lock`).
