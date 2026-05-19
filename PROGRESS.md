@@ -624,3 +624,112 @@ same scale.
 
 Next: open PR `feat/phase8-label-generator -> main`; expect all
 seven required CI checks green. Then PR-J (stitch).
+
+## 2026-05-19 · Devs Platform · PR-J: Phase 8 stitch (feature ↔ label inner join)
+
+Branch: `feat/phase8-stitch` (forked from `main` @ `baab3a2`, which is
+PR-I's squash merge).
+
+PR-J of the Phase-8 PR plan (`docs/design/phase8.md` §11). Replaces
+the PR-G stub at `src/optionsr/pipeline/stitch.py` with the real
+implementation per §6. Logic-only — no new I/O writers, no new
+sleeves, no new dependencies, no live API calls.
+
+### Files edited / created
+
+```
+src/optionsr/pipeline/stitch.py            # stub → full implementation (~210 LOC)
+tests/pipeline/test_stitch.py              # 8 tests (5 §6.4 + 3 bonus, ~330 LOC)
+tests/pipeline/test_stubs.py               # drop build_training_matrix from stub list
+PROGRESS.md                                # this entry
+```
+
+No edits to `pipeline/models.py` (PR-G frozen). No new contracts —
+the existing 6 cover PR-J unchanged.
+
+### Locked-design honor roll (PR-J.md §13)
+
+1. `BAR_SECONDS = 60` at module scope with `# TODO(phase-9)` comment. ✓
+2. `validate="one_to_one"` on the inner merge. ✓
+3. `LABELS_SCHEMA` imported from `optionsr.io.labels_writer` and
+   passed to `pyarrow.dataset.dataset(..., schema=...)`. ✓
+4. `StitchReport` and `TrainingMatrix` imported from
+   `optionsr.pipeline.models` (PR-G); no edits to models.py. ✓
+5. `events` returned with exactly 5 columns:
+   `["ticker", "as_of", "t1", "h_seconds", "sigma_t"]`. ✓
+
+### AFML weights adapter (phase8.md §6.2 step 4)
+
+`uniqueness_x_return` requires columns `ret` (signed float) and
+`t_exit` (int bar offset).  PR-I's labels Parquet stores `meta_ret`
+(float) and `t1` / `as_of` (UTC timestamps).  Adapter:
+
+| AFML weights expects | Labels Parquet has | Adapter |
+|---|---|---|
+| `ret` | `meta_ret` | direct alias |
+| `t_exit` | `t1` + `as_of` + `h_seconds` | `(t1 - as_of) // BAR_SECONDS` |
+
+Then `time_decay(w_uniq, c=0.5)` for the linear time-decay multiplier
+(AFML §4.10).
+
+### Hard guards (phase8.md §6.3, in implementation order)
+
+1. `len(features) >= 1` → `ValueError("features must be non-empty")`.
+2. Every `features_root / sleeve / feature` exists → loud
+   `ValueError("feature directory not found: ...")` before any
+   pyarrow read.
+3. `labels_root / "_labels" / label_name` exists → `ValueError(
+   "label_name directory not found: _labels/...")`.
+4. `asof_start` / `asof_end` tz-aware UTC.
+5. `asof_end > asof_start`.
+6. Post-join: `n_after_nan_drop >= 1` → `ValueError(
+   "stitch produced 0 training rows ...")`.
+7. Post-join: `y.nunique() >= 2` → `ValueError(
+   "stitch produced single-class labels ...")`.
+
+Short-circuit for empty feature_df / label_df hits guard #6 with a
+clearer message than `merge(validate="one_to_one")` would.
+
+### Tests (8 total: 5 §6.4 + 3 adapter-seam)
+
+| # | Test | Pins |
+|---|------|------|
+| 1 | inner-join basic | 3 overlapping (ticker, as_of); `X.shape == (3, 2)`; `y.dtype == int8`; `events` has the 5 locked columns |
+| 2 | NaN drop | `n_inner_join_rows=3`, `n_after_nan_drop=2` |
+| 3 | empty join | feature/label `as_of` windows disjoint → `ValueError("0 training rows")` |
+| 4 | single-class | labels all 0 → `ValueError("single-class labels")` |
+| 5 | weights | `w.sum()` finite, positive; `w.min() >= 0`; `c=0.5` keeps all entries > 0 |
+| 6 (bonus) | missing feature dir | f9 absent → `ValueError("feature directory not found: S_FLOW/f9")` |
+| 7 (bonus) | missing label dir | `_labels/{label_name}` absent → `ValueError("label_name directory not found")` |
+| 8 (bonus) | naive datetime | `asof_start` naive → `ValueError("tz-aware")` |
+
+All tests populate the stores via the production writers
+(`write_per_ticker`, `write_labels_partition`) — never raw
+`pq.write_table` — so the on-disk shape matches PR-H/PR-I output
+exactly.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/pipeline/stitch.py
+  tests/pipeline/test_stitch.py` — clean.
+- `uv run ruff format --check ...` — 2 files already formatted.
+- `uv run pytest tests/pipeline/test_stitch.py -v` — 8 passed.
+- `uv run pytest -q` — 656 passed, 7 skipped (baseline 649; delta
+  +7 net: +8 stitch tests, -1 obsolete `build_training_matrix` stub
+  test removed).
+- `uv run lint-imports` — 6 contracts kept, 0 broken. Contract 4
+  ("Pipeline layer isolation") continues to hold — stitch.py imports
+  only `pandas, pyarrow, optionsr.io.labels_writer,
+  optionsr.lib.afml.weights, optionsr.pipeline.models`.
+
+### Environment notes
+
+- Same venv-state degradation seen on the PR-H → PR-I transition
+  surfaced again after merging PR-I: `uv run pytest` reported
+  `ModuleNotFoundError: No module named 'pytest'`. Fix is the same:
+  `rm -rf .venv && uv sync --extra dev && xattr -dr
+  com.apple.quarantine .venv`. Reproducible across squash-merges —
+  worth tracking as a known issue separate from this PR.
+
+Next: open PR `feat/phase8-stitch -> main`; expect all seven
+required CI checks green. Then PR-K (walk-forward driver).
