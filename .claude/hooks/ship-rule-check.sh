@@ -52,6 +52,22 @@ if ! echo "$PROMPT_LOWER" | grep -qE '\b(promote|promotion|ship to (paper|live)|
   exit 0
 fi
 
+# LOCK-006 exemption: regime work is a classifier, not a strategy, and is
+# explicitly exempt from the four-metric ship rule. Skip enforcement when
+# the prompt is clearly about regime / classifier work.
+if echo "$PROMPT_LOWER" | grep -qE '(regime|lock-006|classifier|_regime/|sleeves/_regime|hmm|lightgbm)'; then
+  exit 0
+fi
+
+# scripts/promote.py is the registry-write module itself; allow prompts that
+# only mention it as a file path (no actual promotion intent verb nearby).
+# Heuristic: if "promote" only appears inside the literal token "promote.py"
+# or "scripts/promote", and none of the strong trigger phrases fire, allow.
+if echo "$PROMPT_LOWER" | grep -qE 'promote\.py|scripts/promote' && \
+   ! echo "$PROMPT_LOWER" | grep -qE '\b(promote (the|this|sleeve|model|to)|promotion of|ship to (paper|live)|ship the sleeve|ship sleeve)\b'; then
+  exit 0
+fi
+
 SHIP_RUNS_DIR="$REPO_ROOT/optionsr_logs/ship_runs"
 
 if [[ ! -d "$SHIP_RUNS_DIR" ]]; then
