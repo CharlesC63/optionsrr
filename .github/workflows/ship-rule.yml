@@ -9,6 +9,12 @@ name: ship-rule
 # 0 with a no-op log. Path-relevance is determined inside the job rather than
 # by GitHub's workflow-level `paths:` filter (which silently skips the
 # workflow and leaves branch protection in BLOCKED state).
+#
+# CLI/workflow-only PRs (e.g. PR-N bring-up, PR-O soft->hard flip) touch
+# `scripts/compute_ship_metrics.py` or this workflow file but no sleeve
+# files.  The "Detect which sleeves changed" step falls back to running
+# against ALL registered sleeves under `src/optionsr/sleeves/` so those
+# PRs actually validate end-to-end instead of skipping vacuously.
 
 on:
   pull_request:
@@ -63,6 +69,14 @@ jobs:
           set -euo pipefail
           CHANGED="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD -- 'src/optionsr/sleeves/*' \
             | sed -E 's|src/optionsr/sleeves/([^/]+)/.*|\1|' | sort -u | grep -v '^$' || true)"
+          if [[ -z "$CHANGED" ]]; then
+            # CLI or workflow file changed but no sleeve files — fall back
+            # to running against ALL registered sleeves so the change is
+            # actually validated.  Without this, PR-N (CLI bring-up) and
+            # PR-O (soft→hard flip) both skip ship-rule vacuously.
+            CHANGED="$(ls -1 src/optionsr/sleeves/ 2>/dev/null | grep -v '^__' || true)"
+            echo "::notice::No sleeve diff; falling back to all sleeves: $(echo "$CHANGED" | tr '\n' ' ')"
+          fi
           echo "list<<EOF" >> "$GITHUB_OUTPUT"
           echo "$CHANGED"  >> "$GITHUB_OUTPUT"
           echo "EOF"       >> "$GITHUB_OUTPUT"
