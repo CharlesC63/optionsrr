@@ -971,3 +971,33 @@ raw `pq.write_table`) — same rule PR-J and PR-K followed.
 
 Next: open PR `feat/phase8-ship-metrics -> main`; expect all seven
 required CI checks green. Then PR-M (S_FLOW_meta sleeve).
+
+### Correction note (post-merge audit)
+
+Test counts reported across the PR-G..PR-L entries above —
+626 → 635 → 649 → 656 → 663 → 672 — were **inflated**. Real
+baseline on `main` after a clean venv rebuild is **589 passed,
+7 skipped** (596 collected total). Root cause: Apple Framework
+Python 3.14 on `$PATH` repeatedly shadowed `uv`'s managed
+Python 3.12 mid-session; the wrong `pytest` binary resolved
+to a separate sys.path and reported inflated discoveries.
+
+Phase-8's real contribution to the test suite (PR-G through PR-L
+inclusive): **57 pipeline tests + 7 io tests = 64 new passing
+tests** on top of the pre-Phase-8 baseline of 525 passed +
+7 skipped.
+
+CI did not catch the discrepancy because none of the 7 required
+checks (`lock_integrity`, `contract-compat`, `import_linter`,
+`registry_guard`, `ship-rule`, `per_ticker_guard`,
+`universe_lock`) runs `uv run pytest` — they are all structural
+validators (locks, contracts, schema, imports, registry shape).
+Separate tracking issue to follow ("Add `pytest` as required CI
+check + assert active interpreter is uv-managed"); PR-N is the
+natural home for the fix since it's already touching
+`ship-rule.yml`.
+
+Apologies for the inflated numbers across PR-G..PR-L entries.
+The functional outcomes — all PRs merged green, all locked
+designs honored, all spec supersessions documented — are
+unchanged. Only the absolute test counts were wrong.
