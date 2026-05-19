@@ -1,23 +1,35 @@
 """End-to-end integration tests for S_FLOW_meta (PR-M).
 
-Lands incrementally per PR-M.md §4 build order:
-  * step 3 (this commit): test_universe_resolver_filters_s_flow_ineligible_buckets
-  * step 6 (later):       test_end_to_end_synthetic_chain
-  * step 6 (later):       test_synthetic_client_satisfies_uw_replay_protocol
-  * step 6 (later):       test_synthetic_fixture_has_balanced_nonzero_classes
+Per PR-M.md §7 table — 4 tests in this file (step 3 + step 6
+combined; SyntheticUWReplayClient and chain runner ship in
+``conftest.py``):
 
-The remaining tests land alongside the synthetic fixture and the
-end-to-end chain test (PR-M.md §13.7 lock).
+  * test_universe_resolver_*               (step 3, landed earlier)
+  * test_synthetic_client_satisfies_uw_replay_protocol   (step 6)
+  * test_synthetic_fixture_has_balanced_nonzero_classes  (step 6)
+  * test_end_to_end_synthetic_chain                      (step 6)
+
+§13.7 lock: this file pairs with ``test_model.py`` (5 unit tests).
+Together they form PR-M's failure-localization story — a chain-level
+failure here points to PR-G..PR-L wiring; a model-level failure
+points to the XGBoost wrapper.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
-from optionsr.sleeves.S_FLOW_meta import resolve_all_s_flow_eligible
+from optionsr.pipeline.backfill import ReplayableClient, UWReplayClient
+from optionsr.pipeline.ship_metrics import compute_ship_metrics
+from optionsr.pipeline.walk_forward import walk_forward
+from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel, resolve_all_s_flow_eligible
+
+from .conftest import SyntheticUWReplayClient, build_synthetic_chain
 
 
 @pytest.fixture
@@ -157,3 +169,109 @@ def test_universe_resolver_raises_on_empty_result(tmp_path: Path):
             universe_path=path,
             feature_registry_root=tmp_path / "no_registry",
         )
+
+
+# --- §7 #3: Protocol satisfaction --------------------------------------------
+
+
+def test_synthetic_client_satisfies_uw_replay_protocol(
+    synth_client: SyntheticUWReplayClient,
+):
+    """SyntheticUWReplayClient satisfies BOTH Protocols (§13.b ping 1).
+
+    Pairs with ``test_uw_replay_client_protocol_check`` in
+    ``tests/pipeline/test_backfill.py`` which asserts the SFlowClient
+    asymmetry (Replayable yes, UWReplay no).
+    """
+    assert isinstance(synth_client, ReplayableClient)
+    assert isinstance(synth_client, UWReplayClient)
+
+
+# --- §7 #4: Fixture-balance sanity (§13b ping 3 resolution) -----------------
+
+
+def test_synthetic_fixture_has_balanced_nonzero_classes(
+    synth_client: SyntheticUWReplayClient,
+    synth_universe_yaml: Path,
+    tmp_path: Path,
+):
+    """Pinned seed produces ≥30 +1 events AND ≥30 -1 events post-stitch.
+
+    Guards against any future seed/parameter change that would push
+    the integration test through PR-K's degenerate-fold AUC sentinel.
+    """
+    features_root = tmp_path / "features"
+    labels_root = tmp_path / "labels"
+    matrix = build_synthetic_chain(
+        synth_client=synth_client,
+        universe_yaml=synth_universe_yaml,
+        features_root=features_root,
+        labels_root=labels_root,
+    )
+    n_pos = int((matrix.y == 1).sum())
+    n_neg = int((matrix.y == -1).sum())
+    assert n_pos >= 30, f"synthetic fixture has {n_pos} +1 events (<30)"
+    assert n_neg >= 30, f"synthetic fixture has {n_neg} -1 events (<30)"
+
+
+# --- §7 #1: End-to-end chain -------------------------------------------------
+
+
+def test_end_to_end_synthetic_chain(
+    synth_client: SyntheticUWReplayClient,
+    synth_universe_yaml: Path,
+    tmp_path: Path,
+):
+    """PR-M.md §4 step 6: synthetic → backfill → labels → stitch →
+    walk_forward → ship_metrics chain returns a valid
+    :class:`ShipMetricsReport`.
+
+    Pass/fail of the ship-rule decision is intentionally NOT pinned —
+    synthetic fixture noise dominates.  This test proves the wiring
+    holds, not that the alpha exists.
+    """
+    features_root = tmp_path / "features"
+    labels_root = tmp_path / "labels"
+    matrix = build_synthetic_chain(
+        synth_client=synth_client,
+        universe_yaml=synth_universe_yaml,
+        features_root=features_root,
+        labels_root=labels_root,
+    )
+
+    # Walk-forward + ship-metrics.
+    def _factory() -> SFlowMetaModel:
+        return SFlowMetaModel()  # loads config.yaml
+
+    wf_report = walk_forward(matrix=matrix, model_factory=_factory)
+    ship_report = compute_ship_metrics(
+        wf_report=wf_report,
+        matrix=matrix,
+        sleeve="S_FLOW_meta",
+        git_sha="0" * 40,
+        labels_root=labels_root,
+        n_trials=1,
+        cost_bps=5.0,
+        mode="hard",  # §13.3 lock: PR-M does NOT invoke soft mode
+    )
+    # Shape assertions only; pass/fail not pinned.
+    assert ship_report.sleeve == "S_FLOW_meta"
+    assert ship_report.ship_rule.mode == "hard"
+    assert ship_report.ship_rule.cost_bps == 5.0
+    for metric in (
+        ship_report.metrics.auc,
+        ship_report.metrics.path_ic,
+        ship_report.metrics.dsr,
+        ship_report.metrics.sharpe_post_cost,
+    ):
+        assert np.isfinite(metric), f"metric is not finite: {metric}"
+    # Provenance.
+    assert ship_report.n_train_events > 0
+    assert ship_report.n_test_events > 0
+    assert ship_report.cpcv_n_groups == 6
+    assert ship_report.cpcv_n_test_groups == 2
+    assert ship_report.embargo_pct == pytest.approx(0.01)
+    assert ship_report.n_trials == 1
+    # as_of is tz-aware UTC.
+    assert ship_report.as_of.tzinfo is not None
+    assert ship_report.as_of.utcoffset() == dt.timedelta(0)
