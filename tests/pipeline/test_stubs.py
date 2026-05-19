@@ -8,16 +8,15 @@ from __future__ import annotations
 
 import pytest
 
-from optionsr.pipeline.backfill import backfill_feature
 from optionsr.pipeline.labels import generate_labels
 from optionsr.pipeline.ship_metrics import compute_ship_metrics
 from optionsr.pipeline.stitch import build_training_matrix
 from optionsr.pipeline.walk_forward import walk_forward
 
-
-def test_backfill_feature_stub_raises():
-    with pytest.raises(NotImplementedError, match="PR-H"):
-        backfill_feature()
+# Note: ``backfill_feature`` is no longer a stub (PR-H landed it). The
+# corresponding stub-raises test was removed when PR-H replaced the
+# stub. PR-I/PR-J/PR-K/PR-L will follow the same pattern as their
+# implementations land.
 
 
 def test_generate_labels_stub_raises():
