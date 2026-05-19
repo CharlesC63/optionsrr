@@ -1,10 +1,11 @@
 """CLI entry point for historical data backfill (Phase 8 Stage 1 prereq).
 
 Usage:
-    # Backfill all three sources for SPY and VIX (2010-2023)
+    # Backfill the LOCK-006 5-vector sources for SPY and VIX (2010-2026)
     python -m optionsr.data.historical backfill SPY VIX \\
-        --start 2010-01-01 --end 2023-12-31 \\
-        --out s3://optionsrr-data-569016464204/historical/
+        --start 2010-01-01 --end 2026-05-01 \\
+        --out s3://optionsrr-data-569016464204/historical/ \\
+        --source orats,orats_gex_real,vix_slope
 
     # Backfill a single ticker x source
     python -m optionsr.data.historical backfill SPY \\
@@ -15,6 +16,14 @@ Usage:
     # Verify expected parquet files exist and pass basic schema validation
     python -m optionsr.data.historical verify \\
         s3://optionsrr-data-569016464204/historical/
+
+--source accepts comma-separated values (``orats,orats_gex_real,vix_slope``)
+and is repeatable (``--source orats --source orats_gex_real``).
+Default when omitted: ``orats,orats_gex_real,vix_slope``.
+
+Deprecated sources (``uw_darkpool``, ``orats_darkpool_proxy``,
+``orats_gex_proxy``) are still accepted for backwards compatibility but emit
+a DeprecationWarning and a stderr line when invoked.
 
 Progress messages go to stderr.  Final summary (rows fetched, MB written)
 goes to stdout.
@@ -28,6 +37,7 @@ import argparse
 import logging
 import sys
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from pathlib import Path
@@ -39,10 +49,34 @@ logger = logging.getLogger(__name__)
 # Source definitions
 # ---------------------------------------------------------------------------
 
-ALL_SOURCES = ("orats", "uw_gex", "uw_darkpool", "orats_gex_proxy", "orats_darkpool_proxy")
+# Active (non-deprecated) sources — used as the default set for backfill and verify.
+DEFAULT_SOURCES = ("orats", "orats_gex_real", "vix_slope")
+
+# Full set including legacy deprecated sources.
+ALL_SOURCES = (
+    "orats",
+    "orats_gex_real",
+    "vix_slope",
+    "uw_gex",
+    "uw_darkpool",
+    "orats_darkpool_proxy",
+    "orats_gex_proxy",
+)
+
+# Sources that are deprecated — emit warning + stderr message when invoked.
+DEPRECATED_SOURCES = frozenset(("uw_darkpool", "orats_darkpool_proxy", "orats_gex_proxy"))
 
 EXPECTED_COLUMNS: dict[str, list[str]] = {
     "orats": ["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"],
+    "orats_gex_real": [
+        "trade_date",
+        "ticker",
+        "gex_total",
+        "gex_call",
+        "gex_put",
+        "spot_gamma_strike",
+    ],
+    "vix_slope": ["trade_date", "ticker", "vix_slope", "vx1", "vx2"],
     "uw_gex": ["trade_date", "ticker", "net_gex", "gex_sign", "flip_strike"],
     "uw_darkpool": [
         "trade_date",
@@ -73,11 +107,48 @@ EXPECTED_COLUMNS: dict[str, list[str]] = {
 
 PARQUET_FILENAME_PATTERN: dict[str, str] = {
     "orats": "orats_cores_summaries_{start}_{end}.parquet",
+    "orats_gex_real": "orats_gex_real_{start}_{end}.parquet",
+    "vix_slope": "vix_slope_{start}_{end}.parquet",
     "uw_gex": "uw_gex_{start}_{end}.parquet",
     "uw_darkpool": "uw_darkpool_{start}_{end}.parquet",
     "orats_gex_proxy": "orats_gex_proxy_{start}_{end}.parquet",
     "orats_darkpool_proxy": "orats_darkpool_proxy_{start}_{end}.parquet",
 }
+
+
+# ---------------------------------------------------------------------------
+# Deprecation helper
+# ---------------------------------------------------------------------------
+
+
+def _warn_deprecated_source(source: str) -> None:
+    """Emit DeprecationWarning and a stderr line for a deprecated source."""
+    msg = f"--source {source} is deprecated; see docs/handoffs/PR-P_phase8.md PR-P.0.7"
+    warnings.warn(msg, DeprecationWarning, stacklevel=4)
+    print(f"WARNING: {msg}", file=sys.stderr)
+
+
+# ---------------------------------------------------------------------------
+# --source argument parsing helper (comma-separated or repeatable)
+# ---------------------------------------------------------------------------
+
+
+def _parse_sources(raw: list[str] | None) -> list[str] | None:
+    """Expand comma-separated source strings into a flat list.
+
+    ``--source orats,orats_gex_real,vix_slope`` → ["orats", "orats_gex_real", "vix_slope"]
+    ``--source orats --source vix_slope`` → ["orats", "vix_slope"]
+    None (omitted) → None (caller uses DEFAULT_SOURCES)
+    """
+    if raw is None:
+        return None
+    result: list[str] = []
+    for item in raw:
+        for part in item.split(","):
+            part = part.strip()
+            if part:
+                result.append(part)
+    return result or None
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +184,10 @@ def _run_one_fetch(
     rows = 0
     error: str | None = None
 
+    # Emit deprecation warning before the import/call for deprecated sources.
+    if source in DEPRECATED_SOURCES:
+        _warn_deprecated_source(source)
+
     try:
         if source == "orats":
             from optionsr.data.historical.orats_cores import fetch_orats_cores_summaries
@@ -120,6 +195,16 @@ def _run_one_fetch(
             df = fetch_orats_cores_summaries(
                 ticker, start, end, out_uri=out_uri, force_refresh=force_refresh
             )
+        elif source == "orats_gex_real":
+            from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
+
+            df = fetch_orats_gex_real(
+                ticker, start, end, out_uri=out_uri, force_refresh=force_refresh
+            )
+        elif source == "vix_slope":
+            from optionsr.data.historical.vix_slope import fetch_vix_slope
+
+            df = fetch_vix_slope(ticker, start, end, out_uri=out_uri, force_refresh=force_refresh)
         elif source == "uw_gex":
             from optionsr.data.historical.uw_gex import fetch_uw_gex
 
@@ -145,13 +230,13 @@ def _run_one_fetch(
 
         rows = len(df)
         print(
-            f"  [OK] {ticker:6s} x {source:12s}: {rows:6d} rows  ({time.monotonic() - t0:.1f}s)",
+            f"  [OK] {ticker:6s} x {source:22s}: {rows:6d} rows  ({time.monotonic() - t0:.1f}s)",
             file=sys.stderr,
         )
     except Exception as exc:
         error = str(exc)
         print(
-            f"  [FAIL] {ticker:6s} x {source:12s}: {exc}",
+            f"  [FAIL] {ticker:6s} x {source:22s}: {exc}",
             file=sys.stderr,
         )
 
@@ -165,18 +250,18 @@ def _run_one_fetch(
 
 
 def cmd_backfill(args: argparse.Namespace) -> int:
-    """Run all five clients for each ticker, parallel where safe.
+    """Run sources for each ticker, parallel where safe.
 
-    All five sources (orats, uw_gex, uw_darkpool, orats_gex_proxy,
-    orats_darkpool_proxy) are independent and can run in parallel per ticker.
-    Multiple tickers also run in parallel.  The thread pool size is bounded
-    by --workers (default 4) to avoid overwhelming the vendor APIs.
+    Active default sources (when --source is omitted): orats, orats_gex_real,
+    vix_slope.  Deprecated sources (uw_darkpool, orats_darkpool_proxy,
+    orats_gex_proxy) are still accepted but emit DeprecationWarning + stderr.
     """
     start = datetime.strptime(args.start, "%Y-%m-%d").date()
     end = datetime.strptime(args.end, "%Y-%m-%d").date()
     out_uri = args.out.rstrip("/") + "/"
 
-    sources = list(args.source) if args.source else list(ALL_SOURCES)
+    raw_sources = _parse_sources(list(args.source) if args.source else None)
+    sources = raw_sources if raw_sources is not None else list(DEFAULT_SOURCES)
     tickers = list(args.tickers)
 
     print(
@@ -343,7 +428,7 @@ def _verify_local_prefix(
 def cmd_verify(args: argparse.Namespace) -> int:
     """Verify expected parquet files exist and pass basic schema validation.
 
-    Checks all ten files (2 tickers x 5 sources) by default.  Use
+    Checks orats, orats_gex_real, vix_slope by default.  Use
     --tickers / --source to narrow the check.
 
     Exits 0 if all files are present and schema-valid, 1 otherwise.
@@ -352,7 +437,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
     start = datetime.strptime(args.start, "%Y-%m-%d").date()
     end = datetime.strptime(args.end, "%Y-%m-%d").date()
     tickers = list(args.tickers) if args.tickers else ["SPY", "VIX"]
-    sources = list(args.source) if args.source else list(ALL_SOURCES)
+
+    raw_sources = _parse_sources(list(args.source) if args.source else None)
+    sources = raw_sources if raw_sources is not None else list(DEFAULT_SOURCES)
 
     is_s3 = prefix.startswith("s3://")
 
@@ -371,7 +458,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         ok = r["exists"] and r["columns_ok"] and r["error"] is None
         symbol = "OK  " if ok else "FAIL"
         print(
-            f"  [{symbol}] {r['ticker']:6s} x {r['source']:12s}: {r['rows']:6d} rows  {r['key']}",
+            f"  [{symbol}] {r['ticker']:6s} x {r['source']:22s}: {r['rows']:6d} rows  {r['key']}",
             file=sys.stderr,
         )
         if r["error"]:
@@ -434,7 +521,13 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(ALL_SOURCES),
         action="append",
         metavar="SOURCE",
-        help="Restrict to one source.  Repeat to add multiple.  Default: all three.",
+        help=(
+            "Source(s) to backfill.  Repeat or use comma-separated values "
+            "(e.g. --source orats,orats_gex_real,vix_slope).  "
+            f"Default when omitted: {','.join(DEFAULT_SOURCES)}.  "
+            "Deprecated sources (uw_darkpool, orats_darkpool_proxy, orats_gex_proxy) "
+            "are accepted but emit a DeprecationWarning."
+        ),
     )
     p_backfill.add_argument(
         "--force-refresh",
@@ -488,7 +581,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(ALL_SOURCES),
         action="append",
         metavar="SOURCE",
-        help="Restrict verification to one source.  Default: all three.",
+        help=(
+            "Restrict verification to one source.  Repeat or comma-separate.  "
+            f"Default when omitted: {','.join(DEFAULT_SOURCES)}."
+        ),
     )
     p_verify.add_argument("--verbose", action="store_true", default=False)
 

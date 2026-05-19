@@ -260,6 +260,54 @@ Report Phase 8 complete to Charles. Next workstream: Phase 9 — Sleeve A end-to
 
 ---
 
+## PR-P.0.7 — Real OI-weighted GEX + VIX term-structure slope (LOCK-006 5-vector)
+
+PR-P.0.6's proxy backfill returned 502 in practice (auth-header / URL bug
+under diagnosis). The endpoint itself is reachable: a curl with token in
+the query string against `/datav2/hist/strikes?token=…&ticker=SPY&tradeDate=2023-01-03`
+returns 200 with full strike-level gamma + OI + stockPrice. PR-P.0.7
+ships `orats_gex_real.py` using that proven URL pattern.
+
+At the same time the LOCK-006 input is **redefined from 6-vector to
+5-vector**, dropping dark-pool (no historical depth available from either
+UW or ORATS) and replacing it with VIX term-structure slope (a textbook
+regime indicator, computable from data already backfilled).
+
+### LOCK-006 5-vector
+
+1. spot return (from orats_cores)
+2. ATM IV level (from orats_cores)
+3. IV term-structure slope (`vix_slope` — replaces dark-pool)
+4. GEX total (`orats_gex_real`)
+5. GEX call/put ratio (`orats_gex_real`)
+
+LOCK-006 gates UNCHANGED: HMM ≥ 0.10 nats/bar, LightGBM AUC ≥ 0.60
+(binary, K=5), HMM-vs-LightGBM agreement ≥ 70%.
+
+### Why dark-pool dropped
+
+- Unusual Whales historical Greek-Exposure + Dark-Pool endpoints return
+  403 for pre-2022 trade dates (verified by Charles on 2026-05-19).
+- ORATS exposes no dark-pool endpoint.
+- VIX term-structure slope is a textbook regime indicator (well-known
+  contango / backwardation flip), uses already-backfilled VIX cores
+  parquet, and adds zero new API spend.
+
+### Stage 1 prerequisites (revised)
+
+- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_cores_summaries_*.parquet`
+- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_gex_real_*.parquet`
+- `s3://optionsrr-data-569016464204/historical/VIX/vix_slope_*.parquet`
+- Verify: `python -m optionsr.data.historical verify s3://optionsrr-data-569016464204/historical/`
+
+### Deprecated modules (kept for history)
+
+- `orats_gex_proxy.py` — superseded by `orats_gex_real.py` (502 in production).
+- `orats_darkpool_proxy.py` — dropped from LOCK-006 input.
+- `uw_darkpool.py` — UW historical unavailable pre-2022.
+
+---
+
 ## PR-P.0.6 — ORATS-derived proxy sources (UW replacement)
 
 Today's backfill run found that Unusual Whales' historical Greek-Exposure
