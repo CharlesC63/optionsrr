@@ -9,17 +9,11 @@ from __future__ import annotations
 import pytest
 
 from optionsr.pipeline.ship_metrics import compute_ship_metrics
-from optionsr.pipeline.walk_forward import walk_forward
 
-# Note: ``backfill_feature`` (PR-H), ``generate_labels`` (PR-I) and
-# ``build_training_matrix`` (PR-J) are no longer stubs.  Their
-# stub-raises tests were removed when each PR landed.
-# PR-K/PR-L will follow the same pattern.
-
-
-def test_walk_forward_stub_raises():
-    with pytest.raises(NotImplementedError, match="PR-K"):
-        walk_forward()
+# Note: ``backfill_feature`` (PR-H), ``generate_labels`` (PR-I),
+# ``build_training_matrix`` (PR-J), and ``walk_forward`` (PR-K) are
+# no longer stubs.  Their stub-raises tests were removed when each
+# PR landed.  PR-L will follow the same pattern.
 
 
 def test_compute_ship_metrics_stub_raises():
