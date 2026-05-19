@@ -1703,3 +1703,112 @@ Next: Charles re-runs the manual paid backfill with
 the new parquet caches land and `verify` passes, re-spawn Lead-C for
 Stage 1 against the cached 5-vector feature set.
 
+## 2026-05-19 · Devs Infra · PR-P.0.7.1: backfill resilience hot-fix
+
+### Summary
+
+Charles' production backfill of PR-P.0.7 ran end-to-end but two of four
+`orats_gex_real` tasks failed at the very end:
+
+- **SPY × orats_gex_real:** empty-body JSON parse error mid-run
+  (`"Expecting value: line 1 column 1 (char 0)"`) killed the task
+  before its in-memory rows could be written.
+- **VIX × orats_gex_real:** botocore `endpoints.json` lazy-load race
+  during the final S3 write, after 80k+ HTTP calls in the session.
+
+`vix_slope` (SPY + VIX) wrote cleanly (pure local compute, no API).
+ORATS quota at 191k / 1M — data is in ORATS, but the budget cannot
+afford another failed run.
+
+Spawned Lead-Infra for PR-P.0.7.1. The first agent attempt returned a
+stray mid-task scratch line and stopped before any commits. Resumed it
+via SendMessage with a continuation pointer; the resumed run completed
+the full deliverable. PR #34 (`feat/phase8-gex-resilience`) opened, all
+8 CI checks green, then squash-merged as `381c4e4`.
+
+### Shipped
+
+- `src/optionsr/data/historical/orats_gex_real.py` — `try/except
+  (ValueError, json.JSONDecodeError)` around the JSON parse; explicit
+  guards for missing `data` key and `null`/`[]` data values. Each
+  branch logs a WARNING with ticker + trade_date + reason and bumps a
+  per-task skip counter, then `continue`s to the next day instead of
+  killing the task.
+- `src/optionsr/data/historical/_orats_base.py` — module-level cached
+  `_S3_CLIENT` + `_get_s3_client()` helper to dodge the botocore
+  `endpoints.json` lazy-load race. Two-phase `_write_parquet_s3`:
+  Phase A writes the parquet to `/tmp/optionsrr-backfill/<key-path>/`
+  first; Phase B uploads to S3 with explicit 3-attempt exponential
+  backoff (`[2, 4, 8]`s). On final upload failure, logs an ERROR with
+  the local path + canonical recovery command and **returns** (does
+  not raise) so sibling tasks in the same backfill still get a chance
+  to write.
+- `src/optionsr/data/historical/cli.py` — new `upload <LOCAL_ROOT>
+  <S3_URI>` subcommand. Walks the local tree, computes the matching S3
+  key per file, skips files already in S3 with matching content-length
+  (via `head_object`), uploads what's missing, counts failures without
+  aborting, exits 0 if `failed == 0` else 1.
+- `tests/data/historical/test_orats_base.py` — new file, 9 tests.
+  Includes the local-survives-on-S3-failure guard, the recovery-command
+  log assertion, S3-client cache idempotency, and the `[2, 4, 8]`
+  backoff sequence verified by patching `time.sleep`.
+- `tests/data/historical/test_orats_gex_real.py` — +7
+  `TestEmptyBodyAndMissingDataSkip` tests covering empty body, missing
+  `data` key, `data: null`, `data: []`, and a happy-path regression
+  guard.
+- `tests/data/historical/test_cli.py` — +9 `TestCmdUpload` tests
+  walking a tmp dir of parquet files at varying depth, asserting
+  correct S3 key composition, content-length skip, 5xx-counts-as-failed,
+  and exit-code behaviour.
+- `docs/handoffs/PR-P_phase8.md` — `PR-P.0.7.1` subsection summarising
+  the hot-fix.
+- `docs/data/historical_backfill.md` — `Recovery from partial backfill`
+  section documenting the new `upload` subcommand.
+
+### Verification
+
+- All 8 required CI checks green on PR #34.
+- Pytest baseline 776 + 7 → 794 + 7 (+18 tests, no regressions).
+- `gh pr view 34 --json state,mergeCommit` → MERGED at `381c4e4`.
+- Worktree `worktrees/gex-resilience/` + local branch
+  `feat/phase8-gex-resilience` removed after squash (stale `__pycache__`
+  blocked the initial `git worktree remove`; cleared with `rm -rf`).
+
+### Recovery flow (plain English)
+
+The next time `orats_gex_real` hits an empty response body mid-run, the
+day is skipped with a WARNING and the loop continues — no task abort.
+If the run completes normally but the final S3 write fails (the
+botocore endpoints race), the parquet is already safe at
+`/tmp/optionsrr-backfill/historical/<TICKER>/orats_gex_real_*.parquet`
+because Phase A of the new two-phase write happened before Phase B (the
+upload) was even attempted. Charles then runs `python -m
+optionsr.data.historical upload /tmp/optionsrr-backfill
+s3://optionsrr-data-569016464204/` — the subcommand walks the local
+tree, checks each file against S3 by content-length (skipping anything
+already there), uploads what's missing, and exits 0 if everything
+succeeded or 1 if any file failed. No ORATS quota is spent.
+
+### Scope notes
+
+- `.claude/hooks/ship-rule-check.sh` untouched (LOCK-006 exemption
+  remains from `fd1bef2`/`4467b4e`; the hot-fix commit subject and PR
+  body both include `LOCK-006` and `_regime/` keywords to apply the
+  exemption).
+- `src/optionsr/signals/S_IV/client.py` untouched (LOCK-007 preserved).
+- `vix_slope.py` untouched (ran end-to-end on the failed backfill).
+- Four frozen-legacy modules untouched (`orats_gex_proxy.py`,
+  `orats_darkpool_proxy.py`, `uw_darkpool.py`, `uw_gex.py`).
+- No LOCK file modified.
+- LOCK-006 gates and 5-vector input definition unchanged.
+- No actual recovery upload executed in this PR.
+- The user's ~48 unrelated dirty files in the main checkout remained
+  untouched.
+
+Next: Charles re-runs the partial-failure recovery — either resumes the
+remaining `orats_gex_real` days for SPY (the empty-body skip lets the
+backfill complete this time) and then runs `upload /tmp/optionsrr-
+backfill s3://optionsrr-data-569016464204/` to flush the local cache
+for VIX. After both parquet sets land and `verify` passes, re-spawn
+Lead-C for Stage 1 against the 5-vector feature set.
+
