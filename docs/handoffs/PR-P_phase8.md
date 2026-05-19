@@ -260,6 +260,14 @@ Report Phase 8 complete to Charles. Next workstream: Phase 9 — Sleeve A end-to
 
 ---
 
+## Stage 1 prerequisites (must be true before Lead-C resumes)
+
+- `s3://optionsrr-data-569016464204/historical/SPY/` and `.../VIX/` carry the parquet files for ORATS cores+summaries, UW GEX, and UW Dark-Pool across 2010-01-01..2023-12-31.
+- Verify via: `python -m optionsr.data.historical verify s3://optionsrr-data-569016464204/historical/`.
+- Backfill is run manually by Charles (paid pulls) — not in CI, not by Lead-C.
+
+---
+
 ## Hard constraints — apply across all 3 stages
 
 - **Branch names:** flat, no extra slashes beyond `feat/`.

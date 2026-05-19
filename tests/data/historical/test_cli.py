@@ -1,0 +1,433 @@
+"""Tests for src/optionsr/data/historical/cli.py.
+
+No live API calls.  All vendor fetches are mocked.
+
+Covers:
+  - argparse: --help, backfill, verify subcommand parsing.
+  - build_parser: required args, defaults, choices.
+  - cmd_verify: local file:// prefix with synthetic parquet files.
+  - cmd_verify: missing file returns exit code 1.
+  - cmd_verify: schema mismatch returns exit code 1.
+  - cmd_backfill: dispatches to correct fetch functions.
+  - main(): exit code propagation.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
+import pytest
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+# ---------------------------------------------------------------------------
+# Helpers: synthetic parquet writers
+# ---------------------------------------------------------------------------
+
+
+def _write_orats_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["SPY"] * rows,
+            "iv_pctile1y": [0.7] * rows,
+            "iv90d": [0.23] * rows,
+            "iv30d": [0.21] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+def _write_gex_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["SPY"] * rows,
+            "net_gex": [1.5e7] * rows,
+            "gex_sign": [1.0] * rows,
+            "flip_strike": [380.0] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+def _write_dp_parquet(path: Path, rows: int = 5) -> None:
+    df = pd.DataFrame(
+        {
+            "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
+            "ticker": ["SPY"] * rows,
+            "dp_volume": [15000.0] * rows,
+            "dp_buy_volume": [10000.0] * rows,
+            "dp_sell_volume": [5000.0] * rows,
+            "dp_imbalance": [0.33] * rows,
+            "dp_print_count": [50] * rows,
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+# ---------------------------------------------------------------------------
+# argparse
+# ---------------------------------------------------------------------------
+
+
+class TestBuildParser:
+    def test_backfill_required_args(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            ["backfill", "SPY", "VIX", "--start", "2010-01-01", "--end", "2023-12-31"]
+        )
+        assert args.command == "backfill"
+        assert args.tickers == ["SPY", "VIX"]
+        assert args.start == "2010-01-01"
+        assert args.end == "2023-12-31"
+        assert args.out == "s3://optionsrr-data-569016464204/historical/"
+        assert args.source is None  # defaults to all
+
+    def test_backfill_source_filter(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "orats",
+            ]
+        )
+        assert args.source == ["orats"]
+
+    def test_backfill_multiple_sources(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-01",
+                "--end",
+                "2023-01-31",
+                "--source",
+                "orats",
+                "--source",
+                "uw_gex",
+            ]
+        )
+        assert set(args.source) == {"orats", "uw_gex"}
+
+    def test_verify_defaults(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(["verify", "s3://optionsrr-data-569016464204/historical/"])
+        assert args.command == "verify"
+        assert args.s3_prefix == "s3://optionsrr-data-569016464204/historical/"
+        assert args.start == "2010-01-01"
+        assert args.end == "2023-12-31"
+        assert args.tickers is None  # defaults to SPY VIX inside cmd_verify
+
+    def test_invalid_source_rejected(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(
+                [
+                    "backfill",
+                    "SPY",
+                    "--start",
+                    "2023-01-01",
+                    "--end",
+                    "2023-01-31",
+                    "--source",
+                    "polygon",
+                ]  # disallowed vendor
+            )
+
+    def test_missing_start_raises(self):
+        from optionsr.data.historical.cli import build_parser
+
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["backfill", "SPY", "--end", "2023-12-31"])
+
+
+# ---------------------------------------------------------------------------
+# cmd_verify — local file:// prefix
+# ---------------------------------------------------------------------------
+
+
+class TestCmdVerifyLocal:
+    def _setup_all_files(self, base: Path, ticker: str, start: str, end: str) -> None:
+        """Write all three expected parquet files for one ticker."""
+        hist = base / "historical" / ticker
+        _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
+        _write_gex_parquet(hist / f"uw_gex_{start}_{end}.parquet")
+        _write_dp_parquet(hist / f"uw_darkpool_{start}_{end}.parquet")
+
+    def test_all_present_returns_0(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        for ticker in ("SPY", "VIX"):
+            self._setup_all_files(tmp_path, ticker, start, end)
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "VIX",
+                "--start",
+                start,
+                "--end",
+                end,
+            ]
+        )
+        assert rc == 0
+
+    def test_missing_file_returns_1(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        # Only write orats for SPY; leave the rest missing
+        hist = tmp_path / "historical" / "SPY"
+        _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+            ]
+        )
+        assert rc == 1
+
+    def test_schema_mismatch_returns_1(self, tmp_path):
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        hist = tmp_path / "historical" / "SPY"
+
+        # Write orats parquet with a WRONG column name
+        bad_df = pd.DataFrame(
+            {
+                "trade_date": ["2023-01-03"],
+                "ticker": ["SPY"],
+                "wrong_col": [0.72],  # should be iv_pctile1y
+                "iv90d": [0.23],
+                "iv30d": [0.21],
+            }
+        )
+        path = hist / f"orats_cores_summaries_{start}_{end}.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        bad_df.to_parquet(path, index=False)
+
+        # Write correct uw files
+        _write_gex_parquet(hist / f"uw_gex_{start}_{end}.parquet")
+        _write_dp_parquet(hist / f"uw_darkpool_{start}_{end}.parquet")
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+            ]
+        )
+        assert rc == 1
+
+    def test_single_source_filter(self, tmp_path):
+        """Verify with --source orats only checks orats files."""
+        from optionsr.data.historical.cli import main
+
+        start, end = "2010-01-01", "2023-12-31"
+        hist = tmp_path / "historical" / "SPY"
+        _write_orats_parquet(hist / f"orats_cores_summaries_{start}_{end}.parquet")
+        # uw_gex and uw_darkpool intentionally absent
+
+        rc = main(
+            [
+                "verify",
+                f"file://{tmp_path}/",
+                "--tickers",
+                "SPY",
+                "--start",
+                start,
+                "--end",
+                end,
+                "--source",
+                "orats",
+            ]
+        )
+        assert rc == 0
+
+
+# ---------------------------------------------------------------------------
+# cmd_backfill — dispatches to fetch functions
+# ---------------------------------------------------------------------------
+
+
+class TestCmdBackfill:
+    def test_backfill_calls_all_three_fetchers(self, tmp_path, monkeypatch):
+        """Verify backfill dispatches to orats, uw_gex, uw_darkpool."""
+        from optionsr.data.historical.cli import main
+
+        orats_calls: list[str] = []
+        gex_calls: list[str] = []
+        dp_calls: list[str] = []
+
+        def fake_orats(ticker, start, end, *, out_uri, **kw):
+            orats_calls.append(ticker)
+            return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"])
+
+        def fake_gex(ticker, start, end, *, out_uri, **kw):
+            gex_calls.append(ticker)
+            return pd.DataFrame(
+                columns=["trade_date", "ticker", "net_gex", "gex_sign", "flip_strike"]
+            )
+
+        def fake_dp(ticker, start, end, *, out_uri, **kw):
+            dp_calls.append(ticker)
+            return pd.DataFrame(
+                columns=[
+                    "trade_date",
+                    "ticker",
+                    "dp_volume",
+                    "dp_buy_volume",
+                    "dp_sell_volume",
+                    "dp_imbalance",
+                    "dp_print_count",
+                ]
+            )
+
+        with (
+            patch(
+                "optionsr.data.historical.cli.fetch_orats_cores_summaries"
+                if False
+                else "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
+                fake_orats,
+            ),
+        ):
+            pass  # can't easily nest 3 patches in one `with`; use monkeypatch instead
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
+            fake_orats,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.uw_gex.fetch_uw_gex",
+            fake_gex,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.uw_darkpool.fetch_uw_darkpool",
+            fake_dp,
+        )
+
+        rc = main(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--workers",
+                "1",
+            ]
+        )
+        # rc may be 0 even if frames are empty (no actual error)
+        assert rc == 0
+        assert "SPY" in orats_calls
+        assert "SPY" in gex_calls
+        assert "SPY" in dp_calls
+
+    def test_backfill_source_filter_orats_only(self, tmp_path, monkeypatch):
+        from optionsr.data.historical.cli import main
+
+        orats_calls: list[str] = []
+        gex_calls: list[str] = []
+
+        def fake_orats(ticker, start, end, *, out_uri, **kw):
+            orats_calls.append(ticker)
+            return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"])
+
+        def fake_gex(ticker, start, end, *, out_uri, **kw):
+            gex_calls.append(ticker)
+            return pd.DataFrame()
+
+        monkeypatch.setattr(
+            "optionsr.data.historical.orats_cores.fetch_orats_cores_summaries",
+            fake_orats,
+        )
+        monkeypatch.setattr(
+            "optionsr.data.historical.uw_gex.fetch_uw_gex",
+            fake_gex,
+        )
+
+        main(
+            [
+                "backfill",
+                "SPY",
+                "--start",
+                "2023-01-03",
+                "--end",
+                "2023-01-04",
+                "--out",
+                f"file://{tmp_path}/",
+                "--source",
+                "orats",
+                "--workers",
+                "1",
+            ]
+        )
+        assert "SPY" in orats_calls
+        assert len(gex_calls) == 0
+
+
+# ---------------------------------------------------------------------------
+# main() exit code propagation
+# ---------------------------------------------------------------------------
+
+
+class TestMainExitCode:
+    def test_missing_subcommand_exits_nonzero(self):
+        from optionsr.data.historical.cli import main
+
+        with pytest.raises(SystemExit) as exc_info:
+            main([])
+        assert exc_info.value.code != 0
+
+    def test_help_exits_zero(self):
+        from optionsr.data.historical.cli import main
+
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--help"])
+        assert exc_info.value.code == 0
