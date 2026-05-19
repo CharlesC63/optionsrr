@@ -849,3 +849,6 @@ PR-N lands the ship-rule wiring with **intentionally relaxed thresholds** (`cost
 - LOCK-007 / LOCK-009 stay green by construction (harness imports only `signals.*` aggregators + `io.per_ticker_writer`).
 
 ---
+
+2026-05-19 | PR-O squash cff1d8d | ship-rule flipped from soft to hard | issue #28 closed
+
