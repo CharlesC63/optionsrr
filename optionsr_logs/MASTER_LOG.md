@@ -852,3 +852,6 @@ PR-N lands the ship-rule wiring with **intentionally relaxed thresholds** (`cost
 
 2026-05-19 | PR-O squash cff1d8d | ship-rule flipped from soft to hard | issue #28 closed
 
+
+2026-05-19 13:16 UTC | PR-P.0 merged (squash 30a6901) | Lead-Infra | Phase 8 Stage 0 unblock: scripts/promote.py + registry.yaml skeleton + corrected PR-P handoff with LOCK-006 gates and bucket optionsrr-models-569016464204. All 8 CI checks green. Unblocks Lead-C Stage 1.
+2026-05-19 13:22 UTC | hook patch fd1bef2/4467b4e | Computer | LOCK-006 exemption added to .claude/hooks/ship-rule-check.sh so regime / classifier prompts skip the four-metric check.
