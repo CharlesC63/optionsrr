@@ -6,16 +6,8 @@ imports the wrong stub gets a useful navigation aid.
 
 from __future__ import annotations
 
-import pytest
 
-from optionsr.pipeline.ship_metrics import compute_ship_metrics
-
-# Note: ``backfill_feature`` (PR-H), ``generate_labels`` (PR-I),
-# ``build_training_matrix`` (PR-J), and ``walk_forward`` (PR-K) are
-# no longer stubs.  Their stub-raises tests were removed when each
-# PR landed.  PR-L will follow the same pattern.
-
-
-def test_compute_ship_metrics_stub_raises():
-    with pytest.raises(NotImplementedError, match="PR-L"):
-        compute_ship_metrics()
+# Note: every pipeline stub from PR-G has been replaced by a real
+# implementation (PR-H..PR-L).  The corresponding stub-raises tests
+# were removed in each PR.  This file remains as the destination for
+# any future stub modules.
