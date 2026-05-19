@@ -845,3 +845,129 @@ max_iter=200)` for reproducibility.
 
 Next: open PR `feat/phase8-walk-forward -> main`; expect all seven
 required CI checks green. Then PR-L (ship-rule metrics).
+
+## 2026-05-19 · Devs Platform · PR-L: Phase 8 ship-rule metrics
+
+Branch: `feat/phase8-ship-metrics` (forked from `main` @ `9a7c6a3`,
+PR-K's squash merge).
+
+PR-L of the Phase-8 PR plan (`docs/design/phase8.md` §11). Replaces
+the PR-G stub at `src/optionsr/pipeline/ship_metrics.py` with the
+real aggregator per §8. Reuses PR-G's frozen Pydantic models
+(`ShipMetricsReport`, `ShipRuleMetrics`, `ShipRuleDecision`).
+Logic-only — no new I/O writers (only reads PR-I's labels Parquet),
+no new sleeves, no CLI (PR-N), no live API calls.
+
+### Files edited / created
+
+```
+src/optionsr/pipeline/ship_metrics.py    # stub → full aggregator (~340 LOC)
+tests/pipeline/test_ship_metrics.py      # 10 tests (~290 LOC)
+tests/pipeline/test_stubs.py             # trim (all pipeline stubs landed)
+PROGRESS.md                              # this entry
+```
+
+### Pre-flight supersessions: TWO spec errors in PR-L.md §13 (and phase8.md §8.1)
+
+Caught before any code was written. Charles authorised both
+amendments in-session.
+
+- **§13.3 SUPERSEDED — DSR signature.** Phase8.md §8.1's
+  `dsr(fold_sharpes, n_trials)` contradicted `lib/afml/dsr.deflated_sharpe(returns, trial_count)`
+  and the lib's `T >= 30` guard (line 76-77). With the default (6, 2)
+  CPCV config, `fold_sharpes` has length 5 — every call would crash
+  the lib. Resolution: PR-L feeds per-event **post-cost PnL** as the
+  returns series (the canonical AFML §14.2 input). `dsr` and
+  `sharpe_post_cost` share a private `_realised_pnl(...)` helper so
+  both metrics consume identical position/cost semantics.
+  - Tile-the-sharpes alternative was rejected (mathematically
+    dishonest — shrinks apparent variance without shrinking sampling
+    error, defeats the selection-bias correction DSR exists for).
+  - NaN/zero sentinel alternative was rejected (breaks the ship-gate
+    permanently: `NaN < 0.95 → always fail`).
+- **§13.4 SUPERSEDED — AUC binarisation.** Phase8.md §8.1's
+  `(y != 0)` binarisation was sign-broken given that `oos_proba = P(y=+1)`:
+  a confidently-predicted -1 has *low* proba and would rank below
+  an indecisive 0-event. Resolution: one binarisation across PR-K
+  and PR-L — mask to `(y != 0)` rows, then `y_pos = (y == +1)`.
+  PR-K's per-fold AUC and PR-L's OOS AUC now use the **same**
+  binarisation, just aggregated at different scopes.
+
+Both supersessions are documented in `ship_metrics.py`'s module
+docstring with the audit trail; reviewers see the rationale in code.
+
+### Locked-design honor roll (PR-L.md §13, with supersessions noted)
+
+1. `meta_ret` re-read from PR-I's labels Parquet via
+   `pyarrow.dataset` filtered on event tickers; `_read_meta_ret`
+   helper joins on `(ticker, as_of)` with `validate="one_to_one"`.
+   PR-J §13.5 lock honored. ✓
+2. `path_ic` uses overall Spearman corr as PoC fallback; per-path IC
+   deferred to phase-9 (requires `FoldResult.test_indices` — would
+   edit PR-G's frozen model). `fold_paths` and `fold_results` are
+   accepted for API compatibility but unused; `logger.warning` fires
+   on every call. ✓
+3. ~~DSR signature: `fold_sharpes` as returns proxy.~~
+   **SUPERSEDED — see above.** DSR consumes per-event post-cost PnL.
+4. ~~Two AUC binarisations coexist.~~ **SUPERSEDED — see above.**
+   One binarisation: `(y == +1) on (y != 0)` rows.
+5. Soft-mode (`mode="soft"`) overrides `cost_bps=0.0` and
+   `dsr_threshold=0.5`; other thresholds unchanged. ✓
+
+### Hard guards
+
+1. `wf_report.oos_predictions` row count == `matrix.X` row count.
+2. `auc_oos` rejects single-class binarisation; also rejects fewer
+   than 2 non-zero events.
+3. `n_trials >= 1` (caller's value or `wf_report.n_trials`).
+4. `cost_bps >= 0`.
+5. `mode in {"hard", "soft"}`.
+6. `_read_meta_ret` rejects any event with no matching label row.
+7. `dsr` rejects `len(realised_pnl) < 30` (matches lib guard).
+
+### Tests (10 total)
+
+| # | Test | Pins |
+|---|------|------|
+| 1 | `test_auc_perfect_separation` | `y=[0,0,-1,-1,1,1]`, proba ranks +1 above -1 → AUC=1.0 |
+| 2 | `test_auc_rejects_single_class_in_non_zero_subset` | y has no -1 events → `ValueError("both +1 and -1")` |
+| 3 | `test_auc_rejects_fewer_than_two_non_zero_events` | single non-zero event → `ValueError(">= 2 non-zero events")` |
+| 4 | `test_path_ic_constant_proba_is_zero` | constant proba → spearman = NaN → returns 0.0 |
+| 5 | `test_dsr_matches_afml_lib_on_realised_pnl` | known meta_ret + proba → dsr == deflated_sharpe(manual_pnl, n_trials) |
+| 6 | `test_dsr_rejects_fewer_than_30_events` | 20 events → `ValueError(">= 30 events")` |
+| 7 | `test_sharpe_post_cost_zero_position_zero_sharpe` | proba ≡ 0.5 → position all flat → 0.0 |
+| 8 | `test_sharpe_post_cost_costs_eat_alpha` | meta_ret = +1bp ± noise, cost_bps=5 → Sharpe < 0 |
+| 9 | `test_sharpe_post_cost_missing_meta_ret_raises` | half labels written → `ValueError("no matching meta_ret")` |
+| 10 | `test_soft_mode_relaxes_thresholds_and_zeros_cost` | hard=(0.55, 0.04, 0.95, 1.0, 5bp); soft=(0.55, 0.04, 0.5, 1.0, 0bp); ship_rule.mode pinned |
+
+All tests populate labels via PR-I's `write_labels_partition` (never
+raw `pq.write_table`) — same rule PR-J and PR-K followed.
+
+### Environment notes
+
+- Same post-merge venv corruption (6th consecutive squash-merge).
+  Fix is identical: `rm -rf .venv && uv sync --extra dev && xattr -dr
+  com.apple.quarantine .venv`. Tracking-issue territory; out of scope.
+- Editing a file mid-session also reproduced the corruption inside
+  the branch (without a merge in between). Triggered by the
+  post-Write formatter hook touching `.venv` indirectly via
+  `uv run`. Same fix.
+
+### Pre-flight gates (all green)
+
+- `uv run ruff check src/optionsr/pipeline/ship_metrics.py
+  tests/pipeline/test_ship_metrics.py tests/pipeline/test_stubs.py` — clean.
+- `uv run ruff format --check ...` — 3 files already formatted.
+- `uv run pytest tests/pipeline/test_ship_metrics.py -v` — 10 passed,
+  1 warning (the expected `ConstantInputWarning` from spearmanr on
+  test #4).
+- `uv run pytest -q` — 672 passed, 7 skipped (baseline 663; delta
+  +9 net: +10 ship-metrics tests, -1 obsolete `compute_ship_metrics`
+  stub test removed from `test_stubs.py`).
+- `uv run lint-imports` — 6 contracts kept, 0 broken. ship_metrics.py
+  imports only `numpy, pandas, scipy.stats, sklearn.metrics,
+  pyarrow.dataset, optionsr.io.labels_writer, optionsr.lib.afml.dsr,
+  optionsr.pipeline.models` — no signal/sleeve/agent/indicator code.
+
+Next: open PR `feat/phase8-ship-metrics -> main`; expect all seven
+required CI checks green. Then PR-M (S_FLOW_meta sleeve).
