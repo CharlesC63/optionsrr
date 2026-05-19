@@ -183,3 +183,43 @@ source_modules = [
 forbidden_modules = [
     "optionsr.sleeves",
 ]
+
+# Contract 4: Phase-8 pipeline layer isolation (phase8.md §12).
+# `optionsr.pipeline` reads signal OUTPUTS (Parquet) via the per-ticker
+# writer; it MUST NOT import signal-sleeve or strategy-sleeve code, nor
+# agents or indicators. Allowed dependencies: `optionsr.lib.afml`,
+# `optionsr.io`, `optionsr.contracts`.
+[[tool.importlinter.contracts]]
+name = "Pipeline layer isolation"
+type = "forbidden"
+source_modules = [
+    "optionsr.pipeline",
+]
+forbidden_modules = [
+    "optionsr.signals",
+    "optionsr.sleeves",
+    "optionsr.agents",
+    "optionsr.indicators",
+]
+
+# Contract 5: only `optionsr.sleeves.S_FLOW_meta` may import from
+# `optionsr.pipeline` (phase8.md §12). The meta-labeler lands in PR-M;
+# this contract is written now so reviewers see the full Phase-8
+# layering plan, and starts lint-checking the day PR-M introduces the
+# module.
+[[tool.importlinter.contracts]]
+name = "Only S_FLOW_meta may import from pipeline"
+type = "forbidden"
+source_modules = [
+    "optionsr.sleeves",
+]
+forbidden_modules = [
+    "optionsr.pipeline",
+]
+ignore_imports = [
+    "optionsr.sleeves.S_FLOW_meta -> optionsr.pipeline",
+]
+# S_FLOW_meta does not yet exist (lands in PR-M). Suppress
+# "No matches for ignored import" until then; the ignore becomes
+# active the day PR-M adds the module.
+unmatched_ignore_imports_alerting = "none"
