@@ -6,6 +6,7 @@ modules (``backfill``, ``labels``, ``stitch``, ``walk_forward``,
 per ``docs/design/phase8.md`` §11.
 """
 
+from optionsr.pipeline.labels import LabelsReport
 from optionsr.pipeline.models import (
     BackfillFailure,
     BackfillReport,
@@ -22,6 +23,7 @@ __all__ = [
     "BackfillFailure",
     "BackfillReport",
     "FoldResult",
+    "LabelsReport",
     "ShipMetricsReport",
     "ShipRuleDecision",
     "ShipRuleMetrics",
