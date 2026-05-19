@@ -1533,3 +1533,74 @@ Next: await Charles' manual backfill completion + the "go" signal,
 then re-spawn Lead-C for Stage 1 against the cached parquet under
 `s3://optionsrr-data-569016464204/historical/`.
 
+## 2026-05-19 · Devs Infra · PR-P.0.6: ORATS-derived GEX + dark-pool proxies
+
+### Summary
+
+Charles' first backfill run against PR-P.0.5 surfaced that the Unusual
+Whales historical Greek-Exposure and Dark-Pool endpoints return 403 for
+pre-2022 dates. UW has no usable depth across the LOCK-006 training
+window (2010-01-01 → 2026-05-01). Spawned Lead-Infra to ship ORATS-derived
+replacements as PR-P.0.6.
+
+PR #32 (`feat/phase8-orats-proxies`) opened then squash-merged as
+`93745e6`:
+
+- `src/optionsr/data/historical/_orats_base.py` — shared helpers
+  (`resolve_orats_token`, `_get_with_retry`, `_date_chunks`,
+  parquet S3/local rw, URI parsing) extracted at ~160 lines so the two
+  new modules avoid duplication. `orats_cores.py` left unchanged (its
+  inline copies still pass its tests; refactor was net-negative-line and
+  contained).
+- `src/optionsr/data/historical/orats_gex_proxy.py` — per-trade-date
+  GEX from ORATS strike-level greeks × open interest using the
+  market-maker-short convention (calls +, puts −, multiplier 100).
+  Output schema: `trade_date`, `ticker`, `gex_total`, `gex_call`,
+  `gex_put`, `spot_gamma_strike`.
+- `src/optionsr/data/historical/orats_darkpool_proxy.py` — block-flow
+  proxy from unusual options volume (5x prev-5-day avg AND |ΔOI| >
+  threshold) with a 5-bar warm-up NaN window. Output schema:
+  `trade_date`, `ticker`, `block_flow_score`, `block_call_score`,
+  `block_put_score`, `n_unusual_strikes`.
+- `src/optionsr/data/historical/cli.py` — `--source` now accepts
+  `orats`, `uw_gex`, `uw_darkpool`, `orats_gex_proxy`,
+  `orats_darkpool_proxy`. `verify` covers all five; default checks all.
+- `tests/data/historical/test_orats_gex_proxy.py` +
+  `test_orats_darkpool_proxy.py` + `test_cli.py` extension + two golden
+  fixtures. Hand-checkable 3-strike toy chain for the GEX formula;
+  synthetic 10-day strike-level volume series for the block-flow proxy.
+- `docs/handoffs/PR-P_phase8.md` — PR-P.0.6 section + revised Stage 1
+  prerequisite list (replaces the two UW parquet paths with the two
+  ORATS proxy parquet paths). LOCK-006 gates section unchanged.
+- `docs/data/historical_backfill.md` — new `--source` values + example
+  + note about the UW 403 finding.
+
+### Verification
+
+- All 8 required CI checks green on PR #32.
+- Pytest baseline 685 + 7 → 721 + 7 (+36 tests, no regressions).
+- `gh pr view 32 --json state,mergeCommit` → MERGED at `93745e6`.
+- Worktree `worktrees/orats-proxies/` + local branch
+  `feat/phase8-orats-proxies` removed after squash.
+
+### Scope notes
+
+- `uw_gex.py` and `uw_darkpool.py` frozen as legacy. Charles will
+  deprecate separately; not in scope here.
+- `src/optionsr/signals/S_IV/client.py` untouched (LOCK-007 preserved).
+- `.claude/hooks/ship-rule-check.sh` untouched (LOCK-006 exemption
+  already in place from `fd1bef2`/`4467b4e`).
+- No LOCK file modified.
+- No backfill executed in this PR — Charles re-runs the paid pulls
+  manually now that the two ORATS-derived sources are available.
+- The user's ~48 unrelated dirty files in the main checkout remained
+  untouched.
+- Commit messages scrubbed of `Co-Authored-By` and "Generated with
+  Claude Code" trailers.
+
+Next: Charles re-runs the manual paid backfill including
+`--source orats_cores,orats_gex_proxy,orats_darkpool_proxy` for SPY +
+VIX 2010-2023. After `python -m optionsr.data.historical verify
+s3://optionsrr-data-569016464204/historical/` passes, re-spawn Lead-C
+for Stage 1 against the cached parquet.
+
