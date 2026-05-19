@@ -7,7 +7,7 @@ Test surface per PR-N.md §5 (7 tests):
   2. test_explicit_mode_soft_writes_soft_marker
   3. test_strict_exits_1_on_failed_ship_rule
   4. test_strict_exits_0_on_passed_ship_rule
-  5. test_out_json_matches_ShipMetricsReport_schema
+  5. test_out_json_matches_ship_metrics_report_schema
   6. test_unknown_args_tolerated
   7. test_missing_sleeve_arg_errors
 
@@ -235,7 +235,7 @@ def test_strict_exits_0_on_passed_ship_rule(
 # --- §5 #5 -------------------------------------------------------------------
 
 
-def test_out_json_matches_ShipMetricsReport_schema(
+def test_out_json_matches_ship_metrics_report_schema(
     synthetic_data_roots: tuple[Path, Path], tmp_path: Path
 ):
     """Out JSON top-level keys == ShipMetricsReport.model_fields keys."""
