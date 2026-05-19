@@ -23,18 +23,46 @@ AWS Secrets Manager paths (production):
 
 ---
 
+## Sources
+
+| Source | Module | Vendor | Notes |
+|---|---|---|---|
+| `orats` | `orats_cores.py` | ORATS `/hist/dailies` | IV percentile, iv90d, iv30d — covers full 2010-present window |
+| `orats_gex_proxy` | `orats_gex_proxy.py` | ORATS `/hist/strikes` | Per-trade-date GEX (gamma x OI). Preferred replacement for `uw_gex` for the LOCK-006 window. Schema: `trade_date`, `ticker`, `gex_total`, `gex_call`, `gex_put`, `spot_gamma_strike`. |
+| `orats_darkpool_proxy` | `orats_darkpool_proxy.py` | ORATS `/hist/strikes` | Block-flow unusual-volume proxy (5x rolling-avg + OI-change gate). Preferred replacement for `uw_darkpool` for the LOCK-006 window. Schema: `trade_date`, `ticker`, `block_flow_score`, `block_call_score`, `block_put_score`, `n_unusual_strikes`. Warm-up rows (first 5 trade dates) have NaN scores — trim before model training. |
+| `uw_gex` | `uw_gex.py` | Unusual Whales | **Legacy — returns 403 for pre-2022 dates.** Cannot cover the LOCK-006 training window. Use `orats_gex_proxy` instead. |
+| `uw_darkpool` | `uw_darkpool.py` | Unusual Whales | **Legacy — returns 403 for pre-2022 dates.** Cannot cover the LOCK-006 training window. Use `orats_darkpool_proxy` instead. |
+
+> **UW historical endpoints return 403 for pre-2022** — prefer the ORATS proxies
+> (`orats_gex_proxy`, `orats_darkpool_proxy`) for the LOCK-006 window (2010-01-01
+> through present).  The UW modules remain in the codebase as legacy and will be
+> deprecated separately.
+
+---
+
 ## Full backfill command
 
 ```bash
 python -m optionsr.data.historical backfill SPY VIX \
     --start 2010-01-01 \
-    --end 2023-12-31 \
-    --out s3://optionsrr-data-569016464204/historical/
+    --end 2026-05-01 \
+    --out s3://optionsrr-data-569016464204/historical/ \
+    --source orats --source orats_gex_proxy --source orats_darkpool_proxy
 ```
 
-This runs all three sources (ORATS cores+summaries, UW GEX, UW Dark-Pool)
+This runs the three ORATS sources (cores+summaries, GEX proxy, dark-pool proxy)
 for both SPY and VIX in parallel (default 4 workers).  Progress is printed
 to stderr; final summary (rows fetched) goes to stdout.
+
+To also run the legacy UW sources (post-2022 dates only):
+
+```bash
+python -m optionsr.data.historical backfill SPY VIX \
+    --start 2022-01-01 \
+    --end 2026-05-01 \
+    --out s3://optionsrr-data-569016464204/historical/ \
+    --source uw_gex --source uw_darkpool
+```
 
 ---
 
@@ -106,15 +134,24 @@ python -m optionsr.data.historical verify \
     s3://optionsrr-data-569016464204/historical/
 ```
 
-Expected output when all six files are present and schema-valid:
+To verify only the three ORATS sources needed for LOCK-006 (recommended):
+
+```bash
+python -m optionsr.data.historical verify \
+    s3://optionsrr-data-569016464204/historical/ \
+    --source orats --source orats_gex_proxy --source orats_darkpool_proxy
+```
+
+Expected output when all six files (2 tickers x 3 ORATS sources) are present
+and schema-valid:
 
 ```
-  [OK  ] SPY    x orats       :    NNNN rows  s3://...
-  [OK  ] SPY    x uw_gex      :    NNNN rows  s3://...
-  [OK  ] SPY    x uw_darkpool :    NNNN rows  s3://...
-  [OK  ] VIX    x orats       :    NNNN rows  s3://...
-  [OK  ] VIX    x uw_gex      :    NNNN rows  s3://...
-  [OK  ] VIX    x uw_darkpool :    NNNN rows  s3://...
+  [OK  ] SPY    x orats                :    NNNN rows  s3://...
+  [OK  ] SPY    x orats_gex_proxy      :    NNNN rows  s3://...
+  [OK  ] SPY    x orats_darkpool_proxy :    NNNN rows  s3://...
+  [OK  ] VIX    x orats                :    NNNN rows  s3://...
+  [OK  ] VIX    x orats_gex_proxy      :    NNNN rows  s3://...
+  [OK  ] VIX    x orats_darkpool_proxy :    NNNN rows  s3://...
 
 Verify: 6/6 files OK, NNNN total rows.
 ```
@@ -129,13 +166,17 @@ schema-invalid.  Lead-C must not start Stage 1 until `verify` exits 0.
 ```
 s3://optionsrr-data-569016464204/historical/
   SPY/
-    orats_cores_summaries_2010-01-01_2023-12-31.parquet
-    uw_gex_2010-01-01_2023-12-31.parquet
-    uw_darkpool_2010-01-01_2023-12-31.parquet
+    orats_cores_summaries_2010-01-01_2026-05-01.parquet
+    orats_gex_proxy_2010-01-01_2026-05-01.parquet
+    orats_darkpool_proxy_2010-01-01_2026-05-01.parquet
+    uw_gex_2022-01-01_2026-05-01.parquet          # legacy, post-2022 only
+    uw_darkpool_2022-01-01_2026-05-01.parquet     # legacy, post-2022 only
   VIX/
-    orats_cores_summaries_2010-01-01_2023-12-31.parquet
-    uw_gex_2010-01-01_2023-12-31.parquet
-    uw_darkpool_2010-01-01_2023-12-31.parquet
+    orats_cores_summaries_2010-01-01_2026-05-01.parquet
+    orats_gex_proxy_2010-01-01_2026-05-01.parquet
+    orats_darkpool_proxy_2010-01-01_2026-05-01.parquet
+    uw_gex_2022-01-01_2026-05-01.parquet          # legacy, post-2022 only
+    uw_darkpool_2022-01-01_2026-05-01.parquet     # legacy, post-2022 only
 ```
 
 ---

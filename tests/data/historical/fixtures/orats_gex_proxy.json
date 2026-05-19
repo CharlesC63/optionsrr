@@ -1,0 +1,38 @@
+{
+  "_meta": {
+    "endpoint": "https://api.orats.io/datav2/hist/strikes",
+    "capture_date": "2026-05-19",
+    "ticker": "SPY",
+    "trade_date": "2023-01-03",
+    "note": "Golden-file fixture for test_orats_gex_proxy.py. API-key field stripped. Three-strike toy chain: one ATM call, one ATM put, one OTM call. Values chosen for hand-checkable GEX arithmetic — see test_gex_formula_toy_chain in test_orats_gex_proxy.py for the expected outputs."
+  },
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "strike": 380.0,
+      "callPut": "C",
+      "gamma": 0.01,
+      "oi": 1000,
+      "close": 380.0
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "strike": 380.0,
+      "callPut": "P",
+      "gamma": 0.01,
+      "oi": 2000,
+      "close": 380.0
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "strike": 400.0,
+      "callPut": "C",
+      "gamma": 0.005,
+      "oi": 500,
+      "close": 380.0
+    }
+  ]
+}
