@@ -1239,3 +1239,107 @@ Next: PR-N (CLI + `ship-rule.yml` SOFT-MODE bring-up) is the first
 non-trivial PR the new pytest workflow exercises.  PR-N replaces
 the PR-M-era `compute_ship_metrics.py` stub with the real CLI
 invoking `optionsr.pipeline.ship_metrics.compute_ship_metrics`.
+
+## 2026-05-19 · Devs Platform · PR-N: ship-metrics CLI + SOFT-MODE bring-up
+
+**Branch:** `feat/phase8-ship-cli` · **Five commits** off `main @ ebe20a6`.
+
+Replaces the PR-M `scripts/compute_ship_metrics.py` stub (commit `6442821`,
+48 LOC, returned `{"ship": null, "stub_version": "PR-M"}`) with the full
+`docs/design/phase8.md` §9.1 CLI.  Wires `.github/workflows/ship-rule.yml`
+to invoke it in SOFT mode for PR-N only; PR-O reverts the single-line
+`--mode soft` addition within 7 days per phase8.md §11.
+
+### Files changed (5 commits)
+
+| Commit | File | LOC delta |
+|---|---|---|
+| `b58e577` | `docs/handoffs/PR-N.md` | +676 |
+| `587b25f` | `scripts/compute_ship_metrics.py` | +213 / −35 (full CLI replaces 48-LOC stub) |
+| `c8ee7fc` | `.github/workflows/ship-rule.yml` | +1 (single `--mode soft \` line) |
+| `58d0fd6` | `tests/scripts/test_compute_ship_metrics.py` | +264 (new) |
+| `58d0fd6` | `tests/scripts/conftest.py` | +60 (new) |
+| `58d0fd6` | `tests/scripts/test_compute_ship_metrics_stub.py` | −76 (deleted) |
+| _this commit_ | `PROGRESS.md` | +~35 |
+| _this commit_ | `optionsr_logs/MASTER_LOG.md` | +11 (SOFT MODE ACTIVE) |
+
+### Locked-design honor roll (PR-N.md §13, 11 locks)
+
+§13.1 CLI signature matches phase8.md §9.1 verbatim.  §13.2 config bootstrap
+order argparse > yaml > defaults.  §13.3 `--labels-root` default `Path("data")`.
+§13.4 `--features-root` default `Path("data/_features")`.  §13.5 asof window
+auto-detected from features dataset min/max.  §13.6 `git_sha` via
+`git rev-parse HEAD` → `GITHUB_SHA` → `"unknown"`.  §13.7 soft-mode scope
+**DSR + cost only** — AUC/path-IC/Sharpe stay HARD.  §13.8 `--strict` exits 1
+iff `ship_rule.passed == false` under both modes.  §13.9 `parse_known_args`
+preserved (unknown args silently dropped).  §13.10 `timeout-minutes: 60`
+already in place from PR-L.  §13.11 (added mid-implementation) hard-coded
+`SLEEVE_MODEL_FACTORIES = {"S_FLOW_meta": SFlowMetaModel}` registry in the
+CLI; convention-based importlib discovery deferred to phase-9.
+
+### Test delta
+
+`+5 net` (predicted by PR-N.md §11; matched exactly).  Baseline 607 → **612 passed**, 7 skipped unchanged.  Breakdown:
+
+- `−2`: `tests/scripts/test_compute_ship_metrics_stub.py` deleted (76 LOC).
+- `+7`: `tests/scripts/test_compute_ship_metrics.py` (per PR-N.md §5).
+
+Tests 1, 2, 5, 6 are subprocess + synthetic-chain end-to-end via the
+existing `tests/sleeves/S_FLOW_meta/conftest.py` helpers
+(`SyntheticUWReplayClient`, `run_synthetic_backfill`,
+`run_synthetic_labels`).  Tests 3, 4 (`--strict` pass/fail control) are
+in-process via `importlib.util` + `monkeypatch.setattr(cli, "compute_ship_metrics", ...)` — synthetic-chain alpha is noisy and pinning
+`ship_rule.passed` would be flaky; the CLI's `--strict` exit-code branch
+is the unit under test.  Test 7 is an argparse smoke test (missing
+`--sleeve` → exit 2, no JSON written).
+
+### Pre-flight gates (all green)
+
+- `uv run python --version` — `Python 3.12.12` (defensive venv rebuild
+  recovered from a 3.14 shadow that fired the new conftest assertion mid-session;
+  PR-CI-Hygiene's interpreter guard did exactly what it was designed to do).
+- `uv run pytest -q` — **612 passed, 7 skipped, 2 warnings in 58.18s**.
+- CLI `--help` matches phase8.md §9.1 surface verbatim (12 args; only
+  `--sleeve` required).
+
+### Soft-mode contract restated (verbatim, do not paraphrase)
+
+> Soft mode loosens **only DSR and cost**: `dsr_threshold=0.5` (vs hard
+> `0.95`), `cost_bps=0.0` (vs hard `5.0`).  AUC ≥ 0.55, path-IC ≥ 0.04, and
+> post-cost Sharpe > 1.0 **remain in force even under `--mode soft`**.  Soft
+> mode is plumbing-validation for the first real ship-rule CI run, NOT
+> permission to ship weak alpha.
+
+Per `src/optionsr/pipeline/ship_metrics.py` lines 315-325; PR-N's CLI is a
+pure pass-through for `--mode` (the override branch lives in the
+aggregator, not the CLI — PR-O cannot drift from PR-N on thresholds).
+
+### Scope corrections vs handoff
+
+- **§5 test #2 path correction:** the handoff asserts
+  `payload["metrics"]["cost_bps"] == 0.0` but `cost_bps` lives under
+  `ship_rule`, not `metrics`, per the `ShipMetricsReport` schema.
+  PR-N.md §17 ("the code wins") — the implementation followed the
+  runtime schema, not the §5 prose.
+
+- **Working-tree autofix noise:** the ~48 ruff-autofix files that appeared
+  earlier in the session (and were discarded under "Path A" before PR-CI-Hygiene
+  opened) re-materialised twice during PR-N implementation, likely via a
+  pre/post hook running on `uv sync`.  Discarded again before each commit;
+  none made it into PR-N.  Separate `style:` PR to apply them is still
+  open as a phase-9 candidate.
+
+### Post-merge ritual (per phase8.md §11, PR-N.md §14)
+
+At PR-N squash on `main`:
+
+1. `gh issue create` — "Phase-8 soft-mode flip pending — PR-O due 2026-05-26"
+   assigned to @CharlesC63, labels `phase-8`, `soft-mode`.
+2. Backfill the squash SHA + issue number into MASTER_LOG's
+   `## SOFT MODE ACTIVE` placeholders via a small follow-up commit on
+   main (Phase-8 precedent for log-only edits — see `cdb5a7d`).
+3. Calendar event "PR-O — flip soft→hard ship-rule" for 2026-05-26.
+
+Next: PR-O (one-line revert of `--mode soft` from `ship-rule.yml`,
+delete the `SOFT MODE ACTIVE` section from MASTER_LOG, close the
+tracking issue).  Mandatory within 7 days per phase8.md §11.
