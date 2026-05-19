@@ -1103,6 +1103,41 @@ All additive; no scope creep beyond §4 build order.
   `pipeline.walk_forward._positive_class_proba` and the
   integration test imports `pipeline.{walk_forward,ship_metrics}`.
 
+### Scope deviation (added post-push)
+
+PR-M.md §2 explicitly excluded `scripts/compute_ship_metrics.py`
+(reserved for PR-N) and `.github/workflows/` (reserved for PR-N).
+phase8.md §11 line 615 stated PR-M's ship-rule would be "a no-op
+until PR-N lands the CLI" — implicitly relying on §2.5's claim that
+the workflow's path-relevance filter would skip when the script is
+absent.
+
+That promise didn't hold for PR-M.  §9.3's `ship-rule.yml` path
+filter scans `src/optionsr/sleeves/*/` (verbatim from phase8.md);
+PR-M's new `src/optionsr/sleeves/S_FLOW_meta/` directory triggered
+the filter, the workflow ran through, and the missing
+`scripts/compute_ship_metrics.py` failed with exit code 2.  Spec
+inconsistency between phase8.md §11 and §2.5/§9.3.
+
+Resolution (option 3 of 4; option 1 sequencing was rejected to keep
+PR-M small):
+
+* Added `scripts/compute_ship_metrics.py` as a **minimal no-op
+  stub** (~50 LOC).  Returns `{"sleeve": ..., "ship": null,
+  "reason": "stub-pending-PR-N", "stub_version": "PR-M"}` and
+  exits 0.  `ship: null` is strictly weaker than PR-N's eventual
+  `true`/`false` — no decision is made; the gate is only
+  unblocked from the workflow's POV.
+* Added `tests/scripts/test_compute_ship_metrics_stub.py` (2
+  tests): exit code 0, JSON shape pin, unknown-arg tolerance.
+* `.github/workflows/ship-rule.yml` was NOT edited (PR-M.md §13.3
+  lock honored).
+* PR-N replaces the stub with the real CLI invoking
+  :func:`optionsr.pipeline.ship_metrics.compute_ship_metrics`.
+
+Updated test count delta: **+18 net** (was +16; +2 stub tests).
+Post-PR-M baseline: **607 passed, 7 skipped**.
+
 ### What's still open after PR-M
 
 - **PR-M2** (deferred): `S3UWReplayClient` implementation reading
