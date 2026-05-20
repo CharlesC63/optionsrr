@@ -1,9 +1,10 @@
 """Regime Agent model (Phase 8 Step 8.1, LOCK-006).
 
 A 4-state Gaussian HMM (hmmlearn) + LightGBM twin classifier on the LOCK-006
-5-vector regime input (or 6-vector if the GEX coverage flag x6 is enabled
-per strategy (b)). Trained on 2010-01-01 -> 2026-05-01 SPY + VIX historical
-parquets backfilled in PR-P.0.5 / PR-P.0.6 / PR-P.0.7 / PR-P.0.7.1.
+5-vector regime input (or 7-vector when the GEX coverage flag x6 and the IV
+coverage flag x7 are enabled per strategy (b), PR-P.1). Trained on
+2010-01-01 -> 2026-05-01 SPY + VIX historical parquets backfilled in
+PR-P.0.5 / PR-P.0.6 / PR-P.0.7 / PR-P.0.7.1 / PR-P.0.8 (close column).
 
 LOCK-006 gates (verbatim — NOT the four-metric ship rule):
 1. HMM out-of-fold log-likelihood improvement >= 0.10 nats/bar vs

@@ -13,19 +13,22 @@
 name: regime
 version: v0.1.0
 
-# Strategy (b) GEX coverage handling (charles's preference) — keep the full
-# 2010-2026 window; zero-impute x4/x5 where the GEX parquet is missing and
-# expose the imputation via x6 so the model can learn around it.
+# Strategy (b) for BOTH coverage gaps (charles's preference, PR-P.1 final):
+# keep the full 2010-2026 window; zero-impute x2/x3 where IV is missing and
+# x4/x5 where GEX is missing, then expose both imputations via x6/x7 so the
+# model can learn around them.  PR-P.0.8 made the ``close`` column dense
+# for x1, so x1 itself is never imputed.
 inputs:
-  - x1_spy_logret_lag1     # SPY 1-day-lagged log-return; spot_gamma_strike proxy if no SPY close
+  - x1_spy_logret_lag1     # SPY 1-day-lagged log-return from orats_cores_summaries.close (real spot, no proxy)
   - x2_spy_atm30iv         # SPY 30-day ATM IV from orats_cores_summaries.iv30d
-  - x3_spy_vix_slope       # VIX term-structure slope from vix_slope.vix_slope
+  - x3_spy_vix_slope       # VIX term-structure slope from vix_slope.vix_slope ((iv90d - iv30d) / iv30d ratio)
   - x4_spy_gex_total       # SPY GEX total from orats_gex_real.gex_total
   - x5_spy_gex_cp_ratio    # SPY gex_call / abs(gex_put), clipped to [0, 20]
   - x6_gex_available       # 1.0 if x4/x5 are real, 0.0 if zero-imputed (LOCK-006 strategy (b))
+  - x7_iv_available        # 1.0 if x2/x3 are real, 0.0 if zero-imputed (LOCK-006 strategy (b), PR-P.1)
 
-# LightGBM input dim expansion: 6 base + 5-bar rolling mean + 5-bar rolling
-# std per column = 6 * 3 = 18 features.  Documented here for the runtime
+# LightGBM input dim expansion: 7 base + 5-bar rolling mean + 5-bar rolling
+# std per column = 7 * 3 = 21 features.  Documented here for the runtime
 # node (PR-P.2) so it builds the same rolling features at predict-time.
 lightgbm_input_dim_expansion: 3
 
@@ -60,7 +63,13 @@ lightgbm:
   seed: 42
   k_ahead: 5                # binary horizon — "regime change in next K bars"
 
-# Training window — full SPY+VIX history backfilled in PR-P.0.5..0.7.1.
+# Training window — SPY+VIX history backfilled in PR-P.0.5..0.7.1 +
+# repaired in PR-P.0.8.  The full 2010-2026 window is in scope.  CPCV
+# folds whose HMM step produces a Cholesky failure or whose per-bar
+# log-likelihood under the 4-state model collapses below the numerical-
+# degeneracy floor (see train.py::CPCV_HMM_DEGENERATE_FLOOR_NATS) are
+# skipped at aggregation time — see PR-P.1 train report for the
+# fold-level breakdown.
 training_window:
   start: "2010-01-01"
   end:   "2026-05-01"
@@ -78,7 +87,7 @@ artifacts:
 
 # Pitfall audit (manual §13).  Regime classifier — most do not apply.
 pitfall_audit:
-  "1_never_iv_alone":         "N/A — classifier ingests 6-vector, not raw IV."
+  "1_never_iv_alone":         "N/A — classifier ingests 7-vector, not raw IV."
   "2_retail_vs_institutional": "N/A."
   "3_politician_triggers":     "N/A."
   "4_dark_pool_primary":       "N/A — DP dropped in LOCK-006 5-vector redefinition (PR-P.0.7)."

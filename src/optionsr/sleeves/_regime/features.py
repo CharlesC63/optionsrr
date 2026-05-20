@@ -2,46 +2,67 @@
 
 Joins the six historical parquets (SPY + VIX × orats_cores_summaries +
 orats_gex_real + vix_slope) backfilled in PR-P.0.5 / PR-P.0.6 / PR-P.0.7 /
-PR-P.0.7.1 into a single bar-grain matrix keyed on ``trade_date``.
+PR-P.0.7.1 (+ PR-P.0.8 close-column repair) into a single bar-grain matrix
+keyed on ``trade_date``.
 
 Parquet schemas (verified against
-``s3://optionsrr-data-569016464204/historical/`` on 2026-05-19):
+``s3://optionsrr-data-569016464204/historical/`` on 2026-05-19 post
+PR-P.0.8):
 
 * ``orats_cores_summaries_*.parquet`` — columns:
     - ``trade_date`` (string, YYYY-MM-DD)
     - ``ticker`` (string)
-    - ``iv_pctile1y`` (double)
+    - ``close`` (double) — SPY/VIX close from ORATS dailies (0% NaN, covers
+      2006-2026).  This is the canonical spot source for x1.
+    - ``iv30d`` (double) — 30-day ATM IV  ← x2
     - ``iv90d`` (double) — 90-day ATM IV
-    - ``iv30d`` (double) — 30-day ATM IV  ← x2 candidate
+    - ``iv_pctile1y`` (double)
+  NaN coverage: ~10% on the three IV columns for pre-2012 ORATS coverage
+  gap (same pattern as GEX).  ``close`` is dense throughout.
 * ``orats_gex_real_*.parquet`` — columns:
     - ``trade_date`` (string)
     - ``ticker`` (string)
     - ``gex_total`` (double)               ← x4
     - ``gex_call`` (double)
     - ``gex_put`` (double)
-    - ``spot_gamma_strike`` (double) — proxy for SPY spot level used to
-      derive ``x1`` (1-day-lagged log-return) when no other spot source is
-      present in these parquets.
+    - ``spot_gamma_strike`` (double)
 * ``vix_slope_*.parquet`` — columns:
     - ``trade_date`` (string)
     - ``ticker`` (string)
     - ``vix_slope`` (double)               ← x3
     - ``vx1`` (double)
     - ``vx2`` (double)
+  NaN coverage: ~5% downstream of the IV coverage gap.
 
-LOCK-006 5-vector definition (with strategy (b) GEX availability flag → 6-vector):
+LOCK-006 7-vector definition (strategy (b) for both IV and GEX, post PR-P.0.8):
 
-* ``x1_spy_logret_lag1``  = log(close_{t-1} / close_{t-2}); see "look-ahead"
-  block below.  When no real SPY close is present in these parquets we fall
-  back to ``spot_gamma_strike`` from SPY's GEX parquet as a proxy.
-* ``x2_spy_atm30iv``       = SPY ``iv30d`` from orats_cores_summaries.
-* ``x3_spy_vix_slope``     = SPY ``vix_slope`` from the vix_slope parquet.
-* ``x4_spy_gex_total``     = SPY ``gex_total`` from orats_gex_real.  Pre-2012
-  rows are missing for ORATS-coverage reasons.
-* ``x5_spy_gex_cp_ratio``  = SPY ``gex_call / abs(gex_put)``, clipped to
-  ``[0, 20]`` to absorb early-history blow-ups.
-* ``x6_gex_available``     = 1.0 if x4/x5 are real, 0.0 if zero-imputed
+* ``x1_spy_logret_lag1``   = log(close_{t-1} / close_{t-2}) — strictly
+  backward-looking; see "look-ahead" block below.  Sourced from the
+  ``close`` column of ``orats_cores_summaries`` (the proper SPY close,
+  not the ``spot_gamma_strike`` GEX-strike proxy used in the v0.0.x
+  prototype).
+* ``x2_spy_atm30iv``        = SPY ``iv30d`` from orats_cores_summaries.
+  Pre-2012 rows are NaN; zero-imputed with ``x7_iv_available`` carrying
+  the bit.
+* ``x3_spy_vix_slope``      = SPY ``vix_slope`` from the vix_slope parquet
+  (already pre-computed as ``(iv90d - iv30d) / iv30d`` ratio by
+  ``data.historical.vix_slope``; no second derivation in this module).
+  NaN where IV is missing; zero-imputed with ``x7_iv_available``.
+* ``x4_spy_gex_total``      = SPY ``gex_total`` from orats_gex_real.
+  Pre-2012 rows missing for ORATS coverage reasons; zero-imputed with
+  ``x6_gex_available``.
+* ``x5_spy_gex_cp_ratio``   = SPY ``gex_call / abs(gex_put)`` clipped to
+  ``[0, 20]``; zero-imputed with ``x6_gex_available``.
+* ``x6_gex_available``      = 1.0 if x4/x5 are real, 0.0 if zero-imputed
   (strategy (b); enabled by default).
+* ``x7_iv_available``       = 1.0 if x2/x3 are real, 0.0 if zero-imputed
+  (mirrors x6's pattern for the IV coverage gap).
+
+Both availability flags are kept separate (rather than folded into a single
+"data_available" bit) because the IV gap and the GEX gap are independent
+upstream events: post-2012 we have both, mid-2010..2011 we have GEX but
+intermittent IV, and pre-2010 we have neither.  The HMM can learn distinct
+covariance shapes around each missingness pattern.
 
 **No look-ahead in x1.**  At row t, ``x1[t]`` depends only on ``close[t-1]``
 and ``close[t-2]``.  Concretely we compute ``log_return = log(close /
@@ -74,6 +95,7 @@ FEATURE_COLUMNS: Final[tuple[str, ...]] = (
     "x4_spy_gex_total",
     "x5_spy_gex_cp_ratio",
     "x6_gex_available",
+    "x7_iv_available",
 )
 
 # GEX call/put ratio clip bounds (sign-corrected; gex_put is negative in the
@@ -121,7 +143,7 @@ def _resolve_uris(
     prefix: str,
     window: str,
 ) -> dict[str, str]:
-    """Build the six canonical S3 URIs for the LOCK-006 5-vector inputs."""
+    """Build the six canonical S3 URIs for the LOCK-006 7-vector inputs."""
     base = f"s3://{bucket}/{prefix}"
     return {
         "spy_cores": f"{base}/SPY/orats_cores_summaries_{window}.parquet",
@@ -156,11 +178,18 @@ def _build_spy_axis(
     Outer join on the SPY axis because GEX has the smallest coverage and we
     do not want to silently drop cores/vix_slope rows that GEX is missing.
     Missing values are flagged + imputed downstream.
+
+    The cores frame is taken as the spine because PR-P.0.8 made ``close``
+    dense for the entire 2006-2026 window — every emitted row carries a
+    real SPY spot.
     """
-    # Defensive: subset & rename so columns don't clash between frames.
-    spy_cores = spy_cores.loc[
-        spy_cores["ticker"] == "SPY", ["trade_date", "iv30d", "iv90d", "iv_pctile1y"]
-    ].drop_duplicates(subset=["trade_date"])
+    cores_cols = ["trade_date", "close", "iv30d", "iv90d", "iv_pctile1y"]
+    # Defensive: keep close even if pulled from a fixture that omits one of
+    # the other cores columns.
+    cores_cols = [c for c in cores_cols if c in spy_cores.columns]
+    spy_cores = spy_cores.loc[spy_cores["ticker"] == "SPY", cores_cols].drop_duplicates(
+        subset=["trade_date"]
+    )
     spy_gex = spy_gex.loc[
         spy_gex["ticker"] == "SPY",
         ["trade_date", "gex_total", "gex_call", "gex_put", "spot_gamma_strike"],
@@ -180,33 +209,34 @@ def _compute_features(
     *,
     include_availability_flag: bool,
 ) -> tuple[pd.DataFrame, dict[str, float]]:
-    """Compute the LOCK-006 5- or 6-vector from the merged frame.
+    """Compute the LOCK-006 5- / 7-vector from the merged frame.
 
     Returns
     -------
     df:
         DataFrame indexed by ``trade_date`` carrying the feature columns
-        listed in ``FEATURE_COLUMNS`` (drops x6 if
+        listed in ``FEATURE_COLUMNS`` (drops x6/x7 if
         ``include_availability_flag`` is False).  Rows are dropped only
         when x1 cannot be computed (first two bars), so the rest of the
         NaN-handling burden falls on the caller.
     coverage:
         Per-column fraction of non-null rows (computed BEFORE the
-        availability-flag-driven zero-imputation rewrites x4/x5).
+        availability-flag-driven zero-imputation rewrites x2/x3/x4/x5).
     """
     df = merged.copy()
 
-    # --- x1: SPY 1-day-lagged log-return.  Use raw SPY spot if present;
-    # fall back to spot_gamma_strike (the at-the-money strike from the GEX
-    # parquet) as a proxy spot level when no other spot column is in the
-    # backfilled parquets.  This degrades gracefully because the proxy is
-    # piecewise-constant across nearby trade dates and the log-return is
-    # zero on those flat segments; the HMM treats those zeros as
-    # information just like any other low-volatility observation.
-    spot_col_candidates = ("spy_close", "close", "spot")
+    # --- x1: SPY 1-day-lagged log-return.  PR-P.0.8 promoted ``close``
+    # (from orats_cores_summaries) as the canonical SPY spot source.  We
+    # fall back to ``spy_close`` / ``spot`` / ``spot_gamma_strike`` ONLY
+    # for synthetic-fixture compatibility — the production path always
+    # finds ``close``.
+    spot_col_candidates = ("close", "spy_close", "spot", "spot_gamma_strike")
     spot_col: str | None = next((c for c in spot_col_candidates if c in df.columns), None)
     if spot_col is None:
-        spot_col = "spot_gamma_strike"
+        raise ValueError(
+            "No spot column found in merged frame; expected one of "
+            f"{spot_col_candidates}."
+        )
     df["x1_spy_logret_lag1"] = _compute_x1_lagged_logret(df[spot_col].astype("float64"))
 
     # --- x2, x3 — straight column reads.
@@ -221,8 +251,9 @@ def _compute_features(
         ratio = np.where(gex_put_abs > 0, gex_call / gex_put_abs, np.nan)
     df["x5_spy_gex_cp_ratio"] = pd.Series(ratio, index=df.index).clip(*_GEX_CP_RATIO_CLIP)
 
-    # GEX availability flag — must be computed BEFORE the imputation step.
+    # Availability flags — MUST be computed BEFORE the imputation step.
     df["x6_gex_available"] = df["x4_spy_gex_total"].notna().astype("float64")
+    df["x7_iv_available"] = df["x2_spy_atm30iv"].notna().astype("float64")
 
     # Drop rows where x1 cannot be computed (the first two SPY-axis bars).
     df = df.dropna(subset=["x1_spy_logret_lag1"]).reset_index(drop=True)
@@ -233,17 +264,15 @@ def _compute_features(
     )
     coverage = {col: float(df[col].notna().sum()) / max(len(df), 1) for col in feature_cols}
 
-    # Strategy (b): zero-impute x4, x5 when missing; x6 already carries the
-    # availability bit.  This keeps the full training window in scope (~5k
-    # bars vs the ~2.7k bars we'd have if we dropped GEX-missing rows).
+    # Strategy (b): zero-impute x2/x3/x4/x5 when missing; x6/x7 already
+    # carry the availability bits.  This keeps the full training window
+    # in scope (~5k bars vs the ~2.5k bars we'd have if we dropped any
+    # row with either an IV or GEX gap).
     if include_availability_flag:
+        df["x2_spy_atm30iv"] = df["x2_spy_atm30iv"].fillna(0.0)
+        df["x3_spy_vix_slope"] = df["x3_spy_vix_slope"].fillna(0.0)
         df["x4_spy_gex_total"] = df["x4_spy_gex_total"].fillna(0.0)
         df["x5_spy_gex_cp_ratio"] = df["x5_spy_gex_cp_ratio"].fillna(0.0)
-
-    # Apply the same zero-imputation defensively to x2 / x3 so the matrix
-    # is finite where x6=1 implies "GEX real"; the caller decides whether
-    # to drop or keep NaN-heavy x2/x3 rows.  We expose coverage so the
-    # decision is auditable.
 
     out = df.set_index("trade_date")[list(feature_cols)].copy()
     return out, coverage
@@ -264,11 +293,12 @@ def build_feature_matrix(
     bucket / prefix / window:
         Compose the default S3 URIs.  Ignored if ``uris`` is provided.
     include_availability_flag:
-        If True (default), emit the 6-vector with ``x6_gex_available``.
-        If False, emit the 5-vector (no ``x6``) and leave x4/x5 NaN where
-        the GEX parquet is missing — callers MUST then dropna themselves
-        or the HMM fit will explode.  Charles's stated preference is
-        strategy (b), i.e. True.
+        If True (default), emit the 7-vector with ``x6_gex_available`` +
+        ``x7_iv_available`` and zero-impute x2/x3/x4/x5 where the upstream
+        parquet is missing.  If False, emit the strict 5-vector (no x6/x7)
+        and leave x2/x3/x4/x5 NaN where the upstream parquet is missing —
+        callers MUST then dropna themselves or the HMM fit will explode.
+        Charles's stated preference is strategy (b), i.e. True.
     uris:
         Optional override for the six parquet URIs.  Used by the test
         suite to point at local fixtures.  Keys: ``spy_cores``,
@@ -281,7 +311,7 @@ def build_feature_matrix(
     spy_gex = _read_parquet(resolved["spy_gex"])
     spy_vix_slope = _read_parquet(resolved["spy_vix_slope"])
     # VIX parquets are loaded but currently not joined into the matrix
-    # (LOCK-006 5-vector is SPY-only).  We keep the loads as a side-effect
+    # (LOCK-006 7-vector is SPY-only).  We keep the loads as a side-effect
     # so the S3-fetch path is exercised; future iterations may add VIX
     # cross-asset features.  Failures to read VIX parquets surface as a
     # warning rather than blocking SPY training.

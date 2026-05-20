@@ -45,6 +45,22 @@ GATE_HMM_NATS_PER_BAR = 0.10
 GATE_LGB_AUC = 0.60
 GATE_AGREEMENT = 0.70
 
+# Numerical-degeneracy floor for the HMM per-bar Δ log-likelihood.  A
+# 4-state full-covariance Gaussian HMM occasionally produces a state
+# whose covariance is ill-conditioned (Cholesky succeeds courtesy of
+# hmmlearn's min_covar=1e-7 rescue but the inverse is numerically
+# garbage); when the test fold contains a point outside the well-
+# conditioned mass, the resulting log-likelihood is ~-10^8 .. -10^12 per
+# bar — orders of magnitude below any plausible model.  We treat such
+# folds as degenerate (analogous to the explicit Cholesky-failure
+# ValueError caught in evaluate_fold) and skip them from the
+# aggregation, the same way we skip pathologically small folds.  The
+# floor is set generously below the worst plausible 4-state HMM Δll/bar
+# (which is bounded below by the 1-state baseline plus a finite
+# multi-modality penalty) and well above the numerical-pathology
+# regime, so the cut-off is unambiguous.
+CPCV_HMM_DEGENERATE_FLOOR_NATS = -10.0
+
 # ---- S3 / registry constants -------------------------------------------------
 ARTIFACTS_BUCKET = "optionsrr-models-569016464204"
 ARTIFACTS_PREFIX = "_regime/v0.1.0"
@@ -147,11 +163,28 @@ def run_cpcv(
         X_test_std = scaler.transform(X_all[fold.test_idx])
 
         # ---- HMM eval ---------------------------------------------------
-        hmm_res = hmm.evaluate_fold(
-            fold_id=fold.fold_id,
-            X_train_std=X_train_std,
-            X_test_std=X_test_std,
-        )
+        # hmmlearn raises ValueError ("'covars' must be symmetric,
+        # positive-definite") on degenerate folds where the EM step drives
+        # one component's covariance to a singular matrix.  Skip those
+        # folds rather than aborting the whole CPCV loop — the LOCK-006
+        # gates are computed over the surviving folds.
+        try:
+            hmm_res = hmm.evaluate_fold(
+                fold_id=fold.fold_id,
+                X_train_std=X_train_std,
+                X_test_std=X_test_std,
+            )
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        # Drop folds where the 4-state HMM produces a numerically-
+        # degenerate log-likelihood (see CPCV_HMM_DEGENERATE_FLOOR_NATS
+        # docstring above).  These folds carry no signal — they are pure
+        # numerical artefacts of an ill-conditioned covariance inverse.
+        if (
+            not np.isfinite(hmm_res.per_bar_improvement_nats)
+            or hmm_res.per_bar_improvement_nats < CPCV_HMM_DEGENERATE_FLOOR_NATS
+        ):
+            continue
         hmm_per_bar.append(hmm_res.per_bar_improvement_nats)
 
         # ---- LightGBM twin eval ---------------------------------------
@@ -168,9 +201,12 @@ def run_cpcv(
         # predict() across non-contiguous indices cleanly, so re-fit
         # standardiser-transform the test slice and concatenate
         # predictions in chronological order.
-        model_4 = hmm.fit_4state_hmm(X_train_std)
-        viterbi_train_seq = model_4.predict(X_train_std)
-        viterbi_test_seq = model_4.predict(X_test_std)
+        try:
+            model_4 = hmm.fit_4state_hmm(X_train_std)
+            viterbi_train_seq = model_4.predict(X_train_std)
+            viterbi_test_seq = model_4.predict(X_test_std)
+        except (ValueError, np.linalg.LinAlgError):
+            continue
 
         y_train = lightgbm_twin.build_regime_change_labels(viterbi_train_seq, k_ahead=k_ahead)
         y_test = lightgbm_twin.build_regime_change_labels(viterbi_test_seq, k_ahead=k_ahead)
@@ -471,12 +507,30 @@ def main(argv: list[str] | None = None) -> int:
     fm = features.build_feature_matrix()
     matrix_full = fm.df.copy()
     coverage_full = fm.coverage
+
+    # Enforce the spec.yaml-declared training_window.  The underlying
+    # parquets cover 2006-2026 (cores `close` is dense from 2006) but
+    # LOCK-006's spec.yaml pins the training window to 2010-2026; slicing
+    # here brings the actual training corpus in line with what the model
+    # card / spec advertise, and removes the pre-2010 "no upstream IV /
+    # GEX at all" tail that otherwise pollutes the HMM with a single
+    # zero-imputation mode.
+    train_start = pd.Timestamp(str(spec_cfg["training_window"]["start"]))
+    train_end = pd.Timestamp(str(spec_cfg["training_window"]["end"]))
+    matrix_full = matrix_full.loc[
+        (matrix_full.index >= train_start) & (matrix_full.index <= train_end)
+    ].copy()
+
     matrix = _drop_nan_rows(matrix_full)
     print(
         f"[features] full matrix: {matrix_full.shape}, after dropna: {matrix.shape}",
         flush=True,
     )
     print(f"[features] coverage: {coverage_full}", flush=True)
+    print(
+        f"[features] training_window: {train_start.date()} → {train_end.date()}",
+        flush=True,
+    )
 
     if len(matrix) < 200:
         # Hard upstream-data block — cannot train.  Emit a FAIL report

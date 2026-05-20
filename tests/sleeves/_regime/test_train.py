@@ -22,10 +22,12 @@ from optionsr.sleeves._regime import train
 
 
 def _synthetic_matrix(n: int = 600) -> pd.DataFrame:
-    """Build a deterministic 6-column synthetic matrix.
+    """Build a deterministic 7-column synthetic matrix.
 
     The matrix is large enough to clear the >= 200 dropna floor and to
-    let CPCV produce at least a handful of non-skipped folds.
+    let CPCV produce at least a handful of non-skipped folds.  Schema
+    mirrors LOCK-006 7-vector (strategy (b), PR-P.1): x1..x5 +
+    x6_gex_available + x7_iv_available.
     """
     rng = np.random.default_rng(0)
     dates = pd.date_range("2020-01-02", periods=n, freq="B")
@@ -36,7 +38,11 @@ def _synthetic_matrix(n: int = 600) -> pd.DataFrame:
             "x3_spy_vix_slope": rng.uniform(-0.5, 0.5, n),
             "x4_spy_gex_total": rng.normal(0, 1e9, n),
             "x5_spy_gex_cp_ratio": rng.uniform(0, 10, n),
-            "x6_gex_available": 1.0,
+            # Flags are constants in steady-state but a constant column
+            # makes the HMM's Gaussian covariance degenerate; inject a few
+            # 0s into each so std > 0 and Cholesky factorisation succeeds.
+            "x6_gex_available": rng.choice([0.0, 1.0], size=n, p=[0.05, 0.95]),
+            "x7_iv_available": rng.choice([0.0, 1.0], size=n, p=[0.05, 0.95]),
         },
         index=dates,
     )
