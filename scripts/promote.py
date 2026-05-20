@@ -18,6 +18,8 @@ Usage
         --artifact-uri s3://optionsrr-models/_regime/v0.1.0/model.joblib \\
         [--metrics-json path/to/metrics.json] \\
         [--lock-ref LOCK-006] \\
+        [--artifact-sha256 hmm.pkl=74127b25...ba9bdf6] \\
+        [--artifact-sha256 lightgbm.txt=f3a8ca13...afbbba4] \\
         [--force]
 
 Slots
@@ -51,6 +53,20 @@ Before committing, the script inspects every commit on the current branch (vs
 NOT authored by this script is found to have modified the file, the script
 aborts — ``promote.py`` must own the only diff to that file on any given branch.
 
+Artifact sha256 manifest
+------------------------
+``--artifact-sha256 <filename>=<sha256>`` is repeatable.  When supplied for
+``current_paper`` or ``current_live`` slots (at least one is required), each
+entry is written to the ``artifact_sha256:`` dict under the registry entry.
+``<sha256>`` must be exactly 64 lowercase hex characters.  Filenames must not
+contain ``/`` and must not be empty.  Duplicate filenames in a single invocation
+are rejected.
+
+Optional S3 re-verification (``--verify-artifacts``) is deferred:
+TODO(PR-P.2.1.1): stream each S3 artifact through hashlib.sha256 and compare
+against the supplied hash.  Design: boto3 ``get_object`` → chunked read (64 KiB)
+→ hashlib update → compare digest.  Fail fast on first mismatch.
+
 LOCK reference
 --------------
 LOCK-001 (three-group invariants — Infra owns registry write path)
@@ -62,6 +78,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -80,6 +97,12 @@ REGISTRY_PATH = REPO_ROOT / "models" / "registry.yaml"
 PROMOTIONS_LOG_DIR = REPO_ROOT / "optionsr_logs" / "promotions"
 
 VALID_SLOTS = {"current_paper", "current_live", "cemetery"}
+
+# Slots that require at least one --artifact-sha256 entry (LOCK-002).
+SHA256_REQUIRED_SLOTS = {"current_paper", "current_live"}
+
+# Exactly 64 lowercase hex characters.
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # ---------------------------------------------------------------------------
 # Registry I/O
@@ -189,7 +212,7 @@ def _git_commit_registry(key: str, slot: str) -> str:
     Returns the new commit SHA."""
     _git("add", str(REGISTRY_PATH.relative_to(REPO_ROOT)))
     msg = f"promote(registry): {slot}.{key} via scripts/promote.py (LOCK-002)"
-    result = _git(
+    _git(
         "commit",
         "--trailer=X-Promoted-By: promote.py",
         "-m",
@@ -198,6 +221,64 @@ def _git_commit_registry(key: str, slot: str) -> str:
     # Extract the new SHA
     sha_result = _git("rev-parse", "HEAD")
     return sha_result.stdout.strip()
+
+
+# ---------------------------------------------------------------------------
+# Artifact sha256 validation
+# ---------------------------------------------------------------------------
+
+
+def _validate_artifact_sha256(raw_pairs: list[str]) -> dict[str, str]:
+    """Parse and validate a list of ``<filename>=<sha256>`` strings.
+
+    Rules:
+    - Each pair must contain exactly one ``=``.
+    - ``<filename>`` must be non-empty and must not contain ``/``.
+    - ``<sha256>`` must be exactly 64 lowercase hex characters.
+    - Duplicate filenames within a single invocation are rejected.
+
+    Returns a dict ``{filename: sha256}`` on success.
+    Calls ``sys.exit(1)`` on the first validation failure.
+    """
+    result: dict[str, str] = {}
+    for pair in raw_pairs:
+        if "=" not in pair:
+            print(
+                f"ABORT: --artifact-sha256 value {pair!r} must be in "
+                "<filename>=<sha256> format.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        filename, _, sha256 = pair.partition("=")
+        if not filename:
+            print(
+                "ABORT: --artifact-sha256 filename must not be empty.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        if "/" in filename:
+            print(
+                f"ABORT: --artifact-sha256 filename {filename!r} must not contain '/' "
+                "(filenames only, no path traversal).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        if not _SHA256_RE.match(sha256):
+            print(
+                f"ABORT: --artifact-sha256 hash for {filename!r} is not valid: "
+                f"{sha256!r}. Must be exactly 64 lowercase hex characters.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        if filename in result:
+            print(
+                f"ABORT: --artifact-sha256 filename {filename!r} appears more than once "
+                "in this invocation.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        result[filename] = sha256
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +307,7 @@ def promote(
     metrics: dict[str, float] | None,
     lock_ref: str,
     force: bool,
+    artifact_sha256: dict[str, str] | None = None,
 ) -> None:
     """Perform the promotion end-to-end."""
 
@@ -244,13 +326,22 @@ def promote(
         )
         sys.exit(1)
 
-    # 3. Check that no foreign commit already modified registry.yaml on this branch
+    # 3. Require artifact_sha256 for paper/live slots (LOCK-002).
+    if slot in SHA256_REQUIRED_SLOTS and not artifact_sha256:
+        print(
+            f"ABORT: --artifact-sha256 is required when slot is {slot!r}. "
+            "Provide at least one --artifact-sha256 <filename>=<sha256> pair.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # 4. Check that no foreign commit already modified registry.yaml on this branch
     _check_registry_ownership()
 
-    # 4. Load registry
+    # 5. Load registry
     registry = _load_registry()
 
-    # 5. Duplicate-key guard
+    # 6. Duplicate-key guard
     slot_data: dict[str, Any] = registry.setdefault(slot, {})
     if key in slot_data and not force:
         print(
@@ -259,7 +350,7 @@ def promote(
         )
         sys.exit(1)
 
-    # 6. Build the entry
+    # 7. Build the entry
     promoted_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     entry: dict[str, Any] = {
         "artifact_uri": artifact_uri,
@@ -268,18 +359,20 @@ def promote(
     }
     if metrics is not None:
         entry["metrics"] = metrics
+    if artifact_sha256:
+        entry["artifact_sha256"] = artifact_sha256
 
-    # 7. Write atomically
+    # 8. Write atomically
     slot_data[key] = entry
     registry[slot] = slot_data
     _write_registry_atomic(registry)
     print(f"Wrote {slot}.{key} to models/registry.yaml.")
 
-    # 8. Git commit with trailer
+    # 9. Git commit with trailer
     sha = _git_commit_registry(key, slot)
     print(f"Committed registry update: {sha[:12]}")
 
-    # 9. Write promotion log
+    # 10. Write promotion log
     log_entry: dict[str, Any] = {
         "slot": slot,
         "key": key,
@@ -290,10 +383,12 @@ def promote(
     }
     if metrics is not None:
         log_entry["metrics"] = metrics
+    if artifact_sha256:
+        log_entry["artifact_sha256"] = artifact_sha256
     log_path = _write_promotion_log(log_entry)
     print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
 
-    print(f"Done. {slot}.{key} promoted (LOCK-002, {lock_ref}).")
+    print(f"Done. {slot}.{key} recorded (LOCK-002, {lock_ref}).")
 
 
 # ---------------------------------------------------------------------------
@@ -336,7 +431,19 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--lock-ref",
         dest="lock_ref",
         default="LOCK-002",
-        help="LOCK file that authorises this promotion (default: LOCK-002).",
+        help="LOCK file that authorises this registry write (default: LOCK-002).",
+    )
+    parser.add_argument(
+        "--artifact-sha256",
+        dest="artifact_sha256_pairs",
+        action="append",
+        default=[],
+        metavar="FILENAME=SHA256",
+        help=(
+            "Per-artifact sha256 hash in <filename>=<sha256> format (64 hex chars). "
+            "Repeatable. Required for current_paper and current_live slots. "
+            "Written to the artifact_sha256: block in the registry entry."
+        ),
     )
     parser.add_argument(
         "--force",
@@ -363,6 +470,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         metrics = {str(k): float(v) for k, v in raw.items()}
 
+    artifact_sha256: dict[str, str] | None = None
+    if args.artifact_sha256_pairs:
+        artifact_sha256 = _validate_artifact_sha256(args.artifact_sha256_pairs)
+
     promote(
         slot=args.slot,
         key=args.key,
@@ -370,6 +481,7 @@ def main(argv: list[str] | None = None) -> int:
         metrics=metrics,
         lock_ref=args.lock_ref,
         force=args.force,
+        artifact_sha256=artifact_sha256,
     )
     return 0
 
