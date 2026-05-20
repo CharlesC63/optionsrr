@@ -2036,3 +2036,142 @@ Either way, Lead-Runtime resumes from `41e1265` on
 sha256s in hand and the deterministic state_map / `reserved_for_v0_2_0`
 crisis_rule to drive `predict(state: MarketState) -> RegimeState`.
 
+## 2026-05-20 — PR-P.2 in flight (Lead-Runtime resumed, hardcoded sha256 path)
+
+Charles picked the hardcoded-sha256 path to unblock PR-P.2 today (vs
+waiting on a Lead-Infra `promote.py --artifact-sha256` extension).
+Resumed Lead-Runtime on branch `feat/phase8-regime-node-v0_1_0` with:
+
+- The 6-artifact sha256 manifest (4 unchanged from PR-P.1, 2 updated
+  by PR-P.1.1) to embed as a `_REGIME_V0_1_0_ARTIFACT_SHA256: dict`
+  constant in the loader, with a `TODO(PR-P.2.1)` pointer to a future
+  registry-read replacement once Lead-Infra extends `promote.py`.
+- The resolved `state_map` (HMM 0→chop, 1→high_vol, 2→trend_up,
+  3→trend_down) and `crisis_rule: reserved_for_v0_2_0: true` from
+  `spec.yaml` — runtime MUST NEVER emit `"crisis"` for v0.1.0; asserted
+  at load time and in the test suite.
+
+Lead-Runtime rebased its local branch onto current main (`1ae56b7`,
+post-PR-P.1.1 closeout) and hit a remote/local divergence. Authorised
+`git push --force-with-lease` (safer than plain `--force` — lease
+check protects against a race where another writer pushed to the
+branch between fetch and push; should be a no-op safety net since
+Lead-Runtime is the only writer). Resumed; awaiting PR-open + CI green
+notification.
+
+Next on completion: full PR-P.2 structured report (PR URL, all 8 CI
+states, test count delta 872+7 → expected ~882+7, latency median +
+p95 < 5ms warm cache, sha256 verification confirmed across all 6
+artifacts, RegimeState contract unchanged, state_map loaded from
+spec.yaml, no `"crisis"` ever emitted), then await Charles's "merge
+it".
+
+## 2026-05-20 — PR-P.2 MERGED (Phase 8 Step 8.4 COMPLETE)
+
+### Summary
+
+PR #38 (Lead-Runtime, Devs Guild, branch `feat/phase8-regime-node-v0_1_0`,
+squash `cb2c916`) shipped the runtime regime NODE. CI 8/8 PASS.
+
+The node loads `current_paper.regime_v0_1_0` URI from
+`models/registry.yaml` (no hard-coded S3 paths), downloads the 6
+artifacts, verifies each sha256 against a hardcoded
+`_REGIME_V0_1_0_ARTIFACT_SHA256` dict (with a `TODO(PR-P.2.1)`
+pointing at the future registry-read replacement once Lead-Infra
+extends `scripts/promote.py`), and emits Platform's locked
+`RegimeState` contract (LOCK-003 v1.0.0). The HMM-state → label map
+and the `crisis_rule` are read from the loaded `spec.yaml` at startup
+— neither is hardcoded in the loader. The runtime asserts
+`crisis_rule.reserved_for_v0_2_0 is True` at load AND
+`regime_label != "crisis"` in `_run_inference()`, so v0.1.0 can never
+emit `"crisis"`.
+
+### Performance
+
+| Metric | Observed | Budget |
+|---|---|---|
+| Median latency (warm cache, N=100) | **1.065 ms** | < 5 ms |
+| p95 latency (warm cache, N=100) | **2.106 ms** | (informational) |
+
+4.7× margin under the latency budget.
+
+### Shipped (5 files)
+
+- `src/optionsr/agents/regime.py` (+497) — `RegimeNode` LangGraph node,
+  `predict(state: MarketState) -> RegimeState`, async-compatible
+  (CPU-bound inference via `asyncio.to_thread`), LRU-cached per
+  process, sha256 verification on all 6 artifacts at load.
+- `src/optionsr/agents/__init__.py` (+17) — exports + re-export of
+  `RegimeState` from `optionsr.contracts`.
+- `tests/runtime/test_regime_node.py` (+633) — 31 new tests covering
+  loader + sha-verify + tamper-raises, contract validity,
+  NaN/inf/dtype rejection, 3-vector inference determinism (tol 1e-6),
+  latency benchmark, LRU cache idempotency, LangGraph minimal
+  StateGraph round-trip, and the crisis-never-emitted invariant.
+- `optionsr_logs/board_reports/regime_node_v0_1_0_mapping_gap_resolved.md`
+  — renamed from `_gap.md`, with a resolution header noting PR-P.1.1
+  (`a93de15`) supplied the `state_map` + `crisis_rule`. Audit trail
+  preserved.
+- `optionsr_logs/board_reports/regime_node_v0_1_0_runtime_notes.md`
+  (+148) — runtime spec (inputs, outputs, latency budget, failure
+  modes, dependency on registry pointer, LOCK-003 contract,
+  LOCK-006 model).
+
+### Hard ownership boundaries upheld
+
+- `src/optionsr/contracts.py` untouched — `RegimeState` LOCK-003 v1.0.0
+  preserved; `contract-compat` CI green.
+- `models/registry.yaml`, `scripts/promote.py`, `infra/**` untouched
+  (Infra territory).
+- `src/optionsr/sleeves/_regime/**`, `signals/**`, `indicators/**`
+  untouched (Quants territory).
+- `.claude/hooks/ship-rule-check.sh` untouched — hook exemption
+  satisfied by `LOCK-006` / `_regime/` / `classifier` / `HMM` /
+  `lightgbm` keywords in the commit subject + PR body.
+- No LOCK file modified. LOCK-001, LOCK-003, LOCK-006 all green.
+- No `ib_insync`, no `place_order`, no `size_position` — execution is
+  out of scope for this PR.
+- The user's ~50 unrelated dirty files in main checkout untouched.
+
+### Force-push authorisation note
+
+Lead-Runtime's local branch diverged from the remote after rebasing
+onto post-PR-P.1.1 main. Charles authorised `git push
+--force-with-lease` (safer than plain `--force` — lease check protects
+against another writer pushing to the branch between fetch and push).
+Push was a clean no-op safety net since Lead-Runtime was the only
+writer.
+
+### Verification
+
+- All 8 required CI checks green on PR #38.
+- Pytest baseline 872 + 7 → **903 + 7** (+31 runtime tests).
+- `gh pr view 38 --json state,mergeCommit` → MERGED at `cb2c916`.
+- Worktree `worktrees/regime-runtime/` + local branch removed after
+  squash.
+
+### Next — Phase 8 Step 8.7 / Stage 3
+
+Spawn the **Auditor** (Group C Governance Board) for read-only
+review of the merged PR-P.1 + PR-P.1.1 + PR-P.2 trio in
+`worktrees/board-regime-audit/`. Per `docs/handoffs/PR-P_phase8.md`
+§Stage 3:
+
+- AFML methodology checklist (manual §5): no look-ahead in the
+  feature-vector construction, HMM fit uses train period only,
+  LightGBM uses the same feature set, Viterbi-vs-LightGBM agreement
+  correctly defined.
+- Three-group invariants checklist (manual §6 + LOCK-001): each PR
+  scoped to its guild allow-list; no `models/registry.yaml` direct
+  edits (only via `scripts/promote.py`); `RegimeState` contract
+  unchanged.
+- Verdict + violations + required fixes to
+  `optionsr_logs/board_reports/regime_v0_1_0_audit.md`.
+- Direct-to-main commit (read-only artifact in a write-allowed path);
+  comments only — no PR.
+
+On Auditor PASS, append the Phase 8 Step 8.8 one-line closeout to
+MASTER_LOG: `Phase 8 complete | Regime Agent live, A→B handoff
+exercised | Auditor PASS (regime_v0_1_0_audit.md)`. On FAIL, Charles
+decides between revert vs fix-up PR.
+
