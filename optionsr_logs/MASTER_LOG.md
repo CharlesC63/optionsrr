@@ -890,3 +890,14 @@ PR-N lands the ship-rule wiring with **intentionally relaxed thresholds** (`cost
 - PR #35 squash-merged at 2026-05-20T04:19:05Z as 8ec7e14 on main. CI 8/8 PASS.
 - Phase 8 Step 8.1 COMPLETE. Regime MODEL v0.1.0 promoted to current_paper in registry.
 - NEXT: PR-P.2 — Lead-Runtime builds src/optionsr/agents/regime.py NODE that reads regime_v0_1_0 artifacts from the registry and serves predictions to LangGraph (Step 8.4).
+
+## 2026-05-20 — PR-P.2 (Lead-Runtime) HALT on mapping gap, PR-P.1.1 (Lead-C) ships state_map + crisis_rule
+- PR-P.2 (Lead-Runtime, Devs Guild) opened branch feat/phase8-regime-node-v0_1_0 at 41e1265 with ONLY a mapping-gap report (no inference code, no PR). Correctly halted under outcome (C) because (i) hmmlearn state ordering is arbitrary so 0/1/2/3 → 4 label strings is undefined, and (ii) the contract has 5 labels but the HMM has 4 states with no rule for "crisis". Gap report at optionsr_logs/board_reports/regime_node_v0_1_0_mapping_gap.md.
+- Charles picked Path A (Quants amends spec.yaml — model configuration, no new LOCK needed; Quants allow-list per LOCK-001).
+- PR #37 (PR-P.1.1, Lead-C, squash a93de15): MERGED 2026-05-20 on main. In-place v0.1.0 amendment defining state_map + crisis_rule. Model weights unchanged.
+  - state_map (deterministic post-hoc from model.means_): 0→chop (residual), 1→high_vol (highest x2 of remaining), 2→trend_up (highest x1), 3→trend_down (lowest x1). Bijection on the 4 non-crisis labels.
+  - crisis_rule: { reserved_for_v0_2_0: true } (option (c), Charles's review correction — initial Lead-C choice (a) at 0.40 ATM-IV threshold had no CPCV validation as a regime discriminator; preserved as v0.2.0 design annex in model_card.md).
+  - Updated S3 sha256: spec.yaml 82227d72…2c3ac0a (was 0853d18e…), model_card.md 30b59a9c…6cba5214 (was 3835a96b…). Unchanged: hmm.pkl 74127b25…, lightgbm.txt f3a8ca13…, standardizer.pkl 67252e05…, cpcv_results.parquet 55d2e41a….
+  - models/registry.yaml UNTOUCHED in PR-P.1.1. scripts/promote.py CLI doesn't support --artifact-sha256 or --metadata; extension is a deferred Lead-Infra-territory PR. Lead-Runtime uses PR-P.1.1 PR-body sha256s as the interim trust anchor.
+  - Tests 864+7 → 872+7 (+8 in tests/sleeves/_regime/test_spec_mapping.py).
+- NEXT: optionally extend scripts/promote.py with --artifact-sha256 (Lead-Infra); then resume Lead-Runtime on PR-P.2 from 41e1265 against the new spec.yaml + model_card.md sha256s. Runtime spec: load current_paper.regime_v0_1_0 from registry, verify all 6 artifact sha256s, emit RegimeState with regime_label from the state_map and never "crisis" (per crisis_rule.reserved_for_v0_2_0).

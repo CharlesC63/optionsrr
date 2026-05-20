@@ -1917,3 +1917,122 @@ lands, Stage 3 is the read-only Auditor review of the merged PR-P.1 +
 PR-P.2 pair (Step 8.7), then the Phase 8 Step 8.8 one-line closeout to
 MASTER_LOG.
 
+## 2026-05-20 — PR-P.2 HALT on mapping gap → PR-P.1.1 (Lead-C) state_map + crisis_rule MERGED
+
+### Lead-Runtime correctly halted PR-P.2 on outcome (C)
+
+Spawned Lead-Runtime for PR-P.2 (regime runtime NODE). It correctly
+halted under outcome (C) — neither `spec.yaml` nor `model_card.md` nor
+any other Quants-owned file defined how the HMM's 4 integer states map
+to the 5 `RegimeState.regime_label` Literal values, and there was no
+rule for when to emit `"crisis"` (HMM has 4 states; contract has 5
+labels). hmmlearn state ordering is arbitrary; the semantic
+interpretation of HMM hidden states is a Quants domain decision per
+LOCK-001. The branch `feat/phase8-regime-node-v0_1_0` was pushed at
+`41e1265` with **only** a gap report (`optionsr_logs/board_reports/
+regime_node_v0_1_0_mapping_gap.md`) — no inference code, no PR opened.
+The worktree at `worktrees/regime-runtime/` is preserved for resume.
+
+### Charles picked Path A — Quants amends spec.yaml
+
+Three resolution paths: (A) Lead-C amends spec.yaml + model_card.md
+(in Quants allow-list, smallest blast radius), (B) author LOCK-010
+formal Quants↔Devs interface (governance overhead), (C) Platform PR
+restricting `RegimeState` Literal to 4 labels for v0.1.0 (largest
+blast radius). Charles picked (A) and tweaked the recommendation: use
+`crisis_rule: reserved_for_v0_2_0: true` rather than inventing an
+unvalidated VIX threshold today.
+
+### PR-P.1.1 shipped (squash `a93de15`)
+
+Lead-C amended `src/optionsr/sleeves/_regime/spec.yaml` with:
+
+- **`state_map`** — deterministic post-hoc assignment from the trained
+  HMM's `model.means_` matrix (inverse-standardized to raw units):
+  - HMM `0` → `chop` (residual after the other three rules apply)
+  - HMM `1` → `high_vol` (highest mean `x2_spy_atm30iv` of remaining)
+  - HMM `2` → `trend_up` (highest mean `x1_spy_logret_lag1`)
+  - HMM `3` → `trend_down` (lowest mean `x1_spy_logret_lag1`)
+  - Bijection on 4 non-crisis labels; no tiebreak triggered.
+- **`crisis_rule: { reserved_for_v0_2_0: true }`** — v0.1.0 emits only
+  4 of 5 contract labels. The empirical 0.40 ATM-IV threshold survey
+  (initially proposed by Lead-C as option (a)) is preserved as the
+  "Why crisis was deferred — annex for v0.2.0 design" section of
+  `model_card.md` and the train report. Three v0.2.0 candidates
+  documented: 5-state HMM, calibrated sidecar classifier, hybrid.
+
+### Re-upload — sha256 changes
+
+Updated S3 v0.1.0 artifacts (only spec.yaml + model_card.md re-uploaded
+in-place; weights unchanged):
+
+| Artifact | Old sha256 | New sha256 |
+|---|---|---|
+| `spec.yaml` | `0853d18e…` | **`82227d72…2c3ac0a`** |
+| `model_card.md` | `3835a96b…` | **`30b59a9c…6cba5214`** |
+
+Unchanged (verified via S3 round-trip): `hmm.pkl` (`74127b25…`),
+`lightgbm.txt` (`f3a8ca13…`), `standardizer.pkl` (`67252e05…`),
+`cpcv_results.parquet` (`55d2e41a…`).
+
+### Registry update deferred
+
+`scripts/promote.py --help` confirms the CLI is
+`--slot / --key / --artifact-uri / --metrics-json / --lock-ref /
+--force` only — no `--artifact-sha256` and no `--metadata` flag.
+Extending promote.py to carry an `artifact_sha256:` block in the
+registry entry is in Infra's allow-list per LOCK-001; PR-P.1.1
+documented the gap and left `models/registry.yaml` untouched. Lead-
+Runtime (PR-P.2) will use the PR-P.1.1 PR-body sha256s as the
+interim trust anchor when it resumes, until a Lead-Infra follow-up
+PR extends promote.py.
+
+### Verification
+
+- All 8 required CI checks green on PR #37.
+- Pytest baseline 864 + 7 → 872 + 7 (+8 in
+  `tests/sleeves/_regime/test_spec_mapping.py`: spec.yaml parses,
+  state_map has exactly 4 integer keys (0-3), values are non-crisis
+  regime labels, `"crisis"` NOT in state_map values, bijection on
+  4 labels, `crisis_rule.reserved_for_v0_2_0 is True`, no active
+  threshold block, LOCK-006 + LOCK-003 cited).
+- `gh pr view 37 --json state,mergeCommit` → MERGED at `a93de15`.
+- Worktree `worktrees/regime-spec-mapping/` + local branch removed
+  after squash.
+
+### Scope notes
+
+- `src/optionsr/agents/` untouched (Lead-Runtime's territory).
+- `src/optionsr/contracts.py` untouched (Platform's; LOCK-003 v1.0.0
+  preserved).
+- `models/registry.yaml`, `scripts/promote.py`, `infra/**` untouched
+  (Infra's territory; registry update deferred).
+- `.claude/hooks/ship-rule-check.sh` untouched (LOCK-006 / `_regime/`
+  / classifier / HMM / lightgbm keywords in commit subject + PR body
+  satisfied the existing exemption).
+- No LOCK file modified. LOCK-001, LOCK-003, LOCK-006 all green.
+- Model weights unchanged.
+- The user's ~50 unrelated dirty files in main checkout remained
+  untouched.
+- Commit messages scrubbed of `Co-Authored-By` and "Generated with
+  Claude Code" trailers.
+
+### Next
+
+Two open paths to choose between before resuming PR-P.2:
+
+1. **Lead-Infra extends `scripts/promote.py`** with `--artifact-sha256`
+   support, amends `current_paper.regime_v0_1_0` to add the
+   per-artifact sha256 manifest. Lead-Runtime then reads sha256s from
+   the registry (no hardcoded constants in the loader).
+2. **Lead-Runtime resumes PR-P.2 immediately** against the PR-P.1.1
+   PR-body sha256s (interim trust anchor). Cleaner deferred-extension
+   path: Lead-Infra ships the promote.py extension whenever; Lead-
+   Runtime can drop the hardcoded constants and read from registry in
+   a follow-up after that.
+
+Either way, Lead-Runtime resumes from `41e1265` on
+`feat/phase8-regime-node-v0_1_0`, with the new spec.yaml + model_card.md
+sha256s in hand and the deterministic state_map / `reserved_for_v0_2_0`
+crisis_rule to drive `predict(state: MarketState) -> RegimeState`.
+
