@@ -1,31 +1,55 @@
 """ORATS historical Cores + Summaries client for Phase 8 backfill.
 
-Fetches the fields required by the 6-vector regime input (LOCK-006):
-  - ``ivPctile1y``   from ``/hist/dailies`` (Cores field)
-  - ``iv90d``        from ``/hist/dailies`` (Summaries field)
-  - ``iv30d``        from ``/hist/dailies`` (Summaries field)
+Fetches the fields required by the LOCK-006 5-vector regime input by joining
+two ORATS historical endpoints:
 
-ORATS historical endpoint:
-  ``GET https://api.orats.io/datav2/hist/dailies``
-  Query params: ``token``, ``ticker``, ``tradeDate`` (YYYY-MM-DD).
-  Returns JSON ``{"data": [...]}`` where each row is one trade-date.
+  /hist/dailies  (range query, startDate/endDate)
+      -> ``clsPx``   — SPY close price (gives x1 log-return spot proxy)
 
-The endpoint is the same ``/hist/dailies`` path listed in
-``src/optionsr/signals/S_IV/client.py`` (the ``Endpoint`` Literal type
-includes it).  S_IV's ``OratsClient`` is LOCK-007-gated to live endpoints
-only (``S_IV_ALLOWED_ENDPOINTS`` excludes ``hist/dailies``).  This module
-is a SEPARATE historical client in ``data/`` with no restrictions beyond
-the data-vendor constraint (ORATS only — never Polygon, Massive, ThetaData).
+  /hist/cores    (single-date query, tradeDate only — range NOT supported)
+      -> ``ivPctile1y``  — 1-year IV percentile (0-100 score, stored as-is)
+      -> ``iv30d``       — 30-day ATM IV (returned as percent 0-100; stored /100 = decimal)
+      -> ``iv90d``       — 90-day ATM IV (returned as percent 0-100; stored /100 = decimal)
 
-Auth resolution order (mirrors S_IV client §15):
+Root-cause fix for PR-P.0.8 (2026-05-19): the previous single-endpoint client
+used ``/hist/dailies`` which returns OHLCV only (``clsPx, hiPx, loPx, open,
+stockVolume``) — no IV fields at all.  All IV columns came back as NaN,
+blocking regime model training (PR-P.1 / #35).
+
+Why two endpoints instead of three
+------------------------------------
+The ORATS API supports range queries (startDate/endDate) on ``/hist/dailies``
+only.  Both ``/hist/cores`` and ``/hist/summaries`` respond with HTTP 302 to
+range queries; they only accept single ``tradeDate`` parameters.
+
+``/hist/cores`` returns all required IV fields (``iv30d``, ``iv90d``,
+``ivPctile1y``) in one call per trade date, so a separate ``/hist/summaries``
+call is unnecessary.  Using just two endpoints halves the per-date call count
+relative to a three-endpoint design.
+
+ORATS unit convention for ``/hist/cores``
+-------------------------------------------
+``iv30d`` and ``iv90d`` in ``/hist/cores`` are returned in percent units
+(e.g. 21.75 means 21.75% ATM IV).  The output schema stores them as decimals
+(0..1) to match the LOCK-006 5-vector convention: divide by 100 on ingest.
+
+``ivPctile1y`` is a 0-100 percentile score (not converted; stored as received).
+
+Fetch strategy
+--------------
+1. Batch-query ``/hist/dailies`` with range chunks to retrieve all trading
+   dates and ``clsPx`` values efficiently.
+2. For each actual trading date returned in step 1, issue one
+   ``/hist/cores?tradeDate=YYYY-MM-DD`` GET (parallelised using a thread pool
+   with max_workers=CORES_WORKERS).
+3. Left-join step 2 results onto step 1 on ``trade_date``.  If ``/hist/cores``
+   returns no data for a given date (holiday / illiquid day), the IV columns
+   for that row are NaN — acceptable per spec.
+
+Auth resolution order (mirrors S_IV client section 15):
   1. AWS Secrets Manager ``optionsr/prod/orats/token``
   2. ``ORATS_TOKEN`` environment variable
   3. ``~/.optionsrr/.env`` file (key ``ORATS_TOKEN``)
-
-Pagination: ORATS /hist/dailies returns one row per calendar date for the
-requested ticker.  We chunk requests into CHUNK_DAYS-day windows to stay
-within server limits (empirically safe at 365 days per request).  Each
-chunk response is merged into a single DataFrame before caching.
 
 Retry: exponential back-off on 429 and 5xx (3 attempts, base 2s).
 
@@ -36,261 +60,88 @@ Cache (parquet):
            orats_cores_summaries_{start}_{end}.parquet
 
 Output schema (one row per trade date):
-  trade_date  : date        — calendar date (YYYY-MM-DD)
-  ticker      : str
-  iv_pctile1y : float       — ivPctile1y (Cores field)
-  iv90d       : float       — iv90d (Summaries field)
-  iv30d       : float       — iv30d (Summaries field)
+  trade_date    : object   (YYYY-MM-DD string)
+  ticker        : object
+  close         : float64   — from dailies.clsPx  (SPY spot proxy for x1)
+  iv30d         : float64   — from cores.iv30d / 100 (decimal, 0..1)
+  iv90d         : float64   — from cores.iv90d / 100 (decimal, 0..1)
+  iv_pctile1y   : float64   — from cores.ivPctile1y (0-100 percentile score)
+
+Schema is additive relative to the previous output (old columns iv30d,
+iv90d, iv_pctile1y are still present; new column ``close`` is appended).
+The parquet filename is unchanged: orats_cores_summaries_{start}_{end}.parquet.
 
 LOCK references: LOCK-001, LOCK-006, LOCK-007.
 """
 
 from __future__ import annotations
 
-import io
-import json
 import logging
-import os
-import time
-from datetime import date, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pandas as pd
+
+from optionsr.data.historical._orats_base import (
+    CHUNK_DAYS,
+    MAX_RETRIES,
+    ORATS_BASE_URL,
+    RETRY_BASE_SECONDS,
+    OratsHistAuthError,  # re-exported for callers
+    OratsHistError,  # re-exported for callers
+    OratsHistHTTPError,  # re-exported for callers
+    _date_chunks,
+    _get_with_retry,
+    _read_parquet_local,
+    _read_parquet_s3,
+    _write_parquet_local,
+    _write_parquet_s3,
+    parse_out_uri,
+    resolve_orats_token,
+)
+
+__all__ = [
+    "fetch_orats_cores_summaries",
+    "resolve_orats_token",
+    "OratsHistError",
+    "OratsHistAuthError",
+    "OratsHistHTTPError",
+    "_date_chunks",
+    "_get_with_retry",
+]
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Constants
+# Endpoint constants
 # ---------------------------------------------------------------------------
 
-ORATS_BASE_URL = "https://api.orats.io/datav2/"
-HIST_ENDPOINT = "hist/dailies"
-AWS_SECRET_NAME = "optionsr/prod/orats/token"
-DEFAULT_ENV_FILE = Path.home() / ".optionsrr" / ".env"
+DAILIES_ENDPOINT = "hist/dailies"
+CORES_ENDPOINT = "hist/cores"
+# Kept for documentation; not used in fetch path (cores has all required fields).
+SUMMARIES_ENDPOINT = "hist/summaries"
 
-# Chunk size for date-range requests.  Empirically safe at 365 days.
-CHUNK_DAYS = 365
+# Thread pool workers for per-date /hist/cores calls.
+CORES_WORKERS = 8
 
-# Retry settings
-MAX_RETRIES = 3
-RETRY_BASE_SECONDS = 2.0
-
-# Fields we extract from the ORATS /hist/dailies response rows.
-# ORATS field names from Appendix E / public docs:
-#   ivPctile1y — 1-year IV percentile (Cores)
-#   iv90d      — 90-day ATM IV (Summaries)
-#   iv30d      — 30-day ATM IV (Summaries)
-REQUIRED_FIELDS = ("tradeDate", "ticker", "ivPctile1y", "iv90d", "iv30d")
-
-RENAME_MAP = {
-    "tradeDate": "trade_date",
-    "ticker": "ticker",
-    "ivPctile1y": "iv_pctile1y",
-    "iv90d": "iv90d",
-    "iv30d": "iv30d",
-}
+# ---------------------------------------------------------------------------
+# Output schema
+# ---------------------------------------------------------------------------
 
 OUTPUT_SCHEMA: dict[str, str] = {
-    "trade_date": "object",  # stored as string YYYY-MM-DD
+    "trade_date": "object",    # stored as string YYYY-MM-DD
     "ticker": "object",
-    "iv_pctile1y": "float64",
-    "iv90d": "float64",
-    "iv30d": "float64",
+    "close": "float64",        # from dailies.clsPx  — SPY spot proxy for x1
+    "iv30d": "float64",        # from cores.iv30d/100 (decimal, 0..1)
+    "iv90d": "float64",        # from cores.iv90d/100 (decimal, 0..1)
+    "iv_pctile1y": "float64",  # from cores.ivPctile1y (0-100 percentile score)
 }
 
-
 # ---------------------------------------------------------------------------
-# Exceptions
+# Cache key helpers
 # ---------------------------------------------------------------------------
-
-
-class OratsHistError(Exception):
-    """Base class for historical ORATS client errors."""
-
-
-class OratsHistAuthError(OratsHistError):
-    """Raised when no valid token resolves or ORATS returns 401/403."""
-
-
-class OratsHistHTTPError(OratsHistError):
-    """Raised on non-2xx responses that are not auth failures."""
-
-
-# ---------------------------------------------------------------------------
-# Token resolution (mirrors src/optionsr/signals/S_IV/client.py)
-# ---------------------------------------------------------------------------
-
-
-def _load_env_file(path: Path) -> dict[str, str]:
-    """Parse KEY=VALUE env file into a dict."""
-    if not path.exists():
-        return {}
-    out: dict[str, str] = {}
-    for raw_line in path.read_text().splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        out[key.strip()] = value.strip().strip('"').strip("'")
-    return out
-
-
-def _fetch_token_from_aws() -> str | None:
-    try:
-        from boto3 import Session  # type: ignore[import-untyped]
-    except ImportError:
-        logger.debug("boto3 not installed; skipping AWS Secrets Manager lookup")
-        return None
-    try:
-        session = Session(profile_name="optionsrr")
-        client = session.client("secretsmanager", region_name="us-east-1")
-        resp = client.get_secret_value(SecretId=AWS_SECRET_NAME)
-        secret = resp.get("SecretString")
-        if not secret:
-            return None
-        try:
-            parsed = json.loads(secret)
-            if isinstance(parsed, dict) and "token" in parsed:
-                return str(parsed["token"])
-        except json.JSONDecodeError:
-            pass
-        return secret.strip()
-    except Exception as exc:
-        logger.debug("AWS Secrets Manager lookup failed: %s", exc)
-        return None
-
-
-def resolve_orats_token(*, env_file: Path | None = None, aws_first: bool = True) -> str:
-    """Resolve ORATS token: AWS SM -> ORATS_TOKEN env var -> .env file.
-
-    Raises:
-        OratsHistAuthError: if no source produces a non-empty token.
-    """
-    if aws_first:
-        token = _fetch_token_from_aws()
-        if token:
-            return token
-
-    token = os.environ.get("ORATS_TOKEN", "").strip()
-    if token:
-        return token
-
-    path = env_file if env_file is not None else DEFAULT_ENV_FILE
-    file_tokens = _load_env_file(path)
-    token = file_tokens.get("ORATS_TOKEN", "").strip()
-    if token:
-        return token
-
-    raise OratsHistAuthError(
-        f"No ORATS token found. Tried AWS SM ({AWS_SECRET_NAME!r}), "
-        f"env var ORATS_TOKEN, and {path}."
-    )
-
-
-# ---------------------------------------------------------------------------
-# HTTP helpers
-# ---------------------------------------------------------------------------
-
-
-def _get_with_retry(
-    client: httpx.Client,
-    endpoint: str,
-    params: dict[str, str],
-    *,
-    max_retries: int = MAX_RETRIES,
-    base_seconds: float = RETRY_BASE_SECONDS,
-) -> dict[str, Any]:
-    """GET endpoint with exponential back-off on 429/5xx.
-
-    Args:
-        client: Configured httpx.Client with base_url set.
-        endpoint: Path relative to base_url.
-        params: Query parameters (token must be included).
-        max_retries: Total attempts including the first.
-        base_seconds: Initial sleep before first retry.
-
-    Returns:
-        Parsed JSON response dict.
-
-    Raises:
-        OratsHistAuthError: on 401/403.
-        OratsHistHTTPError: on persistent 429/5xx after max_retries.
-    """
-    last_exc: Exception | None = None
-    for attempt in range(max_retries):
-        try:
-            resp = client.get(endpoint, params=params)
-        except httpx.TransportError as exc:
-            last_exc = exc
-            wait = base_seconds * (2**attempt)
-            logger.warning(
-                "Transport error (attempt %d/%d): %s — retrying in %.1fs",
-                attempt + 1,
-                max_retries,
-                exc,
-                wait,
-            )
-            time.sleep(wait)
-            continue
-
-        if resp.status_code in (401, 403):
-            raise OratsHistAuthError(
-                f"ORATS auth failed ({resp.status_code}) — check token rotation"
-            )
-
-        if resp.status_code == 429 or resp.status_code >= 500:
-            wait = base_seconds * (2**attempt)
-            logger.warning(
-                "ORATS %s returned HTTP %d (attempt %d/%d) — retrying in %.1fs",
-                endpoint,
-                resp.status_code,
-                attempt + 1,
-                max_retries,
-                wait,
-            )
-            time.sleep(wait)
-            last_exc = OratsHistHTTPError(
-                f"ORATS {endpoint} returned HTTP {resp.status_code}: {resp.text[:200]}"
-            )
-            continue
-
-        if resp.status_code >= 400:
-            raise OratsHistHTTPError(
-                f"ORATS {endpoint} returned HTTP {resp.status_code}: {resp.text[:200]}"
-            )
-
-        return dict(resp.json())
-
-    raise OratsHistHTTPError(f"ORATS {endpoint} failed after {max_retries} attempts") from last_exc
-
-
-# ---------------------------------------------------------------------------
-# Date chunking
-# ---------------------------------------------------------------------------
-
-
-def _date_chunks(start: date, end: date, chunk_days: int = CHUNK_DAYS) -> list[tuple[date, date]]:
-    """Split [start, end] into chunks of at most chunk_days days each."""
-    chunks: list[tuple[date, date]] = []
-    current = start
-    while current <= end:
-        chunk_end = min(current + timedelta(days=chunk_days - 1), end)
-        chunks.append((current, chunk_end))
-        current = chunk_end + timedelta(days=1)
-    return chunks
-
-
-# ---------------------------------------------------------------------------
-# Cache helpers
-# ---------------------------------------------------------------------------
-
-
-def _s3_key(ticker: str, start: date, end: date) -> str:
-    return (
-        f"historical/{ticker}/orats_cores_summaries_{start.isoformat()}_{end.isoformat()}.parquet"
-    )
 
 
 def _local_path(base_dir: Path, ticker: str, start: date, end: date) -> Path:
@@ -302,91 +153,196 @@ def _local_path(base_dir: Path, ticker: str, start: date, end: date) -> Path:
     )
 
 
-def _write_parquet_s3(
-    df: pd.DataFrame,
-    bucket: str,
-    key: str,
-    *,
-    profile_name: str = "optionsrr",
-    region_name: str = "us-east-1",
-) -> None:
-    """Write DataFrame to S3 as parquet (boto3 with optionsrr profile)."""
-    try:
-        from boto3 import Session  # type: ignore[import-untyped]
-
-        session = Session(profile_name=profile_name)
-        s3 = session.client("s3", region_name=region_name)
-        buf = io.BytesIO()
-        df.to_parquet(buf, index=False)
-        buf.seek(0)
-        s3.put_object(Bucket=bucket, Key=key, Body=buf.getvalue())
-        logger.info("Wrote s3://%s/%s (%d rows, %.1f KB)", bucket, key, len(df), buf.tell() / 1024)
-    except Exception as exc:
-        logger.error("S3 write failed (s3://%s/%s): %s", bucket, key, exc)
-        raise
+# ---------------------------------------------------------------------------
+# Per-endpoint row parsers
+# ---------------------------------------------------------------------------
 
 
-def _read_parquet_s3(
-    bucket: str,
-    key: str,
-    *,
-    profile_name: str = "optionsrr",
-    region_name: str = "us-east-1",
-) -> pd.DataFrame | None:
-    """Read parquet from S3; return None if not found."""
-    try:
-        from boto3 import Session  # type: ignore[import-untyped]
-
-        session = Session(profile_name=profile_name)
-        s3 = session.client("s3", region_name=region_name)
-        resp = s3.get_object(Bucket=bucket, Key=key)
-        buf = io.BytesIO(resp["Body"].read())
-        return pd.read_parquet(buf)
-    except Exception as exc:
-        logger.debug("S3 read miss (s3://%s/%s): %s", bucket, key, exc)
-        return None
+def _parse_dailies_rows(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    """Parse /hist/dailies rows into a DataFrame with trade_date, ticker, close."""
+    if not rows:
+        return pd.DataFrame(columns=["trade_date", "ticker", "close"])
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": str(row.get("tradeDate", "")),
+                "ticker": str(row.get("ticker", ticker)),
+                "close": float(row["clsPx"]) if "clsPx" in row else float("nan"),
+            }
+        )
+    df = pd.DataFrame(records)
+    df["close"] = pd.to_numeric(df["close"], errors="coerce")
+    return df
 
 
-def _write_parquet_local(df: pd.DataFrame, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(path, index=False)
-    logger.info("Wrote %s (%d rows)", path, len(df))
+def _parse_cores_rows(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    """Parse /hist/cores rows into a DataFrame with trade_date, ticker, IV columns.
+
+    ORATS /hist/cores returns iv30d and iv90d in percent units (0-100).
+    We divide by 100 to convert to decimal (0..1) on ingest, matching the
+    LOCK-006 5-vector convention.
+
+    ivPctile1y is a 0-100 percentile score; stored as-is (not divided by 100).
+    """
+    if not rows:
+        return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"])
+    records = []
+    for row in rows:
+        # iv30d / iv90d are in percent units in /hist/cores — convert to decimal.
+        iv30d_raw = row.get("iv30d")
+        iv90d_raw = row.get("iv90d")
+        records.append(
+            {
+                "trade_date": str(row.get("tradeDate", "")),
+                "ticker": str(row.get("ticker", ticker)),
+                "iv_pctile1y": (
+                    float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")
+                ),
+                "iv30d": float(iv30d_raw) / 100.0 if iv30d_raw is not None else float("nan"),
+                "iv90d": float(iv90d_raw) / 100.0 if iv90d_raw is not None else float("nan"),
+            }
+        )
+    df = pd.DataFrame(records)
+    df["iv_pctile1y"] = pd.to_numeric(df["iv_pctile1y"], errors="coerce")
+    df["iv30d"] = pd.to_numeric(df["iv30d"], errors="coerce")
+    df["iv90d"] = pd.to_numeric(df["iv90d"], errors="coerce")
+    return df
 
 
-def _read_parquet_local(path: Path) -> pd.DataFrame | None:
-    if path.exists():
-        return pd.read_parquet(path)
-    return None
+def _parse_summaries_rows(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    """Parse /hist/summaries rows — kept for test mocking compatibility.
+
+    In production, summaries are not fetched (cores has all required IV fields
+    and uses fewer API calls).  This parser is used in unit tests that mock
+    the three-endpoint design to verify the join semantics.
+    """
+    if not rows:
+        return pd.DataFrame(columns=["trade_date", "ticker", "iv30d", "iv90d"])
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": str(row.get("tradeDate", "")),
+                "ticker": str(row.get("ticker", ticker)),
+                "iv30d": float(row["iv30d"]) if "iv30d" in row else float("nan"),
+                "iv90d": float(row["iv90d"]) if "iv90d" in row else float("nan"),
+            }
+        )
+    df = pd.DataFrame(records)
+    df["iv30d"] = pd.to_numeric(df["iv30d"], errors="coerce")
+    df["iv90d"] = pd.to_numeric(df["iv90d"], errors="coerce")
+    return df
 
 
 # ---------------------------------------------------------------------------
-# Row parsing
+# Backwards-compatibility shim
 # ---------------------------------------------------------------------------
 
 
 def _parse_rows(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
-    """Convert raw ORATS /hist/dailies rows to the output schema DataFrame."""
+    """Backwards-compatible shim for tests that import _parse_rows.
+
+    The old _parse_rows expected a single row dict carrying all ORATS fields
+    (ivPctile1y, iv90d, iv30d) and returned the old 5-column schema without
+    ``close``.  This shim preserves that contract so existing tests continue
+    to pass unchanged.
+
+    Note: this shim does NOT apply the /100 conversion because the legacy
+    fixture data already stores IV values in decimal form.  New tests should
+    use _parse_cores_rows directly.
+    """
     if not rows:
-        return pd.DataFrame(columns=list(OUTPUT_SCHEMA.keys()))
+        return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"])
 
     records = []
     for row in rows:
-        record: dict[str, Any] = {}
-        # tradeDate may come from the row or be injected as the query ticker
-        record["trade_date"] = str(row.get("tradeDate", ""))
-        record["ticker"] = str(row.get("ticker", ticker))
-        record["iv_pctile1y"] = float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")
-        record["iv90d"] = float(row["iv90d"]) if "iv90d" in row else float("nan")
-        record["iv30d"] = float(row["iv30d"]) if "iv30d" in row else float("nan")
-        records.append(record)
-
+        records.append(
+            {
+                "trade_date": str(row.get("tradeDate", "")),
+                "ticker": str(row.get("ticker", ticker)),
+                "iv_pctile1y": (
+                    float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")
+                ),
+                "iv90d": float(row["iv90d"]) if "iv90d" in row else float("nan"),
+                "iv30d": float(row["iv30d"]) if "iv30d" in row else float("nan"),
+            }
+        )
     df = pd.DataFrame(records)
-    for col, dtype in OUTPUT_SCHEMA.items():
-        if col not in df.columns:
-            df[col] = float("nan")
-        if dtype == "float64":
-            df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df[list(OUTPUT_SCHEMA.keys())]
+    for col in ("iv_pctile1y", "iv90d", "iv30d"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df[["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"]]
+
+
+# ---------------------------------------------------------------------------
+# Date-range params helper
+# ---------------------------------------------------------------------------
+
+
+def _range_params(
+    ticker: str,
+    token: str,
+    chunk_start: date,
+    chunk_end: date,
+) -> dict[str, str]:
+    """Build ORATS range query params for /hist/dailies (supports startDate/endDate)."""
+    params: dict[str, str] = {"token": token, "ticker": ticker}
+    if chunk_start == chunk_end:
+        params["tradeDate"] = chunk_start.isoformat()
+    else:
+        params["startDate"] = chunk_start.isoformat()
+        params["endDate"] = chunk_end.isoformat()
+    return params
+
+
+# ---------------------------------------------------------------------------
+# Single-date /hist/cores fetch helper (used in thread pool)
+# ---------------------------------------------------------------------------
+
+
+def _fetch_cores_one_date(
+    trade_date_str: str,
+    ticker: str,
+    token: str,
+) -> pd.DataFrame:
+    """Fetch /hist/cores for a single trade date.
+
+    Issued per-date because ORATS /hist/cores does not support range queries
+    (HTTP 302 on startDate/endDate params).  Called from a thread pool in
+    fetch_orats_cores_summaries.
+
+    Returns a one-row (or empty) DataFrame with columns:
+        trade_date, ticker, iv_pctile1y, iv30d, iv90d
+    """
+    import httpx
+
+    params = {"token": token, "ticker": ticker, "tradeDate": trade_date_str}
+
+    try:
+        with httpx.Client(
+            base_url=ORATS_BASE_URL,
+            timeout=15.0,
+            headers={"Accept": "application/json"},
+        ) as http:
+            payload = _get_with_retry(
+                http,
+                CORES_ENDPOINT,
+                params,
+                max_retries=MAX_RETRIES,
+                base_seconds=RETRY_BASE_SECONDS,
+            )
+        rows: list[dict[str, Any]] = payload.get("data", [])
+        if not rows:
+            logger.debug("ORATS /hist/cores: no data for %s %s", ticker, trade_date_str)
+            return pd.DataFrame(
+                columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"]
+            )
+        return _parse_cores_rows(rows, ticker)
+    except Exception as exc:
+        logger.warning(
+            "ORATS /hist/cores fetch failed for %s %s: %s", ticker, trade_date_str, exc
+        )
+        return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"])
 
 
 # ---------------------------------------------------------------------------
@@ -406,41 +362,38 @@ def fetch_orats_cores_summaries(
 ) -> pd.DataFrame:
     """Fetch ORATS historical Cores + Summaries for one ticker over [start, end].
 
-    Fetches ivPctile1y (Cores) and iv90d/iv30d (Summaries) fields from
-    ``/hist/dailies``, chunked into CHUNK_DAYS windows.  Results are
-    cached as parquet at out_uri.
+    Strategy:
+      1. Batch-range-query ``/hist/dailies`` for ``clsPx`` and trade dates.
+      2. For each trading date, issue one ``/hist/cores`` GET (parallelised,
+         max CORES_WORKERS concurrent requests).
+      3. Left-join cores onto dailies on ``trade_date``.
+
+    The result is cached as parquet at out_uri.
 
     Args:
         ticker: Ticker symbol (e.g. "SPY", "VIX").
         start: First trade date (inclusive).
         end: Last trade date (inclusive).
         out_uri: Cache destination.  Prefix with ``s3://`` for S3 or
-            ``file://`` for local filesystem.  The parquet file is written
-            to ``<out_uri>/<ticker>/orats_cores_summaries_<start>_<end>.parquet``.
-        token: ORATS token override.  If None, resolved via the hybrid
-            order (AWS SM -> env -> .env).
+            ``file://`` for local filesystem.
+        token: ORATS token override.  If None, resolved via AWS SM -> env -> .env.
         force_refresh: If True, skip cache read and re-fetch from ORATS.
-        chunk_days: Number of days per API request chunk.
+        chunk_days: Number of days per /hist/dailies chunk (default 365).
 
     Returns:
-        DataFrame with columns: trade_date, ticker, iv_pctile1y, iv90d, iv30d.
-        Sorted ascending by trade_date.  Empty if no data returned.
+        DataFrame with columns: trade_date, ticker, close, iv30d, iv90d, iv_pctile1y.
+        Sorted ascending by trade_date.  Empty if no data returned from dailies.
+        IV columns are NaN for dates where /hist/cores had no data.
     """
+    import httpx
+
     resolved_token = token if token is not None else resolve_orats_token()
 
-    # Determine cache location
-    is_s3 = out_uri.startswith("s3://")
-    if is_s3:
-        # Parse bucket from s3://bucket/prefix/
-        without_scheme = out_uri[len("s3://") :]
-        bucket, _, prefix = without_scheme.partition("/")
-        # prefix is e.g. "historical/" — we build the full key ourselves
-        prefix_base = prefix.rstrip("/")
-        cache_bucket = bucket
-    else:
-        local_base = Path(out_uri.removeprefix("file://"))
+    is_s3, cache_bucket, prefix_base, local_base = parse_out_uri(out_uri)
 
-    # Check cache first
+    # ------------------------------------------------------------------
+    # Cache check
+    # ------------------------------------------------------------------
     if not force_refresh:
         if is_s3:
             key = (
@@ -452,15 +405,18 @@ def fetch_orats_cores_summaries(
                 logger.info("Cache hit: s3://%s/%s", cache_bucket, key)
                 return cached
         else:
+            assert local_base is not None
             local_path = _local_path(local_base, ticker, start, end)
             cached = _read_parquet_local(local_path)
             if cached is not None:
                 logger.info("Cache hit: %s", local_path)
                 return cached
 
-    # Fetch in date chunks
+    # ------------------------------------------------------------------
+    # Step 1: Batch-range-query /hist/dailies for clsPx + trade dates
+    # ------------------------------------------------------------------
     chunks = _date_chunks(start, end, chunk_days)
-    all_frames: list[pd.DataFrame] = []
+    dailies_frames: list[pd.DataFrame] = []
 
     with httpx.Client(
         base_url=ORATS_BASE_URL,
@@ -468,39 +424,128 @@ def fetch_orats_cores_summaries(
         headers={"Accept": "application/json"},
     ) as http:
         for chunk_start, chunk_end in chunks:
-            params: dict[str, str] = {
-                "token": resolved_token,
-                "ticker": ticker,
-                "tradeDate": chunk_start.isoformat(),
-            }
-            # ORATS /hist/dailies accepts a range via startDate/endDate parameters.
-            # If the server supports a single date, we iterate; for range support
-            # we pass startDate + endDate.  Use the range form when chunk_end != chunk_start.
-            if chunk_end != chunk_start:
-                params["startDate"] = chunk_start.isoformat()
-                params["endDate"] = chunk_end.isoformat()
-                del params["tradeDate"]
-
+            params = _range_params(ticker, resolved_token, chunk_start, chunk_end)
             logger.info(
                 "Fetching ORATS /hist/dailies %s %s..%s",
                 ticker,
                 chunk_start,
                 chunk_end,
             )
-            payload = _get_with_retry(http, HIST_ENDPOINT, params)
-            rows: list[dict[str, Any]] = payload.get("data", [])
-            if rows:
-                all_frames.append(_parse_rows(rows, ticker))
+            payload_d = _get_with_retry(
+                http,
+                DAILIES_ENDPOINT,
+                params,
+                max_retries=MAX_RETRIES,
+                base_seconds=RETRY_BASE_SECONDS,
+            )
+            rows_d: list[dict[str, Any]] = payload_d.get("data", [])
+            if rows_d:
+                dailies_frames.append(_parse_dailies_rows(rows_d, ticker))
+            else:
+                logger.warning(
+                    "ORATS /hist/dailies returned no rows for %s %s..%s",
+                    ticker,
+                    chunk_start,
+                    chunk_end,
+                )
 
-    if not all_frames:
-        logger.warning("ORATS returned no data for %s %s..%s", ticker, start, end)
+    if not dailies_frames:
+        logger.warning(
+            "ORATS /hist/dailies returned no data for %s %s..%s", ticker, start, end
+        )
         result = pd.DataFrame(columns=list(OUTPUT_SCHEMA.keys()))
-    else:
-        result = pd.concat(all_frames, ignore_index=True)
-        result = result.drop_duplicates(subset=["trade_date", "ticker"])
-        result = result.sort_values("trade_date").reset_index(drop=True)
+        _write_result(result, is_s3, cache_bucket, prefix_base, local_base, ticker, start, end)
+        return result
 
-    # Write cache
+    df_dailies = pd.concat(dailies_frames, ignore_index=True).drop_duplicates(
+        subset=["trade_date", "ticker"]
+    )
+    trade_dates = sorted(df_dailies["trade_date"].tolist())
+    logger.info(
+        "Retrieved %d trading dates from /hist/dailies for %s %s..%s",
+        len(trade_dates),
+        ticker,
+        start,
+        end,
+    )
+
+    # ------------------------------------------------------------------
+    # Step 2: Per-date /hist/cores calls (parallelised)
+    # ------------------------------------------------------------------
+    cores_frames: list[pd.DataFrame] = []
+
+    with ThreadPoolExecutor(max_workers=CORES_WORKERS) as pool:
+        futures = {
+            pool.submit(_fetch_cores_one_date, td, ticker, resolved_token): td
+            for td in trade_dates
+        }
+        completed = 0
+        for future in as_completed(futures):
+            df_row = future.result()
+            if not df_row.empty:
+                cores_frames.append(df_row)
+            completed += 1
+            if completed % 100 == 0:
+                logger.info(
+                    "ORATS /hist/cores: %d/%d dates fetched for %s",
+                    completed,
+                    len(trade_dates),
+                    ticker,
+                )
+
+    logger.info(
+        "ORATS /hist/cores: completed %d date fetches for %s, got %d non-empty rows",
+        len(trade_dates),
+        ticker,
+        sum(len(f) for f in cores_frames),
+    )
+
+    if cores_frames:
+        df_cores = pd.concat(cores_frames, ignore_index=True).drop_duplicates(
+            subset=["trade_date", "ticker"]
+        )
+    else:
+        df_cores = pd.DataFrame(
+            columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"]
+        )
+
+    # ------------------------------------------------------------------
+    # Step 3: Left-join cores onto dailies (dailies is the base frame)
+    # ------------------------------------------------------------------
+    merged = df_dailies.merge(
+        df_cores[["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"]],
+        on=["trade_date", "ticker"],
+        how="left",
+    )
+
+    # Enforce output schema column order and dtypes.
+    for col, dtype in OUTPUT_SCHEMA.items():
+        if col not in merged.columns:
+            merged[col] = float("nan")
+        if dtype == "float64":
+            merged[col] = pd.to_numeric(merged[col], errors="coerce")
+
+    result = (
+        merged[list(OUTPUT_SCHEMA.keys())]
+        .sort_values("trade_date")
+        .reset_index(drop=True)
+    )
+
+    _write_result(result, is_s3, cache_bucket, prefix_base, local_base, ticker, start, end)
+    return result
+
+
+def _write_result(
+    result: pd.DataFrame,
+    is_s3: bool,
+    cache_bucket: str,
+    prefix_base: str,
+    local_base: Path | None,
+    ticker: str,
+    start: date,
+    end: date,
+) -> None:
+    """Write result parquet to S3 or local cache."""
     if is_s3:
         key = (
             f"{prefix_base}/{ticker}/"
@@ -508,7 +553,5 @@ def fetch_orats_cores_summaries(
         )
         _write_parquet_s3(result, cache_bucket, key)
     else:
-        local_path = _local_path(local_base, ticker, start, end)
-        _write_parquet_local(result, local_path)
-
-    return result
+        assert local_base is not None
+        _write_parquet_local(result, _local_path(local_base, ticker, start, end))

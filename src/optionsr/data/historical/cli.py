@@ -67,7 +67,7 @@ ALL_SOURCES = (
 DEPRECATED_SOURCES = frozenset(("uw_darkpool", "orats_darkpool_proxy", "orats_gex_proxy"))
 
 EXPECTED_COLUMNS: dict[str, list[str]] = {
-    "orats": ["trade_date", "ticker", "iv_pctile1y", "iv90d", "iv30d"],
+    "orats": ["trade_date", "ticker", "close", "iv30d", "iv90d", "iv_pctile1y"],
     "orats_gex_real": [
         "trade_date",
         "ticker",
@@ -103,6 +103,15 @@ EXPECTED_COLUMNS: dict[str, list[str]] = {
         "block_put_score",
         "n_unusual_strikes",
     ],
+}
+
+# Columns that must not be 100% NaN when --strict-non-nan is passed to verify.
+# These are the upstream-data columns whose complete absence indicates a fetch bug
+# (e.g. wrong ORATS endpoint, missing API response).
+STRICT_NON_NAN_COLUMNS: dict[str, list[str]] = {
+    "orats": ["close", "iv30d", "iv90d", "iv_pctile1y"],
+    "orats_gex_real": ["gex_total", "gex_call", "gex_put", "spot_gamma_strike"],
+    "vix_slope": ["vix_slope"],
 }
 
 PARQUET_FILENAME_PATTERN: dict[str, str] = {
@@ -313,6 +322,8 @@ def _verify_s3_prefix(
     start: date,
     end: date,
     sources: list[str],
+    *,
+    strict_non_nan: bool = False,
 ) -> list[dict[str, Any]]:
     """Check S3 for each expected parquet file.  Returns per-file results."""
     import io
@@ -365,6 +376,19 @@ def _verify_s3_prefix(
                 else:
                     missing = sorted(expected_cols - actual_cols)
                     status["error"] = f"Missing columns: {missing}"
+                # --strict-non-nan check
+                if strict_non_nan and status["columns_ok"] and source in STRICT_NON_NAN_COLUMNS:
+                    for col in STRICT_NON_NAN_COLUMNS[source]:
+                        if col in df.columns and df[col].isna().all():
+                            uri = f"s3://{bucket}/{key}"
+                            msg = (
+                                f"strict-non-nan FAIL: column '{col}' is 100% NaN "
+                                f"in {uri}"
+                            )
+                            print(msg, file=sys.stderr)
+                            status["error"] = (status["error"] or "") + (
+                                f"; strict-non-nan: '{col}' 100% NaN"
+                            )
             except Exception as exc:
                 status["error"] = str(exc)
 
@@ -379,6 +403,8 @@ def _verify_local_prefix(
     start: date,
     end: date,
     sources: list[str],
+    *,
+    strict_non_nan: bool = False,
 ) -> list[dict[str, Any]]:
     """Check local filesystem for each expected parquet file."""
     import pandas as pd
@@ -415,6 +441,22 @@ def _verify_local_prefix(
                     else:
                         missing = sorted(expected_cols - actual_cols)
                         status["error"] = f"Missing columns: {missing}"
+                    # --strict-non-nan check
+                    if (
+                        strict_non_nan
+                        and status["columns_ok"]
+                        and source in STRICT_NON_NAN_COLUMNS
+                    ):
+                        for col in STRICT_NON_NAN_COLUMNS[source]:
+                            if col in df.columns and df[col].isna().all():
+                                msg = (
+                                    f"strict-non-nan FAIL: column '{col}' is 100% NaN "
+                                    f"in {path}"
+                                )
+                                print(msg, file=sys.stderr)
+                                status["error"] = (status["error"] or "") + (
+                                    f"; strict-non-nan: '{col}' 100% NaN"
+                                )
                 except Exception as exc:
                     status["error"] = str(exc)
             else:
@@ -534,10 +576,16 @@ def cmd_verify(args: argparse.Namespace) -> int:
         file=sys.stderr,
     )
 
+    strict_non_nan = getattr(args, "strict_non_nan", False)
+
     if is_s3:
-        results = _verify_s3_prefix(prefix, tickers, start, end, sources)
+        results = _verify_s3_prefix(
+            prefix, tickers, start, end, sources, strict_non_nan=strict_non_nan
+        )
     else:
-        results = _verify_local_prefix(prefix, tickers, start, end, sources)
+        results = _verify_local_prefix(
+            prefix, tickers, start, end, sources, strict_non_nan=strict_non_nan
+        )
 
     all_ok = True
     for r in results:
@@ -673,6 +721,20 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_verify.add_argument("--verbose", action="store_true", default=False)
+    p_verify.add_argument(
+        "--strict-non-nan",
+        dest="strict_non_nan",
+        action="store_true",
+        default=False,
+        help=(
+            "Fail (exit 1) if ANY required column in a parquet is 100%% NaN.  "
+            "Required columns per source: "
+            "orats -> close, iv30d, iv90d, iv_pctile1y; "
+            "orats_gex_real -> gex_total, gex_call, gex_put, spot_gamma_strike; "
+            "vix_slope -> vix_slope.  "
+            "Default OFF for backwards compatibility."
+        ),
+    )
 
     # --- upload -------------------------------------------------------------
     p_upload = sub.add_parser(
