@@ -1819,3 +1819,11 @@ Lead-C for Stage 1 against the 5-vector feature set.
 - 50-file pre-existing formatter drift left untouched per standing rule
 - Ready to spawn Lead-C for PR-P.1 (Regime MODEL: HMM + LightGBM twin + CPCV in src/optionsr/sleeves/_regime/)
 
+## 2026-05-19 23:34 EDT — PR-P.1 paused on upstream data, PR-P.0.8 fix merged
+- PR #35 (PR-P.1 Lead-C Regime MODEL v0.1.0) open with 8/8 CI green; training blocked on all-NaN upstream parquets
+- Root cause: wrong ORATS endpoint (/hist/dailies returns OHLCV only); confirmed by curl
+- PR #36 (PR-P.0.8 Lead-Infra) squash-merged as 0b8dc20: 2-endpoint dailies+cores join, close column added, --strict-non-nan verify flag
+- Repaired parquets: SPY/VIX cores 5125/5133 rows (iv30d ~10% NaN pre-2012 gap), vix_slope 4107/4115 rows (~5% NaN); GEX untouched
+- Tests 808+7 → 823+7
+- NEXT: push follow-up to PR #35 branch, re-run train.py against repaired data, register v0.1.0 to s3://optionsrr-models-569016464204/_regime/v0.1.0/
+
