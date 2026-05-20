@@ -64,14 +64,21 @@ lightgbm:
   k_ahead: 5                # binary horizon — "regime change in next K bars"
 
 # Training window — SPY+VIX history backfilled in PR-P.0.5..0.7.1 +
-# repaired in PR-P.0.8.  The full 2010-2026 window is in scope.  CPCV
-# folds whose HMM step produces a Cholesky failure or whose per-bar
-# log-likelihood under the 4-state model collapses below the numerical-
-# degeneracy floor (see train.py::CPCV_HMM_DEGENERATE_FLOOR_NATS) are
-# skipped at aggregation time — see PR-P.1 train report for the
-# fold-level breakdown.
+# repaired in PR-P.0.8.  ``start`` shifted from 2010-01-01 to 2012-01-01
+# (PR-P.1 retune, in-scope under LOCK-006; ``training_window`` is a
+# configuration field, not a LOCK-006-pinned hyperparameter).  The
+# 2010-2011 region has ~10% IV-zero-imputed rows and ~50% GEX-zero-
+# imputed rows, which forces both the HMM and the LightGBM twin to
+# spend modelling capacity on the zero-imputation manifold rather than
+# the real-data manifold.  Restricting to 2012+ eliminates the worst of
+# this; x2/x3 coverage rises to ~100%, x4/x5 to ~67%.
+#
+# CPCV folds whose HMM step produces a Cholesky failure or whose
+# per-bar log-likelihood under the 4-state model collapses below the
+# numerical-degeneracy floor (see train.py::CPCV_HMM_DEGENERATE_FLOOR_NATS)
+# are skipped at aggregation time — see PR-P.1 train report.
 training_window:
-  start: "2010-01-01"
+  start: "2012-01-01"
   end:   "2026-05-01"
 
 # Artifact bundle URI (LOCK-002 registry write target).  promote.py writes

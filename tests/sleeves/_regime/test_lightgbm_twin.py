@@ -80,3 +80,89 @@ def test_fit_and_evaluate_known_pattern() -> None:
     assert res.auc > 0.7, f"LightGBM AUC {res.auc:.3f} below 0.7 on learnable task"
     # Agreement metric should also be sensible when hmm_states matches y exactly.
     assert res.agreement_with_hmm > 0.7
+
+
+def test_f1_threshold_floor_rejects_degenerate_low() -> None:
+    """PR-P.1 floor: a threshold producing pos-rate << class prior is rejected."""
+    # Class prior 30% — picking a 0.99-threshold (predicts almost nothing)
+    # would naively maximise precision but produce a tiny F1 floor; the
+    # PR-P.1 floor rejects it because pred_pos_rate (~0) is outside the
+    # absolute [0.03, 0.60] band AND outside the relative [0.5p, 1.5p]
+    # band around 0.30.
+    rng = np.random.default_rng(0)
+    n = 1000
+    y_true = rng.choice([0, 1], size=n, p=[0.7, 0.3])
+    # A perverse "informative-but-extreme" probability vector: 99% of
+    # rows have proba below 0.1, but a single positive at 0.99 yields
+    # the F1-argmax in the un-floored sweep.
+    proba = np.full(n, 0.05)
+    proba[0] = 0.99
+    y_true[0] = 1
+
+    th = lightgbm_twin._best_f1_threshold(y_true, proba)
+    pred_rate = float((proba >= th).mean())
+    # Without the floor the sweep returns 0.99 → pred_rate=0.001 (way
+    # below absolute floor 0.03).  With the floor, the fallback kicks
+    # in and produces pred_rate close to the empirical positive rate
+    # (~0.30).  Either way pred_rate must clear the absolute floor.
+    assert pred_rate >= lightgbm_twin.F1_FLOOR_POS_RATE_MIN, (
+        f"threshold {th:.3f} gave pred_rate {pred_rate:.3f} below absolute floor "
+        f"{lightgbm_twin.F1_FLOOR_POS_RATE_MIN}"
+    )
+
+
+def test_f1_threshold_floor_rejects_degenerate_high() -> None:
+    """PR-P.1 floor: a threshold predicting almost-everything-positive is rejected."""
+    rng = np.random.default_rng(1)
+    n = 1000
+    y_true = rng.choice([0, 1], size=n, p=[0.7, 0.3])
+    # Build a proba distribution where threshold-at-the-low-end would
+    # predict ~95% positive (well above the 0.60 absolute ceiling).
+    # Distribution: 95% of rows have proba ~0.55, 5% have proba ~0.05.
+    proba = np.where(
+        rng.uniform(size=n) < 0.05,
+        rng.uniform(0.0, 0.10, n),
+        rng.uniform(0.50, 0.60, n),
+    )
+    th = lightgbm_twin._best_f1_threshold(y_true, proba)
+    pred_rate = float((proba >= th).mean())
+    # With this proba and class prior 0.30, the floor forces the
+    # threshold somewhere inside the 0.50..0.60 bulk so pred_rate
+    # collapses into the [0.15, 0.45] relative band.  It must at least
+    # clear the absolute ceiling.
+    assert pred_rate <= lightgbm_twin.F1_FLOOR_POS_RATE_MAX, (
+        f"threshold {th:.3f} gave pred_rate {pred_rate:.3f} above absolute ceiling "
+        f"{lightgbm_twin.F1_FLOOR_POS_RATE_MAX}"
+    )
+
+
+def test_f1_threshold_floor_keeps_sensible_threshold() -> None:
+    """A well-behaved probability vector should give a near-class-prior threshold."""
+    rng = np.random.default_rng(2)
+    n = 1000
+    # Class prior 30%.  Build proba s.t. y=1 rows have mean 0.7, y=0
+    # rows have mean 0.3 (separable but noisy).
+    y_true = rng.choice([0, 1], size=n, p=[0.7, 0.3])
+    proba = np.where(
+        y_true == 1, rng.normal(0.7, 0.1, n), rng.normal(0.3, 0.1, n)
+    ).clip(0.001, 0.999)
+    th = lightgbm_twin._best_f1_threshold(y_true, proba)
+    pred_rate = float((proba >= th).mean())
+    # Predicted positive rate should be within the relative band of the
+    # empirical class prior (0.5 * 0.30 .. 1.5 * 0.30 = 0.15 .. 0.45).
+    assert 0.15 <= pred_rate <= 0.45, (
+        f"threshold {th:.3f} gave pred_rate {pred_rate:.3f} outside relative band"
+    )
+
+
+def test_f1_threshold_fallback_class_prior_match() -> None:
+    """If NO candidate clears the floors, the function returns the class-prior quantile."""
+    n = 100
+    # All probas identical → no candidate produces a meaningful pred-rate
+    # split.  The sweep will produce no valid threshold and fall back.
+    y_true = np.array([1] * 30 + [0] * 70)
+    proba = np.full(n, 0.5)
+    th = lightgbm_twin._best_f1_threshold(y_true, proba)
+    # With constant proba and p_emp=0.3 the quantile fallback returns
+    # np.quantile(proba, 0.70) == 0.5.
+    assert th == pytest.approx(0.5)

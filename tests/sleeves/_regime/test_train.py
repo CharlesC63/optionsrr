@@ -16,9 +16,30 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from optionsr.sleeves._regime import features as features_mod
 from optionsr.sleeves._regime import train
+
+
+def test_spec_training_window_start_is_2012() -> None:
+    """PR-P.1 retune: training_window.start MUST be 2012-01-01.
+
+    Documented in spec.yaml: 2010-2011 zero-imputation territory forces
+    the HMM and the LightGBM twin to model the imputation manifold
+    rather than the real-data manifold.  Shifting start to 2012-01-01
+    eliminates the worst of this.  In-scope under LOCK-006
+    (training_window is configuration, not a pinned hyperparameter).
+    """
+    spec = yaml.safe_load(train.SPEC_PATH.read_text())
+    assert spec["training_window"]["start"] == "2012-01-01", (
+        f"spec.yaml training_window.start = {spec['training_window']['start']!r}, "
+        "expected '2012-01-01' (PR-P.1 retune)."
+    )
+    assert spec["training_window"]["end"] == "2026-05-01", (
+        f"spec.yaml training_window.end = {spec['training_window']['end']!r}, "
+        "expected '2026-05-01'."
+    )
 
 
 def _synthetic_matrix(n: int = 600) -> pd.DataFrame:
