@@ -201,3 +201,159 @@ folds.
 > training_window.start 2010→2012 (spec.yaml, in-scope).  Artifacts
 > uploaded to s3://optionsrr-models-569016464204/_regime/v0.1.0/;
 > current_paper.regime_v0_1_0 registered.
+
+---
+
+## PR-P.1.1 amendment — HMM-state → regime_label mapping + crisis_rule
+
+Lead-Runtime (PR-P.2) halted on a missing piece of the v0.1.0 artifact
+bundle: neither ``spec.yaml`` nor ``model_card.md`` defined how the
+HMM's 4 integer states map to the 5-label
+``regime_label`` Literal exposed by LOCK-003.  No new training,
+no weight changes, no LOCK file authored — this is treated as
+Quants-internal model configuration in the Quants allow-list under
+LOCK-001.
+
+### Per-state mean vector (raw units, inverse-standardized via ``standardizer.pkl``)
+
+| State | x1 logret_lag1 | x2 atm30iv | x3 vix_slope | x4 gex_total | x5 gex_cp_ratio | x6 gex_avail | x7 iv_avail |
+|---|---|---|---|---|---|---|---|
+| 0 | +0.000082 | 0.1339 | 0.1156 | -9.036e+08 | 0.8548 | 1.0000 | 1.0000 |
+| 1 | +0.000615 | 0.1761 | 0.0557 | +1.490e-07 | 0.0000 | -0.0000 | 1.0000 |
+| 2 | +0.003243 | 0.1024 | 0.1816 | +2.777e+09 | 1.7703 | 1.0000 | 1.0000 |
+| 3 | -0.000719 | -0.0000 | 0.0991 | -3.457e+07 | 0.6416 | 0.6250 | -0.0000 |
+
+### state_map (deterministic from the ranking rule)
+
+- HMM ``0`` → ``chop``        (residual after the three rank assignments)
+- HMM ``1`` → ``high_vol``    (highest x2 among the non-trend states)
+- HMM ``2`` → ``trend_up``    (highest x1)
+- HMM ``3`` → ``trend_down``  (lowest x1)
+
+Ranking rule:
+
+1. ``trend_up`` = argmax of mean ``x1_spy_logret_lag1`` → state 2.
+2. ``trend_down`` = argmin of mean ``x1_spy_logret_lag1`` → state 3.
+3. ``high_vol`` = argmax of mean ``x2_spy_atm30iv`` among the remaining
+   two states → state 1.
+4. ``chop`` = the single residual state → state 0.
+
+No tiebreak was triggered — the four ranking decisions are unique.
+
+### Caveat: states 1 and 3 are partly data-availability sub-regimes
+
+- State 1 has the highest ``x2_atm30iv`` mean (0.176) AND
+  ``x6_gex_available ≈ 0``.  It captures the pre-2012 GEX-missing
+  manifold as well as elevated IV.  Post-2012 production rarely visits
+  state 1 via Viterbi.
+- State 3 has ``x7_iv_available ≈ 0`` (the IV-missing manifold) but its
+  ``x1`` mean is still strictly the lowest of the four states, so the
+  ``trend_down`` assignment is principled.
+
+This is acknowledged honestly here rather than masked by a tiebreak.
+
+### crisis_rule — option (c): reserved for v0.2.0 (Charles's review)
+
+Initial PR-P.1.1 submission chose option (a) (hard ATM-IV-level
+override at 0.40).  Charles's PR #37 review pushed back: the 0.40
+threshold has empirical anchoring against historical extremes but
+**no CPCV validation as a regime discriminator**.  Embedding an
+unvalidated threshold into the locked v0.1.0 spec is the wrong
+trade-off; the right call is to defer ``"crisis"`` to v0.2.0 where a
+5-state HMM (or a calibrated detection rule) gets properly backtested.
+
+Final v0.1.0 ``crisis_rule``:
+
+```yaml
+crisis_rule:
+  reserved_for_v0_2_0: true
+```
+
+v0.1.0 runtime invariant (enforced by ``tests/sleeves/_regime/test_spec_mapping.py``):
+
+- The state_map covers exactly ``{trend_up, trend_down, chop, high_vol}``.
+- ``"crisis"`` is NEVER assigned by v0.1.0 and the runtime (PR-P.2)
+  MUST NEVER emit it.
+
+### Preserved 0.40-threshold exploration — annex for v0.2.0 design
+
+The empirical work that supported option (a) is retained here (and in
+``model_card.md``'s "Why crisis was deferred — annex for v0.2.0
+design" subsection) as input for v0.2.0:
+
+Threshold validation on raw 2010-2026 SPY ATM 30D IV
+(``orats_cores_summaries.iv30d``):
+
+- ``count = 4607``, ``mean = 0.168``, ``50th = 0.147``, ``90th = 0.256``,
+  ``95th = 0.308``, ``99th = 0.459``, ``99.9th = 0.608``, ``max = 0.748``.
+- ``count > 0.40 = 92 / 4607 ≈ 2.0%`` of bars; ``count > 0.35 = 163``;
+  ``count > 0.30 = 253``.
+- Top 10 dates by ``iv30d``: Oct 8–29 2008 (GFC), Dec 2-4 2008 (post-GFC
+  tail); Mar 2020 (COVID), Aug 2011 (EU crisis) are next in line.
+
+So 0.40 fires on the historically agreed crisis tape — useful prior
+for v0.2.0 but not sufficient as a locked v0.1.0 spec value.
+
+v0.2.0 candidates to backtest under LOCK-006-style gates:
+
+1. Re-fit the HMM with ``n_components = 5`` so the state geometry
+   itself produces a crisis state; re-apply the ranking rule.
+2. Keep the 4-state HMM but train a calibrated logistic /
+   GradientBoosting classifier on the 7-vector for crisis bars, with
+   a held-out CPCV AUC + path-IC gate.
+3. Hybrid: HMM emits the 4 non-crisis labels via state_map; a sidecar
+   calibrated classifier overrides to ``"crisis"`` above a CPCV-tuned
+   probability threshold.
+
+### Updated S3 artifact checksums (post-Charles-review)
+
+- ``spec.yaml`` — ``82227d72816778a06ace4845886d70f2eca65b56d6627bbf7a8e312e82c3ac0a``
+  (was ``0853d18ecc687b1970a99da367b64b3c1a8e10b8477e9a8fbab163280a6dc06f``
+  in PR-P.1; ``7778fcbc...`` in the initial PR-P.1.1 push that chose
+  option (a)).
+- ``model_card.md`` — ``30b59a9c76c2501242f364c9a247bdd9abff912e570579371169cd876cba5214``
+  (was ``3835a96b...`` in PR-P.1; ``6694b36c...`` in the initial
+  PR-P.1.1 push).
+
+Unchanged (verified by round-trip download from S3 after each
+re-upload):
+
+- ``hmm.pkl`` — ``74127b253b593cf1e46818eea79d7e4a3c8d2e4deb97eae16211f9204ba9bdf6``
+- ``lightgbm.txt`` — ``f3a8ca132da02466f150f27d45aacc367dfe1a7978e4d50e61e63e028afbbba4``
+- ``standardizer.pkl`` — ``67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67``
+- ``cpcv_results.parquet`` — ``55d2e41ad84c8c94e1e9dc92520c3cb5ea652d51fea851cc371bdb324a267fb6``
+
+### Registry impact — sha256 manifest deferred to Lead-Infra
+
+Charles's PR #37 review asked whether
+``models/registry.yaml.current_paper.regime_v0_1_0`` could carry an
+``artifact_sha256:`` block so Lead-Runtime can verify against the
+registry directly (eliminates the hardcoded-sha256-in-loader
+anti-pattern).  Outcome of the ``scripts/promote.py --help`` check:
+
+```
+usage: promote.py [-h] --slot {cemetery,current_live,current_paper} --key KEY
+                  --artifact-uri ARTIFACT_URI [--metrics-json METRICS_JSON]
+                  [--lock-ref LOCK_REF] [--force]
+```
+
+``scripts/promote.py`` does **not** expose an ``--artifact-sha256`` or
+``--metadata`` flag.  The sha256-manifest extension is therefore a
+Lead-Infra-territory follow-up (``scripts/promote.py`` is in the
+Infra allow-list per LOCK-001; Quants must not edit it).
+
+Documented gap for the follow-up Lead-Infra PR:
+
+> Extend ``scripts/promote.py`` with an ``--artifact-sha256
+> name=sha256[,name=sha256...]`` flag that writes an
+> ``artifact_sha256:`` sub-block under the registry entry.  The flag
+> must work both for new ``--slot/--key`` promotions and as an
+> amendment to an existing entry (mirroring the existing ``--force``
+> path).  registry_guard's ``X-Promoted-By: promote.py`` trailer check
+> is unchanged.
+
+Until that follow-up lands, Lead-Runtime (PR-P.2) reads the post-
+correction sha256s for ``spec.yaml`` and ``model_card.md`` from the
+PR-P.1.1 PR description (and the train report addendum above) as the
+interim trust anchor.  ``models/registry.yaml`` is untouched by
+PR-P.1.1.

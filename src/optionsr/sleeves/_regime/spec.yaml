@@ -102,8 +102,82 @@ pitfall_audit:
   "6_ignore_decay":            "N/A at promotion (regime is a classifier, not a strategy)."
   "7_never_mix_horizons":      "APPLIES — k_ahead pinned at 5 bars across HMM + LightGBM."
 
+# PR-P.1.1 — HMM-state → regime_label mapping + crisis_rule.
+#
+# Added as an in-place v0.1.0 amendment.  Weights (hmm.pkl, lightgbm.txt,
+# standardizer.pkl, cpcv_results.parquet) are UNCHANGED; only spec.yaml
+# and model_card.md sha256 differ from PR-P.1.  Treated as Quants-internal
+# model configuration in the Quants allow-list per LOCK-001 — no new LOCK
+# file authored.  LOCK-003 RegimeState v1.0.0 contract is untouched.
+#
+# Method (deterministic, post-hoc, reproducible from hmm.pkl + standardizer.pkl):
+#
+#   1. Load model.means_ (4 states × 7 features, standardized).
+#   2. Inverse-transform via standardizer.pkl to raw units.
+#   3. Rank by ``x1_spy_logret_lag1``:
+#        - highest mean x1   → ``trend_up``
+#        - lowest mean x1    → ``trend_down``
+#      Rank remaining two by ``x2_spy_atm30iv``:
+#        - higher mean x2    → ``high_vol``
+#        - residual          → ``chop``
+#
+# Per-state raw means (inverse-standardized; see model_card.md for full
+# 4×7 table including x3..x7):
+#
+#   state 0: x1 = +0.000082, x2 = 0.1339   → residual                → chop
+#   state 1: x1 = +0.000615, x2 = 0.1761   → higher x2 of residuals  → high_vol *
+#   state 2: x1 = +0.003243, x2 = 0.1024   → highest x1              → trend_up
+#   state 3: x1 = -0.000719, x2 = 0.0000   → lowest x1               → trend_down *
+#
+#   * Honesty annotation (see model_card.md "Caveats" section):
+#     - State 1's high x2 mean (0.176) coincides with x6_gex_available ≈ 0,
+#       i.e. this state captures the pre-2012 GEX-missing data manifold as
+#       well as elevated IV.  In post-2012 production data where GEX is
+#       always available, the runtime will rarely settle into state 1 via
+#       Viterbi — which is fine; we don't need this state to fire often.
+#     - State 3's x7_iv_available ≈ 0 means it captures the IV-missing
+#       manifold (a residual of the 2010-2011 era retained for HMM
+#       coverage).  Its x1 mean is still strictly the lowest of the four
+#       states, so the ranking rule applies cleanly.
+#
+# crisis_rule: deferred to v0.2.0 (option (c)).  Rationale:
+#   - The naive "ATM IV > 0.40" override (option (a)) DOES anchor on
+#     historical extremes (GFC, COVID, 2011 EU crisis — ~2% of 2010-2026
+#     bars) but the threshold itself has NO CPCV validation as a regime
+#     discriminator.  Embedding it into the locked v0.1.0 spec would ship
+#     an unvalidated threshold.
+#   - Option (b) (state == high_vol AND x2 > 0.40) is structurally worse:
+#     state 1 (high_vol) is partly the pre-2012 GEX-missing data
+#     manifold, so in post-2012 production data the rule essentially
+#     never fires.
+#   - The cleanest path is to defer ``"crisis"`` emission to v0.2.0 where
+#     a 5-state HMM (or a calibrated crisis-detection rule) will be
+#     properly backtested through CPCV.  The empirical 0.40-threshold
+#     exploration is preserved in model_card.md as design input for
+#     v0.2.0.
+#   - For v0.1.0 the runtime MUST NEVER emit ``"crisis"`` — only the four
+#     non-crisis labels {trend_up, trend_down, chop, high_vol} are
+#     reachable via the state_map.  PR-P.2 (Lead-Runtime) will gate the
+#     runtime node on this invariant.
+state_map:
+  # HMM integer state → regime_label (post-hoc assignment from model.means_).
+  # Bijection on {trend_up, trend_down, chop, high_vol}; ``crisis`` is
+  # NOT assignable in v0.1.0 (see crisis_rule below).
+  0: chop
+  1: high_vol
+  2: trend_up
+  3: trend_down
+
+crisis_rule:
+  # Option (c): reserved for v0.2.0.  v0.1.0 emits only 4 of 5 contract
+  # labels; ``"crisis"`` is deferred to a future model that explicitly
+  # trains a crisis state or a calibrated detection rule with CPCV
+  # evidence.
+  reserved_for_v0_2_0: true
+
 # LOCK file references (§7.2).
 locks_cited:
   - LOCK-001    # three-group invariants
   - LOCK-002    # promote.py is the sole legal registry writer
+  - LOCK-003    # RegimeState v1.0.0 contract — UNCHANGED by PR-P.1.1
   - LOCK-006    # regime classifier gates (NOT four-metric)

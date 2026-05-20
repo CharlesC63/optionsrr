@@ -325,7 +325,19 @@ def _build_model_card(
     train_start: str,
     train_end: str,
     checksums: dict[str, str],
+    state_map: dict[int, str] | None = None,
+    crisis_rule: dict[str, object] | None = None,
+    per_state_raw_means: list[list[float]] | None = None,
 ) -> str:
+    """Render the v0.1.0 model card.
+
+    The optional ``state_map``, ``crisis_rule``, ``per_state_raw_means``
+    parameters were added in PR-P.1.1 so the card can document the
+    HMM-integer-state → ``regime_label`` mapping consumed by the runtime
+    node (PR-P.2).  All three default to ``None`` for backward-compat
+    with the PR-P.1 train path; the PR-P.1.1 in-place amendment populates
+    them from spec.yaml + the trained HMM's ``model.means_``.
+    """
     rows = [
         "# Regime MODEL v0.1.0 — model card",
         "",
@@ -346,7 +358,107 @@ def _build_model_card(
         "",
     ]
     rows.extend(f"- `{c}`" for c in feature_cols)
+
+    # PR-P.1.1: HMM state interpretation, state_map, crisis_rule.
+    if per_state_raw_means is not None:
+        rows += [
+            "",
+            "## HMM state interpretation (PR-P.1.1)",
+            "",
+            "Per-state mean vector in **raw units** (inverse-standardized via",
+            "`standardizer.pkl`).  Computed post-hoc from `model.means_`; the",
+            "HMM weights themselves are unchanged from PR-P.1.",
+            "",
+            "| State | x1 logret_lag1 | x2 atm30iv | x3 vix_slope | x4 gex_total | x5 gex_cp_ratio | x6 gex_avail | x7 iv_avail |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        for i, row in enumerate(per_state_raw_means):
+            rows.append(
+                f"| {i} | {row[0]:+.6f} | {row[1]:.4f} | {row[2]:.4f} | "
+                f"{row[3]:+.3e} | {row[4]:.4f} | {row[5]:.4f} | {row[6]:.4f} |"
+            )
+    if state_map is not None:
+        rows += [
+            "",
+            "### state_map (HMM integer → regime_label)",
+            "",
+            "Bijection on `{trend_up, trend_down, chop, high_vol}`; deterministic",
+            'ranking rule documented in `spec.yaml`.  `"crisis"` is NOT assignable',
+            "in v0.1.0 — see `crisis_rule` below.",
+            "",
+        ]
+        for k in sorted(state_map):
+            rows.append(f"- HMM `{k}` → `{state_map[k]}`")
+    if crisis_rule is not None:
+        rows += [
+            "",
+            "### crisis_rule",
+            "",
+            'v0.1.0 emits only 4 of the 5 contract labels.  `"crisis"` is deferred',
+            'to v0.2.0; the runtime MUST NEVER emit `"crisis"` for v0.1.0.',
+            "",
+            "```yaml",
+            yaml.safe_dump({"crisis_rule": crisis_rule}, sort_keys=False).rstrip(),
+            "```",
+            "",
+            "#### Why crisis was deferred — annex for v0.2.0 design",
+            "",
+            "Three options were surveyed during PR-P.1.1 (see PR description for",
+            "the full hand-off):",
+            "",
+            '- **(a) Hard ATM-IV-level override.**  Emit `"crisis"` when',
+            "  `x2_spy_atm30iv > 0.40`, independent of HMM state.  The 0.40",
+            "  threshold has empirical anchoring against historical extremes",
+            "  (count > 0.40 = 92 / 4607 ≈ 2.0% of 2010-2026 SPY bars, covering",
+            "  Oct 2008 GFC, Mar 2020 COVID, Aug 2011 EU crisis) but has **no",
+            "  CPCV validation as a regime discriminator** — embedding it into",
+            "  the locked spec ships an unvalidated threshold.",
+            '- **(b) HMM-state + ATM-IV combination.**  Emit `"crisis"` when',
+            "  `state == high_vol AND x2_spy_atm30iv > 0.40`.  Structurally",
+            "  worse than (a): state 1 (high_vol) is partly the pre-2012",
+            "  GEX-missing data manifold, so in post-2012 production where GEX",
+            "  is always available, the runtime rarely enters state 1 via",
+            "  Viterbi and the rule essentially never fires.",
+            "- **(c) Reserve for v0.2.0.**  v0.1.0 emits only 4 labels; a future",
+            "  model trains a 5-state HMM or a calibrated crisis-detection rule",
+            "  with CPCV evidence.  Chosen.",
+            "",
+            "Reference distribution for v0.2.0 design (SPY `iv30d` 2010-2026,",
+            "`orats_cores_summaries`):",
+            "",
+            "- count = 4607, mean = 0.168, 50th = 0.147, 90th = 0.256,",
+            "  95th = 0.308, 99th = 0.459, 99.9th = 0.608, max = 0.748.",
+            "- count > 0.40 = 92 (≈ 2.0%); count > 0.35 = 163; count > 0.30 = 253.",
+            "- Top-10 dates by `iv30d` are all Oct-Dec 2008 (GFC tail).",
+            "",
+            "v0.2.0 candidates to backtest under LOCK-006-style gates:",
+            "",
+            "1. Re-fit the HMM with `n_components = 5` so the state geometry",
+            "   itself produces a crisis state, then re-apply the ranking rule.",
+            "2. Keep the 4-state HMM but train a calibrated logistic /",
+            "   GradientBoosting classifier on the 7-vector to detect crisis",
+            "   bars, with a held-out CPCV AUC + path-IC gate.",
+            "3. Hybrid: HMM emits the 4 non-crisis labels via state_map; a",
+            '   sidecar calibrated classifier overrides to `"crisis"` above a',
+            "   CPCV-tuned probability threshold.",
+        ]
+
     rows += [
+        "",
+        "## Caveats (PR-P.1.1)",
+        "",
+        "- State 1's elevated `x2_atm30iv` mean coincides with",
+        "  `x6_gex_available ≈ 0`; in post-2012 production data where GEX is",
+        "  always available, the runtime will rarely settle into state 1 via",
+        "  Viterbi.  This is acknowledged honestly rather than masked.",
+        "- State 3's `x7_iv_available ≈ 0` means it captures the IV-missing",
+        "  pre-2012 manifold; its `x1` mean is still strictly the lowest of",
+        "  the four states so the `trend_down` assignment is principled.",
+        "- Weights (`hmm.pkl`, `lightgbm.txt`, `standardizer.pkl`,",
+        "  `cpcv_results.parquet`) are UNCHANGED from PR-P.1.  Only `spec.yaml`",
+        "  and `model_card.md` differ — this is an in-place v0.1.0 amendment",
+        "  via PR-P.1.1.  Lead-Runtime (PR-P.2) reads fresh sha256 values for",
+        "  those two files.",
         "",
         "## Artifact checksums (SHA256)",
         "",
@@ -646,6 +758,27 @@ def main(argv: list[str] | None = None) -> int:
     }
     # Model card needs checksums of the OTHER artifacts.
     pre_checksums = {name: _sha256(data) for name, data in artifacts.items() if data}
+
+    # PR-P.1.1: compute per-state raw-unit means and thread state_map +
+    # crisis_rule from the spec into the model card so future re-trains
+    # carry the mapping forward.  Defensive: only emit when spec carries
+    # both blocks (older specs without them get the pre-P.1.1 card layout).
+    per_state_raw_means: list[list[float]] | None = None
+    try:
+        final_hmm_obj = pickle.loads(hmm_bytes)
+        final_scaler_obj = pickle.loads(scaler_bytes)
+        raw = final_hmm_obj.means_ * final_scaler_obj.scale_ + final_scaler_obj.mean_
+        per_state_raw_means = [list(map(float, row)) for row in raw]
+    except Exception:
+        per_state_raw_means = None
+
+    spec_state_map = spec_cfg.get("state_map")
+    spec_crisis_rule = spec_cfg.get("crisis_rule")
+    state_map_arg: dict[int, str] | None = (
+        {int(k): str(v) for k, v in spec_state_map.items()} if spec_state_map else None
+    )
+    crisis_rule_arg: dict[str, object] | None = dict(spec_crisis_rule) if spec_crisis_rule else None
+
     model_card = _build_model_card(
         result=result,
         feature_cols=list(matrix.columns),
@@ -653,6 +786,9 @@ def main(argv: list[str] | None = None) -> int:
         train_start=str(spec_cfg["training_window"]["start"]),
         train_end=str(spec_cfg["training_window"]["end"]),
         checksums=pre_checksums,
+        state_map=state_map_arg,
+        crisis_rule=crisis_rule_arg,
+        per_state_raw_means=per_state_raw_means,
     )
     artifacts["model_card.md"] = model_card.encode("utf-8")
 
