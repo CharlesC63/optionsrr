@@ -1827,6 +1827,23 @@ Lead-C for Stage 1 against the 5-vector feature set.
 - Tests 808+7 → 823+7
 - NEXT: push follow-up to PR #35 branch, re-run train.py against repaired data, register v0.1.0 to s3://optionsrr-models-569016464204/_regime/v0.1.0/
 
+## 2026-05-20 00:19 EDT — PR-P.1 MERGED — Regime MODEL v0.1.0 SHIPPED
+- PR #35 squash-merged as 8ec7e14 on main
+- Lead-C re-run PASS on all 3 LOCK-006 gates:
+  - HMM Δ log-lik: 23.0454 nats/bar (gate ≥ 0.10) ✓
+  - LightGBM AUC: 0.7241 (gate ≥ 0.60) ✓
+  - HMM ↔ LGB agreement: 0.7793 (gate ≥ 0.70) ✓
+- Retune (no LOCK-006-pinned hyperparam changed):
+  1. F1-threshold floor with absolute [0.03, 0.60] and class-prior-relative [0.50, 1.50]× bands; threshold tuning moved from test fold to train fold (leakage fix)
+  2. training_window.start: 2010-01-01 → 2012-01-01 (eliminates pre-2012 zero-impute region)
+- 7-vector feature set finalized: x1 SPY log-ret lag-1, x2 iv30d, x3 vix_slope, x4 GEX total, x5 GEX call/put ratio, x6 gex_available, x7 iv_available (NEW)
+- Artifacts at s3://optionsrr-models-569016464204/_regime/v0.1.0/: hmm.pkl, lightgbm.txt, standardizer.pkl, spec.yaml, cpcv_results.parquet, model_card.md
+- Registry: models/registry.yaml current_paper.regime_v0_1_0 with lock_ref LOCK-006, promoted_at 2026-05-20T04:08:19Z, promote commit 29f142f (X-Promoted-By: promote.py trailer, registry_guard passed)
+- Tests 823+7 → 864+7 (+41)
+- NEXT: PR-P.2 Lead-Runtime — build src/optionsr/agents/regime.py (Step 8.4) reading regime_v0_1_0 artifacts from registry, serving LangGraph predictions
+
+
+
 ## 2026-05-20 00:19 EDT — PR-P.1 MERGED (Phase 8 Step 8.1 COMPLETE)
 
 ### Summary
