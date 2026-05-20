@@ -1827,3 +1827,93 @@ Lead-C for Stage 1 against the 5-vector feature set.
 - Tests 808+7 → 823+7
 - NEXT: push follow-up to PR #35 branch, re-run train.py against repaired data, register v0.1.0 to s3://optionsrr-models-569016464204/_regime/v0.1.0/
 
+## 2026-05-20 00:19 EDT — PR-P.1 MERGED (Phase 8 Step 8.1 COMPLETE)
+
+### Summary
+
+Lead-C resumed PR #35 in `worktrees/regime-model-v0_1_0/` after PR-P.0.8
+landed. Rebased onto main, swapped the `spot_gamma_strike` proxy for
+the real `close` column, added an `x7_iv_available` flag mirroring the
+`gex_available` pattern, and added a `CPCV_HMM_DEGENERATE_FLOOR_NATS =
+-10.0` numerical-pathology guard. The first re-run (`99839c5`) cleared
+two of three LOCK-006 gates but missed the HMM↔LightGBM agreement gate
+by 0.03 (mean 0.6693 vs 0.70). Lead-C correctly held promotion.
+
+Charles picked the retune-within-LOCK-006-pins path. Lead-C applied two
+in-scope tweaks (`3786e66`):
+
+1. **LightGBM F1-threshold floor** in `lightgbm_twin.py` — rejects
+   threshold candidates outside `[0.03, 0.60]` absolute and
+   `[0.50, 1.50] × class_prior` relative bands, with a class-prior
+   quantile fallback if none qualify. Also moved threshold tuning from
+   test fold to **train** fold, fixing a test-set leakage bug.
+2. **`training_window.start: 2010-01-01 → 2012-01-01`** in `spec.yaml`
+   — eliminates the pre-2012 zero-imputation region (~10% IV gap +
+   ~50% GEX gap).
+
+**No LOCK-006-pinned hyperparameter changed.** All of `n_components=4`,
+`covariance_type=full`, `n_iter=100`, `lr=0.05`, `num_leaves=31`,
+`min_data_in_leaf=50`, `n_estimators=500`, `K_AHEAD=5`, `N_BLOCKS=8`,
+`N_TEST_BLOCKS=2`, `embargo=10`, `random_state=42` untouched.
+
+### PASS metrics (head `29f142f`)
+
+| Gate | Threshold | FAIL (`99839c5`) | PASS (`3786e66`) |
+|---|---|---|---|
+| HMM Δ log-lik (nats/bar) | ≥ 0.10 | 21.9991 ✓ | **23.0454 ✓** |
+| LightGBM AUC | ≥ 0.60 | 0.6996 ✓ | **0.7241 ✓** |
+| HMM ↔ LightGBM agreement | ≥ 0.70 | **0.6693 ✗** | **0.7793 ✓** |
+
+Agreement cleared by 7.9pp; new minimum fold agreement is 0.5826.
+
+### S3 artifacts at `s3://optionsrr-models-569016464204/_regime/v0.1.0/`
+
+- `hmm.pkl` — sha256 `74127b25…ba9bdf6`
+- `lightgbm.txt` — sha256 `f3a8ca13…afbbba4`
+- `standardizer.pkl` — sha256 `67252e05…fbbb8d67`
+- `spec.yaml` — sha256 `0853d18e…0a6dc06f`
+- `cpcv_results.parquet` — sha256 `55d2e41a…4a267fb6`
+- `model_card.md` — sha256 `3835a96b…068875fbc`
+
+### Registry promotion
+
+`scripts/promote.py` wrote `current_paper.regime_v0_1_0` with
+`lock_ref: LOCK-006`, all three gate metrics, and
+`promoted_at: 2026-05-20T04:08:19Z`. The promote.py commit `29f142f`
+carries the `X-Promoted-By: promote.py` trailer; `registry_guard.yml`
+accepted it on the PR and again on the squashed main commit.
+
+### Merge
+
+PR #35 squash-merged at 2026-05-20T04:19:05Z as `8ec7e14` on main. CI
+8/8 PASS. Worktree and local branch cleaned. The merged registry on
+main has the `current_paper.regime_v0_1_0` entry intact.
+
+### Test delta
+
+823 + 7 baseline → **864 + 7** (+41 net: 36 initial regime tests +
+4 F1-floor + 1 training_window assertion). Regime sleeve 41/41 pass.
+
+### Scope notes
+
+- `src/optionsr/data/historical/` untouched (Lead-Infra territory; the
+  parquets are inputs).
+- `src/optionsr/agents/` untouched (Lead-Runtime's Stage 2 / Step 8.4).
+- `src/optionsr/signals/S_IV/client.py` untouched (LOCK-007).
+- `.claude/hooks/ship-rule-check.sh` untouched (LOCK-006 / `_regime/`
+  / classifier / HMM / lightgbm keywords in the commit subjects and
+  PR body satisfied the existing exemption).
+- No LOCK file modified. LOCK-006, LOCK-007, LOCK-009 all green.
+- The user's ~48 unrelated dirty files in the main checkout remained
+  untouched.
+- Commit messages scrubbed of `Co-Authored-By` and "Generated with
+  Claude Code" trailers.
+
+Next: **Phase 8 Step 8.4 / Stage 2** — re-spawn Lead-Runtime to build
+`src/optionsr/agents/regime.py`, the runtime node that loads
+`current_paper.regime_v0_1_0` from the registry and exposes
+`predict(state: MarketState) -> RegimeState` to LangGraph. After that
+lands, Stage 3 is the read-only Auditor review of the merged PR-P.1 +
+PR-P.2 pair (Step 8.7), then the Phase 8 Step 8.8 one-line closeout to
+MASTER_LOG.
+
