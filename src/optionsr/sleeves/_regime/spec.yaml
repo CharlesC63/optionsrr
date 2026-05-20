@@ -1,0 +1,93 @@
+# Regime MODEL specification (Phase 8 Step 8.1, LOCK-006, PR-P.1).
+#
+# Manual references:
+#   * §6.2 (Regime Agent — classifier, NOT four-metric ship rule).
+#   * §10 Phase 8 Step 8.1 (Lead-C build, Stage 1).
+#   * LOCK-001 (three-group invariants).
+#   * LOCK-006 (HMM-likelihood + LightGBM-AUC + Viterbi-vs-argmax gates).
+#
+# This file is uploaded verbatim into the S3 artifact bundle alongside the
+# pickled HMM / LightGBM / standardiser so the runtime node (PR-P.2) can
+# validate it against the registered `current_paper.regime_v0_1_0` URI.
+
+name: regime
+version: v0.1.0
+
+# Strategy (b) GEX coverage handling (charles's preference) — keep the full
+# 2010-2026 window; zero-impute x4/x5 where the GEX parquet is missing and
+# expose the imputation via x6 so the model can learn around it.
+inputs:
+  - x1_spy_logret_lag1     # SPY 1-day-lagged log-return; spot_gamma_strike proxy if no SPY close
+  - x2_spy_atm30iv         # SPY 30-day ATM IV from orats_cores_summaries.iv30d
+  - x3_spy_vix_slope       # VIX term-structure slope from vix_slope.vix_slope
+  - x4_spy_gex_total       # SPY GEX total from orats_gex_real.gex_total
+  - x5_spy_gex_cp_ratio    # SPY gex_call / abs(gex_put), clipped to [0, 20]
+  - x6_gex_available       # 1.0 if x4/x5 are real, 0.0 if zero-imputed (LOCK-006 strategy (b))
+
+# LightGBM input dim expansion: 6 base + 5-bar rolling mean + 5-bar rolling
+# std per column = 6 * 3 = 18 features.  Documented here for the runtime
+# node (PR-P.2) so it builds the same rolling features at predict-time.
+lightgbm_input_dim_expansion: 3
+
+# LOCK-006 gates (verbatim).  All three must clear or the train run exits
+# 1 and does not write artifacts.
+lock_id: LOCK-006
+gates:
+  hmm_loglik_improvement_nats_per_bar: 0.10
+  lightgbm_auc: 0.60
+  hmm_lgb_agreement: 0.70
+
+# CPCV configuration (López de Prado AFML §7.4).
+cpcv:
+  n_blocks: 8
+  n_test_blocks: 2          # → C(8, 2) = 28 folds
+  embargo_bars: 10
+
+# HMM hyperparameters (pinned).
+hmm:
+  n_components: 4
+  covariance_type: full
+  random_state: 42
+  n_iter: 100
+
+# LightGBM hyperparameters (pinned).
+lightgbm:
+  learning_rate: 0.05
+  num_leaves: 31
+  min_data_in_leaf: 50
+  n_estimators: 500
+  early_stopping_rounds: 25
+  seed: 42
+  k_ahead: 5                # binary horizon — "regime change in next K bars"
+
+# Training window — full SPY+VIX history backfilled in PR-P.0.5..0.7.1.
+training_window:
+  start: "2010-01-01"
+  end:   "2026-05-01"
+
+# Artifact bundle URI (LOCK-002 registry write target).  promote.py writes
+# this URI into models/registry.yaml.current_paper.regime_v0_1_0.
+artifacts_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/
+artifacts:
+  - hmm.pkl
+  - lightgbm.txt
+  - standardizer.pkl
+  - spec.yaml
+  - model_card.md
+  - cpcv_results.parquet
+
+# Pitfall audit (manual §13).  Regime classifier — most do not apply.
+pitfall_audit:
+  "1_never_iv_alone":         "N/A — classifier ingests 6-vector, not raw IV."
+  "2_retail_vs_institutional": "N/A."
+  "3_politician_triggers":     "N/A."
+  "4_dark_pool_primary":       "N/A — DP dropped in LOCK-006 5-vector redefinition (PR-P.0.7)."
+  "5_market_tide_calm":        "N/A."
+  "6_ignore_decay":            "N/A at promotion (regime is a classifier, not a strategy)."
+  "7_never_mix_horizons":      "APPLIES — k_ahead pinned at 5 bars across HMM + LightGBM."
+
+# LOCK file references (§7.2).
+locks_cited:
+  - LOCK-001    # three-group invariants
+  - LOCK-002    # promote.py is the sole legal registry writer
+  - LOCK-006    # regime classifier gates (NOT four-metric)

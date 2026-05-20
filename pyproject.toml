@@ -32,6 +32,7 @@ dependencies = [
     # === Signal sleeve runtime (S-IV → S-SM): Redis cache + AWS clients ===
     "redis>=5.0,<6.0",
     "boto3>=1.35,<2.0",
+    "s3fs>=2024.1.0",
 
     # === Numerics ===
     "pandas>=2.2,<3.0",
@@ -75,6 +76,12 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 "src/optionsr/lib/afml/**/*.py" = ["N802", "N803", "N806", "RUF002", "RUF003"]
 "tests/afml/**/*.py" = ["N802", "N803", "N806", "RUF002", "RUF003"]
+# Regime model (Phase 8 PR-P.1, LOCK-006) — ML / HMM code follows the same
+# matrix-naming conventions as the AFML primitives (capital X for design
+# matrix, capital Y for target).  Multiplication sign (×) appears in
+# docstrings and model-card markdown for "rows × cols" sizing.
+"src/optionsr/sleeves/_regime/**/*.py" = ["N803", "N806", "RUF001", "RUF002", "RUF003"]
+"tests/sleeves/_regime/**/*.py" = ["N802", "N803", "N806", "RUF001", "RUF002", "RUF003", "RUF007"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
