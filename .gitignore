@@ -92,3 +92,6 @@ optionsrr_preflight.md
 
 # === Phase 4 — session boot marker (regenerated on every SessionStart) ===
 .claude/session_start_marker
+
+# Worktrees for parallel agent development
+worktrees/
