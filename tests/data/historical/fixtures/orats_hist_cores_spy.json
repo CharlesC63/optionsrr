@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "ivPctile1y": 72.0,
+      "ivPctile1m": 65.0,
+      "iv30d": 21.05,
+      "iv90d": 23.41,
+      "slope": -0.03
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-04",
+      "ivPctile1y": 68.0,
+      "ivPctile1m": 61.0,
+      "iv30d": 20.71,
+      "iv90d": 22.98,
+      "slope": -0.02
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-05",
+      "ivPctile1y": 71.0,
+      "ivPctile1m": 63.0,
+      "iv30d": 20.80,
+      "iv90d": 23.10,
+      "slope": -0.025
+    }
+  ]
+}

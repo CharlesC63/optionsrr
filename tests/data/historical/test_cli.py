@@ -36,10 +36,13 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _write_orats_parquet(path: Path, rows: int = 5) -> None:
+    # PR-P.0.8: orats schema now includes 'close' (from /hist/dailies) as a
+    # required column.  EXPECTED_COLUMNS["orats"] was updated to include it.
     df = pd.DataFrame(
         {
             "trade_date": [f"2023-01-0{i + 1}" for i in range(rows)],
             "ticker": ["SPY"] * rows,
+            "close": [380.0 + i for i in range(rows)],
             "iv_pctile1y": [0.7] * rows,
             "iv90d": [0.23] * rows,
             "iv30d": [0.21] * rows,

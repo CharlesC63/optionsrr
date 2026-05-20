@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-03",
+      "clsPx": 380.35,
+      "hiPx": 383.50,
+      "loPx": 378.20,
+      "open": 381.00,
+      "stockVolume": 95234100
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-04",
+      "clsPx": 383.76,
+      "hiPx": 385.10,
+      "loPx": 380.90,
+      "open": 381.50,
+      "stockVolume": 82100500
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-05",
+      "clsPx": 379.12,
+      "hiPx": 382.20,
+      "loPx": 377.80,
+      "open": 382.00,
+      "stockVolume": 78900200
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-06",
+      "clsPx": 386.80,
+      "hiPx": 387.90,
+      "loPx": 381.10,
+      "open": 382.50,
+      "stockVolume": 91200100
+    },
+    {
+      "ticker": "SPY",
+      "tradeDate": "2023-01-09",
+      "clsPx": 387.45,
+      "hiPx": 389.00,
+      "loPx": 385.00,
+      "open": 387.00,
+      "stockVolume": 70100000
+    }
+  ]
+}
