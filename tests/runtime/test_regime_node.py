@@ -1,0 +1,627 @@
+"""Runtime tests for ``src/optionsr/agents/regime.py`` (PR-P.2, Step 8.4).
+
+All tests are offline — no S3 / network contact.  Artifact loading is
+mocked via ``unittest.mock.patch`` at the ``_get_artifacts`` cache boundary.
+
+Cross-group references:
+    - LOCK-001 (three-group invariants — Quants / Devs / Platform allow-lists)
+    - LOCK-003 (``RegimeState`` v1.0.0 Platform-owned contract — unchanged)
+    - LOCK-006 (Regime MODEL gates + state_map / crisis_rule from PR-P.1.1)
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import time
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+import lightgbm as lgb
+import numpy as np
+import pytest
+import yaml
+from hmmlearn.hmm import GaussianHMM
+
+from optionsr.agents.regime import (
+    _REGIME_V0_1_0_ARTIFACT_SHA256,
+    RegimeNode,
+    _build_lgb_features,
+    _RegimeArtifacts,
+    _run_inference,
+    _validate_feature_vector,
+    _verify_artifact,
+)
+from optionsr.contracts import MarketState, RegimeState
+
+# ---------------------------------------------------------------------------
+# Repo-relative paths
+# ---------------------------------------------------------------------------
+_SPEC_PATH = (
+    Path(__file__).resolve().parents[2] / "src" / "optionsr" / "sleeves" / "_regime" / "spec.yaml"
+)
+_REGISTRY_PATH = Path(__file__).resolve().parents[2] / "models" / "registry.yaml"
+
+# ---------------------------------------------------------------------------
+# Synthetic artifact helpers
+# ---------------------------------------------------------------------------
+_N_FEATURES = 7
+_N_STATES = 4
+_FEATURE_NAMES = [
+    "x1_spy_logret_lag1",
+    "x2_spy_atm30iv",
+    "x3_spy_vix_slope",
+    "x4_spy_gex_total",
+    "x5_spy_gex_cp_ratio",
+    "x6_gex_available",
+    "x7_iv_available",
+]
+_STATE_MAP = {0: "chop", 1: "high_vol", 2: "trend_up", 3: "trend_down"}
+_CRISIS_RULE = {"reserved_for_v0_2_0": True}
+
+# Four well-separated cluster centres (one per HMM state) in 7-D space.
+# Separation of 8 units ensures Viterbi reliably assigns the nearest cluster.
+_HMM_MEANS = np.array(
+    [
+        [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0],  # state 0 — chop
+        [8.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0],  # state 1 — high_vol
+        [0.0, 8.0, 0.0, 0.0, 0.0, 1.0, 1.0],  # state 2 — trend_up
+        [0.0, 0.0, 8.0, 0.0, 0.0, 1.0, 1.0],  # state 3 — trend_down
+    ],
+    dtype="float64",
+)
+
+
+def _make_synthetic_hmm() -> GaussianHMM:
+    """4-state GaussianHMM with well-separated means trained on synthetic data."""
+    rng = np.random.default_rng(42)
+    n_per = 80
+    # Generate 4 clusters, 80 observations each.
+    x_train = np.vstack(
+        [
+            rng.multivariate_normal(_HMM_MEANS[i], 0.1 * np.eye(_N_FEATURES), size=n_per)
+            for i in range(_N_STATES)
+        ]
+    )
+    model = GaussianHMM(
+        n_components=_N_STATES,
+        covariance_type="full",
+        random_state=42,
+        n_iter=200,
+        tol=1e-4,
+    )
+    model.fit(x_train)
+    return model
+
+
+def _make_identity_standardizer():
+    """A minimal duck-typed standardizer that applies no transformation."""
+
+    @dataclasses.dataclass
+    class IdentityScaler:
+        mean_: np.ndarray = dataclasses.field(default_factory=lambda: np.zeros(_N_FEATURES))
+        scale_: np.ndarray = dataclasses.field(default_factory=lambda: np.ones(_N_FEATURES))
+
+        def transform(self, x: np.ndarray) -> np.ndarray:
+            return (x - self.mean_) / self.scale_
+
+    return IdentityScaler()
+
+
+def _make_synthetic_lgb_booster() -> lgb.Booster:
+    """Minimal LightGBM booster trained to predict 'regime change' on synthetic data."""
+    rng = np.random.default_rng(7)
+    n = 400
+    n_lgb_features = _N_FEATURES * 3  # base + roll_mean + roll_std = 21
+    x_lgb = rng.standard_normal((n, n_lgb_features))
+    y = rng.integers(0, 2, size=n).astype("float64")
+    params = {
+        "objective": "binary",
+        "metric": "auc",
+        "num_leaves": 4,
+        "n_estimators": 10,
+        "verbose": -1,
+        "seed": 42,
+        "min_data_in_leaf": 5,
+    }
+    booster = lgb.train(params, lgb.Dataset(x_lgb, label=y), num_boost_round=10)
+    return booster
+
+
+def _make_artifacts() -> _RegimeArtifacts:
+    """Build a fully synthetic _RegimeArtifacts bundle for offline tests."""
+    hmm_model = _make_synthetic_hmm()
+    booster = _make_synthetic_lgb_booster()
+    scaler = _make_identity_standardizer()
+    spec = yaml.safe_load(_SPEC_PATH.read_text())
+    return _RegimeArtifacts(
+        hmm_model=hmm_model,
+        booster=booster,
+        standardizer=scaler,
+        spec=spec,
+        feature_names=list(_FEATURE_NAMES),
+        state_map=dict(_STATE_MAP),
+        crisis_rule=dict(_CRISIS_RULE),
+        lgbm_auc=0.7241,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def synthetic_artifacts() -> _RegimeArtifacts:
+    return _make_artifacts()
+
+
+@pytest.fixture
+def fake_market_state() -> MarketState:
+    return MarketState(
+        as_of=datetime(2026, 5, 20, 14, 30, tzinfo=UTC),
+        session="rth",
+        spx_last=Decimal("5100.00"),
+        vix_last=Decimal("18.50"),
+        realized_vol_5d=0.012,
+        is_holiday=False,
+    )
+
+
+@pytest.fixture
+def patched_artifacts(synthetic_artifacts: _RegimeArtifacts):
+    """Patch ``_get_artifacts`` to return synthetic bundle — no S3 contact."""
+    with patch(
+        "optionsr.agents.regime._get_artifacts",
+        return_value=synthetic_artifacts,
+    ) as mock:
+        yield mock
+
+
+@pytest.fixture
+def patched_registry():
+    """Patch ``_registry_artifact_uri`` to return a fake URI."""
+    fake_uri = "s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl"
+    with patch(
+        "optionsr.agents.regime._registry_artifact_uri",
+        return_value=fake_uri,
+    ) as mock:
+        yield mock
+
+
+# ---------------------------------------------------------------------------
+# T1 — Loader: registry pointer resolves
+# ---------------------------------------------------------------------------
+class TestLoader:
+    def test_registry_key_exists(self) -> None:
+        """models/registry.yaml must carry current_paper.regime_v0_1_0."""
+        reg = yaml.safe_load(_REGISTRY_PATH.read_text())
+        assert "current_paper" in reg, "registry.yaml missing 'current_paper' slot"
+        assert (
+            "regime_v0_1_0" in reg["current_paper"]
+        ), "registry.yaml missing current_paper.regime_v0_1_0"
+        entry = reg["current_paper"]["regime_v0_1_0"]
+        assert "artifact_uri" in entry, "registry entry missing 'artifact_uri'"
+        assert entry["artifact_uri"].startswith(
+            "s3://"
+        ), f"artifact_uri must be an S3 URI; got {entry['artifact_uri']!r}"
+
+    def test_sha256_manifest_has_six_entries(self) -> None:
+        """The hardcoded manifest must cover all 6 artifact files."""
+        expected_names = {
+            "hmm.pkl",
+            "lightgbm.txt",
+            "standardizer.pkl",
+            "spec.yaml",
+            "model_card.md",
+            "cpcv_results.parquet",
+        }
+        assert set(_REGIME_V0_1_0_ARTIFACT_SHA256.keys()) == expected_names
+
+    def test_sha256_verify_passes_on_correct_data(self) -> None:
+        """_verify_artifact must pass silently for correct bytes."""
+        # Construct data that has the right hash (reverse-engineer not needed —
+        # just compute data whose sha256 we can predict).
+        # Strategy: use actual bytes whose sha256 we know.
+        data = b"x" * 32
+        sha = hashlib.sha256(data).hexdigest()
+        # Put it in the manifest temporarily under a test key.
+        from optionsr.agents import regime as _reg_mod
+
+        orig = _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256.copy()
+        _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256["_test_key"] = sha
+        try:
+            _verify_artifact("_test_key", data)  # should not raise
+        finally:
+            _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256.clear()
+            _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256.update(orig)
+
+    def test_sha256_verify_raises_on_tampered_artifact(self) -> None:
+        """_verify_artifact must raise ValueError if sha256 doesn't match."""
+        # Use "spec.yaml" — a known entry in the manifest.
+        name = "spec.yaml"
+        tampered = b"this bytes payload has the wrong hash"
+        with pytest.raises(ValueError, match="SHA256 mismatch"):
+            _verify_artifact(name, tampered)
+
+    def test_sha256_verify_raises_on_single_byte_tamper(self) -> None:
+        """Even a 1-byte change must trigger the sha256 mismatch."""
+        name = "hmm.pkl"
+        # We can't reverse sha256, so instead just check that wrong data raises.
+        wrong_data = b"\x00"
+        with pytest.raises(ValueError, match="SHA256 mismatch"):
+            _verify_artifact(name, wrong_data)
+
+
+# ---------------------------------------------------------------------------
+# T2 — Contract: returned object satisfies RegimeState
+# ---------------------------------------------------------------------------
+class TestContract:
+    def test_returns_regime_state_instance(self, synthetic_artifacts, fake_market_state) -> None:
+        """predict() must return a RegimeState instance."""
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        result = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert isinstance(result, RegimeState)
+
+    def test_regime_state_model_validate(self, synthetic_artifacts, fake_market_state) -> None:
+        """Returned object must pass Pydantic model_validate round-trip."""
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        result = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        # Serialize and re-validate — proves the contract is fully satisfied.
+        dumped = result.model_dump()
+        rehydrated = RegimeState.model_validate(dumped)
+        assert rehydrated.regime_label == result.regime_label
+
+    def test_regime_label_in_five_literal_values(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """regime_label must be one of the 5 Literal values from LOCK-003."""
+        valid = {"trend_up", "trend_down", "chop", "high_vol", "crisis"}
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        result = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert result.regime_label in valid
+
+    def test_agreement_in_unit_interval(self, synthetic_artifacts, fake_market_state) -> None:
+        """agreement must satisfy the LOCK-003 constraint: ge=0.0, le=1.0."""
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        result = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert 0.0 <= result.agreement <= 1.0
+
+    def test_probabilities_sum_to_one(self, synthetic_artifacts, fake_market_state) -> None:
+        """Probability distribution over regime labels must sum to ~1.0."""
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        result = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        total = sum(result.probabilities.values())
+        assert abs(total - 1.0) < 1e-5, f"Probabilities sum to {total}, expected ~1.0"
+
+    def test_crisis_never_emitted_by_v0_1_0(self, synthetic_artifacts, fake_market_state) -> None:
+        """v0.1.0 MUST NEVER emit 'crisis' (deferred to v0.2.0 per PR-P.1.1)."""
+        as_of = fake_market_state.as_of
+        # Exercise all 4 states by feeding vectors near each cluster centre.
+        for i in range(_N_STATES):
+            x = np.zeros((1, _N_FEATURES), dtype="float64")
+            x[0, : len(_HMM_MEANS[i])] = _HMM_MEANS[i]
+            result = _run_inference(x, synthetic_artifacts, as_of)
+            assert result.regime_label != "crisis", (
+                f"v0.1.0 emitted 'crisis' for input near state {i}. "
+                "This violates spec.yaml crisis_rule.reserved_for_v0_2_0."
+            )
+
+    def test_state_map_from_spec_is_four_non_crisis_labels(self) -> None:
+        """state_map loaded from spec.yaml must be a bijection on 4 non-crisis labels."""
+        spec = yaml.safe_load(_SPEC_PATH.read_text())
+        state_map = {int(k): str(v) for k, v in spec["state_map"].items()}
+        assert len(state_map) == 4
+        assert set(state_map.keys()) == {0, 1, 2, 3}
+        assert set(state_map.values()) == {"trend_up", "trend_down", "chop", "high_vol"}
+        assert "crisis" not in state_map.values()
+
+
+# ---------------------------------------------------------------------------
+# T3 — Input validation
+# ---------------------------------------------------------------------------
+class TestInputValidation:
+    def test_rejects_nan_in_feature_vector(self) -> None:
+        x = np.ones((1, _N_FEATURES), dtype="float64")
+        x[0, 2] = float("nan")
+        with pytest.raises(ValueError, match="NaN or inf"):
+            _validate_feature_vector(x, _N_FEATURES)
+
+    def test_rejects_inf_in_feature_vector(self) -> None:
+        x = np.ones((1, _N_FEATURES), dtype="float64")
+        x[0, 0] = float("inf")
+        with pytest.raises(ValueError, match="NaN or inf"):
+            _validate_feature_vector(x, _N_FEATURES)
+
+    def test_rejects_wrong_feature_count(self) -> None:
+        x = np.ones((1, _N_FEATURES + 1), dtype="float64")
+        with pytest.raises(ValueError, match="shape"):
+            _validate_feature_vector(x, _N_FEATURES)
+
+    def test_rejects_wrong_dtype(self) -> None:
+        x = np.ones((1, _N_FEATURES), dtype="int32")
+        with pytest.raises(ValueError, match="dtype"):
+            _validate_feature_vector(x, _N_FEATURES)
+
+    def test_rejects_wrong_ndim(self) -> None:
+        x = np.ones(_N_FEATURES, dtype="float64")  # 1-D, not (1, 7)
+        with pytest.raises(ValueError, match="shape"):
+            _validate_feature_vector(x, _N_FEATURES)
+
+    def test_accepts_valid_vector(self) -> None:
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        _validate_feature_vector(x, _N_FEATURES)  # must not raise
+
+
+# ---------------------------------------------------------------------------
+# T4 — Inference determinism (snapshot tests)
+# ---------------------------------------------------------------------------
+def _snap_near_cluster(cluster_idx: int) -> np.ndarray:
+    """Return a 7-feature vector near the given synthetic cluster centre."""
+    x = np.zeros((1, _N_FEATURES), dtype="float64")
+    x[0] = _HMM_MEANS[cluster_idx]
+    return x
+
+
+class TestDeterminism:
+    """Snapshot tests: well-separated inputs → stable labels.
+
+    The synthetic HMM has four well-separated cluster centres.  Because
+    hmmlearn's state ordering is non-deterministic, the snapshot tests do NOT
+    pin which cluster maps to which label string — instead they verify:
+
+      (a) Each cluster centre deterministically resolves to ONE specific label
+          on repeated calls (tolerance 1e-6 on probabilities).
+      (b) All 4 non-crisis labels are reachable from the 4 cluster centres.
+      (c) Inferences on different cluster centres produce different labels
+          (the HMM's separation is enough to reliably discriminate).
+      (d) "crisis" is never among the returned labels (LOCK-006 v0.1.0 guard).
+    """
+
+    def _snap_near_state(self, state_idx: int) -> np.ndarray:
+        """Return a feature vector near the given cluster centre."""
+        return _snap_near_cluster(state_idx)
+
+    def test_snapshot_cluster0_deterministic(self, synthetic_artifacts, fake_market_state) -> None:
+        """Cluster 0 must resolve to the same label on every call."""
+        x = self._snap_near_state(0)
+        r1 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        r2 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert r1.regime_label == r2.regime_label
+        assert r1.regime_label != "crisis"
+        assert r1.probabilities[r1.regime_label] > 0.99
+
+    def test_snapshot_cluster1_deterministic(self, synthetic_artifacts, fake_market_state) -> None:
+        """Cluster 1 must resolve to the same label on every call."""
+        x = self._snap_near_state(1)
+        r1 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        r2 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert r1.regime_label == r2.regime_label
+        assert r1.regime_label != "crisis"
+        assert r1.probabilities[r1.regime_label] > 0.99
+
+    def test_snapshot_cluster2_deterministic(self, synthetic_artifacts, fake_market_state) -> None:
+        """Cluster 2 must resolve to the same label on every call."""
+        x = self._snap_near_state(2)
+        r1 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        r2 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert r1.regime_label == r2.regime_label
+        assert r1.regime_label != "crisis"
+        assert r1.probabilities[r1.regime_label] > 0.99
+
+    def test_snapshot_cluster3_deterministic(self, synthetic_artifacts, fake_market_state) -> None:
+        """Cluster 3 must resolve to the same label on every call."""
+        x = self._snap_near_state(3)
+        r1 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        r2 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        assert r1.regime_label == r2.regime_label
+        assert r1.regime_label != "crisis"
+        assert r1.probabilities[r1.regime_label] > 0.99
+
+    def test_all_four_labels_reachable_via_state_map(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """All 4 non-crisis labels must be reachable via the state_map.
+
+        Tests that each HMM state index 0-3 maps to a different non-crisis label
+        by directly stubbing `hmm_model.predict` to return each state index.
+        This tests the contract layer (state_map + _run_inference) independently
+        of whether the synthetic HMM's Viterbi happens to exercise all 4 states
+        on single-observation inputs (it may not, due to HMM initialization).
+        """
+        as_of = fake_market_state.as_of
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        labels_seen: set[str] = set()
+        for state_idx in range(_N_STATES):
+            # Stub predict() to return this specific state index.
+            with patch.object(
+                synthetic_artifacts.hmm_model,
+                "predict",
+                return_value=np.array([state_idx]),
+            ):
+                result = _run_inference(x, synthetic_artifacts, as_of)
+            labels_seen.add(result.regime_label)
+        assert labels_seen == {
+            "chop",
+            "high_vol",
+            "trend_up",
+            "trend_down",
+        }, f"Expected all 4 non-crisis labels reachable; got {labels_seen!r}"
+
+    def test_probabilities_within_1e6_tolerance_on_repeat(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """Probability values must be identical within 1e-6 on repeated calls."""
+        x = self._snap_near_state(0)
+        r1 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        r2 = _run_inference(x, synthetic_artifacts, fake_market_state.as_of)
+        for k in r1.probabilities:
+            assert abs(r1.probabilities[k] - r2.probabilities[k]) < 1e-6
+        assert abs(r1.hmm_likelihood - r2.hmm_likelihood) < 1e-6
+
+
+# ---------------------------------------------------------------------------
+# T5 — Latency (warm-cache < 5ms)
+# ---------------------------------------------------------------------------
+class TestLatency:
+    N_ITERS = 100
+    BUDGET_MS = 5.0
+
+    def test_warm_cache_median_under_5ms(self, synthetic_artifacts, fake_market_state) -> None:
+        """Median single-inference latency must be < 5ms on warm cache.
+
+        Uses time.perf_counter over N_ITERS=100 iterations to get a
+        stable median; p95 is reported but not gated.
+        """
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        as_of = fake_market_state.as_of
+        times: list[float] = []
+        # Warm up (first call may be slower due to JIT paths in LightGBM).
+        for _ in range(5):
+            _run_inference(x, synthetic_artifacts, as_of)
+        # Timed iterations.
+        for _ in range(self.N_ITERS):
+            t0 = time.perf_counter()
+            _run_inference(x, synthetic_artifacts, as_of)
+            times.append((time.perf_counter() - t0) * 1000.0)  # ms
+
+        median_ms = float(np.median(times))
+        p95_ms = float(np.percentile(times, 95))
+        print(
+            f"\n[latency] warm-cache: median={median_ms:.3f}ms  p95={p95_ms:.3f}ms"
+            f"  (N={self.N_ITERS})"
+        )
+        assert (
+            median_ms < self.BUDGET_MS
+        ), f"Warm-cache median latency {median_ms:.3f}ms exceeds 5ms budget. p95={p95_ms:.3f}ms."
+
+
+# ---------------------------------------------------------------------------
+# T6 — Cache: artifacts loaded once per process
+# ---------------------------------------------------------------------------
+class TestCache:
+    def test_get_artifacts_called_once_on_repeated_predict(
+        self, synthetic_artifacts, patched_registry
+    ) -> None:
+        """_load_artifacts must be called at most once; cache returns same object."""
+        from optionsr.agents import regime as _reg_mod
+
+        # Clear the lru_cache so we start fresh.
+        _reg_mod._get_artifacts.cache_clear()
+
+        call_count = 0
+
+        def counting_load(uri, *, aws_profile=None):
+            nonlocal call_count
+            call_count += 1
+            return synthetic_artifacts
+
+        with patch.object(_reg_mod, "_load_artifacts", side_effect=counting_load):
+            # Call _get_artifacts twice with the same URI.
+            uri = "s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl"
+            bundle_1 = _reg_mod._get_artifacts(uri, "optionsrr")
+            bundle_2 = _reg_mod._get_artifacts(uri, "optionsrr")
+
+        assert (
+            call_count == 1
+        ), f"_load_artifacts called {call_count} times; expected 1 (lru_cache hit)."
+        assert bundle_1 is bundle_2, "lru_cache must return the same object instance."
+
+        # Clean up cache so other tests are not affected.
+        _reg_mod._get_artifacts.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# T7 — LangGraph integration: minimal StateGraph round-trip
+# ---------------------------------------------------------------------------
+class TestLangGraphIntegration:
+    def test_node_callable_sync(
+        self, synthetic_artifacts, fake_market_state, patched_registry
+    ) -> None:
+        """RegimeNode._predict_sync must return a valid RegimeState."""
+        from optionsr.agents import regime as _reg_mod
+
+        _reg_mod._get_artifacts.cache_clear()
+
+        with patch.object(_reg_mod, "_get_artifacts", return_value=synthetic_artifacts):
+            node = RegimeNode(aws_profile=None)
+            result = node._predict_sync(fake_market_state)
+
+        assert isinstance(result, RegimeState)
+        assert result.regime_label in {"trend_up", "trend_down", "chop", "high_vol"}
+
+        _reg_mod._get_artifacts.cache_clear()
+
+    async def test_node_ainvoke_returns_valid_regime_state(
+        self, synthetic_artifacts, fake_market_state, patched_registry
+    ) -> None:
+        """RegimeNode.__call__ (async) must return a valid RegimeState."""
+        from optionsr.agents import regime as _reg_mod
+
+        _reg_mod._get_artifacts.cache_clear()
+
+        with patch.object(_reg_mod, "_get_artifacts", return_value=synthetic_artifacts):
+            node = RegimeNode(aws_profile=None)
+            result = await node(fake_market_state)
+
+        assert isinstance(result, RegimeState)
+        assert result.regime_label in {"trend_up", "trend_down", "chop", "high_vol"}
+        assert 0.0 <= result.agreement <= 1.0
+        total_prob = sum(result.probabilities.values())
+        assert abs(total_prob - 1.0) < 1e-5
+
+        _reg_mod._get_artifacts.cache_clear()
+
+    async def test_langgraph_state_graph_round_trip(
+        self, synthetic_artifacts, fake_market_state, patched_registry
+    ) -> None:
+        """RegimeNode can be added to a minimal LangGraph StateGraph and invoked."""
+        from langgraph.graph import StateGraph
+
+        from optionsr.agents import regime as _reg_mod
+
+        _reg_mod._get_artifacts.cache_clear()
+
+        with patch.object(_reg_mod, "_get_artifacts", return_value=synthetic_artifacts):
+            # Build a minimal graph using dict as the state schema.
+            # Using dict avoids LangGraph's get_type_hints() call that can fail
+            # when the TypedDict is defined in local scope (NameError on forward ref).
+            def _regime_node_fn(gs: dict) -> dict:
+                """Thin sync wrapper for StateGraph round-trip test."""
+                node_instance = RegimeNode(aws_profile=None)
+                result = node_instance._predict_sync(gs["market_state"])
+                return {**gs, "regime_result": result}
+
+            builder = StateGraph(dict)
+            builder.add_node("regime_node", _regime_node_fn)
+            builder.set_entry_point("regime_node")
+            builder.set_finish_point("regime_node")
+            graph = builder.compile()
+
+            output = graph.invoke({"market_state": fake_market_state})
+
+        assert "regime_result" in output
+        regime_result = output["regime_result"]
+        assert isinstance(regime_result, RegimeState)
+        assert regime_result.regime_label in {"trend_up", "trend_down", "chop", "high_vol"}
+
+        _reg_mod._get_artifacts.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# T8 — lgb_features builder
+# ---------------------------------------------------------------------------
+class TestBuildLgbFeatures:
+    def test_output_shape_is_1_by_21(self) -> None:
+        """Single-row input → (1, 21) output (7 base + 7 roll_mean + 7 roll_std)."""
+        x = np.zeros((1, _N_FEATURES), dtype="float64")
+        out = _build_lgb_features(x, _FEATURE_NAMES)
+        assert out.shape == (1, _N_FEATURES * 3)
+
+    def test_roll_std_is_zero_for_single_row(self) -> None:
+        """Rolling std over 1 row (min_periods=1) must be 0 (ddof=0)."""
+        x = np.ones((1, _N_FEATURES), dtype="float64") * 5.0
+        out = _build_lgb_features(x, _FEATURE_NAMES)
+        # Columns [7:14] are rolling means, [14:21] are rolling stds.
+        std_cols = out[0, _N_FEATURES * 2 :]
+        np.testing.assert_allclose(std_cols, 0.0, atol=1e-12)

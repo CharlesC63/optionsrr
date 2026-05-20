@@ -1,4 +1,11 @@
-# Regime NODE v0.1.0 — HMM-state → regime_label mapping gap
+# Regime NODE v0.1.0 — HMM-state → regime_label mapping gap (RESOLVED)
+
+> **Resolution:** PR-P.1.1 (Lead-C, squash `a93de15`, 2026-05-20) added
+> `state_map` and `crisis_rule` blocks to `src/optionsr/sleeves/_regime/spec.yaml`.
+> The mapping is `{0: chop, 1: high_vol, 2: trend_up, 3: trend_down}` with
+> `crisis_rule.reserved_for_v0_2_0: true`.  PR-P.2 (`feat/phase8-regime-node-v0_1_0`)
+> proceeded immediately after the rebase onto `a93de15`.  This file is preserved
+> for audit-trail completeness.
 
 **Date:** 2026-05-20
 **Author:** Lead-Runtime (Devs Guild)
