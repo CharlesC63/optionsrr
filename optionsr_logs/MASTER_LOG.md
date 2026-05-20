@@ -859,3 +859,14 @@ PR-N lands the ship-rule wiring with **intentionally relaxed thresholds** (`cost
 2026-05-19 | PR-P.0.6 squash 93745e6 | Lead-Infra | ORATS-derived GEX + dark-pool proxy modules replace UW historical (403 pre-2022) | _orats_base.py extracted, 2 new sources (orats_gex_proxy, orats_darkpool_proxy), +36 tests (685+7 → 721+7) | LOCK-006 gates unchanged, LOCK-007 untouched.
 2026-05-19 | PR-P.0.7 squash 962fb5b | Lead-Infra | Real OI-weighted GEX (/hist/strikes single-day loop, ?token= query-string — fixes PR-P.0.6 502 from range-param misuse) + VIX term-structure slope (iv30d→iv90d fallback) | LOCK-006 redefined 6→5-vector (dark-pool dropped) | orats_gex_proxy/orats_darkpool_proxy/uw_darkpool frozen with deprecation docstrings | +55 tests (721+7 → 776+7) | LOCK-006 gates unchanged, LOCK-007 untouched.
 2026-05-19 | PR-P.0.7.1 squash 381c4e4 | Lead-Infra | orats_gex_real empty-body / missing-data skip + _orats_base.py local-first parquet write (/tmp/optionsrr-backfill/) with cached S3 client + [2,4,8]s backoff non-raising on final failure + new `upload` CLI subcommand | LOCK-006 _regime/ backfill resilience hot-fix recovering SPY+VIX orats_gex_real partial failures without re-burning ORATS quota | +18 tests (776+7 → 794+7) | LOCK-006 gates unchanged, LOCK-007 untouched.
+
+## 2026-05-19 22:32 EDT — Phase 8 data-prep COMPLETE
+- All 6 historical parquets verified on S3 at s3://optionsrr-data-569016464204/historical/{SPY,VIX}/:
+  - orats_cores_summaries 2010-01-01..2026-05-01: SPY 5125 rows, VIX 5133 rows
+  - orats_gex_real 2010-01-01..2026-05-01: SPY 2699 rows, VIX 4105 rows (ORATS pre-2012 coverage gap accepted)
+  - vix_slope 2010-01-01..2026-05-01: SPY 4107 rows, VIX 4115 rows
+- Stale 2023-12-31 cores summaries deleted from S3
+- Local Mac state cleaned: commit 43d9b46 (9 dev-agent personas in .claude/agents/, docs/handoffs/PR-O.md, worktrees/ gitignored)
+- 50-file pre-existing formatter drift left untouched per standing rule
+- Phase 8 PRs merged on main (chronological): 30a6901 (PR-P.0), 4467b4e (hook patch), 4228627 (PR-P.0.5), 93745e6 (PR-P.0.6 superseded), 962fb5b (PR-P.0.7), 381c4e4 (PR-P.0.7.1), 43d9b46 (local cleanup)
+- NEXT: PR-P.1 — Lead-C Regime MODEL build (HMM + LightGBM twin + CPCV in src/optionsr/sleeves/_regime/)

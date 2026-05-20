@@ -1812,3 +1812,10 @@ backfill s3://optionsrr-data-569016464204/` to flush the local cache
 for VIX. After both parquet sets land and `verify` passes, re-spawn
 Lead-C for Stage 1 against the 5-vector feature set.
 
+## 2026-05-19 22:32 EDT — Phase 8 data-prep COMPLETE
+- 6/6 historical parquets verified on S3 (orats, orats_gex_real, vix_slope × SPY, VIX)
+- Stale 2023-12-31 cores summaries deleted from S3
+- Mac state committed at 43d9b46 (personas + handoff + worktrees gitignored)
+- 50-file pre-existing formatter drift left untouched per standing rule
+- Ready to spawn Lead-C for PR-P.1 (Regime MODEL: HMM + LightGBM twin + CPCV in src/optionsr/sleeves/_regime/)
+
