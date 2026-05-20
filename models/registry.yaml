@@ -1,3 +1,11 @@
 cemetery: {}
 current_live: {}
-current_paper: {}
+current_paper:
+  regime_v0_1_0:
+    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl
+    lock_ref: LOCK-006
+    metrics:
+      hmm_lgb_agreement: 0.7793265703722252
+      hmm_per_bar_improvement_nats: 23.045448870406485
+      lightgbm_auc: 0.7240908451543279
+    promoted_at: '2026-05-20T04:08:19Z'
