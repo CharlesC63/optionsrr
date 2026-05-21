@@ -3816,3 +3816,52 @@ Both Lead-Infra PRs for this session are merged. PR-Q.0.2 (34-ticker ORATS
 backfill) is intentionally NOT started — awaiting Lead-Platform's PR-Q.0.4
 (bucket canonicalization + LOCK-012). Charles will spawn Lead-Infra in a
 fresh session for PR-Q.0.2 once PR-Q.0.4 lands.
+
+## 2026-05-21 — Lead-Platform unblock chain handoff (session record)
+
+Fresh Lead-Platform session spawned to land the two open PRs from the prior
+session's worktree work:
+
+- **PR #53 (PR-Q.0.4 — bucket canonicalization + LOCK-012):** OPEN,
+  MERGEABLE, branch `lead-platform/PR-Q.0.4-bucket-canonicalization`,
+  HEAD `c132ff7` (test_cli.py:132 fix for new `optionsrr-orats` default).
+  CI state at handoff: 8/9 green, `pytest` IN_PROGRESS on the test-fix
+  commit.
+- **PR #56 (PR-Q.0.3 — per-ticker frac_diff + LOCK-013):** OPEN,
+  MERGEABLE, branch `lead-platform/PR-Q.0.3-fit-per-ticker-d`,
+  HEAD `6c03e71`. CI state at handoff: 9/9 green on the pre-PR-Q.0.4 main.
+
+Background `lead-platform` subagent dispatched with instructions to:
+
+1. Wait on PR #53 pytest; squash-merge with `X-Promoted-By: Lead-Platform`
+   trailer; closeout commit on main appending MASTER_LOG + PROGRESS.md
+   entries.
+2. Rebase PR #56 onto the new main if needed; squash-merge with the same
+   trailer; second closeout commit.
+
+No edits made to the ~50 pre-existing formatter-dirty files visible in
+`git status` on main — left untouched per kickoff rules.
+
+### Result
+
+Both PRs merged and closed. Main HEAD after both closeouts:
+
+- **PR #53 (PR-Q.0.4)** squash `70584cb` — canonical ORATS bucket
+  `optionsrr-orats-569016464204` + LOCK-012 active. Closeout commit
+  `f1b8c57`.
+- **PR #56 (PR-Q.0.3)** squash `c52f5e0` — `scripts/fit_per_ticker_d.py`
+  sole-legal-writer + LOCK-013 active. `per_ticker_guard.yml` extended
+  with `X-Frac-Diff-Fit-By` trailer enforcement. This closeout commit.
+
+All 5 Phase 9 Sleeve A preflight blockers now cleared:
+- Blocker 1 (trial-count invalid): PR-Q.0.1 / PR #52 — Lead-Infra
+- Blocker 2 (34-ticker ORATS backfill): PR-Q.0.2 — Lead-Infra (pending
+  spawn; unblocked by PR-Q.0.4)
+- Blocker 3 (frac_diff ownership): PR-Q.0.3 / PR #56 — Lead-Platform
+- Blockers 4a+4b (bucket canonicalization): PR-Q.0.4 / PR #53 — Lead-Platform
+- Blocker 5 (LOCK-009 reconcile): PR-Q.0.5 / PR #54 — Lead-Infra
+
+### Next
+
+Spawn Lead-Infra in a fresh session for PR-Q.0.2 (the 34-ticker ORATS
+backfill against the canonical bucket).
