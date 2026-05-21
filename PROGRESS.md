@@ -3865,3 +3865,109 @@ All 5 Phase 9 Sleeve A preflight blockers now cleared:
 
 Spawn Lead-Infra in a fresh session for PR-Q.0.2 (the 34-ticker ORATS
 backfill against the canonical bucket).
+
+## 2026-05-21 · PR-Q.0.2 IN FLIGHT — `scripts/backfill_orats.py` (session record)
+
+Fresh Lead-Infra session spawned for the final Phase 9 Sleeve A
+unblocker (PR-Q.0.2). Scope locked with Charles up front as
+**code-only**: author the driver + tests + `--dry-run` CI integration;
+Charles runs the real 34-ticker backfill out-of-band post-merge with
+AWS + ORATS credentials.
+
+### Preflight
+
+| Precondition | Result |
+|---|---|
+| main HEAD = `6c12b05` (PR-Q.0.3 closeout) | ✅ |
+| LOCK-012 active in `lock_manifest.txt`, names `optionsrr-orats-569016464204` | ✅ |
+| LOCK-011 pins trial-manifest path = `optionsr_logs/trial_manifest.json` | ✅ |
+| `universe.yaml` sha256 matches LOCK-009 pin (`71b269818d…`) | ✅ |
+| `cli.py` bucket constant points at `optionsrr-orats-569016464204` | ✅ |
+| `scripts/backfill_orats.py` does not exist (PR creates it) | ✅ |
+| `trial_manifest.json` initialised at n=0 | ✅ |
+
+One discrepancy in the kickoff prompt — it asserted
+`universe.yaml` sha256 = `d1c5317d`, but the actual pin (and file)
+is `71b269818d…`. Charles acknowledged the `d1c5317d` was a stale
+figure from an earlier log; LOCK-009 integrity is intact (pin matches
+file). No amendment to LOCK-009 or universe.yaml.
+
+### PR #57 (OPEN, awaiting CI)
+
+Branch `lead-infra/PR-Q.0.2-backfill-orats`, HEAD `56a1976`. Three
+new files / 1248 insertions:
+
+- `scripts/backfill_orats.py` (731 lines) — resume-safe driver. Per
+  `(ticker, source)`: (1) HEAD the expected S3 key, skip if landed;
+  (2) `RateLimiter` token-bucket + existing `_get_with_retry` 429/5xx
+  backoff; (3) `verify_strict_non_nan` (same gate as Phase 8 P.0's
+  `verify --strict-non-nan`); (4) on gate failure DELETE the
+  just-written S3 key so the canonical bucket never holds a broken
+  partition. `--dry-run` short-circuits steps 1–3 against a
+  deterministic local fixture (no boto3, no httpx, no AWS profile).
+- `tests/data/historical/test_backfill_orats.py` (512 lines) — 26
+  tests covering manifest loader, `RateLimiter` synthetic-clock
+  cadence, `verify_strict_non_nan` (good / partial / all-NaN /
+  missing / empty / unknown-source), `Partition` keys,
+  `run_backfill` skip-if-present (local + S3, single + second-pass),
+  rollback-on-strict-non-nan (S3 DELETE verified with MagicMock),
+  `--dry-run` end-to-end (2 tickers × 3 sources = 6 parquets +
+  JSON report; idempotent re-run), and a hard
+  `CANONICAL_BUCKET == "optionsrr-orats-569016464204"` guard.
+- `tests/data/historical/fixtures/backfill_orats_dry_run_manifest.txt`
+  (5 lines) — two-ticker fixture for the CI dry-run integration test.
+
+Local verification:
+- `pytest tests/data/historical/test_backfill_orats.py` → 26 passed
+- `ruff check scripts/backfill_orats.py
+  tests/data/historical/test_backfill_orats.py` → all checks passed
+- CLI dry-run smoke against `file:///tmp/orats-dry-run-smoke/` →
+  6 parquets + report JSON written, idempotent on second pass
+
+No LOCK changes (PR-Q.0.4's LOCK-012 already pins the bucket;
+PR-Q.0.1's LOCK-011 already governs trial-manifest discipline).
+Worktree-per-PR at `worktrees/PR-Q.0.2/`; the ~50 pre-existing
+formatter-dirty files on `main` left untouched per kickoff rules.
+
+### Out-of-band run plan (post-merge)
+
+After PR #57 merges, Lead-Infra (Charles) will:
+
+1. `aws s3 ls s3://optionsrr-orats-569016464204/historical/
+   --recursive` to enumerate tickers already in the canonical
+   bucket post-PR-Q.0.4 sync.
+2. Compute the 34-ticker diff against LOCK-009's 113-ticker universe
+   and write it to `config/backfill_orats_phase9.txt`.
+3. Run `python scripts/backfill_orats.py --manifest
+   config/backfill_orats_phase9.txt --start 2010-01-01 --end
+   2026-05-01 --max-rps 5 --report
+   optionsr_logs/backfill_orats_phase9_report.json`.
+4. On clean exit (`n_fail == 0`), append a closeout commit to `main`
+   with the MASTER_LOG one-liner and the report path.
+
+### Result
+
+**PR #57 squash `85330c7` MERGED** to `main` 2026-05-21T05:28:21Z with
+trailer `X-Promoted-By: Lead-Infra`. CI 9/9 green at merge time.
+
+All five Phase 9 Sleeve A preflight blockers are now closed at the
+code/governance layer:
+
+- Blocker 1 (trial-count invalid) — PR-Q.0.1 / PR #52
+- **Blocker 2 (34-ticker ORATS backfill) — PR-Q.0.2 / PR #57 ← this PR
+  (driver landed; real-data execution out-of-band)**
+- Blocker 3 (frac_diff ownership) — PR-Q.0.3 / PR #56
+- Blockers 4a+4b (bucket canonicalization + LOCK-012) — PR-Q.0.4 / PR #53
+- Blocker 5 (LOCK-009 reconcile) — PR-Q.0.5 / PR #54
+
+`scripts/backfill_orats.py` is now the sole sanctioned writer to
+`s3://optionsrr-orats-569016464204/historical/` for the Phase 9 backfill
+window. The driver is resume-safe, ORATS-rate-limited, and rolls back
+any partition that fails the LOCK-006 strict-non-nan gate.
+
+### Next
+
+Charles runs the 34-ticker backfill out-of-band per the "Out-of-band run
+plan" above. On clean exit (`n_fail == 0`), append the run's
+MASTER_LOG one-liner with the report path. After that, Phase 9 Sleeve A
+v0.1.0 kickoff (`lead-a` persona) is fully unblocked and can be re-spawned.
