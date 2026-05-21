@@ -12,7 +12,7 @@ content — adding a ticker, removing a ticker, editing a bucket, bumping
 To enforce this, `config/universe.yaml` is hashed with SHA256 and pinned in this
 LOCK file:
 
-    9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19  config/universe.yaml
+    d1c5317d71600871d6c7986536568d22ee36ff0e66dfbf67ff6cd57777b34062  config/universe.yaml
 
 A new CI check `universe_lock` (in `.github/workflows/universe_lock.yml`) runs
 on every PR to `main` and every push to `main`. The check fails if the SHA256
@@ -40,8 +40,8 @@ human-only.
 
 ## Evidence
 
-- `config/universe.yaml` header comment already names this as a LOCK-009
-  candidate before Phase 9.
+- `config/universe.yaml` header comment now references LOCK-009 directly
+  (amended in PR-Q.0.5 — previously said "NOT YET locked").
 - Universe drift is a known silent contributor to look-ahead bias and
   survivorship bias in walk-forward backtests; pinning it removes an entire
   class of "we silently dropped DDOG between fold-3 and fold-4" failures.
