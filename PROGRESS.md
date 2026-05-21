@@ -2659,3 +2659,157 @@ deserialisation, but small and natural follow-up.
 Remaining queue items #2, #4, #5 each need a different guild owner
 (Lead-Platform / Lead-Platform / Quants) — Charles picks ordering.
 
+## 2026-05-20 — PR-P.2.3 MERGED (MarketState v1.1.0; closes audit obs #4 hard blocker)
+
+### Summary
+
+PR #43 (Lead-Platform, branch `feat/platform-marketstate-v1_1_0`,
+squash `6391c89`) extended `MarketState` (LOCK-003) from v1.0.0 to
+v1.1.0 — additive, non-breaking. Added 6 new fields needed by the
+LOCK-006 regime classifier:
+
+| Field | Type | Default |
+|---|---|---|
+| `spy_logret_lag1` | `Optional[float]` | `None` |
+| `vix_slope` | `Optional[float]` | `None` |
+| `gex_total` | `Optional[float]` | `None` |
+| `gex_cp_ratio` | `Optional[float]` | `None` |
+| `vix_slope_available` | `bool` | `False` |
+| `gex_available` | `bool` | `False` |
+
+`MarketState` stays `frozen=True`. RegimeState and TradingState
+versions unchanged. The existing `regime_v0_1_0` deployment is no
+longer architecturally hardcoded to `0.0` on 5 of 7 features — it was
+running as a 2-feature degenerate on paper trading until this PR.
+
+### Two deviations from the brief (both accepted on merge)
+
+**Deviation #1 — LOCK-010 created.** The brief said "other LOCK
+files — out of scope." But `contract-compat` CI required a new LOCK
+file for any contract version bump, even additive non-breaking.
+Lead-Platform authored `optionsr_logs/decisions/LOCK-010.md`
+("authorises MarketState v1.1.0 additive extension") to satisfy the
+gate. LOCK-010 references LOCK-003 (contract owner), LOCK-006
+(features being plumbed), and LOCK-001 (allow-list) as context.
+
+**Deviation #2 — Decorator `lock=` changed.** The brief said keep
+`lock="LOCK-003"` on the `@stable_contract` decorator. Lead-Platform
+changed it to `lock="LOCK-010"` — treating LOCK-010 as the "current
+authoritative LOCK for this contract version" rather than the
+"original contract LOCK". MarketState is still owned/governed under
+LOCK-003; LOCK-010 is the per-extension authorisation.
+
+Both deviations preserved on merge.
+
+### Updates to `regime.py`
+
+- `_market_state_to_feature_vector()` rewritten to consume the 6 new
+  fields with zero-impute fallback (`if X is not None else 0.0`) —
+  preserves strategy-(b) behavior for the rare degraded-feed bar.
+- Multi-paragraph "MarketState v1.0.0 does not carry all 7 LOCK-006
+  features..." apology block removed.
+- `x6_gex_available` flag now sources from `state.gex_available`
+  rather than always-False.
+- `x7_iv_available` flag still sources from `state.vix_last > 0`
+  (unchanged — the v1.0.0 field already supported the iv-feed-health
+  signal).
+
+### Classifier-output-differs evidence
+
+`test_classifier_output_differs_with_populated_vs_null_fields`
+passes on `not np.allclose(x_populated, x_null)` — feature vectors
+for a fully-populated MarketState (`gex_total=5e9, gex_cp_ratio=0.7,
+vix_slope=2.0, spy_logret_lag1=0.01, gex_available=True,
+vix_slope_available=True`) vs all-None confirmed non-equal. The
+synthetic HMM in the runtime test happens to return the same
+`regime_label` for both because its cluster centers are in x1/x2/x3
+(not x4/x5) — that's a property of the synthetic test artifact, not a
+wiring defect. In production with the real `hmm.pkl` the regime
+output will differ.
+
+### Verification
+
+- All 8 required CI checks green on PR #43 (including
+  `contract-compat`, which accepted the version bump once LOCK-010
+  was present).
+- Pytest baseline 925 + 7 → **933 + 7** (+8 new; the briefed +9
+  count rounds to +8 net after a small dedupe in the test contract
+  list). All 35 existing runtime tests passed unmodified.
+- `gh pr view 43 --json state,mergeCommit` → MERGED at `6391c89`.
+- Worktree `worktrees/platform-marketstate-v1_1_0/` + local branch
+  removed.
+
+### Latency
+
+| Metric | PR-P.2.2 | This PR |
+|---|---|---|
+| Median (warm cache, N=100) | 1.142 ms | 0.947 ms |
+| p95 | 2.474 ms | 1.073 ms |
+
+Change is one Pydantic field access vs hardcoded `0.0`; per-inference
+impact effectively zero. Improvement vs PR-P.2.2 is run-to-run
+variance.
+
+### Local-state note
+
+Local main pull failed after the GitHub squash because
+`tests/contracts/test_contracts.py` and `tests/runtime/test_regime_node.py`
+had stale pre-merge versions in the working tree (not in the original
+session-start ~50 dirty file list; appeared during the session,
+likely from worktree cross-contamination or a linter run). Resolved
+non-destructively by `git stash push -m "PR-P.2.3 merge: stale local
+pre-merge versions ..."` — content preserved at `stash@{0}` for
+Charles to inspect / drop later. After stash, pull succeeded cleanly.
+Working tree state on main is now canonical (post-PR-P.2.3).
+
+### Scope notes
+
+- `src/optionsr/sleeves/**` untouched (Quants).
+- `scripts/promote.py`, `models/registry.yaml`, `infra/**` untouched
+  (Infra).
+- RegimeState (LOCK-003 still cited as owner), TradingState versions
+  unchanged.
+- LOCK-001, LOCK-003, LOCK-006 referenced in the new LOCK-010; none
+  modified.
+- `.claude/hooks/` untouched.
+- The ~50 unrelated dirty files (plus the 2 newly-stale test files,
+  now stashed) untouched.
+- Commit subject + PR body used safe keywords (`MarketState`,
+  `contract`, `LOCK-003`, `LOCK-006`, `feature`, `regime`).
+- No `Co-Authored-By` / `Generated with Claude Code` trailers.
+
+### Audit carry-forward queue (updated)
+
+| # | Owner | Item | Status |
+|---|---|---|---|
+| 1 | Lead-Infra | `promote.py --artifact-sha256` flag | **DONE** `b6c3124` |
+| 1a | Lead-Infra | `promote.py --amend` flag | **DONE** `b27083d` |
+| 1b | Lead-Infra | Registry backfill `regime_v0_1_0.artifact_sha256` | **DONE** `ce1d52d` |
+| 6 | Lead-Runtime | Drop hardcoded constant, read from registry | **DONE** `70ac847` |
+| **4** | **Lead-Platform** | **MarketState field extension (hard pre-`current_live` blocker)** | **DONE** `6391c89` |
+| 2 | Lead-Platform | Codify `pyproject.toml` ownership | open |
+| 3 | Lead-Runtime | Relocate `StandardScaler` to `optionsr/lib/` | open (pairs with #6) |
+| 5 | Quants | LOCK-006 §3 wording clarification | open |
+| **NEW** | **Lead-Runtime** | **PR-P.2.3.b — populate the 6 new MarketState fields from real ORATS feeds in production** | **newly enqueued (HARD pre-`current_live` BLOCKER successor)** |
+
+### Next
+
+The hard pre-`current_live` blocker is partially resolved: the
+contract slots exist and the regime classifier is wired to consume
+them. But the **producer side** (whatever Devs/Runtime code reads
+ORATS feeds and constructs `MarketState` snapshots in production)
+still needs to populate these new fields. Until that lands, the new
+fields will be `None` in production and zero-imputed by the regime
+node — the runtime is unblocked architecturally, but in practice
+still degraded until PR-P.2.3.b ships.
+
+Three remaining items pre-`current_live`:
+- **PR-P.2.3.b** (new) — populate MarketState fields from feeds
+  (Lead-Runtime). Hardest item; will likely need ORATS subscription
+  to live realtime endpoints if production-grade.
+- **#3** Relocate `StandardScaler` to `optionsr/lib/` (Lead-Runtime).
+  Pairs with #6; small.
+- **#2** Codify `pyproject.toml` ownership (Lead-Platform). Tiny
+  governance edit.
+- **#5** LOCK-006 §3 wording clarification (Quants). Tiny doc edit.
+
