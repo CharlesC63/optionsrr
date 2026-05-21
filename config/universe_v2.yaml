@@ -1,0 +1,389 @@
+# OptionsRR Phase 9 Sleeve A — Universe v2 (LOCK-009 v2)
+#
+# Supersedes config/universe.yaml v1 (113-ticker LOCK-009 v1).
+# See optionsr_logs/decisions/LOCK-009-v2.md for full methodology.
+#
+# Locked: 2026-05-21 (Charles + Lead-AI)
+# Net total: ~143 single-name/ETF tickers + ~25 indices
+# Vendor split:
+#   - Options chains + vol surfaces + corp actions: ORATS (13 sources)
+#   - Equity OHLCV + indices: Massive (1 source)
+#
+# Storage:
+#   ORATS:   s3://optionsrr-orats-569016464204/historical/{ticker}/{source}/...
+#            (LOCK-012 canonical bucket, sole writer scripts/backfill_orats.py)
+#   Massive: s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/...
+#            s3://optionsrr-data-569016464204/historical/massive/equities/{TICKER}/...
+#            (LOCK-012 carve-out for non-ORATS data, sole writer scripts/backfill_massive.py)
+
+version: "2.0.0"
+locked_date: "2026-05-21"
+supersedes: "1.0.0"
+methodology: "tier-justified per AFML Ch. 7/8/11/12 — see LOCK-009-v2.md"
+
+# =========================================================================
+# SINGLE-NAME / ETF UNIVERSE (~143 tickers)
+# =========================================================================
+
+tiers:
+
+  # ---------------------------------------------------------------------
+  # Tier 1 — Broad-market ETFs
+  # Role: beta benchmark, regime anchor, cross-sectional baseline
+  # ---------------------------------------------------------------------
+  tier_1_broad_etfs:
+    rationale: "Beta benchmark + regime anchors for cross-sectional models"
+    tickers:
+      - SPY    # S&P 500
+      - QQQ    # Nasdaq 100
+      - IWM    # Russell 2000
+      - DIA    # Dow Jones Industrial
+
+  # ---------------------------------------------------------------------
+  # Tier 2 — All 11 SPDR sector ETFs
+  # Role: sector regime features, sector-rotation sleeve, AFML hierarchical
+  #       risk parity inputs (Ch. 16)
+  # ---------------------------------------------------------------------
+  tier_2_spdr_sectors:
+    rationale: "Sector regime features + AFML hierarchical risk parity"
+    tickers:
+      - XLK    # Technology
+      - XLF    # Financials
+      - XLE    # Energy
+      - XLV    # Healthcare
+      - XLI    # Industrials
+      - XLC    # Communication Services
+      - XLU    # Utilities
+      - XLY    # Consumer Discretionary
+      - XLP    # Consumer Staples
+      - XLRE   # Real Estate
+      - XLB    # Materials
+
+  # ---------------------------------------------------------------------
+  # Tier 3 — Industry / thematic ETFs
+  # Role: industry sub-regime detection
+  # ---------------------------------------------------------------------
+  tier_3_industry_etfs:
+    rationale: "Industry sub-regime detection (semis, biotech, banks, etc.)"
+    tickers:
+      - SMH    # Semiconductors
+      - XBI    # Biotech
+      - KRE    # Regional Banks
+      - ITB    # Homebuilders
+      - IYR    # REITs
+      - XOP    # Oil & Gas Exploration
+      - GDX    # Gold Miners
+      - ARKK   # Growth / Innovation
+
+  # ---------------------------------------------------------------------
+  # Tier 4 — Vol proxies
+  # Role: vol regime + carry sleeve (since equity options exist on these)
+  # NOTE: ^VIX, ^VVIX, ^SKEW raw indices come from Massive (see indices block below)
+  # ---------------------------------------------------------------------
+  tier_4_vol_proxies:
+    rationale: "Equity-options-bearing vol proxies for vol-carry sleeve"
+    tickers:
+      - UVXY   # 1.5x short-term VIX futures
+      - VXX    # Short-term VIX futures (unleveraged)
+      - SVXY   # -0.5x short-term VIX futures (inverse)
+
+  # ---------------------------------------------------------------------
+  # Tier 5 — MAG7
+  # Role: mega-cap factor; dominant index weight; idiosyncratic earnings beta
+  # ---------------------------------------------------------------------
+  tier_5_mag7:
+    rationale: "Mega-cap factor + idiosyncratic earnings beta"
+    tickers:
+      - AAPL
+      - MSFT
+      - GOOGL
+      - AMZN
+      - META
+      - NVDA
+      - TSLA
+
+  # ---------------------------------------------------------------------
+  # Tier 6 — S&P 100 spine (ex-MAG7)
+  # Role: cross-sectional breadth for AFML CV, meta-labeling, MDA (Ch. 8)
+  # Survivorship: best-effort point-in-time today; documented in LOCK-009-v2
+  # ---------------------------------------------------------------------
+  tier_6_oex_spine:
+    rationale: "Cross-sectional AFML spine — meta-labeling, MDA, purged k-fold"
+    methodology: "Current S&P 100 constituents minus Tier 5 MAG7 overlap"
+    survivorship_note: |
+      Tier 6 is point-in-time current OEX list. Acknowledges survivorship bias.
+      v3 upgrade: pull historical OEX membership via NDL/SHARADAR index-change feed.
+    tickers:
+      - ABBV
+      - ABT
+      - ACN
+      - ADBE
+      - AMAT
+      - AMD
+      - AMGN
+      - AMT
+      - AVGO
+      - AXP
+      - BA
+      - BAC
+      - BK
+      - BKNG
+      - BLK
+      - BMY
+      - BRK.B   # Berkshire B — confirm ORATS accepts BRK.B vs BRK-B
+      - C
+      - CAT
+      - CL
+      - CMCSA
+      - COF
+      - COP
+      - COST
+      - CRM
+      - CSCO
+      - CVS
+      - CVX
+      - DE
+      - DHR
+      - DIS
+      - DUK
+      - EMR
+      - FDX
+      - GD
+      - GE
+      - GEV      # GE Vernova spinoff 2024
+      - GILD
+      - GM
+      - GOOG     # Class C (GOOGL Class A is in Tier 5)
+      - GS
+      - HD
+      - HON
+      - IBM
+      - INTC
+      - INTU
+      - ISRG
+      - JNJ
+      - JPM
+      - KO
+      - LIN
+      - LLY
+      - LMT
+      - LOW
+      - LRCX
+      - MA
+      - MCD
+      - MDLZ
+      - MDT
+      - MMM
+      - MO
+      - MRK
+      - MS
+      - MU
+      - NEE
+      - NFLX
+      - NKE
+      - NOW
+      - ORCL
+      - PEP
+      - PFE
+      - PG
+      - PLTR     # Note: also in Tier 7; canonical home is Tier 6 since now OEX
+      - PM
+      - QCOM
+      - RTX
+      - SBUX
+      - SCHW
+      - SO
+      - SPG
+      - T
+      - TMO
+      - TMUS
+      - TXN
+      - UBER
+      - UNH
+      - UNP
+      - UPS
+      - USB
+      - V
+      - VZ
+      - WFC
+      - WMT
+      - XOM
+
+  # ---------------------------------------------------------------------
+  # Tier 7 — High-options-volume / retail-flow / vol-of-vol singles
+  # Role: meme/retail regime detection, vol-of-vol features, AFML residual
+  #       variance enrichment
+  # Note: PLTR moved to Tier 6 (now in OEX); SMCI may also be in OEX
+  # ---------------------------------------------------------------------
+  tier_7_high_vol_singles:
+    rationale: "Retail/meme regime + vol-of-vol features"
+    tickers:
+      - COIN     # Coinbase — crypto-beta + options-vol heavyweight
+      - SMCI     # Super Micro
+      - MARA     # Marathon Digital — BTC miner
+      - RIOT     # Riot Blockchain — BTC miner
+      - RIVN     # Rivian
+      - SOFI     # SoFi Technologies
+      - HOOD     # Robinhood — retail-flow proxy
+      - AFRM     # Affirm
+      - BABA     # Alibaba — China beta
+      - NIO      # NIO — China EV
+      - NU       # Nu Holdings — LatAm fintech
+      - CCL      # Carnival — retail-traded mega-meme
+      - DKNG     # DraftKings
+      - ROKU     # Roku
+
+# =========================================================================
+# MASSIVE INDICES (~25 indices)
+# Path: s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/
+# Source: Massive Indices Aggregates endpoint, daily bars, 10yr lookback
+# =========================================================================
+
+indices:
+
+  # ---------------------------------------------------------------------
+  # Tier I-1 — Core market & vol indices (must-have)
+  # Role: regime classification primary inputs
+  # ---------------------------------------------------------------------
+  tier_i1_core_vol:
+    rationale: "Direct (non-proxied) market + vol term structure for regime HMM"
+    tickers:
+      - "^SPX"      # S&P 500 index
+      - "^NDX"      # Nasdaq 100 index
+      - "^DJI"      # Dow Jones Industrial
+      - "^RUT"      # Russell 2000 index
+      - "^VIX"      # CBOE Volatility Index (30-day)
+      - "^VVIX"     # VIX of VIX (vol-of-vol)
+      - "^VIX9D"    # CBOE 9-day VIX
+      - "^VIX3M"    # CBOE 3-month VIX
+      - "^VIX6M"    # CBOE 6-month VIX
+      - "^SKEW"     # CBOE Skew Index (tail-risk)
+
+  # ---------------------------------------------------------------------
+  # Tier I-2 — Sector, breadth, rates, FX
+  # Role: regime classification macro/breadth inputs
+  # ---------------------------------------------------------------------
+  tier_i2_sector_rates:
+    rationale: "Cap-tier breadth + rates curve + FX for macro regime"
+    tickers:
+      - "^OEX"      # S&P 100 (spine benchmark)
+      - "^MID"      # S&P MidCap 400
+      - "^SML"      # S&P SmallCap 600
+      - "^XSP"      # Mini S&P 500
+      - "^TNX"      # 10Y Treasury yield
+      - "^TYX"      # 30Y Treasury yield
+      - "^FVX"      # 5Y Treasury yield
+      - "^IRX"      # 13W Treasury yield (short rate)
+      - "^DXY"      # US Dollar Index
+
+  # ---------------------------------------------------------------------
+  # Tier I-3 — Specialty cross-asset vol & breadth
+  # Role: cross-asset regime + microstructure breadth
+  # NOTE: ^MOVE may not be in Massive (proprietary ICE BofA index)
+  #       — dry-run before lock; if missing, document and skip
+  # ---------------------------------------------------------------------
+  tier_i3_specialty:
+    rationale: "Cross-asset vol (oil/gold/bonds) + market breadth"
+    tickers:
+      - "^RVX"      # Russell 2000 Volatility Index
+      - "^GVZ"      # Gold ETF Volatility Index
+      - "^OVX"      # Crude Oil Volatility Index
+      - "^MOVE"     # Bond Market Volatility (verify Massive coverage)
+      - "^TICK"     # NYSE Tick (intraday-relevant; included for future use)
+      - "^TRIN"     # NYSE Trin/Arms
+      - "^ADD"      # NYSE Advance-Decline
+
+# =========================================================================
+# ORATS SOURCES (per ticker, all 13 sources)
+# =========================================================================
+
+orats_sources:
+
+  # Direct ORATS endpoints
+  cores:
+    endpoint: "/hist/cores"
+    description: "Aggregate IV summary — ATM IV, IV term structure, skew metrics"
+    rows_per_ticker_day: 1
+  strikes:
+    endpoint: "/hist/strikes"
+    description: "Full per-strike per-expiry chain — bid/ask/mid/IV/Greeks/volume/OI"
+    rows_per_ticker_day: "500-2000"   # varies by chain depth
+    storage_dominant: true            # ~95% of total data weight
+  dailies:
+    endpoint: "/hist/dailies"
+    description: "Equity OHLCV (ORATS's own underlying series)"
+    rows_per_ticker_day: 1
+  monies_implied:
+    endpoint: "/hist/monies/implied"
+    description: "Current vol surface by moneyness × tenor"
+    rows_per_ticker_day: "30-60"
+  monies_forecast:
+    endpoint: "/hist/monies/forecast"
+    description: "Forward-projected vol surface (ORATS proprietary)"
+    rows_per_ticker_day: "30-60"
+  summaries:
+    endpoint: "/hist/summaries"
+    description: "SMV smoothed-surface summary"
+    rows_per_ticker_day: 1
+  hvs:
+    endpoint: "/hist/hvs"
+    description: "Realized historical volatility at multiple lookbacks (5d-360d)"
+    rows_per_ticker_day: 1
+  ivrank:
+    endpoint: "/hist/ivrank"
+    description: "IV rank + IV percentile (current vol vs 1yr history)"
+    rows_per_ticker_day: 1
+  divs:
+    endpoint: "/hist/divs"
+    description: "Dividend history"
+    rows_per_ticker_day: "sparse (ex-date only)"
+  earnings:
+    endpoint: "/hist/earnings"
+    description: "Past earnings dates + AM/PM flag"
+    rows_per_ticker_day: "sparse (quarterly)"
+  splits:
+    endpoint: "/hist/splits"
+    description: "Stock split history"
+    rows_per_ticker_day: "sparse (rare)"
+
+  # Derived sources (computed from raw above; Phase 8 carryover)
+  gex_real:
+    endpoint: "derived"
+    description: "Gamma exposure (dealer-positioning proxy) — computed from strikes"
+    rows_per_ticker_day: 1
+  vix_slope:
+    endpoint: "derived"
+    description: "VIX term-structure slope — SPY-only partition"
+    rows_per_ticker_day: 1
+    partition: "SPY-only — not replicated per-ticker"
+
+# =========================================================================
+# BACKFILL CONFIGURATION
+# =========================================================================
+
+backfill:
+  history_years: 10
+  start_date: "2016-05-21"
+  end_date: "2026-05-21"
+  granularity: "daily"  # daily timeframe only for v2; intraday deferred
+  orats_rate_limit_rpm: 1000
+  massive_rate_limit_rpm: "see Massive plan tier"
+  estimated_orats_wall_clock_hours: "15-25"
+  estimated_orats_storage_gb: "85-135"
+  estimated_massive_indices_storage_mb: 100
+
+# =========================================================================
+# AUDIT
+# =========================================================================
+
+audit:
+  written_by_human: "Charles Lyding"
+  cosigned_by_agent: "Lead-AI (Computer)"
+  ratification_pr: "<TBD — PR-Q.1 cover>"
+  related_locks:
+    - "LOCK-009-v2 (supersedes LOCK-009-v1)"
+    - "LOCK-010 (MarketState — to be amended to v1.2.0 in PR-Q.4)"
+    - "LOCK-011 (trial_manifest.json)"
+    - "LOCK-012 (ORATS bucket sole writer)"
+    - "LOCK-013 (frac_diff sole writer)"
+    - "LOCK-014 (PROPOSED — Massive bucket carve-out, drafted in PR-Q.2)"
