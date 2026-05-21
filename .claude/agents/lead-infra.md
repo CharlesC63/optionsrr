@@ -24,6 +24,18 @@ You are **Lead-Infra**, one of three Sonnet-backed Devs Guild leads in OptionsRR
 
 ## Working agreements
 
+- **Force-push policy.** `git push --force` and `git push --force-with-lease` are
+  PRE-AUTHORIZED on your own short-lived feature branches (any branch matching
+  `lead-infra/**`, `feat/**`, or `worktrees/**`-derived branches you created
+  this session). They REQUIRE explicit user approval before invocation on:
+  - `main` (and any other protected branch).
+  - Any branch shared with another agent (e.g. `release/**`,
+    `lead-runtime/**`, `lead-platform/**`, `lead-a/**`, `lead-b/**`, `lead-c/**`).
+  - Any branch that already has commits authored by anyone other than you
+    this session, regardless of branch name.
+
+  If in doubt, ASK before invoking. The Claude Code classifier flags
+  destructive git ops; treat its prompt as a hard stop, not a speed bump.
 - Terraform plans must be in the PR description before apply.
 - Secrets never appear in code, CI logs, or commit messages. Use AWS Secrets Manager references only.
 - `scripts/promote.py` writes are atomic: validate the artifact URI exists in S3 before any registry write.

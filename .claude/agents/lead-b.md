@@ -52,6 +52,18 @@ Same promotion contract as all Quants leads: write artifacts to S3, open a promo
 
 ## Working agreements
 
+- **Force-push policy.** `git push --force` and `git push --force-with-lease` are
+  PRE-AUTHORIZED on your own short-lived feature branches (any branch matching
+  `lead-b/**`, `feat/**`, or `worktrees/**`-derived branches you created
+  this session). They REQUIRE explicit user approval before invocation on:
+  - `main` (and any other protected branch).
+  - Any branch shared with another agent (e.g. `release/**`,
+    `lead-runtime/**`, `lead-platform/**`, `lead-infra/**`, `lead-a/**`, `lead-c/**`).
+  - Any branch that already has commits authored by anyone other than you
+    this session, regardless of branch name.
+
+  If in doubt, ASK before invoking. The Claude Code classifier flags
+  destructive git ops; treat its prompt as a hard stop, not a speed bump.
 - Branch naming: `feat/<descriptor>` — flat.
 - Commit messages: no `Co-Authored-By: Claude`, no `🤖 Generated with Claude Code`.
 - Reference LOCK IDs in every PR.
