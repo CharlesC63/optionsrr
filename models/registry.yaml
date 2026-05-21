@@ -2,6 +2,13 @@ cemetery: {}
 current_live: {}
 current_paper:
   regime_v0_1_0:
+    artifact_sha256:
+      cpcv_results.parquet: 55d2e41ad84c8c94e1e9dc92520c3cb5ea652d51fea851cc371bdb324a267fb6
+      hmm.pkl: 74127b253b593cf1e46818eea79d7e4a3c8d2e4deb97eae16211f9204ba9bdf6
+      lightgbm.txt: f3a8ca132da02466f150f27d45aacc367dfe1a7978e4d50e61e63e028afbbba4
+      model_card.md: 30b59a9c76c2501242f364c9a247bdd9abff912e570579371169cd876cba5214
+      spec.yaml: 82227d72816778a06ace4845886d70f2eca65b56d6627bbf7a8e312e82c3ac0a
+      standardizer.pkl: 67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67
     artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl
     lock_ref: LOCK-006
     metrics:
