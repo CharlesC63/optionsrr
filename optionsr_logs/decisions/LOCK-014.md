@@ -142,3 +142,80 @@ filename in source code without a successor LOCK is never permitted.
 - Tester:  Lead-Infra (PR-Q.2 pytest suite, 52+ cases against
            local + mocked-S3 backends)
 - Risk:    Charles Lyding (per-PR "merge it" gate)
+
+---
+
+## v2 Amendment — Massive flat-file pivot (PR-Q.2.1, 2026-05-21)
+
+**Authorised by:** Charles Lyding (OOB pre-flight discovery 2026-05-21 ~04:34 EDT)
+
+### What changed
+
+The REST driver introduced in PR-Q.2 (`api.massive.io`) was replaced with an
+S3 flat-file driver against `https://files.massive.com`.  The credentials
+Charles already held in Secrets Manager (`optionsr/massive-api-key`) are S3
+Access Key + Secret, not a REST bearer token.  Flat-file mode is the correct
+architecture for bulk historical backfill: one gzipped CSV per trading day per
+asset class, no rate limits, ~10-15 min wall clock for 10 yr of indices +
+equities.
+
+### Bucket layout (discovered 2026-05-21 via `boto3 list_objects_v2`)
+
+    s3://flatfiles/us_indices/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+    s3://flatfiles/us_stocks_sip/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+
+Indices CSV columns : `ticker, open, close, high, low, window_start`
+Equities CSV columns: `ticker, volume, open, close, high, low, window_start, transactions`
+
+`window_start` is nanoseconds since epoch UTC.  Indices have no `volume` or
+`transactions` columns in the vendor file; zeros are synthesised for schema
+uniformity (`zero_volume_ok=True` per LOCK-014 §"Schema contract").
+
+Vendor ticker format: indices use the `I:` prefix (`I:VIX`, `I:SPX`);
+`resolve_vendor_ticker` / `pull_day_aggregates` reverse this mapping so only
+universe symbols (`^VIX`, `^SPX`) appear in LOCK-014 partition paths.
+
+### Changed files
+
+- `src/optionsr/ingest/massive/pullers.py` — replaced REST client with
+  `pull_day_aggregates` (S3 flat-file), `resolve_massive_s3_creds`,
+  `make_massive_s3_client`, `day_s3_key`.
+- `src/optionsr/ingest/massive/schemas.py` — `AssetClassSchema.endpoint`
+  renamed to `s3_prefix`; values updated to vendor bucket prefixes.
+- `scripts/backfill_massive.py` — outer loop changed from `(ticker, month)`
+  REST cells to `(asset_class, day)` flat-file cells with monthly fan-out.
+  `--max-rps` default changed from 5 (REST) to 10 (S3).  `_real_fetcher_factory`
+  now takes `(access_key, secret_key, tickers_set)` instead of a token string.
+- `tests/data/historical/test_backfill_massive.py` — 68 tests (up from 49),
+  all green; HTTP mocks replaced with S3 GetObject stubs.
+
+### Credential secret rename (post-merge action — Charles only)
+
+After merge, Charles should:
+1. Create `optionsr/prod/massive/s3` in AWS Secrets Manager:
+   `{"access_key": "<value>", "secret_key": "<value>"}`
+2. Delete the old `optionsr/massive-api-key` secret.
+
+The driver's `resolve_massive_s3_creds` already references
+`optionsr/prod/massive/s3` as the SM secret name (priority 1).
+
+### Invariants preserved from PR-Q.2
+
+- LOCK-014 partition layout unchanged.
+- LOCK-012 sole-writer rule unchanged: `scripts/backfill_massive.py` remains
+  the only legal writer to `s3://optionsrr-data-569016464204/historical/massive/`.
+- Idempotency contract unchanged (parquet + manifest sha256 check).
+- Per-partition rollback on write failure unchanged.
+- `--dry-run`, `--report`, `--verbose`, `--asset-class`, `--ticker`, `--out`,
+  `--years`, `--start`, `--end`, `--limit` flags all preserved.
+
+### Rate-limit semantics
+
+`--max-rps` now caps S3 GETs/sec against the Massive `flatfiles` bucket
+(default 10), not REST RPM against `api.massive.io`.
+
+### v2 Amendment Signatures
+
+- Auditor: Lead-Infra (PR-Q.2.1)
+- Tester:  Lead-Infra (PR-Q.2.1 pytest suite, 68 cases)
+- Risk:    Charles Lyding (per-PR "merge it" gate)

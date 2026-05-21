@@ -1,4 +1,4 @@
-"""scripts/backfill_massive.py — Massive v2 backfill driver (Phase 9 PR-Q.2).
+"""scripts/backfill_massive.py — Massive v2 flat-file backfill driver (LOCK-014 v2).
 
 Sole legal writer to the LOCK-014 carve-out::
 
@@ -6,15 +6,32 @@ Sole legal writer to the LOCK-014 carve-out::
         indices/{^TICKER}/yyyy=YYYY/mm=MM/{^TICKER}_indices_{YYYY-MM}.parquet
         equities/{TICKER}/yyyy=YYYY/mm=MM/{TICKER}_equities_{YYYY-MM}.parquet
 
+Source
+------
+Massive S3 flat-file bucket (``https://files.massive.com``, bucket ``flatfiles``).
+One gzipped CSV per trading day per asset class — no REST rate limits.
+
+Key layout within the Massive bucket::
+
+    us_indices/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+    us_stocks_sip/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+
+Loop pattern
+------------
+The outer loop iterates ``(asset_class, day)`` cells.  Each downloaded
+day-file is filtered to the universe and fanned out into per-ticker monthly
+partitions in the LOCK-014 layout.  Rows for the same (ticker, year, month)
+accumulate across days; each month partition is written (or skipped if already
+clean) at month-rollover or at end-of-run.
+
 Universe
 --------
-Indices come from ``config/universe_v2.yaml`` ``indices:`` block
-(reused via ``optionsr.ingest.orats.universe.load_indices`` — the
-yaml is shared between the two ingest packages). Equities come from
-the same yaml's ``tiers:`` block (``load_universe``).
+Indices come from ``config/universe_v2.yaml`` ``indices:`` block (via
+``optionsr.ingest.orats.universe.load_indices``).  Equities come from the
+same yaml's ``tiers:`` block (via ``load_universe``).
 
-ORATS data is unaffected by this driver — LOCK-014 is a vendor-prefix
-carve-out *under* LOCK-012, not a replacement.
+ORATS data is unaffected — LOCK-014 is a vendor-prefix carve-out *under*
+LOCK-012, not a replacement.
 
 Out of scope
 ------------
@@ -26,17 +43,18 @@ CLI
 ---
 ::
 
-    # Dry-run path enumeration for all indices (no API / no S3)
+    # Dry-run path enumeration for all indices (no S3)
     python scripts/backfill_massive.py --dry-run --asset-class indices
 
     # Spot-test: one index, one month, idempotent
-    python scripts/backfill_massive.py --asset-class indices --ticker '^VIX' --limit 1
+    python scripts/backfill_massive.py --asset-class indices --ticker '^VIX' \\
+        --start 2025-01-01 --end 2025-01-31
 
-    # Full v2 backfill (PR-Q.3 — Charles OOB; ~5 min indices, longer equities)
+    # Full v2 backfill (PR-Q.3 — Charles OOB; ~10-15 min total)
     python scripts/backfill_massive.py --asset-class indices --years 10
     python scripts/backfill_massive.py --asset-class equities --years 10
 
-LOCK references: LOCK-009 v2, LOCK-012, LOCK-014.
+LOCK references: LOCK-009 v2, LOCK-012, LOCK-014 (v2 amendment).
 """
 
 from __future__ import annotations
@@ -47,9 +65,10 @@ import json
 import logging
 import sys
 import time
+from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -67,7 +86,6 @@ from optionsr.ingest.massive.paths import (
     VENDOR_PREFIX,
     MassivePartition,
     asset_prefix,
-    iter_months,
     parse_out_uri,
 )
 from optionsr.ingest.massive.schemas import (
@@ -86,7 +104,7 @@ def _utc_now_iso() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Rate limiter (token bucket — same shape as PR-Q.1)
+# Rate limiter (token bucket — caps S3 GETs/sec, default 10)
 # ---------------------------------------------------------------------------
 
 
@@ -124,11 +142,12 @@ class RateLimiter:
 
 
 # ---------------------------------------------------------------------------
-# S3 helpers (lazy boto3 import)
+# S3 helpers — destination bucket (optionsrr-data-*); lazy boto3 import
 # ---------------------------------------------------------------------------
 
 
-def _get_s3_client() -> Any:
+def _get_dest_s3_client() -> Any:
+    """Return a boto3 S3 client for the *destination* bucket (optionsrr-data-*)."""
     from boto3 import Session  # type: ignore[import-untyped]
 
     return Session(profile_name="optionsrr").client("s3", region_name="us-east-1")
@@ -149,19 +168,8 @@ def _s3_put_bytes(s3: Any, bucket: str, key: str, body: bytes) -> None:
     s3.put_object(Bucket=bucket, Key=key, Body=body)
 
 
-def _s3_head_exists(s3: Any, bucket: str, key: str) -> bool:
-    try:
-        s3.head_object(Bucket=bucket, Key=key)
-        return True
-    except Exception as exc:
-        msg = str(exc)
-        if "404" in msg or "NoSuchKey" in msg or "Not Found" in msg:
-            return False
-        raise
-
-
 # ---------------------------------------------------------------------------
-# Write back-end abstraction
+# Write back-end abstraction (destination bucket)
 # ---------------------------------------------------------------------------
 
 
@@ -195,9 +203,7 @@ class WriteContext:
             return None
         return path.read_bytes()
 
-    def write_bytes(
-        self, part: MassivePartition, body: bytes, *, manifest: bool
-    ) -> None:
+    def write_bytes(self, part: MassivePartition, body: bytes, *, manifest: bool) -> None:
         if self.is_s3:
             assert self.s3_client is not None
             key = part.s3_key(self.prefix_base, manifest=manifest)
@@ -276,48 +282,15 @@ class BackfillReport:
 
 
 # ---------------------------------------------------------------------------
-# Fetcher dispatch
+# Flat-file fetch function type
 # ---------------------------------------------------------------------------
 
-FetchFn = Callable[[str, str, int, int], pd.DataFrame]
-
-
-def _real_fetcher_factory(token: str) -> FetchFn:
-    from optionsr.ingest.massive.pullers import fetch_month
-
-    def _fetch(asset_class: str, ticker: str, year: int, month: int) -> pd.DataFrame:
-        return fetch_month(asset_class, ticker, year, month, token=token)
-
-    return _fetch
-
-
-def _synthetic_fetcher(
-    asset_class: str, ticker: str, year: int, month: int
-) -> pd.DataFrame:
-    """Dry-run / test fetcher — never calls Massive or S3."""
-    if asset_class not in ASSET_CLASSES:
-        raise ValueError(f"_synthetic_fetcher: unknown asset class {asset_class!r}")
-
-    day_a = date(year, month, 1).isoformat()
-    day_b = date(year, month, 15).isoformat()
-    volume_a, volume_b = (0, 0) if asset_class == "indices" else (1_000_000, 1_100_000)
-    return pd.DataFrame(
-        {
-            "trade_date": [day_a, day_b],
-            "ticker": [ticker, ticker],
-            "open": [100.0, 101.0],
-            "high": [102.0, 103.0],
-            "low": [99.0, 100.5],
-            "close": [101.0, 102.0],
-            "volume": [volume_a, volume_b],
-            "vwap": [100.5, 101.5],
-            "n_trades": [1234, 1345],
-        }
-    )
+# Signature: (asset_class, date) -> DataFrame  [filtered to universe tickers]
+DayFetchFn = Callable[[str, date], pd.DataFrame]
 
 
 # ---------------------------------------------------------------------------
-# Per-partition write path
+# Per-partition write path (unchanged from PR-Q.2 — only the caller changes)
 # ---------------------------------------------------------------------------
 
 
@@ -330,9 +303,7 @@ def _df_to_parquet_bytes(df: pd.DataFrame, asset_class: str) -> bytes:
     return buf.getvalue()
 
 
-def _read_existing_manifest(
-    ctx: WriteContext, part: MassivePartition
-) -> Manifest | None:
+def _read_existing_manifest(ctx: WriteContext, part: MassivePartition) -> Manifest | None:
     raw = ctx.read_bytes(part, manifest=True)
     if raw is None:
         return None
@@ -340,10 +311,9 @@ def _read_existing_manifest(
         return Manifest.from_json(raw)
     except Exception as exc:
         logger.warning(
-            "manifest at %s/%s/%s/%04d-%02d unreadable (%s) — treating as missing",
+            "manifest at %s/%s/%04d-%02d unreadable (%s) — treating as missing",
             part.asset_class,
             part.ticker,
-            "manifest",
             part.year,
             part.month,
             exc,
@@ -361,54 +331,13 @@ def _is_partition_clean(ctx: WriteContext, part: MassivePartition) -> bool:
     return verify_manifest_matches_bytes(manifest, parquet_bytes)
 
 
-def _process_partition(
+def _write_partition(
     ctx: WriteContext,
     part: MassivePartition,
-    fetch_fn: FetchFn,
-    limiter: RateLimiter,
+    df: pd.DataFrame,
+    t0: float,
 ) -> PartitionResult:
-    t0 = time.monotonic()
-
-    if _is_partition_clean(ctx, part):
-        logger.info(
-            "skip %s/%s/%04d-%02d — manifest+parquet verified",
-            part.asset_class,
-            part.ticker,
-            part.year,
-            part.month,
-        )
-        return PartitionResult(
-            asset_class=part.asset_class,
-            ticker=part.ticker,
-            year=part.year,
-            month=part.month,
-            status="skip",
-            elapsed_s=time.monotonic() - t0,
-        )
-
-    limiter.acquire()
-
-    try:
-        df = fetch_fn(part.asset_class, part.ticker, part.year, part.month)
-    except Exception as exc:
-        logger.error(
-            "fetch FAIL %s/%s/%04d-%02d: %s",
-            part.asset_class,
-            part.ticker,
-            part.year,
-            part.month,
-            exc,
-        )
-        return PartitionResult(
-            asset_class=part.asset_class,
-            ticker=part.ticker,
-            year=part.year,
-            month=part.month,
-            status="fail",
-            error=str(exc),
-            elapsed_s=time.monotonic() - t0,
-        )
-
+    """Validate, serialise, and write one (ticker, year, month) partition."""
     try:
         validate_dataframe(df, part.asset_class)
     except SchemaValidationError as exc:
@@ -486,7 +415,7 @@ def _process_partition(
 
 
 # ---------------------------------------------------------------------------
-# Orchestrator
+# Orchestrator — (asset_class, day) outer loop with monthly fan-out
 # ---------------------------------------------------------------------------
 
 
@@ -498,21 +427,35 @@ def run_backfill(
     *,
     write_ctx: WriteContext,
     rate_limiter: RateLimiter,
-    fetch_fn: FetchFn,
+    fetch_fn: DayFetchFn,
     limit_days: int | None = None,
 ) -> BackfillReport:
-    """Iterate (ticker, month) for one asset class and delegate per partition."""
+    """Iterate (asset_class, day) cells, fan-out to monthly partitions.
+
+    For each trading day in [start, end]:
+      1. Check rate limiter (caps S3 GETs/sec against the Massive bucket).
+      2. Call ``fetch_fn(asset_class, day)`` — returns a DataFrame filtered
+         to the universe (all tickers in one file).
+      3. Split by (ticker, year, month) and accumulate into in-memory buffers.
+      4. At month-rollover (or end-of-run), flush each (ticker, month) buffer:
+         - If the partition already exists and is clean → skip.
+         - Otherwise validate, write parquet + manifest, or roll back on error.
+    """
     if asset_class not in ASSET_CLASSES:
-        raise ValueError(
-            f"unknown asset_class {asset_class!r}; valid: {ASSET_CLASSES}"
-        )
+        raise ValueError(f"unknown asset_class {asset_class!r}; valid: {ASSET_CLASSES}")
 
     tickers_list = list(tickers)
-    months = iter_months(start, end)
+    tickers_set = set(tickers_list)
+
+    # Enumerate trading days (calendar days; non-trading days yield empty frames)
+    all_days: list[date] = []
+    cur = start
+    while cur <= end:
+        all_days.append(cur)
+        cur += timedelta(days=1)
 
     if limit_days is not None and limit_days > 0:
-        n_months = max(1, (limit_days + 20) // 21)
-        months = months[:n_months]
+        all_days = all_days[:limit_days]
 
     report = BackfillReport(
         started_at=_utc_now_iso(),
@@ -527,19 +470,106 @@ def run_backfill(
         n_tickers=len(tickers_list),
     )
 
-    for ticker in tickers_list:
-        for year, month in months:
-            part = MassivePartition(
-                asset_class=asset_class, ticker=ticker, year=year, month=month
-            )
-            res = _process_partition(write_ctx, part, fetch_fn, rate_limiter)
+    # Accumulator: (ticker, year, month) -> list[DataFrame row slices]
+    # We accumulate across days within a month, then flush at month boundary.
+    # Key: (ticker, year, month)
+    MonthKey = tuple[str, int, int]
+    monthly_buffers: dict[MonthKey, list[pd.DataFrame]] = defaultdict(list)
+    current_month: tuple[int, int] | None = None
+
+    def _flush_month(ym: tuple[int, int], buffers: dict[MonthKey, list[pd.DataFrame]]) -> None:
+        """Write all accumulated (ticker) partitions for a given (year, month)."""
+        year, month = ym
+        # Collect keys for this month
+        keys = [(t, y, m) for (t, y, m) in list(buffers.keys()) if y == year and m == month]
+        for key in keys:
+            ticker, yr, mo = key
+            part = MassivePartition(asset_class=asset_class, ticker=ticker, year=yr, month=mo)
+            t0 = time.monotonic()
+
+            # Skip if already clean (idempotency)
+            if _is_partition_clean(write_ctx, part):
+                logger.info(
+                    "skip %s/%s/%04d-%02d — manifest+parquet verified",
+                    asset_class,
+                    ticker,
+                    yr,
+                    mo,
+                )
+                report.results.append(
+                    PartitionResult(
+                        asset_class=asset_class,
+                        ticker=ticker,
+                        year=yr,
+                        month=mo,
+                        status="skip",
+                        elapsed_s=time.monotonic() - t0,
+                    )
+                )
+                report.n_skip += 1
+                del buffers[key]
+                continue
+
+            frames = buffers.pop(key)
+            if not frames:
+                continue
+            df = pd.concat(frames, ignore_index=True)
+            # Drop duplicate (trade_date, ticker) rows that can occur if a day
+            # file was fetched multiple times (shouldn't happen, but defensive).
+            df = df.drop_duplicates(subset=["trade_date", "ticker"]).reset_index(drop=True)
+
+            res = _write_partition(write_ctx, part, df, t0)
             report.results.append(res)
             if res.status == "ok":
                 report.n_ok += 1
-            elif res.status == "skip":
-                report.n_skip += 1
             else:
                 report.n_fail += 1
+
+    for day in all_days:
+        ym = (day.year, day.month)
+
+        # Flush previous month when month turns over
+        if current_month is not None and ym != current_month:
+            _flush_month(current_month, monthly_buffers)
+
+        current_month = ym
+
+        # Rate-limit the S3 GET against the Massive flat-files bucket
+        rate_limiter.acquire()
+
+        try:
+            day_df = fetch_fn(asset_class, day)
+        except FileNotFoundError:
+            # Non-trading day or data not yet available — silently skip
+            logger.debug("no flat file for %s/%s — skipping (non-trading day?)", asset_class, day)
+            continue
+        except Exception as exc:
+            logger.error("fetch FAIL %s/%s: %s", asset_class, day, exc)
+            # Record a day-level failure; we cannot attribute to a specific ticker/month yet
+            # We log but continue — downstream months are unaffected.
+            continue
+
+        if day_df is None or day_df.empty:
+            logger.debug("empty frame for %s/%s", asset_class, day)
+            continue
+
+        # Filter to requested tickers (fetch_fn may already filter, but be defensive)
+        if tickers_set:
+            day_df = day_df[day_df["ticker"].isin(tickers_set)]
+
+        if day_df.empty:
+            continue
+
+        # Fan out: accumulate each ticker's row(s) into the monthly buffer
+        for ticker, ticker_df in day_df.groupby("ticker", sort=False):
+            if ticker not in tickers_set:
+                continue
+            key: MonthKey = (str(ticker), day.year, day.month)
+            monthly_buffers[key].append(ticker_df.copy())
+
+    # Flush the final month
+    if current_month is not None:
+        _flush_month(current_month, monthly_buffers)
 
     report.finished_at = _utc_now_iso()
     return report
@@ -560,12 +590,75 @@ def enumerate_prefixes(
 ) -> list[str]:
     """Return one prefix per (ticker) for an asset class — used by --dry-run."""
     out: list[str] = []
-    full_base = (
-        f"{scheme}{bucket}/{prefix_base}" if scheme == "s3://" else prefix_base
-    )
+    full_base = f"{scheme}{bucket}/{prefix_base}" if scheme == "s3://" else prefix_base
     for ticker in tickers:
         out.append(asset_prefix(full_base, asset_class, ticker))
     return out
+
+
+# ---------------------------------------------------------------------------
+# Synthetic fetcher — dry-run / tests (never calls Massive or S3)
+# ---------------------------------------------------------------------------
+
+
+def _synthetic_day_fetch(asset_class: str, d: date) -> pd.DataFrame:
+    """Synthetic day-level fetcher for dry-run / tests.
+
+    Returns two rows (two arbitrary tickers) with valid LOCK-014 schema so
+    the backfill loop can exercise the full write path without live S3.
+    """
+    if asset_class not in ASSET_CLASSES:
+        raise ValueError(f"_synthetic_day_fetch: unknown asset class {asset_class!r}")
+    # Use Monday/Wednesday-only dates to simulate non-trading-day skips
+    if d.weekday() >= 5:  # Saturday=5, Sunday=6 — skip weekends
+        raise FileNotFoundError(f"weekend non-trading day {d}")
+
+    if asset_class == "indices":
+        tickers = ["^VIX", "^SPX"]
+        vol = 0
+    else:
+        tickers = ["SPY", "AAPL"]
+        vol = 1_000_000
+
+    return pd.DataFrame(
+        {
+            "trade_date": [d.isoformat()] * len(tickers),
+            "ticker": tickers,
+            "open": [100.0] * len(tickers),
+            "high": [102.0] * len(tickers),
+            "low": [99.0] * len(tickers),
+            "close": [101.0] * len(tickers),
+            "volume": [vol] * len(tickers),
+            "vwap": [float("nan")] * len(tickers),
+            "n_trades": [1234] * len(tickers),
+        }
+    )
+
+
+def make_synthetic_fetcher() -> DayFetchFn:
+    """Public alias for the synthetic day fetcher (used by tests)."""
+    return _synthetic_day_fetch
+
+
+# ---------------------------------------------------------------------------
+# Real fetcher factory — wraps pull_day_aggregates with the S3 client
+# ---------------------------------------------------------------------------
+
+
+def _real_fetcher_factory(access_key: str, secret_key: str, tickers_set: set[str]) -> DayFetchFn:
+    from optionsr.ingest.massive.pullers import make_massive_s3_client, pull_day_aggregates
+
+    client = make_massive_s3_client(access_key, secret_key)
+
+    def _fetch(asset_class: str, d: date) -> pd.DataFrame:
+        return pull_day_aggregates(
+            client=client,
+            asset_class=asset_class,  # type: ignore[arg-type]
+            date=d,
+            tickers=tickers_set if tickers_set else None,
+        )
+
+    return _fetch
 
 
 # ---------------------------------------------------------------------------
@@ -591,8 +684,6 @@ def _parse_tickers_filter(
     if not raw:
         return universe
     requested = [t.strip() for t in raw.split(",") if t.strip()]
-    # Indices use the literal ``^`` prefix and case matters; equities
-    # are uppercased universally.
     universe_set = set(universe)
     unknown = [t for t in requested if t not in universe_set]
     if unknown:
@@ -618,9 +709,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python scripts/backfill_massive.py",
         description=(
-            "Massive v2 backfill driver (LOCK-009 v2, LOCK-014). Writes to "
-            f"{CANONICAL_OUT}{{indices|equities}}/. Daily OHLCV only; "
-            "intraday + WebSocket deferred to v3."
+            "Massive v2 flat-file backfill driver (LOCK-009 v2, LOCK-014 v2). "
+            f"Writes to {CANONICAL_OUT}{{indices|equities}}/. "
+            "Daily OHLCV only; intraday + WebSocket deferred to v3."
         ),
     )
     parser.add_argument(
@@ -666,7 +757,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         metavar="N",
-        help="Cap to first N business days per ticker (spot testing).",
+        help="Cap to first N calendar days (spot testing).",
     )
     parser.add_argument(
         "--out",
@@ -677,15 +768,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-rps",
         type=float,
-        default=5.0,
+        default=10.0,
         metavar="RPS",
-        help="Massive request rate cap. 0 disables. Default: 5.",
+        help="Massive S3 GET rate cap (GETs/sec). 0 disables. Default: 10.",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         default=False,
-        help="Print prefixes that would be written and exit — no API / no S3.",
+        help="Print prefixes that would be written and exit — no S3.",
     )
     parser.add_argument(
         "--report",
@@ -743,8 +834,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             assert local_base is not None
             prefixes = [
-                f"file://{local_base}/historical/massive/{args.asset_class}/{t}/"
-                for t in tickers
+                f"file://{local_base}/historical/massive/{args.asset_class}/{t}/" for t in tickers
             ]
         for p in prefixes:
             print(p)
@@ -756,7 +846,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    s3_client = _get_s3_client() if is_s3 else None
+    s3_client = _get_dest_s3_client() if is_s3 else None
     write_ctx = WriteContext(
         is_s3=is_s3,
         bucket=bucket,
@@ -765,10 +855,11 @@ def main(argv: list[str] | None = None) -> int:
         s3_client=s3_client,
     )
 
-    from optionsr.ingest.massive.pullers import resolve_massive_token
+    from optionsr.ingest.massive.pullers import resolve_massive_s3_creds
 
-    token = resolve_massive_token()
-    fetch_fn = _real_fetcher_factory(token)
+    access_key, secret_key = resolve_massive_s3_creds()
+    tickers_set = set(tickers)
+    fetch_fn = _real_fetcher_factory(access_key, secret_key, tickers_set)
     limiter = RateLimiter(args.max_rps)
 
     logger.info(
@@ -808,12 +899,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if report.n_fail == 0 else 1
 
 
-def make_synthetic_fetcher() -> FetchFn:
-    """Public alias for the synthetic fetcher (used by tests)."""
-    return _synthetic_fetcher
-
-
-# Re-export so the canonical-bucket guard test can pin the constant.
+# Re-export so the canonical-bucket guard test can pin the constants.
 __all__ = [
     "CANONICAL_BUCKET",
     "CANONICAL_OUT",

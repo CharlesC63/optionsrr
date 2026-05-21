@@ -1,106 +1,183 @@
-"""Massive REST pullers — daily OHLCV aggregates (LOCK-009 v2 §5).
+"""Massive S3 flat-file pullers — daily OHLCV aggregates (LOCK-014 v2).
 
-Massive and Polygon.io share infrastructure (see ``docs/architecture.md``
-"Retired data sources" note — both used the Polygon REST surface). The
-puller targets the standard Polygon-style aggregates endpoint:
+Pivot from REST API to S3 flat-file mode (PR-Q.2.1).  Charles's creds are
+S3 Access Key + Secret for the Massive flat-files bucket, not a REST bearer
+token.  Flat files are the canonical bulk-historical architecture for Massive:
+one gzipped CSV per trading day per asset class, no rate limits, ~10-15 min
+wall clock for a 10-year backfill.
 
-    GET {base}/v2/aggs/ticker/{TICKER}/range/1/day/{FROM}/{TO}
-        ?adjusted=true&apiKey={token}
+Bucket layout (discovered via ``boto3 list_objects_v2`` 2026-05-21):
 
-Returns JSON with a ``results`` array of bar dicts containing:
+    s3://flatfiles/us_indices/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+    s3://flatfiles/us_stocks_sip/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
 
-    t (ms epoch), o, h, l, c, v, vw, n
+Indices CSV columns : ticker, open, close, high, low, window_start
+Equities CSV columns: ticker, volume, open, close, high, low, window_start,
+                      transactions
 
-The puller parses one (asset_class, ticker, year, month) partition per
-call. Token resolution + retry/backoff piggyback on the existing
-``optionsr.data.historical._orats_base`` helpers (the HTTP retry
-contract — exponential backoff on 429/5xx — is vendor-agnostic).
+``window_start`` is nanoseconds since epoch UTC.  Indices carry no volume or
+transactions columns in the vendor file; those are synthesised as zero for
+schema uniformity (indices like ^VIX are calculated levels — zero_volume_ok=True
+per LOCK-014 schema contract).
 
-If Massive's production REST URL differs from the Polygon path
-(unknown at draft time — the user holds entitlement and supplies
-credentials), only ``MASSIVE_BASE_URL`` + the path template in
-``fetch_month`` need updating. The downstream pipeline — schema,
-manifest, partition layout — is endpoint-agnostic.
+Vendor ticker format: indices use the ``I:`` prefix (``I:VIX``, ``I:SPX``).
+Equities use the plain ticker (``SPY``, ``AAPL``).
+``resolve_vendor_ticker`` handles the mapping; S3 keys contain plain universe
+symbols (``^VIX``) as per LOCK-014 partition layout.
+
+Credential resolution order:
+  1. AWS Secrets Manager: ``optionsr/prod/massive/s3``
+     JSON must have keys ``access_key`` + ``secret_key``.
+  2. Env vars: ``MASSIVE_S3_ACCESS_KEY`` + ``MASSIVE_S3_SECRET_KEY``.
+  3. ``~/.optionsrr/.env``: same two keys.
+
+LOCK references: LOCK-009 v2, LOCK-012, LOCK-014 (v2 amendment).
 """
 
 from __future__ import annotations
 
-import calendar
+import datetime
+import gzip
+import io
 import logging
-from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from optionsr.data.historical._orats_base import (
-    MAX_RETRIES,
-    RETRY_BASE_SECONDS,
-    _get_with_retry,
-)
 from optionsr.ingest.massive.schemas import ASSET_CLASSES, get_schema
+
+if TYPE_CHECKING:
+    pass
 
 logger = logging.getLogger(__name__)
 
-MASSIVE_BASE_URL = "https://api.massive.io/"
-HTTP_TIMEOUT_S = 30.0
-AWS_SECRET_NAME = "optionsr/prod/massive/token"
+# ---------------------------------------------------------------------------
+# Constants (LOCK-014 v2)
+# ---------------------------------------------------------------------------
+
+MASSIVE_S3_ENDPOINT = "https://files.massive.com"
+MASSIVE_S3_BUCKET = "flatfiles"
+
+# S3 prefix for each asset class (day aggregates v1, discovered 2026-05-21)
+MASSIVE_S3_PREFIX_INDICES = "us_indices/day_aggs_v1"
+MASSIVE_S3_PREFIX_EQUITIES = "us_stocks_sip/day_aggs_v1"
+
+AWS_SECRET_NAME = "optionsr/prod/massive/s3"
+
+_PREFIX_MAP: dict[str, str] = {
+    "indices": MASSIVE_S3_PREFIX_INDICES,
+    "equities": MASSIVE_S3_PREFIX_EQUITIES,
+}
 
 
 # ---------------------------------------------------------------------------
-# Token resolution (mirrors orats _orats_base.resolve_orats_token)
+# Credential resolution
 # ---------------------------------------------------------------------------
 
 
-def resolve_massive_token(*, aws_first: bool = True) -> str:
-    """Resolve Massive token: AWS SM -> MASSIVE_TOKEN env -> ~/.optionsrr/.env.
+def resolve_massive_s3_creds() -> tuple[str, str]:
+    """Resolve (access_key_id, secret_access_key) in priority order.
 
-    The fallback chain mirrors the ORATS token resolver — identical
-    discovery order so an operator's local-dev credentials surface the
-    same way for both vendors.
+    1. AWS Secrets Manager: ``optionsr/prod/massive/s3``
+       (JSON: ``{"access_key": ..., "secret_key": ...}``)
+    2. Env vars: ``MASSIVE_S3_ACCESS_KEY`` + ``MASSIVE_S3_SECRET_KEY``
+    3. ``~/.optionsrr/.env``: same two keys
+
+    Raises:
+        RuntimeError: All three locations were tried and none yielded creds.
     """
     import json
     import os
     from pathlib import Path
 
-    if aws_first:
-        try:
-            from boto3 import Session  # type: ignore[import-untyped]
+    # --- 1. AWS Secrets Manager ---
+    try:
+        from boto3 import Session  # type: ignore[import-untyped]
 
-            session = Session(profile_name="optionsrr")
-            client = session.client("secretsmanager", region_name="us-east-1")
-            resp = client.get_secret_value(SecretId=AWS_SECRET_NAME)
-            secret = resp.get("SecretString")
-            if secret:
-                try:
-                    parsed = json.loads(secret)
-                    if isinstance(parsed, dict) and "token" in parsed:
-                        return str(parsed["token"])
-                except json.JSONDecodeError:
-                    pass
-                return secret.strip()
-        except Exception as exc:
-            logger.debug("AWS SM lookup failed for Massive token: %s", exc)
+        session = Session(profile_name="optionsrr")
+        client = session.client("secretsmanager", region_name="us-east-1")
+        resp = client.get_secret_value(SecretId=AWS_SECRET_NAME)
+        secret = resp.get("SecretString")
+        if secret:
+            try:
+                parsed = json.loads(secret)
+                if isinstance(parsed, dict):
+                    ak = str(parsed.get("access_key", "")).strip()
+                    sk = str(parsed.get("secret_key", "")).strip()
+                    if ak and sk:
+                        return ak, sk
+            except json.JSONDecodeError:
+                pass
+    except Exception as exc:
+        logger.debug("AWS SM lookup failed for Massive S3 creds: %s", exc)
 
-    env_token = os.environ.get("MASSIVE_TOKEN", "").strip()
-    if env_token:
-        return env_token
+    # --- 2. Env vars ---
+    env_ak = os.environ.get("MASSIVE_S3_ACCESS_KEY", "").strip()
+    env_sk = os.environ.get("MASSIVE_S3_SECRET_KEY", "").strip()
+    if env_ak and env_sk:
+        return env_ak, env_sk
 
+    # --- 3. ~/.optionsrr/.env ---
     env_file = Path.home() / ".optionsrr" / ".env"
     if env_file.exists():
+        kv: dict[str, str] = {}
         for line in env_file.read_text().splitlines():
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
-            key, _, value = line.partition("=")
-            if key.strip() == "MASSIVE_TOKEN":
-                token = value.strip().strip('"').strip("'")
-                if token:
-                    return token
+            k, _, v = line.partition("=")
+            kv[k.strip()] = v.strip().strip('"').strip("'")
+        file_ak = kv.get("MASSIVE_S3_ACCESS_KEY", "").strip()
+        file_sk = kv.get("MASSIVE_S3_SECRET_KEY", "").strip()
+        if file_ak and file_sk:
+            return file_ak, file_sk
 
     raise RuntimeError(
-        f"No Massive token found. Tried AWS SM ({AWS_SECRET_NAME!r}), "
-        f"env var MASSIVE_TOKEN, and {env_file}."
+        "No Massive S3 credentials found. Tried:\n"
+        f"  1. AWS Secrets Manager secret {AWS_SECRET_NAME!r} "
+        f"      (keys: access_key, secret_key)\n"
+        "  2. Env vars MASSIVE_S3_ACCESS_KEY + MASSIVE_S3_SECRET_KEY\n"
+        f"  3. {env_file} (keys: MASSIVE_S3_ACCESS_KEY, MASSIVE_S3_SECRET_KEY)"
     )
+
+
+# ---------------------------------------------------------------------------
+# S3 client factory
+# ---------------------------------------------------------------------------
+
+
+def make_massive_s3_client(access_key: str, secret_key: str) -> object:
+    """Return a boto3 S3 client for path-style addressing against MASSIVE_S3_ENDPOINT.
+
+    Path-style addressing is required because ``files.massive.com`` is not an
+    AWS bucket; virtual-hosted-style would route to ``flatfiles.files.massive.com``
+    which does not resolve.
+    """
+    import boto3  # type: ignore[import-untyped]
+    from botocore.config import Config  # type: ignore[import-untyped]
+
+    return boto3.client(
+        "s3",
+        endpoint_url=MASSIVE_S3_ENDPOINT,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        config=Config(s3={"addressing_style": "path"}),
+        region_name="us-east-1",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Day-key helper
+# ---------------------------------------------------------------------------
+
+
+def day_s3_key(asset_class: str, d: datetime.date) -> str:
+    """Return the S3 key for the flat-file CSV for ``asset_class`` on date ``d``.
+
+    Pattern: ``{prefix}/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz``
+    """
+    prefix = _PREFIX_MAP[asset_class]
+    return f"{prefix}/{d.year:04d}/{d.month:02d}/{d.isoformat()}.csv.gz"
 
 
 # ---------------------------------------------------------------------------
@@ -108,24 +185,15 @@ def resolve_massive_token(*, aws_first: bool = True) -> str:
 # ---------------------------------------------------------------------------
 
 
-def month_bounds(year: int, month: int) -> tuple[date, date]:
-    """Return (first-of-month, last-of-month) inclusive."""
-    _, last_day = calendar.monthrange(year, month)
-    return date(year, month, 1), date(year, month, last_day)
-
-
 def resolve_vendor_ticker(ticker: str, asset_class: str) -> str:
     """Map a universe ticker to its Massive vendor symbol.
 
-    Indices: the universe yaml uses the ``^TICKER`` form (^SPX, ^VIX,
-    etc.); Polygon-family vendors typically expose these under the
-    ``I:`` namespace (``I:SPX``, ``I:VIX``). Equities pass through
-    unchanged.
+    Indices: the universe yaml uses the ``^TICKER`` form (``^SPX``, ``^VIX``);
+    Massive exposes these under the ``I:`` namespace (``I:SPX``, ``I:VIX``).
+    Equities pass through unchanged.
 
-    The mapping is conservative — if Massive accepts the literal
-    ``^TICKER`` form, this helper is a no-op for both classes.
-    Override at deployment time via env var ``MASSIVE_INDEX_NAMESPACE``
-    if the vendor's symbology differs at the moment of the PR-Q.3 run.
+    The ``MASSIVE_INDEX_NAMESPACE`` env var overrides the default ``I:`` prefix
+    at deployment time if Massive changes symbology.
     """
     import os
 
@@ -135,56 +203,71 @@ def resolve_vendor_ticker(ticker: str, asset_class: str) -> str:
     return ticker
 
 
-def _coerce_float(value: Any) -> float:
-    if value is None:
-        return float("nan")
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return float("nan")
+def _ns_to_date(window_start_ns: int) -> datetime.date:
+    """Convert nanosecond-epoch UTC integer to a ``datetime.date``."""
+    ts_s = window_start_ns / 1_000_000_000
+    return datetime.datetime.fromtimestamp(ts_s, tz=datetime.UTC).date()
 
 
-def _coerce_int(value: Any) -> int:
-    if value is None:
-        return 0
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 0
+def _parse_csv_gz(raw_bytes: bytes, asset_class: str) -> pd.DataFrame:
+    """Decompress and parse a Massive flat-file CSV.
 
+    Indices CSV : ticker, open, close, high, low, window_start
+    Equities CSV: ticker, volume, open, close, high, low, window_start,
+                  transactions
 
-def _parse_bars(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
-    """Parse Polygon-style aggregate bars (``t/o/h/l/c/v/vw/n``).
-
-    ``t`` (ms epoch) is converted to ISO ``YYYY-MM-DD``. ``vw`` and
-    ``n`` are passed through when present and zero-filled otherwise so
-    the schema stays uniform across vendors with sparse field sets.
+    Returns a DataFrame with LOCK-014 column set:
+        trade_date, ticker, open, high, low, close, volume, vwap, n_trades
     """
-    import datetime as _dt
+    with gzip.open(io.BytesIO(raw_bytes), "rt", encoding="utf-8") as fh:
+        df_raw = pd.read_csv(fh, dtype=str)
 
-    records: list[dict[str, Any]] = []
-    for row in rows:
-        t_ms = row.get("t")
-        if t_ms is None:
-            continue
-        try:
-            d = _dt.datetime.fromtimestamp(int(t_ms) / 1000, tz=_dt.UTC).date()
-        except (TypeError, ValueError, OSError):
-            continue
-        records.append(
-            {
-                "trade_date": d.isoformat(),
-                "ticker": ticker,
-                "open": _coerce_float(row.get("o")),
-                "high": _coerce_float(row.get("h")),
-                "low": _coerce_float(row.get("l")),
-                "close": _coerce_float(row.get("c")),
-                "volume": _coerce_int(row.get("v")),
-                "vwap": _coerce_float(row.get("vw")),
-                "n_trades": _coerce_int(row.get("n")),
-            }
+    if df_raw.empty:
+        return pd.DataFrame(
+            columns=[
+                "trade_date",
+                "ticker",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "vwap",
+                "n_trades",
+            ]
         )
-    return pd.DataFrame.from_records(records)
+
+    # Convert window_start (ns epoch) to trade_date string
+    df_raw["trade_date"] = (
+        df_raw["window_start"].astype("int64").apply(lambda ns: _ns_to_date(ns).isoformat())
+    )
+
+    # Reorder and rename to LOCK-014 schema
+    out = pd.DataFrame()
+    out["trade_date"] = df_raw["trade_date"]
+    out["ticker"] = df_raw["ticker"].astype(str)
+    out["open"] = pd.to_numeric(df_raw["open"], errors="coerce")
+    out["high"] = pd.to_numeric(df_raw["high"], errors="coerce")
+    out["low"] = pd.to_numeric(df_raw["low"], errors="coerce")
+    out["close"] = pd.to_numeric(df_raw["close"], errors="coerce")
+
+    if "volume" in df_raw.columns:
+        out["volume"] = pd.to_numeric(df_raw["volume"], errors="coerce").fillna(0).astype("int64")
+    else:
+        # Indices have no volume column — synthesise zeros (zero_volume_ok=True)
+        out["volume"] = pd.array([0] * len(df_raw), dtype="int64")
+
+    # vwap is not in the flat-file format — set to NaN (not required by schema)
+    out["vwap"] = float("nan")
+
+    if "transactions" in df_raw.columns:
+        out["n_trades"] = (
+            pd.to_numeric(df_raw["transactions"], errors="coerce").fillna(0).astype("int64")
+        )
+    else:
+        out["n_trades"] = pd.array([0] * len(df_raw), dtype="int64")
+
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -192,93 +275,114 @@ def _parse_bars(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 
-def fetch_month(
-    asset_class: str,
-    ticker: str,
-    year: int,
-    month: int,
+def pull_day_aggregates(
     *,
-    token: str,
-    http_client: Any | None = None,
-    max_retries: int = MAX_RETRIES,
-    base_seconds: float = RETRY_BASE_SECONDS,
-    base_url: str = MASSIVE_BASE_URL,
+    client: object,
+    asset_class: Literal["indices", "equities"],
+    date: datetime.date,
+    tickers: set[str] | None = None,
 ) -> pd.DataFrame:
-    """Fetch one (asset_class, ticker, year, month) Massive partition.
+    """Download and parse one day's flat-file from the Massive S3 bucket.
+
+    Downloads ``s3://flatfiles/{prefix}/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz``,
+    stream-decompresses via gzip, parses CSV, maps vendor tickers back to
+    universe symbols, and optionally filters to ``tickers``.
 
     Args:
+        client: A boto3 S3 client configured via ``make_massive_s3_client``.
         asset_class: ``"indices"`` or ``"equities"``.
-        ticker: Universe ticker (``"^VIX"`` or ``"SPY"``). The vendor
-            ticker is resolved via ``resolve_vendor_ticker``.
-        year: Calendar year.
-        month: 1-12.
-        token: Resolved Massive API token.
-        http_client: Optional ``httpx.Client`` (tests inject mocks).
-        max_retries: Forwarded to ``_get_with_retry`` (429/5xx backoff).
-        base_seconds: Forwarded to ``_get_with_retry``.
-        base_url: Vendor base URL — overrideable in tests / deployment.
+        date: The trading day to fetch.
+        tickers: Universe-symbol set to keep.  ``None`` keeps all rows.
+            For indices, universe symbols are ``^VIX``, ``^SPX`` etc.; this
+            function reverses the vendor mapping to match.
 
     Returns:
-        Parsed OHLCV DataFrame matching ``get_schema(asset_class)``.
+        DataFrame with columns matching the LOCK-014 schema (trade_date,
+        ticker, open, high, low, close, volume, vwap, n_trades).  The
+        ``ticker`` column contains universe symbols (``^VIX``, ``SPY`` etc.),
+        not vendor symbols.
 
     Raises:
         KeyError: ``asset_class`` is unknown.
+        FileNotFoundError: No flat file exists for this date (non-trading day
+            or data not yet available).
     """
     if asset_class not in ASSET_CLASSES:
-        raise KeyError(
-            f"unknown Massive asset class {asset_class!r}; valid: {ASSET_CLASSES}"
-        )
-    # Schema lookup ensures every code path goes through the registry.
-    get_schema(asset_class)
+        raise KeyError(f"unknown Massive asset class {asset_class!r}; valid: {ASSET_CLASSES}")
+    get_schema(asset_class)  # schema lookup validates the class is registered
 
-    start, end = month_bounds(year, month)
-    vendor_ticker = resolve_vendor_ticker(ticker, asset_class)
-    endpoint = (
-        f"v2/aggs/ticker/{vendor_ticker}/range/1/day/"
-        f"{start.isoformat()}/{end.isoformat()}"
-    )
-    params = {"adjusted": "true", "apiKey": token, "sort": "asc", "limit": "50000"}
+    key = day_s3_key(asset_class, date)
+    logger.debug("pulling Massive flat file s3://%s/%s", MASSIVE_S3_BUCKET, key)
 
-    if http_client is None:
-        import httpx
+    try:
+        resp = client.get_object(Bucket=MASSIVE_S3_BUCKET, Key=key)  # type: ignore[union-attr]
+        raw_bytes = bytes(resp["Body"].read())
+    except Exception as exc:
+        msg = str(exc)
+        if "404" in msg or "NoSuchKey" in msg or "Not Found" in msg or "NoSuchBucket" in msg:
+            raise FileNotFoundError(
+                f"No Massive flat file for {asset_class}/{date.isoformat()}: "
+                f"s3://{MASSIVE_S3_BUCKET}/{key}"
+            ) from exc
+        raise
 
-        with httpx.Client(
-            base_url=base_url,
-            timeout=HTTP_TIMEOUT_S,
-            headers={"Accept": "application/json"},
-        ) as http:
-            payload = _get_with_retry(
-                http,
-                endpoint,
-                params,
-                max_retries=max_retries,
-                base_seconds=base_seconds,
-            )
-    else:
-        payload = _get_with_retry(
-            http_client,
-            endpoint,
-            params,
-            max_retries=max_retries,
-            base_seconds=base_seconds,
-        )
+    df = _parse_csv_gz(raw_bytes, asset_class)
 
-    rows: list[dict[str, Any]] = payload.get("results", []) if payload else []
+    if df.empty:
+        logger.debug("flat file for %s/%s returned empty CSV", asset_class, date.isoformat())
+        return df
+
+    # Reverse vendor ticker mapping so output uses universe symbols.
+    # For indices: I:VIX -> ^VIX, I:SPX -> ^SPX, etc.
+    # For equities: vendor ticker == universe ticker (pass-through).
+    if asset_class == "indices":
+        import os
+
+        ns = os.environ.get("MASSIVE_INDEX_NAMESPACE", "I:")
+
+        def _vendor_to_universe(vt: str) -> str:
+            if vt.startswith(ns):
+                return f"^{vt[len(ns):]}"
+            return vt
+
+        df["ticker"] = df["ticker"].apply(_vendor_to_universe)
+
+    # Filter to requested universe tickers
+    if tickers is not None:
+        df = df[df["ticker"].isin(tickers)].copy()
+
+    n_rows = len(df)
     logger.debug(
-        "Massive %s: ticker=%s %04d-%02d returned %d bars",
+        "Massive %s %s: %d rows after universe filter",
         asset_class,
-        vendor_ticker,
-        year,
-        month,
-        len(rows),
+        date.isoformat(),
+        n_rows,
     )
-    return _parse_bars(rows, ticker)
+    return df.reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# Month-bounds helper (retained for backfill driver compatibility)
+# ---------------------------------------------------------------------------
+
+
+def month_bounds(year: int, month: int) -> tuple[datetime.date, datetime.date]:
+    """Return (first-of-month, last-of-month) inclusive."""
+    import calendar
+
+    _, last_day = calendar.monthrange(year, month)
+    return datetime.date(year, month, 1), datetime.date(year, month, last_day)
 
 
 __all__ = [
-    "fetch_month",
-    "month_bounds",
-    "resolve_massive_token",
+    "MASSIVE_S3_ENDPOINT",
+    "MASSIVE_S3_BUCKET",
+    "MASSIVE_S3_PREFIX_INDICES",
+    "MASSIVE_S3_PREFIX_EQUITIES",
+    "resolve_massive_s3_creds",
+    "make_massive_s3_client",
+    "pull_day_aggregates",
     "resolve_vendor_ticker",
-    "MASSIVE_BASE_URL",
+    "month_bounds",
+    "day_s3_key",
 ]
