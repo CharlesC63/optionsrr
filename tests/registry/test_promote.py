@@ -664,6 +664,7 @@ def _run_amend(
     lock_ref: str | None = None,
     artifact_sha256: dict[str, str] | None = None,
     cli_args: list[str] | None = None,
+    per_fold_metrics: dict[str, list[float]] | None = None,
 ) -> None:
     """Call promote_mod.amend() with REPO_ROOT and REGISTRY_PATH patched to the
     temporary repo so tests never touch the real registry."""
@@ -684,6 +685,7 @@ def _run_amend(
             lock_ref=lock_ref,
             artifact_sha256=artifact_sha256,
             cli_args=cli_args or [],
+            per_fold_metrics=per_fold_metrics,
         )
     finally:
         promote_mod.REPO_ROOT = orig_root
@@ -1056,3 +1058,404 @@ def test_force_unchanged_by_amend_addition(tmp_path):
     assert "metrics" not in after
     # promoted_at must be present (--force always writes a fresh timestamp)
     assert "promoted_at" in after
+
+
+# ---------------------------------------------------------------------------
+# Tests 24-33: --per-fold-metrics flag (PR-P.2.5, LOCK-002, LOCK-006 §3)
+# ---------------------------------------------------------------------------
+#
+# All tests use _run_amend() / promote_mod.main() with paths patched to
+# temporary isolated git repos — no writes to the real registry.
+# ---------------------------------------------------------------------------
+
+
+def _run_amend_pfm(
+    repo: Path,
+    slot: str,
+    key: str,
+    per_fold_metrics: dict[str, list[float]] | None = None,
+    **kwargs: Any,
+) -> None:
+    """Convenience wrapper: _run_amend with per_fold_metrics kwarg."""
+    _run_amend(repo=repo, slot=slot, key=key, per_fold_metrics=per_fold_metrics, **kwargs)
+
+
+def _setup_repo_with_pfm_entry(tmp_path: Path) -> None:
+    """Bootstrap a repo with a fully-populated entry including per_fold_metrics."""
+    _make_empty_repo(tmp_path)
+    _run_promote(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        artifact_uri="file:///tmp/fake/v1/model.joblib",
+        metrics={"lgbm_auc": 0.63},
+        lock_ref="LOCK-006",
+        artifact_sha256={"hmm.pkl": _H1},
+    )
+    # Amend to add per_fold_metrics via the function API directly
+    _run_amend_pfm(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        per_fold_metrics={"agreement_pct_by_fold": [0.5, 0.5, 0.5]},
+    )
+
+
+# Test 24 — per_fold_metrics written correctly in create mode via main() ---
+
+
+def test_per_fold_metrics_create_mode_writes_correctly(tmp_path):
+    """--per-fold-metrics in create mode writes a YAML list under per_fold_metrics:."""
+    _make_empty_repo(tmp_path)
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    try:
+        rc = promote_mod.main(
+            [
+                "--slot", "cemetery",
+                "--key", "regime_test",
+                "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
+                "--lock-ref", "LOCK-006",
+                "--per-fold-metrics", "agreement_pct_by_fold=[0.7,0.8,0.6]",
+            ]
+        )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 0
+
+    reg = _read_registry(tmp_path)
+    entry = reg["cemetery"]["regime_test"]
+    assert "per_fold_metrics" in entry
+    pfm = entry["per_fold_metrics"]
+    assert "agreement_pct_by_fold" in pfm
+    assert pfm["agreement_pct_by_fold"] == pytest.approx([0.7, 0.8, 0.6])
+
+
+# Test 25 — amend overwrites existing per_fold_metrics key ------------------
+
+
+def test_per_fold_metrics_amend_overwrites_existing_key(tmp_path):
+    """--amend --per-fold-metrics replaces an existing list for the same key."""
+    _setup_repo_with_pfm_entry(tmp_path)
+
+    before = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert before["per_fold_metrics"]["agreement_pct_by_fold"] == pytest.approx([0.5, 0.5, 0.5])
+
+    _run_amend_pfm(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        per_fold_metrics={"agreement_pct_by_fold": [0.7, 0.8, 0.6]},
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert after["per_fold_metrics"]["agreement_pct_by_fold"] == pytest.approx([0.7, 0.8, 0.6])
+
+
+# Test 26 — amend preserves unmentioned per_fold_metrics keys ---------------
+
+
+def test_per_fold_metrics_amend_preserves_unmentioned_keys(tmp_path, monkeypatch):
+    """--amend with one key supplied leaves other per_fold_metrics keys untouched."""
+    # Temporarily expand the allow-list to include a second key for this test only.
+    monkeypatch.setattr(
+        promote_mod,
+        "ALLOWED_PER_FOLD_METRICS",
+        frozenset({"agreement_pct_by_fold", "lgb_auc_by_fold"}),
+    )
+
+    _make_empty_repo(tmp_path)
+    _run_promote(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        artifact_uri="file:///tmp/fake/v1/model.joblib",
+        metrics={"lgbm_auc": 0.63},
+        lock_ref="LOCK-006",
+        artifact_sha256={"hmm.pkl": _H1},
+    )
+    # Seed entry with TWO per-fold keys
+    _run_amend_pfm(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        per_fold_metrics={
+            "agreement_pct_by_fold": [0.5, 0.5, 0.5],
+            "lgb_auc_by_fold": [0.61, 0.62, 0.63],
+        },
+    )
+
+    # Amend only agreement_pct_by_fold; lgb_auc_by_fold must survive
+    _run_amend_pfm(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        per_fold_metrics={"agreement_pct_by_fold": [0.7, 0.8, 0.6]},
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    pfm = after["per_fold_metrics"]
+    assert pfm["agreement_pct_by_fold"] == pytest.approx([0.7, 0.8, 0.6])  # updated
+    assert pfm["lgb_auc_by_fold"] == pytest.approx([0.61, 0.62, 0.63])  # preserved
+
+
+# Test 27 — unknown key aborts ----------------------------------------------
+
+
+def test_per_fold_metrics_unknown_key_aborts(tmp_path):
+    """--per-fold-metrics with a key not in ALLOWED_PER_FOLD_METRICS exits(1)."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main(
+                [
+                    "--slot", "cemetery",
+                    "--key", "regime_test",
+                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics", "unknown_key=[1,2,3]",
+                ]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    stderr = buf.getvalue()
+    assert "ALLOWED_PER_FOLD_METRICS" in stderr or "not in" in stderr
+
+
+# Test 28 — invalid JSON aborts ---------------------------------------------
+
+
+def test_per_fold_metrics_invalid_json_aborts(tmp_path):
+    """--per-fold-metrics with non-JSON value exits(1)."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main(
+                [
+                    "--slot", "cemetery",
+                    "--key", "regime_test",
+                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics", "agreement_pct_by_fold=not-a-list",
+                ]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    assert "not valid JSON" in buf.getvalue()
+
+
+# Test 29 — non-numeric list aborts -----------------------------------------
+
+
+def test_per_fold_metrics_non_numeric_list_aborts(tmp_path):
+    """--per-fold-metrics with a list of strings exits(1)."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main(
+                [
+                    "--slot", "cemetery",
+                    "--key", "regime_test",
+                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics", 'agreement_pct_by_fold=["a","b"]',
+                ]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    assert "array of numbers" in buf.getvalue()
+
+
+# Test 30 — empty list aborts -----------------------------------------------
+
+
+def test_per_fold_metrics_empty_list_aborts(tmp_path):
+    """--per-fold-metrics with an empty list exits(1)."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main(
+                [
+                    "--slot", "cemetery",
+                    "--key", "regime_test",
+                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics", "agreement_pct_by_fold=[]",
+                ]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    assert "non-empty" in buf.getvalue()
+
+
+# Test 31 — --per-fold-metrics alone satisfies amend field requirement ------
+
+
+def test_per_fold_metrics_alone_satisfies_amend_field_requirement(tmp_path):
+    """--amend --per-fold-metrics alone (no other field flags) must succeed."""
+    _setup_repo_with_full_entry(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf_err = io.StringIO()
+    try:
+        with redirect_stderr(buf_err):
+            rc = promote_mod.main(
+                [
+                    "--slot", "current_paper",
+                    "--key", "regime_v0_1_0",
+                    "--amend",
+                    "--per-fold-metrics", "agreement_pct_by_fold=[0.7,0.8,0.6]",
+                ]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 0, f"Expected rc=0 but got rc={rc}; stderr: {buf_err.getvalue()}"
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert "per_fold_metrics" in after
+    assert after["per_fold_metrics"]["agreement_pct_by_fold"] == pytest.approx([0.7, 0.8, 0.6])
+
+
+# Test 32 — missing '=' aborts -----------------------------------------------
+
+
+def test_per_fold_metrics_missing_equals_aborts(tmp_path):
+    """--per-fold-metrics without '=' exits(1) with a format error message."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main(
+                [
+                    "--slot", "cemetery",
+                    "--key", "regime_test",
+                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics", "agreement_pct_by_fold",
+                ]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    assert "KEY=JSON_LIST" in buf.getvalue() or "format" in buf.getvalue()
+
+
+# Test 33 — amend log JSON includes per_fold_metrics_keys_updated -----------
+
+
+def test_amend_log_json_includes_per_fold_metrics_keys_updated(tmp_path):
+    """The amend log JSON must carry per_fold_metrics_keys_updated: [...]."""
+    _setup_repo_with_full_entry(tmp_path)
+
+    _run_amend_pfm(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        per_fold_metrics={"agreement_pct_by_fold": [0.7, 0.8, 0.6]},
+    )
+
+    log_dir = tmp_path / "optionsr_logs" / "promotions"
+    amend_logs = list(log_dir.glob("*_amend.json"))
+    assert len(amend_logs) == 1, f"Expected 1 amend log, found: {amend_logs}"
+
+    with amend_logs[0].open() as fh:
+        log = json.load(fh)
+
+    assert "per_fold_metrics_keys_updated" in log, (
+        f"per_fold_metrics_keys_updated not found in log keys: {list(log.keys())}"
+    )
+    assert log["per_fold_metrics_keys_updated"] == ["agreement_pct_by_fold"]
