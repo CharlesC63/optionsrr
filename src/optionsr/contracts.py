@@ -83,13 +83,15 @@ class AgentOutput(BaseModel):
 
 # ---------------------------------------------------------------------------
 # 3. MarketState — snapshot of market context for Risk / Execution agents.
+#    v1.1.0 (LOCK-010): additive, non-breaking — 6 optional LOCK-006 fields.
 # ---------------------------------------------------------------------------
-@stable_contract(version="1.0.0", lock="LOCK-003")
+@stable_contract(version="1.1.0", lock="LOCK-010")
 class MarketState(BaseModel):
     """Read-only market-context snapshot consumed by Risk and Execution."""
 
     model_config = ConfigDict(frozen=True)
 
+    # --- original v1.0.0 fields (LOCK-003) -----------------------------------
     as_of: datetime = Field(description="Snapshot wall-clock time, UTC.")
     session: Literal["pre", "rth", "post", "closed"] = Field(
         description="US-equities session label."
@@ -100,6 +102,50 @@ class MarketState(BaseModel):
         description="Trailing 5-day realized vol of the underlying basket."
     )
     is_holiday: bool = Field(description="True if US-equities exchange holiday.")
+
+    # --- v1.1.0 additions (LOCK-010) — all optional with safe defaults -------
+    spy_logret_lag1: float | None = Field(
+        default=None,
+        description=(
+            "Lag-1 SPY log return (close-to-close). None when not yet "
+            "available (e.g. session=='pre' before first print)."
+        ),
+    )
+    vix_slope: float | None = Field(
+        default=None,
+        description=(
+            "VIX term-structure slope (e.g. VIX3M minus VIX, in vol points). "
+            "Computed by feature pipeline upstream. None when feed is degraded."
+        ),
+    )
+    gex_total: float | None = Field(
+        default=None,
+        description=(
+            "OI-weighted total gamma exposure across SPX/SPY chains, in "
+            "$/1% move units (matches PR-P.0.7's ORATS-derived definition). "
+            "None when ORATS feed is degraded."
+        ),
+    )
+    gex_cp_ratio: float | None = Field(
+        default=None,
+        description=(
+            "Call GEX divided by total absolute GEX, in [0, 1]. None when "
+            "gex_total is None."
+        ),
+    )
+    # Availability flags — explicit boolean signals so consumers do not have
+    # to introspect Optional/None semantics to determine feed health.
+    vix_slope_available: bool = Field(
+        default=False,
+        description="True iff vix_slope is populated and trustworthy.",
+    )
+    gex_available: bool = Field(
+        default=False,
+        description=(
+            "True iff gex_total AND gex_cp_ratio are populated and "
+            "trustworthy. The two are produced atomically by the ORATS feed."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------

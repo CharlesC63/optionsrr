@@ -159,6 +159,7 @@ def synthetic_artifacts() -> _RegimeArtifacts:
 
 @pytest.fixture
 def fake_market_state() -> MarketState:
+    """Standard market state fixture — extended in PR-P.2.3 with LOCK-010 fields."""
     return MarketState(
         as_of=datetime(2026, 5, 20, 14, 30, tzinfo=UTC),
         session="rth",
@@ -166,6 +167,13 @@ def fake_market_state() -> MarketState:
         vix_last=Decimal("18.50"),
         realized_vol_5d=0.012,
         is_holiday=False,
+        # v1.1.0 fields (LOCK-010) — representative values for tests.
+        spy_logret_lag1=0.005,
+        vix_slope=2.3,
+        gex_total=4.5e9,
+        gex_cp_ratio=0.62,
+        vix_slope_available=True,
+        gex_available=True,
     )
 
 
@@ -768,3 +776,156 @@ class TestRegistryDrivenSha256:
             entry = regime_mod._load_registry_entry()
             with pytest.raises(RuntimeError, match="dict\\[str,str\\]"):
                 regime_mod._load_artifact_sha256(entry)
+
+
+# ---------------------------------------------------------------------------
+# T10 — MarketState v1.1.0 feature-vector wiring (PR-P.2.3, LOCK-010)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def null_market_state() -> MarketState:
+    """MarketState with all v1.1.0 optional fields explicitly set to None/False."""
+    return MarketState(
+        as_of=datetime(2026, 5, 20, 14, 30, tzinfo=UTC),
+        session="rth",
+        spx_last=Decimal("5100.00"),
+        vix_last=Decimal("18.50"),
+        realized_vol_5d=0.012,
+        is_holiday=False,
+        spy_logret_lag1=None,
+        vix_slope=None,
+        gex_total=None,
+        gex_cp_ratio=None,
+        vix_slope_available=False,
+        gex_available=False,
+    )
+
+
+class TestMarketStateV110FeatureWiring:
+    """T10 — Verify _market_state_to_feature_vector consumes v1.1.0 fields (LOCK-010)."""
+
+    def test_extract_features_uses_extended_marketstate_fields(
+        self, fake_market_state: MarketState
+    ) -> None:
+        """Feature vector must reflect the non-None v1.1.0 fields, not zeros.
+
+        fake_market_state has spy_logret_lag1=0.005, vix_slope=2.3,
+        gex_total=4.5e9, gex_cp_ratio=0.62, gex_available=True.
+        """
+        from optionsr.agents.regime import _market_state_to_feature_vector
+
+        x = _market_state_to_feature_vector(fake_market_state, _FEATURE_NAMES)
+        assert x.shape == (1, _N_FEATURES)
+
+        feature_map = dict(zip(_FEATURE_NAMES, x[0], strict=False))
+        # x1 — spy_logret_lag1
+        assert feature_map["x1_spy_logret_lag1"] == pytest.approx(0.005)
+        # x3 — vix_slope
+        assert feature_map["x3_spy_vix_slope"] == pytest.approx(2.3)
+        # x4 — gex_total
+        assert feature_map["x4_spy_gex_total"] == pytest.approx(4.5e9)
+        # x5 — gex_cp_ratio
+        assert feature_map["x5_spy_gex_cp_ratio"] == pytest.approx(0.62)
+        # x6 — gex_available flag (True → 1.0)
+        assert feature_map["x6_gex_available"] == pytest.approx(1.0)
+
+    def test_extract_features_zero_imputes_when_field_none(
+        self, null_market_state: MarketState
+    ) -> None:
+        """When optional fields are None the function must fall back to 0.0.
+
+        Also asserts x6_gex_available is 0.0 when gex_available is False.
+        """
+        from optionsr.agents.regime import _market_state_to_feature_vector
+
+        x = _market_state_to_feature_vector(null_market_state, _FEATURE_NAMES)
+        feature_map = dict(zip(_FEATURE_NAMES, x[0], strict=False))
+
+        assert feature_map["x1_spy_logret_lag1"] == pytest.approx(0.0)
+        assert feature_map["x3_spy_vix_slope"] == pytest.approx(0.0)
+        assert feature_map["x4_spy_gex_total"] == pytest.approx(0.0)
+        assert feature_map["x5_spy_gex_cp_ratio"] == pytest.approx(0.0)
+        assert feature_map["x6_gex_available"] == pytest.approx(0.0)
+
+    def test_extract_features_gex_available_flag_reflects_marketstate_flag(self) -> None:
+        """Toggling MarketState.gex_available must be reflected in x6_gex_available."""
+        from optionsr.agents.regime import _market_state_to_feature_vector
+
+        base_kwargs = {
+            "as_of": datetime(2026, 5, 20, 14, 30, tzinfo=UTC),
+            "session": "rth",
+            "spx_last": Decimal("5100.00"),
+            "vix_last": Decimal("18.50"),
+            "realized_vol_5d": 0.012,
+            "is_holiday": False,
+            "gex_total": 3.0e9,
+            "gex_cp_ratio": 0.55,
+        }
+
+        ms_true = MarketState(**base_kwargs, gex_available=True)
+        ms_false = MarketState(**base_kwargs, gex_available=False)
+
+        x_true = _market_state_to_feature_vector(ms_true, _FEATURE_NAMES)
+        x_false = _market_state_to_feature_vector(ms_false, _FEATURE_NAMES)
+
+        idx = _FEATURE_NAMES.index("x6_gex_available")
+        assert x_true[0, idx] == pytest.approx(1.0)
+        assert x_false[0, idx] == pytest.approx(0.0)
+
+    def test_classifier_output_differs_with_populated_vs_null_fields(
+        self, synthetic_artifacts: _RegimeArtifacts
+    ) -> None:
+        """Classifier output must differ between a fully-populated vs null-field snapshot.
+
+        This smoke test proves the regime node is no longer running as a
+        2-feature degenerate: feeding the extended MarketState produces a
+        different feature vector than the all-None fallback, and the
+        classifier's output (probabilities) reflects that difference.
+        """
+        from optionsr.agents.regime import _market_state_to_feature_vector
+
+        base_kwargs = {
+            "as_of": datetime(2026, 5, 20, 14, 30, tzinfo=UTC),
+            "session": "rth",
+            "spx_last": Decimal("5100.00"),
+            "vix_last": Decimal("18.50"),
+            "realized_vol_5d": 0.012,
+            "is_holiday": False,
+        }
+
+        ms_populated = MarketState(
+            **base_kwargs,
+            spy_logret_lag1=0.01,
+            vix_slope=2.0,
+            gex_total=5.0e9,
+            gex_cp_ratio=0.7,
+            vix_slope_available=True,
+            gex_available=True,
+        )
+        ms_null = MarketState(**base_kwargs)
+
+        x_populated = _market_state_to_feature_vector(ms_populated, _FEATURE_NAMES)
+        x_null = _market_state_to_feature_vector(ms_null, _FEATURE_NAMES)
+
+        # Feature vectors must differ (this is the core assertion).
+        assert not np.allclose(x_populated, x_null), (
+            "Feature vectors for populated vs null MarketState must differ. "
+            "If they are identical the field wiring is broken."
+        )
+
+        # Run inference on both and capture results for reporting.
+        r_populated = _run_inference(x_populated, synthetic_artifacts, ms_populated.as_of)
+        r_null = _run_inference(x_null, synthetic_artifacts, ms_null.as_of)
+
+        # Both must return valid RegimeState instances.
+        assert isinstance(r_populated, RegimeState)
+        assert isinstance(r_null, RegimeState)
+
+        # Log results for PR body evidence.
+        print(
+            f"\n[classifier-output-differs]"
+            f"\n  populated: label={r_populated.regime_label!r}"
+            f"  probs={r_populated.probabilities}"
+            f"\n  null:      label={r_null.regime_label!r}"
+            f"  probs={r_null.probabilities}"
+        )

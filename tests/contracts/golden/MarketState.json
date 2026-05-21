@@ -7,6 +7,38 @@
       "title": "As Of",
       "type": "string"
     },
+    "gex_available": {
+      "default": false,
+      "description": "True iff gex_total AND gex_cp_ratio are populated and trustworthy. The two are produced atomically by the ORATS feed.",
+      "title": "Gex Available",
+      "type": "boolean"
+    },
+    "gex_cp_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Call GEX divided by total absolute GEX, in [0, 1]. None when gex_total is None.",
+      "title": "Gex Cp Ratio"
+    },
+    "gex_total": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "OI-weighted total gamma exposure across SPX/SPY chains, in $/1% move units (matches PR-P.0.7's ORATS-derived definition). None when ORATS feed is degraded.",
+      "title": "Gex Total"
+    },
     "is_holiday": {
       "description": "True if US-equities exchange holiday.",
       "title": "Is Holiday",
@@ -41,6 +73,19 @@
       "description": "Most recent SPX print.",
       "title": "Spx Last"
     },
+    "spy_logret_lag1": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Lag-1 SPY log return (close-to-close). None when not yet available (e.g. session=='pre' before first print).",
+      "title": "Spy Logret Lag1"
+    },
     "vix_last": {
       "anyOf": [
         {
@@ -53,6 +98,25 @@
       ],
       "description": "Most recent VIX print.",
       "title": "Vix Last"
+    },
+    "vix_slope": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "VIX term-structure slope (e.g. VIX3M minus VIX, in vol points). Computed by feature pipeline upstream. None when feed is degraded.",
+      "title": "Vix Slope"
+    },
+    "vix_slope_available": {
+      "default": false,
+      "description": "True iff vix_slope is populated and trustworthy.",
+      "title": "Vix Slope Available",
+      "type": "boolean"
     }
   },
   "required": [
