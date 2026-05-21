@@ -3222,3 +3222,100 @@ Beyond that, **Phase 9 Sleeve A** (`lead-a` persona, `worktrees/sleeve-A-v0.1.0/
 becomes the natural workstream — first end-to-end strategy sleeve
 on top of the now-complete Regime Agent infrastructure.
 
+## 2026-05-20 — PR-P.2.6.0 MERGED (Monitor Agent scaffold prerequisite)
+
+PR #48 (Lead-Runtime, branch `lead-runtime/pr-p-2-6-0-monitor-agent-scaffold`,
+squash `951e688`) shipped the structural prerequisite for PR-P.2.6.
+Pre-flight discovered the Monitor Agent didn't exist yet; Charles
+picked the two-PR sequence (scaffold first, LOCK-006 §3 emission
+second).
+
+### What shipped (9 files, +435 lines)
+
+- `src/optionsr/agents/monitor.py` — NEW. `MonitorAgent` class
+  skeleton + `BarEvent` Protocol + `_MinimalBar` test stub + no-op
+  `on_paper_trade_bar(bar: BarEvent) -> None` hook. Stdlib `logging`
+  only.
+- `src/optionsr/lib/registry.py` — NEW. `load_registry(path=None)`
+  returns the full parsed `models/registry.yaml` dict;
+  `load_entry(slot, key, path=None)` returns a single entry dict and
+  raises `RuntimeError` with a clear message if absent / non-dict.
+  LOCK-002 read-only; LOCK-007 layer `lib/` (bottom of the import
+  chain, nothing imported from higher layers).
+- `src/optionsr/lib/structured_log.py` — NEW.
+  `emit_event(logger, event_name, **fields)` wraps stdlib
+  `logger.info(name, extra={"event_fields": kwargs})` for kwargs-style
+  structured-event emission without a `structlog` dep.
+- `src/optionsr/agents/__init__.py` — exports + re-exports
+  (`MonitorAgent`, `BarEvent`).
+- `tests/agents/test_monitor.py` (5 tests), `tests/lib/test_registry.py`
+  (7 tests), `tests/lib/test_structured_log.py` (4 tests). +16 total.
+
+### Two notable accepted-on-merge decisions
+
+1. **Helper placement.** Charles's late-arriving spec said put
+   `_emit_structured_event` as a private method on `MonitorAgent`.
+   Lead-Runtime had already shipped it as a free function `emit_event`
+   under `lib/structured_log.py`. Accepted as LOCK-007 layer-correct
+   (helper at `lib/` level is reusable across agents) and a strict
+   superset of the original spec — same kwargs-style API surface for
+   PR-P.2.6's consumer.
+2. **Edit 4 SKIPPED.** Optional refactor of `agents/regime.py` to use
+   the new `lib/registry.load_entry()` was skipped because
+   `tests/runtime/test_regime_node.py:33` imports the existing private
+   `_load_registry_entry` symbol directly — the swap would break 7+
+   tests without monkeypatch-path updates. Lead-Runtime surfaced this
+   correctly per the brief's "skip if risky" rule. Follow-up
+   **PR-P.2.6.0.1** (Lead-Runtime, future) can land the DRY cleanup
+   with explicit test updates.
+
+### Verification
+
+- All 8 required CI checks green.
+- LOCK-007 chain verified: `grep -E '^from optionsr\.(agents|sleeves|signals|indicators|validation)' src/optionsr/lib/*` returns empty; `agents/monitor.py` imports only `logging` + `lib.*` + stdlib. No upward imports from `lib/`; no lateral `sleeves/`/`signals/` imports from `agents/monitor.py`.
+- `grep -c 'import structlog\|from structlog' src/optionsr/` → **0**. Stdlib `logging` only; no new dep.
+- Pytest baseline 966 + 8 → **982 + 8** (+16). All existing tests unmodified.
+- `gh pr view 48 --json state,mergeCommit` → MERGED at `951e688`.
+- Worktree + branch removed after squash.
+- Local pull succeeded cleanly this time (no stale-local-copy stash
+  needed, unlike post-PR-P.2.3 / post-PR-P.2.5).
+
+### Scope notes
+
+- `src/optionsr/contracts.py` untouched. `BarEvent` is a local
+  Protocol in `agents/monitor.py`; cross-guild promotion to a
+  `@stable_contract` (LOCK-003) is deferred until a sibling agent
+  needs the same shape.
+- `src/optionsr/agents/regime.py` untouched (Edit 4 skip per above).
+- `src/optionsr/sleeves/**`, `models/registry.yaml`, `scripts/promote.py`,
+  `infra/**` untouched.
+- `pyproject.toml` untouched — no new deps.
+- No LOCK file modified. LOCK-001, LOCK-002, LOCK-007 referenced.
+- `.claude/hooks/`, `.github/workflows/**` untouched.
+- The ~50 unrelated dirty files in user's main checkout untouched.
+
+### Updated forward queue
+
+| Item | Owner | Status |
+|---|---|---|
+| **PR-P.2.6.0 — Monitor Agent scaffold** | **Lead-Runtime** | **DONE** `951e688` |
+| PR-P.2.6 — LOCK-006 §3 soft-fail emission consumer | Lead-Runtime | ready to resume against scaffold |
+| PR-P.2.6.0.1 (new, low-priority) — `regime.py` refactor to consume `lib.registry` | Lead-Runtime | enqueued (DRY cleanup; Edit 4 skip rationale) |
+| cal-dep — real exchange-calendar dep | Lead-Platform | in flight (Charles spawned worktree `worktrees/pr-cal-dep` on branch `lead-platform/pr-cal-dep-exchange-calendars`) |
+
+### Next
+
+PR-P.2.6 (Lead-Runtime, LOCK-006 §3 soft-fail emission) can resume.
+Implementation surface is now:
+- `lib.registry.load_entry("current_paper", "regime_v0_1_0")` →
+  read the entry.
+- `entry.get("per_fold_metrics", {}).get("agreement_pct_by_fold", [])[-1]`
+  → last-fold agreement.
+- In `MonitorAgent.on_paper_trade_bar(bar)`: if last-fold ∈ [0.60,
+  0.70) → call `emit_event(self._logger,
+  "regime_agreement_soft_fail", artifact_version=...,
+  agreement_pct=..., fold_id=..., bar_ts=bar.timestamp.isoformat())`.
+
+Phase 9 Sleeve A (`lead-a` persona) is also unblocked — separate
+workstream Charles can run in parallel with the PR-P.2.6 chain.
+
