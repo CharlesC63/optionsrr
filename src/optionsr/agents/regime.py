@@ -454,43 +454,39 @@ def _market_state_to_feature_vector(
     state: MarketState,
     feature_names: list[str],
 ) -> np.ndarray:
-    """Assemble the 7-feature raw input vector from a ``MarketState``.
+    """Assemble the 7-feature raw input vector from a ``MarketState`` v1.1.0.
 
     Feature order is dictated by ``spec.yaml inputs:`` (loaded at startup).
-    The mapping from ``MarketState`` fields to regime features:
+    Canonical mapping from ``MarketState`` fields to LOCK-006 regime features
+    (see LOCK-010 for the v1.1.0 extension rationale):
 
-        x1_spy_logret_lag1  — ``state.realized_vol_5d`` is the closest proxy
-                               available in ``MarketState`` v1.0.0; this is a
-                               known limitation until ``MarketState`` gains a
-                               dedicated ``spy_logret_lag1`` field in a future
-                               Platform revision.  Using 0.0 as a placeholder
-                               for missing fields.
-        x2_spy_atm30iv      — derived from ``state.vix_last`` (approximation).
-        x3_spy_vix_slope    — not present in ``MarketState`` v1.0.0; set to 0.0.
-        x4_spy_gex_total    — not present in ``MarketState`` v1.0.0; set to 0.0.
-        x5_spy_gex_cp_ratio — not present in ``MarketState`` v1.0.0; set to 0.0.
-        x6_gex_available    — 0.0 (GEX not in MarketState v1.0.0).
+        x1_spy_logret_lag1  — ``state.spy_logret_lag1``; 0.0 when None.
+        x2_spy_atm30iv      — derived from ``state.vix_last`` (VIX / 100).
+        x3_spy_vix_slope    — ``state.vix_slope``; 0.0 when None.
+        x4_spy_gex_total    — ``state.gex_total``; 0.0 when None.
+        x5_spy_gex_cp_ratio — ``state.gex_cp_ratio``; 0.0 when None.
+        x6_gex_available    — 1.0 if ``state.gex_available`` else 0.0.
         x7_iv_available     — 1.0 if vix_last > 0 else 0.0.
 
-    NOTE: ``MarketState`` v1.0.0 does not carry all 7 LOCK-006 features.
-    A Platform PR is needed to add ``spy_logret_lag1``, ``vix_slope``,
-    ``gex_total``, and ``gex_cp_ratio`` to ``MarketState``.  Until then,
-    this node uses the available fields and zero-imputes the rest, matching
-    the strategy-(b) approach from spec.yaml.
+    When an optional field is ``None`` (feed degraded or not yet available)
+    the function falls back to 0.0, matching the strategy-(b) zero-impute
+    approach from spec.yaml.  The availability flags (``gex_available``,
+    ``vix_slope_available``) carry the feed-health signal explicitly so
+    downstream consumers can gate on trustworthiness without inspecting
+    ``None`` values.
     """
-    # Build a mapping from feature name to value.
     vix_val = float(state.vix_last)
     # Approximate ATM 30-day IV from VIX (VIX ~= 100x annualised vol -> decimal).
     atm30iv = vix_val / 100.0 if vix_val > 0 else 0.0
     iv_avail = 1.0 if vix_val > 0 else 0.0
 
     feature_value_map: dict[str, float] = {
-        "x1_spy_logret_lag1": 0.0,  # not in MarketState v1.0.0
+        "x1_spy_logret_lag1": float(state.spy_logret_lag1) if state.spy_logret_lag1 is not None else 0.0,
         "x2_spy_atm30iv": atm30iv,
-        "x3_spy_vix_slope": 0.0,  # not in MarketState v1.0.0
-        "x4_spy_gex_total": 0.0,  # not in MarketState v1.0.0
-        "x5_spy_gex_cp_ratio": 0.0,  # not in MarketState v1.0.0
-        "x6_gex_available": 0.0,  # GEX not in MarketState v1.0.0
+        "x3_spy_vix_slope": float(state.vix_slope) if state.vix_slope is not None else 0.0,
+        "x4_spy_gex_total": float(state.gex_total) if state.gex_total is not None else 0.0,
+        "x5_spy_gex_cp_ratio": float(state.gex_cp_ratio) if state.gex_cp_ratio is not None else 0.0,
+        "x6_gex_available": 1.0 if state.gex_available else 0.0,
         "x7_iv_available": iv_avail,
     }
 
