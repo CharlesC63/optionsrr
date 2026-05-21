@@ -2,20 +2,21 @@
 
 Usage:
     # Backfill the LOCK-006 5-vector sources for SPY and VIX (2010-2026)
+    # ORATS sources: use optionsrr-orats-569016464204 (LOCK-012)
     python -m optionsr.data.historical backfill SPY VIX \\
         --start 2010-01-01 --end 2026-05-01 \\
-        --out s3://optionsrr-data-569016464204/historical/ \\
+        --out s3://optionsrr-orats-569016464204/historical/ \\
         --source orats,orats_gex_real,vix_slope
 
     # Backfill a single ticker x source
     python -m optionsr.data.historical backfill SPY \\
         --start 2010-01-01 --end 2023-12-31 \\
-        --out s3://optionsrr-data-569016464204/historical/ \\
+        --out s3://optionsrr-orats-569016464204/historical/ \\
         --source orats
 
     # Verify expected parquet files exist and pass basic schema validation
     python -m optionsr.data.historical verify \\
-        s3://optionsrr-data-569016464204/historical/
+        s3://optionsrr-orats-569016464204/historical/
 
 --source accepts comma-separated values (``orats,orats_gex_real,vix_slope``)
 and is repeatable (``--source orats --source orats_gex_real``).
@@ -28,7 +29,11 @@ a DeprecationWarning and a stderr line when invoked.
 Progress messages go to stderr.  Final summary (rows fetched, MB written)
 goes to stdout.
 
-LOCK references: LOCK-001, LOCK-006, LOCK-007.
+Bucket conventions (LOCK-012):
+  optionsrr-orats-569016464204  — canonical ORATS historical vendor data
+  optionsrr-data-569016464204   — other data (IBKR equity bars, non-ORATS)
+
+LOCK references: LOCK-001, LOCK-006, LOCK-007, LOCK-012.
 """
 
 from __future__ import annotations
@@ -643,11 +648,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_backfill.add_argument(
         "--out",
-        default="s3://optionsrr-data-569016464204/historical/",
+        default="s3://optionsrr-orats-569016464204/historical/",
         metavar="URI",
         help=(
             "Output URI.  s3://bucket/prefix/ for S3 or file:///path/ for local.  "
-            "Default: s3://optionsrr-data-569016464204/historical/"
+            "Default: s3://optionsrr-orats-569016464204/historical/ (LOCK-012)"
         ),
     )
     p_backfill.add_argument(
@@ -688,7 +693,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URI",
         help=(
             "Root URI to verify.  E.g. "
-            "s3://optionsrr-data-569016464204/historical/ "
+            "s3://optionsrr-orats-569016464204/historical/ "
             "or file:///tmp/backfill/"
         ),
     )

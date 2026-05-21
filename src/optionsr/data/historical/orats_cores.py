@@ -54,7 +54,7 @@ Auth resolution order (mirrors S_IV client section 15):
 Retry: exponential back-off on 429 and 5xx (3 attempts, base 2s).
 
 Cache (parquet):
-  - S3:    s3://optionsrr-data-569016464204/historical/{ticker}/
+  - S3:    s3://optionsrr-orats-569016464204/historical/{ticker}/
            orats_cores_summaries_{start}_{end}.parquet
   - Local: file://<path>/historical/{ticker}/
            orats_cores_summaries_{start}_{end}.parquet
@@ -355,7 +355,7 @@ def fetch_orats_cores_summaries(
     start: date,
     end: date,
     *,
-    out_uri: str = "s3://optionsrr-data-569016464204/historical/",
+    out_uri: str = "s3://optionsrr-orats-569016464204/historical/",
     token: str | None = None,
     force_refresh: bool = False,
     chunk_days: int = CHUNK_DAYS,

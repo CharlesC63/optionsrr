@@ -129,7 +129,7 @@ class TestBuildParser:
         assert args.tickers == ["SPY", "VIX"]
         assert args.start == "2010-01-01"
         assert args.end == "2023-12-31"
-        assert args.out == "s3://optionsrr-data-569016464204/historical/"
+        assert args.out == "s3://optionsrr-orats-569016464204/historical/"
         assert args.source is None  # defaults to all
 
     def test_backfill_source_filter(self):

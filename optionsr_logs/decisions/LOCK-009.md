@@ -12,7 +12,7 @@ content — adding a ticker, removing a ticker, editing a bucket, bumping
 To enforce this, `config/universe.yaml` is hashed with SHA256 and pinned in this
 LOCK file:
 
-    d1c5317d71600871d6c7986536568d22ee36ff0e66dfbf67ff6cd57777b34062  config/universe.yaml
+    71b269818da540590fd9b3147d3fce6b41876b6a3740c336503aad28067783e1  config/universe.yaml
 
 A new CI check `universe_lock` (in `.github/workflows/universe_lock.yml`) runs
 on every PR to `main` and every push to `main`. The check fails if the SHA256
