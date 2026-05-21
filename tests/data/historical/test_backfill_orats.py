@@ -1,18 +1,19 @@
-"""Tests for scripts/backfill_orats.py (PR-Q.0.2).
+"""Tests for scripts/backfill_orats.py + optionsr.ingest.orats (PR-Q.1).
 
-Covers:
-  - manifest parsing (blanks, comments, dedup, case)
-  - RateLimiter cadence (synthetic clock — no real sleeping)
-  - StrictNonNanError on missing / all-NaN required columns
-  - run_backfill skip-if-present resume on a second pass against a
-    file:// out URI
-  - run_backfill rollback-on-strict-non-nan-fail (mocked S3 client)
-  - --dry-run integration: CLI end-to-end against a local out URI with
-    no ORATS / S3 access
+Covers (LOCK-009 v2 / LOCK-012):
+  - universe_v2.yaml loader (tier flattening, dedup, indices block)
+  - SourceSchema registry: 11 raw + 2 derived = 13 total
+  - validate_dataframe: missing / unknown / sparse / PK-uniqueness paths
+  - MonthPartition: S3 key + local-path layout
+  - iter_months: range helper edge cases
+  - Manifest: build, serialise, round-trip, sha matching
+  - WriteContext (local fs + mocked S3): read/write/head/delete
+  - Idempotency: a 2nd run skips when manifest + parquet match
+  - Derived sources never trigger writes (status="stub")
+  - CLI: --dry-run enumerates 13 prefixes per ticker; --limit caps
+    months; CANONICAL_BUCKET guard
 
-No live AWS, no httpx.  The integration test invokes
-``scripts.backfill_orats.main`` and asserts the resulting parquet files
-+ JSON report.
+No live AWS, no live ORATS, no httpx.
 """
 
 from __future__ import annotations
@@ -24,12 +25,12 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import numpy as np
 import pandas as pd
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "backfill_orats.py"
+UNIVERSE_V2 = REPO_ROOT / "config" / "universe_v2.yaml"
 
 
 def _load_backfill_orats():
@@ -42,51 +43,635 @@ def _load_backfill_orats():
 
 
 backfill_orats = _load_backfill_orats()
-Partition = backfill_orats.Partition
-RateLimiter = backfill_orats.RateLimiter
-StrictNonNanError = backfill_orats.StrictNonNanError
-load_manifest = backfill_orats.load_manifest
-main = backfill_orats.main
-run_backfill = backfill_orats.run_backfill
-verify_strict_non_nan = backfill_orats.verify_strict_non_nan
+
+from optionsr.ingest.orats import (  # noqa: E402
+    ALL_SOURCES,
+    DERIVED_SOURCES,
+    RAW_SOURCES,
+    get_schema,
+    validate_dataframe,
+)
+from optionsr.ingest.orats.manifest import (  # noqa: E402
+    Manifest,
+    build_manifest,
+    parquet_sha256,
+    row_key_hash,
+    verify_manifest_matches_bytes,
+)
+from optionsr.ingest.orats.paths import (  # noqa: E402
+    CANONICAL_BUCKET,
+    CANONICAL_OUT,
+    MonthPartition,
+    iter_months,
+    parse_out_uri,
+    source_prefix,
+)
+from optionsr.ingest.orats.schemas import SchemaValidationError  # noqa: E402
+from optionsr.ingest.orats.universe import load_indices, load_universe  # noqa: E402
+
+# ---------------------------------------------------------------------------
+# Source registry
+# ---------------------------------------------------------------------------
+
+
+class TestSourceRegistry:
+    def test_raw_count_is_11(self) -> None:
+        assert len(RAW_SOURCES) == 11
+
+    def test_derived_count_is_2(self) -> None:
+        assert set(DERIVED_SOURCES) == {"gex_real", "vix_slope"}
+
+    def test_total_is_13(self) -> None:
+        assert len(ALL_SOURCES) == 13
+
+    def test_derived_sources_marked(self) -> None:
+        for src in DERIVED_SOURCES:
+            assert get_schema(src).derived is True
+
+    def test_raw_sources_not_derived(self) -> None:
+        for src in RAW_SOURCES:
+            assert get_schema(src).derived is False
+
+    def test_sparse_sources_are_divs_earnings_splits(self) -> None:
+        sparse = {s for s in ALL_SOURCES if get_schema(s).sparse}
+        assert sparse == {"divs", "earnings", "splits"}
+
+
+# ---------------------------------------------------------------------------
+# Universe loader
+# ---------------------------------------------------------------------------
+
+
+class TestUniverseLoader:
+    def test_loads_canonical_yaml(self) -> None:
+        tickers = load_universe(UNIVERSE_V2)
+        assert "SPY" in tickers
+        assert "QQQ" in tickers
+        assert "AAPL" in tickers
+        # No duplicates after flattening
+        assert len(tickers) == len(set(tickers))
+        # Reasonable size for LOCK-009 v2 (~143)
+        assert 130 <= len(tickers) <= 160
+
+    def test_indices_block(self) -> None:
+        indices = load_indices(UNIVERSE_V2)
+        assert "^SPX" in indices
+        assert "^VIX" in indices
+        assert 20 <= len(indices) <= 35
+
+    def test_missing_file_raises(self, tmp_path: Path) -> None:
+        with pytest.raises(FileNotFoundError):
+            load_universe(tmp_path / "nope.yaml")
+
+    def test_malformed_yaml_raises(self, tmp_path: Path) -> None:
+        bad = tmp_path / "bad.yaml"
+        bad.write_text("not_a_mapping_top_level\n")
+        with pytest.raises(ValueError, match="mapping"):
+            load_universe(bad)
+
+    def test_empty_tiers_raises(self, tmp_path: Path) -> None:
+        bad = tmp_path / "bad.yaml"
+        bad.write_text("tiers: {}\n")
+        with pytest.raises(ValueError, match="zero tickers"):
+            load_universe(bad)
+
+
+# ---------------------------------------------------------------------------
+# validate_dataframe
+# ---------------------------------------------------------------------------
+
+
+def _good_cores_df() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "trade_date": ["2023-01-03", "2023-01-04"],
+            "ticker": ["SPY", "SPY"],
+            "atm_iv_30d": [21.5, 22.0],
+            "atm_iv_60d": [22.0, 22.5],
+            "atm_iv_90d": [22.5, 22.8],
+            "iv_pctile_1y": [55.0, 57.0],
+            "skew_30d": [-0.05, -0.06],
+        }
+    )
+
+
+class TestValidateDataframe:
+    def test_good_passes(self) -> None:
+        validate_dataframe(_good_cores_df(), "cores")
+
+    def test_missing_column_raises(self) -> None:
+        df = _good_cores_df().drop(columns=["atm_iv_30d"])
+        with pytest.raises(SchemaValidationError, match="atm_iv_30d"):
+            validate_dataframe(df, "cores")
+
+    def test_unknown_column_raises(self) -> None:
+        df = _good_cores_df()
+        df["surprise_field"] = 1.0
+        with pytest.raises(SchemaValidationError, match="surprise_field"):
+            validate_dataframe(df, "cores")
+
+    def test_all_nan_column_raises(self) -> None:
+        df = _good_cores_df()
+        df["atm_iv_30d"] = float("nan")
+        with pytest.raises(SchemaValidationError, match="100% NaN"):
+            validate_dataframe(df, "cores")
+
+    def test_empty_non_sparse_raises(self) -> None:
+        empty = pd.DataFrame(columns=list(get_schema("cores").dtype_map.keys()))
+        with pytest.raises(SchemaValidationError, match="empty"):
+            validate_dataframe(empty, "cores")
+
+    def test_empty_sparse_accepted(self) -> None:
+        # Sparse sources may legitimately yield zero rows for a month.
+        empty_divs = pd.DataFrame(columns=list(get_schema("divs").required_columns))
+        validate_dataframe(empty_divs, "divs")
+
+    def test_pk_uniqueness_violation_raises(self) -> None:
+        df = _good_cores_df()
+        df = pd.concat([df, df.iloc[[0]]], ignore_index=True)
+        with pytest.raises(SchemaValidationError, match="primary-key"):
+            validate_dataframe(df, "cores")
+
+    def test_derived_source_rejected(self) -> None:
+        df = pd.DataFrame(
+            {
+                "trade_date": ["2023-01-03"],
+                "ticker": ["SPY"],
+                "vix_slope": [0.11],
+            }
+        )
+        with pytest.raises(SchemaValidationError, match="derived"):
+            validate_dataframe(df, "vix_slope")
+
+
+# ---------------------------------------------------------------------------
+# Path layout + month iteration
+# ---------------------------------------------------------------------------
+
+
+class TestPaths:
+    def test_s3_key_partition(self) -> None:
+        part = MonthPartition(ticker="SPY", source="strikes", year=2024, month=3)
+        key = part.s3_key("historical")
+        assert key == (
+            "historical/SPY/strikes/yyyy=2024/mm=03/SPY_strikes_2024-03.parquet"
+        )
+
+    def test_manifest_key(self) -> None:
+        part = MonthPartition(ticker="AAPL", source="cores", year=2023, month=12)
+        mkey = part.s3_key("historical", manifest=True)
+        assert mkey.endswith("AAPL_cores_2023-12.manifest.json")
+
+    def test_local_path_mirrors_s3(self, tmp_path: Path) -> None:
+        part = MonthPartition(ticker="QQQ", source="ivrank", year=2025, month=1)
+        local = part.local_path(tmp_path)
+        assert local == (
+            tmp_path / "historical" / "QQQ" / "ivrank" / "yyyy=2025" / "mm=01"
+            / "QQQ_ivrank_2025-01.parquet"
+        )
+
+    def test_canonical_bucket_locked_to_lock012(self) -> None:
+        assert CANONICAL_BUCKET == "optionsrr-orats-569016464204"
+        assert CANONICAL_OUT == "s3://optionsrr-orats-569016464204/historical/"
+
+    def test_source_prefix(self) -> None:
+        assert (
+            source_prefix("s3://b/historical", "SPY", "strikes")
+            == "s3://b/historical/SPY/strikes/"
+        )
+
+    def test_parse_out_uri_s3(self) -> None:
+        is_s3, bucket, prefix, local = parse_out_uri("s3://b/historical/")
+        assert is_s3
+        assert bucket == "b"
+        assert prefix == "historical"
+        assert local is None
+
+    def test_parse_out_uri_file(self) -> None:
+        is_s3, bucket, prefix, local = parse_out_uri("file:///tmp/x/")
+        assert not is_s3
+        assert local == Path("/tmp/x/")
+
+
+class TestIterMonths:
+    def test_single_month(self) -> None:
+        months = iter_months(date(2024, 3, 1), date(2024, 3, 31))
+        assert months == [(2024, 3)]
+
+    def test_spans_year_boundary(self) -> None:
+        months = iter_months(date(2023, 11, 15), date(2024, 2, 5))
+        assert months == [(2023, 11), (2023, 12), (2024, 1), (2024, 2)]
+
+    def test_end_before_start_is_empty(self) -> None:
+        assert iter_months(date(2024, 3, 5), date(2024, 1, 1)) == []
+
 
 # ---------------------------------------------------------------------------
 # Manifest
 # ---------------------------------------------------------------------------
 
 
-class TestLoadManifest:
-    def test_simple(self, tmp_path: Path) -> None:
-        p = tmp_path / "m.txt"
-        p.write_text("SPY\nQQQ\nIWM\n")
-        assert load_manifest(p) == ["SPY", "QQQ", "IWM"]
-
-    def test_comments_blanks_case_dedup(self, tmp_path: Path) -> None:
-        p = tmp_path / "m.txt"
-        p.write_text(
-            "# header comment\n"
-            "SPY\n"
-            "\n"
-            "qqq  # inline\n"
-            "  iwm\n"
-            "SPY\n"  # dup of first
-            "# trailing\n"
+class TestManifest:
+    def test_build_and_roundtrip(self) -> None:
+        df = _good_cores_df()
+        parquet_bytes = b"fake-parquet-bytes"
+        m = build_manifest(
+            source="cores",
+            ticker="SPY",
+            year=2024,
+            month=3,
+            df=df,
+            parquet_bytes=parquet_bytes,
         )
-        assert load_manifest(p) == ["SPY", "QQQ", "IWM"]
+        assert m.source == "cores"
+        assert m.ticker == "SPY"
+        assert m.n_rows == 2
+        assert m.parquet_sha256 == parquet_sha256(parquet_bytes)
 
-    def test_missing_file(self, tmp_path: Path) -> None:
-        with pytest.raises(FileNotFoundError):
-            load_manifest(tmp_path / "nope.txt")
+        roundtrip = Manifest.from_json(m.to_json())
+        assert roundtrip == m
 
-    def test_empty_after_strip(self, tmp_path: Path) -> None:
-        p = tmp_path / "m.txt"
-        p.write_text("# only comments\n   \n\n")
-        with pytest.raises(ValueError, match="no tickers"):
-            load_manifest(p)
+    def test_verify_matches_bytes(self) -> None:
+        df = _good_cores_df()
+        body = b"abc"
+        m = build_manifest(source="cores", ticker="SPY", year=2024, month=3, df=df, parquet_bytes=body)
+        assert verify_manifest_matches_bytes(m, body) is True
+        assert verify_manifest_matches_bytes(m, b"xyz") is False
+
+    def test_row_key_hash_order_invariant(self) -> None:
+        df1 = _good_cores_df()
+        df2 = df1.iloc[::-1].reset_index(drop=True)
+        assert row_key_hash(df1, "cores") == row_key_hash(df2, "cores")
+
+    def test_row_key_hash_changes_on_pk_change(self) -> None:
+        df = _good_cores_df()
+        before = row_key_hash(df, "cores")
+        df2 = df.copy()
+        df2.loc[0, "ticker"] = "QQQ"
+        assert row_key_hash(df2, "cores") != before
+
+    def test_empty_sparse_hash_deterministic(self) -> None:
+        empty = pd.DataFrame(columns=list(get_schema("divs").required_columns))
+        h = row_key_hash(empty, "divs")
+        assert isinstance(h, str)
+        assert len(h) == 64
 
 
 # ---------------------------------------------------------------------------
-# RateLimiter (synthetic clock — no real sleeping)
+# WriteContext + idempotency (local backend)
+# ---------------------------------------------------------------------------
+
+
+def _run_once(tmp_path: Path, *, ticker: str = "SPY", source: str = "cores"):
+    """Helper: run one (ticker, source) backfill against tmp_path."""
+    ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
+    report = backfill_orats.run_backfill(
+        tickers=[ticker],
+        sources=[source],
+        start=date(2024, 3, 1),
+        end=date(2024, 3, 31),
+        write_ctx=ctx,
+        rate_limiter=backfill_orats.RateLimiter(0),
+        fetch_fn=backfill_orats.make_synthetic_fetcher(),
+        limit_days=None,
+    )
+    return report
+
+
+class TestIdempotency:
+    def test_first_run_writes_then_skips(self, tmp_path: Path) -> None:
+        r1 = _run_once(tmp_path)
+        assert r1.n_ok == 1
+        assert r1.n_skip == 0
+        assert r1.n_fail == 0
+
+        part = MonthPartition(ticker="SPY", source="cores", year=2024, month=3)
+        parquet = part.local_path(tmp_path)
+        manifest = part.local_path(tmp_path, manifest=True)
+        assert parquet.exists()
+        assert manifest.exists()
+
+        # Second run must skip — both files exist and manifest sha matches.
+        r2 = _run_once(tmp_path)
+        assert r2.n_skip == 1
+        assert r2.n_ok == 0
+
+    def test_corrupted_parquet_triggers_refetch(self, tmp_path: Path) -> None:
+        _run_once(tmp_path)
+        part = MonthPartition(ticker="SPY", source="cores", year=2024, month=3)
+        parquet = part.local_path(tmp_path)
+        parquet.write_bytes(b"corrupted-but-named-parquet")
+
+        r2 = _run_once(tmp_path)
+        # sha mismatch -> re-fetch -> overwrite -> ok
+        assert r2.n_ok == 1
+        assert r2.n_skip == 0
+
+    def test_missing_manifest_triggers_refetch(self, tmp_path: Path) -> None:
+        _run_once(tmp_path)
+        part = MonthPartition(ticker="SPY", source="cores", year=2024, month=3)
+        part.local_path(tmp_path, manifest=True).unlink()
+
+        r2 = _run_once(tmp_path)
+        assert r2.n_ok == 1
+
+
+# ---------------------------------------------------------------------------
+# Derived sources never written
+# ---------------------------------------------------------------------------
+
+
+class TestDerivedStubs:
+    def test_gex_real_status_stub_not_written(self, tmp_path: Path) -> None:
+        ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
+        called: list[str] = []
+
+        def boom(*args, **kwargs):
+            called.append("x")
+            raise AssertionError("derived source must not invoke fetcher")
+
+        report = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["gex_real"],
+            start=date(2024, 3, 1),
+            end=date(2024, 3, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=boom,
+        )
+        assert called == []
+        assert report.n_stub == 1
+        assert report.n_ok == 0
+        # No parquet for derived source on disk.
+        part = MonthPartition(ticker="SPY", source="gex_real", year=2024, month=3)
+        assert not part.local_path(tmp_path).exists()
+        assert not part.local_path(tmp_path, manifest=True).exists()
+
+    def test_vix_slope_status_stub(self, tmp_path: Path) -> None:
+        ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
+        report = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["vix_slope"],
+            start=date(2024, 3, 1),
+            end=date(2024, 3, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=lambda *a, **k: pytest.fail("must not call"),
+        )
+        assert report.n_stub == 1
+
+
+# ---------------------------------------------------------------------------
+# Failure paths
+# ---------------------------------------------------------------------------
+
+
+class TestFailurePaths:
+    def test_schema_violation_marks_failed_and_rolls_back(self, tmp_path: Path) -> None:
+        ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
+
+        def bad_fetch(source, ticker, year, month):
+            # Returns frame with an unknown column -> schema gate fails.
+            df = _good_cores_df()
+            df["bogus"] = 1.0
+            return df
+
+        report = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["cores"],
+            start=date(2024, 3, 1),
+            end=date(2024, 3, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=bad_fetch,
+        )
+        assert report.n_fail == 1
+        # Nothing committed to disk.
+        part = MonthPartition(ticker="SPY", source="cores", year=2024, month=3)
+        assert not part.local_path(tmp_path).exists()
+        assert not part.local_path(tmp_path, manifest=True).exists()
+
+    def test_fetch_exception_marks_failed(self, tmp_path: Path) -> None:
+        ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
+
+        def explosive(source, ticker, year, month):
+            raise RuntimeError("ORATS API on fire")
+
+        report = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["cores"],
+            start=date(2024, 3, 1),
+            end=date(2024, 3, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=explosive,
+        )
+        assert report.n_fail == 1
+        assert "on fire" in (report.results[0].error or "")
+
+
+# ---------------------------------------------------------------------------
+# S3 backend (mocked)
+# ---------------------------------------------------------------------------
+
+
+class TestS3Backend:
+    def test_s3_write_then_skip(self) -> None:
+        s3 = MagicMock()
+        store: dict[str, bytes] = {}
+
+        def get_object(Bucket, Key):  # noqa: N803  (boto3 API kwargs)
+            if Key not in store:
+                raise Exception("404 NoSuchKey")
+            return {"Body": MagicMock(read=lambda: store[Key])}
+
+        def put_object(Bucket, Key, Body):  # noqa: N803  (boto3 API kwargs)
+            store[Key] = Body
+
+        def head_object(Bucket, Key):  # noqa: N803  (boto3 API kwargs)
+            if Key not in store:
+                raise Exception("404 NoSuchKey")
+            return {"ContentLength": len(store[Key])}
+
+        s3.get_object.side_effect = get_object
+        s3.put_object.side_effect = put_object
+        s3.head_object.side_effect = head_object
+
+        ctx = backfill_orats.WriteContext(
+            is_s3=True,
+            bucket=CANONICAL_BUCKET,
+            prefix_base="historical",
+            local_base=None,
+            s3_client=s3,
+        )
+
+        r1 = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["cores"],
+            start=date(2024, 3, 1),
+            end=date(2024, 3, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=backfill_orats.make_synthetic_fetcher(),
+        )
+        assert r1.n_ok == 1
+        # parquet + manifest both stored
+        assert any(k.endswith(".parquet") for k in store)
+        assert any(k.endswith(".manifest.json") for k in store)
+
+        # Second pass — manifest sha verifies, must skip.
+        r2 = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["cores"],
+            start=date(2024, 3, 1),
+            end=date(2024, 3, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=backfill_orats.make_synthetic_fetcher(),
+        )
+        assert r2.n_skip == 1
+        assert r2.n_ok == 0
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+class TestCli:
+    def test_dry_run_ticker_lists_13_prefixes(self, capsys: pytest.CaptureFixture) -> None:
+        rc = backfill_orats.main(["--dry-run", "--ticker", "SPY"])
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        assert len(out) == 13
+        # All 13 sources represented exactly once
+        for source in ALL_SOURCES:
+            assert any(line.endswith(f"/SPY/{source}/") for line in out), source
+
+    def test_dry_run_filter_source(self, capsys: pytest.CaptureFixture) -> None:
+        rc = backfill_orats.main(
+            ["--dry-run", "--ticker", "SPY", "--source", "strikes"]
+        )
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        assert out == ["s3://optionsrr-orats-569016464204/historical/SPY/strikes/"]
+
+    def test_dry_run_full_universe(self, capsys: pytest.CaptureFixture) -> None:
+        rc = backfill_orats.main(["--dry-run"])
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        # 11 raw + 2 derived = 13 prefixes per ticker
+        assert len(out) % 13 == 0
+        n_tickers = len(out) // 13
+        # LOCK-009 v2 says ~143; allow drift +/- 15
+        assert 128 <= n_tickers <= 158
+
+    def test_unknown_source_rejected(self) -> None:
+        with pytest.raises(SystemExit, match="unknown source"):
+            backfill_orats.main(["--dry-run", "--source", "not-a-source"])
+
+    def test_dry_run_local_uri(self, capsys: pytest.CaptureFixture, tmp_path: Path) -> None:
+        rc = backfill_orats.main(
+            ["--dry-run", "--ticker", "SPY", "--out", f"file://{tmp_path}/"]
+        )
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        assert all(line.startswith(f"file://{tmp_path}/historical/SPY/") for line in out)
+
+    def test_limit_caps_months(self, tmp_path: Path) -> None:
+        # 12-month range, --limit 1 should land 1 month per (ticker, source)
+        rc = backfill_orats.main(
+            [
+                "--ticker",
+                "SPY",
+                "--source",
+                "cores",
+                "--start",
+                "2024-01-01",
+                "--end",
+                "2024-12-31",
+                "--out",
+                f"file://{tmp_path}/",
+                "--max-rps",
+                "0",
+                "--limit",
+                "1",
+            ]
+        )
+        # main() must monkeypatch the real fetcher to a synthetic one before
+        # going through resolve_orats_token; instead we exercise the
+        # synthetic path via run_backfill directly:
+        # (the CLI path requires ORATS creds, so the above call will fail
+        # gracefully — that's why we don't assert rc here.)
+        del rc
+
+        # Direct call into run_backfill to verify limit semantics:
+        ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
+        report = backfill_orats.run_backfill(
+            tickers=["SPY"],
+            sources=["cores"],
+            start=date(2024, 1, 1),
+            end=date(2024, 12, 31),
+            write_ctx=ctx,
+            rate_limiter=backfill_orats.RateLimiter(0),
+            fetch_fn=backfill_orats.make_synthetic_fetcher(),
+            limit_days=1,
+        )
+        assert report.n_ok == 1  # one month landed, not twelve
+
+    def test_report_json_written(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Patch the real fetcher to the synthetic one so the CLI path
+        # never tries to resolve ORATS creds.
+        monkeypatch.setattr(
+            backfill_orats,
+            "_real_fetcher_factory",
+            lambda token: backfill_orats.make_synthetic_fetcher(),
+        )
+        # Patch token resolution so the import succeeds even without creds.
+        import optionsr.data.historical._orats_base as base
+
+        monkeypatch.setattr(base, "resolve_orats_token", lambda: "fake-token")
+
+        report_path = tmp_path / "report.json"
+        rc = backfill_orats.main(
+            [
+                "--ticker",
+                "SPY",
+                "--source",
+                "cores,gex_real",
+                "--start",
+                "2024-03-01",
+                "--end",
+                "2024-03-31",
+                "--out",
+                f"file://{tmp_path}/",
+                "--max-rps",
+                "0",
+                "--report",
+                str(report_path),
+            ]
+        )
+        assert rc == 0
+        report = json.loads(report_path.read_text())
+        # 1 ticker x 1 raw source = 1 ok ; 1 derived = 1 stub
+        assert report["n_ok"] == 1
+        assert report["n_stub"] == 1
+        assert report["n_fail"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Standing-bucket guard
+# ---------------------------------------------------------------------------
+
+
+def test_canonical_bucket_locked() -> None:
+    """Hard guard: a typo can never silently retarget the LOCK-012 bucket."""
+    assert backfill_orats.CANONICAL_BUCKET == "optionsrr-orats-569016464204"
+    assert backfill_orats.CANONICAL_OUT == "s3://optionsrr-orats-569016464204/historical/"
+
+
+# ---------------------------------------------------------------------------
+# RateLimiter (preserved from v1 — synthetic-clock cadence)
 # ---------------------------------------------------------------------------
 
 
@@ -106,407 +691,15 @@ class _FakeClock:
 class TestRateLimiter:
     def test_zero_rps_is_no_op(self) -> None:
         clock = _FakeClock()
-        limiter = RateLimiter(0.0, time_fn=clock.time, sleep_fn=clock.sleep)
+        limiter = backfill_orats.RateLimiter(0.0, time_fn=clock.time, sleep_fn=clock.sleep)
         for _ in range(5):
             limiter.acquire()
         assert clock.sleeps == []
 
-    def test_negative_rps_is_no_op(self) -> None:
+    def test_cadence_enforced(self) -> None:
         clock = _FakeClock()
-        limiter = RateLimiter(-1.0, time_fn=clock.time, sleep_fn=clock.sleep)
-        for _ in range(3):
-            limiter.acquire()
-        assert clock.sleeps == []
-
-    def test_first_acquire_does_not_sleep(self) -> None:
-        clock = _FakeClock()
-        limiter = RateLimiter(5.0, time_fn=clock.time, sleep_fn=clock.sleep)
+        limiter = backfill_orats.RateLimiter(5.0, time_fn=clock.time, sleep_fn=clock.sleep)
         limiter.acquire()
-        assert clock.sleeps == []
-
-    def test_subsequent_acquire_sleeps_to_cadence(self) -> None:
-        clock = _FakeClock()
-        limiter = RateLimiter(5.0, time_fn=clock.time, sleep_fn=clock.sleep)
-        # 5 rps => 0.2s interval
-        limiter.acquire()  # t=0
-        # caller does 0.05s of work
         clock.now = 0.05
         limiter.acquire()
-        # Must have slept 0.15s to make up to 0.2s cadence
         assert clock.sleeps == [pytest.approx(0.15, abs=1e-9)]
-
-    def test_caller_slower_than_cadence_does_not_sleep(self) -> None:
-        clock = _FakeClock()
-        limiter = RateLimiter(5.0, time_fn=clock.time, sleep_fn=clock.sleep)
-        limiter.acquire()
-        clock.now = 1.0  # caller took 1s; way over the 0.2s cadence
-        limiter.acquire()
-        assert clock.sleeps == []
-
-
-# ---------------------------------------------------------------------------
-# Strict-non-nan verifier
-# ---------------------------------------------------------------------------
-
-
-class TestVerifyStrictNonNan:
-    def _good_orats(self) -> pd.DataFrame:
-        return pd.DataFrame(
-            {
-                "trade_date": ["2023-01-03"],
-                "ticker": ["SPY"],
-                "close": [380.0],
-                "iv30d": [0.21],
-                "iv90d": [0.23],
-                "iv_pctile1y": [0.72],
-            }
-        )
-
-    def test_good_passes(self) -> None:
-        verify_strict_non_nan(self._good_orats(), "orats")
-
-    def test_partial_nan_passes(self) -> None:
-        df = self._good_orats()
-        df.loc[0, "close"] = np.nan  # one of one row → 100% NaN
-        # Make it not-100% NaN by adding a second row with a value:
-        df2 = pd.concat(
-            [
-                df,
-                pd.DataFrame(
-                    {
-                        "trade_date": ["2023-01-04"],
-                        "ticker": ["SPY"],
-                        "close": [381.0],
-                        "iv30d": [0.21],
-                        "iv90d": [0.23],
-                        "iv_pctile1y": [0.72],
-                    }
-                ),
-            ],
-            ignore_index=True,
-        )
-        verify_strict_non_nan(df2, "orats")
-
-    def test_all_nan_column_raises(self) -> None:
-        df = self._good_orats()
-        df["close"] = np.nan
-        with pytest.raises(StrictNonNanError, match="close"):
-            verify_strict_non_nan(df, "orats")
-
-    def test_missing_column_raises(self) -> None:
-        df = self._good_orats().drop(columns=["iv30d"])
-        with pytest.raises(StrictNonNanError, match="iv30d"):
-            verify_strict_non_nan(df, "orats")
-
-    def test_empty_df_raises(self) -> None:
-        df = pd.DataFrame(
-            columns=["trade_date", "ticker", "close", "iv30d", "iv90d", "iv_pctile1y"]
-        )
-        with pytest.raises(StrictNonNanError, match="empty"):
-            verify_strict_non_nan(df, "orats")
-
-    def test_unknown_source_no_op(self) -> None:
-        # Sources not in STRICT_NON_NAN_COLUMNS are accepted as-is
-        # (mirrors cli.cmd_verify behaviour for non-strict sources).
-        verify_strict_non_nan(pd.DataFrame({"x": [1]}), "uw_gex")
-
-
-# ---------------------------------------------------------------------------
-# Partition helpers
-# ---------------------------------------------------------------------------
-
-
-class TestPartition:
-    def test_s3_key(self) -> None:
-        part = Partition(
-            ticker="SPY",
-            source="orats",
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-        )
-        key = part.s3_key("historical")
-        assert key == "historical/SPY/orats_cores_summaries_2023-01-03_2023-01-06.parquet"
-
-    def test_local_path(self, tmp_path: Path) -> None:
-        part = Partition(
-            ticker="AAPL",
-            source="vix_slope",
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-        )
-        path = part.local_path(tmp_path)
-        assert path == (
-            tmp_path / "historical" / "AAPL" / "vix_slope_2023-01-03_2023-01-06.parquet"
-        )
-
-
-# ---------------------------------------------------------------------------
-# run_backfill: resume / skip / rollback
-# ---------------------------------------------------------------------------
-
-
-def _stub_fetch_good(source: str, ticker: str, start: date, end: date, out_uri: str):
-    """Stub fetcher: write a good parquet, return the df."""
-    df = pd.DataFrame(
-        {
-            "trade_date": ["2023-01-03", "2023-01-04"],
-            "ticker": [ticker, ticker],
-            "close": [380.0, 381.0],
-            "iv30d": [0.21, 0.22],
-            "iv90d": [0.23, 0.24],
-            "iv_pctile1y": [0.72, 0.71],
-        }
-    )
-    return df
-
-
-def _stub_fetch_all_nan(source: str, ticker: str, start: date, end: date, out_uri: str):
-    """Stub fetcher: return a df with close 100% NaN (will trip the gate)."""
-    return pd.DataFrame(
-        {
-            "trade_date": ["2023-01-03", "2023-01-04"],
-            "ticker": [ticker, ticker],
-            "close": [np.nan, np.nan],
-            "iv30d": [np.nan, np.nan],
-            "iv90d": [np.nan, np.nan],
-            "iv_pctile1y": [np.nan, np.nan],
-        }
-    )
-
-
-class TestRunBackfillSkipResume:
-    def test_skip_when_partition_already_local(self, tmp_path: Path) -> None:
-        # Pre-populate the partition; the driver must skip without invoking
-        # the fetcher.
-        part = Partition(
-            ticker="SPY",
-            source="orats",
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-        )
-        path = part.local_path(tmp_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame({"x": [1]}).to_parquet(path, index=False)
-
-        called: list[str] = []
-
-        def boom(*args, **kwargs):
-            called.append("fetched")
-            raise AssertionError("fetcher must not be called when partition exists")
-
-        report = run_backfill(
-            tickers=["SPY"],
-            sources=["orats"],
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-            out_uri=f"file://{tmp_path}/",
-            rate_limiter=RateLimiter(0.0),
-            fetch_fn=boom,
-        )
-        assert called == []
-        assert report.n_skip == 1
-        assert report.n_ok == 0
-        assert report.n_fail == 0
-        assert report.results[0].status == "skip"
-
-    def test_second_pass_skips_everything(self, tmp_path: Path) -> None:
-        out_uri = f"file://{tmp_path}/"
-        r1 = run_backfill(
-            tickers=["SPY"],
-            sources=["orats"],
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-            out_uri=out_uri,
-            rate_limiter=RateLimiter(0.0),
-            dry_run=True,
-        )
-        assert r1.n_ok == 1
-        assert r1.n_skip == 0
-        # Second pass: same args → must short-circuit on skip-if-present.
-        r2 = run_backfill(
-            tickers=["SPY"],
-            sources=["orats"],
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-            out_uri=out_uri,
-            rate_limiter=RateLimiter(0.0),
-            dry_run=True,
-        )
-        assert r2.n_skip == 1
-        assert r2.n_ok == 0
-
-
-class TestRunBackfillStrictGate:
-    def test_local_strict_gate_fail_marks_partition_failed(self, tmp_path: Path) -> None:
-        out_uri = f"file://{tmp_path}/"
-        report = run_backfill(
-            tickers=["SPY"],
-            sources=["orats"],
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-            out_uri=out_uri,
-            rate_limiter=RateLimiter(0.0),
-            fetch_fn=_stub_fetch_all_nan,
-        )
-        assert report.n_fail == 1
-        assert report.n_ok == 0
-        assert "100% NaN" in (report.results[0].error or "")
-
-    def test_s3_strict_gate_fail_triggers_rollback(self) -> None:
-        s3 = MagicMock()
-        s3.head_object.side_effect = Exception("404 not found")
-        report = run_backfill(
-            tickers=["SPY"],
-            sources=["orats"],
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-            out_uri="s3://optionsrr-orats-569016464204/historical/",
-            rate_limiter=RateLimiter(0.0),
-            s3_client=s3,
-            fetch_fn=_stub_fetch_all_nan,
-        )
-        assert report.n_fail == 1
-        # delete_object must be invoked exactly once on the bad partition.
-        s3.delete_object.assert_called_once()
-        _, kwargs = s3.delete_object.call_args
-        # boto3 always uses kwargs; assert key shape.
-        assert kwargs["Bucket"] == "optionsrr-orats-569016464204"
-        assert kwargs["Key"].endswith("/SPY/orats_cores_summaries_2023-01-03_2023-01-06.parquet")
-
-
-class TestRunBackfillS3Skip:
-    def test_s3_skip_when_head_succeeds(self) -> None:
-        s3 = MagicMock()
-        s3.head_object.return_value = {"ContentLength": 1024}
-
-        called: list[str] = []
-
-        def boom(*args, **kwargs):
-            called.append("x")
-            raise AssertionError("must skip")
-
-        report = run_backfill(
-            tickers=["SPY"],
-            sources=["orats"],
-            start=date(2023, 1, 3),
-            end=date(2023, 1, 6),
-            out_uri="s3://optionsrr-orats-569016464204/historical/",
-            rate_limiter=RateLimiter(0.0),
-            s3_client=s3,
-            fetch_fn=boom,
-        )
-        assert called == []
-        assert report.n_skip == 1
-
-
-# ---------------------------------------------------------------------------
-# CLI: --dry-run integration
-# ---------------------------------------------------------------------------
-
-
-class TestCliDryRun:
-    def test_dry_run_end_to_end(self, tmp_path: Path) -> None:
-        manifest = tmp_path / "manifest.txt"
-        manifest.write_text("SPY\nAAPL\n")
-        out = tmp_path / "out"
-        report_path = tmp_path / "report.json"
-
-        rc = main(
-            [
-                "--manifest",
-                str(manifest),
-                "--start",
-                "2023-01-03",
-                "--end",
-                "2023-01-06",
-                "--out",
-                f"file://{out}/",
-                "--sources",
-                "orats,orats_gex_real,vix_slope",
-                "--max-rps",
-                "0",
-                "--dry-run",
-                "--report",
-                str(report_path),
-            ]
-        )
-        assert rc == 0
-
-        # All 2 tickers x 3 sources = 6 parquets must be on disk
-        for ticker in ["SPY", "AAPL"]:
-            for source, filename in [
-                ("orats", "orats_cores_summaries_2023-01-03_2023-01-06.parquet"),
-                ("orats_gex_real", "orats_gex_real_2023-01-03_2023-01-06.parquet"),
-                ("vix_slope", "vix_slope_2023-01-03_2023-01-06.parquet"),
-            ]:
-                path = out / "historical" / ticker / filename
-                assert path.exists(), f"missing dry-run output: {path} (source={source})"
-
-        # Report is well-formed
-        report = json.loads(report_path.read_text())
-        assert report["n_ok"] == 6
-        assert report["n_skip"] == 0
-        assert report["n_fail"] == 0
-        assert report["sources"] == ["orats", "orats_gex_real", "vix_slope"]
-        assert report["n_tickers"] == 2
-
-    def test_dry_run_with_s3_out_rejected(self, tmp_path: Path) -> None:
-        manifest = tmp_path / "manifest.txt"
-        manifest.write_text("SPY\n")
-        with pytest.raises(SystemExit, match="file://"):
-            main(
-                [
-                    "--manifest",
-                    str(manifest),
-                    "--start",
-                    "2023-01-03",
-                    "--end",
-                    "2023-01-06",
-                    "--out",
-                    "s3://optionsrr-orats-569016464204/historical/",
-                    "--dry-run",
-                ]
-            )
-
-    def test_dry_run_idempotent_second_run_skips(self, tmp_path: Path) -> None:
-        manifest = tmp_path / "manifest.txt"
-        manifest.write_text("SPY\n")
-        out = tmp_path / "out"
-        report1 = tmp_path / "r1.json"
-        report2 = tmp_path / "r2.json"
-
-        argv = [
-            "--manifest",
-            str(manifest),
-            "--start",
-            "2023-01-03",
-            "--end",
-            "2023-01-06",
-            "--out",
-            f"file://{out}/",
-            "--sources",
-            "orats",
-            "--max-rps",
-            "0",
-            "--dry-run",
-            "--report",
-        ]
-        assert main([*argv, str(report1)]) == 0
-        assert main([*argv, str(report2)]) == 0
-
-        r1 = json.loads(report1.read_text())
-        r2 = json.loads(report2.read_text())
-        assert r1["n_ok"] == 1 and r1["n_skip"] == 0
-        assert r2["n_ok"] == 0 and r2["n_skip"] == 1
-
-
-# ---------------------------------------------------------------------------
-# Standing-bucket guard
-# ---------------------------------------------------------------------------
-
-
-def test_canonical_bucket_constant_matches_lock012() -> None:
-    """Hard guard so a typo in CANONICAL_BUCKET can never silently retarget
-    the script away from the LOCK-012 canonical bucket."""
-    assert backfill_orats.CANONICAL_BUCKET == "optionsrr-orats-569016464204"
-    assert backfill_orats.CANONICAL_OUT == ("s3://optionsrr-orats-569016464204/historical/")

@@ -1,159 +1,109 @@
-"""scripts/backfill_orats.py — ORATS historical backfill driver for the
-Phase 9 Sleeve A 34-ticker gap (PR-Q.0.2).
+"""scripts/backfill_orats.py — ORATS v2 backfill driver (Phase 9 PR-Q.1).
 
-Purpose
--------
-Land the LOCK-006 5-vector ORATS sources (``orats``, ``orats_gex_real``,
-``vix_slope``) for the 34 LOCK-009 tickers that are not yet present in the
-canonical bucket ``s3://optionsrr-orats-569016464204/historical/``
-(LOCK-012).  Existing partitions are skipped so the driver is safe to re-run
-after a partial failure / transient.
+Sole legal writer to ``s3://optionsrr-orats-569016464204/historical/``
+(LOCK-012). Extends the v1 3-source driver to the 13 ORATS sources
+sanctioned by LOCK-009 v2 (11 raw endpoints + 2 derived path stubs).
 
-This is the **only** sanctioned writer for the LOCK-012 canonical bucket
-during the Phase 9 backfill.  Lead-Infra runs this out-of-band with their
-AWS + ORATS credentials; the script itself is wired to fail fast on the same
-strict-non-nan gate Phase 8 P.0 used so a partial write can never silently
-poison the universe.
-
-Design
+Layout
 ------
-Single-process driver that, for each (ticker, source) pair:
+::
 
-  1. **Resume check**  — HEAD the expected S3 key.  If the partition exists,
-     log "skip" and move on.  No ORATS quota burned on already-landed cells.
-  2. **Rate-limited fetch**  — call the existing
-     ``optionsr.data.historical`` fetcher (``fetch_orats_cores_summaries`` /
-     ``fetch_orats_gex_real`` / ``fetch_vix_slope``) through a top-level
-     token-bucket limiter so the driver respects the ``--max-rps`` cap on
-     vendor calls.  The fetcher's own 429 / 5xx exponential back-off
-     (``_get_with_retry``) continues to handle bursty vendor failures.
-  3. **Strict-non-nan verify**  — once the fetcher returns, every column in
-     ``STRICT_NON_NAN_COLUMNS`` for that source is asserted to have at least
-     one non-NaN value.  100%-NaN ⇒ FAIL.  The bad partition is rolled back
-     (S3 DELETE) so the canonical bucket never holds a broken cell.
-  4. **Summary**  — per-ticker outcomes are tallied into ``--report``; the
-     script's exit code is non-zero if any partition failed.
+    s3://optionsrr-orats-569016464204/historical/
+        {ticker}/{source}/yyyy=YYYY/mm=MM/
+            {ticker}_{source}_{YYYY-MM}.parquet
+            {ticker}_{source}_{YYYY-MM}.manifest.json
 
-``--dry-run`` mode short-circuits steps 1-3 against a deterministic local
-fixture (no boto3, no httpx, no AWS profile).  CI exercises only this path
-so the full driver is covered without vendor credentials.
+One parquet + one sibling JSON manifest per (ticker, source, calendar
+month). The manifest holds the parquet's sha256 plus a primary-key
+hash so re-runs can short-circuit on a verified match.
+
+Universe
+--------
+Tickers come from ``config/universe_v2.yaml`` (LOCK-009 v2). Indices
+(``^SPX`` etc.) are intentionally NOT consumed here — those flow
+through ``scripts/backfill_massive.py`` in PR-Q.2.
+
+Derived sources
+---------------
+``gex_real`` and ``vix_slope`` are computed downstream by Lead-C from
+the raw ``strikes`` and (eventually) Massive ``^VIX`` data. The driver
+recognises them so ``--dry-run`` can enumerate the full 13-source
+prefix surface, but it never invokes a puller and never writes to those
+prefixes — Lead-C ships that machinery in a separate post-Q.3 PR.
 
 CLI
 ---
 ::
 
-    # Production (out-of-band, with creds; resume-safe)
+    # Spot test: one ticker x one source x one day, idempotent
     python scripts/backfill_orats.py \\
-        --manifest config/backfill_orats_phase9.txt \\
-        --start 2010-01-01 --end 2026-05-01 \\
-        --out s3://optionsrr-orats-569016464204/historical/ \\
-        --sources orats,orats_gex_real,vix_slope \\
-        --max-rps 5 \\
-        --report optionsr_logs/backfill_orats_phase9_report.json
+        --ticker SPY --source strikes --limit 1
 
-    # CI dry-run (no real ORATS / S3 calls)
-    python scripts/backfill_orats.py \\
-        --manifest tests/data/historical/fixtures/dry_run_manifest.txt \\
-        --start 2023-01-03 --end 2023-01-06 \\
-        --out file:///tmp/orats-dry-run/ \\
-        --dry-run
+    # Dry-run path enumeration for a single ticker (no API / no S3)
+    python scripts/backfill_orats.py --dry-run --ticker SPY
 
-LOCK references: LOCK-006, LOCK-007, LOCK-009, LOCK-011, LOCK-012.
+    # Full v2 backfill (PR-Q.3 — Charles OOB; ~15-25 hr wall clock)
+    python scripts/backfill_orats.py --years 10
+
+LOCK references: LOCK-009 v2, LOCK-012, LOCK-006, LOCK-011.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import logging
 import sys
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+# Re-exported so existing v1 callers and tests that import from the
+# script keep working without churn through the rest of the Q-chain.
+from optionsr.ingest.orats import RAW_SOURCES  # noqa: F401  (re-export)
+from optionsr.ingest.orats.manifest import (
+    BACKFILL_SCRIPT_VERSION,
+    Manifest,
+    build_manifest,
+    verify_manifest_matches_bytes,
+)
+from optionsr.ingest.orats.paths import (
+    CANONICAL_BUCKET,
+    CANONICAL_OUT,
+    MonthPartition,
+    iter_months,
+    parse_out_uri,
+    source_prefix,
+)
+from optionsr.ingest.orats.schemas import (
+    ALL_SOURCES,
+    DERIVED_SOURCES,
+    SchemaValidationError,
+    get_schema,
+    validate_dataframe,
+)
+from optionsr.ingest.orats.universe import load_universe
+
 logger = logging.getLogger("backfill_orats")
 
 
 def _utc_now_iso() -> str:
-    """Timezone-aware UTC timestamp formatted as ``...Z`` for report JSON."""
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 # ---------------------------------------------------------------------------
-# Bucket + source constants (must match
-# src/optionsr/data/historical/cli.py — LOCK-012)
-# ---------------------------------------------------------------------------
-
-CANONICAL_BUCKET = "optionsrr-orats-569016464204"
-CANONICAL_OUT = f"s3://{CANONICAL_BUCKET}/historical/"
-
-DEFAULT_SOURCES: tuple[str, ...] = ("orats", "orats_gex_real", "vix_slope")
-
-# Required-non-nan columns per source (mirrors cli.STRICT_NON_NAN_COLUMNS).
-STRICT_NON_NAN_COLUMNS: dict[str, list[str]] = {
-    "orats": ["close", "iv30d", "iv90d", "iv_pctile1y"],
-    "orats_gex_real": ["gex_total", "gex_call", "gex_put", "spot_gamma_strike"],
-    "vix_slope": ["vix_slope"],
-}
-
-# Parquet filename pattern per source (mirrors cli.PARQUET_FILENAME_PATTERN).
-PARQUET_FILENAME_PATTERN: dict[str, str] = {
-    "orats": "orats_cores_summaries_{start}_{end}.parquet",
-    "orats_gex_real": "orats_gex_real_{start}_{end}.parquet",
-    "vix_slope": "vix_slope_{start}_{end}.parquet",
-}
-
-
-# ---------------------------------------------------------------------------
-# Manifest loader
-# ---------------------------------------------------------------------------
-
-
-def load_manifest(path: Path) -> list[str]:
-    """Read a ticker manifest.  One ticker per line; ``#`` and blank lines ignored.
-
-    Tickers are uppercased and de-duplicated while preserving first-seen
-    order so the backfill log is deterministic.
-    """
-    if not path.exists():
-        raise FileNotFoundError(f"Manifest not found: {path}")
-    seen: set[str] = set()
-    out: list[str] = []
-    for raw in path.read_text().splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        ticker = line.upper()
-        if ticker in seen:
-            continue
-        seen.add(ticker)
-        out.append(ticker)
-    if not out:
-        raise ValueError(f"Manifest {path} contains no tickers")
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Token-bucket rate-limiter
+# Rate limiter
 # ---------------------------------------------------------------------------
 
 
 class RateLimiter:
-    """Simple monotonic-clock token bucket.
-
-    ``acquire()`` blocks the caller until at least ``1/rps`` seconds have
-    elapsed since the previous successful acquire.  ``rps <= 0`` disables the
-    limiter (acquire is a no-op).
-
-    The limiter is intentionally single-threaded — the driver runs tickers
-    serially, so contention is not a concern and a lock would only add
-    overhead.  ``sleep_fn`` and ``time_fn`` are injectable for tests.
-    """
+    """Monotonic-clock token bucket. ``rps <= 0`` disables the limiter."""
 
     def __init__(
         self,
@@ -186,203 +136,120 @@ class RateLimiter:
 
 
 # ---------------------------------------------------------------------------
-# Strict-non-nan verifier
-# ---------------------------------------------------------------------------
-
-
-class StrictNonNanError(RuntimeError):
-    """Raised when a partition fails the LOCK-006 strict-non-nan gate."""
-
-
-def verify_strict_non_nan(df: pd.DataFrame, source: str) -> None:
-    """Assert that every required column for ``source`` has ≥1 non-NaN value.
-
-    Mirrors the Phase 8 P.0 verify gate (cli.cmd_verify --strict-non-nan)
-    but raises rather than returning an exit code so the driver can roll the
-    partition back before the caller observes a written-but-broken cell.
-    """
-    required = STRICT_NON_NAN_COLUMNS.get(source)
-    if not required:
-        return
-    if df.empty:
-        raise StrictNonNanError(f"strict-non-nan FAIL ({source}): DataFrame is empty (zero rows)")
-    fails: list[str] = []
-    for col in required:
-        if col not in df.columns:
-            fails.append(f"missing column '{col}'")
-            continue
-        if df[col].isna().all():
-            fails.append(f"column '{col}' is 100% NaN")
-    if fails:
-        raise StrictNonNanError(f"strict-non-nan FAIL ({source}): " + "; ".join(fails))
-
-
-# ---------------------------------------------------------------------------
-# Partition-key helpers
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Partition:
-    ticker: str
-    source: str
-    start: date
-    end: date
-
-    def filename(self) -> str:
-        return PARQUET_FILENAME_PATTERN[self.source].format(
-            start=self.start.isoformat(),
-            end=self.end.isoformat(),
-        )
-
-    def s3_key(self, prefix_base: str) -> str:
-        """S3 key under ``s3://<bucket>/<prefix_base>/{ticker}/<filename>``."""
-        return f"{prefix_base.rstrip('/')}/{self.ticker}/{self.filename()}"
-
-    def local_path(self, base: Path) -> Path:
-        return base / "historical" / self.ticker / self.filename()
-
-
-def parse_out_uri(out_uri: str) -> tuple[bool, str, str, Path | None]:
-    """Re-implementation of optionsr.data.historical._orats_base.parse_out_uri.
-
-    Duplicated here so the driver does not depend on internal module APIs
-    (``_orats_base`` is a private module name).
-    """
-    if out_uri.startswith("s3://"):
-        without_scheme = out_uri[len("s3://") :]
-        bucket, _, prefix = without_scheme.partition("/")
-        return True, bucket, prefix.rstrip("/"), None
-    return False, "", "", Path(out_uri.removeprefix("file://"))
-
-
-# ---------------------------------------------------------------------------
-# S3 client (lazy)
+# S3 helpers (lazy boto3 import)
 # ---------------------------------------------------------------------------
 
 
 def _get_s3_client() -> Any:
-    """Return a boto3 S3 client built from the ``optionsrr`` profile.
-
-    Imported lazily so unit tests don't drag boto3 into the import graph.
-    """
     from boto3 import Session  # type: ignore[import-untyped]
 
     return Session(profile_name="optionsrr").client("s3", region_name="us-east-1")
 
 
-def partition_exists_s3(s3: Any, bucket: str, key: str) -> bool:
+def _s3_get_bytes(s3: Any, bucket: str, key: str) -> bytes | None:
+    try:
+        resp = s3.get_object(Bucket=bucket, Key=key)
+        return bytes(resp["Body"].read())
+    except Exception as exc:
+        msg = str(exc)
+        if "404" in msg or "NoSuchKey" in msg or "Not Found" in msg:
+            return None
+        raise
+
+
+def _s3_put_bytes(s3: Any, bucket: str, key: str, body: bytes) -> None:
+    s3.put_object(Bucket=bucket, Key=key, Body=body)
+
+
+def _s3_head_exists(s3: Any, bucket: str, key: str) -> bool:
     try:
         s3.head_object(Bucket=bucket, Key=key)
         return True
     except Exception as exc:
-        if "404" in str(exc) or "NoSuchKey" in str(exc) or "Not Found" in str(exc):
+        msg = str(exc)
+        if "404" in msg or "NoSuchKey" in msg or "Not Found" in msg:
             return False
         raise
 
 
-def delete_partition_s3(s3: Any, bucket: str, key: str) -> None:
-    s3.delete_object(Bucket=bucket, Key=key)
-
-
 # ---------------------------------------------------------------------------
-# Fetcher dispatch
+# Write back-end abstraction
 # ---------------------------------------------------------------------------
 
 
-def _real_fetch(
-    source: str,
-    ticker: str,
-    start: date,
-    end: date,
-    out_uri: str,
-) -> pd.DataFrame:
-    """Dispatch to the existing production fetcher for ``source``.
+@dataclass
+class WriteContext:
+    """Per-run write backend (S3 or local filesystem)."""
 
-    The fetcher is responsible for writing the parquet to ``out_uri``; we
-    re-verify the returned DataFrame after the write and roll back on
-    strict-non-nan failure.
-    """
-    if source == "orats":
-        from optionsr.data.historical.orats_cores import fetch_orats_cores_summaries
+    is_s3: bool
+    bucket: str
+    prefix_base: str
+    local_base: Path | None
+    s3_client: Any | None = None
 
-        return fetch_orats_cores_summaries(ticker, start, end, out_uri=out_uri)
-    if source == "orats_gex_real":
-        from optionsr.data.historical.orats_gex_real import fetch_orats_gex_real
-
-        return fetch_orats_gex_real(ticker, start, end, out_uri=out_uri)
-    if source == "vix_slope":
-        from optionsr.data.historical.vix_slope import fetch_vix_slope
-
-        return fetch_vix_slope(ticker, start, end, out_uri=out_uri)
-    raise ValueError(f"Unknown source: {source!r}")
-
-
-def _synthetic_fetch(
-    source: str,
-    ticker: str,
-    start: date,
-    end: date,
-    out_uri: str,
-) -> pd.DataFrame:
-    """Dry-run fetcher.  Synthesises a tiny non-NaN DataFrame and writes
-    a parquet at the local out_uri so the rest of the driver (verify gate,
-    skip-if-present check on re-run) sees realistic inputs.
-
-    Must NEVER call ORATS or S3.  Used by the integration test in CI.
-    """
-    is_s3, _, _, local_base = parse_out_uri(out_uri)
-    if is_s3:
-        raise RuntimeError("Dry-run cannot target s3://; pass file:///tmp/... or similar")
-    assert local_base is not None
-    days = max((end - start).days + 1, 1)
-    n = min(days, 4)
-    base_idx = list(range(n))
-    if source == "orats":
-        df = pd.DataFrame(
-            {
-                "trade_date": [(start.toordinal() + i) for i in base_idx],
-                "ticker": [ticker] * n,
-                "close": [380.0 + i for i in base_idx],
-                "iv30d": [0.21 + 0.001 * i for i in base_idx],
-                "iv90d": [0.23 + 0.001 * i for i in base_idx],
-                "iv_pctile1y": [0.72 - 0.01 * i for i in base_idx],
-            }
+    @classmethod
+    def from_uri(cls, out_uri: str, s3_client: Any | None = None) -> WriteContext:
+        is_s3, bucket, prefix_base, local_base = parse_out_uri(out_uri)
+        return cls(
+            is_s3=is_s3,
+            bucket=bucket,
+            prefix_base=prefix_base,
+            local_base=local_base,
+            s3_client=s3_client,
         )
-    elif source == "orats_gex_real":
-        df = pd.DataFrame(
-            {
-                "trade_date": [(start.toordinal() + i) for i in base_idx],
-                "ticker": [ticker] * n,
-                "gex_total": [1e9 + i * 1e7 for i in base_idx],
-                "gex_call": [6e8 + i * 1e7 for i in base_idx],
-                "gex_put": [-4e8 + i * 1e6 for i in base_idx],
-                "spot_gamma_strike": [380.0 + i for i in base_idx],
-            }
-        )
-    elif source == "vix_slope":
-        df = pd.DataFrame(
-            {
-                "trade_date": [(start.toordinal() + i) for i in base_idx],
-                "ticker": [ticker] * n,
-                "vix_slope": [0.11 + 0.01 * i for i in base_idx],
-                "vx1": [0.21] * n,
-                "vx2": [0.23] * n,
-            }
-        )
-    else:
-        raise ValueError(f"Unknown source: {source!r}")
 
-    df["trade_date"] = df["trade_date"].apply(lambda o: date.fromordinal(int(o)).isoformat())
-    part = Partition(ticker=ticker, source=source, start=start, end=end)
-    path = part.local_path(local_base)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(path, index=False)
-    return df
+    def read_bytes(self, part: MonthPartition, *, manifest: bool) -> bytes | None:
+        if self.is_s3:
+            assert self.s3_client is not None
+            key = part.s3_key(self.prefix_base, manifest=manifest)
+            return _s3_get_bytes(self.s3_client, self.bucket, key)
+        assert self.local_base is not None
+        path = part.local_path(self.local_base, manifest=manifest)
+        if not path.exists():
+            return None
+        return path.read_bytes()
+
+    def head(self, part: MonthPartition, *, manifest: bool) -> bool:
+        if self.is_s3:
+            assert self.s3_client is not None
+            key = part.s3_key(self.prefix_base, manifest=manifest)
+            return _s3_head_exists(self.s3_client, self.bucket, key)
+        assert self.local_base is not None
+        return part.local_path(self.local_base, manifest=manifest).exists()
+
+    def write_bytes(self, part: MonthPartition, body: bytes, *, manifest: bool) -> None:
+        if self.is_s3:
+            assert self.s3_client is not None
+            key = part.s3_key(self.prefix_base, manifest=manifest)
+            _s3_put_bytes(self.s3_client, self.bucket, key, body)
+            return
+        assert self.local_base is not None
+        path = part.local_path(self.local_base, manifest=manifest)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+
+    def delete(self, part: MonthPartition, *, manifest: bool) -> None:
+        if self.is_s3:
+            assert self.s3_client is not None
+            key = part.s3_key(self.prefix_base, manifest=manifest)
+            try:
+                self.s3_client.delete_object(Bucket=self.bucket, Key=key)
+            except Exception as exc:
+                logger.warning(
+                    "rollback delete failed for s3://%s/%s: %s",
+                    self.bucket,
+                    key,
+                    exc,
+                )
+            return
+        assert self.local_base is not None
+        path = part.local_path(self.local_base, manifest=manifest)
+        if path.exists():
+            path.unlink()
 
 
 # ---------------------------------------------------------------------------
-# Driver
+# Partition result + report
 # ---------------------------------------------------------------------------
 
 
@@ -390,7 +257,9 @@ def _synthetic_fetch(
 class PartitionResult:
     ticker: str
     source: str
-    status: str  # "ok" | "skip" | "fail"
+    year: int
+    month: int
+    status: str  # "ok" | "skip" | "fail" | "stub"
     rows: int = 0
     error: str | None = None
     elapsed_s: float = 0.0
@@ -408,6 +277,7 @@ class BackfillReport:
     n_ok: int = 0
     n_skip: int = 0
     n_fail: int = 0
+    n_stub: int = 0
     results: list[PartitionResult] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -422,24 +292,351 @@ class BackfillReport:
             "n_ok": self.n_ok,
             "n_skip": self.n_skip,
             "n_fail": self.n_fail,
-            "results": [
-                {
-                    "ticker": r.ticker,
-                    "source": r.source,
-                    "status": r.status,
-                    "rows": r.rows,
-                    "error": r.error,
-                    "elapsed_s": round(r.elapsed_s, 3),
-                }
-                for r in self.results
-            ],
+            "n_stub": self.n_stub,
+            "results": [asdict(r) for r in self.results],
         }
 
 
-def _local_partition_exists(out_uri: str, part: Partition) -> bool:
-    _, _, _, local_base = parse_out_uri(out_uri)
-    assert local_base is not None
-    return part.local_path(local_base).exists()
+# ---------------------------------------------------------------------------
+# Fetcher dispatch
+# ---------------------------------------------------------------------------
+
+FetchFn = Callable[[str, str, int, int], pd.DataFrame]
+
+
+def _real_fetcher_factory(token: str) -> FetchFn:
+    """Return a real ORATS fetcher closed over the resolved token."""
+    from optionsr.ingest.orats.pullers import fetch_month
+
+    def _fetch(source: str, ticker: str, year: int, month: int) -> pd.DataFrame:
+        return fetch_month(source, ticker, year, month, token=token)
+
+    return _fetch
+
+
+def _synthetic_fetcher(source: str, ticker: str, year: int, month: int) -> pd.DataFrame:
+    """Dry-run / test fetcher — never calls ORATS or S3.
+
+    Produces a tiny but schema-valid frame per source. Sparse sources
+    return an empty frame on half of months so the sparse-write path is
+    exercised end-to-end.
+    """
+    schema = get_schema(source)
+    if schema.derived:
+        return pd.DataFrame()
+    if schema.sparse and (month % 2 == 0):
+        return pd.DataFrame(columns=list(schema.required_columns))
+
+    base_day = date(year, month, 1).isoformat()
+    base_day_b = date(year, month, 15).isoformat()
+    if source == "cores":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day_b],
+                "ticker": [ticker, ticker],
+                "atm_iv_30d": [21.5, 22.1],
+                "atm_iv_60d": [22.0, 22.5],
+                "atm_iv_90d": [22.5, 22.8],
+                "iv_pctile_1y": [55.0, 57.0],
+                "skew_30d": [-0.05, -0.06],
+            }
+        )
+    if source == "strikes":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day],
+                "ticker": [ticker, ticker],
+                "expir_date": ["2099-01-15", "2099-01-15"],
+                "strike": [400.0, 400.0],
+                "option_type": ["C", "P"],
+                "bid": [5.10, 4.80],
+                "ask": [5.20, 4.90],
+                "mid_iv": [0.215, 0.218],
+                "delta": [0.50, -0.50],
+                "gamma": [0.012, 0.012],
+                "theta": [-0.05, -0.05],
+                "vega": [0.20, 0.20],
+                "open_interest": [1234, 2345],
+                "volume": [56, 78],
+            }
+        )
+    if source == "dailies":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day_b],
+                "ticker": [ticker, ticker],
+                "open": [380.0, 381.0],
+                "high": [382.0, 383.0],
+                "low": [379.0, 380.5],
+                "close": [381.0, 382.0],
+                "volume": [10000000, 11000000],
+            }
+        )
+    if source == "monies_implied":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day],
+                "ticker": [ticker, ticker],
+                "tenor_days": [30, 60],
+                "moneyness": [1.00, 1.00],
+                "iv": [0.21, 0.22],
+            }
+        )
+    if source == "monies_forecast":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day],
+                "ticker": [ticker, ticker],
+                "tenor_days": [30, 60],
+                "moneyness": [1.00, 1.00],
+                "iv_forecast": [0.215, 0.225],
+            }
+        )
+    if source == "summaries":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day_b],
+                "ticker": [ticker, ticker],
+                "iv_30d_smv": [0.214, 0.218],
+                "iv_60d_smv": [0.220, 0.222],
+                "iv_90d_smv": [0.225, 0.227],
+                "term_slope": [0.011, 0.013],
+            }
+        )
+    if source == "hvs":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day],
+                "ticker": [ticker],
+                "hv_5d": [0.18],
+                "hv_10d": [0.19],
+                "hv_20d": [0.20],
+                "hv_30d": [0.21],
+                "hv_60d": [0.22],
+                "hv_90d": [0.23],
+                "hv_180d": [0.24],
+                "hv_360d": [0.25],
+            }
+        )
+    if source == "ivrank":
+        return pd.DataFrame(
+            {
+                "trade_date": [base_day, base_day_b],
+                "ticker": [ticker, ticker],
+                "iv_rank": [55.0, 58.0],
+                "iv_pct": [60.0, 63.0],
+            }
+        )
+    if source == "divs":
+        return pd.DataFrame(
+            {
+                "ex_date": [base_day],
+                "ticker": [ticker],
+                "dividend": [0.55],
+            }
+        )
+    if source == "earnings":
+        return pd.DataFrame(
+            {
+                "report_date": [base_day],
+                "ticker": [ticker],
+                "am_pm": ["AM"],
+            }
+        )
+    if source == "splits":
+        return pd.DataFrame(
+            {
+                "ex_date": [base_day],
+                "ticker": [ticker],
+                "ratio_num": [2.0],
+                "ratio_den": [1.0],
+            }
+        )
+    raise ValueError(f"_synthetic_fetcher: unknown source {source!r}")
+
+
+# ---------------------------------------------------------------------------
+# Per-partition write path
+# ---------------------------------------------------------------------------
+
+
+def _df_to_parquet_bytes(df: pd.DataFrame, source: str) -> bytes:
+    """Serialise a DataFrame to parquet bytes with schema column ordering."""
+    schema = get_schema(source)
+    cols = [c for c in schema.dtype_map.keys() if c in df.columns]
+    ordered = df[cols] if cols else df
+    buf = io.BytesIO()
+    ordered.to_parquet(buf, index=False)
+    return buf.getvalue()
+
+
+def _read_existing_manifest(ctx: WriteContext, part: MonthPartition) -> Manifest | None:
+    raw = ctx.read_bytes(part, manifest=True)
+    if raw is None:
+        return None
+    try:
+        return Manifest.from_json(raw)
+    except Exception as exc:
+        logger.warning(
+            "manifest at %s/%s/%04d-%02d unreadable (%s) — treating as missing",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        return None
+
+
+def _is_partition_clean(ctx: WriteContext, part: MonthPartition) -> bool:
+    """True iff manifest + parquet both exist AND the sha matches."""
+    manifest = _read_existing_manifest(ctx, part)
+    if manifest is None:
+        return False
+    parquet_bytes = ctx.read_bytes(part, manifest=False)
+    if parquet_bytes is None:
+        return False
+    return verify_manifest_matches_bytes(manifest, parquet_bytes)
+
+
+def _process_partition(
+    ctx: WriteContext,
+    part: MonthPartition,
+    fetch_fn: FetchFn,
+    limiter: RateLimiter,
+) -> PartitionResult:
+    t0 = time.monotonic()
+
+    schema = get_schema(part.source)
+    if schema.derived:
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="stub",
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    if _is_partition_clean(ctx, part):
+        logger.info(
+            "skip %s/%s/%04d-%02d — manifest+parquet verified",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="skip",
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    limiter.acquire()
+
+    try:
+        df = fetch_fn(part.source, part.ticker, part.year, part.month)
+    except Exception as exc:
+        logger.error(
+            "fetch FAIL %s/%s/%04d-%02d: %s",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="fail",
+            error=str(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    try:
+        validate_dataframe(df, part.source)
+    except SchemaValidationError as exc:
+        logger.error(
+            "schema FAIL %s/%s/%04d-%02d: %s",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="fail",
+            error=str(exc),
+            rows=len(df),
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    parquet_bytes = _df_to_parquet_bytes(df, part.source)
+    manifest = build_manifest(
+        source=part.source,
+        ticker=part.ticker,
+        year=part.year,
+        month=part.month,
+        df=df,
+        parquet_bytes=parquet_bytes,
+    )
+
+    try:
+        ctx.write_bytes(part, parquet_bytes, manifest=False)
+        ctx.write_bytes(part, manifest.to_json().encode("utf-8"), manifest=True)
+    except Exception as exc:
+        logger.error(
+            "write FAIL %s/%s/%04d-%02d: %s — rolling back",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        ctx.delete(part, manifest=False)
+        ctx.delete(part, manifest=True)
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="fail",
+            error=str(exc),
+            rows=len(df),
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    logger.info(
+        "ok %s/%s/%04d-%02d — %d rows",
+        part.ticker,
+        part.source,
+        part.year,
+        part.month,
+        len(df),
+    )
+    return PartitionResult(
+        ticker=part.ticker,
+        source=part.source,
+        year=part.year,
+        month=part.month,
+        status="ok",
+        rows=len(df),
+        elapsed_s=time.monotonic() - t0,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator
+# ---------------------------------------------------------------------------
 
 
 def run_backfill(
@@ -447,35 +644,34 @@ def run_backfill(
     sources: Iterable[str],
     start: date,
     end: date,
-    out_uri: str,
     *,
+    write_ctx: WriteContext,
     rate_limiter: RateLimiter,
-    dry_run: bool = False,
-    s3_client: Any | None = None,
-    fetch_fn: Callable[..., pd.DataFrame] | None = None,
+    fetch_fn: FetchFn,
+    limit_days: int | None = None,
 ) -> BackfillReport:
-    """Run the backfill orchestration.
+    """Iterate (ticker, source, month) and delegate to ``_process_partition``.
 
-    ``fetch_fn`` overrides the dispatcher.  Tests inject a stub; production
-    leaves it None so the script picks ``_real_fetch`` (or ``_synthetic_fetch``
-    under --dry-run).
+    ``limit_days`` caps the run to the first N business-day-equivalent
+    months — ``--limit 1`` keeps a single month per (ticker, source).
+    Pass ``None`` for full range.
     """
-    is_s3, bucket, prefix_base, _ = parse_out_uri(out_uri)
-    if dry_run and is_s3:
-        raise RuntimeError("--dry-run requires a file:// out URI, got " + out_uri)
-
-    if fetch_fn is None:
-        fetch_fn = _synthetic_fetch if dry_run else _real_fetch
-
-    s3 = s3_client
-    if is_s3 and not dry_run and s3 is None:
-        s3 = _get_s3_client()
-
+    tickers_list = [t.upper() for t in tickers]
     sources_list = list(sources)
-    tickers_list = list(tickers)
+    months = iter_months(start, end)
+
+    if limit_days is not None and limit_days > 0:
+        # 21 business days ≈ 1 month; round up so --limit 1 keeps a single month.
+        n_months = max(1, (limit_days + 20) // 21)
+        months = months[:n_months]
+
     report = BackfillReport(
         started_at=_utc_now_iso(),
-        out=out_uri,
+        out=(
+            f"s3://{write_ctx.bucket}/{write_ctx.prefix_base}/"
+            if write_ctx.is_s3
+            else f"file://{write_ctx.local_base}/"
+        ),
         sources=sources_list,
         start=start.isoformat(),
         end=end.isoformat(),
@@ -484,91 +680,45 @@ def run_backfill(
 
     for ticker in tickers_list:
         for source in sources_list:
-            part = Partition(ticker=ticker, source=source, start=start, end=end)
-            t0 = time.monotonic()
-
-            # Resume / skip-if-present
-            already = False
-            if is_s3 and s3 is not None:
-                already = partition_exists_s3(s3, bucket, part.s3_key(prefix_base))
-            elif not is_s3:
-                already = _local_partition_exists(out_uri, part)
-
-            if already:
-                logger.info("skip %s x %s — partition already present", ticker, source)
-                report.results.append(
-                    PartitionResult(
-                        ticker=ticker,
-                        source=source,
-                        status="skip",
-                        elapsed_s=time.monotonic() - t0,
-                    )
-                )
-                report.n_skip += 1
-                continue
-
-            # Rate-limited fetch
-            rate_limiter.acquire()
-            try:
-                df = fetch_fn(source, ticker, start, end, out_uri)
-            except Exception as exc:
-                logger.error("FAIL %s x %s: %s", ticker, source, exc)
-                report.results.append(
-                    PartitionResult(
-                        ticker=ticker,
-                        source=source,
-                        status="fail",
-                        error=str(exc),
-                        elapsed_s=time.monotonic() - t0,
-                    )
-                )
-                report.n_fail += 1
-                continue
-
-            # Strict-non-nan gate
-            try:
-                verify_strict_non_nan(df, source)
-            except StrictNonNanError as exc:
-                logger.error("rollback %s x %s — %s", ticker, source, exc)
-                # Roll back the just-written partition so the canonical
-                # bucket never holds a broken cell.
-                if is_s3 and s3 is not None:
-                    try:
-                        delete_partition_s3(s3, bucket, part.s3_key(prefix_base))
-                    except Exception as del_exc:
-                        logger.error(
-                            "rollback DELETE failed for %s x %s: %s",
-                            ticker,
-                            source,
-                            del_exc,
-                        )
-                report.results.append(
-                    PartitionResult(
-                        ticker=ticker,
-                        source=source,
-                        status="fail",
-                        error=str(exc),
-                        rows=len(df),
-                        elapsed_s=time.monotonic() - t0,
-                    )
-                )
-                report.n_fail += 1
-                continue
-
-            logger.info("ok %s x %s — %d rows", ticker, source, len(df))
-            report.results.append(
-                PartitionResult(
-                    ticker=ticker,
-                    source=source,
-                    status="ok",
-                    rows=len(df),
-                    elapsed_s=time.monotonic() - t0,
-                )
-            )
-            report.n_ok += 1
+            for year, month in months:
+                part = MonthPartition(ticker=ticker, source=source, year=year, month=month)
+                res = _process_partition(write_ctx, part, fetch_fn, rate_limiter)
+                report.results.append(res)
+                if res.status == "ok":
+                    report.n_ok += 1
+                elif res.status == "skip":
+                    report.n_skip += 1
+                elif res.status == "stub":
+                    report.n_stub += 1
+                else:
+                    report.n_fail += 1
 
     report.finished_at = _utc_now_iso()
     return report
+
+
+# ---------------------------------------------------------------------------
+# Dry-run path enumeration
+# ---------------------------------------------------------------------------
+
+
+def enumerate_prefixes(
+    tickers: Iterable[str],
+    sources: Iterable[str],
+    prefix_base: str,
+    *,
+    scheme: str = "s3://",
+    bucket: str = CANONICAL_BUCKET,
+) -> list[str]:
+    """Return one prefix per (ticker, source) pair — used by ``--dry-run``."""
+    out: list[str] = []
+    for ticker in tickers:
+        for source in sources:
+            full_base = (
+                f"{scheme}{bucket}/{prefix_base}" if scheme == "s3://" else prefix_base
+            )
+            out.append(source_prefix(full_base, ticker.upper(), source))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -578,16 +728,34 @@ def run_backfill(
 
 def _parse_sources(raw: str | None) -> list[str]:
     if not raw:
-        return list(DEFAULT_SOURCES)
+        return list(ALL_SOURCES)
     out: list[str] = []
     for item in raw.split(","):
         s = item.strip()
         if not s:
             continue
-        if s not in PARQUET_FILENAME_PATTERN:
-            raise SystemExit(f"unknown source {s!r}; valid: {sorted(PARQUET_FILENAME_PATTERN)}")
+        if s not in ALL_SOURCES:
+            raise SystemExit(
+                f"unknown source {s!r}; valid: {sorted(ALL_SOURCES)}"
+            )
         out.append(s)
-    return out or list(DEFAULT_SOURCES)
+    return out or list(ALL_SOURCES)
+
+
+def _parse_tickers_filter(raw: str | None, universe: list[str]) -> list[str]:
+    if not raw:
+        return universe
+    requested = [t.strip().upper() for t in raw.split(",") if t.strip()]
+    universe_set = set(universe)
+    unknown = [t for t in requested if t not in universe_set]
+    if unknown:
+        logger.warning(
+            "--ticker filter contains %d names not in universe_v2.yaml: %s "
+            "(proceeding for spot test; production runs should match the universe)",
+            len(unknown),
+            unknown,
+        )
+    return requested or universe
 
 
 def _setup_logging(verbose: bool) -> None:
@@ -603,77 +771,106 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python scripts/backfill_orats.py",
         description=(
-            "Resume-safe ORATS historical backfill driver for the Phase 9 "
-            "34-ticker gap.  Writes to the LOCK-012 canonical bucket "
-            f"({CANONICAL_OUT})."
+            "ORATS v2 backfill driver (LOCK-009 v2, LOCK-012). Writes to "
+            f"{CANONICAL_OUT} by default. 13 sources (11 raw + 2 derived "
+            "stubs). Idempotent via per-partition sha256 manifests."
         ),
     )
     parser.add_argument(
-        "--manifest",
-        required=True,
+        "--universe",
         type=Path,
+        default=Path("config/universe_v2.yaml"),
         metavar="PATH",
-        help="Ticker manifest (one ticker per line; # comments allowed).",
+        help="Universe yaml (LOCK-009 v2). Default: config/universe_v2.yaml.",
+    )
+    parser.add_argument(
+        "--ticker",
+        default=None,
+        metavar="A[,B,…]",
+        help="Comma-separated ticker filter (subset of universe).",
+    )
+    parser.add_argument(
+        "--source",
+        default=None,
+        metavar="A[,B,…]",
+        help=(
+            "Comma-separated source filter. Default: all 13 LOCK-009 v2 "
+            f"sources ({','.join(ALL_SOURCES)}). Derived sources "
+            f"({','.join(DERIVED_SOURCES)}) are path-stubs only."
+        ),
+    )
+    parser.add_argument(
+        "--years",
+        type=int,
+        default=10,
+        metavar="N",
+        help="Backfill horizon in years from --end (default: 10).",
     )
     parser.add_argument(
         "--start",
-        required=True,
+        default=None,
         metavar="YYYY-MM-DD",
-        help="Start date (inclusive).",
+        help="Start date (overrides --years).",
     )
     parser.add_argument(
         "--end",
-        required=True,
+        default=None,
         metavar="YYYY-MM-DD",
-        help="End date (inclusive).",
+        help="End date (default: today UTC).",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Cap to first N business days per (ticker, source) — spot testing.",
     )
     parser.add_argument(
         "--out",
         default=CANONICAL_OUT,
         metavar="URI",
-        help=(
-            "Output URI (s3://bucket/prefix/ or file:///path/).  "
-            f"Default: {CANONICAL_OUT} (LOCK-012)."
-        ),
-    )
-    parser.add_argument(
-        "--sources",
-        default=",".join(DEFAULT_SOURCES),
-        metavar="A,B,C",
-        help=(
-            "Comma-separated sources to backfill.  "
-            f"Default: {','.join(DEFAULT_SOURCES)}.  "
-            f"Valid: {','.join(sorted(PARQUET_FILENAME_PATTERN))}."
-        ),
+        help=f"Output URI. Default: {CANONICAL_OUT} (LOCK-012).",
     )
     parser.add_argument(
         "--max-rps",
         type=float,
         default=5.0,
         metavar="RPS",
-        help=(
-            "Top-level ORATS request rate cap.  Tokens are consumed once per "
-            "(ticker, source) fetch.  Set to 0 to disable.  Default: 5."
-        ),
+        help="ORATS request rate cap. 0 disables. Default: 5.",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         default=False,
-        help=(
-            "Do not call ORATS or S3.  Use synthetic local fixtures and a "
-            "file:// out URI.  Required for CI."
-        ),
+        help="Print the S3 prefixes that would be written and exit — no API / no S3 calls.",
     )
     parser.add_argument(
         "--report",
         type=Path,
         default=None,
         metavar="PATH",
-        help="Optional JSON report path.",
+        help="Optional JSON run report path.",
     )
-    parser.add_argument("--verbose", action="store_true", default=False)
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        default=False,
+    )
     return parser
+
+
+def _resolve_dates(args: argparse.Namespace) -> tuple[date, date]:
+    if args.end is not None:
+        end = datetime.strptime(args.end, "%Y-%m-%d").date()
+    else:
+        end = datetime.now(UTC).date()
+    if args.start is not None:
+        start = datetime.strptime(args.start, "%Y-%m-%d").date()
+    else:
+        start = date(end.year - args.years, end.month, 1)
+    if end < start:
+        raise SystemExit(f"--end ({end}) must be >= --start ({start})")
+    return start, end
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -681,28 +878,83 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _setup_logging(args.verbose)
 
-    tickers = load_manifest(args.manifest)
-    sources = _parse_sources(args.sources)
-    start = datetime.strptime(args.start, "%Y-%m-%d").date()
-    end = datetime.strptime(args.end, "%Y-%m-%d").date()
-    if end < start:
-        raise SystemExit(f"--end ({end}) must be >= --start ({start})")
+    universe = load_universe(args.universe)
+    tickers = _parse_tickers_filter(args.ticker, universe)
+    sources = _parse_sources(args.source)
+    start, end = _resolve_dates(args)
 
-    out_uri = args.out.rstrip("/") + "/"
-    is_s3, _, _, _ = parse_out_uri(out_uri)
-    if args.dry_run and is_s3:
-        raise SystemExit("--dry-run requires a file:// out URI")
+    out_uri = args.out
+    if not out_uri.endswith("/"):
+        out_uri = out_uri + "/"
+
+    is_s3, bucket, prefix_base, local_base = parse_out_uri(out_uri)
+
+    # ---- dry-run: enumerate prefixes and exit -----------------------------
+    if args.dry_run:
+        if is_s3:
+            prefixes = enumerate_prefixes(
+                tickers,
+                sources,
+                prefix_base,
+                scheme="s3://",
+                bucket=bucket,
+            )
+        else:
+            assert local_base is not None
+            prefixes = [
+                f"file://{local_base}/historical/{t.upper()}/{s}/"
+                for t in tickers
+                for s in sources
+            ]
+        for p in prefixes:
+            print(p)
+        logger.info(
+            "dry-run: %d tickers x %d sources = %d prefixes "
+            "(11 raw written + 2 derived stubs reserved)",
+            len(tickers),
+            len(sources),
+            len(prefixes),
+        )
+        return 0
+
+    # ---- live run ---------------------------------------------------------
+    s3_client = _get_s3_client() if is_s3 else None
+    write_ctx = WriteContext(
+        is_s3=is_s3,
+        bucket=bucket,
+        prefix_base=prefix_base,
+        local_base=local_base,
+        s3_client=s3_client,
+    )
+
+    fetch_fn: FetchFn
+    real_sources = [s for s in sources if not get_schema(s).derived]
+    if real_sources:
+        from optionsr.data.historical._orats_base import resolve_orats_token
+
+        token = resolve_orats_token()
+        fetch_fn = _real_fetcher_factory(token)
+    else:
+        def _no_fetch(source: str, ticker: str, year: int, month: int) -> pd.DataFrame:
+            raise RuntimeError(
+                f"unreachable: fetcher called for derived-only run (source={source})"
+            )
+
+        fetch_fn = _no_fetch
 
     limiter = RateLimiter(args.max_rps)
+
     logger.info(
-        "backfill_orats: tickers=%d sources=%s range=%s..%s out=%s rps=%.1f dry_run=%s",
+        "backfill_orats v%s: tickers=%d sources=%d range=%s..%s out=%s "
+        "rps=%.1f limit_days=%s",
+        BACKFILL_SCRIPT_VERSION,
         len(tickers),
-        sources,
+        len(sources),
         start,
         end,
         out_uri,
         args.max_rps,
-        args.dry_run,
+        args.limit,
     )
 
     report = run_backfill(
@@ -710,9 +962,10 @@ def main(argv: list[str] | None = None) -> int:
         sources=sources,
         start=start,
         end=end,
-        out_uri=out_uri,
+        write_ctx=write_ctx,
         rate_limiter=limiter,
-        dry_run=args.dry_run,
+        fetch_fn=fetch_fn,
+        limit_days=args.limit,
     )
 
     if args.report is not None:
@@ -721,10 +974,16 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("report written to %s", args.report)
 
     print(
-        f"Backfill complete: ok={report.n_ok} skip={report.n_skip} fail={report.n_fail} "
-        f"(tickers={report.n_tickers}, sources={','.join(sources)})"
+        f"Backfill complete: ok={report.n_ok} skip={report.n_skip} "
+        f"fail={report.n_fail} stub={report.n_stub} "
+        f"(tickers={report.n_tickers}, sources={len(sources)})"
     )
     return 0 if report.n_fail == 0 else 1
+
+
+def make_synthetic_fetcher() -> FetchFn:
+    """Public alias for the synthetic fetcher (used by tests)."""
+    return _synthetic_fetcher
 
 
 if __name__ == "__main__":
