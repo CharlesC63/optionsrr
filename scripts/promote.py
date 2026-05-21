@@ -134,6 +134,12 @@ VALID_SLOTS = {"current_paper", "current_live", "cemetery"}
 # Slots that require at least one --artifact-sha256 entry (LOCK-002).
 SHA256_REQUIRED_SLOTS = {"current_paper", "current_live"}
 
+# Per-fold metrics legally storable in registry entries.
+# New entries require explicit Lead-Infra review — no silent additions.
+ALLOWED_PER_FOLD_METRICS: frozenset[str] = frozenset({
+    "agreement_pct_by_fold",
+})
+
 # Exactly 64 lowercase hex characters.
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -346,6 +352,7 @@ def _write_amend_log(
     prior_entry: dict[str, Any],
     new_entry: dict[str, Any],
     cli_args: list[str],
+    per_fold_metrics_keys_updated: list[str] | None = None,
 ) -> Path:
     """Write a dedicated amend-mode promotion log.
 
@@ -370,6 +377,8 @@ def _write_amend_log(
         "new_entry_sha256": new_sha,
         "cli_args": cli_args,
     }
+    if per_fold_metrics_keys_updated is not None:
+        log_entry["per_fold_metrics_keys_updated"] = sorted(per_fold_metrics_keys_updated)
 
     log_path = PROMOTIONS_LOG_DIR / f"{ts_safe}_{slot}_{key}_amend.json"
     with log_path.open("w", encoding="utf-8") as fh:
@@ -403,6 +412,7 @@ def promote(
     lock_ref: str,
     force: bool,
     artifact_sha256: dict[str, str] | None = None,
+    per_fold_metrics: dict[str, list[float]] | None = None,
 ) -> None:
     """Perform a full (create or force-overwrite) promotion end-to-end."""
 
@@ -456,6 +466,8 @@ def promote(
         entry["metrics"] = metrics
     if artifact_sha256:
         entry["artifact_sha256"] = artifact_sha256
+    if per_fold_metrics:
+        entry["per_fold_metrics"] = per_fold_metrics
 
     # 8. Write atomically
     slot_data[key] = entry
@@ -481,6 +493,8 @@ def promote(
         log_entry["metrics"] = metrics
     if artifact_sha256:
         log_entry["artifact_sha256"] = artifact_sha256
+    if per_fold_metrics:
+        log_entry["per_fold_metrics"] = per_fold_metrics
     log_path = _write_promotion_log(log_entry)
     print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
 
@@ -495,6 +509,7 @@ def amend(
     lock_ref: str | None,
     artifact_sha256: dict[str, str] | None,
     cli_args: list[str],
+    per_fold_metrics: dict[str, list[float]] | None = None,
 ) -> None:
     """Perform a narrow field-update (amend) on an existing registry entry.
 
@@ -503,6 +518,9 @@ def amend(
 
     ``artifact_sha256`` is merged: new keys are added, existing keys are updated,
     and keys not mentioned in this invocation are left untouched.
+
+    ``per_fold_metrics`` is merged the same way: supplied keys overwrite existing
+    same-named keys; keys not mentioned are preserved.
     """
 
     # 1. Validate slot
@@ -570,6 +588,15 @@ def amend(
         if "artifact_sha256" in fields_preserved:
             fields_preserved.remove("artifact_sha256")
 
+    if per_fold_metrics is not None:
+        # Merge semantics: update/add supplied keys, leave others untouched.
+        existing_pfm: dict[str, list[float]] = dict(existing.get("per_fold_metrics") or {})
+        existing_pfm.update(per_fold_metrics)
+        new_entry["per_fold_metrics"] = existing_pfm
+        fields_updated.append("per_fold_metrics")
+        if "per_fold_metrics" in fields_preserved:
+            fields_preserved.remove("per_fold_metrics")
+
     # promoted_at is ALWAYS preserved — remove from updated if someone tried to supply it.
     # (No CLI argument maps to promoted_at, so this is a belt-and-suspenders guard.)
     if "promoted_at" not in fields_preserved and "promoted_at" not in fields_updated:
@@ -585,6 +612,7 @@ def amend(
     print(f"Committed registry update: {sha[:12]}")
 
     # 9. Write amend promotion log
+    pfm_keys_updated = sorted(per_fold_metrics.keys()) if per_fold_metrics is not None else None
     log_path = _write_amend_log(
         slot=slot,
         key=key,
@@ -593,6 +621,7 @@ def amend(
         prior_entry=prior_entry,
         new_entry=new_entry,
         cli_args=cli_args,
+        per_fold_metrics_keys_updated=pfm_keys_updated,
     )
     print(f"Amend log: {log_path.relative_to(REPO_ROOT)}")
 
@@ -673,8 +702,23 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "other field (including promoted_at) is preserved. "
             "artifact_sha256 entries are merged rather than replaced. "
             "At least one of --artifact-uri / --lock-ref / --metrics-json / "
-            "--artifact-sha256 must be supplied. The entry at <slot>.<key> must "
-            "already exist; aborts with non-zero exit if not."
+            "--artifact-sha256 / --per-fold-metrics must be supplied. The entry "
+            "at <slot>.<key> must already exist; aborts with non-zero exit if not."
+        ),
+    )
+    parser.add_argument(
+        "--per-fold-metrics",
+        dest="per_fold_metrics_pairs",
+        action="append",
+        default=[],
+        metavar="KEY=JSON_LIST",
+        help=(
+            "Per-fold metric in <key>=<json_list> format, where <json_list> is "
+            "a JSON-encoded array of floats (e.g. agreement_pct_by_fold='[0.72,0.81,0.68,0.79]'). "
+            "Repeatable. Key must be in ALLOWED_PER_FOLD_METRICS (see promote.py source). "
+            "In --amend mode, supplied keys overwrite existing same-named keys; "
+            "keys not mentioned are preserved. In create/force mode, missing keys "
+            "default to absent (the field is optional, not required)."
         ),
     )
     return parser.parse_args(argv)
@@ -697,11 +741,12 @@ def main(argv: list[str] | None = None) -> int:
         or args.metrics_json
         or args.lock_ref
         or args.artifact_sha256_pairs
+        or args.per_fold_metrics_pairs  # NEW
     )
     if args.amend and not field_flags_supplied:
         print(
             "error: --amend requires at least one of "
-            "--artifact-uri / --lock-ref / --metrics-json / --artifact-sha256",
+            "--artifact-uri / --lock-ref / --metrics-json / --artifact-sha256 / --per-fold-metrics",
             file=sys.stderr,
         )
         return 1
@@ -725,6 +770,51 @@ def main(argv: list[str] | None = None) -> int:
     if args.artifact_sha256_pairs:
         artifact_sha256 = _validate_artifact_sha256(args.artifact_sha256_pairs)
 
+    # Parse per-fold metrics pairs (shared by both modes)
+    per_fold_metrics: dict[str, list[float]] | None = None
+    if args.per_fold_metrics_pairs:
+        per_fold_metrics = {}
+        for pair in args.per_fold_metrics_pairs:
+            if "=" not in pair:
+                print(
+                    f"ABORT: --per-fold-metrics expects KEY=JSON_LIST format, got: {pair!r}",
+                    file=sys.stderr,
+                )
+                return 1
+            key_pfm, raw_pfm = pair.split("=", 1)
+            key_pfm = key_pfm.strip()
+            if key_pfm not in ALLOWED_PER_FOLD_METRICS:
+                print(
+                    f"ABORT: --per-fold-metrics key {key_pfm!r} not in ALLOWED_PER_FOLD_METRICS. "
+                    f"Allowed: {sorted(ALLOWED_PER_FOLD_METRICS)}. "
+                    "Adding a new key requires a Lead-Infra PR amending the allow-list.",
+                    file=sys.stderr,
+                )
+                return 1
+            try:
+                parsed_pfm = json.loads(raw_pfm)
+            except json.JSONDecodeError as exc:
+                print(
+                    f"ABORT: --per-fold-metrics value for {key_pfm!r} is not valid JSON: {exc}",
+                    file=sys.stderr,
+                )
+                return 1
+            if not isinstance(parsed_pfm, list) or not all(
+                isinstance(v, int | float) for v in parsed_pfm
+            ):
+                print(
+                    f"ABORT: --per-fold-metrics value for {key_pfm!r} must be a JSON array of numbers.",
+                    file=sys.stderr,
+                )
+                return 1
+            if not parsed_pfm:
+                print(
+                    f"ABORT: --per-fold-metrics value for {key_pfm!r} must be non-empty.",
+                    file=sys.stderr,
+                )
+                return 1
+            per_fold_metrics[key_pfm] = [float(v) for v in parsed_pfm]
+
     if args.amend:
         amend(
             slot=args.slot,
@@ -733,6 +823,7 @@ def main(argv: list[str] | None = None) -> int:
             metrics=metrics,
             lock_ref=args.lock_ref,
             artifact_sha256=artifact_sha256,
+            per_fold_metrics=per_fold_metrics,
             cli_args=sys.argv if argv is None else list(argv),
         )
     else:
@@ -753,6 +844,7 @@ def main(argv: list[str] | None = None) -> int:
             lock_ref=lock_ref,
             force=args.force,
             artifact_sha256=artifact_sha256,
+            per_fold_metrics=per_fold_metrics,
         )
     return 0
 
