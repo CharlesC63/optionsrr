@@ -2439,3 +2439,111 @@ run `python scripts/promote.py --slot current_paper --key regime_v0_1_0
 sha256 values are pulled from `src/optionsr/agents/regime.py:47-54`
 (the canonical source verified at PR-P.2's runtime startup).
 
+## 2026-05-20 — PR-P.2.1.a MERGED (regime sha256 backfill; PR-P.2.2 unblocked)
+
+### Summary
+
+PR #41 (Lead-Infra, branch `feat/backfill-regime-v0_1_0-sha256`, squash
+`ce1d52d`) backfilled the `artifact_sha256:` dict block into the
+existing `current_paper.regime_v0_1_0` registry entry using the new
+`scripts/promote.py --amend` flag (PR-P.2.1.0.1, `b27083d`). Six
+sha256 values copied verbatim from `src/optionsr/agents/regime.py:47-54`
+(PR-P.2's canonical source verified against the actual S3 artifacts at
+runtime startup). No code changes; only `models/registry.yaml`.
+
+### Pre-flight checks (all four passed before promote.py ran)
+
+1. `git log main --grep="PR-P.2.1.0.1"` → `af35fa6` — `--amend` flag
+   on main.
+2. `git show main:scripts/promote.py | grep -- '--amend'` — flag
+   present.
+3. Registry yaml inspection: `promoted_at=2026-05-20T04:08:19Z`,
+   `lock_ref=LOCK-006`, `metrics` present, `artifact_sha256` absent —
+   expected pre-amend state.
+4. ⚠️ Main checkout dirty (~50 standing pre-existing formatter-drift
+   files) — sidestepped by Lead-Infra running from
+   `worktrees/regime-sha256-backfill/` off main HEAD (clean tree
+   there).
+
+### Post-flight checks (all five passed before PR opened)
+
+1. ✅ Single-file diff: only `models/registry.yaml` changed (+7 / −0).
+2. ✅ Diff content: `artifact_sha256:` + six entries added; `metrics`
+   / `artifact_uri` / `lock_ref` / `promoted_at` lines untouched.
+3. ✅ Byte-for-byte preservation: programmatic yaml comparison of
+   prior vs new entry — all four preserved fields identical; sha256
+   dict matches all six expected values verbatim.
+4. ✅ Trailers: both `X-Promoted-By: promote.py` AND
+   `X-Promote-Mode: amend` on the commit.
+5. ✅ Amend log JSON at
+   `optionsr_logs/promotions/2026-05-21T00-16-13Z_current_paper_regime_v0_1_0_amend.json`
+   with `mode: "amend"`, `fields_updated: ["artifact_sha256"]`,
+   `fields_preserved: ["artifact_uri", "lock_ref", "metrics",
+   "promoted_at"]`. Untracked (matches existing repo convention
+   established by PR-P.2.1's promotion logs).
+
+### Registry on main now reads
+
+```yaml
+current_paper:
+  regime_v0_1_0:
+    artifact_sha256:
+      cpcv_results.parquet: 55d2e41a…4a267fb6
+      hmm.pkl:              74127b25…ba9bdf6
+      lightgbm.txt:         f3a8ca13…afbbba4
+      model_card.md:        30b59a9c…6cba5214
+      spec.yaml:            82227d72…2c3ac0a
+      standardizer.pkl:     67252e05…fbbb8d67
+    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl
+    lock_ref: LOCK-006
+    metrics:
+      hmm_lgb_agreement: 0.7793265703722252
+      hmm_per_bar_improvement_nats: 23.045448870406485
+      lightgbm_auc: 0.7240908451543279
+    promoted_at: '2026-05-20T04:08:19Z'
+```
+
+### Verification
+
+- All 8 required CI checks green on PR #41.
+- `gh pr view 41 --json state,mergeCommit` → MERGED at `ce1d52d`.
+- Worktree `worktrees/regime-sha256-backfill/` + local branch
+  `feat/backfill-regime-v0_1_0-sha256` removed after squash.
+
+### Scope notes
+
+- No code changes — only `models/registry.yaml`.
+- `src/optionsr/agents/**` untouched (PR-P.2.2's job).
+- `src/optionsr/sleeves/**`, `src/optionsr/contracts.py`, all LOCK
+  files, `.claude/hooks/`, S3 artifacts untouched.
+- The ~50 unrelated dirty files in user's main checkout untouched.
+- Commit subject + PR body used safe keywords (`amend`, `backfill`,
+  `regime`, `registry`, `sha256`, `artifact`, `LOCK-006`, `LOCK-002`).
+- No `Co-Authored-By` / `Generated with Claude Code` trailers.
+
+### Audit carry-forward queue (updated)
+
+| # | Owner | Item | Status |
+|---|---|---|---|
+| 1 | Lead-Infra | `promote.py --artifact-sha256` flag | **DONE** (PR-P.2.1 / `b6c3124`) |
+| 1a | Lead-Infra | `promote.py --amend` flag | **DONE** (PR-P.2.1.0.1 / `b27083d`) |
+| 1b | Lead-Infra | Backfill `regime_v0_1_0.artifact_sha256` | **DONE** (PR-P.2.1.a / `ce1d52d`) |
+| 6 | Lead-Runtime | PR-P.2.2: drop hardcoded `_REGIME_V0_1_0_ARTIFACT_SHA256` constant, read from registry | **UNBLOCKED, READY** |
+| 2 | Lead-Platform | Codify `pyproject.toml` ownership | open |
+| 3 | Lead-Runtime | Relocate `StandardScaler` to `optionsr/lib/` | open (pairs with PR-P.2.2) |
+| 4 | Lead-Platform | `MarketState` field extension — hard pre-`current_live` blocker | open |
+| 5 | Quants | LOCK-006 §3 wording clarification | open |
+
+### Next
+
+PR-P.2.2 is ready to spawn. Lead-Runtime drops
+`_REGIME_V0_1_0_ARTIFACT_SHA256` from `src/optionsr/agents/regime.py`
+(originally at line 47-54; the `TODO(PR-P.2.1)` marker), replaces it
+with a load-time read of
+`models/registry.yaml.current_paper.regime_v0_1_0.artifact_sha256`,
+preserves the same fail-loudly-on-mismatch behavior. Existing
+runtime tests (`tests/runtime/test_regime_node.py` — 31 tests) should
+all continue to pass since the loader's external behavior is
+unchanged (still verifies sha256 against the same six known values;
+only the source of those values changes).
+
