@@ -373,6 +373,8 @@ Each Lead spawns per-sleeve Opus quant subagents in parallel worktrees, one per 
 | **Lead-Infra** | `infra/` (Terraform), AWS, secrets, registry write path |
 | **Lead-Runtime** | `src/optionsr/agents/` (LangGraph runtime nodes), broker integration (ib-async) |
 
+For `pyproject.toml` change protocol, see LOCK-001 Dependency change protocol.
+
 ### 6.2 Group B — The Runtime Agents (continuous, LangGraph)
 
 Six LangGraph nodes, deterministic orchestration. PostgresSaver for checkpoints.
