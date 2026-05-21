@@ -11,127 +11,176 @@ status: blocking-preflight
 
 ## Summary
 
-Two Lead-Infra-owned deliverables are missing from `main` and block the Phase 9 Sleeve A v0.1.0 preflight in `optionsr_logs/handoffs/Phase9_Lead-A_kickoff_prompt.md`. Specifically: (1) `scripts/log_trial.py` and the trial-manifest file it reads/writes do not exist, so DSR cannot be computed against a real `N`; and (2) `scripts/backfill_orats.py` does not exist and `data/orats_backfill_manifest.txt` is absent, so the AFML pipeline has no historical bar source for the 113-ticker LOCK-009 universe. The kickoff prompt's STOP rule ("Any required input file is missing or stale — ask before writing ship-run JSON") surfaced both at Lead-A preflight on 2026-05-21. Sleeve A cannot honestly run end-to-end until both are cleared; this handoff queues both for Lead-Infra.
+Three Lead-Infra-owned deliverables block the Phase 9 Sleeve A v0.1.0 preflight in `optionsr_logs/handoffs/Phase9_Lead-A_kickoff_prompt.md`. Specifically: (1) `scripts/log_trial.py` and the trial-manifest file it reads/writes do not exist, so DSR cannot be computed against a real `N`; (2) 34 of the 113 LOCK-009 universe tickers are missing from the canonical ORATS S3 backfill (79 are already present in a non-canonical bucket), so the AFML pipeline has no historical bar source for 30% of the universe — including SPY, QQQ, and the mega-caps; and (5) the LOCK-009 file itself is in an ambiguous state — `config/universe.yaml` self-declares "NOT YET locked under a LOCK file — LOCK-009 candidate before Phase 9" while a `LOCK-009.md` file does exist in `optionsr_logs/decisions/` (Lead-Infra inspects and reconciles). The kickoff prompt's STOP rule ("Any required input file is missing or stale — ask before writing ship-run JSON") surfaced all three at Lead-A preflight on 2026-05-21.
 
 ---
 
-## Blocker A — `scripts/log_trial.py` + trial-manifest initialization
+## Blocker 1 — `scripts/log_trial.py` + trial-manifest initialization
 
-### Files involved
+### Description
 
-- `scripts/log_trial.py` — to be authored.
-- `data/trial_manifest.txt` OR `optionsr_logs/trial_manifest.json` — to be initialized; canonical path is currently ambiguous (see "Path ambiguity" below).
-- `optionsr_logs/decisions/LOCK-011.md` — new LOCK successor proposed (see "LOCK implications").
-
-### What the kickoff prompt + Manual assume
-
-- Phase 9 kickoff prompt (`optionsr_logs/handoffs/Phase9_Lead-A_kickoff_prompt.md`), §"N (trial counter)":
-  > "Pull N from `data/trial_manifest.txt` at start of run via `scripts/log_trial.py --read`. Increment N atomically via `scripts/log_trial.py --increment` BEFORE writing the ship-run JSON, so DSR uses the post-increment N."
-- Manual §5 line 906:
-  > "`dsr.py` — `deflated_sharpe(returns, trial_count, kurtosis='pearson')`. Trial count is loaded from `optionsr_logs/trial_manifest.json`."
-- Manual §5 line 541 (tree diagram of `scripts/`):
-  > "`log_trial.py # increments OptionsRR-local N`"
-- Manual §10 Phase 9 Step 9.3 envelope line 1028:
-  > "Increment N atomically via `scripts/log_trial.py`."
-
-### What is actually on disk
-
-- `scripts/log_trial.py` — absent. `ls scripts/` returns only `compute_ship_metrics.py`, `feature_card_lint.py`, `init_cemetery.py`, `per_ticker_lint.py`, `promote.py` (plus Finder-duplicate `*2.py` strays).
-- `data/trial_manifest.txt` — absent. `ls data/` returns only `cemetery.parquet`.
-- `optionsr_logs/trial_manifest.json` — absent.
-
-### Path ambiguity
-
-The kickoff prompt and Manual §5 disagree on the canonical path:
+`scripts/log_trial.py` is absent. The trial-manifest file is absent. The canonical path is ambiguous between two source-of-truth documents:
 
 | Source | Path |
 |---|---|
-| Kickoff prompt §"N (trial counter)" | `data/trial_manifest.txt` |
+| Phase 9 kickoff prompt §"N (trial counter)" | `data/trial_manifest.txt` |
 | Manual §5 line 906 | `optionsr_logs/trial_manifest.json` |
 
-Both cannot be authoritative. Lead-Infra picks one and LOCK-011 records the choice. Lead-A recommends `optionsr_logs/trial_manifest.json` for two reasons: (i) JSON is structured and atomically replaceable via tempfile + `os.replace`, where `.txt` invites ad-hoc parsing; (ii) `optionsr_logs/` is the OptionsRR audit-log root and the trial counter is fundamentally an audit artifact, not a data artifact. Either path is defensible; the choice is Lead-Infra's.
+The kickoff prompt assumes the script + manifest exist and that Lead-A will `--read` N at run start and `--increment` N before writing the ship-run JSON. Neither file is on disk; `ls scripts/` returns only `compute_ship_metrics.py`, `feature_card_lint.py`, `init_cemetery.py`, `per_ticker_lint.py`, `promote.py` (plus Finder-duplicate `*2.py` strays).
 
-### Proposed deliverable
+### Why it blocks Sleeve A
 
-1. `scripts/log_trial.py` with the following CLI surface (parallel to `scripts/promote.py`):
-   - `--read` — prints current N (int) to stdout, exit 0. Initializes manifest to `{"n": 0, "history": []}` on first call if file does not exist.
-   - `--increment` — atomically increments N by 1 (read → +1 → tempfile write → `os.replace`), appends a history record `{n: <new>, ts: <utc>, git_commit: <sha>, caller: <argv0>}`, prints new N to stdout, exit 0. Acquires an OS-level lockfile (`<manifest>.lock` via `fcntl.flock`) to prevent concurrent-increment races between sleeve subagents.
-   - `--history` — prints the JSON history array, exit 0.
-   - No `--decrement` and no `--set`. The trial counter is monotonic by design (DSR depends on it).
-2. Manifest file initialized to `{"n": 0, "history": []}` and committed alongside the script in the same PR. Sleeve A will be the first to increment.
-3. LOCK-011 authored (text below in "LOCK implications").
+DSR is one of the four ship-rule gates. The DSR formula in `src/optionsr/lib/afml/dsr.py` takes `trial_count` as a parameter; without a manifest, Lead-A cannot compute DSR honestly. Hardcoding N=0 or guessing N would corrupt every future trial's DSR. The script must exist before Sleeve A's first run, because Sleeve A is the first sleeve to legitimately increment N.
+
+### Proposed approach
+
+1. **`scripts/log_trial.py`** with CLI surface parallel to `scripts/promote.py`:
+   - `--read` — prints current N to stdout, exit 0. Initializes manifest to `{"n": 0, "history": []}` if absent.
+   - `--increment` — atomically increments N (read → +1 → tempfile write → `os.replace`) under an advisory `fcntl.flock` on `<manifest>.lock` to prevent concurrent-increment races; appends history record `{n, ts, git_commit, caller}`; prints new N to stdout.
+   - `--history` — prints the JSON history array.
+   - No `--decrement`, no `--set`. The counter is monotonic.
+2. **Manifest file** initialized to `{"n": 0, "history": []}` and committed alongside the script.
+3. **Path resolution.** Lead-A advisory: pick `optionsr_logs/trial_manifest.json` (JSON is structured and atomically replaceable; `optionsr_logs/` is the audit-log root). Lead-Infra makes the final call and updates whichever source-of-truth document loses the tie.
 
 ### LOCK implications
 
-LOCK-011 (proposed title: "Trial manifest canonical path + atomic-increment semantics"). Pins:
-- Canonical path for the manifest file (one of the two candidates above).
-- `scripts/log_trial.py` is the **sole legal writer** to the manifest. Parallel to LOCK-002, where `scripts/promote.py` is the sole legal writer to `models/registry.yaml`. Any other writer is a violation; CI guard added to enforce.
+**New LOCK required — propose LOCK-011 (next-free).** Pins:
+
+- Canonical path for the manifest file (the path picked above).
+- `scripts/log_trial.py` is the **sole legal writer** to the manifest. Parallel to LOCK-002 (`scripts/promote.py` is the sole legal writer to `models/registry.yaml`).
 - Atomic-increment semantics (tempfile + `os.replace` + advisory flock).
 - Manifest schema: `{"n": int, "history": [{"n": int, "ts": ISO8601, "git_commit": str, "caller": str}, ...]}`.
-- N is monotonic; no decrement path.
-- A CI workflow (`trial_manifest_guard.yml`) parallels `registry_guard.yml`: rejects any PR that mutates the manifest without an `X-Trial-Logged-By: log_trial.py` git trailer emitted by the script.
+- N is monotonic.
+- CI guard `trial_manifest_guard.yml` parallel to `registry_guard.yml`: rejects any PR mutating the manifest without an `X-Trial-Logged-By: log_trial.py` git trailer emitted by the script.
+
+If LOCK-011 is claimed for a different purpose by another lead first, claim the next-free integer; the principle, not the number, matters.
 
 ### Acceptance criteria
 
-Lead-A re-runs the kickoff-prompt preflight checklist after this PR merges; the "trial manifest" line passes iff:
+Lead-A re-runs the kickoff-prompt preflight; "trial manifest" line passes iff:
 
 - `ls <canonical-path>` returns the file.
-- `uv run python scripts/log_trial.py --read` prints `0` (or whatever N has become since LOCK-011 merged).
-- `uv run python scripts/log_trial.py --increment` prints `<N+1>`, file contents update, and a second `--read` reflects the increment.
-- LOCK-011 exists at `optionsr_logs/decisions/LOCK-011.md` and is ACTIVE.
+- `uv run python scripts/log_trial.py --read` prints `0`.
+- `uv run python scripts/log_trial.py --increment` prints `1`; file contents reflect the increment; a second `--read` returns `1`.
+- LOCK-011 (or successor integer) exists at `optionsr_logs/decisions/LOCK-NN.md`, status ACTIVE.
+- CI `trial_manifest_guard.yml` (or equivalent) is wired and green.
+
+### Suggested PR name
+
+**PR-Q.0.1** — `feat(infra): scripts/log_trial.py + trial manifest init + LOCK-011 (Phase 9 unblocker)`.
 
 ---
 
-## Blocker B — `scripts/backfill_orats.py` + 113-ticker historical backfill
+## Blocker 2 — Backfill 34 missing ORATS tickers
 
-### Files involved
+### Description
 
-- `scripts/backfill_orats.py` — to be authored.
-- `s3://optionsrr-orats/historical/{ticker}/year=YYYY/month=MM/*.parquet` — target partitions to be populated.
-- `data/orats_backfill_manifest.txt` — to be written with the sha256 of the per-ticker manifest after backfill completes.
+The LOCK-009 113-ticker universe has been **partially** backfilled to ORATS S3, but to a **non-canonical bucket name** (singular `r`): `s3://optionsr-research-raw-2026/orats_data/`. 79 tickers are present there; all 79 are in-universe, zero stragglers. The canonical bucket per the Phase 9 kickoff prompt + Manual §10 is `s3://optionsrr-orats-569016464204/` (double `r`) — and that bucket is empty. **Exactly 34 tickers are absent from both buckets.**
 
-### What the kickoff prompt + Manual assume
+The bucket-canonicalization question (migrate singular-`r` → double-`r` vs pin singular-`r`) is **Blocker 4a, owned by Lead-Platform** (see `Phase9_blockers_to_Lead-Platform.md`). Lead-Infra's job in Blocker 2 is the missing-ticker backfill regardless of where the canonical bucket lives — once Lead-Platform resolves 4a, Lead-Infra writes the 34 tickers to the canonical location.
 
-- Manual §10 Phase 9 Step 9.2 (line 1001-1007):
-  > "**Step 9.2** `[USER]` Backfill ORATS history for the universe (via the historical tier of the API or by archive download):
-  >
-  > ```bash
-  > uv run python scripts/backfill_orats.py --universe config/universe.yaml --start 2015-01-01 --end <yesterday>
-  > ```
-  >
-  > Result: Parquet partitions under `s3://optionsrr-orats/historical/{ticker}/year=YYYY/month=MM/`. Lock the manifest sha256 in `data/orats_backfill_manifest.txt`."
+### The 34 missing tickers (verbatim)
 
-The kickoff prompt assumes this step is complete and proceeds directly to dollar-bar construction on the 113-ticker universe. It is not complete.
+Grouped exactly as enumerated. Total = 34.
 
-### What is actually on disk
+- **Index ETFs (3):** SPY QQQ IWM
+- **Mega-cap singles (7):** AAPL AMZN GOOGL META MSFT NVDA TSLA
+- **Sector ETFs (10):** XLB XLE XLF XLI XLK XLP XLRE XLU XLV XLY
+- **Macro ETFs (4):** GLD TLT USO UUP
+- **Vol ETFs (2):** UVXY VXX
+- **Other large-caps (8):** BRKB HD JPM MSTR SMCI UNH V XOM
 
-- `scripts/backfill_orats.py` — absent.
-- `data/orats_backfill_manifest.txt` — absent. The only file under `data/` is `cemetery.parquet`.
-- `s3://optionsrr-orats/historical/` — not verifiable from the Lead-A environment (no AWS credentials configured). Lead-Infra has the credentials.
+That this list contains SPY, QQQ, and the mega-caps is itself notable — Lead-A cannot run Sleeve A's primary-side EMA-stack rule on a universe missing SPY and QQQ.
 
-### LOCK-009 universe binding
+### Why it blocks Sleeve A
 
-The backfill must target the **exact** 113-ticker roster locked under LOCK-009 (universe sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`). The roster is the dedup'd union of all buckets in `config/universe.yaml`'s `tickers:` list. Do not narrow, do not extend; CI's `universe_lock` workflow will fail any PR that mutates `config/universe.yaml`, and a backfill that targets a different roster will desync from the per-ticker frac-diff fits (Blocker handed to Lead-Platform separately).
+The AFML pipeline §5 starts with dollar bars constructed from historical ORATS data. With 34/113 tickers absent (30% of the universe), Sleeve A's first stage fails before frac-diff fitting can begin. Worse, the missing list is loaded toward the highest-options-volume names (SPY, QQQ, NVDA, TSLA, AAPL), which carry the heaviest weight in any volume-weighted aggregate. A Sleeve A run on the available 79 would not be representative of the locked universe and would produce ship-rule metrics that diverge from CI's `ship-rule.yml` re-computation on a clean clone.
 
-### Proposed deliverable
+### Proposed approach
 
-1. `scripts/backfill_orats.py` reading `config/universe.yaml`, accepting `--start` / `--end` / `--universe-path` / `--bucket` / `--dry-run`, paginating against the ORATS historical-tier endpoints already wired in `src/optionsr/data/historical/` (`_orats_base.py`, `orats_cores.py`, `orats_gex_real.py`), writing one Parquet per (ticker, year, month) partition.
-2. Run the backfill against `--start 2015-01-01 --end <2026-05-20>` for all 113 tickers. Expected partition count ≈ 113 × 11 × 12 ≈ 14,916 Parquet files. Wall-clock dominated by ORATS rate limits.
-3. Compute sha256 over a sorted concatenation of `(s3_key, etag, size)` triples for every partition; write that hash to `data/orats_backfill_manifest.txt` along with the count and the LOCK-009 universe sha256 it was backfilled against.
-4. Verify roundtrip: sleeve dollar-bar code in `src/optionsr/lib/afml/bars.py` can read partitions for a sample ticker (e.g., SPY) and produces non-empty bars.
+1. **Authoritative bucket resolved by Lead-Platform first** (Blocker 4a). Sequencing: Blocker 4a must merge before Blocker 2 starts the backfill.
+2. **`scripts/backfill_orats.py`** authored as the canonical, re-runnable tool. Reads `config/universe.yaml`, accepts `--tickers <CSV>` for selective re-runs, `--start` / `--end` / `--bucket` / `--dry-run`. Paginates against the ORATS historical-tier endpoints already wired in `src/optionsr/data/historical/` (`_orats_base.py`, `orats_cores.py`, `orats_gex_real.py`). Writes one Parquet per (ticker, year, month) partition under `s3://<canonical-bucket>/historical/{ticker}/year=YYYY/month=MM/`.
+3. **Run the backfill** for the 34-ticker list above against `--start 2015-01-01 --end 2026-05-20`. Expected new partition count ≈ 34 × 11 × 12 ≈ 4,488 Parquet files. Wall-clock dominated by ORATS historical-tier rate limits.
+4. **Manifest.** Compute sha256 over a sorted concatenation of `(s3_key, etag, size)` triples for every partition in the canonical bucket (all 113 tickers post-backfill); write that hash, the partition count, and the LOCK-009 universe sha256 to `data/orats_backfill_manifest.txt`.
+5. **Roundtrip smoke test** on one ticker from each of the six missing groups (SPY, NVDA, XLK, GLD, UVXY, JPM): dollar-bar code in `src/optionsr/lib/afml/bars.py` reads partitions and emits non-empty bars.
 
 ### LOCK implications
 
-No new LOCK is strictly required — the LOCK-009 universe binding and Manual §10 Step 9.2 specification are sufficient. However, if Lead-Infra deviates from the Manual's spec (e.g., a different partition scheme, a different S3 prefix), a LOCK successor is required to record the deviation before any sleeve consumes the data. Document the manifest schema (what columns the Parquets carry, what timezone, what coalescing rules for missing bars) in the backfill PR body so Lead-A and other Quants leads can wire against a stable contract.
+No new LOCK strictly required for Blocker 2 in isolation. Blocker 4a (bucket canonicalization) is where the LOCK lives (LOCK-012, owned by Lead-Platform). Blocker 5 (LOCK-009 file authorship, below) is what the manifest sha256 line will reference.
 
 ### Acceptance criteria
 
-Lead-A re-runs the kickoff-prompt preflight checklist after this PR merges; the "ORATS backfill" line passes iff:
+Lead-A re-runs the kickoff-prompt preflight; "ORATS backfill" line passes iff:
 
-- `ls data/orats_backfill_manifest.txt` returns the file; its body cites the LOCK-009 universe sha256 `9163e1e4...`.
-- `aws s3 ls s3://optionsrr-orats/historical/SPY/year=2024/month=12/` returns at least one Parquet object (smoke test on one ticker, one month).
-- `uv run python -c "from optionsr.data.historical.cli import load_ticker; df = load_ticker('SPY', '2024-12-01', '2024-12-31'); print(len(df))"` returns a positive row count.
-- The 113-ticker × 2015–present span has at least one Parquet per (ticker, year, month) for every NYSE trading month in range (allowing for pre-IPO gaps; flag those in the manifest).
+- `data/orats_backfill_manifest.txt` exists; its body cites the LOCK-009 universe sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19` and a partition count covering all 113 tickers.
+- 34 new ticker prefixes exist under the canonical bucket (whichever Lead-Platform picks in 4a).
+- `aws s3 ls s3://<canonical-bucket>/historical/SPY/year=2024/month=12/` returns at least one Parquet (smoke test).
+- Same smoke test for one ticker from each of the six missing-group regions (SPY, NVDA, XLK, GLD, UVXY, JPM) — proves all six gap regions filled.
+- `scripts/backfill_orats.py` lands on `main` as the canonical re-runnable tool.
+
+### Suggested PR name
+
+**PR-Q.0.2** — `feat(infra): backfill 34 missing ORATS tickers + scripts/backfill_orats.py (Phase 9 unblocker)`.
+
+---
+
+## Blocker 5 — Author / reconcile LOCK-009 file
+
+### Description
+
+`config/universe.yaml` header self-declares: *"NOT YET locked under a LOCK file — LOCK-009 candidate before Phase 9."* The Phase 9 kickoff prompt treats LOCK-009 as authoritative throughout (it is named 7+ times in the prompt, including the universe sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`). But `ls optionsr_logs/decisions/` returns `LOCK-001` through `LOCK-010`, and `LOCK-009.md` IS in the listing.
+
+This is a subtle situation: a `LOCK-009.md` file exists, but `config/universe.yaml`'s self-declaration says the LOCK is not yet authored. One of the two is wrong. Lead-Infra must inspect and reconcile:
+
+- **Case A.** `LOCK-009.md` already codifies the 113-ticker universe + sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`. Fix is small: amend `config/universe.yaml`'s header (one-line edit) to remove the "NOT YET locked" language; delete Finder-duplicate `LOCK-009 2.md`; verify CI guards reference LOCK-009 correctly.
+- **Case B.** `LOCK-009.md` is a placeholder or covers a different topic. Then the file must be authored or replaced with the 113-ticker universe lock content, universe sha256 re-computed and verified to match `9163e1e4...`, AND `config/universe.yaml` header amended, AND Finder-duplicate `LOCK-009 2.md` deleted.
+
+### Why it blocks Sleeve A
+
+The kickoff prompt's authority chain runs: Sleeve A ship-rule references trial manifest N → DSR formula → universe of 113 tickers anchored to LOCK-009 → sha256 verified on every Sleeve A run. If LOCK-009 is a phantom reference (cited but undefined), then every Sleeve A PR body that "references LOCK-001, LOCK-002, LOCK-007, LOCK-009 minimum" is citing a file that does not lock what the PR claims it locks. CI guards `lock_integrity.yml` and `universe_lock.yml` may pass tautologically (hashing whatever is in `LOCK-009.md` regardless of content) but the audit trail is broken.
+
+### Proposed approach
+
+1. **Inspect** `optionsr_logs/decisions/LOCK-009.md` first.
+2. **Case A path:** amend `config/universe.yaml` header to remove the "NOT YET locked" phrase; delete `optionsr_logs/decisions/LOCK-009 2.md` (Finder duplicate); confirm `lock_integrity.yml` hashes LOCK-009.md and `universe_lock.yml` references it.
+3. **Case B path:** rewrite `LOCK-009.md`. Content must include:
+   - 113-ticker universe sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`.
+   - The dedup'd union of all `tickers:` buckets in `config/universe.yaml` as the canonical roster (or by reference).
+   - Status: ACTIVE.
+   - Decision rationale + revoke conditions (per LOCK template in other LOCK-NN.md files).
+   - Then perform Case A steps 2 in the same PR.
+4. **Verify** `lock_integrity` CI hashes LOCK-009.md and `universe_lock` CI gates PRs touching `config/universe.yaml` against it. Run a no-op universe-change canary PR to prove both CI workflows green on the reconciled state.
+
+### LOCK implications
+
+**Authors / reconciles LOCK-009.** This is the LOCK file itself, not a downstream lock claim.
+
+### Acceptance criteria
+
+Lead-A re-runs the kickoff-prompt preflight; LOCK-009 line passes iff:
+
+- `optionsr_logs/decisions/LOCK-009.md` exists, status ACTIVE, body codifies the 113-ticker universe + sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`.
+- `optionsr_logs/decisions/LOCK-009 2.md` is deleted.
+- `config/universe.yaml` header no longer contains "NOT YET locked".
+- `lock_integrity.yml` CI green; the workflow's hash of `LOCK-009.md` is committed to its lockfile or equivalent.
+- `universe_lock.yml` CI references LOCK-009 in its denial message for any PR mutating `config/universe.yaml`.
+- A no-op universe-change canary PR fails on `universe_lock.yml` citing LOCK-009.
+
+### Suggested PR name
+
+**PR-Q.0.5** — `docs(decisions): LOCK-009 author/reconcile + universe.yaml header amend + cleanup`.
+
+---
+
+## Sequencing
+
+Lead-Infra blockers can run in parallel except for these constraints:
+
+- **Blocker 2 depends on Blocker 4a** (Lead-Platform bucket canonicalization). Sequence: 4a → 2.
+- **Blocker 5** can run in parallel with 1 and 2; no dependency.
+- **Blocker 1** is independent.
+
+Recommended order: 1 || 5 first; 4a from Lead-Platform; 2 after 4a.
 
 ---
 
@@ -140,5 +189,6 @@ Lead-A re-runs the kickoff-prompt preflight checklist after this PR merges; the 
 - Phase 9 Lead-A kickoff prompt: `optionsr_logs/handoffs/Phase9_Lead-A_kickoff_prompt.md`
 - Manual §5 (AFML methodology, trial-counter semantics, DSR formula): `docs/manual/OptionsRR_CLAUDE_MANUAL.md` lines 906, 541, 341
 - Manual §10 Phase 9 (Sleeve A end-to-end, Step 9.2 backfill spec): `docs/manual/OptionsRR_CLAUDE_MANUAL.md` lines 995-1044
-- LOCK-002 (registry write-path; precedent for sole-legal-writer pattern): `optionsr_logs/decisions/LOCK-002.md`
-- LOCK-009 (113-ticker universe + sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`): `optionsr_logs/decisions/LOCK-009.md`
+- LOCK-002 (registry write-path; sole-legal-writer pattern precedent): `optionsr_logs/decisions/LOCK-002.md`
+- Companion Lead-Platform handoff (Blockers 3, 4a, 4b): `optionsr_logs/handoffs/Phase9_blockers_to_Lead-Platform.md`
+- Preflight transcript: `optionsr_logs/handoffs/Phase9_preflight_summary.md`
