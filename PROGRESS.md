@@ -3771,3 +3771,48 @@ LOCK-009 is Case A — file already codifies the 113-ticker universe + sha256
 `9163e1e4...`. `config/universe.yaml` header still says "NOT YET locked".
 PR-Q.0.5 will: amend the header, delete `LOCK-009 2.md` Finder duplicate,
 verify CI guards, run canary PR.
+
+## 2026-05-21 · PR-Q.0.5 MERGED — LOCK-009 codification + universe.yaml header reconcile
+
+PR #54 squash `1b39490` landed on `main`. Blocker 5 (Phase 9 Sleeve A
+preflight) is now cleared.
+
+**Case A** — LOCK-009.md was already correct; `config/universe.yaml` header
+was wrong. Fix was small: header edit + sha256 chain update + Finder
+duplicate deletion.
+
+**What shipped (tracked):**
+
+- `config/universe.yaml`: header stripped of "NOT YET locked under a LOCK
+  file — LOCK-009 candidate before Phase 9"; now reads "Locked under
+  LOCK-009" with reference to mutation procedure.
+- `optionsr_logs/decisions/LOCK-009.md`: pinned sha256 updated from
+  `9163e1e4...` → `d1c5317d...` (reflects header edit; universe content
+  unchanged); Evidence section updated to remove stale "candidate before
+  Phase 9" language.
+- `optionsr_logs/decisions/lock_manifest.txt`: LOCK-009.md hash updated
+  (`776b150a...` → `632709e1...`).
+
+**Finder duplicates deleted (untracked — not in git history):**
+- `optionsr_logs/decisions/LOCK-009 2.md`
+- `scripts/compute_ship_metrics 2.py`
+- `scripts/per_ticker_lint 2.py`
+
+**CI:** 9/9 green (all workflows including new `trial_manifest_guard`).
+`universe_lock.yml` and `lock_integrity.yml` both passed, confirming the
+sha256 chain is consistent.
+
+**Canary PR #55:** Opened with a no-op `config/universe.yaml` edit (no
+LOCK-009.md update). `universe_lock` FAILED with step name "Verify
+config/universe.yaml SHA256 matches LOCK-009" — confirming the guard cites
+LOCK-009 and blocks unauthorized mutations. Closed without merge.
+
+**LOCK references:** LOCK-001 (boundary), LOCK-009 (reconciled, sha256
+updated).
+
+### Next
+
+Both Lead-Infra PRs for this session are merged. PR-Q.0.2 (34-ticker ORATS
+backfill) is intentionally NOT started — awaiting Lead-Platform's PR-Q.0.4
+(bucket canonicalization + LOCK-012). Charles will spawn Lead-Infra in a
+fresh session for PR-Q.0.2 once PR-Q.0.4 lands.
