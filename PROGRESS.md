@@ -3454,3 +3454,133 @@ dep-add PRs.
 PR-P.2.6 (Lead-Runtime, LOCK-006 §3 soft-fail emission) remains the
 top of the queue, unchanged by this PR. Phase 9 Sleeve A (`lead-a`)
 also remains unblocked.
+
+## 2026-05-20 — PR-P.2.6 MERGED · Phase 8.5 closeout chain COMPLETE end-to-end
+
+PR #50 (Lead-Runtime, branch `lead-runtime/pr-p-2-6-monitor-agent-soft-fail`,
+squash `690b550`) shipped the LOCK-006 §3 SOFT-tier
+`regime_agreement_soft_fail` emission consumer on top of the Monitor
+Agent scaffold from PR-P.2.6.0. With this merge, the **Phase 8.5
+closeout chain is complete end-to-end**:
+
+```
+PR-P.2.1     (b6c3124)  promote.py --artifact-sha256
+PR-P.2.1.0.1 (b27083d)  promote.py --amend
+PR-P.2.1.a   (ce1d52d)  registry artifact_sha256 backfill
+PR-P.2.2     (70ac847)  drop hardcoded sha256 manifest; read from registry
+PR-P.2.3     (6391c89)  MarketState v1.1.0 contract + LOCK-010
+PR-P.2.3.b   (e0b53c9)  MarketState producer wired to ORATS+UW
+PR-P.2.3.b.1 (51b122d)  force-push + LOCK-007 persona governance
+PR-P.2.4     (9956847)  LOCK-001 carve-out + pyproject ownership + LOCK-006 §3
+PR-P.2.5     (b821528)  per_fold_metrics.agreement_pct_by_fold registry schema
+PR-P.2.6.0   (951e688)  Monitor Agent scaffold + lib/registry + lib/structured_log
+PR-cal-dep   (60ec269)  exchange_calendars dep replaces hardcoded NYSE holidays
+PR-P.2.6     (690b550)  Monitor Agent regime_agreement_soft_fail emission ← THIS
+```
+
+Phase 8 audit observations #1, #2, #3, #4, #5 all closed.
+
+### What landed (PR-P.2.6 specifically)
+
+- `src/optionsr/agents/monitor.py` (77 → 188 lines): module-level
+  constants `REGIME_AGREEMENT_SOFT_LOW = 0.60`,
+  `REGIME_AGREEMENT_PASS_LOW = 0.70`, and `LIVE_REGIME_ARTIFACT_KEY =
+  "regime_v0_1_0"`; new `_get_live_regime_last_fold_agreement()` helper
+  using `lib.registry.load_entry` with `try/except RuntimeError` →
+  returns `None` cleanly on missing entry/field/empty list; extended
+  `MonitorAgent.on_paper_trade_bar(bar)` to emit
+  `regime_agreement_soft_fail` via `lib.structured_log.emit_event`
+  when the live regime artifact's last `agreement_pct_by_fold` value
+  is in `[0.60, 0.70)`; `__init__(*, slot="current_paper")`
+  keyword-only for slot routing. `TODO(regime_v0_2_0)` marks the
+  future glob-and-pick-latest follow-up.
+- `tests/agents/test_monitor.py` (74 → 472 lines, +17 new tests):
+  4 helper-coverage tests + 13 emission-coverage tests (boundaries
+  0.60 / 0.70, last-fold semantics, every-bar emission on 10 calls,
+  all event-field assertions). All 5 scaffold tests from PR-P.2.6.0
+  pass UNMODIFIED.
+
+### Three decisions documented
+
+1. **Rate limiting:** literal-every-bar emission per LOCK-006 §3
+   wording. Cheap YAML re-parse; picks up registry updates without
+   process restart; downstream dedupes if log volume becomes hot.
+2. **`bar_ts` field:** included as ISO-8601 — without it, events
+   aren't replayable. LOCK-006 §3's listed fields are not normative.
+3. **Multi-version glob:** hardcoded `regime_v0_1_0` constant;
+   `TODO(regime_v0_2_0)` marker for the future glob-and-pick-latest
+   case.
+
+### Two intentional micro-deviations from brief (both accepted as improvements)
+
+1. **`LIVE_REGIME_ARTIFACT_KEY` constant** (a third module-level const
+   beyond the two thresholds enumerated) — cleaner than inlining
+   `"regime_v0_1_0"` as a magic string in helper + TODO comment.
+2. **`slot: str = "current_paper"` keyword-only `__init__`** —
+   preserves all zero-arg scaffold-test invocations; positional
+   invocations break loudly.
+
+### Live registry sanity — read-me for future-Charles
+
+```
+last_fold = 0.849162 → tier = PASS  (24 folds, range [0.6444, 0.9374])
+```
+
+The live `regime_v0_1_0` artifact's most recent CPCV fold agreement
+is **0.849** — comfortably in the PASS tier (≥ 0.70). Soft-fail
+emission will **NEVER** fire against the current registry under normal
+operation. The emission code path is in **vigilance mode, not alert
+mode**: it would only fire if a future regime artifact (e.g.
+`regime_v0_2_0` after a retrain on degraded data) lands with a
+last-fold ∈ [0.60, 0.70). All SOFT-tier coverage in this PR's tests is
+fixture-based (synthetic registry YAMLs in `tmp_path`).
+
+**This is the expected, healthy steady-state.** If future-Charles
+greps logs for `regime_agreement_soft_fail` and finds nothing, that's
+not a bug — that's the system reporting it's working as designed.
+
+### Merge mechanics
+
+CI 8/8 green. Head was `BEHIND` by 1 commit at merge time (PR-cal-dep
+`60ec269` landed on main between Lead-Runtime branch creation and
+merge time); Charles authorized `--admin` squash merge. GitHub handled
+the behind-state cleanly and the `X-Promoted-By: lead-runtime` trailer
+survived onto squash commit `690b550` verbatim.
+
+### Verification post-merge
+
+- `grep -c 'REGIME_AGREEMENT_SOFT_LOW\|regime_agreement_soft_fail\|LIVE_REGIME_ARTIFACT_KEY' src/optionsr/agents/monitor.py` → **10**. Consumer landed.
+- `git show 690b550 --format='%B' --no-patch | grep -i 'X-Promoted-By'` → `X-Promoted-By: lead-runtime`. Trailer preserved.
+- Local pull required stashing stale local copies of `tests/data/test_market_state_producer.py` + neighboring test files (same worktree-cross-contamination pattern as PR-P.2.3 / PR-P.2.5 merges). Stash inventory now carries 3 recoverable stashes (`@{0}` PR-P.2.6, `@{1}` PR-P.2.5, `@{2}` PR-P.2.3) — droppable once you've confirmed the canonical merged versions on main.
+
+### Scope notes
+
+- `src/optionsr/agents/regime.py` untouched.
+- `src/optionsr/lib/**`, `src/optionsr/sleeves/**`,
+  `src/optionsr/contracts.py`, `models/registry.yaml`,
+  `scripts/promote.py`, `infra/**` all untouched.
+- No LOCK file modified. LOCK-001, LOCK-006 §3, LOCK-007 referenced.
+- `.claude/hooks/`, `.github/workflows/**` untouched.
+- `pyproject.toml` untouched (no new deps from this PR; PR-cal-dep
+  added `exchange_calendars` separately).
+- No `Co-Authored-By` / `Generated with Claude Code` trailers.
+
+### Final forward queue (post-Phase-8.5)
+
+| Item | Owner | Status |
+|---|---|---|
+| **Phase 8.5 closeout chain (PR-P.2.1 → PR-P.2.6)** | — | **COMPLETE** |
+| PR-P.2.6.0.1 — `regime.py` DRY refactor (consume `lib.registry` directly) | Lead-Runtime | open (low-priority) |
+| **Phase 9 Sleeve A** end-to-end | `lead-a` persona | **next major workstream** |
+
+### Next
+
+**Phase 9 Sleeve A** (`lead-a` persona, `worktrees/sleeve-A-v0.1.0/`)
+is now the natural next major workstream. The full Regime Agent
+infrastructure (model + contract + producer + monitor + governance)
+is in place; a strategy sleeve consuming
+`current_paper.regime_v0_1_0` predictions can be built on top.
+
+PR-P.2.6.0.1 (the DRY refactor pairing with PR-P.2.6.0's Edit 4 skip)
+remains low-priority and can land in parallel whenever convenient —
+not gating anything.
