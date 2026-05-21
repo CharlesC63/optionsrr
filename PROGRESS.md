@@ -3691,3 +3691,83 @@ in parallel; only blocker 4a's bucket-name decision is a soft dependency
 for blocker 2's backfill target path. Once all five blocker PRs land,
 re-paste the Phase 9 kickoff prompt — preflight should pass and Sleeve A
 v0.1.0 can run end-to-end against the 113-ticker LOCK-009 universe.
+
+---
+
+## 2026-05-21 · Phase 9 unblock chain — Lead-Infra (PR-Q.0.1 + PR-Q.0.5) dispatched
+
+Charles spawned the Lead-Infra unblock session per
+`optionsr_logs/handoffs/Phase9_LeadInfra_unblock_kickoff_prompt.md`. Two
+small PRs queued sequentially in one session:
+
+- **PR-Q.0.1** — `scripts/log_trial.py` with `--read` / `--increment` /
+  `--history` (atomic via tempfile + `os.replace` + advisory
+  `fcntl.flock`); initialize canonical trial manifest (Lead-A advised
+  `optionsr_logs/trial_manifest.json`); author LOCK-011 pinning path +
+  sole-legal-writer semantics + schema + monotonicity; add CI guard
+  `.github/workflows/trial_manifest_guard.yml` paralleling
+  `registry_guard.yml`.
+- **PR-Q.0.5** — Inspect `optionsr_logs/decisions/LOCK-009.md`; reconcile
+  vs `config/universe.yaml` header self-declaring "NOT YET locked". Case A
+  (already codified) → amend header + delete Finder duplicate
+  `LOCK-009 2.md`. Case B (placeholder) → author the LOCK first then
+  Case A. Case C (conflict) → STOP. Verify `lock_integrity.yml` hashes
+  LOCK-009 and `universe_lock.yml` references it.
+
+PR-Q.0.2 (34-ticker ORATS backfill) intentionally NOT started — waits on
+Lead-Platform's PR-Q.0.4 (bucket canonicalization + LOCK-012) merging
+first. Charles will spawn Lead-Infra in a fresh session for PR-Q.0.2
+once PR-Q.0.4 lands.
+
+### Next
+
+Wait for Lead-Infra's final report covering both PR URLs + squash SHAs +
+closeout commit SHAs + MASTER_LOG one-liners. After both land, the
+Lead-Platform unblock chain (PR-Q.0.3 + PR-Q.0.4) can be spawned in
+parallel; PR-Q.0.4 unblocks PR-Q.0.2. Once all five blocker PRs land,
+re-paste the Phase 9 Lead-A kickoff prompt and Sleeve A v0.1.0 should
+clear preflight.
+
+## 2026-05-21 · PR-Q.0.1 MERGED — trial counter write-path (scripts/log_trial.py + LOCK-011)
+
+PR #52 squash `df759ba` landed on `main`. Blocker 1 (Phase 9 Sleeve A
+preflight) is now cleared.
+
+**What shipped:**
+
+- `scripts/log_trial.py` — sole legal writer for
+  `optionsr_logs/trial_manifest.json`. CLI flags `--read` / `--increment`
+  / `--history`. Two-layer atomic locking: `threading.Lock` (intra-process)
+  + `fcntl.flock(LOCK_EX)` (inter-process). Write via tempfile +
+  `os.replace`. Emits `X-Trial-Logged-By: log_trial.py` to stderr on
+  `--increment` for the caller to apply as a git trailer.
+- `optionsr_logs/trial_manifest.json` — initialised at `{"n": 0,
+  "history": []}`.
+- `optionsr_logs/decisions/LOCK-011.md` — Status ACTIVE. Pins: canonical
+  path, sole-legal-writer, atomic-increment semantics, schema
+  `{"n": int, "history": [...]}`, monotonicity. Mirrors LOCK-002 pattern.
+- `optionsr_logs/decisions/lock_manifest.txt` — LOCK-011 hash appended.
+- `.github/workflows/trial_manifest_guard.yml` — CI guard parallel to
+  `registry_guard.yml`; rejects manifest mutations without
+  `X-Trial-Logged-By: log_trial.py` trailer.
+- `tests/registry/test_log_trial.py` — 12 tests; all pass.
+
+**Manifest path decision:** `optionsr_logs/trial_manifest.json` (Manual §5
+line 906). The Phase 9 Lead-A kickoff prompt's `data/trial_manifest.txt`
+candidate wording is superseded by LOCK-011; no doc amend needed.
+
+**CI:** 8/8 green (contract-compat, import_linter, lock_integrity,
+per_ticker_guard, pytest, registry_guard, ship-rule, trial_manifest_guard,
+universe_lock). First-run failure on `trial_manifest_guard` resolved by
+adding `X-Trial-Logged-By: log_trial.py` trailer to the bootstrap commit
+(authorized write) + force-push to own `lead-infra/**` branch.
+
+**LOCK references:** LOCK-001 (boundary), LOCK-002 (precedent), LOCK-011
+(new).
+
+### Next (PR-Q.0.5)
+
+LOCK-009 is Case A — file already codifies the 113-ticker universe + sha256
+`9163e1e4...`. `config/universe.yaml` header still says "NOT YET locked".
+PR-Q.0.5 will: amend the header, delete `LOCK-009 2.md` Finder duplicate,
+verify CI guards, run canary PR.
