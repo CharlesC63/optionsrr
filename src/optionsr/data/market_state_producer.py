@@ -21,7 +21,7 @@ Field sources (operators read this when feeds break):
     | spx_last             | ORATS live /tickers endpoint (Decimal)                    |
     | vix_last             | ORATS live /tickers endpoint (Decimal; raises if 0)       |
     | realized_vol_5d      | rolling 5d realized vol from ORATS /hist/dailies bars     |
-    | is_holiday           | _NYSE_HOLIDAYS_2026_2030 lookup (bool)                    |
+    | is_holiday           | exchange_calendars XNYS — True iff non-session day        |
     | spy_logret_lag1      | log(close_t / close_t-1) from ORATS /hist/dailies bars    |
     | vix_slope            | (iv90d - iv30d) / iv30d from ORATS live /cores endpoint   |
     | gex_total            | UW /api/stock/{ticker}/spot-exposures/strike via UwClient  |
@@ -50,6 +50,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import exchange_calendars as xcals
 import httpx
 
 from optionsr.contracts import MarketState
@@ -64,92 +65,31 @@ from optionsr.data.uw import UwAuthError, UwClient, UwRateLimitError, resolve_uw
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# NYSE holiday calendar 2026-2030.
+# NYSE calendar singleton.
 #
-# Source: https://www.nyse.com/markets/hours-calendars (full-closure dates
-# only; early-close days are NOT encoded — session classification uses the
-# RTH window 09:30-16:00 ET regardless).
+# Uses exchange_calendars 'XNYS' — the canonical NYSE schedule maintained by
+# the Quantopian-alumni-led project (gerrymanoim/exchange_calendars).  Covers
+# full historical sessions + scheduled future closures + early-close half-days.
+# Library is 100% offline at lookup time (calendar data ships in the wheel).
 #
-# Sat/Sun roll-forward convention: if a holiday falls on Sat, the prior Fri
-# is the closure; if it falls on Sun, the following Mon is the closure.
-# This list encodes the ACTUAL market closure date (already rolled).
+# We construct ONE module-level singleton with an explicit [1990-01-01, 2050-12-31]
+# bound: the library defaults to [first_session, today+~1y] for performance,
+# which is too narrow once the producer is asked about any date beyond next
+# year (it raises DateOutOfBounds).  A 60-year bound is cheap (~ms to build)
+# and covers everything the producer will plausibly be asked about.
 #
-# Revisit when carry-forward queue item #2 (pyproject.toml ownership)
-# resolves and a real exchange-calendar dep can be authorized.  Tracked as
-# a MASTER_LOG follow-up by PR-P.2.3.b's closeout entry.
-#
-# If ``as_of`` falls outside 2026-2030, ``_is_nyse_holiday`` returns False
-# with a WARNING (degraded fallback — acceptable for v0.1.0 testing).
+# Semantics: ``_is_nyse_holiday(d)`` returns True iff d is a NYSE non-session
+# day — that is, weekend OR full-closure holiday.  Early-close half-days
+# (e.g. day after Thanksgiving) ARE sessions and return False.
 # ---------------------------------------------------------------------------
 
-_NYSE_HOLIDAY_RANGE_START = date(2026, 1, 1)
-_NYSE_HOLIDAY_RANGE_END = date(2030, 12, 31)
+_NYSE_CALENDAR_START = "1990-01-01"
+_NYSE_CALENDAR_END = "2050-12-31"
 
-_NYSE_HOLIDAYS_2026_2030: frozenset[date] = frozenset(
-    {
-        # --- 2026 ---
-        date(2026, 1, 1),    # New Year's Day
-        date(2026, 1, 19),   # Martin Luther King Jr. Day
-        date(2026, 2, 16),   # Washington's Birthday (Presidents' Day)
-        date(2026, 4, 3),    # Good Friday
-        date(2026, 5, 25),   # Memorial Day
-        date(2026, 6, 19),   # Juneteenth National Independence Day
-        date(2026, 7, 3),    # Independence Day (observed; Jul 4 is Sat)
-        date(2026, 9, 7),    # Labor Day
-        date(2026, 11, 26),  # Thanksgiving Day
-        date(2026, 12, 25),  # Christmas Day
-        # --- 2027 ---
-        date(2027, 1, 1),    # New Year's Day
-        date(2027, 1, 18),   # Martin Luther King Jr. Day
-        date(2027, 2, 15),   # Washington's Birthday
-        date(2027, 3, 26),   # Good Friday
-        date(2027, 5, 31),   # Memorial Day
-        date(2027, 6, 18),   # Juneteenth (observed; Jun 19 is Sat)
-        date(2027, 7, 5),    # Independence Day (observed; Jul 4 is Sun)
-        date(2027, 9, 6),    # Labor Day
-        date(2027, 11, 25),  # Thanksgiving Day
-        date(2027, 12, 24),  # Christmas Day (observed; Dec 25 is Sat)
-        # --- 2028 ---
-        date(2028, 1, 17),   # Martin Luther King Jr. Day
-        date(2028, 2, 21),   # Washington's Birthday
-        date(2028, 4, 14),   # Good Friday
-        date(2028, 5, 29),   # Memorial Day
-        date(2028, 6, 19),   # Juneteenth
-        date(2028, 7, 4),    # Independence Day
-        date(2028, 9, 4),    # Labor Day
-        date(2028, 11, 23),  # Thanksgiving Day
-        date(2028, 12, 25),  # Christmas Day
-        # 2028: New Year's Day (Jan 1) is a Saturday; observed Fri Dec 30, 2027
-        date(2027, 12, 31),  # New Year's Day 2028 observed (Dec 31, 2027 Fri)
-        # --- 2029 ---
-        date(2029, 1, 1),    # New Year's Day
-        date(2029, 1, 15),   # Martin Luther King Jr. Day
-        date(2029, 2, 19),   # Washington's Birthday
-        date(2029, 3, 30),   # Good Friday
-        date(2029, 5, 28),   # Memorial Day
-        date(2029, 6, 19),   # Juneteenth
-        date(2029, 7, 4),    # Independence Day
-        date(2029, 9, 3),    # Labor Day
-        date(2029, 11, 22),  # Thanksgiving Day
-        date(2029, 12, 25),  # Christmas Day
-        # --- 2030 ---
-        date(2030, 1, 1),    # New Year's Day
-        date(2030, 1, 21),   # Martin Luther King Jr. Day
-        date(2030, 2, 18),   # Washington's Birthday
-        date(2030, 4, 19),   # Good Friday
-        date(2030, 5, 27),   # Memorial Day
-        date(2030, 6, 19),   # Juneteenth
-        date(2030, 7, 4),    # Independence Day
-        date(2030, 9, 2),    # Labor Day
-        date(2030, 11, 28),  # Thanksgiving Day
-        date(2030, 12, 25),  # Christmas Day
-    }
-)
-
-# Assertion: constant covers the declared range (catch copy-paste truncation).
-assert len(_NYSE_HOLIDAYS_2026_2030) >= 48, (
-    f"_NYSE_HOLIDAYS_2026_2030 has only {len(_NYSE_HOLIDAYS_2026_2030)} entries — "
-    "expected ~50; check for truncation"
+_NYSE_CALENDAR: xcals.ExchangeCalendar = xcals.get_calendar(
+    "XNYS",
+    start=_NYSE_CALENDAR_START,
+    end=_NYSE_CALENDAR_END,
 )
 
 # ---------------------------------------------------------------------------
@@ -170,21 +110,20 @@ _DAILIES_LOOKBACK_CALENDAR_DAYS = 12  # 12 cal days covers 7+ trading days
 
 
 def _is_nyse_holiday(d: date) -> bool:
-    """Return True if ``d`` is a NYSE full-closure holiday.
+    """Return True iff ``d`` is a NYSE non-session day (weekend or holiday).
 
-    If ``d`` falls outside 2026-2030 (the range covered by
-    ``_NYSE_HOLIDAYS_2026_2030``), returns False and logs a WARNING.
-    This is a degraded fallback — acceptable for v0.1.0 testing; revisit
-    once a real exchange-calendar dep is authorized (see module header).
+    Uses the ``_NYSE_CALENDAR`` (XNYS) singleton.  Coverage:
+      * Full historical sessions back to 1990-01-01.
+      * Scheduled future closures through 2050-12-31.
+      * Holiday observance follows NYSE rules (e.g. NYD-on-Saturday is NOT
+        observed on the preceding Friday — see Rule 7.2).
+
+    Early-close half-days (e.g. day after Thanksgiving, Christmas Eve) ARE
+    sessions and return False — ``is_session`` is the correct primitive.
+    A separate ``is_early_close`` field could be added in a future MarketState
+    version bump but is out of scope here.
     """
-    if d < _NYSE_HOLIDAY_RANGE_START or d > _NYSE_HOLIDAY_RANGE_END:
-        logger.warning(
-            "_is_nyse_holiday: date %s is outside the 2026-2030 hardcoded range; "
-            "returning False (degraded fallback — calendar not authoritative)",
-            d,
-        )
-        return False
-    return d in _NYSE_HOLIDAYS_2026_2030
+    return not _NYSE_CALENDAR.is_session(d.isoformat())
 
 
 def _classify_session(
@@ -224,7 +163,7 @@ def _classify_session(
     # DST end:   1st Sunday of November → UTC 06:00 (EST begins)
     # Approximate ET as UTC-4 (EDT) between mid-Mar and early-Nov, else UTC-5 (EST).
     dst_start = _nth_weekday_of_month(year, 3, 6, 2)  # 2nd Sunday of March
-    dst_end = _nth_weekday_of_month(year, 11, 6, 1)   # 1st Sunday of November
+    dst_end = _nth_weekday_of_month(year, 11, 6, 1)  # 1st Sunday of November
 
     dst_start_utc = datetime(year, dst_start.month, dst_start.day, 7, 0, 0, tzinfo=UTC)
     dst_end_utc = datetime(year, dst_end.month, dst_end.day, 6, 0, 0, tzinfo=UTC)
@@ -260,10 +199,10 @@ def _classify_session(
         return "closed"
 
     # Session windows (in minutes from midnight ET)
-    pre_start = 4 * 60       # 04:00
+    pre_start = 4 * 60  # 04:00
     rth_start = 9 * 60 + 30  # 09:30
-    rth_end = 16 * 60        # 16:00
-    post_end = 20 * 60       # 20:00
+    rth_end = 16 * 60  # 16:00
+    post_end = 20 * 60  # 20:00
 
     if pre_start <= et_time_minutes < rth_start:
         return "pre"
@@ -453,9 +392,7 @@ def _fetch_orats_live(
         )
     rows: list[dict[str, Any]] = payload.get("data", [])
     if not rows:
-        raise OratsHistHTTPError(
-            f"ORATS /tickers returned empty data for {ticker}"
-        )
+        raise OratsHistHTTPError(f"ORATS /tickers returned empty data for {ticker}")
     return dict(rows[0])
 
 
@@ -481,9 +418,7 @@ def _fetch_orats_cores_live(
         )
     rows: list[dict[str, Any]] = payload.get("data", [])
     if not rows:
-        raise OratsHistHTTPError(
-            f"ORATS /cores returned empty data for {ticker}"
-        )
+        raise OratsHistHTTPError(f"ORATS /cores returned empty data for {ticker}")
     return dict(rows[0])
 
 
@@ -565,7 +500,7 @@ def build_market_state(
         | spx_last             | ORATS live /tickers (stockPrice for "SPX" index)          |
         | vix_last             | ORATS live /tickers (stockPrice for "VIX" index)          |
         | realized_vol_5d      | rolling 5d realized vol from ORATS /hist/dailies (SPY)    |
-        | is_holiday           | _NYSE_HOLIDAYS_2026_2030 lookup                           |
+        | is_holiday           | exchange_calendars XNYS — True iff non-session day        |
         | spy_logret_lag1      | log(close_t/close_t-1) from ORATS /hist/dailies (SPY)     |
         | vix_slope            | (iv90d - iv30d) / iv30d from ORATS live /cores (VIX)      |
         | gex_total            | UW /api/stock/{ticker}/spot-exposures/strike (SPY)        |
@@ -641,9 +576,7 @@ def build_market_state(
     if orats_client is not None:
         spy_closes = orats_client.dailies_closes("SPY")
     else:
-        spy_closes = _fetch_orats_dailies(
-            "SPY", token=orats_token, as_of=as_of_et_date
-        )
+        spy_closes = _fetch_orats_dailies("SPY", token=orats_token, as_of=as_of_et_date)
 
     realized_vol_5d = _realized_vol_5d(spy_closes)
     if not math.isfinite(realized_vol_5d):

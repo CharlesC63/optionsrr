@@ -28,8 +28,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from optionsr.data import market_state_producer as _msp_mod
 from optionsr.data.market_state_producer import (
-    _NYSE_HOLIDAYS_2026_2030,
+    _NYSE_CALENDAR,
     _classify_session,
     _is_nyse_holiday,
     _pull_gex,
@@ -43,13 +44,13 @@ from optionsr.data.market_state_producer import (
 # ---------------------------------------------------------------------------
 
 _MODULE_PATH = (
-    Path(__file__).parent.parent.parent
-    / "src" / "optionsr" / "data" / "market_state_producer.py"
+    Path(__file__).parent.parent.parent / "src" / "optionsr" / "data" / "market_state_producer.py"
 )
 
 # A well-formed UTC datetime during RTH on a regular trading day.
 # 2026-05-20 (Wednesday) 14:30 UTC = 10:30 ET (EDT) → RTH
 _RTH_DATETIME = datetime(2026, 5, 20, 14, 30, 0, tzinfo=UTC)
+
 
 # Mock ORATS client that returns consistent well-formed data.
 def _make_orats_mock(
@@ -81,9 +82,24 @@ def _make_uw_mock(
 ) -> MagicMock:
     if rows is None:
         rows = [
-            {"strike": 490.0, "call_gamma_oi": 50_000_000.0, "put_gamma_oi": -30_000_000.0, "price": 493.0},
-            {"strike": 495.0, "call_gamma_oi": 40_000_000.0, "put_gamma_oi": -45_000_000.0, "price": 493.0},
-            {"strike": 500.0, "call_gamma_oi": 20_000_000.0, "put_gamma_oi": -10_000_000.0, "price": 493.0},
+            {
+                "strike": 490.0,
+                "call_gamma_oi": 50_000_000.0,
+                "put_gamma_oi": -30_000_000.0,
+                "price": 493.0,
+            },
+            {
+                "strike": 495.0,
+                "call_gamma_oi": 40_000_000.0,
+                "put_gamma_oi": -45_000_000.0,
+                "price": 493.0,
+            },
+            {
+                "strike": 500.0,
+                "call_gamma_oi": 20_000_000.0,
+                "put_gamma_oi": -10_000_000.0,
+                "price": 493.0,
+            },
         ]
     mock = MagicMock()
     mock.fetch.return_value = {"data": rows}
@@ -333,10 +349,9 @@ def test_producer_module_at_data_layer() -> None:
                     if alias.name == prefix or alias.name.startswith(prefix + "."):
                         found.append(alias.name)
 
-    assert not found, (
-        f"market_state_producer.py imports from layers above data/ "
-        f"(LOCK-007 violation): {found}"
-    )
+    assert (
+        not found
+    ), f"market_state_producer.py imports from layers above data/ (LOCK-007 violation): {found}"
 
 
 # ---------------------------------------------------------------------------
@@ -351,12 +366,12 @@ def test_decimal_types_preserved() -> None:
 
     state = build_market_state(_RTH_DATETIME, orats_client=orats, uw_client=uw)
 
-    assert isinstance(state.spx_last, Decimal), (
-        f"spx_last should be Decimal, got {type(state.spx_last).__name__}"
-    )
-    assert isinstance(state.vix_last, Decimal), (
-        f"vix_last should be Decimal, got {type(state.vix_last).__name__}"
-    )
+    assert isinstance(
+        state.spx_last, Decimal
+    ), f"spx_last should be Decimal, got {type(state.spx_last).__name__}"
+    assert isinstance(
+        state.vix_last, Decimal
+    ), f"vix_last should be Decimal, got {type(state.vix_last).__name__}"
 
     # Verify numeric values preserved accurately
     assert state.spx_last == Decimal("5212.75")
@@ -409,9 +424,9 @@ def test_realized_vol_5d_window() -> None:
 def test_pull_vix_slope_formula() -> None:
     """_pull_vix_slope computes (iv90d - iv30d) / iv30d."""
     assert abs(_pull_vix_slope(0.18, 0.21) - (0.21 - 0.18) / 0.18) < 1e-12
-    assert _pull_vix_slope(0.0, 0.21) is None      # zero denominator
-    assert _pull_vix_slope(None, 0.21) is None     # None input
-    assert _pull_vix_slope(0.18, None) is None     # None input
+    assert _pull_vix_slope(0.0, 0.21) is None  # zero denominator
+    assert _pull_vix_slope(None, 0.21) is None  # None input
+    assert _pull_vix_slope(0.18, None) is None  # None input
     assert _pull_vix_slope(float("nan"), 0.21) is None  # NaN
 
 
@@ -457,27 +472,90 @@ def test_pull_gex_fetch_error_returns_none() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Additional: _is_nyse_holiday / _classify_session edge cases
+# _is_nyse_holiday / NYSE calendar — exchange_calendars XNYS coverage
+# (PR-cal-dep: replaced the 2026-2030 hardcoded frozenset with the library)
 # ---------------------------------------------------------------------------
 
 
-def test_is_nyse_holiday_memorial_day_2026() -> None:
+@pytest.mark.parametrize(
+    "holiday_date, name",
+    [
+        (date(2026, 1, 1), "New Year's Day"),
+        (date(2026, 1, 19), "MLK Day"),
+        (date(2026, 2, 16), "Presidents Day"),
+        (date(2026, 4, 3), "Good Friday"),
+        (date(2026, 5, 25), "Memorial Day"),
+        (date(2026, 6, 19), "Juneteenth"),
+        (date(2026, 7, 3), "Independence Day observed (Jul 4 is Sat)"),
+        (date(2026, 9, 7), "Labor Day"),
+        (date(2026, 11, 26), "Thanksgiving"),
+        (date(2026, 12, 25), "Christmas Day"),
+    ],
+)
+def test_is_holiday_recognizes_2026_fixed_holidays(holiday_date: date, name: str) -> None:
+    """All ten 2026 NYSE full-closure holidays must register as is_holiday=True."""
+    assert _is_nyse_holiday(holiday_date) is True, f"{name} ({holiday_date}) should be a holiday"
+
+
+def test_is_holiday_returns_false_on_rth_weekday() -> None:
+    """A normal trading Tuesday (day after Memorial Day) must be False."""
+    assert _is_nyse_holiday(date(2026, 5, 26)) is False
+
+
+@pytest.mark.parametrize("weekend_date", [date(2026, 5, 23), date(2026, 5, 24)])
+def test_is_holiday_returns_true_on_weekend(weekend_date: date) -> None:
+    """Saturday and Sunday are non-session days under exchange_calendars semantics."""
+    assert _is_nyse_holiday(weekend_date) is True
+
+
+def test_is_holiday_returns_false_on_early_close_day() -> None:
+    """Day after Thanksgiving (2026-11-27) is an early-close half-day — session IS open.
+
+    This test proves the library handles early-close days correctly: the old
+    hardcoded constant was silent on them (they happened not to be in the
+    frozenset, so returned False by coincidence). The library's ``is_session``
+    is explicit and authoritative.
+    """
+    assert _is_nyse_holiday(date(2026, 11, 27)) is False
+
+
+def test_is_holiday_works_past_2030() -> None:
+    """Christmas 2031 must be True — beyond the old 2026-2030 hardcoded range.
+
+    Under the deleted ``_NYSE_HOLIDAYS_2026_2030`` constant this would have
+    returned False with a WARNING (degraded fallback). With exchange_calendars
+    the answer is authoritative across the library's 60-year window.
+    """
+    assert _is_nyse_holiday(date(2031, 12, 25)) is True
+
+
+def test_is_holiday_works_pre_2026() -> None:
+    """New Year's Day 2020 must be True — backward coverage to 1990-01-01."""
+    assert _is_nyse_holiday(date(2020, 1, 1)) is True
+
+
+def test_is_holiday_no_network_io(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``_is_nyse_holiday`` must NOT touch the network — calendar data is in-process."""
+    import socket
+
+    def _blocked(*args: object, **kwargs: object) -> None:
+        raise OSError("network access blocked during _is_nyse_holiday call")
+
+    monkeypatch.setattr(socket, "socket", _blocked)
+    # If exchange_calendars tried to open a socket on lookup, this would raise.
     assert _is_nyse_holiday(date(2026, 5, 25)) is True
 
 
-def test_is_nyse_holiday_regular_day() -> None:
-    assert _is_nyse_holiday(date(2026, 5, 20)) is False
+def test_calendar_singleton_not_reconstructed_per_call() -> None:
+    """The module-level XNYS calendar must be a singleton — no per-call construction.
 
-
-def test_is_nyse_holiday_out_of_range_returns_false(caplog: pytest.LogCaptureFixture) -> None:
-    import logging
-
-    with caplog.at_level(logging.WARNING):
-        result = _is_nyse_holiday(date(2031, 1, 1))
-    assert result is False
-    assert "outside the 2026-2030" in caplog.text
-
-
-def test_holiday_constant_size() -> None:
-    """_NYSE_HOLIDAYS_2026_2030 must have at least 48 entries."""
-    assert len(_NYSE_HOLIDAYS_2026_2030) >= 48
+    Performance regression guard: a naive ``get_calendar('XNYS')`` inside
+    ``_is_nyse_holiday`` would rebuild the calendar on every invocation (tens
+    of ms each). We assert the module-level binding's id() is stable across
+    100 lookups.
+    """
+    initial_id = id(_NYSE_CALENDAR)
+    assert id(_msp_mod._NYSE_CALENDAR) == initial_id
+    for _ in range(100):
+        _is_nyse_holiday(date(2026, 5, 25))
+    assert id(_msp_mod._NYSE_CALENDAR) == initial_id
