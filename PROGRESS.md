@@ -3971,3 +3971,115 @@ Charles runs the 34-ticker backfill out-of-band per the "Out-of-band run
 plan" above. On clean exit (`n_fail == 0`), append the run's
 MASTER_LOG one-liner with the report path. After that, Phase 9 Sleeve A
 v0.1.0 kickoff (`lead-a` persona) is fully unblocked and can be re-spawned.
+
+---
+
+## 2026-05-21 — Phase 9 PR-Q.1 (Lead-Infra) — backfill_orats.py extended to 13 ORATS sources
+
+### Context
+
+LOCK-009 v1 → LOCK-009 v2 (2026-05-21) expanded the ORATS source set
+from 3 → 13 endpoints and the universe from 113 → ~143 tickers ahead of
+a clean-slate backfill into the LOCK-012 canonical bucket
+(`optionsrr-orats-569016464204`). PR-Q.0.2 / PR #57 left the v1 driver
+on `main` configured for the legacy 3-source scheme (`orats`,
+`orats_gex_real`, `vix_slope`); PR-Q.1 rebuilds it around the canonical
+13-source surface and an idempotent month-partition layout.
+
+### What changed in code (branch `feat/PR-Q.1-orats-13-sources`)
+
+- **New package `src/optionsr/ingest/orats/`** (sole-writer territory):
+  - `schemas.py` — per-source `pydantic.BaseModel` (`SourceSchema`)
+    declaring required columns, dtype map, primary key, and
+    `sparse`/`derived` flags. `validate_dataframe()` is the fail-loud
+    gate: missing-column / unknown-column / all-NaN / PK-uniqueness /
+    derived-source rejection.
+  - `pullers.py` — per-endpoint row parsers + `fetch_month(source,
+    ticker, year, month, *, token)` entry point. Reuses
+    `optionsr.data.historical._orats_base` for token resolution
+    (AWS SM → env → `.env`) and HTTP retry/backoff. Derived sources
+    (`gex_real`, `vix_slope`) raise on call — never fetched.
+  - `manifest.py` — `Manifest` dataclass + `build_manifest`,
+    `parquet_sha256`, `row_key_hash` (order-invariant sha256 over
+    primary-key columns). `verify_manifest_matches_bytes` is the
+    idempotency primitive.
+  - `paths.py` — `MonthPartition` (yyyy=YYYY/mm=MM layout), `iter_months`,
+    `parse_out_uri`, `source_prefix`. Locks `CANONICAL_BUCKET =
+    "optionsrr-orats-569016464204"` to LOCK-012.
+  - `universe.py` — `load_universe()` (tier-flat ticker list with dedup)
+    + `load_indices()` (Massive `^TICKER` block reader, kept here so
+    PR-Q.2 reuses the same yaml entry point).
+
+- **Rewritten `scripts/backfill_orats.py`**:
+  - 13 sources: 11 raw fetched + 2 derived (`gex_real`, `vix_slope`)
+    reserved as path-only stubs (status="stub", never invoke fetcher,
+    never write parquet/manifest).
+  - Path layout `historical/{ticker}/{source}/yyyy=YYYY/mm=MM/{ticker}_{source}_{YYYY-MM}.parquet`
+    + sibling `.manifest.json`.
+  - CLI flags: `--universe / --ticker / --source / --years / --start /
+    --end / --limit / --out / --max-rps / --dry-run / --report /
+    --verbose`.
+  - Idempotent: a (ticker, source, month) cell is "clean" iff both
+    parquet + manifest exist AND the manifest's sha matches the parquet
+    bytes. Mismatched, corrupted, or orphaned files trigger refetch.
+  - Per-partition rollback: schema validation failure or write
+    exception deletes any half-written parquet/manifest before marking
+    the cell `fail`.
+  - `--dry-run` enumerates 13 source prefixes per ticker (no API / no
+    S3); full-universe dry-run emits 141 × 13 = 1833 prefixes for the
+    LOCK-009 v2 universe.
+
+- **Rewritten `tests/data/historical/test_backfill_orats.py`**
+  (52 cases): source registry counts, universe loader paths,
+  validate_dataframe positive + negative paths, MonthPartition + month
+  iteration, Manifest round-trip + sha matching, idempotency on local
+  + mocked-S3 backends, derived-source stub semantics, schema-failure
+  rollback, fetcher-exception handling, CLI flag combinations, canonical
+  bucket guard, RateLimiter cadence preservation.
+
+### Verification
+
+- `pytest tests/data/historical/test_backfill_orats.py` → **52 passed**.
+- `pytest tests/data/ tests/scripts/ tests/contracts/` → **315 passed**,
+  no regressions in adjacent tests.
+- `lint-imports` → **6/6 contracts kept** (new `optionsr.ingest`
+  package is unconstrained by Contract 1, imports `optionsr.data`
+  which is below it in the layering hierarchy).
+- `ruff check src/optionsr/ingest/ scripts/backfill_orats.py
+  tests/data/historical/test_backfill_orats.py` → clean.
+- `mypy --strict src/optionsr/contracts.py` → clean.
+- `--dry-run --ticker SPY` prints 13 prefixes (11 raw + 2 derived).
+- `--ticker SPY --source strikes --limit 1` writes 1 month, re-run is
+  `n_skip=1, n_ok=0`.
+
+### Out of scope (this PR)
+
+- Backfill execution itself — PR-Q.3 (Charles OOB, ~15-25 hr).
+- Massive equity OHLCV + indices ingestion — PR-Q.2 (Lead-Infra,
+  reuses `optionsr.ingest.orats.universe` + manifest pattern).
+- `gex_real` + `vix_slope` derivation logic — Lead-C, post-Q.3 PR.
+- Refactor of v1 `orats_cores.py` / `orats_gex_real.py` / `vix_slope.py`
+  fetchers — Phase 9 carryover preserved per plan §11.
+
+### Artifacts
+
+- PR: <https://github.com/CharlesC63/optionsrr/pull/58>
+- Branch: `feat/PR-Q.1-orats-13-sources`
+- Commit: `bc365f1` (single clean commit, no `Co-Authored-By` or
+  `🤖 Generated with Claude Code` trailers per PR-Q chain standing rules)
+
+### Result
+
+PR #58 open, all CI signals green locally, awaiting Charles "merge it"
+gate per the Phase 9 v2 per-PR approval pattern. Once merged, Lead-Infra
+proceeds to PR-Q.2 (`backfill_massive.py` + LOCK-014 draft).
+
+### Next
+
+1. Charles reviews + approves + merges PR #58.
+2. Append PR #58 closeout commit to `main` (MASTER_LOG one-liner +
+   PROGRESS.md "Result" stamp).
+3. Lead-Infra opens PR-Q.2 (`scripts/backfill_massive.py` —
+   ~25 indices + ~143 equity OHLCV) on branch
+   `feat/PR-Q.2-massive-backfill`.
+
