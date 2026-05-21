@@ -279,3 +279,4 @@ notes: |
   Known quirks:
   - BRKB: IBKR symbology is "BRK B" (space). Phase 8 symbology layer.
   - VXX / UVXY: ETN tracking error; per-ticker stationarity recheck.
+# canary no-op edit
