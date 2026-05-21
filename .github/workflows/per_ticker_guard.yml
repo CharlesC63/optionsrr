@@ -55,6 +55,34 @@ jobs:
         if: steps.relevant.outputs.run == 'true'
         run: uv sync --frozen
 
+      - name: Enforce X-Frac-Diff-Fit-By trailer (LOCK-013)
+        if: steps.relevant.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          # Detect whether frac_diff blocks were actually mutated.
+          BASE_REF="${{ github.base_ref || 'main' }}"
+          FRAC_DIFF_CHANGED=$(git diff "origin/${BASE_REF}...HEAD" -- 'feature_registry/per_ticker/*.yaml' \
+            | grep -c '^+.*frac_diff' || true)
+
+          if [[ "$FRAC_DIFF_CHANGED" -eq 0 ]]; then
+            echo "No frac_diff mutations detected — trailer check skipped."
+            exit 0
+          fi
+
+          echo "frac_diff mutations detected (${FRAC_DIFF_CHANGED} added lines). Checking for X-Frac-Diff-Fit-By trailer..."
+
+          # Collect all commit messages in the PR range.
+          COMMITS=$(git log "origin/${BASE_REF}..HEAD" --format="%B")
+
+          if echo "$COMMITS" | grep -qE '^X-Frac-Diff-Fit-By: fit_per_ticker_d\.py$'; then
+            echo "PASS: X-Frac-Diff-Fit-By: fit_per_ticker_d.py trailer found."
+          else
+            echo "::error::frac_diff blocks were mutated but no commit in this PR carries:"
+            echo "::error::  X-Frac-Diff-Fit-By: fit_per_ticker_d.py"
+            echo "::error::See LOCK-013. Only scripts/fit_per_ticker_d.py may write frac_diff entries."
+            exit 1
+          fi
+
       - name: Run per_ticker_lint
         if: steps.relevant.outputs.run == 'true'
         run: uv run python scripts/per_ticker_lint.py
