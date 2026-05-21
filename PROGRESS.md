@@ -2955,3 +2955,46 @@ relocation; #2 pyproject.toml ownership; #5 LOCK-006 wording; the new
 calendar-dep follow-up). Phase 9 (Sleeve A end-to-end via `lead-a`
 persona) is now the natural next workstream.
 
+## 2026-05-20 — PR-P.2.3.b.1 MERGED (persona governance edits)
+
+PR #45 (Lead-Platform, branch `lead-platform/pr-p-2-3-b-1-persona-edits`,
+squash `51b122d`) shipped 6 additive persona-file edits codifying gaps
+surfaced by PR-P.2.3.b. SOFT governance change; no runtime impact.
+
+- **Lead-Runtime persona** (`.claude/agents/lead-runtime.md`) gains
+  TWO new bullets:
+  - *Force-push policy* — pre-authorizes `git push --force` /
+    `--force-with-lease` on self-owned short-lived feature branches
+    (`lead-runtime/**`, `feat/**`, session worktrees); requires
+    explicit user approval on `main`, shared-with-another-agent
+    branches, and mixed-authorship branches.
+  - *LOCK-007 import-chain verification* — must verify any import
+    recommended in a brief / handoff / PR comment against the
+    one-way chain `agents → sleeves → signals → indicators →
+    validation → data → lib` before adopting it; if a brief
+    recommends an upward import, reject + substitute + call out in
+    the PR body.
+- **5 sibling personas** (`lead-{platform,infra,a,b,c}.md`) gain
+  ONLY the mirrored force-push bullet with each lead's own branch
+  prefix substituted and the OTHER 5 leads enumerated in the
+  shared-branch sub-list.
+- **Board personas untouched** (`auditor.md`, `tester.md`,
+  `risk-reviewer.md`) — they don't push.
+
+Diff: 6 files changed, +81 insertions, all under `.claude/agents/`.
+Zero changes under `src/`, `tests/`, `scripts/`, `infra/`,
+`.github/`, `optionsr_logs/decisions/`, or `pyproject.toml`.
+
+CI 8/8 PASS. Squash trailer `X-Promoted-By: lead-platform`.
+
+Updated carry-forward — the policy item that was newly added after
+PR-P.2.3.b's force-push surface is now retired:
+
+| # | Owner | Item | Status |
+|---|---|---|---|
+| policy | you/Lead-Platform | Codify Lead-Runtime force-push exception | **DONE** `51b122d` |
+| 3 | Lead-Runtime | Relocate `StandardScaler` to `optionsr/lib/` | open |
+| 2 | Lead-Platform | Codify `pyproject.toml` ownership | open |
+| 5 | Quants | LOCK-006 §3 wording clarification | open |
+| cal-dep | future | Replace `_NYSE_HOLIDAYS_2026_2030` with real exchange-calendar dep | gated on #2 |
+
