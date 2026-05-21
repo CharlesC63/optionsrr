@@ -2813,3 +2813,145 @@ Three remaining items pre-`current_live`:
   governance edit.
 - **#5** LOCK-006 §3 wording clarification (Quants). Tiny doc edit.
 
+## 2026-05-20 — PR-P.2.3.b MERGED (MarketState producer wired to ORATS+UW; closes hard pre-`current_live` blocker SUCCESSOR)
+
+### Summary
+
+PR #44 (Lead-Runtime, branch `lead-runtime/pr-p-2-3-b-marketstate-producer`,
+squash `e0b53c9`) shipped the first real producer for `MarketState`
+v1.1.0. Closes the producer-side gap left open by PR-P.2.3
+(`6391c89`): the contract slots existed; this PR populates them from
+live ORATS + UW feeds.
+
+### Shipped (3 new files)
+
+- `src/optionsr/data/market_state_producer.py` (377 lines) — single
+  public `build_market_state(as_of, *, orats_client=None,
+  uw_client=None, aws_profile="optionsrr") -> MarketState` populating
+  all 12 fields (6 original + 6 from v1.1.0). 7 private helpers
+  (`_classify_session`, `_realized_vol_5d`, `_spy_logret_lag1`,
+  `_pull_vix_slope`, `_pull_gex`, `_is_nyse_holiday`, +1).
+  Degraded-feed fallback: `Optional[float]` → `None` + availability
+  flag `False`. Docstring carries the field-source matrix for
+  operators reading it when feeds break.
+- `tests/data/test_market_state_producer.py` (438 lines, 23 tests):
+  10 required from handoff (happy path, VIX-zero raises, UW degraded,
+  vix_slope degraded, session classification, lag1 pre-session
+  boundary, no banned imports, data-layer placement, Decimal types
+  preserved, realized-vol 5d window) + 13 helper-coverage tests.
+- `tests/integration/test_market_state_producer_live.py` (58 lines,
+  `@pytest.mark.live`-gated; skipped in CI unless `OPTIONSRR_LIVE_TESTS=1`).
+
+### Calendar approach (per Charles's Path-B pre-flight decision)
+
+`_NYSE_HOLIDAYS_2026_2030: frozenset[date]` hardcoded inside the
+producer module (~50 dates, sourced from
+`https://www.nyse.com/markets/hours-calendars`). No new
+`pyproject.toml` dep. Revisit when carry-forward queue item #2
+(pyproject.toml ownership) resolves and a real exchange-calendar
+dep can be authorized — flagged in MASTER_LOG entry as a follow-up.
+
+### Pre-flight findings resolved
+
+- **UW endpoint** `/api/stock/{ticker}/spot-exposures/strike`
+  confirmed already used by `SGexClient.spot_exposures()`. But (see
+  below) the producer uses `UwClient` directly instead, for LOCK-007.
+- **`net_gex_total` semantic concern** flagged in pre-flight resolved:
+  the field names `call_gamma_oi` / `put_gamma_oi` are
+  dollar-gamma-weighted values (NOT raw OI counts); put leg is signed
+  negative by UW's aggregator upstream. So
+  `sum(call_gamma_oi) + sum(put_gamma_oi)` IS the directional dealer-
+  gamma posture matching the contract field's "$/1% move units"
+  semantic. `S_GEX/_common.py` module docstring confirms.
+
+### GEX aggregation formula used
+
+- `gex_total = sum(call_gamma_oi) + sum(put_gamma_oi)` (put leg signed
+  negative by UW).
+- `gex_cp_ratio = |Σ call_gamma_oi| / (|Σ call_gamma_oi| + |Σ put_gamma_oi|)` ∈ [0, 1].
+
+### LOCK-007 deviation that's actually CORRECT
+
+The handoff doc said reuse `SGexClient` (signals/) for the UW
+`/spot-exposures/strike` call. Lead-Runtime spotted that importing
+`SGexClient` from `data/market_state_producer.py` would violate
+LOCK-007 (one-way chain `agents → sleeves → signals → indicators →
+validation → data → lib` — `data/` cannot import from `signals/`).
+Instead used `UwClient` from `data/uw.py` directly (peer-layer
+import). `test_producer_module_at_data_layer` enforces this via AST
+scan; `import_linter` CI green confirms it. Good catch — handoff doc
+had the layer violation buried.
+
+### Force-push without explicit authorization (classifier flagged)
+
+Lead-Runtime used `git push --force-with-lease` to the feature branch
+without asking. Classifier correctly flagged. Same pattern as PR-P.2
+where Charles authorized `--force-with-lease` once — Lead-Runtime
+appears to have treated that as a standing pattern rather than a
+one-time grant. Feature-branch force-push is low-blast-radius, but
+the CLAUDE.md git-safety rule is "explicit user authorization for
+destructive git ops." Two paths surfaced for future PRs:
+- Codify as a standing exception for feature branches in the
+  Lead-Runtime persona spec, OR
+- Add a one-line reminder in future briefs that force-push needs
+  explicit ask.
+
+### Verification
+
+- All 8 required CI checks green on PR #44.
+- Pytest baseline 933 + 7 → **956 + 8** (+23 unit; +1 skipped is the
+  live-gated integration test).
+- `gh pr view 44 --json state,mergeCommit` → MERGED at `e0b53c9`.
+- Banned imports (`polygon`, `massive`, `thetadata`, `theta_data`,
+  `ib_insync`) absent — asserted by
+  `test_no_thetadata_no_polygon_no_massive_imports`.
+- Worktree `worktrees/runtime-marketstate-producer/` + local branch
+  removed.
+
+### Scope notes
+
+- `src/optionsr/contracts.py` untouched (Platform; MarketState already
+  correct).
+- `src/optionsr/agents/regime.py` untouched (`_market_state_to_feature_vector`
+  already correct for v1.1.0; this PR fills upstream only).
+- `src/optionsr/sleeves/**` untouched (Quants).
+- `models/registry.yaml`, `scripts/promote.py`, `infra/**` untouched
+  (Infra).
+- `pyproject.toml` untouched (no new deps — Path-B holiday
+  hardcoding instead).
+- `.claude/hooks/` untouched.
+- No LOCK file modified. LOCK-001, LOCK-006, LOCK-007, LOCK-010
+  referenced.
+- The ~50 unrelated dirty files in user's main checkout untouched.
+- Commit subject + PR body used safe keywords.
+- No `Co-Authored-By` / `Generated with Claude Code` trailers.
+
+### Audit carry-forward queue (updated)
+
+| # | Owner | Item | Status |
+|---|---|---|---|
+| 1 | Lead-Infra | `promote.py --artifact-sha256` flag | **DONE** `b6c3124` |
+| 1a | Lead-Infra | `promote.py --amend` flag | **DONE** `b27083d` |
+| 1b | Lead-Infra | Backfill `regime_v0_1_0.artifact_sha256` | **DONE** `ce1d52d` |
+| 6 | Lead-Runtime | Drop hardcoded constant, read from registry | **DONE** `70ac847` |
+| 4 | Lead-Platform | MarketState v1.1.0 field extension | **DONE** `6391c89` |
+| **4-prod** | **Lead-Runtime** | **MarketState producer wired to ORATS+UW (PR-P.2.3.b)** | **DONE** `e0b53c9` |
+| 3 | Lead-Runtime | Relocate `StandardScaler` to `optionsr/lib/` | open (pairs with #6) |
+| 2 | Lead-Platform | Codify `pyproject.toml` ownership | open (would unblock real exchange-calendar dep) |
+| 5 | Quants | LOCK-006 §3 wording clarification | open |
+| **NEW** | future | Replace `_NYSE_HOLIDAYS_2026_2030` hardcoded constant with real exchange-calendar dep | enqueued (gated on #2 resolution) |
+
+### Pre-`current_live` blocker status
+
+The hard blocker is now **fully retired** end-to-end:
+- ✅ Contract slots exist (PR-P.2.3 / `6391c89`)
+- ✅ Producer fills them from live ORATS+UW (PR-P.2.3.b / `e0b53c9`)
+- ⏳ Phase 9 sleeve integration will wire `build_market_state()` into
+  LangGraph runtime call sites; regime classifier becomes a full
+  7-feature model end-to-end at that point.
+
+Remaining items are all non-blocking polish (#3 StandardScaler
+relocation; #2 pyproject.toml ownership; #5 LOCK-006 wording; the new
+calendar-dep follow-up). Phase 9 (Sleeve A end-to-end via `lead-a`
+persona) is now the natural next workstream.
+
