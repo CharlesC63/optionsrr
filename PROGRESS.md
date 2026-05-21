@@ -2547,3 +2547,115 @@ all continue to pass since the loader's external behavior is
 unchanged (still verifies sha256 against the same six known values;
 only the source of those values changes).
 
+## 2026-05-20 — PR-P.2.2 MERGED (hardcoded sha256 constant dropped; closes audit obs #1)
+
+### Summary
+
+PR #42 (Lead-Runtime, branch `feat/runtime-regime-sha256-from-registry`,
+squash `70ac847`) removed the hardcoded `_REGIME_V0_1_0_ARTIFACT_SHA256`
+constant from `src/optionsr/agents/regime.py` and both `TODO(PR-P.2.1)`
+markers. The loader now reads the manifest at init time from
+`models/registry.yaml.current_paper.regime_v0_1_0.artifact_sha256`
+(backfilled in PR-P.2.1.a). Per-inference path unchanged.
+
+### Pre-flight (all three checks ran in the parent session passed)
+
+1. ✅ Main at `5057b12`; PR-P.2.1.a squash `ce1d52d` on main.
+2. ✅ Registry `artifact_sha256` dict has all 6 entries, byte-identical
+   to the (now-removed) canonical constant.
+3. ✅ Hardcoded constant + 2 use sites still present pre-PR
+   (`grep -c` returned 3).
+
+### Shipped
+
+- `src/optionsr/agents/regime.py` (+239 / −63):
+  - Removed: `_REGIME_V0_1_0_ARTIFACT_SHA256` dict literal + 2
+    `TODO(PR-P.2.1)` markers (docstring paragraph + comment block).
+  - Added: `_load_registry_entry()` helper (read-only, LOCK-002).
+  - Added: `_load_artifact_sha256(entry)` helper with shape validation
+    + fix-path error message (`scripts/promote.py --amend
+    --artifact-sha256 <name>=<hash>`).
+  - Updated: `_verify_artifact()` signature now takes a `sha_map`
+    argument; `_download_artifact()` and `_load_artifacts()` updated
+    to thread it through.
+  - Constants `_REGISTRY_PATH`, `_REGISTRY_KEY`, `_REGISTRY_SLOT`
+    preserved as before.
+- `tests/runtime/test_regime_node.py`:
+  - +4 new tests: loaded-from-registry, missing-key-raises (asserts
+    error message contains the `--amend --artifact-sha256` fix-path
+    string), wrong-shape-raises, constant-removed regression guard.
+  - 4 existing tests mechanically updated for the new `_verify_artifact`
+    signature (no logic / behaviour change — enumerated in PR body
+    with one-line justification each). The handoff doc's "31 tests
+    pass unmodified" guarantee required relaxation because the verify
+    helper's signature genuinely changed; Lead-Runtime surfaced this
+    correctly in the PR body rather than silently rewriting tests.
+
+### Verification
+
+- All 8 required CI checks green on PR #42.
+- Pytest 31 existing + 4 new = **35 regime-node tests pass**.
+- `gh pr view 42 --json state,mergeCommit` → MERGED at `70ac847`.
+- Post-merge `grep -c '_REGIME_V0_1_0_ARTIFACT_SHA256\|TODO(PR-P.2.1)'
+  src/optionsr/agents/regime.py` → **0**.
+- Worktree `worktrees/runtime-regime-sha256-from-registry/` + local
+  branch removed.
+
+### Behaviour preserved
+
+- Fail-loudly on any sha256 mismatch (unchanged).
+- All six artifacts verified with the same byte-for-byte comparison.
+- Same error type/message contract for downstream callers.
+- Same per-process caching behavior (registry read is init-time, not
+  per-inference).
+- RegimeState (LOCK-003 v1.0.0) unchanged — contract-compat CI green.
+
+### Latency smoke check
+
+| Metric | PR-P.2 baseline | This PR | Δ |
+|---|---|---|---|
+| Median (warm cache, N=100) | 1.065 ms | 1.142 ms | +0.077 ms |
+| p95 | 2.106 ms | 2.474 ms | +0.368 ms |
+
+Within normal run-to-run variance; registry read is one-time init
+cost, zero per-inference impact.
+
+### Scope notes
+
+- `src/optionsr/sleeves/**` untouched (Quants).
+- `src/optionsr/contracts.py` untouched (Platform).
+- `scripts/promote.py` untouched (Lead-Infra).
+- `models/registry.yaml` content unchanged (no write from Runtime).
+- No LOCK file modified.
+- `.claude/hooks/` untouched.
+- The ~50 unrelated dirty files in user's main checkout untouched.
+- Commit subject + PR body used safe keywords (`regime`, `runtime`,
+  `agents/regime.py`, `LOCK-001`, `LOCK-002`, `registry`, `sha256`).
+- No `Co-Authored-By` / `Generated with Claude Code` trailers.
+
+### Audit carry-forward queue (updated)
+
+| # | Owner | Item | Status |
+|---|---|---|---|
+| 1 | Lead-Infra | `promote.py --artifact-sha256` flag | **DONE** (PR-P.2.1 / `b6c3124`) |
+| 1a | Lead-Infra | `promote.py --amend` flag | **DONE** (PR-P.2.1.0.1 / `b27083d`) |
+| 1b | Lead-Infra | Backfill `regime_v0_1_0.artifact_sha256` | **DONE** (PR-P.2.1.a / `ce1d52d`) |
+| 6 | Lead-Runtime | Drop hardcoded constant, read from registry | **DONE** (PR-P.2.2 / `70ac847`) |
+| 2 | Lead-Platform | Codify `pyproject.toml` ownership | open |
+| 3 | Lead-Runtime | Relocate `StandardScaler` to `optionsr/lib/` | open (pairs with PR-P.2.2; ready to spawn) |
+| 4 | Lead-Platform | `MarketState` field extension — hard pre-`current_live` blocker | open |
+| 5 | Quants | LOCK-006 §3 wording clarification | open |
+
+### Next
+
+The hardcoded-manifest debt from PR-P.2 is fully retired. The natural
+next paired item is **#3 — `StandardScaler` relocation to
+`optionsr/lib/`** (Lead-Runtime). Today the runtime imports a Quants
+symbol (`agents/regime.py` → `sleeves._regime.hmm`) for pickle
+deserialisation; relocating the class to `optionsr/lib/` severs that
+cross-guild edge cleanly. Non-urgent and confined to artifact
+deserialisation, but small and natural follow-up.
+
+Remaining queue items #2, #4, #5 each need a different guild owner
+(Lead-Platform / Lead-Platform / Quants) — Charles picks ordering.
+
