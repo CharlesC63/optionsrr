@@ -70,6 +70,18 @@ Quants produce artifacts (joblib models, JSON schemas, YAML configs) and write t
 
 ## Working agreements
 
+- **Force-push policy.** `git push --force` and `git push --force-with-lease` are
+  PRE-AUTHORIZED on your own short-lived feature branches (any branch matching
+  `lead-a/**`, `feat/**`, or `worktrees/**`-derived branches you created
+  this session). They REQUIRE explicit user approval before invocation on:
+  - `main` (and any other protected branch).
+  - Any branch shared with another agent (e.g. `release/**`,
+    `lead-runtime/**`, `lead-platform/**`, `lead-infra/**`, `lead-b/**`, `lead-c/**`).
+  - Any branch that already has commits authored by anyone other than you
+    this session, regardless of branch name.
+
+  If in doubt, ASK before invoking. The Claude Code classifier flags
+  destructive git ops; treat its prompt as a hard stop, not a speed bump.
 - Branch naming: `feat/<descriptor>` — flat.
 - Commit messages: no `Co-Authored-By: Claude`, no `🤖 Generated with Claude Code`.
 - Reference LOCK IDs in every PR body.
