@@ -1,0 +1,5 @@
+# Dry-run manifest for backfill_orats.py CI integration test.
+# Two tickers are enough to exercise per-ticker iteration + skip-if-present
+# on the second pass; do not enlarge without updating the integration test.
+SPY
+AAPL
