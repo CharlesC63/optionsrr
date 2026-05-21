@@ -4099,3 +4099,110 @@ prefixes for Lead-C without ever writing to them.
    PR-Q.6 (Lead-Runtime, NODE v0.2.0) → PR-Q.7 (Lead-Runtime,
    real-feed wiring) → Sleeve A v0.1.0 lift.
 
+---
+
+## 2026-05-21 — Phase 9 PR-Q.2 (Lead-Infra) — backfill_massive.py + LOCK-014
+
+### Context
+
+LOCK-009 v2 §5 introduced a Massive indices block (~25 ^TICKERs across
+3 tiers) and a Massive equities OHLCV slot (~143 tickers, daily-only).
+ORATS is unaffected — the two vendors split cleanly along the options /
+equity-OHLCV boundary per LOCK-009 v2. PR-Q.2 lands the sole-writer
+driver + LOCK-014 carve-out before Charles runs PR-Q.3 OOB.
+
+### What changed in code (branch `feat/PR-Q.2-massive-backfill`)
+
+- **New package `src/optionsr/ingest/massive/`** (sole-writer territory):
+  - `schemas.py` — `AssetClassSchema` per (indices, equities);
+    `validate_dataframe` with missing/unknown/all-NaN/PK gates plus an
+    indices-only zero-volume tolerance (`^VIX` is a calculated level,
+    not transactional).
+  - `pullers.py` — Polygon-family `/v2/aggs/ticker/{T}/range/1/day/...`
+    fetcher with `MASSIVE_BASE_URL` + `MASSIVE_INDEX_NAMESPACE` env
+    overrides; token resolution mirrors orats (AWS SM → env →
+    `~/.optionsrr/.env`); shares the existing 429/5xx retry helper.
+  - `manifest.py` — per-(asset_class, ticker, year, month) sha256 +
+    order-invariant primary-key hash. Same idempotency primitive as
+    PR-Q.1's orats manifest.
+  - `paths.py` — `MassivePartition` + `iter_months` + `parse_out_uri`;
+    `CANONICAL_BUCKET = "optionsrr-data-569016464204"` guard;
+    `VENDOR_PREFIX = "historical/massive"`.
+
+- **New `scripts/backfill_massive.py`** (sole writer):
+  - Path layout `historical/massive/{indices|equities}/{TICKER}/yyyy=YYYY/mm=MM/{TICKER}_{class}_{YYYY-MM}.parquet`
+    plus sibling `.manifest.json`.
+  - CLI: `--asset-class` (required) / `--universe` / `--ticker` /
+    `--years` / `--start` / `--end` / `--limit` / `--out` /
+    `--max-rps` / `--dry-run` / `--report` / `--verbose`.
+  - Reuses `optionsr.ingest.orats.universe.load_indices` +
+    `load_universe` — the universe yaml is the single source of truth
+    for both ingest packages.
+  - `--dry-run --asset-class indices` emits 26 prefixes;
+    `--dry-run --asset-class equities` emits 141.
+  - Idempotent at (asset_class, ticker, month) granularity; schema or
+    write failure rolls back any half-written cell.
+
+- **`optionsr_logs/decisions/LOCK-014.md`** (ACTIVE, drafted in this PR):
+  - Vendor-prefix carve-out under LOCK-012; does NOT replace LOCK-012,
+    does NOT touch the ORATS bucket.
+  - Sole-legal-writer rule: `scripts/backfill_massive.py` only.
+  - Vendor-bucket coexistence table covers ORATS + Massive carve-out +
+    legacy Phase-8 `historical/SPY|VIX` paths (frozen, read-only).
+  - Idempotency contract (manifest sha match) + schema contract
+    (OHLCV core + extended vwap/n_trades; indices tolerate zero-volume,
+    equities reject).
+  - Out of scope (documented): pre-Phase-9 regime data; derived
+    pipelines (`gex_real`, `vix_slope`); intraday/WebSocket (v3).
+  - sha256 `18f77b05177ff4e5af8b4ead751ecbd68f12d02c679d1f4a5e82c0308443a4a1`
+    appended to `optionsr_logs/decisions/lock_manifest.txt`;
+    `lock_integrity` CI gate verified locally via `shasum -c`.
+
+  Fifth sole-legal-writer LOCK in the registry after LOCK-002
+  (`promote.py`), LOCK-011 (`log_trial.py`), LOCK-012
+  (`backfill_orats.py`), LOCK-013 (`fit_per_ticker_d.py`).
+
+- **`tests/data/historical/test_backfill_massive.py`** (49 cases):
+  schema registry counts + zero-volume policy, universe loaders,
+  validate_dataframe positive + negative, MassivePartition layouts,
+  Manifest round-trip + sha, pullers (month_bounds,
+  resolve_vendor_ticker incl. namespace env override, `_parse_bars`
+  Polygon-style), idempotency on local + mocked-S3 backends, failure
+  paths (schema rollback, fetch exception, unknown asset_class), CLI
+  flag combinations, canonical bucket + carve-out guards.
+
+### Verification
+
+- `pytest tests/data/historical/test_backfill_massive.py` → **49 passed**.
+- `pytest tests/data/ tests/scripts/ tests/contracts/` → **364 passed**,
+  no regressions.
+- `lint-imports` → **6/6 contracts kept**.
+- `ruff check` clean; `mypy --strict src/optionsr/contracts.py` clean.
+- `shasum -a 256 -c optionsr_logs/decisions/lock_manifest.txt` → all
+  14 entries OK (LOCK-014 included).
+- `--dry-run --asset-class indices` → 26 prefixes (no API, no S3).
+- `--dry-run --asset-class equities` → 141 prefixes.
+- Spot-test idempotency: `--asset-class indices --ticker '^VIX'
+  --limit 1` (synthetic) → first run `n_ok=1`, second run
+  `n_skip=1, n_ok=0`.
+
+### Artifacts
+
+- PR: <https://github.com/CharlesC63/optionsrr/pull/59>
+- Branch: `feat/PR-Q.2-massive-backfill`
+- CI 9/9 green at draft time
+
+### Result
+
+PR #59 open, CI 9/9 green, awaiting Charles "merge it" gate per the
+Phase 9 v2 per-PR approval pattern.
+
+### Next
+
+1. Charles reviews + approves + merges PR #59.
+2. Append PR #59 closeout commit to `main` (MASTER_LOG one-liner +
+   PROGRESS.md "Result" stamp updated to "MERGED").
+3. PR-Q.3 (Charles OOB, ~15-25 hr ORATS wall clock + ~5 min Massive):
+   run both backfills, save integrity report to
+   `optionsr_logs/snapshots/v2_backfill_integrity_<ts>.json`.
+
