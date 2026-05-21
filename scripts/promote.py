@@ -22,6 +22,14 @@ Usage
         [--artifact-sha256 lightgbm.txt=f3a8ca13...afbbba4] \\
         [--force]
 
+    # Narrow field-update (amend mode) — only modifies the fields supplied:
+    python scripts/promote.py \\
+        --slot current_paper \\
+        --key regime_v0_1_0 \\
+        --amend \\
+        --artifact-sha256 hmm.pkl=74127b25...ba9bdf6 \\
+        --artifact-sha256 lightgbm.txt=f3a8ca13...afbbba4
+
 Slots
 -----
 current_paper   — paper-trading slot; default promotion target
@@ -34,6 +42,10 @@ After writing ``models/registry.yaml`` the script creates a git commit whose
 message carries the ``X-Promoted-By: promote.py`` trailer required by
 ``.github/workflows/registry_guard.yml`` (LOCK-002).
 
+In amend mode a second trailer ``X-Promote-Mode: amend`` is added so future
+audits can distinguish amend commits from full-write commits in
+``git log --format=%(trailers)``.
+
 Atomic write guarantee
 -----------------------
 The script reads the current YAML, modifies the in-memory dict, then writes to
@@ -44,7 +56,25 @@ registry.
 Duplicate-key policy
 --------------------
 Promoting a key that already exists in the same slot is rejected unless
-``--force`` is passed.  ``--force`` overwrites the existing entry.
+``--force`` or ``--amend`` is passed.  ``--force`` overwrites the existing entry
+in full.  ``--amend`` preserves every field not explicitly supplied on the CLI
+(see Field-preservation semantics below).
+
+``--force`` and ``--amend`` are mutually exclusive.
+
+Field-preservation semantics under ``--amend``
+----------------------------------------------
++------------------+----------------------------+------------------------------+
+| Field            | If supplied on CLI         | If NOT supplied on CLI       |
++------------------+----------------------------+------------------------------+
+| artifact_uri     | overwrite                  | preserve existing value      |
+| lock_ref         | overwrite                  | preserve existing value      |
+| metrics          | overwrite entire dict      | preserve existing dict       |
+| artifact_sha256  | merge: add/update keys,    | preserve existing dict       |
+|                  | do NOT remove missing keys |                              |
+| promoted_at      | ALWAYS preserve (immutable)| preserve                     |
+| any other field  | preserve                   | preserve                     |
++------------------+----------------------------+------------------------------+
 
 Ownership check
 ---------------
@@ -56,8 +86,10 @@ aborts — ``promote.py`` must own the only diff to that file on any given branc
 Artifact sha256 manifest
 ------------------------
 ``--artifact-sha256 <filename>=<sha256>`` is repeatable.  When supplied for
-``current_paper`` or ``current_live`` slots (at least one is required), each
-entry is written to the ``artifact_sha256:`` dict under the registry entry.
+``current_paper`` or ``current_live`` slots (at least one is required for
+full-write mode), each entry is written to the ``artifact_sha256:`` dict under
+the registry entry.  In ``--amend`` mode sha256 entries are merged (existing
+keys not mentioned are preserved).
 ``<sha256>`` must be exactly 64 lowercase hex characters.  Filenames must not
 contain ``/`` and must not be empty.  Duplicate filenames in a single invocation
 are rejected.
@@ -76,6 +108,7 @@ LOCK-002 (``models/registry.yaml`` is the A→B firewall; only promote.py writes
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -207,18 +240,28 @@ def _check_registry_ownership() -> None:
             sys.exit(1)
 
 
-def _git_commit_registry(key: str, slot: str) -> str:
-    """Stage models/registry.yaml and commit with the required trailer.
-    Returns the new commit SHA."""
+def _git_commit_registry(key: str, slot: str, mode: str = "create") -> str:
+    """Stage models/registry.yaml and commit with the required trailers.
+
+    *mode* controls which trailers are added:
+    - ``"create"`` (default): only ``X-Promoted-By: promote.py``
+    - ``"force"``: only ``X-Promoted-By: promote.py``
+    - ``"amend"``: ``X-Promoted-By: promote.py`` + ``X-Promote-Mode: amend``
+
+    Returns the new commit SHA.
+    """
     _git("add", str(REGISTRY_PATH.relative_to(REPO_ROOT)))
     msg = f"promote(registry): {slot}.{key} via scripts/promote.py (LOCK-002)"
-    _git(
+
+    git_args = [
         "commit",
         "--trailer=X-Promoted-By: promote.py",
-        "-m",
-        msg,
-    )
-    # Extract the new SHA
+    ]
+    if mode == "amend":
+        git_args.append("--trailer=X-Promote-Mode: amend")
+    git_args += ["-m", msg]
+
+    _git(*git_args)
     sha_result = _git("rev-parse", "HEAD")
     return sha_result.stdout.strip()
 
@@ -295,6 +338,58 @@ def _write_promotion_log(entry: dict[str, Any]) -> Path:
     return log_path
 
 
+def _write_amend_log(
+    slot: str,
+    key: str,
+    fields_updated: list[str],
+    fields_preserved: list[str],
+    prior_entry: dict[str, Any],
+    new_entry: dict[str, Any],
+    cli_args: list[str],
+) -> Path:
+    """Write a dedicated amend-mode promotion log.
+
+    Filename pattern: ``<UTC-iso>_<slot>_<key>_amend.json``
+    """
+    PROMOTIONS_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    ts_raw = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts_safe = ts_raw.replace(":", "-")
+
+    prior_yaml = yaml.safe_dump(prior_entry, default_flow_style=False, sort_keys=True)
+    new_yaml = yaml.safe_dump(new_entry, default_flow_style=False, sort_keys=True)
+    prior_sha = hashlib.sha256(prior_yaml.encode()).hexdigest()
+    new_sha = hashlib.sha256(new_yaml.encode()).hexdigest()
+
+    log_entry: dict[str, Any] = {
+        "mode": "amend",
+        "slot": slot,
+        "key": key,
+        "fields_updated": sorted(fields_updated),
+        "fields_preserved": sorted(fields_preserved),
+        "prior_entry_sha256": prior_sha,
+        "new_entry_sha256": new_sha,
+        "cli_args": cli_args,
+    }
+
+    log_path = PROMOTIONS_LOG_DIR / f"{ts_safe}_{slot}_{key}_amend.json"
+    with log_path.open("w", encoding="utf-8") as fh:
+        json.dump(log_entry, fh, indent=2)
+    return log_path
+
+
+# ---------------------------------------------------------------------------
+# Entry loader helper
+# ---------------------------------------------------------------------------
+
+
+def _load_existing_entry(
+    registry: dict[str, Any], slot: str, key: str
+) -> dict[str, Any] | None:
+    """Return the existing entry at ``registry[slot][key]``, or ``None`` if absent."""
+    slot_data: dict[str, Any] = registry.get(slot, {})
+    return slot_data.get(key, None)
+
+
 # ---------------------------------------------------------------------------
 # Core promotion logic
 # ---------------------------------------------------------------------------
@@ -309,7 +404,7 @@ def promote(
     force: bool,
     artifact_sha256: dict[str, str] | None = None,
 ) -> None:
-    """Perform the promotion end-to-end."""
+    """Perform a full (create or force-overwrite) promotion end-to-end."""
 
     # 1. Validate slot
     if slot not in VALID_SLOTS:
@@ -350,7 +445,7 @@ def promote(
         )
         sys.exit(1)
 
-    # 7. Build the entry
+    # 7. Build the entry (full overwrite — force or fresh create)
     promoted_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     entry: dict[str, Any] = {
         "artifact_uri": artifact_uri,
@@ -369,7 +464,8 @@ def promote(
     print(f"Wrote {slot}.{key} to models/registry.yaml.")
 
     # 9. Git commit with trailer
-    sha = _git_commit_registry(key, slot)
+    mode = "force" if force else "create"
+    sha = _git_commit_registry(key, slot, mode=mode)
     print(f"Committed registry update: {sha[:12]}")
 
     # 10. Write promotion log
@@ -389,6 +485,118 @@ def promote(
     print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
 
     print(f"Done. {slot}.{key} recorded (LOCK-002, {lock_ref}).")
+
+
+def amend(
+    slot: str,
+    key: str,
+    artifact_uri: str | None,
+    metrics: dict[str, float] | None,
+    lock_ref: str | None,
+    artifact_sha256: dict[str, str] | None,
+    cli_args: list[str],
+) -> None:
+    """Perform a narrow field-update (amend) on an existing registry entry.
+
+    Only the fields explicitly supplied on the CLI are modified.  Every other
+    field — including ``promoted_at`` — is preserved byte-for-byte.
+
+    ``artifact_sha256`` is merged: new keys are added, existing keys are updated,
+    and keys not mentioned in this invocation are left untouched.
+    """
+
+    # 1. Validate slot
+    if slot not in VALID_SLOTS:
+        print(
+            f"ABORT: unknown slot {slot!r}. Must be one of {sorted(VALID_SLOTS)}.", file=sys.stderr
+        )
+        sys.exit(1)
+
+    # 2. Validate artifact URI scheme if supplied
+    if artifact_uri is not None and not (
+        artifact_uri.startswith("s3://") or artifact_uri.startswith("file://")
+    ):
+        print(
+            f"ABORT: artifact_uri must start with 's3://' or 'file://'. Got: {artifact_uri!r}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # 3. Check that no foreign commit already modified registry.yaml on this branch
+    _check_registry_ownership()
+
+    # 4. Load registry
+    registry = _load_registry()
+
+    # 5. Require the entry to already exist
+    existing = _load_existing_entry(registry, slot, key)
+    if existing is None:
+        print(
+            f"error: --amend requires existing entry at {slot}.{key}; none found",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # 6. Build the amended entry, tracking which fields change
+    prior_entry: dict[str, Any] = dict(existing)
+    new_entry: dict[str, Any] = dict(existing)
+    fields_updated: list[str] = []
+    fields_preserved: list[str] = list(existing.keys())
+
+    if artifact_uri is not None:
+        new_entry["artifact_uri"] = artifact_uri
+        fields_updated.append("artifact_uri")
+        if "artifact_uri" in fields_preserved:
+            fields_preserved.remove("artifact_uri")
+
+    if lock_ref is not None:
+        new_entry["lock_ref"] = lock_ref
+        fields_updated.append("lock_ref")
+        if "lock_ref" in fields_preserved:
+            fields_preserved.remove("lock_ref")
+
+    if metrics is not None:
+        new_entry["metrics"] = metrics
+        fields_updated.append("metrics")
+        if "metrics" in fields_preserved:
+            fields_preserved.remove("metrics")
+
+    if artifact_sha256 is not None:
+        # Merge semantics: update/add supplied keys, leave others untouched.
+        existing_sha256: dict[str, str] = dict(existing.get("artifact_sha256") or {})
+        existing_sha256.update(artifact_sha256)
+        new_entry["artifact_sha256"] = existing_sha256
+        fields_updated.append("artifact_sha256")
+        if "artifact_sha256" in fields_preserved:
+            fields_preserved.remove("artifact_sha256")
+
+    # promoted_at is ALWAYS preserved — remove from updated if someone tried to supply it.
+    # (No CLI argument maps to promoted_at, so this is a belt-and-suspenders guard.)
+    if "promoted_at" not in fields_preserved and "promoted_at" not in fields_updated:
+        fields_preserved.append("promoted_at")
+
+    # 7. Write atomically
+    registry[slot][key] = new_entry
+    _write_registry_atomic(registry)
+    print(f"Amended {slot}.{key} in models/registry.yaml.")
+
+    # 8. Git commit with trailer
+    sha = _git_commit_registry(key, slot, mode="amend")
+    print(f"Committed registry update: {sha[:12]}")
+
+    # 9. Write amend promotion log
+    log_path = _write_amend_log(
+        slot=slot,
+        key=key,
+        fields_updated=fields_updated,
+        fields_preserved=fields_preserved,
+        prior_entry=prior_entry,
+        new_entry=new_entry,
+        cli_args=cli_args,
+    )
+    print(f"Amend log: {log_path.relative_to(REPO_ROOT)}")
+
+    print(f"Done. {slot}.{key} amended (LOCK-002).")
 
 
 # ---------------------------------------------------------------------------
@@ -416,10 +624,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--artifact-uri",
-        required=True,
+        required=False,
+        default=None,
         dest="artifact_uri",
         help="S3 or file:// URI of the primary artifact (model.joblib). "
-        "promote.py does not upload; it only records the URI.",
+        "promote.py does not upload; it only records the URI. "
+        "Required in create/force mode; optional in --amend mode.",
     )
     parser.add_argument(
         "--metrics-json",
@@ -430,8 +640,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--lock-ref",
         dest="lock_ref",
-        default="LOCK-002",
-        help="LOCK file that authorises this registry write (default: LOCK-002).",
+        default=None,
+        help="LOCK file that authorises this registry write. "
+        "Defaults to LOCK-002 in create/force mode. Optional in --amend mode.",
     )
     parser.add_argument(
         "--artifact-sha256",
@@ -441,15 +652,30 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="FILENAME=SHA256",
         help=(
             "Per-artifact sha256 hash in <filename>=<sha256> format (64 hex chars). "
-            "Repeatable. Required for current_paper and current_live slots. "
-            "Written to the artifact_sha256: block in the registry entry."
+            "Repeatable. Required for current_paper and current_live slots in "
+            "create/force mode. In --amend mode sha256 keys are merged (existing "
+            "keys not mentioned are preserved)."
         ),
     )
     parser.add_argument(
         "--force",
         action="store_true",
         default=False,
-        help="Overwrite an existing key in the same slot.",
+        help="Overwrite an existing key in the same slot (full overwrite).",
+    )
+    parser.add_argument(
+        "--amend",
+        action="store_true",
+        default=False,
+        help=(
+            "Update an existing entry. Mutually exclusive with --force. "
+            "Only the fields explicitly supplied on the CLI are modified; every "
+            "other field (including promoted_at) is preserved. "
+            "artifact_sha256 entries are merged rather than replaced. "
+            "At least one of --artifact-uri / --lock-ref / --metrics-json / "
+            "--artifact-sha256 must be supplied. The entry at <slot>.<key> must "
+            "already exist; aborts with non-zero exit if not."
+        ),
     )
     return parser.parse_args(argv)
 
@@ -457,6 +683,30 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
 
+    # --force / --amend mutual exclusion
+    if args.force and args.amend:
+        print(
+            "error: --force and --amend are mutually exclusive",
+            file=sys.stderr,
+        )
+        return 1
+
+    # --amend: at least one field flag required
+    field_flags_supplied = bool(
+        args.artifact_uri
+        or args.metrics_json
+        or args.lock_ref
+        or args.artifact_sha256_pairs
+    )
+    if args.amend and not field_flags_supplied:
+        print(
+            "error: --amend requires at least one of "
+            "--artifact-uri / --lock-ref / --metrics-json / --artifact-sha256",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Parse metrics (shared by both modes)
     metrics: dict[str, float] | None = None
     if args.metrics_json is not None:
         metrics_path = Path(args.metrics_json)
@@ -470,19 +720,40 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         metrics = {str(k): float(v) for k, v in raw.items()}
 
+    # Parse sha256 pairs (shared by both modes)
     artifact_sha256: dict[str, str] | None = None
     if args.artifact_sha256_pairs:
         artifact_sha256 = _validate_artifact_sha256(args.artifact_sha256_pairs)
 
-    promote(
-        slot=args.slot,
-        key=args.key,
-        artifact_uri=args.artifact_uri,
-        metrics=metrics,
-        lock_ref=args.lock_ref,
-        force=args.force,
-        artifact_sha256=artifact_sha256,
-    )
+    if args.amend:
+        amend(
+            slot=args.slot,
+            key=args.key,
+            artifact_uri=args.artifact_uri,
+            metrics=metrics,
+            lock_ref=args.lock_ref,
+            artifact_sha256=artifact_sha256,
+            cli_args=sys.argv if argv is None else list(argv),
+        )
+    else:
+        # Full-write path (create or force)
+        artifact_uri: str = args.artifact_uri or ""
+        if not artifact_uri:
+            print(
+                "ABORT: --artifact-uri is required in create/force mode.",
+                file=sys.stderr,
+            )
+            return 1
+        lock_ref: str = args.lock_ref or "LOCK-002"
+        promote(
+            slot=args.slot,
+            key=args.key,
+            artifact_uri=artifact_uri,
+            metrics=metrics,
+            lock_ref=lock_ref,
+            force=args.force,
+            artifact_sha256=artifact_sha256,
+        )
     return 0
 
 

@@ -644,3 +644,415 @@ def test_promote_existing_entry_without_sha256_still_loads(tmp_path):
     assert entry["artifact_uri"] == "s3://optionsrr-models/_regime/v0.1.0/model.joblib"
     # artifact_sha256 key is simply absent — no KeyError, no crash.
     assert "artifact_sha256" not in entry
+
+
+# ---------------------------------------------------------------------------
+# Tests 14-23: --amend flag (PR-P.2.1.0.1, LOCK-002)
+# ---------------------------------------------------------------------------
+#
+# All amend tests use _run_amend() which patches REPO_ROOT / REGISTRY_PATH /
+# PROMOTIONS_LOG_DIR to a temporary isolated git repo, mirroring _run_promote().
+# ---------------------------------------------------------------------------
+
+
+def _run_amend(
+    repo: Path,
+    slot: str,
+    key: str,
+    artifact_uri: str | None = None,
+    metrics: dict[str, float] | None = None,
+    lock_ref: str | None = None,
+    artifact_sha256: dict[str, str] | None = None,
+    cli_args: list[str] | None = None,
+) -> None:
+    """Call promote_mod.amend() with REPO_ROOT and REGISTRY_PATH patched to the
+    temporary repo so tests never touch the real registry."""
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+
+    promote_mod.REPO_ROOT = repo
+    promote_mod.REGISTRY_PATH = repo / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = repo / "optionsr_logs" / "promotions"
+
+    try:
+        promote_mod.amend(
+            slot=slot,
+            key=key,
+            artifact_uri=artifact_uri,
+            metrics=metrics,
+            lock_ref=lock_ref,
+            artifact_sha256=artifact_sha256,
+            cli_args=cli_args or [],
+        )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+
+def _setup_repo_with_full_entry(tmp_path: Path) -> None:
+    """Bootstrap a repo with a fully-populated entry in current_paper."""
+    _make_empty_repo(tmp_path)
+    _run_promote(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        artifact_uri="file:///tmp/fake/v1/model.joblib",
+        metrics={"lgbm_auc": 0.63, "hmm_log_lik": 0.12},
+        lock_ref="LOCK-006",
+        artifact_sha256={"hmm.pkl": _H1, "lightgbm.txt": _H2},
+    )
+
+
+# Test 14 — amend adds sha256, preserves metrics --------------------------
+
+
+def test_amend_adds_artifact_sha256_preserves_metrics(tmp_path):
+    """--amend --artifact-sha256 adds a new hash; pre-existing metrics are unchanged."""
+    _setup_repo_with_full_entry(tmp_path)
+
+    before = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    prior_metrics = dict(before["metrics"])
+
+    _run_amend(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        artifact_sha256={"standardizer.pkl": _H3},
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+
+    # sha256 added
+    assert after["artifact_sha256"]["standardizer.pkl"] == _H3
+    # existing sha256 entries preserved
+    assert after["artifact_sha256"]["hmm.pkl"] == _H1
+    assert after["artifact_sha256"]["lightgbm.txt"] == _H2
+    # metrics byte-equal to prior
+    assert after["metrics"] == prior_metrics
+
+
+# Test 15 — amend preserves promoted_at -----------------------------------
+
+
+def test_amend_preserves_promoted_at(tmp_path):
+    """--amend never overwrites promoted_at, even when other fields change."""
+    _make_empty_repo(tmp_path)
+
+    # Write a registry with a known promoted_at value directly (bypass promote()
+    # to avoid timestamp non-determinism).
+    fixed_ts = "2026-05-20T04:08:19Z"
+    reg_yaml = (
+        "cemetery: {}\n"
+        "current_live: {}\n"
+        "current_paper:\n"
+        "  regime_v0_1_0:\n"
+        f"    artifact_uri: file:///tmp/fake/v1/model.joblib\n"
+        f"    lock_ref: LOCK-006\n"
+        f"    promoted_at: '{fixed_ts}'\n"
+        "    artifact_sha256:\n"
+        f"      model.joblib: {_FAKE_SHA256}\n"
+    )
+    (tmp_path / "models" / "registry.yaml").write_text(reg_yaml)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "models/registry.yaml"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "commit",
+         "--trailer=X-Promoted-By: promote.py",
+         "-m", "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)"],
+        check=True,
+        capture_output=True,
+    )
+
+    _run_amend(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        lock_ref="LOCK-999",
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert after["promoted_at"] == fixed_ts
+    assert after["lock_ref"] == "LOCK-999"
+
+
+# Test 16 — amend overwrites only supplied fields -------------------------
+
+
+def test_amend_overwrites_only_supplied_fields(tmp_path):
+    """--amend --artifact-uri B leaves lock_ref untouched."""
+    _make_empty_repo(tmp_path)
+
+    reg_yaml = (
+        "cemetery: {}\n"
+        "current_live: {}\n"
+        "current_paper:\n"
+        "  regime_v0_1_0:\n"
+        "    artifact_uri: file:///tmp/fake/A/model.joblib\n"
+        "    lock_ref: LOCK-001\n"
+        "    promoted_at: '2026-05-20T04:08:19Z'\n"
+        "    artifact_sha256:\n"
+        f"      model.joblib: {_FAKE_SHA256}\n"
+    )
+    (tmp_path / "models" / "registry.yaml").write_text(reg_yaml)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "models/registry.yaml"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "commit",
+         "--trailer=X-Promoted-By: promote.py",
+         "-m", "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)"],
+        check=True,
+        capture_output=True,
+    )
+
+    _run_amend(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        artifact_uri="file:///tmp/fake/B/model.joblib",
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert after["artifact_uri"] == "file:///tmp/fake/B/model.joblib"
+    assert after["lock_ref"] == "LOCK-001"
+
+
+# Test 17 — amend sha256 merge semantics ----------------------------------
+
+
+def test_amend_sha256_merge_semantics(tmp_path):
+    """--amend --artifact-sha256 updates/adds keys without removing existing ones."""
+    _make_empty_repo(tmp_path)
+
+    reg_yaml = (
+        "cemetery: {}\n"
+        "current_live: {}\n"
+        "current_paper:\n"
+        "  regime_v0_1_0:\n"
+        "    artifact_uri: file:///tmp/fake/v1/model.joblib\n"
+        "    lock_ref: LOCK-006\n"
+        "    promoted_at: '2026-05-20T04:08:19Z'\n"
+        "    artifact_sha256:\n"
+        f"      a.pkl: {_H1}\n"
+        f"      b.pkl: {_H2}\n"
+    )
+    (tmp_path / "models" / "registry.yaml").write_text(reg_yaml)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "models/registry.yaml"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "commit",
+         "--trailer=X-Promoted-By: promote.py",
+         "-m", "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)"],
+        check=True,
+        capture_output=True,
+    )
+
+    _run_amend(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        # a.pkl gets NEW hash; c.pkl is added; b.pkl is NOT mentioned → preserved
+        artifact_sha256={"a.pkl": _H3, "c.pkl": _H3},
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    sha = after["artifact_sha256"]
+    assert sha["a.pkl"] == _H3      # updated
+    assert sha["b.pkl"] == _H2      # preserved (not mentioned)
+    assert sha["c.pkl"] == _H3      # new
+
+
+# Test 18 — amend aborts when entry missing --------------------------------
+
+
+def test_amend_aborts_when_entry_missing(tmp_path):
+    """--amend on a non-existent entry must exit(1) with the correct message."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    buf = io.StringIO()
+    with pytest.raises(SystemExit) as exc_info:
+        with redirect_stderr(buf):
+            _run_amend(
+                repo=tmp_path,
+                slot="current_paper",
+                key="nonexistent_v0_0_0",
+                artifact_uri="file:///tmp/fake/X/model.joblib",
+            )
+    assert exc_info.value.code == 1
+    assert "requires existing entry" in buf.getvalue()
+
+
+# Test 19 — amend aborts when no field flags ------------------------------
+
+
+def test_amend_aborts_when_no_field_flags(tmp_path):
+    """--amend without any field flags must exit via main() with the correct message."""
+    _setup_repo_with_full_entry(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main(
+                ["--slot", "current_paper", "--key", "regime_v0_1_0", "--amend"]
+            )
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    assert "requires at least one of" in buf.getvalue()
+
+
+# Test 20 — --force and --amend mutually exclusive -------------------------
+
+
+def test_amend_and_force_mutually_exclusive(tmp_path):
+    """Passing both --force and --amend must exit via main() with an error."""
+    _make_empty_repo(tmp_path)
+
+    import io
+    from contextlib import redirect_stderr
+
+    orig_root = promote_mod.REPO_ROOT
+    orig_reg = promote_mod.REGISTRY_PATH
+    orig_log_dir = promote_mod.PROMOTIONS_LOG_DIR
+    promote_mod.REPO_ROOT = tmp_path
+    promote_mod.REGISTRY_PATH = tmp_path / "models" / "registry.yaml"
+    promote_mod.PROMOTIONS_LOG_DIR = tmp_path / "optionsr_logs" / "promotions"
+
+    buf = io.StringIO()
+    try:
+        with redirect_stderr(buf):
+            rc = promote_mod.main([
+                "--slot", "current_paper",
+                "--key", "regime_v0_1_0",
+                "--artifact-uri", "file:///tmp/fake/model.joblib",
+                "--artifact-sha256", f"model.joblib={_FAKE_SHA256}",
+                "--force",
+                "--amend",
+            ])
+    finally:
+        promote_mod.REPO_ROOT = orig_root
+        promote_mod.REGISTRY_PATH = orig_reg
+        promote_mod.PROMOTIONS_LOG_DIR = orig_log_dir
+
+    assert rc == 1
+    assert "mutually exclusive" in buf.getvalue()
+
+
+# Test 21 — amend writes amend promotion log ------------------------------
+
+
+def test_amend_writes_amend_promotion_log(tmp_path):
+    """--amend must write a *_amend.json log with correct mode and field lists."""
+    _setup_repo_with_full_entry(tmp_path)
+
+    _run_amend(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        lock_ref="LOCK-007",
+        artifact_sha256={"extra.pkl": _H3},
+        cli_args=["--slot", "current_paper", "--key", "regime_v0_1_0",
+                  "--amend", "--lock-ref", "LOCK-007",
+                  "--artifact-sha256", f"extra.pkl={_H3}"],
+    )
+
+    log_dir = tmp_path / "optionsr_logs" / "promotions"
+    amend_logs = list(log_dir.glob("*_amend.json"))
+    assert len(amend_logs) == 1, f"Expected 1 amend log, found: {amend_logs}"
+
+    with amend_logs[0].open() as fh:
+        log = json.load(fh)
+
+    assert log["mode"] == "amend"
+    assert log["slot"] == "current_paper"
+    assert log["key"] == "regime_v0_1_0"
+    assert "lock_ref" in log["fields_updated"]
+    assert "artifact_sha256" in log["fields_updated"]
+    # metrics and artifact_uri not supplied → preserved
+    assert "metrics" in log["fields_preserved"]
+    assert "artifact_uri" in log["fields_preserved"]
+    # promoted_at always preserved
+    assert "promoted_at" in log["fields_preserved"]
+    # sha256 fingerprints present
+    assert len(log["prior_entry_sha256"]) == 64
+    assert len(log["new_entry_sha256"]) == 64
+    assert log["prior_entry_sha256"] != log["new_entry_sha256"]
+
+
+# Test 22 — amend writes X-Promote-Mode: amend trailer --------------------
+
+
+def test_amend_writes_promote_mode_trailer(tmp_path):
+    """The git commit produced by --amend must carry 'X-Promote-Mode: amend'."""
+    _setup_repo_with_full_entry(tmp_path)
+
+    _run_amend(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        lock_ref="LOCK-007",
+    )
+
+    msg = _last_commit_message(tmp_path)
+    assert "X-Promote-Mode: amend" in msg, f"Trailer not found in commit message:\n{msg}"
+    assert "X-Promoted-By: promote.py" in msg, f"Base trailer missing:\n{msg}"
+
+
+# Test 23 — --force behavior unchanged by --amend addition ----------------
+
+
+def test_force_unchanged_by_amend_addition(tmp_path):
+    """Regression: --force still performs a full overwrite of the existing entry.
+
+    Fields NOT supplied on the CLI (e.g. metrics) must be absent from the
+    overwritten entry — --force never preserves unsupplied fields.
+    """
+    _setup_repo_with_full_entry(tmp_path)
+
+    before = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert "metrics" in before  # confirm the setup populated metrics
+
+    # Force-overwrite with a new URI but no metrics
+    _run_promote(
+        repo=tmp_path,
+        slot="current_paper",
+        key="regime_v0_1_0",
+        artifact_uri="file:///tmp/fake/v2/model.joblib",
+        metrics=None,  # explicitly absent
+        lock_ref="LOCK-006",
+        force=True,
+        artifact_sha256={"model.joblib": _FAKE_SHA256},
+    )
+
+    after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
+    assert after["artifact_uri"] == "file:///tmp/fake/v2/model.joblib"
+    # metrics must be absent — --force does NOT preserve unsupplied fields
+    assert "metrics" not in after
+    # promoted_at must be present (--force always writes a fresh timestamp)
+    assert "promoted_at" in after
