@@ -2998,3 +2998,116 @@ PR-P.2.3.b's force-push surface is now retired:
 | 5 | Quants | LOCK-006 §3 wording clarification | open |
 | cal-dep | future | Replace `_NYSE_HOLIDAYS_2026_2030` with real exchange-calendar dep | gated on #2 |
 
+## 2026-05-20 — PR-P.2.4 MERGED (governance batch — 3 audit items closed at once)
+
+PR #46 (Lead-Platform, branch `lead-platform/pr-p-2-4-governance-batch`,
+squash `9956847`) shipped the SOFT governance batch — 4 doc-only files,
+zero code changes, three audit carry-forward items closed in one merge.
+
+### Three edits
+
+1. **LOCK-001 `## Carve-outs` section + C-1 entry** (closes audit item #3).
+   Authorises the local `StandardScaler` at
+   `sleeves/_regime/hmm.py:17` in Quants territory indefinitely (rather
+   than relocating to `lib/`). Auto-revocation clause: if `sklearn` is
+   ever added to `pyproject.toml` for a different reason, the
+   carve-out is revoked and the class moves to `lib/`. The class's
+   docstring stays as source-of-truth for the rationale.
+
+2. **LOCK-001 `pyproject.toml` ownership + Dependency change protocol**
+   (closes audit item #2). Lead-Platform bullet in the Decision
+   section extended to explicitly include `pyproject.toml`. New
+   subsection codifies: (a) owner-author Lead-Platform, (b)
+   consultation with the requesting guild named in PR body,
+   (c) PR body answers why/version-pin/DRY-check, (d) carve-out
+   invalidation check, (e) no silent additions from sub-agents.
+   `[tool.*]` sections exempt — Lead-Platform's CI-tooling territory
+   directly. Cross-referenced from `docs/manual/OptionsRR_CLAUDE_MANUAL.md`
+   §6.1.
+
+3. **LOCK-006 §3 three-tier Agreement-gate spec** (closes audit item #5).
+   Replaces "Disagreement triggers Monitor Agent inspection" with
+   explicit operational tiers: ≥70% PASS / 60–69% SOFT fail (paper
+   permitted, live blocked) / <60% HARD fail (paper + live blocked,
+   artifact quarantined with `quarantine_reason:
+   regime_agreement_hard_fail`). Defines "Monitor Agent inspection"
+   as reading `regime_v*.agreement_pct_by_fold` and emitting
+   `regime_agreement_soft_fail` / `regime_agreement_hard_fail`
+   structured log events. Explicitly disclaims human paging
+   (governed by hypothetical LOCK-008 if/when authored).
+
+### Mid-PR deviation accepted (Charles authorized Option A)
+
+The PR was initially scoped to 3 files. `lock_integrity` CI rejected
+the LOCK content changes because their SHA256 hashes diverged from
+`optionsr_logs/decisions/lock_manifest.txt`. The check hash-locks
+ALL LOCK content (additive sections too — not just structural
+Decision changes). Lead-Platform halted and surfaced. Charles
+authorized **Option A**: update `lock_manifest.txt` with the two new
+hashes in the same PR. PR became 4 files. Manifest update is the
+documented mechanism per the workflow's own comments — same
+operation as appending a NEW LOCK row, just for hash updates on
+existing rows.
+
+### Files modified (4, all doc-only)
+
+- `optionsr_logs/decisions/LOCK-001.md` (+47)
+- `optionsr_logs/decisions/LOCK-006.md` (+24)
+- `optionsr_logs/decisions/lock_manifest.txt` (refreshed 2 SHA256s)
+- `docs/manual/OptionsRR_CLAUDE_MANUAL.md` (+2, §6 cross-reference)
+
+Zero changes under `src/`, `tests/`, `scripts/`, `infra/`, `.github/`,
+`.claude/`, `pyproject.toml` content, or `models/registry.yaml`.
+
+CI 8/8 PASS (including `lock_integrity` after manifest update).
+Squash trailer `X-Promoted-By: lead-platform`.
+
+### Learned-fact for future doc-only governance PRs
+
+`lock_integrity` does not distinguish additive from structural edits
+— ANY LOCK content amendment requires updating
+`optionsr_logs/decisions/lock_manifest.txt` in the same PR. Future
+governance PRs touching LOCK files should budget for the 4th file.
+Pre-flight prediction of "additive changes likely clear lock_integrity"
+was wrong; recorded so the next reviewer doesn't repeat the surprise.
+
+### Forward-looking notes
+
+- **PR-P.2.5 queued for Lead-Infra:** registry currently has only
+  scalar `hmm_lgb_agreement: 0.7793...`. The new LOCK-006 §3 wording
+  references `regime_v*.agreement_pct_by_fold` (per-fold list) as a
+  forward-looking field. Lead-Infra schema PR will add it via
+  `scripts/promote.py` (potentially needs a new `--per-fold-metrics`
+  flag, similar to the `--artifact-sha256` pattern from PR-P.2.1).
+- **Monitor Agent soft-fail emission** is Lead-Runtime's responsibility
+  in a separate PR (PR-P.2.6?). Listens for the soft-fail tier on the
+  live artifact's CPCV results and emits the structured log event.
+  Out of scope here.
+
+### Audit carry-forward queue (post-PR-P.2.4)
+
+| # | Owner | Item | Status |
+|---|---|---|---|
+| 1 / 1a / 1b / 6 | Lead-Infra + Lead-Runtime | sha256 manifest chain | **DONE** |
+| 4 / 4-prod | Lead-Platform + Lead-Runtime | MarketState v1.1.0 + producer | **DONE** |
+| policy | Lead-Platform | Force-push policy codification | **DONE** `51b122d` |
+| **2** | **Lead-Platform** | **pyproject.toml ownership + Dependency change protocol** | **DONE** `9956847` |
+| **3** | **Lead-Platform** | **StandardScaler relocation → C-1 carve-out** (alternative resolution) | **DONE** `9956847` |
+| **5** | **Lead-Platform** | **LOCK-006 §3 wording clarification (3-tier)** | **DONE** `9956847` |
+| **PR-P.2.5 (new)** | Lead-Infra | Add `agreement_pct_by_fold` to registry schema | enqueued (referenced by §3 wording) |
+| PR-P.2.6 (new) | Lead-Runtime | Monitor Agent soft-fail log emission | enqueued (consumes the per-fold field) |
+| cal-dep | future | Real exchange-calendar dep (replace `_NYSE_HOLIDAYS_2026_2030`) | unblocked by new Dependency change protocol |
+
+### Phase 8.5 wrap
+
+Original audit observations 1–5 are all resolved (#1 chain done; #2,
+#3, #5 in this batch; #4 contract + producer done; observation about
+force-push policy added during PR-P.2.3.b's review, also done). The
+remaining enqueued items are NEW: PR-P.2.5 schema add, PR-P.2.6
+monitor emission, cal-dep replacement. All non-blocking; all
+unblocked.
+
+**Phase 9 — Sleeve A end-to-end via `lead-a` persona in
+`worktrees/sleeve-A-v0.1.0/`** is the natural next workstream now
+that the producer + monitor governance is in place.
+
