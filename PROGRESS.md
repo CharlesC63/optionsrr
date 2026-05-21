@@ -3111,3 +3111,114 @@ unblocked.
 `worktrees/sleeve-A-v0.1.0/`** is the natural next workstream now
 that the producer + monitor governance is in place.
 
+## 2026-05-20 — PR-P.2.5 MERGED (per-fold registry schema + backfill)
+
+PR #47 (Lead-Infra, branch `lead-infra/pr-p-2-5-per-fold-metrics`,
+squash `b821528`) shipped the registry-side closure of PR-P.2.4's
+forward-looking LOCK-006 §3 reference to
+`regime_v*.agreement_pct_by_fold`. Three coordinated edits in one
+PR.
+
+### Edits
+
+1. **`scripts/promote.py` — `--per-fold-metrics` flag.** Repeatable
+   `KEY=JSON_LIST` format mirroring `--artifact-sha256`'s
+   `KEY=VALUE`-repeatable pattern. New module-level constant
+   `ALLOWED_PER_FOLD_METRICS = frozenset({"agreement_pct_by_fold"})`
+   acts as the allow-list; future keys require their own Lead-Infra
+   review. Validation aborts on: missing `=`, unknown key, invalid
+   JSON, non-list, non-numeric list elements, empty list.
+   `field_flags_supplied` extended so `--amend --per-fold-metrics ...`
+   alone is a valid amend invocation. Per-key merge on `--amend`
+   mirrors the `artifact_sha256` semantic; supplied keys overwrite
+   same-named existing keys; unmentioned keys preserved. Amend-log
+   JSON gets `per_fold_metrics_keys_updated: [...]` field for audit.
+2. **`models/registry.yaml` — `regime_v0_1_0` backfill.** New field
+   `per_fold_metrics.agreement_pct_by_fold` populated with **24
+   real values** sourced directly from the existing CPCV parquet
+   (sha256 `55d2e41a...4a267fb6`, matches registry pin). All other
+   fields preserved byte-for-byte. Commit carries both
+   `X-Promoted-By: promote.py` AND `X-Promote-Mode: amend` trailers.
+3. **`tests/registry/test_promote.py` — 10 new tests.** Create-mode
+   write, amend-overwrite, amend-preserve-unmentioned, unknown-key
+   abort, invalid-JSON abort, non-numeric list abort, empty-list
+   abort, amend-alone satisfies field requirement, missing-equals
+   abort, amend-log JSON audit field. All existing tests
+   unmodified.
+
+### Two handoff-brief corrections caught up-front by the parent
+session (saved Lead-Infra a STOP cycle)
+
+The handoff doc carried two incorrect assumptions about the CPCV
+parquet:
+
+- **Pseudocode wrong.** Handoff §187-194 assumed the parquet had
+  `hmm_state` + `lgb_argmax` columns and required a
+  `groupby('fold_id').apply(...)`-style recompute. Actual columns:
+  `[fold_id, n_train, n_test, hmm_per_bar_improvement_nats, lgb_auc,
+  lgb_best_threshold, hmm_lgb_agreement]` — the per-fold agreement
+  was already pre-computed as the `hmm_lgb_agreement` column. Just
+  `df.sort_values('fold_id')['hmm_lgb_agreement'].tolist()`.
+- **Fold count wrong.** Handoff said 6 folds; actual 24. The
+  regime model used N=8 outer time-blocks with K=2 test blocks per
+  fold → C(8,2) = 28 combinatorial folds; PR-P.1 train report
+  reported "25 surviving"; one additional appears to have been
+  dropped at the cpcv-write step, leaving 24 rows.
+
+Both corrections were embedded in the Lead-Infra spawn brief, so
+Lead-Infra proceeded directly to the real values without the
+handoff's Path-(a) recompute or Path-(b) placeholder branching.
+
+### Internal-consistency sanity checks (post-merge verification)
+
+- **Mean of the 24 per-fold values = 0.7793** — matches the existing
+  scalar `metrics.hmm_lgb_agreement: 0.7793265703722252` exactly.
+- **Range [0.6444, 0.9374]** matches PR-P.1 train report's reported
+  bounds.
+- **Head values** `[0.6444, 0.8885, 0.6908]` for fold_id 0/1/2 match
+  parent-session pre-flight sample byte-for-byte.
+
+### Verification
+
+- All 8 required CI checks green on PR #47.
+- Test count in promote-test file: 26 → **36** (+10).
+- `gh pr view 47 --json state,mergeCommit` → MERGED at `b821528`.
+- Worktree `worktrees/infra-per-fold-metrics/` + local branch
+  removed after squash (with `rm -rf` for the stale `__pycache__`
+  directory — same pattern as earlier worktree cleanups).
+- Local main pull required stashing two stale local copies of
+  `scripts/promote.py` and `tests/registry/test_promote.py`
+  (same pattern as after PR-P.2.3). Stash inventory now carries
+  two `stash@{N}` entries (`@{0}` PR-P.2.5; `@{1}` PR-P.2.3) — both
+  recoverable for Charles to inspect / drop.
+
+### Scope notes
+
+- `src/optionsr/agents/regime.py` untouched (Lead-Runtime's Monitor
+  Agent emission is PR-P.2.6).
+- `src/optionsr/sleeves/**`, `src/optionsr/contracts.py` untouched.
+- No LOCK file modified.
+- No `pyproject.toml` change (no new deps).
+- `.claude/hooks/`, `infra/**`, `.github/**` untouched.
+- Commit subject + PR body used safe keywords.
+- No `Co-Authored-By` / `Generated with Claude Code` trailers.
+
+### Updated forward queue
+
+| Item | Owner | Status |
+|---|---|---|
+| **PR-P.2.5 — add `agreement_pct_by_fold` to registry schema** | **Lead-Infra** | **DONE** `b821528` |
+| PR-P.2.6 — Monitor Agent soft-fail log emission | Lead-Runtime | **UNBLOCKED, ready to spawn** |
+| cal-dep — real exchange-calendar dep (replace `_NYSE_HOLIDAYS_2026_2030`) | Lead-Platform (uses new Dependency change protocol) | open, unblocked |
+
+### Next
+
+**PR-P.2.6 (Lead-Runtime Monitor Agent soft-fail emission)** is the
+natural next item — consumes the new `per_fold_metrics.agreement_pct_by_fold`
+field via the LOCK-006 §3 3-tier spec, emits structured log events
+on the SOFT-tier (60-69%) and HARD-tier (<60%) thresholds.
+
+Beyond that, **Phase 9 Sleeve A** (`lead-a` persona, `worktrees/sleeve-A-v0.1.0/`)
+becomes the natural workstream — first end-to-end strategy sleeve
+on top of the now-complete Regime Agent infrastructure.
+
