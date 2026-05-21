@@ -26,9 +26,10 @@ import yaml
 from hmmlearn.hmm import GaussianHMM
 
 from optionsr.agents.regime import (
-    _REGIME_V0_1_0_ARTIFACT_SHA256,
     RegimeNode,
     _build_lgb_features,
+    _load_artifact_sha256,
+    _load_registry_entry,
     _RegimeArtifacts,
     _run_inference,
     _validate_feature_vector,
@@ -207,7 +208,9 @@ class TestLoader:
         ), f"artifact_uri must be an S3 URI; got {entry['artifact_uri']!r}"
 
     def test_sha256_manifest_has_six_entries(self) -> None:
-        """The hardcoded manifest must cover all 6 artifact files."""
+        """Registry artifact_sha256 block must cover all 6 artifact files."""
+        import optionsr.agents.regime as regime_mod
+
         expected_names = {
             "hmm.pkl",
             "lightgbm.txt",
@@ -216,41 +219,45 @@ class TestLoader:
             "model_card.md",
             "cpcv_results.parquet",
         }
-        assert set(_REGIME_V0_1_0_ARTIFACT_SHA256.keys()) == expected_names
+        with patch.object(regime_mod, "_REGISTRY_PATH", _REGISTRY_PATH):
+            entry = _load_registry_entry()
+            sha_map = _load_artifact_sha256(entry)
+        assert set(sha_map.keys()) == expected_names
 
     def test_sha256_verify_passes_on_correct_data(self) -> None:
         """_verify_artifact must pass silently for correct bytes."""
-        # Construct data that has the right hash (reverse-engineer not needed —
-        # just compute data whose sha256 we can predict).
-        # Strategy: use actual bytes whose sha256 we know.
+        # Construct data whose sha256 we know, pass a matching sha_map directly.
         data = b"x" * 32
         sha = hashlib.sha256(data).hexdigest()
-        # Put it in the manifest temporarily under a test key.
-        from optionsr.agents import regime as _reg_mod
-
-        orig = _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256.copy()
-        _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256["_test_key"] = sha
-        try:
-            _verify_artifact("_test_key", data)  # should not raise
-        finally:
-            _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256.clear()
-            _reg_mod._REGIME_V0_1_0_ARTIFACT_SHA256.update(orig)
+        sha_map = {"_test_key": sha}
+        _verify_artifact("_test_key", data, sha_map)  # should not raise
 
     def test_sha256_verify_raises_on_tampered_artifact(self) -> None:
         """_verify_artifact must raise ValueError if sha256 doesn't match."""
-        # Use "spec.yaml" — a known entry in the manifest.
+        import optionsr.agents.regime as regime_mod
+
+        # Use "spec.yaml" — read the real hash from the registry.
+        with patch.object(regime_mod, "_REGISTRY_PATH", _REGISTRY_PATH):
+            entry = _load_registry_entry()
+            sha_map = _load_artifact_sha256(entry)
         name = "spec.yaml"
         tampered = b"this bytes payload has the wrong hash"
         with pytest.raises(ValueError, match="SHA256 mismatch"):
-            _verify_artifact(name, tampered)
+            _verify_artifact(name, tampered, sha_map)
 
     def test_sha256_verify_raises_on_single_byte_tamper(self) -> None:
         """Even a 1-byte change must trigger the sha256 mismatch."""
+        import optionsr.agents.regime as regime_mod
+
+        # Read the real hash from the registry.
+        with patch.object(regime_mod, "_REGISTRY_PATH", _REGISTRY_PATH):
+            entry = _load_registry_entry()
+            sha_map = _load_artifact_sha256(entry)
         name = "hmm.pkl"
-        # We can't reverse sha256, so instead just check that wrong data raises.
+        # We can't reverse sha256, so just check that wrong data raises.
         wrong_data = b"\x00"
         with pytest.raises(ValueError, match="SHA256 mismatch"):
-            _verify_artifact(name, wrong_data)
+            _verify_artifact(name, wrong_data, sha_map)
 
 
 # ---------------------------------------------------------------------------
@@ -625,3 +632,139 @@ class TestBuildLgbFeatures:
         # Columns [7:14] are rolling means, [14:21] are rolling stds.
         std_cols = out[0, _N_FEATURES * 2 :]
         np.testing.assert_allclose(std_cols, 0.0, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# T9 — Registry-driven sha256 (PR-P.2.2)
+# ---------------------------------------------------------------------------
+# Helpers for building fixture registry YAML content used by T9 tests.
+def _build_fixture_registry(artifact_sha256_value: object = None, include_sha256: bool = True) -> str:
+    """Return a minimal registry.yaml string for fixture patching.
+
+    Parameters
+    ----------
+    artifact_sha256_value:
+        The value to write for ``artifact_sha256:``.  If ``None``, a valid
+        ``dict[str, str]`` with known hashes is generated.
+    include_sha256:
+        If ``False``, omit the ``artifact_sha256:`` key entirely.
+    """
+    if not include_sha256:
+        return (
+            "current_paper:\n"
+            "  regime_v0_1_0:\n"
+            "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
+            "    lock_ref: LOCK-006\n"
+        )
+    if artifact_sha256_value is None:
+        sha_block = (
+            "    artifact_sha256:\n"
+            "      hmm.pkl: 74127b253b593cf1e46818eea79d7e4a3c8d2e4deb97eae16211f9204ba9bdf6\n"
+            "      lightgbm.txt: f3a8ca132da02466f150f27d45aacc367dfe1a7978e4d50e61e63e028afbbba4\n"
+            "      standardizer.pkl: 67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67\n"
+            "      cpcv_results.parquet: 55d2e41ad84c8c94e1e9dc92520c3cb5ea652d51fea851cc371bdb324a267fb6\n"
+            "      spec.yaml: 82227d72816778a06ace4845886d70f2eca65b56d6627bbf7a8e312e82c3ac0a\n"
+            "      model_card.md: 30b59a9c76c2501242f364c9a247bdd9abff912e570579371169cd876cba5214\n"
+        )
+    else:
+        # Serialise a non-dict value (e.g. a string) as a YAML scalar.
+        sha_block = f"    artifact_sha256: {artifact_sha256_value!r}\n"
+    return (
+        "current_paper:\n"
+        "  regime_v0_1_0:\n"
+        "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
+        "    lock_ref: LOCK-006\n"
+        + sha_block
+    )
+
+
+class TestRegistryDrivenSha256:
+    """T9 — Registry-driven sha256 manifest (PR-P.2.2, LOCK-002).
+
+    These tests verify that _load_artifact_sha256 reads from the registry
+    (not a hardcoded constant), validates shape, and produces actionable errors.
+    """
+
+    def test_artifact_sha256_constant_removed(self) -> None:
+        """Regression guard: _REGIME_V0_1_0_ARTIFACT_SHA256 must not exist in regime module.
+
+        Prevents re-introduction of the hardcoded manifest that was replaced
+        by registry-driven reads in PR-P.2.2 (LOCK-002).
+        """
+        import optionsr.agents.regime as regime_mod
+
+        assert not hasattr(regime_mod, "_REGIME_V0_1_0_ARTIFACT_SHA256"), (
+            "_REGIME_V0_1_0_ARTIFACT_SHA256 must not exist in optionsr.agents.regime "
+            "after PR-P.2.2 — sha256 manifest is now read from models/registry.yaml (LOCK-002)."
+        )
+
+    def test_artifact_sha256_loaded_from_registry(self, tmp_path: Path) -> None:
+        """_load_artifact_sha256 must consume values from registry, not a hardcoded constant.
+
+        Strategy: write a fixture registry yaml with a deliberately wrong hash for
+        'hmm.pkl', patch _REGISTRY_PATH to point at it, then call _load_artifact_sha256
+        and assert the returned dict carries the fixture value — proving the registry
+        (not any hardcoded fallback) is the source of truth.
+        """
+        import optionsr.agents.regime as regime_mod
+
+        # Use a distinctive canary hash that could NEVER match any real artifact.
+        canary_hash = "a" * 64
+        fixture_content = (
+            "current_paper:\n"
+            "  regime_v0_1_0:\n"
+            "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
+            "    lock_ref: LOCK-006\n"
+            "    artifact_sha256:\n"
+            f"      hmm.pkl: {canary_hash}\n"
+            "      lightgbm.txt: f3a8ca132da02466f150f27d45aacc367dfe1a7978e4d50e61e63e028afbbba4\n"
+            "      standardizer.pkl: 67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67\n"
+            "      cpcv_results.parquet: 55d2e41ad84c8c94e1e9dc92520c3cb5ea652d51fea851cc371bdb324a267fb6\n"
+            "      spec.yaml: 82227d72816778a06ace4845886d70f2eca65b56d6627bbf7a8e312e82c3ac0a\n"
+            "      model_card.md: 30b59a9c76c2501242f364c9a247bdd9abff912e570579371169cd876cba5214\n"
+        )
+        fixture_yaml = tmp_path / "registry.yaml"
+        fixture_yaml.write_text(fixture_content)
+
+        with patch.object(regime_mod, "_REGISTRY_PATH", fixture_yaml):
+            entry = regime_mod._load_registry_entry()
+            sha_map = regime_mod._load_artifact_sha256(entry)
+
+        # The canary value must come through — not any hardcoded value.
+        assert sha_map["hmm.pkl"] == canary_hash, (
+            f"Expected canary hash {canary_hash!r} from fixture registry; "
+            f"got {sha_map['hmm.pkl']!r}. This means sha256 is still read from "
+            "a hardcoded constant rather than the registry (LOCK-002 violation)."
+        )
+
+    def test_registry_missing_artifact_sha256_raises(self, tmp_path: Path) -> None:
+        """Missing artifact_sha256 block must raise RuntimeError naming the repair path.
+
+        The error message must mention '--amend --artifact-sha256' so an operator
+        knows exactly which promote.py invocation fixes the problem (LOCK-002).
+        """
+        import optionsr.agents.regime as regime_mod
+
+        fixture_yaml = tmp_path / "registry.yaml"
+        fixture_yaml.write_text(_build_fixture_registry(include_sha256=False))
+
+        with patch.object(regime_mod, "_REGISTRY_PATH", fixture_yaml):
+            entry = regime_mod._load_registry_entry()
+            with pytest.raises(RuntimeError, match="--amend --artifact-sha256"):
+                regime_mod._load_artifact_sha256(entry)
+
+    def test_registry_artifact_sha256_wrong_shape_raises(self, tmp_path: Path) -> None:
+        """artifact_sha256 that is not a dict[str,str] must raise RuntimeError.
+
+        Guards against a registry entry where the field was set to a scalar
+        string or list instead of a mapping.
+        """
+        import optionsr.agents.regime as regime_mod
+
+        fixture_yaml = tmp_path / "registry.yaml"
+        fixture_yaml.write_text(_build_fixture_registry(artifact_sha256_value="not a dict"))
+
+        with patch.object(regime_mod, "_REGISTRY_PATH", fixture_yaml):
+            entry = regime_mod._load_registry_entry()
+            with pytest.raises(RuntimeError, match="dict\\[str,str\\]"):
+                regime_mod._load_artifact_sha256(entry)

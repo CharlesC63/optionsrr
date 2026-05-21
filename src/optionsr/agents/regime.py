@@ -6,14 +6,11 @@ artifact, and exposes ``predict(state: MarketState) -> RegimeState``.
 
 Cross-group contracts consumed here:
     - LOCK-001: three-group invariants (Quants / Devs / Platform allow-lists).
+    - LOCK-002: ``models/registry.yaml`` read-only by Runtime; sha256 manifest
+                read from ``current_paper.regime_v0_1_0.artifact_sha256``.
     - LOCK-003: ``RegimeState`` v1.0.0, Platform-owned, ``src/optionsr/contracts.py``.
     - LOCK-006: Regime MODEL training gates (HMM-likelihood + LightGBM-AUC +
                 agreement); state_map + crisis_rule supplied by PR-P.1.1.
-
-SHA256 manifest is hardcoded below until ``scripts/promote.py`` gains an
-``--artifact-sha256`` block (Lead-Infra follow-up).
-TODO(PR-P.2.1): replace ``_REGIME_V0_1_0_ARTIFACT_SHA256`` with a registry
-    read once promote.py supports the sha256 block.
 """
 
 from __future__ import annotations
@@ -39,19 +36,6 @@ if TYPE_CHECKING:
     from hmmlearn.hmm import GaussianHMM
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# SHA256 manifest (hardcoded per Charles's explicit approval, PR-P.2 brief).
-# TODO(PR-P.2.1): replace with registry read when promote.py supports it.
-# ---------------------------------------------------------------------------
-_REGIME_V0_1_0_ARTIFACT_SHA256: dict[str, str] = {
-    "hmm.pkl": "74127b253b593cf1e46818eea79d7e4a3c8d2e4deb97eae16211f9204ba9bdf6",
-    "lightgbm.txt": "f3a8ca132da02466f150f27d45aacc367dfe1a7978e4d50e61e63e028afbbba4",
-    "standardizer.pkl": "67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67",
-    "cpcv_results.parquet": "55d2e41ad84c8c94e1e9dc92520c3cb5ea652d51fea851cc371bdb324a267fb6",
-    "spec.yaml": "82227d72816778a06ace4845886d70f2eca65b56d6627bbf7a8e312e82c3ac0a",
-    "model_card.md": "30b59a9c76c2501242f364c9a247bdd9abff912e570579371169cd876cba5214",
-}
 
 _REGISTRY_PATH = Path(__file__).parents[4] / "models" / "registry.yaml"
 _REGISTRY_KEY = "regime_v0_1_0"
@@ -88,12 +72,43 @@ class _RegimeArtifacts:
 
 
 # ---------------------------------------------------------------------------
-# Registry reader (read-only; never writes).
+# Registry reader (read-only; never writes).  LOCK-002.
 # ---------------------------------------------------------------------------
-def _load_registry() -> dict[str, Any]:
-    """Load models/registry.yaml. Read-only (LOCK-002)."""
+def _load_registry_entry() -> dict[str, Any]:
+    """Load and return current_paper.regime_v0_1_0 entry. Read-only (LOCK-002)."""
     with _REGISTRY_PATH.open() as fh:
-        return yaml.safe_load(fh) or {}
+        registry = yaml.safe_load(fh) or {}
+    try:
+        entry: dict[str, Any] = registry[_REGISTRY_SLOT][_REGISTRY_KEY]
+    except (KeyError, TypeError) as exc:
+        raise KeyError(
+            f"models/registry.yaml missing {_REGISTRY_SLOT}.{_REGISTRY_KEY} — "
+            "run scripts/promote.py to register the regime v0.1.0 artifact bundle."
+        ) from exc
+    return entry
+
+
+def _load_artifact_sha256(entry: dict[str, Any]) -> dict[str, str]:
+    """Extract and validate the artifact_sha256 block from a registry entry.
+
+    Raises ``RuntimeError`` if the block is absent or not a ``dict[str, str]``.
+    The error message names the exact promote.py flag to fix a missing block,
+    so operators have a clear repair path (LOCK-002).
+    """
+    sha_map = entry.get("artifact_sha256")
+    if not sha_map:
+        raise RuntimeError(
+            f"models/registry.yaml entry {_REGISTRY_SLOT}.{_REGISTRY_KEY} "
+            f"missing artifact_sha256 block — re-promote via "
+            f"scripts/promote.py --amend --artifact-sha256 <name>=<hash> (LOCK-002)."
+        )
+    if not isinstance(sha_map, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in sha_map.items()
+    ):
+        raise RuntimeError(
+            f"artifact_sha256 in registry must be a dict[str,str]; got {type(sha_map).__name__}"
+        )
+    return sha_map
 
 
 def _registry_artifact_uri() -> str:
@@ -103,9 +118,9 @@ def _registry_artifact_uri() -> str:
     by stripping the filename so we can download all artifacts.
     Raises ``KeyError`` if the pointer is absent.
     """
-    reg = _load_registry()
+    entry = _load_registry_entry()
     try:
-        uri: str = reg[_REGISTRY_SLOT][_REGISTRY_KEY]["artifact_uri"]
+        uri: str = entry["artifact_uri"]
     except (KeyError, TypeError) as exc:
         raise KeyError(
             f"models/registry.yaml missing {_REGISTRY_SLOT}.{_REGISTRY_KEY}.artifact_uri — "
@@ -131,11 +146,23 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _verify_artifact(name: str, data: bytes) -> None:
-    """Raise ``ValueError`` if sha256 of ``data`` does not match the manifest."""
-    expected = _REGIME_V0_1_0_ARTIFACT_SHA256.get(name)
+def _verify_artifact(name: str, data: bytes, sha_map: dict[str, str]) -> None:
+    """Raise ``ValueError`` if sha256 of ``data`` does not match the registry manifest.
+
+    Parameters
+    ----------
+    name:
+        Artifact filename (e.g. ``"hmm.pkl"``).
+    data:
+        Raw artifact bytes to verify.
+    sha_map:
+        Mapping of artifact name → expected hex sha256 digest, sourced from
+        ``models/registry.yaml`` via ``_load_artifact_sha256`` (LOCK-002).
+    """
+    expected = sha_map.get(name)
     if expected is None:
-        # Artifact not in manifest (e.g. cpcv_results.parquet is optional).
+        # Artifact not in manifest — skip verify (allows forward-compatible
+        # additions without breaking older loaders).
         logger.debug("Artifact %s not in sha256 manifest — skipping verify.", name)
         return
     actual = _sha256_bytes(data)
@@ -150,12 +177,14 @@ def _verify_artifact(name: str, data: bytes) -> None:
 # ---------------------------------------------------------------------------
 # Artifact downloader + loader.
 # ---------------------------------------------------------------------------
-def _download_artifact(s3_client: Any, bucket: str, prefix: str, name: str) -> bytes:
-    """Download one artifact from S3, verify sha256, return raw bytes."""
+def _download_artifact(
+    s3_client: Any, bucket: str, prefix: str, name: str, sha_map: dict[str, str]
+) -> bytes:
+    """Download one artifact from S3, verify sha256 against registry, return raw bytes."""
     key = f"{prefix}{name}"
     resp = s3_client.get_object(Bucket=bucket, Key=key)
     data: bytes = resp["Body"].read()
-    _verify_artifact(name, data)
+    _verify_artifact(name, data, sha_map)
     return data
 
 
@@ -164,20 +193,27 @@ def _load_artifacts(artifact_uri: str, *, aws_profile: str | None = None) -> _Re
 
     This is called at most once per process (LRU cache wraps the public
     ``_get_artifacts`` function below).
+
+    The sha256 manifest is read from ``models/registry.yaml`` (LOCK-002) via
+    ``_load_registry_entry`` / ``_load_artifact_sha256``.  No hardcoded hashes.
     """
+    # Load registry entry once — provides both artifact_sha256 and metrics.
+    entry = _load_registry_entry()
+    sha_map = _load_artifact_sha256(entry)
+
     bucket, prefix = _s3_base_prefix(artifact_uri)
     session = boto3.session.Session(profile_name=aws_profile)
     s3 = session.client("s3", region_name="us-east-1")
 
     logger.info("Loading regime v0.1.0 artifacts from s3://%s/%s", bucket, prefix)
 
-    # Download and verify each artifact in the manifest.
-    hmm_bytes = _download_artifact(s3, bucket, prefix, "hmm.pkl")
-    lgb_txt = _download_artifact(s3, bucket, prefix, "lightgbm.txt")
-    scaler_bytes = _download_artifact(s3, bucket, prefix, "standardizer.pkl")
-    spec_bytes = _download_artifact(s3, bucket, prefix, "spec.yaml")
-    _ = _download_artifact(s3, bucket, prefix, "model_card.md")
-    _ = _download_artifact(s3, bucket, prefix, "cpcv_results.parquet")
+    # Download and verify each artifact against the registry sha256 manifest.
+    hmm_bytes = _download_artifact(s3, bucket, prefix, "hmm.pkl", sha_map)
+    lgb_txt = _download_artifact(s3, bucket, prefix, "lightgbm.txt", sha_map)
+    scaler_bytes = _download_artifact(s3, bucket, prefix, "standardizer.pkl", sha_map)
+    spec_bytes = _download_artifact(s3, bucket, prefix, "spec.yaml", sha_map)
+    _ = _download_artifact(s3, bucket, prefix, "model_card.md", sha_map)
+    _ = _download_artifact(s3, bucket, prefix, "cpcv_results.parquet", sha_map)
 
     # Deserialise.
     # The standardiser pickle references optionsr.sleeves._regime.hmm.StandardScaler.
@@ -224,10 +260,9 @@ def _load_artifacts(artifact_uri: str, *, aws_profile: str | None = None) -> _Re
     ), f"state_map values must be exactly {valid_labels}; got {set(state_map.values())}"
     assert len(state_map) == 4, f"Expected 4 HMM states; got {len(state_map)}"
 
-    # Retrieve lgbm_auc from registry for the RegimeState output.
+    # Retrieve lgbm_auc from the already-loaded registry entry.
     try:
-        reg = _load_registry()
-        lgbm_auc = float(reg[_REGISTRY_SLOT][_REGISTRY_KEY]["metrics"]["lightgbm_auc"])
+        lgbm_auc = float(entry["metrics"]["lightgbm_auc"])
     except (KeyError, TypeError, ValueError):
         lgbm_auc = float("nan")
 
@@ -442,8 +477,6 @@ def _market_state_to_feature_vector(
     ``gex_total``, and ``gex_cp_ratio`` to ``MarketState``.  Until then,
     this node uses the available fields and zero-imputes the rest, matching
     the strategy-(b) approach from spec.yaml.
-
-    TODO(PR-P.2.1): update mapping when MarketState gains the missing fields.
     """
     # Build a mapping from feature name to value.
     vix_val = float(state.vix_last)
