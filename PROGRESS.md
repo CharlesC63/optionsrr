@@ -4194,15 +4194,34 @@ driver + LOCK-014 carve-out before Charles runs PR-Q.3 OOB.
 
 ### Result
 
-PR #59 open, CI 9/9 green, awaiting Charles "merge it" gate per the
-Phase 9 v2 per-PR approval pattern.
+**PR #59 squash `b3932ee` MERGED** to `main` 2026-05-21. CI 9/9 green
+at merge time; single force-push-free history (`8d71e0d` code+LOCK-014,
+`48693a7` PROGRESS doc). LOCK-014 is now ACTIVE; the lock_manifest.txt
+sha for `LOCK-014.md` is pinned at
+`18f77b05177ff4e5af8b4ead751ecbd68f12d02c679d1f4a5e82c0308443a4a1`.
+
+`scripts/backfill_massive.py` is the sole writer to
+`s3://optionsrr-data-569016464204/historical/massive/{indices|equities}/...`
+(LOCK-014). Driver is idempotent at (asset_class, ticker, month)
+granularity via sha256 manifests, rolls back any partition that
+violates the per-asset-class pydantic schema, and shares the
+universe yaml with the ORATS driver via
+`optionsr.ingest.orats.universe.load_indices` + `load_universe`.
+
+Together with PR #58 (PR-Q.1, ORATS 13-source surface), the
+code-layer prerequisites for the Phase 9 v2 backfill are now both on
+main; only the OOB execution step (PR-Q.3, Charles) remains before
+the schema-bump chain (PR-Q.4 → Q.7) and Sleeve A v0.1.0 lift.
 
 ### Next
 
-1. Charles reviews + approves + merges PR #59.
-2. Append PR #59 closeout commit to `main` (MASTER_LOG one-liner +
-   PROGRESS.md "Result" stamp updated to "MERGED").
-3. PR-Q.3 (Charles OOB, ~15-25 hr ORATS wall clock + ~5 min Massive):
-   run both backfills, save integrity report to
+1. PR-Q.3 (Charles OOB, ~15-25 hr ORATS wall clock + ~5 min Massive
+   indices + longer for equities): run both backfills against the
+   freshly-nuked LOCK-012 canonical bucket + the LOCK-014 carve-out,
+   save integrity report to
    `optionsr_logs/snapshots/v2_backfill_integrity_<ts>.json`.
+2. After PR-Q.3 verifies: PR-Q.4 (Lead-Platform, MarketState v1.2.0
+   schema bump + LOCK-010 amendment v2) → PR-Q.5 (Lead-C, Regime
+   MODEL v0.2.0) → PR-Q.6 (Lead-Runtime, NODE v0.2.0) → PR-Q.7
+   (Lead-Runtime, real-feed wiring) → Sleeve A v0.1.0 lift.
 
