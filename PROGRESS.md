@@ -3319,3 +3319,138 @@ Implementation surface is now:
 Phase 9 Sleeve A (`lead-a` persona) is also unblocked — separate
 workstream Charles can run in parallel with the PR-P.2.6 chain.
 
+---
+
+## 2026-05-20 — PR-cal-dep MERGED (first real exercise of LOCK-001 Dependency change protocol)
+
+PR #49 (PR-cal-dep, Lead-Platform, Devs Guild, branch
+`lead-platform/pr-cal-dep-exchange-calendars`, squash `60ec269`):
+**MERGED on main**. CI 8/8 PASS twice (initial + post-rebase onto the
+PR-P.2.6.0 closeout). Squash trailer `X-Promoted-By: lead-platform`.
+
+### What shipped
+
+- `pyproject.toml` (+1 line) — exactly ONE new direct dep:
+  `exchange-calendars>=4.5,<5.0` (resolved 4.13.2). No other deps
+  touched.
+- `uv.lock` (+46 lines) — 1 direct + 3 transitive packages added:
+  `korean-lunar-calendar 0.3.1`, `pyluach 2.3.0`, `toolz 1.1.0`.
+  Exactly at the LOCK-001 "transitive set adds >3" threshold but
+  not over it, so no user pre-merge ack required.
+- `src/optionsr/data/market_state_producer.py` — retired the 50-entry
+  `_NYSE_HOLIDAYS_2026_2030: frozenset[date]` placeholder introduced
+  by PR-P.2.3.b (squash `e0b53c9`). Replaced with a module-level
+  `_NYSE_CALENDAR = xcals.get_calendar("XNYS", start="1990-01-01",
+  end="2050-12-31")` singleton. `_is_nyse_holiday` collapses to
+  `return not _NYSE_CALENDAR.is_session(d.isoformat())` — 1 line of
+  logic plus a docstring that explicitly notes early-close-day
+  handling.
+- `tests/data/test_market_state_producer.py` — 8 new tests, 4 obsolete
+  ones removed (see "Behavioural diffs surfaced" below).
+
+### First-time-protocol artefacts in the PR body
+
+All 7 mandatory sections from LOCK-001 (post-PR-P.2.4) populated
+verbatim — Motivation, Alternatives, Surface area, Lockfile impact,
+Failure-mode review, Test plan, Rollback. Template precedent now
+exists for every future dep-add PR.
+
+### Behavioural diffs surfaced (acknowledged in PR body, not silent)
+
+1. **Bug fix on 2027-12-31.** Library cross-check over
+   2026-01-01..2030-12-31 (1,826 days) uncovered exactly one
+   disagreement with the old constant: 2027-12-31 (Fri before
+   NYD-Saturday 2028). Old constant marked it as observed-NYD; NYSE
+   Rule 7.2 confirms the library is correct (NYD-on-Saturday is NOT
+   observed on the preceding Friday — unique among federal holidays
+   for NYSE). Silent bug-fix; no contract change. STOP-trigger
+   "library disagrees on any date" was hit exactly once and
+   dispositioned in PR body §1 and §5.
+2. **`is_holiday` semantics widened.** Old returned True only for
+   weekday-holidays; new returns True for any non-session day
+   (weekend OR holiday) — `not is_session(d)`. Intentional per
+   handoff prescription; codified by new
+   `test_is_holiday_returns_true_on_weekend`. No downstream consumer
+   asserted the old narrower semantic; verified by full-suite green.
+3. **Four pre-existing tests deleted.** Two were subsumed by the new
+   parametrised tests (`test_is_nyse_holiday_memorial_day_2026`,
+   `test_is_nyse_holiday_regular_day`); one codified the bug being
+   fixed (`test_is_nyse_holiday_out_of_range_returns_false`); one
+   referenced the deleted constant (`test_holiday_constant_size`).
+
+### Failure-mode mitigations baked into code
+
+- **Out-of-bounds default.** `exchange_calendars.get_calendar("XNYS")`
+  defaults to `[first_session, today+~1y]`, which would raise
+  `DateOutOfBounds` for any date past mid-2027. Mitigated by an
+  explicit 60-year bound (`1990-01-01`..`2050-12-31`); ~ms build
+  cost at module import.
+- **Per-call calendar reconstruction perf trap.** Naive
+  `get_calendar("XNYS")` inside the function body would rebuild on
+  every invocation. Mitigated by the module-level singleton; guarded
+  by `test_calendar_singleton_not_reconstructed_per_call` (id()
+  stable across 100 lookups).
+- **Network at lookup.** Probed offline-only with monkey-patched
+  `socket.socket`; library succeeds. Codified as
+  `test_is_holiday_no_network_io`.
+
+### Verification
+
+- Full unit suite: **980 passed + 7 skipped** (no regressions
+  vs the post-PR-P.2.6.0 baseline; pre-existing skips unchanged).
+- Producer file alone: **29 pre-existing tests untouched + 8 new =
+  37 passed**.
+- Ruff on the 2 changed source files: `All checks passed!`.
+- `mypy --strict src/optionsr/contracts.py`: clean (file unchanged
+  but re-verified).
+- `lint-imports`: 6 contracts kept, 0 broken.
+- `gh pr view 49 --json state,mergeCommit` → MERGED at `60ec269`.
+
+### Process notes / scope discipline
+
+- Two formatter-interference incidents during build, both detected
+  and reverted before commit: (a) a transient `import
+  exchange_calendars as xcals` line got stripped by post-edit ruff
+  (F401) between the import-add edit and the usage-add edit — both
+  in producer and test file — and was re-added once usage existed;
+  (b) a project-wide `ruff format` hook fired during the session
+  and modified 60+ unrelated files (scripts/, signals/, sleeves/,
+  pipeline/, tests/, etc.) — caught at the pre-commit
+  `git status --short` review and reverted via `git checkout HEAD --`
+  on the non-prescribed paths. Final commit scope is cleanly the
+  four prescribed files.
+- Branch rebased once on top of `36784ce` (the PR-P.2.6.0 closeout)
+  after origin/main advanced mid-flight; `--force-with-lease` on
+  own `lead-platform/**` feature branch per persona pre-authorisation.
+- No `Co-Authored-By: Claude` lines, no `Generated with Claude Code`
+  footers, in commit or PR body.
+
+### Scope notes
+
+- `src/optionsr/contracts.py` untouched. `is_holiday: bool` field
+  shape is unchanged; only the semantic widens (weekend coverage),
+  which doesn't require a contract version bump.
+- `models/registry.yaml`, `scripts/promote.py`, `infra/**` untouched.
+- `src/optionsr/sleeves/**`, `signals/**`, `indicators/**` untouched.
+- No LOCK file modified — LOCK-001 (post-PR-P.2.4) Dependency change
+  protocol **authorises** this dep change in-band; no successor LOCK
+  is needed.
+- `.claude/`, `.github/workflows/**` untouched.
+
+### Updated forward queue
+
+| Item | Owner | Status |
+|---|---|---|
+| **PR-cal-dep — real exchange-calendar dep** | **Lead-Platform** | **DONE** `60ec269` |
+| PR-P.2.6 — LOCK-006 §3 soft-fail emission consumer | Lead-Runtime | ready to resume against scaffold |
+| PR-P.2.6.0.1 (low-priority) — `regime.py` refactor to consume `lib.registry` | Lead-Runtime | enqueued (DRY cleanup) |
+
+The `cal-dep` row is now closed; struck from "in flight" to **DONE**.
+First-time-protocol template captured in PR #49 body for any future
+dep-add PRs.
+
+### Next
+
+PR-P.2.6 (Lead-Runtime, LOCK-006 §3 soft-fail emission) remains the
+top of the queue, unchanged by this PR. Phase 9 Sleeve A (`lead-a`)
+also remains unblocked.
