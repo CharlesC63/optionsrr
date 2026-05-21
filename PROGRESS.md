@@ -3584,3 +3584,110 @@ is in place; a strategy sleeve consuming
 PR-P.2.6.0.1 (the DRY refactor pairing with PR-P.2.6.0's Edit 4 skip)
 remains low-priority and can land in parallel whenever convenient —
 not gating anything.
+
+---
+
+## 2026-05-20 · Phase 9 Sleeve A kickoff — `lead-a` agent spawned
+
+Main HEAD verified at `13f7559` with the full Phase 8.5 chain landed
+(PR-P.2.1 → PR-P.2.6 + PR-cal-dep). Per the kickoff handoff
+`optionsr_logs/handoffs/Phase9_Lead-A_kickoff_prompt.md`, dispatched
+the `lead-a` Opus subagent (background) to build Sleeve A v0.1.0
+end-to-end in `worktrees/sleeve-A-v0.1.0/` on branch
+`feat/sleeve-A-v0_1_0`.
+
+Briefing the agent received (highlights, to keep this entry self-contained):
+
+- **Universe:** LOCK-009 113-ticker (OVERRIDES the persona file's
+  stale "40 tickers" line and the manual §10 Phase 9 wording).
+  `config/universe.yaml` is locked; CI's `universe_lock` workflow will
+  fail any PR that mutates it.
+- **CPCV geometry:** `PurgedCPCV(n_splits=8, test_groups=2,
+  embargo_bars=10)` — matches the regime model's geometry from PR-P.1,
+  C(8,2)=28 combinatorial folds, ~24 surviving after pathology drops
+  (per PR-P.2.5 evidence). OVERRIDES the persona file's stale
+  "6×2 / embargo 1%" line.
+- **Side model:** EMA-stack rule `ema_fib_stack__bull_aligned == 1`,
+  compared against logistic-on-EMA-stack-dispersion as a second candidate.
+- **Meta-labeller:** LightGBM/XGBoost binary classifier on all candidate
+  features + `regime_state` one-hot; AFML sample weights, not class
+  weighting.
+- **Ship rule:** AUC ≥ 0.55, path-IC ≥ 0.04, DSR > 0.95, post-cost
+  Sharpe > 1.0 (all four).
+- **MarketState tombstone:** the agent was told the original Phase 8
+  audit obs #4 "zero-imputed fields → blocked at `current_paper`" framing
+  is resolved by PR-P.2.3 + PR-P.2.3.b + PR-cal-dep. A regression on
+  PR-P.2.3.b (any field still zero-imputing in production) is a
+  Lead-Runtime/Lead-Platform problem; the agent was instructed to STOP
+  and surface that immediately rather than try to compensate.
+- **Pre-flight:** agent must run the kickoff prompt's 9-item "Before
+  starting, verify" checklist before doing any real work, and STOP
+  if any item fails.
+- **STOP conditions:** any MarketState field zero-imputed in prod,
+  missing `bull_aligned` flag, meta-labeller convergence failure, CPCV
+  data shortage, unexpected trial-manifest N, any deny-list boundary
+  needing handoff.
+- **Force-push policy** (per PR-P.2.3.b.1 persona update): pre-authorized
+  on the agent's own `lead-a/**` and `feat/**` branches (including
+  `feat/sleeve-A-v0_1_0`); explicit approval required on `main`,
+  shared agent branches, or mixed-authorship branches.
+
+Outcome of this session: agent dispatched to background; awaiting its
+final report. Per the agent contract, the final report will include all
+four metric values, SHIP-vs-cemetery decision, PR URL or cemetery path,
+S3 artifact URI (if ship), any LOCK-001 cross-guild handoffs written,
+and the one-line MASTER_LOG entry text.
+
+### Next
+
+Wait for `lead-a` completion. If SHIP → Charles spawns Group C Board
+(Auditor, Tester, Risk Reviewer) in read-only worktrees per Manual §10
+Phase 9 Step 9.4; all three must PASS before the promotion PR can merge.
+If cemetery → review the failure-mode summary + proposed v0.1.1 angle
+and decide whether to greenlight a retry. Either way, the run record
+lands in `optionsr_logs/ship_runs/` and (on fail) `data/cemetery.parquet`.
+
+---
+
+## 2026-05-21 · Phase 9 Sleeve A — STOPPED at preflight, blocker handoffs landed
+
+`lead-a` returned with a STOP at preflight per the kickoff prompt's
+"any required input file is missing or stale → ask" rule. No worktree
+created, `N` not burned, no cemetery row written.
+
+Charles supplied verified context that turned the original 3-blocker /
+2-file scope into a **5-blocker / 3-file** scope:
+
+| # | Blocker | Owner | Suggested PR |
+|---|---|---|---|
+| 1 | `scripts/log_trial.py` + trial-manifest init + LOCK-011 pinning canonical path & atomic-increment semantics | Lead-Infra | PR-Q.0.1 |
+| 2 | Backfill 34 missing ORATS tickers (79 already in `s3://optionsr-research-raw-2026/orats_data/`, gap enumerated: SPY QQQ IWM + AAPL AMZN GOOGL META MSFT NVDA TSLA + XLB XLE XLF XLI XLK XLP XLRE XLU XLV XLY + GLD TLT USO UUP + UVXY VXX + BRKB HD JPM MSTR SMCI UNH V XOM) | Lead-Infra | PR-Q.0.2 |
+| 3 | Per-ticker `frac_diff: d` ownership decision (sleeve re-fit on cold cache vs centralized `scripts/fit_per_ticker_d.py`); Lead-A advisory recommendation is option (ii) | Lead-Platform | PR-Q.0.3 |
+| 4a + 4b | Bucket canonicalization (singular-`r` `optionsr-research-raw-2026` vs documented double-`r` `optionsrr-orats-569016464204` empty; recommend migration) + LOCK-012 author pinning the choice | Lead-Platform | PR-Q.0.4 |
+| 5 | Author the actual LOCK-009 file (`config/universe.yaml` self-declares "NOT YET locked — LOCK-009 candidate before Phase 9"; codify 113-ticker sha256 `9163e1e4c7ebb715a47397e20c54d48421e781d9809283284749e7f317fbbe19`; verify `lock_integrity` + `universe_lock` CI) | Lead-Infra | PR-Q.0.5 |
+
+PR #51 (squash `2e5c94e`) merged on `main` with three handoff files:
+- `optionsr_logs/handoffs/Phase9_blockers_to_Lead-Infra.md` (1, 2, 5)
+- `optionsr_logs/handoffs/Phase9_blockers_to_Lead-Platform.md` (3, 4a, 4b)
+- `optionsr_logs/handoffs/Phase9_preflight_summary.md` (full transcript,
+  PASSED items, FAILED items with 34-ticker list inline, soft cleanup
+  items)
+
+Soft cleanup items surfaced (non-blocking, captured in preflight summary):
+- `src/optionsr/lib/standardizer.py` persona reference is stale — it's
+  an S3-pulled pickle inside `agents/regime.py`, not a source module.
+  Cosmetic doc fix for whoever next touches the persona file or kickoff
+  prompt.
+- Finder-duplicate files to sweep: `optionsr_logs/decisions/LOCK-009 2.md`,
+  `scripts/compute_ship_metrics 2.py`, `scripts/per_ticker_lint 2.py`.
+
+### Next
+
+Charles spawns Lead-Infra in a fresh session against
+`Phase9_blockers_to_Lead-Infra.md` (PR-Q.0.1, PR-Q.0.2, PR-Q.0.5) and
+Lead-Platform in a fresh session against
+`Phase9_blockers_to_Lead-Platform.md` (PR-Q.0.3, PR-Q.0.4). They can run
+in parallel; only blocker 4a's bucket-name decision is a soft dependency
+for blocker 2's backfill target path. Once all five blocker PRs land,
+re-paste the Phase 9 kickoff prompt — preflight should pass and Sleeve A
+v0.1.0 can run end-to-end against the 113-ticker LOCK-009 universe.
