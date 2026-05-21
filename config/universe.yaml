@@ -1,7 +1,9 @@
 # OptionsRR — Merged 113-ticker trading universe
 # Owner: Lead-Platform (Devs Guild)
-# Authority: edited only via PR. NOT YET locked under a LOCK file —
-#            LOCK-009 candidate before Phase 9.
+# Authority: edited only via PR. Locked under LOCK-009
+#            (optionsr_logs/decisions/LOCK-009.md). Mutation requires
+#            a PR that updates LOCK-009.md + lock_manifest.txt in the
+#            same commit (see LOCK-009 mutation procedure).
 #
 # Schema version: v1 (2026-05-17)
 # Composition: OptionsRR-planned 40-ticker universe (mega-caps + ETFs,
