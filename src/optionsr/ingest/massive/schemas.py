@@ -1,10 +1,12 @@
-"""Per-asset-class Massive DataFrame schemas (LOCK-009 v2 §5).
+"""Per-asset-class Massive DataFrame schemas (LOCK-009 v2 §5, LOCK-014 v2).
 
 Massive supplies one schema shape — daily OHLCV — for both asset
 classes. The asset-class identifier (``indices`` / ``equities``)
 governs only:
 
   - the S3 prefix carve-out (``historical/massive/{asset_class}/...``)
+  - the flat-file S3 prefix within the Massive ``flatfiles`` bucket
+    (``us_indices/day_aggs_v1`` vs ``us_stocks_sip/day_aggs_v1``)
   - the universe loader entry point (``load_indices`` vs
     ``load_universe``)
   - tolerance for zero-volume rows (indices like ``^VIX`` carry no
@@ -13,6 +15,9 @@ governs only:
 The OHLCV column set is shared between the two schemas so downstream
 feature readers can ignore the asset_class distinction below the
 partition prefix.
+
+LOCK-014 v2 amendment (2026-05-21): ``endpoint`` field replaced with
+``s3_prefix`` reflecting the pivot from REST to S3 flat-file mode.
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ class AssetClassSchema(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str  # "indices" or "equities"
-    endpoint: str
+    s3_prefix: str  # flat-file prefix within the Massive ``flatfiles`` bucket
     required_columns: tuple[str, ...]
     dtype_map: dict[str, str]
     primary_key: tuple[str, ...]
@@ -61,7 +66,7 @@ _OHLCV_REQUIRED: tuple[str, ...] = (
 
 _INDICES = AssetClassSchema(
     name="indices",
-    endpoint="v2/aggs/ticker",
+    s3_prefix="us_indices/day_aggs_v1",
     required_columns=_OHLCV_REQUIRED,
     dtype_map=_OHLCV_DTYPES,
     primary_key=("trade_date", "ticker"),
@@ -71,7 +76,7 @@ _INDICES = AssetClassSchema(
 
 _EQUITIES = AssetClassSchema(
     name="equities",
-    endpoint="v2/aggs/ticker",
+    s3_prefix="us_stocks_sip/day_aggs_v1",
     required_columns=_OHLCV_REQUIRED,
     dtype_map=_OHLCV_DTYPES,
     primary_key=("trade_date", "ticker"),
@@ -89,9 +94,7 @@ _REGISTRY: Final[dict[str, AssetClassSchema]] = {
 
 def get_schema(asset_class: str) -> AssetClassSchema:
     if asset_class not in _REGISTRY:
-        raise KeyError(
-            f"unknown Massive asset class {asset_class!r}; valid: {ASSET_CLASSES}"
-        )
+        raise KeyError(f"unknown Massive asset class {asset_class!r}; valid: {ASSET_CLASSES}")
     return _REGISTRY[asset_class]
 
 
@@ -117,8 +120,7 @@ def validate_dataframe(df: pd.DataFrame, asset_class: str) -> None:
     missing = [c for c in schema.required_columns if c not in df.columns]
     if missing:
         raise SchemaValidationError(
-            f"{asset_class}: missing required columns {missing} "
-            f"(got {sorted(df.columns)})"
+            f"{asset_class}: missing required columns {missing} " f"(got {sorted(df.columns)})"
         )
 
     known = set(schema.dtype_map.keys())
@@ -137,9 +139,7 @@ def validate_dataframe(df: pd.DataFrame, asset_class: str) -> None:
 
     for col in ("open", "high", "low", "close"):
         if df[col].isna().all():
-            raise SchemaValidationError(
-                f"{asset_class}: column {col!r} is 100% NaN"
-            )
+            raise SchemaValidationError(f"{asset_class}: column {col!r} is 100% NaN")
 
     if not schema.zero_volume_ok:
         if (df["volume"].fillna(0) == 0).all():
@@ -153,6 +153,5 @@ def validate_dataframe(df: pd.DataFrame, asset_class: str) -> None:
     if dup_mask.any():
         n_dups = int(dup_mask.sum())
         raise SchemaValidationError(
-            f"{asset_class}: {n_dups} rows violate primary-key uniqueness "
-            f"{schema.primary_key}"
+            f"{asset_class}: {n_dups} rows violate primary-key uniqueness " f"{schema.primary_key}"
         )
