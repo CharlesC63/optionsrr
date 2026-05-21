@@ -1,0 +1,401 @@
+"""ORATS REST pullers — one function per raw endpoint (LOCK-009 v2 §4).
+
+Each puller fetches one (ticker, calendar-month) partition's worth of
+data from a single ORATS endpoint and returns a parsed pandas DataFrame
+matching the schema declared in ``schemas.py``.
+
+Pullers do NOT write to S3 — that responsibility lives in the backfill
+driver in ``scripts/backfill_orats.py``, which sequences:
+
+    puller.fetch -> schemas.validate_dataframe -> manifest.build -> writer
+
+Derived sources (``gex_real``, ``vix_slope``) intentionally have no
+puller here. Their computation modules live under Lead-C ownership and
+are wired in a separate post-Q.3 PR.
+
+Token resolution, retry/backoff, and HTTP client construction are
+delegated to ``optionsr.data.historical._orats_base`` so the puller
+surface stays small and the existing v1 auth path is preserved.
+"""
+
+from __future__ import annotations
+
+import calendar
+import logging
+from collections.abc import Callable
+from datetime import date
+from typing import Any
+
+import pandas as pd
+
+from optionsr.data.historical._orats_base import (
+    MAX_RETRIES,
+    ORATS_BASE_URL,
+    RETRY_BASE_SECONDS,
+    _get_with_retry,
+)
+from optionsr.ingest.orats.schemas import RAW_SOURCES, get_schema
+
+logger = logging.getLogger(__name__)
+
+HTTP_TIMEOUT_S = 30.0
+
+
+# ---------------------------------------------------------------------------
+# Month-range helper
+# ---------------------------------------------------------------------------
+
+
+def month_bounds(year: int, month: int) -> tuple[date, date]:
+    """Return (first-of-month, last-of-month) inclusive."""
+    _, last_day = calendar.monthrange(year, month)
+    return date(year, month, 1), date(year, month, last_day)
+
+
+# ---------------------------------------------------------------------------
+# Common parsing helpers
+# ---------------------------------------------------------------------------
+
+
+def _coerce_float(value: Any) -> float:
+    if value is None:
+        return float("nan")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def _coerce_int(value: Any) -> int:
+    if value is None:
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _str_or_empty(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+# ---------------------------------------------------------------------------
+# Per-source row parsers — each turns a ORATS row dict into a DataFrame row.
+# ---------------------------------------------------------------------------
+
+
+def _parse_cores(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    """Parse /hist/cores response rows.
+
+    ORATS /hist/cores returns IV fields in percent units (e.g. 21.5 = 21.5%);
+    they are stored as percent here (the downstream feature card layer
+    applies any normalisation). ``ivPctile1y`` is a 0-100 percentile and is
+    passed through.
+    """
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "atm_iv_30d": _coerce_float(row.get("iv30d")),
+                "atm_iv_60d": _coerce_float(row.get("iv60d")),
+                "atm_iv_90d": _coerce_float(row.get("iv90d")),
+                "iv_pctile_1y": _coerce_float(row.get("ivPctile1y")),
+                "skew_30d": _coerce_float(
+                    row.get("skew30d") or row.get("slope") or row.get("skew")
+                ),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_strikes(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    """Parse /hist/strikes — multi-row, one per (expiry, strike, type).
+
+    ORATS returns separate ``smvVol`` for call/put IV; we normalise to a
+    single ``mid_iv`` column and an ``option_type`` discriminator.
+    """
+    records: list[dict[str, Any]] = []
+    for row in rows:
+        trade_date = _str_or_empty(row.get("tradeDate"))
+        expir_date = _str_or_empty(row.get("expirDate"))
+        strike = _coerce_float(row.get("strike"))
+        # ORATS encodes both sides on each row; we emit two rows.
+        for side, prefix in (("C", "call"), ("P", "put")):
+            bid = _coerce_float(row.get(f"{prefix}Bid"))
+            ask = _coerce_float(row.get(f"{prefix}Ask"))
+            if bid == 0.0 and ask == 0.0 and row.get(f"{prefix}MidIv") is None:
+                # Skip empty side (no quoted contract).
+                continue
+            records.append(
+                {
+                    "trade_date": trade_date,
+                    "ticker": _str_or_empty(row.get("ticker") or ticker),
+                    "expir_date": expir_date,
+                    "strike": strike,
+                    "option_type": side,
+                    "bid": bid,
+                    "ask": ask,
+                    "mid_iv": _coerce_float(row.get(f"{prefix}MidIv")),
+                    "delta": _coerce_float(row.get(f"{prefix}Delta")),
+                    "gamma": _coerce_float(row.get(f"{prefix}Gamma")),
+                    "theta": _coerce_float(row.get(f"{prefix}Theta")),
+                    "vega": _coerce_float(row.get(f"{prefix}Vega")),
+                    "open_interest": _coerce_int(row.get(f"{prefix}OpenInterest")),
+                    "volume": _coerce_int(row.get(f"{prefix}Volume")),
+                }
+            )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_dailies(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "open": _coerce_float(row.get("openPx") or row.get("open")),
+                "high": _coerce_float(row.get("hiPx") or row.get("high")),
+                "low": _coerce_float(row.get("loPx") or row.get("low")),
+                "close": _coerce_float(row.get("clsPx") or row.get("close")),
+                "volume": _coerce_int(row.get("stockVolume") or row.get("volume")),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_monies_implied(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "tenor_days": _coerce_int(row.get("dte") or row.get("tenor")),
+                "moneyness": _coerce_float(row.get("moneyness") or row.get("delta")),
+                "iv": _coerce_float(row.get("smvVol") or row.get("iv")),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_monies_forecast(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "tenor_days": _coerce_int(row.get("dte") or row.get("tenor")),
+                "moneyness": _coerce_float(row.get("moneyness") or row.get("delta")),
+                "iv_forecast": _coerce_float(
+                    row.get("smvVolForecast") or row.get("ivForecast") or row.get("iv")
+                ),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_summaries(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "iv_30d_smv": _coerce_float(row.get("iv30dSmv") or row.get("iv30d")),
+                "iv_60d_smv": _coerce_float(row.get("iv60dSmv") or row.get("iv60d")),
+                "iv_90d_smv": _coerce_float(row.get("iv90dSmv") or row.get("iv90d")),
+                "term_slope": _coerce_float(
+                    row.get("termSlope") or row.get("slope")
+                ),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_hvs(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "hv_5d": _coerce_float(row.get("hv5d") or row.get("orHv5d")),
+                "hv_10d": _coerce_float(row.get("hv10d") or row.get("orHv10d")),
+                "hv_20d": _coerce_float(row.get("hv20d") or row.get("orHv20d")),
+                "hv_30d": _coerce_float(row.get("hv30d") or row.get("orHv30d")),
+                "hv_60d": _coerce_float(row.get("hv60d") or row.get("orHv60d")),
+                "hv_90d": _coerce_float(row.get("hv90d") or row.get("orHv90d")),
+                "hv_180d": _coerce_float(row.get("hv180d") or row.get("orHv180d")),
+                "hv_360d": _coerce_float(row.get("hv360d") or row.get("orHv360d")),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_ivrank(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "trade_date": _str_or_empty(row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "iv_rank": _coerce_float(row.get("ivRank") or row.get("rank")),
+                "iv_pct": _coerce_float(row.get("ivPct") or row.get("ivPctile1y")),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_divs(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "ex_date": _str_or_empty(row.get("exDate") or row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "dividend": _coerce_float(row.get("dividend") or row.get("amount")),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_earnings(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "report_date": _str_or_empty(
+                    row.get("announceDate") or row.get("tradeDate")
+                ),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "am_pm": _str_or_empty(row.get("announceTime") or row.get("amPm") or "Unspecified"),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+def _parse_splits(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        records.append(
+            {
+                "ex_date": _str_or_empty(row.get("exDate") or row.get("tradeDate")),
+                "ticker": _str_or_empty(row.get("ticker") or ticker),
+                "ratio_num": _coerce_float(row.get("ratioNum") or row.get("ratio")),
+                "ratio_den": _coerce_float(row.get("ratioDen") or 1.0),
+            }
+        )
+    return pd.DataFrame.from_records(records)
+
+
+_PARSERS: dict[str, Callable[[list[dict[str, Any]], str], pd.DataFrame]] = {
+    "cores": _parse_cores,
+    "strikes": _parse_strikes,
+    "dailies": _parse_dailies,
+    "monies_implied": _parse_monies_implied,
+    "monies_forecast": _parse_monies_forecast,
+    "summaries": _parse_summaries,
+    "hvs": _parse_hvs,
+    "ivrank": _parse_ivrank,
+    "divs": _parse_divs,
+    "earnings": _parse_earnings,
+    "splits": _parse_splits,
+}
+
+
+# ---------------------------------------------------------------------------
+# Public puller — one entry point per (source, ticker, year, month)
+# ---------------------------------------------------------------------------
+
+
+def fetch_month(
+    source: str,
+    ticker: str,
+    year: int,
+    month: int,
+    *,
+    token: str,
+    http_client: Any | None = None,
+    max_retries: int = MAX_RETRIES,
+    base_seconds: float = RETRY_BASE_SECONDS,
+) -> pd.DataFrame:
+    """Fetch one (source, ticker, year, month) partition from ORATS.
+
+    Args:
+        source: One of ``RAW_SOURCES`` (derived sources are rejected).
+        ticker: ORATS ticker symbol (e.g. ``"SPY"``).
+        year: 4-digit calendar year.
+        month: 1-12.
+        token: Resolved ORATS token (caller resolves via
+            ``_orats_base.resolve_orats_token``).
+        http_client: Optional ``httpx.Client`` (tests inject mocks).
+            If omitted, the function opens a short-lived client.
+        max_retries: Forwarded to ``_get_with_retry``.
+        base_seconds: Forwarded to ``_get_with_retry``.
+
+    Returns:
+        Parsed DataFrame matching ``get_schema(source)``. May be empty
+        for sparse sources (divs/earnings/splits) in months with no
+        events.
+
+    Raises:
+        ValueError: ``source`` is unknown or a derived source.
+    """
+    schema = get_schema(source)
+    if schema.derived:
+        raise ValueError(
+            f"refusing to fetch derived source {source!r}: gex_real / vix_slope "
+            f"are written by Lead-C feature pipelines, not the ORATS backfill"
+        )
+    if source not in _PARSERS:
+        raise ValueError(f"no puller registered for source {source!r}")
+
+    start, end = month_bounds(year, month)
+    params: dict[str, str] = {
+        "token": token,
+        "ticker": ticker,
+        "tradeDate": f"{start.isoformat()},{end.isoformat()}",
+    }
+
+    if http_client is None:
+        import httpx
+
+        with httpx.Client(
+            base_url=ORATS_BASE_URL,
+            timeout=HTTP_TIMEOUT_S,
+            headers={"Accept": "application/json"},
+        ) as http:
+            payload = _get_with_retry(
+                http,
+                schema.endpoint,
+                params,
+                max_retries=max_retries,
+                base_seconds=base_seconds,
+            )
+    else:
+        payload = _get_with_retry(
+            http_client,
+            schema.endpoint,
+            params,
+            max_retries=max_retries,
+            base_seconds=base_seconds,
+        )
+
+    rows: list[dict[str, Any]] = payload.get("data", []) if payload else []
+    logger.debug(
+        "ORATS %s: ticker=%s %04d-%02d returned %d rows",
+        schema.endpoint,
+        ticker,
+        year,
+        month,
+        len(rows),
+    )
+    parser = _PARSERS[source]
+    return parser(rows, ticker)
+
+
+__all__ = ["fetch_month", "month_bounds", "RAW_SOURCES"]

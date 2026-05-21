@@ -1,0 +1,431 @@
+"""Per-source ORATS DataFrame schemas (LOCK-009 v2 §4).
+
+Each of the 13 ORATS sources has a fixed parquet column contract. The
+schemas here are the single source of truth for:
+
+  - which columns must be present after parsing an ORATS payload,
+  - which columns the backfill writer's strict-validation gate checks
+    for fail-loud "unknown field" detection,
+  - which (ticker, trade_date) keys identify a row uniquely (used by
+    the integrity manifest checksum).
+
+We do not validate row-by-row via pydantic (``/hist/strikes`` returns
+hundreds of rows per ticker-day and per-row construction would dominate
+the backfill cost). Instead each schema is a ``BaseModel`` describing
+the *column set*, and ``validate_dataframe`` is the loud gate.
+
+Derived sources (``gex_real``, ``vix_slope``) are listed for path
+enumeration only — the backfill writer never produces objects for them.
+Their feature pipelines live under Lead-C ownership and write to the
+same bucket via a separate, post-Q.3 PR.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+import pandas as pd
+from pydantic import BaseModel, ConfigDict
+
+
+class SourceSchema(BaseModel):
+    """Column contract for one ORATS source.
+
+    Attributes:
+        name: Source identifier (matches the on-disk prefix segment).
+        endpoint: ORATS REST path, or ``"derived"`` for downstream pipelines.
+        required_columns: Columns that must exist in the parsed DataFrame.
+            ``validate_dataframe`` raises if any are missing.
+        dtype_map: Expected pandas dtype per column. Used as a
+            best-effort cast; mismatched dtypes are coerced where possible
+            and rejected when coercion would be lossy.
+        primary_key: Columns that, together, identify a row uniquely
+            within a single (ticker, source) partition. Used by the
+            manifest's row-key hash.
+        sparse: Sources that emit zero or one row per trading day
+            (``divs``, ``earnings``, ``splits``). The backfill writer
+            tolerates empty parquets for these sources because most
+            trading days have no event.
+        derived: ``True`` for ``gex_real`` and ``vix_slope`` — the writer
+            never produces objects for derived sources.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    endpoint: str
+    required_columns: tuple[str, ...]
+    dtype_map: dict[str, str]
+    primary_key: tuple[str, ...]
+    sparse: bool = False
+    derived: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Schema registry — keyed by on-disk source segment
+# ---------------------------------------------------------------------------
+
+_COMMON_DTYPES: dict[str, str] = {
+    "trade_date": "object",  # ISO-8601 string YYYY-MM-DD
+    "ticker": "object",
+}
+
+
+# Raw sources (11) ---------------------------------------------------------
+
+_CORES = SourceSchema(
+    name="cores",
+    endpoint="hist/cores",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "atm_iv_30d",
+        "atm_iv_60d",
+        "atm_iv_90d",
+        "iv_pctile_1y",
+        "skew_30d",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "atm_iv_30d": "float64",
+        "atm_iv_60d": "float64",
+        "atm_iv_90d": "float64",
+        "iv_pctile_1y": "float64",
+        "skew_30d": "float64",
+    },
+    primary_key=("trade_date", "ticker"),
+)
+
+_STRIKES = SourceSchema(
+    name="strikes",
+    endpoint="hist/strikes",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "expir_date",
+        "strike",
+        "option_type",
+        "bid",
+        "ask",
+        "mid_iv",
+        "delta",
+        "gamma",
+        "theta",
+        "vega",
+        "open_interest",
+        "volume",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "expir_date": "object",
+        "strike": "float64",
+        "option_type": "object",  # "C" or "P"
+        "bid": "float64",
+        "ask": "float64",
+        "mid_iv": "float64",
+        "delta": "float64",
+        "gamma": "float64",
+        "theta": "float64",
+        "vega": "float64",
+        "open_interest": "int64",
+        "volume": "int64",
+    },
+    primary_key=("trade_date", "ticker", "expir_date", "strike", "option_type"),
+)
+
+_DAILIES = SourceSchema(
+    name="dailies",
+    endpoint="hist/dailies",
+    required_columns=("trade_date", "ticker", "open", "high", "low", "close", "volume"),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "open": "float64",
+        "high": "float64",
+        "low": "float64",
+        "close": "float64",
+        "volume": "int64",
+    },
+    primary_key=("trade_date", "ticker"),
+)
+
+_MONIES_IMPLIED = SourceSchema(
+    name="monies_implied",
+    endpoint="hist/monies/implied",
+    required_columns=("trade_date", "ticker", "tenor_days", "moneyness", "iv"),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "tenor_days": "int64",
+        "moneyness": "float64",
+        "iv": "float64",
+    },
+    primary_key=("trade_date", "ticker", "tenor_days", "moneyness"),
+)
+
+_MONIES_FORECAST = SourceSchema(
+    name="monies_forecast",
+    endpoint="hist/monies/forecast",
+    required_columns=("trade_date", "ticker", "tenor_days", "moneyness", "iv_forecast"),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "tenor_days": "int64",
+        "moneyness": "float64",
+        "iv_forecast": "float64",
+    },
+    primary_key=("trade_date", "ticker", "tenor_days", "moneyness"),
+)
+
+_SUMMARIES = SourceSchema(
+    name="summaries",
+    endpoint="hist/summaries",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "iv_30d_smv",
+        "iv_60d_smv",
+        "iv_90d_smv",
+        "term_slope",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "iv_30d_smv": "float64",
+        "iv_60d_smv": "float64",
+        "iv_90d_smv": "float64",
+        "term_slope": "float64",
+    },
+    primary_key=("trade_date", "ticker"),
+)
+
+_HVS = SourceSchema(
+    name="hvs",
+    endpoint="hist/hvs",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "hv_5d",
+        "hv_10d",
+        "hv_20d",
+        "hv_30d",
+        "hv_60d",
+        "hv_90d",
+        "hv_180d",
+        "hv_360d",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "hv_5d": "float64",
+        "hv_10d": "float64",
+        "hv_20d": "float64",
+        "hv_30d": "float64",
+        "hv_60d": "float64",
+        "hv_90d": "float64",
+        "hv_180d": "float64",
+        "hv_360d": "float64",
+    },
+    primary_key=("trade_date", "ticker"),
+)
+
+_IVRANK = SourceSchema(
+    name="ivrank",
+    endpoint="hist/ivrank",
+    required_columns=("trade_date", "ticker", "iv_rank", "iv_pct"),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "iv_rank": "float64",
+        "iv_pct": "float64",
+    },
+    primary_key=("trade_date", "ticker"),
+)
+
+_DIVS = SourceSchema(
+    name="divs",
+    endpoint="hist/divs",
+    required_columns=("ex_date", "ticker", "dividend"),
+    dtype_map={
+        "ex_date": "object",
+        "ticker": "object",
+        "dividend": "float64",
+    },
+    primary_key=("ex_date", "ticker"),
+    sparse=True,
+)
+
+_EARNINGS = SourceSchema(
+    name="earnings",
+    endpoint="hist/earnings",
+    required_columns=("report_date", "ticker", "am_pm"),
+    dtype_map={
+        "report_date": "object",
+        "ticker": "object",
+        "am_pm": "object",  # "AM" / "PM" / "Unspecified"
+    },
+    primary_key=("report_date", "ticker"),
+    sparse=True,
+)
+
+_SPLITS = SourceSchema(
+    name="splits",
+    endpoint="hist/splits",
+    required_columns=("ex_date", "ticker", "ratio_num", "ratio_den"),
+    dtype_map={
+        "ex_date": "object",
+        "ticker": "object",
+        "ratio_num": "float64",
+        "ratio_den": "float64",
+    },
+    primary_key=("ex_date", "ticker"),
+    sparse=True,
+)
+
+
+# Derived sources (2) ------------------------------------------------------
+
+_GEX_REAL = SourceSchema(
+    name="gex_real",
+    endpoint="derived",
+    required_columns=("trade_date", "ticker", "gex_total", "gex_call", "gex_put"),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "gex_total": "float64",
+        "gex_call": "float64",
+        "gex_put": "float64",
+    },
+    primary_key=("trade_date", "ticker"),
+    derived=True,
+)
+
+_VIX_SLOPE = SourceSchema(
+    name="vix_slope",
+    endpoint="derived",
+    required_columns=("trade_date", "ticker", "vix_slope"),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "vix_slope": "float64",
+    },
+    primary_key=("trade_date", "ticker"),
+    derived=True,
+)
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+
+RAW_SOURCES: Final[tuple[str, ...]] = (
+    "cores",
+    "strikes",
+    "dailies",
+    "monies_implied",
+    "monies_forecast",
+    "summaries",
+    "hvs",
+    "ivrank",
+    "divs",
+    "earnings",
+    "splits",
+)
+
+DERIVED_SOURCES: Final[tuple[str, ...]] = ("gex_real", "vix_slope")
+
+ALL_SOURCES: Final[tuple[str, ...]] = RAW_SOURCES + DERIVED_SOURCES
+
+_REGISTRY: Final[dict[str, SourceSchema]] = {
+    "cores": _CORES,
+    "strikes": _STRIKES,
+    "dailies": _DAILIES,
+    "monies_implied": _MONIES_IMPLIED,
+    "monies_forecast": _MONIES_FORECAST,
+    "summaries": _SUMMARIES,
+    "hvs": _HVS,
+    "ivrank": _IVRANK,
+    "divs": _DIVS,
+    "earnings": _EARNINGS,
+    "splits": _SPLITS,
+    "gex_real": _GEX_REAL,
+    "vix_slope": _VIX_SLOPE,
+}
+
+
+def get_schema(source: str) -> SourceSchema:
+    """Return the column contract for ``source``.
+
+    Raises:
+        KeyError: if ``source`` is not one of the 13 LOCK-009 v2 sources.
+    """
+    if source not in _REGISTRY:
+        raise KeyError(
+            f"unknown ORATS source {source!r}; valid: {sorted(_REGISTRY.keys())}"
+        )
+    return _REGISTRY[source]
+
+
+# ---------------------------------------------------------------------------
+# DataFrame validation
+# ---------------------------------------------------------------------------
+
+
+class SchemaValidationError(RuntimeError):
+    """Raised when a parsed DataFrame violates its source schema."""
+
+
+def validate_dataframe(df: pd.DataFrame, source: str) -> None:
+    """Fail-loud DataFrame validation against the source schema.
+
+    Checks (in order):
+      1. ``source`` is registered.
+      2. All required columns are present.
+      3. No unknown columns sneak in (unknown = not in ``dtype_map``).
+      4. Each required column has at least one non-NaN row, unless the
+         source is sparse (``divs``, ``earnings``, ``splits``) — for
+         sparse sources an empty frame is acceptable but the columns
+         must still match.
+
+    The dtype map is intentionally NOT enforced beyond column presence —
+    pandas type coercion is handled at write time. The hard contract is
+    column-set equality and primary-key uniqueness.
+    """
+    schema = get_schema(source)
+
+    if schema.derived:
+        raise SchemaValidationError(
+            f"refusing to validate derived source {source!r}: backfill writer "
+            f"must never construct DataFrames for gex_real / vix_slope"
+        )
+
+    missing = [c for c in schema.required_columns if c not in df.columns]
+    if missing:
+        raise SchemaValidationError(
+            f"{source}: missing required columns {missing} "
+            f"(got {sorted(df.columns)})"
+        )
+
+    known = set(schema.dtype_map.keys())
+    unknown = [c for c in df.columns if c not in known]
+    if unknown:
+        raise SchemaValidationError(
+            f"{source}: unknown columns {unknown} not in schema; "
+            f"refusing to write to preserve dtype contract"
+        )
+
+    if not schema.sparse:
+        if df.empty:
+            raise SchemaValidationError(
+                f"{source}: DataFrame is empty (zero rows) — non-sparse source "
+                f"must yield at least one row per trade date"
+            )
+        for col in schema.required_columns:
+            if col in ("trade_date", "ticker", "ex_date", "report_date"):
+                continue
+            if df[col].isna().all():
+                raise SchemaValidationError(
+                    f"{source}: column {col!r} is 100% NaN"
+                )
+
+    # Primary-key uniqueness — applies to all sources, sparse included.
+    if not df.empty:
+        dup_mask = df.duplicated(subset=list(schema.primary_key), keep=False)
+        if dup_mask.any():
+            n_dups = int(dup_mask.sum())
+            raise SchemaValidationError(
+                f"{source}: {n_dups} rows violate primary-key uniqueness "
+                f"{schema.primary_key}"
+            )
