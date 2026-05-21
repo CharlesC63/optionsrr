@@ -579,33 +579,10 @@ class TestCli:
         assert all(line.startswith(f"file://{tmp_path}/historical/SPY/") for line in out)
 
     def test_limit_caps_months(self, tmp_path: Path) -> None:
-        # 12-month range, --limit 1 should land 1 month per (ticker, source)
-        rc = backfill_orats.main(
-            [
-                "--ticker",
-                "SPY",
-                "--source",
-                "cores",
-                "--start",
-                "2024-01-01",
-                "--end",
-                "2024-12-31",
-                "--out",
-                f"file://{tmp_path}/",
-                "--max-rps",
-                "0",
-                "--limit",
-                "1",
-            ]
-        )
-        # main() must monkeypatch the real fetcher to a synthetic one before
-        # going through resolve_orats_token; instead we exercise the
-        # synthetic path via run_backfill directly:
-        # (the CLI path requires ORATS creds, so the above call will fail
-        # gracefully — that's why we don't assert rc here.)
-        del rc
-
-        # Direct call into run_backfill to verify limit semantics:
+        # 12-month range, --limit 1 should land 1 month per (ticker, source).
+        # We exercise run_backfill directly because the CLI path resolves an
+        # ORATS token (unavailable in CI); token-injection coverage lives in
+        # test_report_json_written which monkeypatches resolve_orats_token.
         ctx = backfill_orats.WriteContext.from_uri(f"file://{tmp_path}/")
         report = backfill_orats.run_backfill(
             tickers=["SPY"],
