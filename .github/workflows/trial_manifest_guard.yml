@@ -1,0 +1,60 @@
+name: trial_manifest_guard
+
+# Rejects writes to `optionsr_logs/trial_manifest.json` outside
+# `scripts/log_trial.py`. Source: LOCK-011.
+#
+# Mechanism: if the PR modifies `optionsr_logs/trial_manifest.json`, every
+# commit that touches it MUST carry an `X-Trial-Logged-By: log_trial.py`
+# trailer. Any commit touching the manifest without that trailer fails the
+# check.
+#
+# Always runs on every PR so branch protection's "required check" is always
+# satisfied. When trial_manifest.json is untouched the job exits 0 with a
+# no-op log. Path-relevance is determined inside the job rather than by
+# GitHub's workflow-level `paths:` filter (same pattern as registry_guard).
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  trial_manifest_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (with full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify trial_manifest.json only changed via log_trial.py
+        run: |
+          set -euo pipefail
+
+          git fetch origin "${{ github.base_ref }}"
+
+          MANIFEST="optionsr_logs/trial_manifest.json"
+
+          # Inspect every commit in the PR that touched the manifest.
+          COMMITS="$(git log --format=%H "origin/${{ github.base_ref }}..HEAD" -- "$MANIFEST")"
+          if [[ -z "$COMMITS" ]]; then
+            echo "no-op: $MANIFEST not changed by this PR."
+            exit 0
+          fi
+
+          FAIL=0
+          for C in $COMMITS; do
+            MSG="$(git log -1 --format=%B "$C")"
+            TRAILER="$(echo "$MSG" | grep -E '^X-Trial-Logged-By:[[:space:]]*log_trial\.py' || true)"
+            if [[ -z "$TRAILER" ]]; then
+              echo "::error::Commit $C modifies $MANIFEST without an 'X-Trial-Logged-By: log_trial.py' trailer."
+              echo "$MANIFEST may only be written by scripts/log_trial.py (LOCK-011)."
+              FAIL=1
+            fi
+          done
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "trial_manifest_guard: all trial_manifest.json writes are attributed to log_trial.py."
