@@ -22,7 +22,7 @@ same bucket via a separate, post-Q.3 PR.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, Literal
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict
@@ -48,6 +48,23 @@ class SourceSchema(BaseModel):
             trading days have no event.
         derived: ``True`` for ``gex_real`` and ``vix_slope`` — the writer
             never produces objects for derived sources.
+        query_mode: ORATS API query semantics for this source (PR-Q.2.5).
+
+            ``"range"`` — the endpoint accepts a comma-separated
+            ``tradeDate=YYYY-MM-DD,YYYY-MM-DD`` range; a single GET
+            covers the full month.  Only ``/hist/dailies`` supports this.
+
+            ``"per_day"`` — the endpoint only accepts a single
+            ``tradeDate=YYYY-MM-DD`` parameter; a separate GET is issued
+            for each business day in the month.  Applies to ``cores``,
+            ``strikes``, ``summaries``, ``monies/implied``,
+            ``monies/forecast``, ``hvs``, ``ivrank``.
+
+            ``"ticker_only"`` — the endpoint accepts no ``tradeDate``
+            parameter at all; a single ticker-scoped GET is issued and
+            the caller slices the result to the month bounds.  Applies to
+            the three sparse corporate-action sources: ``divs``,
+            ``earnings``, ``splits``.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -59,6 +76,7 @@ class SourceSchema(BaseModel):
     primary_key: tuple[str, ...]
     sparse: bool = False
     derived: bool = False
+    query_mode: Literal["range", "per_day", "ticker_only"] = "range"
 
 
 # ---------------------------------------------------------------------------
@@ -94,6 +112,7 @@ _CORES = SourceSchema(
         "skew_30d": "float64",
     },
     primary_key=("trade_date", "ticker"),
+    query_mode="per_day",
 )
 
 _STRIKES = SourceSchema(
@@ -131,6 +150,7 @@ _STRIKES = SourceSchema(
         "volume": "int64",
     },
     primary_key=("trade_date", "ticker", "expir_date", "strike", "option_type"),
+    query_mode="per_day",
 )
 
 _DAILIES = SourceSchema(
@@ -146,6 +166,7 @@ _DAILIES = SourceSchema(
         "volume": "int64",
     },
     primary_key=("trade_date", "ticker"),
+    query_mode="range",
 )
 
 _MONIES_IMPLIED = SourceSchema(
@@ -159,6 +180,7 @@ _MONIES_IMPLIED = SourceSchema(
         "iv": "float64",
     },
     primary_key=("trade_date", "ticker", "tenor_days", "moneyness"),
+    query_mode="per_day",
 )
 
 _MONIES_FORECAST = SourceSchema(
@@ -172,6 +194,7 @@ _MONIES_FORECAST = SourceSchema(
         "iv_forecast": "float64",
     },
     primary_key=("trade_date", "ticker", "tenor_days", "moneyness"),
+    query_mode="per_day",
 )
 
 _SUMMARIES = SourceSchema(
@@ -193,6 +216,7 @@ _SUMMARIES = SourceSchema(
         "term_slope": "float64",
     },
     primary_key=("trade_date", "ticker"),
+    query_mode="per_day",
 )
 
 _HVS = SourceSchema(
@@ -222,6 +246,7 @@ _HVS = SourceSchema(
         "hv_360d": "float64",
     },
     primary_key=("trade_date", "ticker"),
+    query_mode="per_day",
 )
 
 _IVRANK = SourceSchema(
@@ -234,6 +259,7 @@ _IVRANK = SourceSchema(
         "iv_pct": "float64",
     },
     primary_key=("trade_date", "ticker"),
+    query_mode="per_day",
 )
 
 _DIVS = SourceSchema(
@@ -247,6 +273,7 @@ _DIVS = SourceSchema(
     },
     primary_key=("ex_date", "ticker"),
     sparse=True,
+    query_mode="ticker_only",
 )
 
 _EARNINGS = SourceSchema(
@@ -260,6 +287,7 @@ _EARNINGS = SourceSchema(
     },
     primary_key=("report_date", "ticker"),
     sparse=True,
+    query_mode="ticker_only",
 )
 
 _SPLITS = SourceSchema(
@@ -274,6 +302,7 @@ _SPLITS = SourceSchema(
     },
     primary_key=("ex_date", "ticker"),
     sparse=True,
+    query_mode="ticker_only",
 )
 
 
@@ -352,9 +381,7 @@ def get_schema(source: str) -> SourceSchema:
         KeyError: if ``source`` is not one of the 13 LOCK-009 v2 sources.
     """
     if source not in _REGISTRY:
-        raise KeyError(
-            f"unknown ORATS source {source!r}; valid: {sorted(_REGISTRY.keys())}"
-        )
+        raise KeyError(f"unknown ORATS source {source!r}; valid: {sorted(_REGISTRY.keys())}")
     return _REGISTRY[source]
 
 
@@ -394,8 +421,7 @@ def validate_dataframe(df: pd.DataFrame, source: str) -> None:
     missing = [c for c in schema.required_columns if c not in df.columns]
     if missing:
         raise SchemaValidationError(
-            f"{source}: missing required columns {missing} "
-            f"(got {sorted(df.columns)})"
+            f"{source}: missing required columns {missing} " f"(got {sorted(df.columns)})"
         )
 
     known = set(schema.dtype_map.keys())
@@ -416,9 +442,7 @@ def validate_dataframe(df: pd.DataFrame, source: str) -> None:
             if col in ("trade_date", "ticker", "ex_date", "report_date"):
                 continue
             if df[col].isna().all():
-                raise SchemaValidationError(
-                    f"{source}: column {col!r} is 100% NaN"
-                )
+                raise SchemaValidationError(f"{source}: column {col!r} is 100% NaN")
 
     # Primary-key uniqueness — applies to all sources, sparse included.
     if not df.empty:
@@ -426,6 +450,5 @@ def validate_dataframe(df: pd.DataFrame, source: str) -> None:
         if dup_mask.any():
             n_dups = int(dup_mask.sum())
             raise SchemaValidationError(
-                f"{source}: {n_dups} rows violate primary-key uniqueness "
-                f"{schema.primary_key}"
+                f"{source}: {n_dups} rows violate primary-key uniqueness " f"{schema.primary_key}"
             )
