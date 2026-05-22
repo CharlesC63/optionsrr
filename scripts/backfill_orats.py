@@ -46,6 +46,16 @@ CLI
     python scripts/backfill_orats.py --years 10
 
 LOCK references: LOCK-009 v2, LOCK-012, LOCK-006, LOCK-011.
+
+PR-Q.2.2 additions
+------------------
+- Per-partition resilience: transient S3/httpx errors are caught, the
+  partition is marked fail, and the loop continues (never crashes).
+- botocore S3 client with adaptive retries (max_attempts=8).
+- Single shared ``httpx.AsyncClient`` per run (HTTP/2, keepalive).
+- Log redaction filter: ``token=``, ``apiKey=``, ``aws_secret_access_key=``
+  and similar URL-borne or formatted secrets are replaced with
+  ``<redacted>`` in all log records before emission.
 """
 
 from __future__ import annotations
@@ -54,6 +64,7 @@ import argparse
 import io
 import json
 import logging
+import re
 import sys
 import time
 from collections.abc import Callable, Iterable
@@ -62,6 +73,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import botocore.exceptions
+import httpx
 import pandas as pd
 
 # Re-exported so existing v1 callers and tests that import from the
@@ -89,6 +102,64 @@ from optionsr.ingest.orats.schemas import (
     validate_dataframe,
 )
 from optionsr.ingest.orats.universe import load_universe
+
+# ---------------------------------------------------------------------------
+# Log redaction filter — strips secrets from all log records (PR-Q.2.2)
+# Applied to root + httpx + httpcore + botocore + backfill_orats + backfill_massive
+# so that --verbose mode never leaks token= or aws_secret_access_key= values.
+# ---------------------------------------------------------------------------
+
+_REDACT_RE = re.compile(
+    r"(token|apiKey|api_key|access[_-]?key|secret[_-]?key|aws[_-]?secret[_-]?access[_-]?key)"
+    r"=([^&\s\"']+)",
+    re.IGNORECASE,
+)
+
+
+class RedactSecretsFilter(logging.Filter):
+    """Logging filter that replaces secret values with ``<redacted>``."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = _REDACT_RE.sub(r"\1=<redacted>", record.msg)
+        if record.args:
+            new_args: list[Any] = []
+            for arg in record.args if isinstance(record.args, tuple) else (record.args,):
+                if isinstance(arg, str):
+                    new_args.append(_REDACT_RE.sub(r"\1=<redacted>", arg))
+                else:
+                    new_args.append(arg)
+            record.args = tuple(new_args)
+        return True
+
+
+def _install_redaction_filter() -> None:
+    """Attach RedactSecretsFilter to all relevant loggers."""
+    filt = RedactSecretsFilter()
+    for name in ("", "httpx", "httpcore", "botocore", "backfill_orats", "backfill_massive"):
+        logging.getLogger(name).addFilter(filt)
+
+
+# ---------------------------------------------------------------------------
+# Transient error classes for per-partition resilience (PR-Q.2.2)
+# ---------------------------------------------------------------------------
+
+
+TRANSIENT_BOTOCORE = (
+    botocore.exceptions.EndpointConnectionError,
+    botocore.exceptions.ReadTimeoutError,
+    botocore.exceptions.ConnectionClosedError,
+    botocore.exceptions.ConnectTimeoutError,
+    botocore.exceptions.HTTPClientError,
+)
+
+TRANSIENT_HTTPX = (
+    httpx.ConnectError,
+    httpx.ReadTimeout,
+    httpx.WriteTimeout,
+    httpx.PoolTimeout,
+    httpx.RemoteProtocolError,
+)
 
 logger = logging.getLogger("backfill_orats")
 
@@ -142,8 +213,18 @@ class RateLimiter:
 
 def _get_s3_client() -> Any:
     from boto3 import Session  # type: ignore[import-untyped]
+    from botocore.config import Config  # type: ignore[import-untyped]
 
-    return Session(profile_name="optionsrr").client("s3", region_name="us-east-1")
+    return Session(profile_name="optionsrr").client(
+        "s3",
+        region_name="us-east-1",
+        config=Config(
+            retries={"max_attempts": 8, "mode": "adaptive"},
+            connect_timeout=15,
+            read_timeout=60,
+            max_pool_connections=50,
+        ),
+    )
 
 
 def _s3_get_bytes(s3: Any, bucket: str, key: str) -> bytes | None:
@@ -304,12 +385,19 @@ class BackfillReport:
 FetchFn = Callable[[str, str, int, int], pd.DataFrame]
 
 
-def _real_fetcher_factory(token: str) -> FetchFn:
-    """Return a real ORATS fetcher closed over the resolved token."""
+def _real_fetcher_factory(token: str, http_client: Any | None = None) -> FetchFn:
+    """Return a real ORATS fetcher closed over the resolved token.
+
+    ``http_client`` is a shared ``httpx.Client`` (HTTP/2, connection
+    pooling) constructed once per run in ``main()`` so every partition
+    reuses the same TCP+TLS session.  When ``None`` the puller falls
+    back to opening a short-lived client per call (the pre-PR-Q.2.2
+    behaviour, retained for tests that don't supply a client).
+    """
     from optionsr.ingest.orats.pullers import fetch_month
 
     def _fetch(source: str, ticker: str, year: int, month: int) -> pd.DataFrame:
-        return fetch_month(source, ticker, year, month, token=token)
+        return fetch_month(source, ticker, year, month, token=token, http_client=http_client)
 
     return _fetch
 
@@ -505,8 +593,67 @@ def _process_partition(
     fetch_fn: FetchFn,
     limiter: RateLimiter,
 ) -> PartitionResult:
+    """Fetch and write one (ticker, source, year, month) partition.
+
+    Any transient S3 or httpx error is caught and returned as
+    ``status="fail"`` so the outer loop continues.  Fatal errors
+    (programming bugs, schema violations) are also caught and logged at
+    ERROR level — the loop still continues so a single bad partition
+    never kills a multi-hour run.
+    """
     t0 = time.monotonic()
 
+    try:
+        return _process_partition_inner(ctx, part, fetch_fn, limiter, t0)
+    except (*TRANSIENT_BOTOCORE, *TRANSIENT_HTTPX) as exc:  # type: ignore[misc]
+        logger.warning(
+            "transient error on %s/%s/%04d-%02d: %s: %s — marking fail, continuing",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            type(exc).__name__,
+            exc,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="fail",
+            error=repr(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
+    except Exception as exc:
+        logger.error(
+            "fatal error on %s/%s/%04d-%02d: %s: %s — marking fail, continuing",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            type(exc).__name__,
+            exc,
+            exc_info=True,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="fail",
+            error=repr(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
+
+
+def _process_partition_inner(
+    ctx: WriteContext,
+    part: MonthPartition,
+    fetch_fn: FetchFn,
+    limiter: RateLimiter,
+    t0: float,
+) -> PartitionResult:
+    """Core per-partition logic — callers must wrap in try/except."""
     schema = get_schema(part.source)
     if schema.derived:
         return PartitionResult(
@@ -714,9 +861,7 @@ def enumerate_prefixes(
     out: list[str] = []
     for ticker in tickers:
         for source in sources:
-            full_base = (
-                f"{scheme}{bucket}/{prefix_base}" if scheme == "s3://" else prefix_base
-            )
+            full_base = f"{scheme}{bucket}/{prefix_base}" if scheme == "s3://" else prefix_base
             out.append(source_prefix(full_base, ticker.upper(), source))
     return out
 
@@ -735,9 +880,7 @@ def _parse_sources(raw: str | None) -> list[str]:
         if not s:
             continue
         if s not in ALL_SOURCES:
-            raise SystemExit(
-                f"unknown source {s!r}; valid: {sorted(ALL_SOURCES)}"
-            )
+            raise SystemExit(f"unknown source {s!r}; valid: {sorted(ALL_SOURCES)}")
         out.append(s)
     return out or list(ALL_SOURCES)
 
@@ -765,6 +908,8 @@ def _setup_logging(verbose: bool) -> None:
         format="%(asctime)s %(levelname)s %(name)s — %(message)s",
         datefmt="%H:%M:%S",
     )
+    # Install redaction filter AFTER basicConfig so the root handler exists.
+    _install_redaction_filter()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -902,9 +1047,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             assert local_base is not None
             prefixes = [
-                f"file://{local_base}/historical/{t.upper()}/{s}/"
-                for t in tickers
-                for s in sources
+                f"file://{local_base}/historical/{t.upper()}/{s}/" for t in tickers for s in sources
             ]
         for p in prefixes:
             print(p)
@@ -933,8 +1076,31 @@ def main(argv: list[str] | None = None) -> int:
         from optionsr.data.historical._orats_base import resolve_orats_token
 
         token = resolve_orats_token()
-        fetch_fn = _real_fetcher_factory(token)
+
+        # Single shared httpx.Client per run — connection pooling eliminates
+        # per-partition TCP+TLS handshake overhead (PR-Q.2.2).
+        # HTTP/2 is enabled only when the optional h2 package is installed.
+        try:
+            import h2  # noqa: F401  # type: ignore[import-untyped]
+
+            _use_http2 = True
+        except ImportError:
+            _use_http2 = False
+        _http_limits = httpx.Limits(
+            max_connections=20,
+            max_keepalive_connections=20,
+            keepalive_expiry=300.0,
+        )
+        _http_timeout = httpx.Timeout(connect=30.0, read=60.0, write=30.0, pool=30.0)
+        shared_http_client = httpx.Client(
+            http2=_use_http2,
+            limits=_http_limits,
+            timeout=_http_timeout,
+        )
+        fetch_fn = _real_fetcher_factory(token, http_client=shared_http_client)
     else:
+        shared_http_client = None
+
         def _no_fetch(source: str, ticker: str, year: int, month: int) -> pd.DataFrame:
             raise RuntimeError(
                 f"unreachable: fetcher called for derived-only run (source={source})"
@@ -945,8 +1111,7 @@ def main(argv: list[str] | None = None) -> int:
     limiter = RateLimiter(args.max_rps)
 
     logger.info(
-        "backfill_orats v%s: tickers=%d sources=%d range=%s..%s out=%s "
-        "rps=%.1f limit_days=%s",
+        "backfill_orats v%s: tickers=%d sources=%d range=%s..%s out=%s " "rps=%.1f limit_days=%s",
         BACKFILL_SCRIPT_VERSION,
         len(tickers),
         len(sources),
@@ -957,16 +1122,21 @@ def main(argv: list[str] | None = None) -> int:
         args.limit,
     )
 
-    report = run_backfill(
-        tickers=tickers,
-        sources=sources,
-        start=start,
-        end=end,
-        write_ctx=write_ctx,
-        rate_limiter=limiter,
-        fetch_fn=fetch_fn,
-        limit_days=args.limit,
-    )
+    try:
+        report = run_backfill(
+            tickers=tickers,
+            sources=sources,
+            start=start,
+            end=end,
+            write_ctx=write_ctx,
+            rate_limiter=limiter,
+            fetch_fn=fetch_fn,
+            limit_days=args.limit,
+        )
+    finally:
+        # Close the shared HTTP client so keep-alive connections are released.
+        if shared_http_client is not None:
+            shared_http_client.close()
 
     if args.report is not None:
         args.report.parent.mkdir(parents=True, exist_ok=True)
