@@ -63,6 +63,7 @@ import argparse
 import io
 import json
 import logging
+import re
 import sys
 import time
 from collections import defaultdict
@@ -95,6 +96,43 @@ from optionsr.ingest.massive.schemas import (
     validate_dataframe,
 )
 from optionsr.ingest.orats.universe import load_indices, load_universe
+
+# ---------------------------------------------------------------------------
+# Log redaction filter — shared with backfill_orats (PR-Q.2.2)
+# Strips secrets from all log records before emission so --verbose mode
+# never leaks token=, apiKey=, or aws_secret_access_key= values.
+# ---------------------------------------------------------------------------
+
+_REDACT_RE = re.compile(
+    r"(token|apiKey|api_key|access[_-]?key|secret[_-]?key|aws[_-]?secret[_-]?access[_-]?key)"
+    r"=([^&\s\"']+)",
+    re.IGNORECASE,
+)
+
+
+class RedactSecretsFilter(logging.Filter):
+    """Logging filter that replaces secret values with ``<redacted>``."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = _REDACT_RE.sub(r"\1=<redacted>", record.msg)
+        if record.args:
+            new_args: list[Any] = []
+            for arg in record.args if isinstance(record.args, tuple) else (record.args,):
+                if isinstance(arg, str):
+                    new_args.append(_REDACT_RE.sub(r"\1=<redacted>", arg))
+                else:
+                    new_args.append(arg)
+            record.args = tuple(new_args)
+        return True
+
+
+def _install_redaction_filter() -> None:
+    """Attach RedactSecretsFilter to all relevant loggers."""
+    filt = RedactSecretsFilter()
+    for name in ("", "httpx", "httpcore", "botocore", "backfill_orats", "backfill_massive"):
+        logging.getLogger(name).addFilter(filt)
+
 
 logger = logging.getLogger("backfill_massive")
 
@@ -473,7 +511,7 @@ def run_backfill(
     # Accumulator: (ticker, year, month) -> list[DataFrame row slices]
     # We accumulate across days within a month, then flush at month boundary.
     # Key: (ticker, year, month)
-    MonthKey = tuple[str, int, int]
+    MonthKey = tuple[str, int, int]  # noqa: N806
     monthly_buffers: dict[MonthKey, list[pd.DataFrame]] = defaultdict(list)
     current_month: tuple[int, int] | None = None
 
@@ -703,6 +741,8 @@ def _setup_logging(verbose: bool) -> None:
         format="%(asctime)s %(levelname)s %(name)s - %(message)s",
         datefmt="%H:%M:%S",
     )
+    # Install redaction filter AFTER basicConfig so the root handler exists.
+    _install_redaction_filter()
 
 
 def build_parser() -> argparse.ArgumentParser:

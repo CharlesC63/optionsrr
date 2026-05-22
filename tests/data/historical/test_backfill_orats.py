@@ -213,9 +213,7 @@ class TestPaths:
     def test_s3_key_partition(self) -> None:
         part = MonthPartition(ticker="SPY", source="strikes", year=2024, month=3)
         key = part.s3_key("historical")
-        assert key == (
-            "historical/SPY/strikes/yyyy=2024/mm=03/SPY_strikes_2024-03.parquet"
-        )
+        assert key == ("historical/SPY/strikes/yyyy=2024/mm=03/SPY_strikes_2024-03.parquet")
 
     def test_manifest_key(self) -> None:
         part = MonthPartition(ticker="AAPL", source="cores", year=2023, month=12)
@@ -226,7 +224,12 @@ class TestPaths:
         part = MonthPartition(ticker="QQQ", source="ivrank", year=2025, month=1)
         local = part.local_path(tmp_path)
         assert local == (
-            tmp_path / "historical" / "QQQ" / "ivrank" / "yyyy=2025" / "mm=01"
+            tmp_path
+            / "historical"
+            / "QQQ"
+            / "ivrank"
+            / "yyyy=2025"
+            / "mm=01"
             / "QQQ_ivrank_2025-01.parquet"
         )
 
@@ -236,8 +239,7 @@ class TestPaths:
 
     def test_source_prefix(self) -> None:
         assert (
-            source_prefix("s3://b/historical", "SPY", "strikes")
-            == "s3://b/historical/SPY/strikes/"
+            source_prefix("s3://b/historical", "SPY", "strikes") == "s3://b/historical/SPY/strikes/"
         )
 
     def test_parse_out_uri_s3(self) -> None:
@@ -294,7 +296,9 @@ class TestManifest:
     def test_verify_matches_bytes(self) -> None:
         df = _good_cores_df()
         body = b"abc"
-        m = build_manifest(source="cores", ticker="SPY", year=2024, month=3, df=df, parquet_bytes=body)
+        m = build_manifest(
+            source="cores", ticker="SPY", year=2024, month=3, df=df, parquet_bytes=body
+        )
         assert verify_manifest_matches_bytes(m, body) is True
         assert verify_manifest_matches_bytes(m, b"xyz") is False
 
@@ -549,9 +553,7 @@ class TestCli:
             assert any(line.endswith(f"/SPY/{source}/") for line in out), source
 
     def test_dry_run_filter_source(self, capsys: pytest.CaptureFixture) -> None:
-        rc = backfill_orats.main(
-            ["--dry-run", "--ticker", "SPY", "--source", "strikes"]
-        )
+        rc = backfill_orats.main(["--dry-run", "--ticker", "SPY", "--source", "strikes"])
         assert rc == 0
         out = capsys.readouterr().out.strip().splitlines()
         assert out == ["s3://optionsrr-orats-569016464204/historical/SPY/strikes/"]
@@ -571,9 +573,7 @@ class TestCli:
             backfill_orats.main(["--dry-run", "--source", "not-a-source"])
 
     def test_dry_run_local_uri(self, capsys: pytest.CaptureFixture, tmp_path: Path) -> None:
-        rc = backfill_orats.main(
-            ["--dry-run", "--ticker", "SPY", "--out", f"file://{tmp_path}/"]
-        )
+        rc = backfill_orats.main(["--dry-run", "--ticker", "SPY", "--out", f"file://{tmp_path}/"])
         assert rc == 0
         out = capsys.readouterr().out.strip().splitlines()
         assert all(line.startswith(f"file://{tmp_path}/historical/SPY/") for line in out)
@@ -602,7 +602,7 @@ class TestCli:
         monkeypatch.setattr(
             backfill_orats,
             "_real_fetcher_factory",
-            lambda token: backfill_orats.make_synthetic_fetcher(),
+            lambda token, **kw: backfill_orats.make_synthetic_fetcher(),
         )
         # Patch token resolution so the import succeeds even without creds.
         import optionsr.data.historical._orats_base as base

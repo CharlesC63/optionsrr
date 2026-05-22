@@ -4225,3 +4225,134 @@ the schema-bump chain (PR-Q.4 → Q.7) and Sleeve A v0.1.0 lift.
    MODEL v0.2.0) → PR-Q.6 (Lead-Runtime, NODE v0.2.0) → PR-Q.7
    (Lead-Runtime, real-feed wiring) → Sleeve A v0.1.0 lift.
 
+
+---
+
+## PR-Q.2.1 — Massive flat-file S3 pivot (2026-05-21)
+
+### Why
+
+During Charles's OOB pre-flight for PR-Q.3, the PR #59 driver failed
+DNS on `api.massive.io` (typo for `.com`) and we discovered the
+credential Charles already had in SM (`optionsr/massive-api-key`) is
+the Massive S3 Flat-Files Secret Access Key, not a REST bearer token.
+Flat files are the right architecture anyway for bulk historical
+backfill — one gzipped daily CSV per asset class via S3 against
+`https://files.massive.com` bucket `flatfiles`, no rate limits,
+~10-15 min total for 10 yr of indices + equities versus 1-2 hr REST.
+
+### Changes
+
+- `src/optionsr/ingest/massive/pullers.py` — full rewrite, REST → S3.
+  New API: `resolve_massive_s3_creds`, `make_massive_s3_client`,
+  `pull_day_aggregates`, `day_s3_key`. Constants `MASSIVE_S3_ENDPOINT`,
+  `MASSIVE_S3_BUCKET`, `MASSIVE_S3_PREFIX_INDICES`,
+  `MASSIVE_S3_PREFIX_EQUITIES`.
+- `src/optionsr/ingest/massive/schemas.py` — `AssetClassSchema.endpoint`
+  renamed to `s3_prefix` with correct vendor bucket prefix values.
+- `scripts/backfill_massive.py` — outer loop now `(asset_class, day)`
+  with per-ticker monthly partition fan-out. `--max-rps` default 10
+  (S3 GETs/sec). `_real_fetcher_factory(ak, sk, tickers_set)`.
+- `tests/data/historical/test_backfill_massive.py` — 49 → 68 tests,
+  all green. HTTP mocks replaced with S3 GetObject stubs; three
+  required new tests added (universe filter, resume skip, creds
+  priority).
+- `optionsr_logs/decisions/LOCK-014.md` — v2 amendment block appended
+  (source REST→S3, endpoint, credential location, S3 RPS semantics).
+- `optionsr_logs/decisions/lock_manifest.txt` — LOCK-014.md sha bumped
+  to `bd700941…`.
+
+LOCK-014 partition layout, manifest sha pattern, and idempotency
+contract are unchanged — `paths.py` and `manifest.py` untouched.
+
+### CI
+
+9/9 green: `contract-compat`, `import_linter`, `lock_integrity`,
+`per_ticker_guard`, `pytest`, `registry_guard`, `ship-rule`,
+`trial_manifest_guard`, `universe_lock`.
+
+### Artifacts
+
+- PR: <https://github.com/CharlesC63/optionsrr/pull/60>
+- Branch: `phase9v2-massive-flatfiles`
+- Squash candidate: `6230d9b` on top of `975d8b3`
+
+### Result
+
+PR #60 is open with CI 9/9 green. Stopped before merge per the
+handoff constraint — awaiting Charles's go-ahead.
+
+### Post-merge action (Charles, manual)
+
+Create `optionsr/prod/massive/s3` in Secrets Manager as JSON
+`{"access_key": "...", "secret_key": "..."}` using the same value
+currently in `optionsr/massive-api-key`, then delete the old secret.
+
+### Next
+
+1. Charles merges PR #60.
+2. Charles provisions the new SM secret + retires the old one.
+3. Resume PR-Q.3 OOB pre-flight with the flat-file driver against
+   the LOCK-014 carve-out.
+
+---
+
+## 2026-05-21 · Lead-Infra · PR-Q.2.2 — backfill_orats resilience + httpx reuse + log redaction
+
+Branch: `pr-q-2-2/orats-resilience`
+
+### Problem
+
+Phase 9 v2 ORATS backfill (PR-Q.3 OOB run) crashed after 13h36m on a single
+`EndpointConnectionError` to S3 on the first cell of the `cores` source.
+The asyncio loop died instead of skipping the failed partition.
+Additionally, `--verbose` leaked the ORATS bearer token in httpx debug lines
+(`?token=de6d77b7-...`). Token has been rotated. Pacing was 0.44 part/s vs
+configured 5 because every call opened a fresh TCP+TLS connection.
+
+### Changes
+
+- `scripts/backfill_orats.py`
+  - `_REDACT_RE` + `RedactSecretsFilter` + `_install_redaction_filter()` —
+    regex filter on `token=`, `apiKey=`, `aws_secret_access_key=` etc.;
+    applied to root + httpx + httpcore + botocore + backfill_orats +
+    backfill_massive loggers in `_setup_logging()`.
+  - `TRANSIENT_BOTOCORE` / `TRANSIENT_HTTPX` tuples — enumerate catchable
+    transient error classes.
+  - `_process_partition()` split into outer resilience wrapper + inner
+    `_process_partition_inner()`; outer catches transient + fatal errors,
+    marks partition fail, loop continues — never crashes.
+  - `_get_s3_client()` — now uses `botocore.config.Config` with
+    `retries={"max_attempts": 8, "mode": "adaptive"}`, `connect_timeout=15`,
+    `read_timeout=60`, `max_pool_connections=50`.
+  - `_real_fetcher_factory(token, http_client=None)` — accepts shared client.
+  - `main()` — constructs one `httpx.Client` per run (HTTP/2 if `h2`
+    installed, else HTTP/1.1 keepalive); passes it to `_real_fetcher_factory`;
+    closes it in a `finally` block.
+  - `botocore.exceptions` and `httpx` promoted to top-level imports.
+- `scripts/backfill_massive.py`
+  - Same `RedactSecretsFilter` block + `_install_redaction_filter()` call in
+    `_setup_logging()`.
+  - `import re` added to stdlib block.
+  - Pre-existing `MonthKey` type alias annotated `# noqa: N806`.
+- `tests/data/historical/test_backfill_orats.py`
+  - `test_report_json_written` lambda patching `_real_fetcher_factory` updated
+    to accept `**kw` (my new `http_client` kwarg).
+- `tests/scripts/test_backfill_orats_resilience.py` — 6 new tests
+- `tests/scripts/test_backfill_orats_client_reuse.py` — 2 new tests
+- `tests/scripts/test_log_redaction.py` — 12 new tests
+
+### Gates (all green locally)
+
+- `pytest` → 1179 passed, 8 skipped
+- `ruff check` on touched files → all checks passed
+- `mypy --strict src/optionsr/contracts.py` → Success
+
+### LOCK references
+
+- LOCK-012 (sole legal writer to ORATS bucket — unchanged)
+- LOCK-014 (Massive carve-out — redaction filter only, no structural change)
+
+### Next
+
+Charles re-runs PR-Q.3 OOB backfill after this merges.
