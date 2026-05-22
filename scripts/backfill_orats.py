@@ -70,6 +70,16 @@ PR-Q.2.4 additions
   ORATS is a legitimate signal that no data exists for the requested
   period (e.g., pre-IPO months).  Only non-404 HTTP errors increment
   ``n_fail``.
+
+PR-Q.2.5 additions
+------------------
+- ``--tier`` CLI flag (action="append") restricts the ticker universe
+  to one or more named tiers from ``universe_v2.yaml`` before the
+  ``--ticker`` filter is applied.  Pilot runs use tier_1 + tier_2 +
+  tier_3 (~23 ETFs) to validate per-source query semantics before
+  extending to the full 143-ticker universe in PR-Q.2.6.
+- ``follow_redirects=True`` added to the shared ``httpx.Client`` so
+  ``/hist/strikes`` 302→presigned-S3 redirects are followed correctly.
 """
 
 from __future__ import annotations
@@ -994,6 +1004,31 @@ def _parse_sources(raw: str | None) -> list[str]:
     return out or list(ALL_SOURCES)
 
 
+def _apply_tier_filter(tier_names: list[str] | None, universe_path: Path) -> list[str] | None:
+    """Return the union of ticker lists for the requested tier names, or None if no filter.
+
+    When ``tier_names`` is provided, the universe yaml is re-read to extract
+    the per-tier ticker lists and return only the tickers that belong to at
+    least one selected tier (preserving yaml order, deduplicating).
+    """
+    if not tier_names:
+        return None
+    import yaml  # type: ignore[import-untyped]
+
+    raw = yaml.safe_load(universe_path.read_text())
+    tiers = (raw or {}).get("tiers", {})
+    seen: set[str] = set()
+    out: list[str] = []
+    for tier_name in tier_names:
+        tier = tiers.get(tier_name, {})
+        for t in tier.get("tickers", []) or []:
+            tk = str(t).strip().upper()
+            if tk and tk not in seen:
+                seen.add(tk)
+                out.append(tk)
+    return out
+
+
 def _parse_tickers_filter(raw: str | None, universe: list[str]) -> list[str]:
     if not raw:
         return universe
@@ -1106,6 +1141,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional JSON run report path.",
     )
     parser.add_argument(
+        "--tier",
+        action="append",
+        dest="tier",
+        choices=[
+            "tier_1_broad_etfs",
+            "tier_2_spdr_sectors",
+            "tier_3_industry_etfs",
+            "tier_4_vol_proxies",
+            "tier_5_mag7",
+            "tier_6_oex_spine",
+            "tier_7_high_vol_singles",
+            "tier_i1_core_vol",
+            "tier_i2_sector_rates",
+            "tier_i3_specialty",
+        ],
+        default=None,
+        metavar="TIER",
+        help=(
+            "Restrict ticker universe to one or more tiers (repeatable). "
+            "Choices match the tier keys in universe_v2.yaml. "
+            "If omitted, all tiers are used. "
+            "Example: --tier tier_1_broad_etfs --tier tier_2_spdr_sectors"
+        ),
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         default=False,
@@ -1133,6 +1193,10 @@ def main(argv: list[str] | None = None) -> int:
     _setup_logging(args.verbose)
 
     universe = load_universe(args.universe)
+    # Tier filter narrows the universe before the --ticker override is applied.
+    tier_tickers = _apply_tier_filter(args.tier, args.universe)
+    if tier_tickers is not None:
+        universe = tier_tickers
     tickers = _parse_tickers_filter(args.ticker, universe)
     sources = _parse_sources(args.source)
     start, end = _resolve_dates(args)
@@ -1209,6 +1273,7 @@ def main(argv: list[str] | None = None) -> int:
         shared_http_client = httpx.Client(
             base_url=ORATS_BASE_URL,
             http2=_use_http2,
+            follow_redirects=True,
             limits=_http_limits,
             timeout=_http_timeout,
         )

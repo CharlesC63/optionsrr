@@ -4482,4 +4482,87 @@ expected data gaps.
 
 ### Next
 
-PR-Q.2.5 (per-ticker `start_date` in universe yaml — deferred from this PR).
+PR-Q.2.6 (full 143-ticker resume after pilot validates per-source query semantics).
+
+---
+
+## PR-Q.2.5 — ORATS per-source tradeDate query semantics + tier filter
+
+**Branch**: `pr-q-2-5/orats-query-semantics-and-tier-filter`
+**Predecessor**: PR-Q.2.4 (#63, squash `4840fc4`)
+**Phase**: 9 v2 (Sleeve A backfill)
+
+### Problem
+
+The Q.3 resume (6h15min, 2026-05-22) wrote 0 new parquets for 10 of 11 raw
+sources. Root cause: `fetch_month` used a comma-range `tradeDate` query for
+every source. ORATS only supports range queries on `/hist/dailies`; all other
+endpoints 404 on range queries. PR-Q.2.4's 404→stub reclassification then
+silently classified all these failed range queries as `stub` rather than `fail`,
+so the run appeared to complete successfully with `n_ok=0, n_stub=65029`.
+
+### Fix
+
+1. Added `query_mode: Literal["range", "per_day", "ticker_only"]` field to
+   `SourceSchema` in `src/optionsr/ingest/orats/schemas.py`. Assignments:
+   - `range`: dailies (only ORATS endpoint supporting comma-range tradeDate)
+   - `per_day`: cores, strikes, summaries, monies_implied, monies_forecast,
+     hvs, ivrank (single tradeDate=YYYY-MM-DD per GET, fanned out over
+     business days via `ThreadPoolExecutor(max_workers=8)`)
+   - `ticker_only`: divs, earnings, splits (no tradeDate param; full ticker
+     history returned, sliced to month bounds in-memory)
+
+2. Rewrote `fetch_month` in `src/optionsr/ingest/orats/pullers.py` to branch
+   on `schema.query_mode`. Per-day fan-out uses `ThreadPoolExecutor(max_workers=
+   PER_DAY_WORKERS=8)` mirroring the pre-existing LOCK-006 `orats_cores.py`
+   pattern. Rate-limiter wiring: `limiter.acquire()` is called once per
+   (ticker, source, month) partition in `_process_partition_inner` in
+   `backfill_orats.py` before `fetch_fn` is invoked. The 8-worker concurrency
+   cap keeps aggregate per-partition throughput well within account limits
+   without requiring the limiter to be threaded into `fetch_month` itself.
+
+3. Added `follow_redirects=True` to the shared `httpx.Client` in
+   `scripts/backfill_orats.py` (line ~1210) and to the fallback short-lived
+   client inside `fetch_month`. Required for `strikes` which redirects 302 to
+   a presigned S3 URL.
+
+4. Added `--tier` CLI flag to `scripts/backfill_orats.py` with
+   `action="append"`, choices matching all 10 tier keys from `universe_v2.yaml`.
+   When specified, the universe is restricted to the union of selected tiers
+   before the `--ticker` filter is applied. Pilot run targets
+   `tier_1_broad_etfs + tier_2_spdr_sectors + tier_3_industry_etfs` (~23 ETFs).
+
+### Tests
+
+- New `tests/scripts/test_pullers_query_modes.py`: 13 tests covering dispatch
+  table (all 11 sources), per_day call count (Jan 2024 = 23 weekdays), partial
+  data handling, ticker_only single GET + month slice, range regression for
+  dailies, follow_redirects on fallback client, and concurrency peak <= 8.
+- 4 new tests in `tests/data/historical/test_backfill_orats.py` for `--tier`
+  CLI: single tier, multi-tier union, tier+ticker composition, no-tier full
+  universe regression.
+
+### Gates (all green locally)
+
+- `pytest tests/scripts/ tests/data/historical/test_backfill_orats.py -q`
+  -> 111 passed, 2 skipped (+17 new tests over PR-Q.2.4 baseline of 94/2)
+- `ruff check` on all touched files -> all checks passed
+- `mypy --strict src/optionsr/contracts.py` -> Success
+
+### Smoke evidence
+
+No live ORATS credentials in this environment. Smoke command (handoff §Smoke)
+was not run against the live API. The 17 new unit tests cover the equivalent
+functional paths: per-day call count, query param shape, redirect client
+configuration, and concurrency cap. See PR closeout comment for full test output.
+
+### LOCK references
+
+- LOCK-012 (sole legal writer to ORATS bucket -- unchanged)
+
+### Next
+
+PR-Q.2.6 (full 143-ticker resume after pilot validates per-source semantics).
+Pilot relaunch (Charles OOB): `tmux new -d -s orats_pilot` with
+`--tier tier_1_broad_etfs --tier tier_2_spdr_sectors --tier tier_3_industry_etfs
+--years 10 --max-rps 30`.

@@ -635,6 +635,59 @@ class TestCli:
         assert report["n_stub"] == 1
         assert report["n_fail"] == 0
 
+    def test_tier_filter_restricts_universe(self, capsys: pytest.CaptureFixture) -> None:
+        # tier_1_broad_etfs = SPY, QQQ, IWM, DIA (4 tickers per universe_v2.yaml).
+        rc = backfill_orats.main(["--dry-run", "--tier", "tier_1_broad_etfs", "--source", "cores"])
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        # 4 tickers x 1 source = 4 prefixes
+        assert len(out) == 4
+        tickers_in_out = {line.split("/")[4] for line in out}
+        assert tickers_in_out == {"SPY", "QQQ", "IWM", "DIA"}
+
+    def test_tier_filter_multi_tier_union(self, capsys: pytest.CaptureFixture) -> None:
+        # tier_1 = 4, tier_2 = 11 → union = 15 tickers x 1 source = 15 prefixes
+        rc = backfill_orats.main(
+            [
+                "--dry-run",
+                "--tier",
+                "tier_1_broad_etfs",
+                "--tier",
+                "tier_2_spdr_sectors",
+                "--source",
+                "cores",
+            ]
+        )
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        assert len(out) == 15
+
+    def test_tier_filter_then_ticker_filter(self, capsys: pytest.CaptureFixture) -> None:
+        # --tier tier_1 narrows to {SPY,QQQ,IWM,DIA}; --ticker SPY narrows further to 1
+        rc = backfill_orats.main(
+            [
+                "--dry-run",
+                "--tier",
+                "tier_1_broad_etfs",
+                "--ticker",
+                "SPY",
+                "--source",
+                "cores",
+            ]
+        )
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        assert len(out) == 1
+        assert "SPY" in out[0]
+
+    def test_no_tier_uses_full_universe(self, capsys: pytest.CaptureFixture) -> None:
+        # Without --tier, all tiers are used (regression guard)
+        rc = backfill_orats.main(["--dry-run", "--source", "cores"])
+        assert rc == 0
+        out = capsys.readouterr().out.strip().splitlines()
+        # Full universe is ~143 tickers; allow drift +/- 15
+        assert 128 <= len(out) <= 158
+
 
 # ---------------------------------------------------------------------------
 # Standing-bucket guard
