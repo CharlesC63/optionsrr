@@ -4411,3 +4411,75 @@ shared client construction in `main()`. No other files changed.
 ### Next
 
 Charles re-runs PR-Q.3 OOB backfill after this merges.
+
+---
+
+## 2026-05-21 · Lead-Infra · PR-Q.2.4 — httpx full-format redaction + ORATS 404→stub
+
+Branch: `pr-q-2-4/orats-redaction-and-404-stub`
+
+### Problem
+
+PR-Q.2.2 added `RedactSecretsFilter` but it cannot intercept httpx-internal
+log lines where the full URL (including `token=<uuid>`) is passed as a
+non-string `httpx.URL` object in `record.args`. The filter runs before the
+handler's `format()` call; by the time `__str__` is called on the URL object
+the filter chain has already finished. Every ORATS API call during the 18-hour
+backfill leaked the token to the log.
+
+Separately, `n_stub` in `BackfillReport` was always 0. ORATS returns HTTP 404
+for legitimate pre-IPO / no-data periods (e.g. AFRM/cores 2016–2020). These
+were recorded as `n_fail++` / `status="fail"` instead of `n_stub++` /
+`status="stub"`, making it impossible to distinguish real fetch errors from
+expected data gaps.
+
+### Changes
+
+**`scripts/backfill_orats.py`**
+- Added `class RedactingFormatter(logging.Formatter)` — wraps the handler's
+  existing formatter and runs `_REDACT_RE.sub(r"\1=<redacted>", formatted)` on
+  the final formatted string (Approach A from handoff). Closes the httpx URL
+  leak that `RedactSecretsFilter` cannot reach.
+- Updated `_install_redaction_filter()` — after attaching `RedactSecretsFilter`
+  to all named loggers, now also wraps every root-logger handler with
+  `RedactingFormatter(handler.formatter)`. Two-layer defence.
+- Added `from optionsr.data.historical._orats_base import OratsHistHTTPError`
+  at module level.
+- In `_process_partition_inner()`: split the fetch `except` into
+  `except OratsHistHTTPError` first (branches on `"HTTP 404" in str(exc)` →
+  returns `status="stub"`) then `except Exception` for everything else. Only
+  non-404 errors increment `n_fail`.
+
+**`tests/scripts/test_backfill_orats_redaction_full.py`** — 7 new tests:
+- `TestRedactingFormatterUnit` — unit: token redacted via `_FakeHttpxURL`
+  (non-string arg mimicking `httpx.URL`), plain-string msg, non-secret
+  passthrough, `apiKey=` variant.
+- `TestInstallRedactionFilterWrapsHandlers` — root handlers have
+  `RedactingFormatter` after install; inner formatter is preserved.
+- `TestHttpxStyleLineEndToEnd` — core acceptance test: httpx-style
+  `INFO 'HTTP Request: GET %s ...'` with `_FakeHttpxURL` arg goes through
+  the capturing handler's `format()` and the token is absent from output;
+  `token=<redacted>` is present.
+
+**`tests/scripts/test_backfill_orats_404_stub.py`** — 6 new tests:
+- AFRM/cores 2016-05 + 2016-06 both 404 → `n_fail==0`, `n_stub==2`,
+  `all(status=="stub")`.
+- Stub results: `error is None`, `rows==0`, correct ticker/source/year/month.
+- Non-404 `OratsHistHTTPError` (500) → stays `status="fail"`.
+- Mixed 404+ok run → `n_stub==1`, `n_ok==1`, `n_fail==0`.
+- `to_dict()` exposes `n_stub > 0`.
+
+### Gates (all green locally)
+
+- `pytest tests/scripts/ tests/data/historical/test_backfill_orats.py -q`
+  → 94 passed, 2 skipped
+- `ruff check` on touched files → all checks passed
+- `mypy --strict src/optionsr/contracts.py` → Success
+
+### LOCK references
+
+- LOCK-012 (sole legal writer to ORATS bucket — unchanged)
+
+### Next
+
+PR-Q.2.5 (per-ticker `start_date` in universe yaml — deferred from this PR).

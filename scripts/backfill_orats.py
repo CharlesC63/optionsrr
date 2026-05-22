@@ -56,6 +56,20 @@ PR-Q.2.2 additions
 - Log redaction filter: ``token=``, ``apiKey=``, ``aws_secret_access_key=``
   and similar URL-borne or formatted secrets are replaced with
   ``<redacted>`` in all log records before emission.
+
+PR-Q.2.4 additions
+------------------
+- ``RedactingFormatter`` wraps every handler's existing formatter and
+  redacts the **final formatted string** via the same regex.  This
+  catches httpx-internal log lines where the URL (including the token)
+  is passed via ``record.args`` and ``record.getMessage()`` is called
+  *after* the filter has already run.  The existing ``RedactSecretsFilter``
+  is kept as defense-in-depth for early filter-stage interception.
+- ORATS HTTP 404 is now classified as ``status="stub"`` (``n_stub++``)
+  rather than ``status="fail"`` (``n_fail++``).  A 404 response from
+  ORATS is a legitimate signal that no data exists for the requested
+  period (e.g., pre-IPO months).  Only non-404 HTTP errors increment
+  ``n_fail``.
 """
 
 from __future__ import annotations
@@ -76,6 +90,8 @@ from typing import Any
 import botocore.exceptions
 import httpx
 import pandas as pd
+
+from optionsr.data.historical._orats_base import OratsHistHTTPError
 
 # Re-exported so existing v1 callers and tests that import from the
 # script keep working without churn through the rest of the Q-chain.
@@ -117,7 +133,16 @@ _REDACT_RE = re.compile(
 
 
 class RedactSecretsFilter(logging.Filter):
-    """Logging filter that replaces secret values with ``<redacted>``."""
+    """Logging filter that replaces secret values with ``<redacted>``.
+
+    Applied as defense-in-depth: redacts ``record.msg`` and string items
+    in ``record.args`` before the handler's formatter is called.
+
+    This filter does NOT catch cases where httpx (or similar libraries)
+    passes the URL as a non-string ``record.args`` item whose ``__str__``
+    is called only inside the formatter.  Those cases are handled by
+    ``RedactingFormatter``.
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
@@ -133,11 +158,57 @@ class RedactSecretsFilter(logging.Filter):
         return True
 
 
+class RedactingFormatter(logging.Formatter):
+    """Formatter wrapper that redacts secrets from the **final formatted string**.
+
+    httpx logs the full request URL (including ``token=`` query params) via
+    ``record.args`` as an ``httpx.URL`` object — its ``__str__`` is invoked
+    only inside the handler's ``format()`` call, *after* any filters have run.
+    This means ``RedactSecretsFilter`` cannot catch those lines.
+
+    ``RedactingFormatter`` wraps the handler's existing formatter and applies
+    the same regex to the already-formatted string, closing the gap:
+
+    ::
+
+        raw log line  →  [RedactSecretsFilter]  →  [handler.format()]
+                      →  [RedactingFormatter.format() ← wraps handler fmt]
+                      →  redacted final string  →  handler.emit()
+
+    Usage: call ``_install_redaction_filter()`` once after ``basicConfig``;
+    it wraps every root-logger handler automatically.
+    """
+
+    def __init__(self, inner: logging.Formatter) -> None:
+        super().__init__()
+        self._inner = inner
+
+    def format(self, record: logging.LogRecord) -> str:
+        formatted = self._inner.format(record)
+        return _REDACT_RE.sub(r"\1=<redacted>", formatted)
+
+
 def _install_redaction_filter() -> None:
-    """Attach RedactSecretsFilter to all relevant loggers."""
+    """Attach redaction to all relevant loggers and their handlers.
+
+    Two-layer defence:
+    1. ``RedactSecretsFilter`` on each logger — catches ``record.msg`` /
+       string ``record.args`` before formatting.
+    2. ``RedactingFormatter`` wrapping every root-handler formatter — catches
+       httpx-style lines where the URL is a non-string arg stringified during
+       ``format()``.
+    """
     filt = RedactSecretsFilter()
     for name in ("", "httpx", "httpcore", "botocore", "backfill_orats", "backfill_massive"):
         logging.getLogger(name).addFilter(filt)
+
+    # Wrap every handler on the root logger with RedactingFormatter.
+    # root handlers are the only ones that actually emit to stderr/file;
+    # child loggers propagate up to them.
+    root = logging.getLogger()
+    for handler in root.handlers:
+        inner = handler.formatter if handler.formatter is not None else logging.Formatter()
+        handler.setFormatter(RedactingFormatter(inner))
 
 
 # ---------------------------------------------------------------------------
@@ -686,6 +757,44 @@ def _process_partition_inner(
 
     try:
         df = fetch_fn(part.source, part.ticker, part.year, part.month)
+    except OratsHistHTTPError as exc:
+        # HTTP 404 = ORATS has no data for this period (e.g. pre-IPO months).
+        # Classify as "stub" so post-run integrity checks can distinguish
+        # "real failures" from "data legitimately doesn't exist".
+        # All other HTTP errors (429 exhausted, 5xx, etc.) remain "fail".
+        if "HTTP 404" in str(exc):
+            logger.info(
+                "stub %s/%s/%04d-%02d — ORATS returned 404 (no data for period)",
+                part.ticker,
+                part.source,
+                part.year,
+                part.month,
+            )
+            return PartitionResult(
+                ticker=part.ticker,
+                source=part.source,
+                year=part.year,
+                month=part.month,
+                status="stub",
+                elapsed_s=time.monotonic() - t0,
+            )
+        logger.error(
+            "fetch FAIL %s/%s/%04d-%02d: %s",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="fail",
+            error=str(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
     except Exception as exc:
         logger.error(
             "fetch FAIL %s/%s/%04d-%02d: %s",
