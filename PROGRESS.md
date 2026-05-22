@@ -4355,4 +4355,59 @@ configured 5 because every call opened a fresh TCP+TLS connection.
 
 ### Next
 
+Charles re-runs PR-Q.3 OOB backfill after PR-Q.2.3 merges.
+
+---
+
+## PR-Q.2.3 — ORATS URL fix: restore base_url on shared httpx.Client (2026-05-21)
+
+### Why
+
+PR-Q.2.2 introduced a single shared `httpx.Client` per run (connection
+pooling). The client was constructed without `base_url`, but
+`_get_with_retry` passes relative endpoint paths (e.g. `"hist/cores"`) to
+`client.get()`. Without `base_url` set, httpx raises
+`InvalidURL: Request URL is missing an 'http://' or 'https://' protocol`
+on every call. Per-partition resilience from Q.2.2 masked the crash —
+the loop survived but wrote zero parquets.
+
+### Root cause
+
+`scripts/backfill_orats.py` `main()` constructed:
+```python
+shared_http_client = httpx.Client(http2=..., limits=..., timeout=...)
+```
+Missing `base_url=ORATS_BASE_URL`. The fallback path in `pullers.py`
+(`http_client is None`) correctly adds `base_url`, so tests that bypass
+the shared client passed. Only the production code path failed.
+
+### Fix (1-line diff, Convention A)
+
+Added `base_url=ORATS_BASE_URL` (imported from `_orats_base`) to the
+shared client construction in `main()`. No other files changed.
+
+### Changes
+
+- `scripts/backfill_orats.py`
+  - Added `from optionsr.data.historical._orats_base import ORATS_BASE_URL`
+    inside the `real_sources` block.
+  - Added `base_url=ORATS_BASE_URL` to `httpx.Client(...)` constructor.
+  - Added comment explaining the invariant (PR-Q.2.3 reference).
+- `tests/scripts/test_backfill_orats_url_construction.py` — 4 new tests
+  (2 pass unconditionally; 2 require `respx` and skip gracefully when not
+  installed): `TestSharedClientHasBaseUrl` (base_url set, host correct),
+  `TestAbsoluteUrlOnWire` (respx: absolute URL on wire; no-base_url raises).
+
+### Gates (all green locally)
+
+- `pytest tests/scripts/ tests/data/historical/test_backfill_orats.py` → 81 passed, 2 skipped
+- `ruff check` on touched files → all checks passed
+- `mypy --strict src/optionsr/contracts.py` → Success
+
+### LOCK references
+
+- LOCK-012 (sole legal writer to ORATS bucket — unchanged)
+
+### Next
+
 Charles re-runs PR-Q.3 OOB backfill after this merges.
