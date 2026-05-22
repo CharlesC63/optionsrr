@@ -375,3 +375,53 @@ class TestConcurrencyCapPerDay:
         ), f"Peak concurrent={peak[0]} exceeded PER_DAY_WORKERS={PER_DAY_WORKERS}"
         # Jan 2024 has 23 business days; all should return data.
         assert len(df) == 23
+
+
+# ---------------------------------------------------------------------------
+# Test 8 — Regression: per_day holiday 404 does not stub the whole month
+# ---------------------------------------------------------------------------
+
+
+class TestPerDayHoliday404Resilience:
+    def test_per_day_holiday_404_does_not_stub_month(self) -> None:
+        """A single-day 404 (e.g. New Year's Day) must not abort the month.
+
+        Regression for PR-Q.2.5 where OratsHistHTTPError from a holiday 404
+        propagated out of the ThreadPoolExecutor and classified the entire
+        (ticker, month) as stub (ok=0 stub=4 observed live on Jan 2024).
+
+        Setup:
+          - 2024-01-01 (Mon, New Year's Day)  → _get_with_retry raises
+                                                OratsHistHTTPError (404)
+          - 2024-01-02 (Tue)                  → 200 OK, one valid row
+          - 2024-01-03 (Wed)                  → 200 OK, one valid row
+          - All other Jan 2024 business days  → 200 OK, empty data list
+
+        Expected: non-empty DataFrame with exactly 2 rows; no exception.
+        """
+        from optionsr.data.historical._orats_base import OratsHistHTTPError
+
+        holiday = "2024-01-01"
+        good_days = {"2024-01-02", "2024-01-03"}
+
+        def fake_get_with_retry(http: Any, endpoint: str, params: dict, **kwargs: Any) -> dict:
+            d = params.get("tradeDate", "")
+            if d == holiday:
+                raise OratsHistHTTPError(f"ORATS {endpoint} returned HTTP 404: Not Found")
+            if d in good_days:
+                return _make_response([_cores_row(d)])
+            return _make_response([])
+
+        mock_client = MagicMock()
+        with patch(
+            "optionsr.ingest.orats.pullers._get_with_retry",
+            side_effect=fake_get_with_retry,
+        ):
+            df = fetch_month("cores", "SPY", 2024, 1, token="tok", http_client=mock_client)
+
+        # Must not raise — no exception propagated.
+        assert isinstance(df, pd.DataFrame)
+        # Exactly the two good days must be present; holiday silently skipped.
+        assert len(df) == 2, f"Expected 2 rows (holiday skipped), got {len(df)}"
+        trade_dates = set(df["trade_date"].tolist())
+        assert trade_dates == good_days, f"Expected trade_dates={good_days}, got {trade_dates}"
