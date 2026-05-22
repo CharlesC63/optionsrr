@@ -1079,7 +1079,12 @@ def main(argv: list[str] | None = None) -> int:
 
         # Single shared httpx.Client per run — connection pooling eliminates
         # per-partition TCP+TLS handshake overhead (PR-Q.2.2).
+        # base_url is required so that _get_with_retry can pass relative
+        # endpoint paths (e.g. "hist/cores") without a scheme — omitting it
+        # causes httpx.InvalidURL ("missing http:// or https://") (PR-Q.2.3).
         # HTTP/2 is enabled only when the optional h2 package is installed.
+        from optionsr.data.historical._orats_base import ORATS_BASE_URL
+
         try:
             import h2  # noqa: F401  # type: ignore[import-untyped]
 
@@ -1093,6 +1098,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         _http_timeout = httpx.Timeout(connect=30.0, read=60.0, write=30.0, pool=30.0)
         shared_http_client = httpx.Client(
+            base_url=ORATS_BASE_URL,
             http2=_use_http2,
             limits=_http_limits,
             timeout=_http_timeout,
