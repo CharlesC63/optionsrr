@@ -474,7 +474,19 @@ def fetch_month(
                 for d in days
             }
             for fut in as_completed(futures):
-                rows = fut.result()
+                try:
+                    rows = fut.result()
+                except Exception as exc:
+                    # Holidays/non-trading days return 404 from ORATS, which
+                    # `_get_with_retry` raises as OratsHistHTTPError. Swallow
+                    # per-day failures so a single holiday inside the month
+                    # does not classify the whole (ticker, month) as stub.
+                    # The day is simply absent from the resulting frame.
+                    logger.debug(
+                        "per_day sub-fetch failed (likely holiday 404): %s",
+                        exc,
+                    )
+                    continue
                 if rows:
                     frames.append(parser(rows, ticker))
         logger.debug(

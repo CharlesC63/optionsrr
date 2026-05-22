@@ -4566,3 +4566,46 @@ PR-Q.2.6 (full 143-ticker resume after pilot validates per-source semantics).
 Pilot relaunch (Charles OOB): `tmux new -d -s orats_pilot` with
 `--tier tier_1_broad_etfs --tier tier_2_spdr_sectors --tier tier_3_industry_etfs
 --years 10 --max-rps 30`.
+
+---
+
+## PR-Q.2.6 — per_day branch resilient to single-day 404s (holidays) (2026-05-22)
+
+Branch: `q2.6-per-day-holiday-404-resilience`
+
+### Problem
+
+PR-Q.2.5 per_day branch called `fut.result()` with no exception handling inside
+the `as_completed` loop. ORATS returns 404 for market holidays (e.g. Jan 1 2024,
+New Year's Day). `_get_with_retry` raises `OratsHistHTTPError` on any
+`status_code >= 400`. The unhandled exception abandoned all collected 200-day
+frames and propagated to `backfill_orats`, which classified the whole month as
+`stub`. Live smoke: tier_1 × cores × Jan 2024 showed ok=0 stub=4.
+
+### Fix
+
+Wrapped `rows = fut.result()` in try/except inside the `as_completed` loop.
+Exceptions are logged at `DEBUG` and the loop continues. The holiday day is
+simply absent from the resulting DataFrame. `_get_with_retry` behavior is
+unchanged — range/ticker_only modes still want 404→raise.
+
+### Files changed
+
+- `src/optionsr/ingest/orats/pullers.py` — try/except around `fut.result()`
+- `tests/scripts/test_pullers_query_modes.py` — new `TestPerDayHoliday404Resilience`
+  with `test_per_day_holiday_404_does_not_stub_month`
+
+### Gates
+
+- `pytest tests/scripts/ tests/data/historical/ -q` -> 383 passed, 2 skipped
+- `ruff check` on touched files -> all checks passed
+- `mypy --strict src/optionsr/contracts.py` -> unchanged (contracts.py not touched)
+
+### Smoke evidence (local hotfix, same code as PR)
+
+- tier_1 × cores × 2024-01: ok=0→4, stub=4→0, fail=0
+- tier_1 × cores × 2024-11: ok=4, stub=0, fail=0 (Thanksgiving handled)
+
+### LOCK references
+
+- LOCK-012 (sole legal writer to ORATS bucket — unchanged)
