@@ -4609,3 +4609,86 @@ unchanged — range/ticker_only modes still want 404→raise.
 ### LOCK references
 
 - LOCK-012 (sole legal writer to ORATS bucket — unchanged)
+
+---
+
+## PR-Q.2.7 — ORATS parser schema realignment + empty-row stub (2026-05-23)
+
+Branch: `q.2.7/parser-schema-realignment`
+
+### Problem
+
+Pilot run `20260522T104211Z` (36,179 partitions) returned:
+`ok=2968 skip=3976 fail=23644 stub=5591`. Root cause: every per-source
+parser in `pullers.py` was reading field names that ORATS does not return.
+Probe (2026-05-22) confirmed the exact field names for all 9 affected sources.
+`cores` was already correct (2,726 OK / 49 stub = XLC pre-IPO).
+
+Additionally, HTTP-200 with empty `data` list (pre-IPO / out-of-coverage months)
+was misclassified as `fail` — reclassified to `stub`.
+
+### Fixes
+
+1. `strikes` — bid/ask suffix: `callBidPrice`/`callAskPrice`; gamma/theta/vega
+   SHARED per row; delta per-side (`callDelta`/`putDelta`); skip only when
+   `mid_iv is NaN AND oi==0 AND vol==0`.
+2. `hvs` — `orHv*` family exclusively; `hv_180d`/`hv_360d` removed from
+   `required_columns` (probe: neither `orHv180d` nor `orHv365d` on current plan),
+   kept in `dtype_map` as forward-compat; `orHv365d` → `hv_360d`.
+3. `ivrank` — `ivRank1y`/`ivPct1y` (window suffix required).
+4. `summaries` — plain `iv30d`/`iv60d`/`iv90d`; `term_slope` dropped from schema.
+5. `monies_implied`/`monies_forecast` — MELT wide→long `vol100..vol0`;
+   `tenor_days = (expirDate - tradeDate).days`; `moneyness` from column name.
+6. `cores` — `slope` → `skew_30d` directly; `atmIvM1` fallback for `atm_iv_30d`.
+7. `earnings` — `earnDate`/`anncTod` (int 0/1/2/3 → Unspecified/AM/MID/PM).
+8. `splits` — `splitDate`/`divisor`; `ratio_num=1.0`, `ratio_den=divisor`.
+9. `divs` — `exDate`/`divAmt`; `_V1_SOURCES`/`_endpoint_url` routes to v1 base URL.
+10. Empty-row reclassification: empty DataFrame after fetch → `status="stub"`.
+
+### HVS deviation (probe-confirmed)
+
+`orHv180d` and `orHv365d` absent on current token plan. Both columns retained in
+`dtype_map`; removed from `required_columns`. Restore when plan upgraded.
+
+### divs deviation (token plan)
+
+v1 `/data/hist/divs` returns 401/403 — parser and URL override are correct but
+divs partitions will be `stub` until plan upgrade. Not gating the PR.
+
+### Files changed
+
+- `src/optionsr/ingest/orats/pullers.py` — all 9 parser fixes + `_V1_SOURCES` /
+  `_endpoint_url` helper + top-level `import math`
+- `src/optionsr/ingest/orats/schemas.py` — `_SUMMARIES`: remove `term_slope`;
+  `_HVS`: remove `hv_180d`/`hv_360d` from `required_columns`; `_EARNINGS` comment
+- `scripts/backfill_orats.py` — empty-row stub reclassification;
+  `_synthetic_fetcher` summaries drops `term_slope`
+- `tests/scripts/test_pullers_parser_realignment.py` — new, 64 tests
+- `tests/scripts/test_pullers_query_modes.py` — `_earnings_row`/`_divs_row`
+  helpers updated to new field names
+- `PROGRESS.md` — this section
+
+### Gates
+
+- `pytest tests/scripts/ tests/data/historical/ tests/signals/ -q` → 742 passed, 2 skipped
+- `ruff check` on all touched files → all checks passed
+- `mypy --strict src/optionsr/contracts.py` → unchanged (not touched)
+
+### Smoke (Charles to run pre-merge)
+
+```bash
+cd /Users/charleslyding/Documents/Projects/optionsrr
+set -a; source ~/.optionsrr/.env 2>/dev/null; set +a
+python -m optionsr.ingest.orats.backfill_orats \
+  --tickers SPY,XLC \
+  --start 2024-01-01 --end 2024-01-31 \
+  --sources cores,strikes,hvs,ivrank,summaries,monies_implied,monies_forecast,earnings,splits,divs \
+  --dry-run-s3 \
+  2>&1 | tee /tmp/q27_smoke.log
+```
+
+Acceptance: `fail=0`; `ok` ≥ 16 (8 working sources × 2 tickers); divs expected stub.
+
+### LOCK references
+
+- LOCK-012 (sole legal writer to ORATS bucket — parser fix, no bucket change)

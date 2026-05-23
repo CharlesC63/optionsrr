@@ -200,20 +200,21 @@ _MONIES_FORECAST = SourceSchema(
 _SUMMARIES = SourceSchema(
     name="summaries",
     endpoint="hist/summaries",
+    # PR-Q.2.7: ``term_slope`` removed — not present in ORATS /hist/summaries
+    # response (probe 2026-05-22 confirmed).  f5a computes term_slope_30_90
+    # from iv_30d_smv / iv_90d_smv directly.
     required_columns=(
         "trade_date",
         "ticker",
         "iv_30d_smv",
         "iv_60d_smv",
         "iv_90d_smv",
-        "term_slope",
     ),
     dtype_map={
         **_COMMON_DTYPES,
         "iv_30d_smv": "float64",
         "iv_60d_smv": "float64",
         "iv_90d_smv": "float64",
-        "term_slope": "float64",
     },
     primary_key=("trade_date", "ticker"),
     query_mode="per_day",
@@ -222,6 +223,12 @@ _SUMMARIES = SourceSchema(
 _HVS = SourceSchema(
     name="hvs",
     endpoint="hist/hvs",
+    # PR-Q.2.7: ``hv_180d`` and ``hv_360d`` removed from required_columns —
+    # probe (2026-05-22) confirmed that neither ``orHv180d`` nor ``orHv365d``
+    # is returned by ORATS on the current token plan.  Both columns are kept
+    # in ``dtype_map`` as forward-compat stubs so that parsers writing NaN
+    # values for these columns do not trigger the unknown-column gate.
+    # When the plan is upgraded, add them back to required_columns.
     required_columns=(
         "trade_date",
         "ticker",
@@ -231,8 +238,6 @@ _HVS = SourceSchema(
         "hv_30d",
         "hv_60d",
         "hv_90d",
-        "hv_180d",
-        "hv_360d",
     ),
     dtype_map={
         **_COMMON_DTYPES,
@@ -242,6 +247,7 @@ _HVS = SourceSchema(
         "hv_30d": "float64",
         "hv_60d": "float64",
         "hv_90d": "float64",
+        # Forward-compat: not in required_columns until plan includes orHv180d/365d.
         "hv_180d": "float64",
         "hv_360d": "float64",
     },
@@ -283,7 +289,7 @@ _EARNINGS = SourceSchema(
     dtype_map={
         "report_date": "object",
         "ticker": "object",
-        "am_pm": "object",  # "AM" / "PM" / "Unspecified"
+        "am_pm": "object",  # "AM" / "MID" / "PM" / "Unspecified"
     },
     primary_key=("report_date", "ticker"),
     sparse=True,

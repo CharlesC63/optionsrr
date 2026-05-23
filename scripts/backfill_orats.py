@@ -562,6 +562,7 @@ def _synthetic_fetcher(source: str, ticker: str, year: int, month: int) -> pd.Da
             }
         )
     if source == "summaries":
+        # PR-Q.2.7: term_slope removed from schema (not in ORATS summaries endpoint).
         return pd.DataFrame(
             {
                 "trade_date": [base_day, base_day_b],
@@ -569,7 +570,6 @@ def _synthetic_fetcher(source: str, ticker: str, year: int, month: int) -> pd.Da
                 "iv_30d_smv": [0.214, 0.218],
                 "iv_60d_smv": [0.220, 0.222],
                 "iv_90d_smv": [0.225, 0.227],
-                "term_slope": [0.011, 0.013],
             }
         )
     if source == "hvs":
@@ -821,6 +821,38 @@ def _process_partition_inner(
             month=part.month,
             status="fail",
             error=str(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    # PR-Q.2.7: empty-response reclassification.
+    # ORATS returns HTTP 200 with an empty ``data`` list for pre-IPO months,
+    # out-of-coverage tickers, or sparse sources with no events in the month.
+    # The schema validator would reject an empty non-sparse DataFrame with
+    # status="fail". We reclassify to "stub" here so post-run integrity counts
+    # distinguish "genuine fetch/parse failures" from "legitimately no data".
+    # Sparse sources (divs, earnings, splits) already tolerate empty frames
+    # via the schema ``sparse=True`` flag, but this guard also fires for them
+    # to keep the logic uniform and the stub reason message consistent.
+    if df.empty or len(df) == 0:
+        logger.info(
+            "stub %s/%s/%04d-%02d — empty response (no rows): pre-IPO, "
+            "out-of-coverage, or sparse source with no events this month",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="stub",
+            rows=0,
+            error=(
+                "empty response from ORATS (no rows) — likely pre-IPO, "
+                "out-of-coverage, or sparse-source no-event month"
+            ),
             elapsed_s=time.monotonic() - t0,
         )
 
