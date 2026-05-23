@@ -56,7 +56,12 @@ class TestParseStrikes:
     """Parser realignment for /hist/strikes (PR-Q.2.7)."""
 
     def _row(self) -> dict[str, Any]:
-        """Minimal first-row shape matching the probe output."""
+        """Live probe shape: single ``delta`` field (call-side only).
+
+        Live probe (2026-05-23) confirmed the ORATS hist/strikes response
+        has only a bare ``delta`` field — ``callDelta``/``putDelta`` keys
+        do NOT exist.  Put delta is derived: Δp = Δc - 1.
+        """
         return {
             "ticker": "SPY",
             "tradeDate": "2024-01-02",
@@ -74,9 +79,8 @@ class TestParseStrikes:
             "putOpenInterest": 850,
             "callVolume": 200,
             "putVolume": 150,
-            # delta is per-side
-            "callDelta": 0.52,
-            "putDelta": -0.48,
+            # Live shape: single call-side delta only (no callDelta/putDelta keys).
+            "delta": 0.52,
             # gamma/theta/vega are SHARED (one value per strike row)
             "gamma": 0.012,
             "theta": -0.055,
@@ -113,12 +117,25 @@ class TestParseStrikes:
         assert df.loc[df["option_type"] == "C", "theta"].iloc[0] == pytest.approx(-0.055)
         assert df.loc[df["option_type"] == "P", "theta"].iloc[0] == pytest.approx(-0.055)
 
-    def test_per_side_delta(self) -> None:
+    def test_per_side_delta_derived_from_single_delta(self) -> None:
+        """Live shape: single delta=0.52 → call=0.52, put=0.52-1.0=-0.48."""
         df = _parse_strikes([self._row()], "SPY")
         call_delta = df.loc[df["option_type"] == "C", "delta"].iloc[0]
         put_delta = df.loc[df["option_type"] == "P", "delta"].iloc[0]
         assert call_delta == pytest.approx(0.52)
-        assert put_delta == pytest.approx(-0.48)
+        assert put_delta == pytest.approx(-0.48)  # derived: 0.52 - 1.0
+
+    def test_per_side_delta_backward_compat_explicit_put_delta(self) -> None:
+        """Backward compat: explicit callDelta/putDelta keys (older fixtures)."""
+        row = self._row()
+        del row["delta"]
+        row["callDelta"] = 0.55
+        row["putDelta"] = -0.45  # explicit, NOT derived
+        df = _parse_strikes([row], "SPY")
+        call_delta = df.loc[df["option_type"] == "C", "delta"].iloc[0]
+        put_delta = df.loc[df["option_type"] == "P", "delta"].iloc[0]
+        assert call_delta == pytest.approx(0.55)
+        assert put_delta == pytest.approx(-0.45)  # explicit wins over derivation
 
     def test_skip_when_mid_iv_null_and_oi_zero_and_vol_zero(self) -> None:
         row = self._row()
@@ -152,19 +169,25 @@ class TestParseStrikes:
 
 
 class TestParseHvs:
-    """Parser realignment for /hist/hvs (PR-Q.2.7)."""
+    """Parser realignment for /hist/hvs (PR-Q.2.7).
+
+    Step 10: ORATS /hist/hvs returns HV fields in pct-point units (e.g.
+    orHv5d=6.31 means 6.31% annualised HV).  The parser now divides by 100
+    so output is decimal (0.0631).  Input values in this fixture use
+    representative pct-point values matching the live probe (2026-05-23).
+    """
 
     def _row(self) -> dict[str, Any]:
-        """Minimal probe first-row shape — orHv* family, no hv180d/365d."""
+        """Pct-point values matching real ORATS /hist/hvs live response shape."""
         return {
             "ticker": "SPY",
             "tradeDate": "2024-01-02",
-            "orHv5d": 0.122,
-            "orHv10d": 0.135,
-            "orHv20d": 0.148,
-            "orHv30d": 0.155,
-            "orHv60d": 0.162,
-            "orHv90d": 0.168,
+            "orHv5d": 6.31,  # pct-point → parser outputs 0.0631
+            "orHv10d": 7.42,  # pct-point → parser outputs 0.0742
+            "orHv20d": 8.15,  # pct-point → parser outputs 0.0815
+            "orHv30d": 9.26,  # pct-point → parser outputs 0.0926
+            "orHv60d": 10.83,  # pct-point → parser outputs 0.1083
+            "orHv90d": 12.32,  # pct-point → parser outputs 0.1232
             # orHv180d / orHv365d absent on current token plan → will be NaN.
         }
 
@@ -174,12 +197,14 @@ class TestParseHvs:
             assert df[col].notna().all(), f"{col} must not be NaN"
 
     def test_hv_5d_value(self) -> None:
+        """orHv5d=6.31 pct-point → hv_5d=0.0631 decimal (Step 10 /100)."""
         df = _parse_hvs([self._row()], "SPY")
-        assert df.iloc[0]["hv_5d"] == pytest.approx(0.122)
+        assert df.iloc[0]["hv_5d"] == pytest.approx(0.0631, abs=1e-6)
 
     def test_hv_30d_value(self) -> None:
+        """orHv30d=9.26 pct-point → hv_30d=0.0926 decimal (Step 10 /100)."""
         df = _parse_hvs([self._row()], "SPY")
-        assert df.iloc[0]["hv_30d"] == pytest.approx(0.155)
+        assert df.iloc[0]["hv_30d"] == pytest.approx(0.0926, abs=1e-6)
 
     def test_hv_180d_nullable_when_absent(self) -> None:
         """hv_180d must be present as a column but NaN when orHv180d absent."""
@@ -194,17 +219,18 @@ class TestParseHvs:
         assert math.isnan(df.iloc[0]["hv_360d"])
 
     def test_hv_360d_populated_when_or_hv365d_present(self) -> None:
-        """orHv365d (not orHv360d) maps to hv_360d."""
+        """orHv365d=17.5 pct-point → hv_360d=0.175 decimal (Step 10 /100)."""
         row = self._row()
-        row["orHv365d"] = 0.175
+        row["orHv365d"] = 17.5  # pct-point
         df = _parse_hvs([row], "SPY")
-        assert df.iloc[0]["hv_360d"] == pytest.approx(0.175)
+        assert df.iloc[0]["hv_360d"] == pytest.approx(0.175, abs=1e-6)
 
     def test_hv_180d_populated_when_or_hv180d_present(self) -> None:
+        """orHv180d=17.2 pct-point → hv_180d=0.172 decimal (Step 10 /100)."""
         row = self._row()
-        row["orHv180d"] = 0.172
+        row["orHv180d"] = 17.2  # pct-point
         df = _parse_hvs([row], "SPY")
-        assert df.iloc[0]["hv_180d"] == pytest.approx(0.172)
+        assert df.iloc[0]["hv_180d"] == pytest.approx(0.172, abs=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -436,12 +462,12 @@ class TestParseCores:
         assert df.iloc[0]["skew_30d"] == pytest.approx(-0.048)
 
     def test_atm_iv_fallback_to_atm_iv_m1(self) -> None:
-        """When iv30d absent, atm_iv_30d falls back to atmIvM1."""
+        """When iv30d absent, atm_iv_30d falls back to atmIvM1 (Step 10: /100)."""
         row = self._row()
         del row["iv30d"]
-        row["atmIvM1"] = 21.8
+        row["atmIvM1"] = 21.8  # pct-point fallback → should become 0.218
         df = _parse_cores([row], "SPY")
-        assert df.iloc[0]["atm_iv_30d"] == pytest.approx(21.8)
+        assert df.iloc[0]["atm_iv_30d"] == pytest.approx(0.218, abs=1e-6)
 
     def test_non_nan_values(self) -> None:
         df = _parse_cores([self._row()], "SPY")
@@ -704,3 +730,182 @@ class TestEmptyResponseReclassification:
 
         assert result.error is not None
         assert "empty response" in result.error.lower()
+
+
+# ---------------------------------------------------------------------------
+# Step 10 — Unit normalisation (cores + hvs: pct-point → decimal)
+# ---------------------------------------------------------------------------
+#
+# Live probe (2026-05-23, SPY 2024-01-02) confirmed:
+#   cores.iv30d   = 10.84  → after parse: 0.1084
+#   cores.atmIvM1 = 10.143 → after parse: 0.10143
+#   hvs.orHv5d    =  6.31  → after parse: 0.0631
+#   hvs.orHv30d   =  9.26  → after parse: 0.0926
+#   summaries.iv30d = 0.1084 (already decimal — no scaling)
+#
+# Canonical unit: decimal for all IV/HV columns in OptionsRR parquet.
+# Fields NOT scaled: iv_pctile_1y (rank 0-100), skew_30d (unitless ratio).
+
+
+class TestUnitNormalisationCores:
+    """Step 10 — cores IV fields must be output as decimals, not pct-points."""
+
+    def _pct_point_row(self) -> dict[str, Any]:
+        """Simulate a live /hist/cores response row with pct-point IV values."""
+        return {
+            "ticker": "SPY",
+            "tradeDate": "2024-01-02",
+            "iv30d": 10.84,  # pct-point → should become 0.1084
+            "iv60d": 11.42,  # pct-point → should become 0.1142
+            "iv90d": 11.84,  # pct-point → should become 0.1184
+            "ivPctile1y": 10.0,  # rank [0,100] — must NOT be divided
+            "slope": -0.048,  # unitless ratio — must NOT be divided
+        }
+
+    def test_atm_iv_30d_is_decimal(self) -> None:
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        val = df.iloc[0]["atm_iv_30d"]
+        assert val == pytest.approx(
+            0.1084, abs=1e-6
+        ), f"atm_iv_30d={val!r} — expected decimal 0.1084 (not pct-point 10.84)"
+
+    def test_atm_iv_60d_is_decimal(self) -> None:
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["atm_iv_60d"] == pytest.approx(0.1142, abs=1e-6)
+
+    def test_atm_iv_90d_is_decimal(self) -> None:
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["atm_iv_90d"] == pytest.approx(0.1184, abs=1e-6)
+
+    def test_atm_iv_30d_in_decimal_range(self) -> None:
+        """All IV values must be in [0, 5] — the decimal outer bound (500% IV)."""
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        assert 0.0 < df.iloc[0]["atm_iv_30d"] < 5.0
+
+    def test_iv_pctile_1y_not_divided(self) -> None:
+        """iv_pctile_1y is a rank [0, 100] — must NOT be divided by 100."""
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["iv_pctile_1y"] == pytest.approx(10.0, abs=1e-6)
+
+    def test_skew_30d_not_divided(self) -> None:
+        """skew_30d (slope) is a unitless ratio — must NOT be divided by 100."""
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["skew_30d"] == pytest.approx(-0.048, abs=1e-6)
+
+    def test_fallback_atm_iv_m1_also_divided(self) -> None:
+        """When iv30d is absent, fallback atmIvM1 must also be divided by 100."""
+        row = self._pct_point_row()
+        del row["iv30d"]
+        row["atmIvM1"] = 10.143  # pct-point fallback → should become 0.10143
+        df = _parse_cores([row], "SPY")
+        assert df.iloc[0]["atm_iv_30d"] == pytest.approx(0.10143, abs=1e-5)
+
+    def test_pre_fix_value_would_have_been_pct_point(self) -> None:
+        """Regression: verify old _coerce_float path would NOT normalise."""
+        # If parser used _coerce_float instead of _pct_to_decimal, the value
+        # would be 10.84 (> 5.0).  The decimal-range assertion catches this.
+        df = _parse_cores([self._pct_point_row()], "SPY")
+        assert (
+            df.iloc[0]["atm_iv_30d"] < 5.0
+        ), "atm_iv_30d > 5.0 indicates pct-point not converted to decimal"
+
+
+class TestUnitNormalisationHvs:
+    """Step 10 — hvs HV fields must be output as decimals, not pct-points."""
+
+    def _pct_point_row(self) -> dict[str, Any]:
+        """Simulate a live /hist/hvs response row with pct-point HV values."""
+        return {
+            "ticker": "SPY",
+            "tradeDate": "2024-01-02",
+            "orHv5d": 6.31,  # pct-point → should become 0.0631
+            "orHv10d": 7.42,  # pct-point → should become 0.0742
+            "orHv20d": 8.15,  # pct-point → should become 0.0815
+            "orHv30d": 9.26,  # pct-point → should become 0.0926
+            "orHv60d": 10.83,  # pct-point → should become 0.1083
+            "orHv90d": 12.32,  # pct-point → should become 0.1232
+        }
+
+    def test_hv_5d_is_decimal(self) -> None:
+        df = _parse_hvs([self._pct_point_row()], "SPY")
+        val = df.iloc[0]["hv_5d"]
+        assert val == pytest.approx(
+            0.0631, abs=1e-6
+        ), f"hv_5d={val!r} — expected decimal 0.0631 (not pct-point 6.31)"
+
+    def test_hv_30d_is_decimal(self) -> None:
+        df = _parse_hvs([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["hv_30d"] == pytest.approx(0.0926, abs=1e-6)
+
+    def test_hv_90d_is_decimal(self) -> None:
+        df = _parse_hvs([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["hv_90d"] == pytest.approx(0.1232, abs=1e-6)
+
+    def test_all_hv_columns_in_decimal_range(self) -> None:
+        """All HV values must be in [0, 5] — the decimal outer bound."""
+        df = _parse_hvs([self._pct_point_row()], "SPY")
+        for col in ("hv_5d", "hv_10d", "hv_20d", "hv_30d", "hv_60d", "hv_90d"):
+            val = df.iloc[0][col]
+            assert 0.0 < val < 5.0, f"{col}={val!r} is outside [0, 5] — unit normalisation failed"
+
+    def test_forward_compat_hv_180d_divided_when_present(self) -> None:
+        """orHv180d (higher-tier plan) must also be divided when present."""
+        row = self._pct_point_row()
+        row["orHv180d"] = 13.50  # pct-point → should become 0.135
+        df = _parse_hvs([row], "SPY")
+        assert df.iloc[0]["hv_180d"] == pytest.approx(0.135, abs=1e-6)
+
+    def test_forward_compat_hv_360d_divided_when_present(self) -> None:
+        """orHv365d (higher-tier plan) → hv_360d must be divided by 100."""
+        row = self._pct_point_row()
+        row["orHv365d"] = 14.20  # pct-point → should become 0.142
+        df = _parse_hvs([row], "SPY")
+        assert df.iloc[0]["hv_360d"] == pytest.approx(0.142, abs=1e-6)
+
+    def test_pre_fix_value_would_have_been_pct_point(self) -> None:
+        """Regression: pct-point values > 5.0 would indicate missing normalisation."""
+        df = _parse_hvs([self._pct_point_row()], "SPY")
+        assert df.iloc[0]["hv_5d"] < 5.0, "hv_5d > 5.0 indicates pct-point not converted to decimal"
+
+
+class TestPctToDecimalHelper:
+    """Direct tests for the _pct_to_decimal helper function."""
+
+    def test_divides_by_100(self) -> None:
+        from optionsr.ingest.orats.pullers import _pct_to_decimal
+
+        assert _pct_to_decimal(10.84) == pytest.approx(0.1084, abs=1e-9)
+
+    def test_none_returns_nan(self) -> None:
+        from optionsr.ingest.orats.pullers import _pct_to_decimal
+
+        assert math.isnan(_pct_to_decimal(None))
+
+    def test_zero_returns_zero(self) -> None:
+        from optionsr.ingest.orats.pullers import _pct_to_decimal
+
+        assert _pct_to_decimal(0.0) == pytest.approx(0.0, abs=1e-9)
+
+    def test_string_numeric_converts(self) -> None:
+        from optionsr.ingest.orats.pullers import _pct_to_decimal
+
+        assert _pct_to_decimal("21.5") == pytest.approx(0.215, abs=1e-9)
+
+    def test_non_numeric_string_returns_nan(self) -> None:
+        from optionsr.ingest.orats.pullers import _pct_to_decimal
+
+        assert math.isnan(_pct_to_decimal("not-a-number"))
+
+    def test_summaries_already_decimal_would_be_corrupted(self) -> None:
+        """Confirms summaries must NOT use _pct_to_decimal.
+
+        summaries.iv30d = 0.1084 (decimal).  Dividing again would give
+        0.001084, well outside any meaningful IV range.  This test
+        documents the contract: only cores/hvs parsers call _pct_to_decimal.
+        """
+        from optionsr.ingest.orats.pullers import _pct_to_decimal
+
+        corrupted = _pct_to_decimal(0.1084)
+        assert corrupted == pytest.approx(0.001084, abs=1e-8)
+        # Confirm this is outside the [0, 5] acceptable decimal IV range.
+        assert corrupted < 0.01  # absurdly small — confirms summaries must not use this

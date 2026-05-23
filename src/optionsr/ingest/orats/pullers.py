@@ -38,6 +38,29 @@ probe (2026-05-22). Key changes:
 * ``splits``: use ``splitDate``/``divisor``; derive ratio_num=1.0 / ratio_den=divisor.
 * ``divs``: use ``exDate``/``divAmt``; URL overridden to v1 path via ``_V1_SOURCES``
   helper so global ``ORATS_BASE_URL`` (consumed by MarketState) is untouched.
+
+Step 10 (unit normalisation, PR-Q.2.7 addition)
+------------------------------------------------
+Canonical unit for all IV/HV columns in OptionsRR parquet is **decimal**
+(e.g. 0.1084 for 10.84% IV).  ORATS endpoints differ by unit:
+
+* ``/hist/cores`` — IV fields (``iv30d``, ``iv60d``, ``iv90d``, ``atmIvM*``)
+  and HV fields (``orHv*``) are returned in **percent-point** form.
+  ``_pct_to_decimal`` divides by 100 in ``_parse_cores`` and ``_parse_hvs``.
+
+* ``/hist/hvs`` — all ``orHv*`` fields are in percent-point form.
+  ``_pct_to_decimal`` applied in ``_parse_hvs``.
+
+* ``/hist/summaries``, ``/hist/monies/*``, ``/hist/strikes`` — already
+  return decimal IV; no scaling applied.
+
+Fields NOT scaled: ``iv_pctile_1y`` (rank 0-100, not a vol unit),
+``skew_30d`` / ``slope`` (unitless ratio), ``ivRank*`` / ``ivPct*`` (ranks).
+
+Live probe evidence (2026-05-23, SPY 2024-01-02):
+  cores.iv30d = 10.84, atmIvM1 = 10.143  → after /100: 0.1084, 0.10143
+  hvs.orHv5d  =  6.31, orHv30d  =  9.26  → after /100: 0.0631, 0.0926
+  summaries.iv30d = 0.1084  (unchanged — already decimal)
 """
 
 from __future__ import annotations
@@ -118,6 +141,25 @@ def _coerce_float(value: Any) -> float:
         return float("nan")
 
 
+def _pct_to_decimal(value: Any) -> float:
+    """Convert a percent-point value (e.g. 21.5 → 0.215) to decimal.
+
+    ORATS ``/hist/cores`` and ``/hist/hvs`` return IV and HV fields in
+    percent-point units (e.g. ``iv30d=10.84`` means 10.84% vol), whereas
+    ``/hist/summaries``, ``/hist/monies/*``, and ``/hist/strikes`` already
+    return decimals (e.g. ``iv30d=0.1084``).  Canonical representation
+    throughout the OptionsRR parquet layer is **decimals** — this helper
+    performs the one-time conversion at parse time so all downstream
+    consumers see a uniform scale.
+
+    Propagates NaN if the raw value is None or non-numeric.
+    """
+    raw = _coerce_float(value)
+    if raw != raw:  # isnan
+        return raw
+    return raw / 100.0
+
+
 def _coerce_int(value: Any) -> int:
     if value is None:
         return 0
@@ -139,15 +181,23 @@ def _str_or_empty(value: Any) -> str:
 def _parse_cores(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
     """Parse /hist/cores response rows.
 
-    ORATS /hist/cores returns IV fields in percent units (e.g. 21.5 = 21.5%);
-    they are stored as percent here (the downstream feature card layer
-    applies any normalisation). ``ivPctile1y`` is a 0-100 percentile and is
-    passed through.
+    Step 10 (PR-Q.2.7) — unit normalisation:
+    ORATS ``/hist/cores`` returns IV and HV fields in **percent-point** units
+    (e.g. ``iv30d=10.84`` means 10.84% vol).  ``/hist/summaries`` returns the
+    same fields in **decimal** form (e.g. ``iv30d=0.1084``).  Canonical
+    representation in every OptionsRR parquet is **decimal**; ``_pct_to_decimal``
+    divides by 100 so consumers always see a uniform scale regardless of source.
 
-    PR-Q.2.7: ``skew_30d`` is sourced directly from ``slope`` (the confirmed
-    field name in live ORATS responses). ``iv30d`` / ``iv60d`` / ``iv90d``
-    fall back to the per-month ATM IV fields ``atmIvM1/M2/M3`` if the
-    primary keys return null (token-plan variability).
+    Fields normalised: ``atm_iv_30d``, ``atm_iv_60d``, ``atm_iv_90d``
+    (from ``iv30d``/``iv60d``/``iv90d`` or fallback ``atmIvM1/M2/M3``).
+
+    Fields left unchanged:
+    - ``iv_pctile_1y`` — a rank in [0, 100]; NOT a vol unit, do NOT divide.
+    - ``skew_30d`` (from ``slope``) — unitless ratio; leave as-is.
+
+    PR-Q.2.7: ``skew_30d`` sourced directly from ``slope``.  ``iv30d`` /
+    ``iv60d`` / ``iv90d`` fall back to per-month ATM IV fields
+    ``atmIvM1/M2/M3`` when primary keys return null (token-plan variability).
     """
     records = []
     for row in rows:
@@ -155,11 +205,11 @@ def _parse_cores(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
             {
                 "trade_date": _str_or_empty(row.get("tradeDate")),
                 "ticker": _str_or_empty(row.get("ticker") or ticker),
-                "atm_iv_30d": _coerce_float(row.get("iv30d") or row.get("atmIvM1")),
-                "atm_iv_60d": _coerce_float(row.get("iv60d") or row.get("atmIvM2")),
-                "atm_iv_90d": _coerce_float(row.get("iv90d") or row.get("atmIvM3")),
-                "iv_pctile_1y": _coerce_float(row.get("ivPctile1y")),
-                "skew_30d": _coerce_float(row.get("slope")),
+                "atm_iv_30d": _pct_to_decimal(row.get("iv30d") or row.get("atmIvM1")),
+                "atm_iv_60d": _pct_to_decimal(row.get("iv60d") or row.get("atmIvM2")),
+                "atm_iv_90d": _pct_to_decimal(row.get("iv90d") or row.get("atmIvM3")),
+                "iv_pctile_1y": _coerce_float(row.get("ivPctile1y")),  # rank [0,100], not a vol
+                "skew_30d": _coerce_float(row.get("slope")),  # unitless ratio
             }
         )
     return pd.DataFrame.from_records(records)
@@ -173,7 +223,10 @@ def _parse_strikes(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
 
     PR-Q.2.7 field-name corrections:
     - Bid/ask suffix is ``callBidPrice``/``callAskPrice`` (not ``callBid``/``callAsk``).
-    - ``delta`` is per-side (``callDelta``/``putDelta``).
+    - ``delta`` is the SHARED call-side delta (live probe 2026-05-23 confirmed that
+      ``callDelta``/``putDelta`` do NOT exist in the ORATS hist/strikes response —
+      only the bare ``delta`` field is present, representing the call-side delta).
+      Put delta is derived as ``delta - 1.0`` per Black-Scholes put-call parity.
     - ``gamma``, ``theta``, ``vega`` are SHARED per row (not per-side); ORATS
       reports them once on each wide strike row.
     - Skip condition: skip a side only if mid_iv is null AND oi==0 AND vol==0
@@ -188,18 +241,28 @@ def _parse_strikes(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
         gamma = _coerce_float(row.get("gamma"))
         theta = _coerce_float(row.get("theta"))
         vega = _coerce_float(row.get("vega"))
+        # ORATS hist/strikes returns a single call-side ``delta`` per row.
+        # ``callDelta`` and ``putDelta`` keys do NOT exist in the live response
+        # (confirmed by probe 2026-05-23).  We also accept them as fallbacks to
+        # remain compatible with test fixtures that pre-date the probe.
+        raw_call_delta = _coerce_float(row.get("callDelta") or row.get("delta"))
+        raw_put_delta = _coerce_float(row.get("putDelta"))
+        if math.isnan(raw_put_delta) and not math.isnan(raw_call_delta):
+            # Derive put delta from call delta via put-call parity: Δp = Δc - 1
+            raw_put_delta = raw_call_delta - 1.0
         # ORATS encodes both sides on each row; we emit two rows.
-        for side, prefix in (("C", "call"), ("P", "put")):
+        for side, prefix, side_delta in (
+            ("C", "call", raw_call_delta),
+            ("P", "put", raw_put_delta),
+        ):
             mid_iv = _coerce_float(row.get(f"{prefix}MidIv"))
             oi = _coerce_int(row.get(f"{prefix}OpenInterest"))
             vol = _coerce_int(row.get(f"{prefix}Volume"))
             # Skip side only if ALL three signals are absent.
-
             if math.isnan(mid_iv) and oi == 0 and vol == 0:
                 continue
             bid = _coerce_float(row.get(f"{prefix}BidPrice"))
             ask = _coerce_float(row.get(f"{prefix}AskPrice"))
-            delta = _coerce_float(row.get(f"{prefix}Delta"))
             records.append(
                 {
                     "trade_date": trade_date,
@@ -210,7 +273,7 @@ def _parse_strikes(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
                     "bid": bid,
                     "ask": ask,
                     "mid_iv": mid_iv,
-                    "delta": delta,
+                    "delta": side_delta,
                     "gamma": gamma,
                     "theta": theta,
                     "vega": vega,
@@ -344,12 +407,20 @@ def _parse_summaries(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
 def _parse_hvs(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
     """Parse /hist/hvs response rows.
 
+    Step 10 (PR-Q.2.7) — unit normalisation:
+    ORATS ``/hist/hvs`` returns HV fields in **percent-point** units (e.g.
+    ``orHv5d=6.31`` means 6.31% annualised HV).  Canonical representation in
+    every OptionsRR parquet is **decimal**; ``_pct_to_decimal`` divides by 100.
+
+    Live probe (2026-05-23) confirmed values: orHv5d=6.31, orHv30d=9.26,
+    orHv90d=12.32 — clearly pct-point, not decimal.
+
     PR-Q.2.7: Use the ``orHv*`` family exclusively (probe confirmed these are
     the only HV keys ORATS returns on the current token plan; ``hv5d`` etc.
     do not exist). ``hv_180d`` and ``hv_360d`` are read defensively from
-    ``orHv180d`` and ``orHv365d`` respectively, but are kept as nullable
-    forward-compat columns — they are NOT in ``required_columns`` because
-    the probe showed neither field is present on the current plan.
+    ``orHv180d`` and ``orHv365d`` respectively, but kept as nullable
+    forward-compat columns — NOT in ``required_columns`` because the probe
+    showed neither field is present on the current plan.
     """
     records = []
     for row in rows:
@@ -357,16 +428,16 @@ def _parse_hvs(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
             {
                 "trade_date": _str_or_empty(row.get("tradeDate")),
                 "ticker": _str_or_empty(row.get("ticker") or ticker),
-                "hv_5d": _coerce_float(row.get("orHv5d")),
-                "hv_10d": _coerce_float(row.get("orHv10d")),
-                "hv_20d": _coerce_float(row.get("orHv20d")),
-                "hv_30d": _coerce_float(row.get("orHv30d")),
-                "hv_60d": _coerce_float(row.get("orHv60d")),
-                "hv_90d": _coerce_float(row.get("orHv90d")),
+                "hv_5d": _pct_to_decimal(row.get("orHv5d")),
+                "hv_10d": _pct_to_decimal(row.get("orHv10d")),
+                "hv_20d": _pct_to_decimal(row.get("orHv20d")),
+                "hv_30d": _pct_to_decimal(row.get("orHv30d")),
+                "hv_60d": _pct_to_decimal(row.get("orHv60d")),
+                "hv_90d": _pct_to_decimal(row.get("orHv90d")),
                 # Forward-compat: present on higher-tier plans only.
                 # NOT in required_columns — will be NaN on current plan.
-                "hv_180d": _coerce_float(row.get("orHv180d")),
-                "hv_360d": _coerce_float(row.get("orHv365d")),  # ORATS uses 365, not 360
+                "hv_180d": _pct_to_decimal(row.get("orHv180d")),
+                "hv_360d": _pct_to_decimal(row.get("orHv365d")),  # ORATS uses 365, not 360
             }
         )
     return pd.DataFrame.from_records(records)

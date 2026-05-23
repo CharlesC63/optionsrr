@@ -101,7 +101,7 @@ import botocore.exceptions
 import httpx
 import pandas as pd
 
-from optionsr.data.historical._orats_base import OratsHistHTTPError
+from optionsr.data.historical._orats_base import OratsHistAuthError, OratsHistHTTPError
 
 # Re-exported so existing v1 callers and tests that import from the
 # script keep working without churn through the rest of the Q-chain.
@@ -767,6 +767,29 @@ def _process_partition_inner(
 
     try:
         df = fetch_fn(part.source, part.ticker, part.year, part.month)
+    except OratsHistAuthError as exc:
+        # 401/403 = this token plan does not include the endpoint.  Classify
+        # as "stub" (not "fail") — the data gap is a known plan limitation,
+        # not a code bug.  PR-Q.2.7: divs returns 401 on the current plan;
+        # the parser + URL override are implemented ready for plan upgrade.
+        logger.info(
+            "stub %s/%s/%04d-%02d — ORATS returned auth error (token plan "
+            "does not include endpoint): %s",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="stub",
+            error=str(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
     except OratsHistHTTPError as exc:
         # HTTP 404 = ORATS has no data for this period (e.g. pre-IPO months).
         # Classify as "stub" so post-run integrity checks can distinguish
