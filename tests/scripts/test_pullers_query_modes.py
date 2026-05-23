@@ -63,11 +63,15 @@ def _dailies_row(trade_date: str) -> dict:
 
 
 def _divs_row(ex_date: str) -> dict:
-    return {"exDate": ex_date, "ticker": "SPY", "dividend": 1.45}
+    # PR-Q.2.7: field names corrected to match live ORATS v1 response.
+    # exDate (string), divAmt (float).
+    return {"exDate": ex_date, "ticker": "SPY", "divAmt": 1.45}
 
 
 def _earnings_row(report_date: str) -> dict:
-    return {"announceDate": report_date, "ticker": "AAPL", "announceTime": "AM"}
+    # PR-Q.2.7: field names corrected to match live ORATS response.
+    # earnDate (string), anncTod (int: 1=AM/BMO, 3=PM/AMC, 0=Unspecified).
+    return {"earnDate": report_date, "ticker": "AAPL", "anncTod": 1}
 
 
 # ---------------------------------------------------------------------------

@@ -101,7 +101,7 @@ import botocore.exceptions
 import httpx
 import pandas as pd
 
-from optionsr.data.historical._orats_base import OratsHistHTTPError
+from optionsr.data.historical._orats_base import OratsHistAuthError, OratsHistHTTPError
 
 # Re-exported so existing v1 callers and tests that import from the
 # script keep working without churn through the rest of the Q-chain.
@@ -562,6 +562,7 @@ def _synthetic_fetcher(source: str, ticker: str, year: int, month: int) -> pd.Da
             }
         )
     if source == "summaries":
+        # PR-Q.2.7: term_slope removed from schema (not in ORATS summaries endpoint).
         return pd.DataFrame(
             {
                 "trade_date": [base_day, base_day_b],
@@ -569,7 +570,6 @@ def _synthetic_fetcher(source: str, ticker: str, year: int, month: int) -> pd.Da
                 "iv_30d_smv": [0.214, 0.218],
                 "iv_60d_smv": [0.220, 0.222],
                 "iv_90d_smv": [0.225, 0.227],
-                "term_slope": [0.011, 0.013],
             }
         )
     if source == "hvs":
@@ -767,6 +767,29 @@ def _process_partition_inner(
 
     try:
         df = fetch_fn(part.source, part.ticker, part.year, part.month)
+    except OratsHistAuthError as exc:
+        # 401/403 = this token plan does not include the endpoint.  Classify
+        # as "stub" (not "fail") — the data gap is a known plan limitation,
+        # not a code bug.  PR-Q.2.7: divs returns 401 on the current plan;
+        # the parser + URL override are implemented ready for plan upgrade.
+        logger.info(
+            "stub %s/%s/%04d-%02d — ORATS returned auth error (token plan "
+            "does not include endpoint): %s",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+            exc,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="stub",
+            error=str(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
     except OratsHistHTTPError as exc:
         # HTTP 404 = ORATS has no data for this period (e.g. pre-IPO months).
         # Classify as "stub" so post-run integrity checks can distinguish
@@ -821,6 +844,38 @@ def _process_partition_inner(
             month=part.month,
             status="fail",
             error=str(exc),
+            elapsed_s=time.monotonic() - t0,
+        )
+
+    # PR-Q.2.7: empty-response reclassification.
+    # ORATS returns HTTP 200 with an empty ``data`` list for pre-IPO months,
+    # out-of-coverage tickers, or sparse sources with no events in the month.
+    # The schema validator would reject an empty non-sparse DataFrame with
+    # status="fail". We reclassify to "stub" here so post-run integrity counts
+    # distinguish "genuine fetch/parse failures" from "legitimately no data".
+    # Sparse sources (divs, earnings, splits) already tolerate empty frames
+    # via the schema ``sparse=True`` flag, but this guard also fires for them
+    # to keep the logic uniform and the stub reason message consistent.
+    if df.empty or len(df) == 0:
+        logger.info(
+            "stub %s/%s/%04d-%02d — empty response (no rows): pre-IPO, "
+            "out-of-coverage, or sparse source with no events this month",
+            part.ticker,
+            part.source,
+            part.year,
+            part.month,
+        )
+        return PartitionResult(
+            ticker=part.ticker,
+            source=part.source,
+            year=part.year,
+            month=part.month,
+            status="stub",
+            rows=0,
+            error=(
+                "empty response from ORATS (no rows) — likely pre-IPO, "
+                "out-of-coverage, or sparse-source no-event month"
+            ),
             elapsed_s=time.monotonic() - t0,
         )
 
