@@ -4936,3 +4936,25 @@ memo-§LOCK ratifications will continue picking the next free repo slot.
 
 The next memo-§LOCK ratification (likely §LOCK-015 promotion gate) can now
 consume the validated `feature_slots.yml` and will ship as repo **LOCK-018**.
+
+## 2026-05-24 — LOCK-018 (memo §LOCK-015) confluence-grade promotion gate
+
+- Ratified confluence-grade promotion gate as repo LOCK-018 (numbered away
+  from memo §LOCK-015 due to MarketState-v1.2.0 LOCK-015 collision).
+- `config/ship_rule.yaml` introduced as sole SoT for promotion thresholds
+  (AUC>=0.55, path-IC>=0.04, DSR>0.95 strict, post-cost Sharpe>=1.0,
+  history>=252d). Hash-pinned in `lock_manifest.txt` (19/19 verify).
+- `src/optionsr/promotion/` wraps existing `lib/afml/dsr.deflated_sharpe`
+  (AFML §14.2, Bailey-LdP 2014). `trial_count` consumed from LOCK-011
+  trial_manifest by callers; gate module performs zero disk I/O for math.
+- Grade caps: single-layer + double-stack -> current_paper; triple-stack +
+  quadruple-stack -> current_live (if metrics pass); macro-overlay ->
+  current_live via governance route (path-IC exempt).
+- 14 tests cover all four metric gates + 5 confluence grades + macro-overlay
+  path-IC exemption + schema validation + DSR round-trip equality. All pass
+  under `.venv/bin/python -m pytest tests/promotion/`.
+- Strategy 005 (rank #2, $4M, triple-stack) is now unblocked from
+  promotion.
+- Refs: Research_Memo_v2.0 Part 5 §LOCK-015; AFML Ch. 7, 14.2;
+  Bailey & López de Prado (2014); PHASE9_reconciliation_memo.md
+  (Board D1+D2).
