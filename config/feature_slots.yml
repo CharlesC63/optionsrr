@@ -1,0 +1,156 @@
+# config/feature_slots.yml
+# LOCK-017 — per-strategy primary-model feature accounting
+# (memo §LOCK-014; renumbered to LOCK-017 in repo due to collision)
+#
+# Hard cap: 5 features per primary model.
+# Composite features = 1 slot (see LOCK-017 §4).
+# stack_count / confluence_score / per-layer scores → meta-labeler only.
+# slot_count MUST equal len(primary_features).
+# at_cap MUST be true iff len(primary_features) == 5.
+
+version: 1
+governance: LOCK-017
+
+strategies:
+
+  strategy_001_b3_caprev_4stack:
+    sleeve: B3
+    grade: four_stack
+    priority: 1
+    status: planned
+    primary_features:
+      - b3_ensemble_score        # L1 composite (counts as 1)
+      - s_iv_ivrank_band         # L2 — LOCK-001/008 era
+      - s_skew_put25_z           # L2 — memo §LOCK-010 (pending repo)
+      - s_flow_persist_score     # L3 composite — memo §LOCK-011 (pending repo)
+      - insider_buy_30d          # L4
+    slot_count: 5
+    at_cap: true
+    notes: "AT CAP. Adding a 6th feature requires LOCK-017 amendment."
+
+  strategy_002_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 3
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_003_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 4
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_004_disp_shortcorr_4stack:
+    sleeve: DISP
+    grade: four_stack
+    priority: 10
+    status: held_2027
+    primary_features:
+      - crp_spread               # L2 — memo §LOCK-009 (pending repo)
+      - s_skew_put25_z           # L2 — memo §LOCK-010 (pending repo)
+      - s_flow_index_put_ratio   # L3
+      - gate_index_rangebound    # L1
+      - ts_vrp_ratio             # L2 — memo §LOCK-013 (pending repo)
+    slot_count: 5
+    at_cap: true
+    notes: "AT CAP. Held for 2027 — pilot universe expansion required."
+
+  strategy_005_vrp_ic_index:
+    sleeve: D
+    grade: triple_stack
+    priority: 2
+    status: ship_ready
+    primary_features:
+      - vrp_adj_zscore           # L2 — memo §LOCK-013 (pending repo)
+      - ivrank_1y_pct            # L2
+      - gex_net_sign             # L3
+      - oscillator_state         # L1
+    slot_count: 4
+    at_cap: false
+    notes: "Headroom for 1 future feature."
+
+  strategy_006_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 5
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_007_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 6
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_008_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 8
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_009_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 9
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_010_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 11
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_011_tbd:
+    sleeve: TBD
+    grade: tbd
+    priority: 12
+    status: tbd
+    primary_features: []
+    slot_count: 0
+    at_cap: false
+    notes: "Placeholder — top-10 entry to be filled at build time."
+
+  strategy_012_ts_vrp_calendar:
+    sleeve: D
+    grade: triple_stack
+    priority: 7
+    status: planned
+    primary_features:
+      - ts_vrp_ratio             # L2 — memo §LOCK-013 (pending repo)
+      - vrp_adj_zscore           # L2 — memo §LOCK-013 (pending repo)
+      - compression_state        # L1
+      - tide_neutral_flow        # L3
+      - regime_anchor            # L1 (regime-as-primary exception per LOCK-017 §5)
+    slot_count: 5
+    at_cap: true
+    notes: |
+      AT CAP. Uses regime-as-primary-feature exception (LOCK-017 §5);
+      substitution approved because regime materially gates the calendar
+      structure entry timing. Document in ratification PR.
