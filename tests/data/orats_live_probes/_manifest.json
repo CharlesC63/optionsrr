@@ -1,0 +1,315 @@
+{
+  "cores": {
+    "dtype_map": {
+      "atm_iv_30d": "float64",
+      "atm_iv_60d": "float64",
+      "atm_iv_90d": "float64",
+      "iv_pctile_1y": "float64",
+      "skew_30d": "float64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "hist/cores",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "atm_iv_30d",
+      "atm_iv_60d",
+      "atm_iv_90d",
+      "iv_pctile_1y",
+      "skew_30d"
+    ]
+  },
+  "dailies": {
+    "dtype_map": {
+      "close": "float64",
+      "high": "float64",
+      "low": "float64",
+      "open": "float64",
+      "ticker": "object",
+      "trade_date": "object",
+      "volume": "int64"
+    },
+    "endpoint": "hist/dailies",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "range",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume"
+    ]
+  },
+  "divs": {
+    "dtype_map": {
+      "dividend": "float64",
+      "ex_date": "object",
+      "ticker": "object"
+    },
+    "endpoint": "hist/divs",
+    "primary_key": [
+      "ex_date",
+      "ticker"
+    ],
+    "query_mode": "ticker_only",
+    "required_columns": [
+      "ex_date",
+      "ticker",
+      "dividend"
+    ]
+  },
+  "earnings": {
+    "dtype_map": {
+      "am_pm": "object",
+      "report_date": "object",
+      "ticker": "object"
+    },
+    "endpoint": "hist/earnings",
+    "primary_key": [
+      "report_date",
+      "ticker"
+    ],
+    "query_mode": "ticker_only",
+    "required_columns": [
+      "report_date",
+      "ticker",
+      "am_pm"
+    ]
+  },
+  "gex_real": {
+    "dtype_map": {
+      "gex_call": "float64",
+      "gex_put": "float64",
+      "gex_total": "float64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "derived",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "range",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "gex_total",
+      "gex_call",
+      "gex_put"
+    ]
+  },
+  "hvs": {
+    "dtype_map": {
+      "hv_10d": "float64",
+      "hv_180d": "float64",
+      "hv_20d": "float64",
+      "hv_30d": "float64",
+      "hv_360d": "float64",
+      "hv_5d": "float64",
+      "hv_60d": "float64",
+      "hv_90d": "float64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "hist/hvs",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "hv_5d",
+      "hv_10d",
+      "hv_20d",
+      "hv_30d",
+      "hv_60d",
+      "hv_90d"
+    ]
+  },
+  "ivrank": {
+    "dtype_map": {
+      "iv_pct": "float64",
+      "iv_rank": "float64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "hist/ivrank",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "iv_rank",
+      "iv_pct"
+    ]
+  },
+  "monies_forecast": {
+    "dtype_map": {
+      "iv_forecast": "float64",
+      "moneyness": "float64",
+      "tenor_days": "int64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "hist/monies/forecast",
+    "primary_key": [
+      "trade_date",
+      "ticker",
+      "tenor_days",
+      "moneyness"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "tenor_days",
+      "moneyness",
+      "iv_forecast"
+    ]
+  },
+  "monies_implied": {
+    "dtype_map": {
+      "iv": "float64",
+      "moneyness": "float64",
+      "tenor_days": "int64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "hist/monies/implied",
+    "primary_key": [
+      "trade_date",
+      "ticker",
+      "tenor_days",
+      "moneyness"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "tenor_days",
+      "moneyness",
+      "iv"
+    ]
+  },
+  "splits": {
+    "dtype_map": {
+      "ex_date": "object",
+      "ratio_den": "float64",
+      "ratio_num": "float64",
+      "ticker": "object"
+    },
+    "endpoint": "hist/splits",
+    "primary_key": [
+      "ex_date",
+      "ticker"
+    ],
+    "query_mode": "ticker_only",
+    "required_columns": [
+      "ex_date",
+      "ticker",
+      "ratio_num",
+      "ratio_den"
+    ]
+  },
+  "strikes": {
+    "dtype_map": {
+      "ask": "float64",
+      "bid": "float64",
+      "delta": "float64",
+      "expir_date": "object",
+      "gamma": "float64",
+      "mid_iv": "float64",
+      "open_interest": "int64",
+      "option_type": "object",
+      "strike": "float64",
+      "theta": "float64",
+      "ticker": "object",
+      "trade_date": "object",
+      "vega": "float64",
+      "volume": "int64"
+    },
+    "endpoint": "hist/strikes",
+    "primary_key": [
+      "trade_date",
+      "ticker",
+      "expir_date",
+      "strike",
+      "option_type"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "expir_date",
+      "strike",
+      "option_type",
+      "bid",
+      "ask",
+      "mid_iv",
+      "delta",
+      "gamma",
+      "theta",
+      "vega",
+      "open_interest",
+      "volume"
+    ]
+  },
+  "summaries": {
+    "dtype_map": {
+      "dlt25Iv30d": "float64",
+      "dlt75Iv30d": "float64",
+      "iv_30d_smv": "float64",
+      "iv_60d_smv": "float64",
+      "iv_90d_smv": "float64",
+      "ticker": "object",
+      "trade_date": "object"
+    },
+    "endpoint": "hist/summaries",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "per_day",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "iv_30d_smv",
+      "iv_60d_smv",
+      "iv_90d_smv"
+    ]
+  },
+  "vix_slope": {
+    "dtype_map": {
+      "ticker": "object",
+      "trade_date": "object",
+      "vix_slope": "float64"
+    },
+    "endpoint": "derived",
+    "primary_key": [
+      "trade_date",
+      "ticker"
+    ],
+    "query_mode": "range",
+    "required_columns": [
+      "trade_date",
+      "ticker",
+      "vix_slope"
+    ]
+  }
+}

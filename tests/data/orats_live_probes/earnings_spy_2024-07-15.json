@@ -1,0 +1,11 @@
+{
+  "endpoint": "hist/earnings",
+  "error": "fetch: S-IV is not permitted to call ORATS endpoint 'hist/earnings'.  Allowed: ['cores', 'hist/hv', 'ivrank', 'strikes', 'summaries']",
+  "fetched_at": "2026-05-24T15:32:13.609694+00:00",
+  "field_count": 0,
+  "raw_field_names": [],
+  "rows": [],
+  "source_key": "earnings",
+  "ticker": "SPY",
+  "trade_date": "2024-07-15"
+}

@@ -1,0 +1,11 @@
+{
+  "endpoint": "hist/splits",
+  "error": "fetch: S-IV is not permitted to call ORATS endpoint 'hist/splits'.  Allowed: ['cores', 'hist/hv', 'ivrank', 'strikes', 'summaries']",
+  "fetched_at": "2026-05-24T15:32:13.637380+00:00",
+  "field_count": 0,
+  "raw_field_names": [],
+  "rows": [],
+  "source_key": "splits",
+  "ticker": "SPY",
+  "trade_date": "2024-07-15"
+}
