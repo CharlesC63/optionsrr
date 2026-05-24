@@ -84,8 +84,9 @@ class AgentOutput(BaseModel):
 # ---------------------------------------------------------------------------
 # 3. MarketState — snapshot of market context for Risk / Execution agents.
 #    v1.1.0 (LOCK-010): additive, non-breaking — 6 optional LOCK-006 fields.
+#    v1.2.0 (LOCK-015): additive, non-breaking — provider_mode + as_of_source.
 # ---------------------------------------------------------------------------
-@stable_contract(version="1.1.0", lock="LOCK-010")
+@stable_contract(version="1.2.0", lock="LOCK-015")
 class MarketState(BaseModel):
     """Read-only market-context snapshot consumed by Risk and Execution."""
 
@@ -129,8 +130,7 @@ class MarketState(BaseModel):
     gex_cp_ratio: float | None = Field(
         default=None,
         description=(
-            "Call GEX divided by total absolute GEX, in [0, 1]. None when "
-            "gex_total is None."
+            "Call GEX divided by total absolute GEX, in [0, 1]. None when " "gex_total is None."
         ),
     )
     # Availability flags — explicit boolean signals so consumers do not have
@@ -144,6 +144,26 @@ class MarketState(BaseModel):
         description=(
             "True iff gex_total AND gex_cp_ratio are populated and "
             "trustworthy. The two are produced atomically by the ORATS feed."
+        ),
+    )
+
+    # --- v1.2.0 additions (LOCK-015) — all optional with safe defaults -------
+    provider_mode: Literal["live", "historical"] = Field(
+        default="live",
+        description=(
+            "Which provider populated this snapshot. 'live' for the ORATS "
+            "REST path; 'historical' for HistoricalMarketStateProvider "
+            "(reads from s3://optionsrr-orats-569016464204/historical/). "
+            "Default 'live' preserves back-compat with v1.1.x consumers."
+        ),
+    )
+    as_of_source: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Audit map: source_name -> manifest_uri for each parquet that "
+            "contributed to this snapshot. Empty in live mode. "
+            "Example: {'cores': 's3://optionsrr-orats-569016464204/historical/"
+            "SPY/cores/yyyy=2024/mm=07/SPY_cores_2024-07.parquet.manifest.json'}"
         ),
     )
 

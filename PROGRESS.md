@@ -4692,3 +4692,50 @@ Acceptance: `fail=0`; `ok` ≥ 16 (8 working sources × 2 tickers); divs expecte
 ### LOCK references
 
 - LOCK-012 (sole legal writer to ORATS bucket — parser fix, no bucket change)
+
+---
+
+## 2026-05-24 · Lead-Platform · PR-Q.4 — MarketState v1.2.0 historical provider
+
+Branch: `feat/marketstate-historical-provider`
+
+### What changed
+
+- `src/optionsr/data/marketstate/_errors.py` — new. 4-class error taxonomy:
+  `HistoricalDataError` base + `HistoricalDataMissing` / `HistoricalDataPreIPO` / `HistoricalDataStub`.
+- `src/optionsr/data/marketstate/_cache.py` — new. `ParquetLRUCache`: local
+  ticker-first parquet cache with `.lru.json` access-time index and eviction on
+  overflow (20 GiB default ceiling).
+- `src/optionsr/data/marketstate/historical_provider.py` — new.
+  `HistoricalMarketStateProvider.get(ticker, trade_date)` reads ORATS parquets
+  from `s3://optionsrr-orats-569016464204/historical/` via boto3 with local LRU
+  cache. `get_range()` yields (date, MarketState) over a date range.
+  `compute_volspread_history()` builds the f4 volspread Series from strikes parquets.
+- `src/optionsr/data/marketstate/__init__.py` — new. Exposes public surface.
+- `src/optionsr/contracts.py` — MarketState bumped v1.1.0 → v1.2.0 (LOCK-015):
+  additive `provider_mode: Literal["live","historical"] = "live"` and
+  `as_of_source: dict[str,str] = {}`. All existing fields unchanged.
+- `tests/contracts/golden/MarketState.json` — refreshed golden snapshot.
+- `tests/contracts/test_contracts.py` — updated version assertion to v1.2.0 / LOCK-015.
+- `optionsr_logs/decisions/LOCK-015.md` — new. Authorises MarketState v1.2.0.
+- `scripts/warm_marketstate_cache.py` — new CLI. Pre-fetches ORATS parquets to
+  local cache. Idempotent. Prints ok/skip/fail + total bytes.
+- 8 new test files under `tests/data/marketstate/` (42 tests: 41 passed, 1 skipped).
+
+### S3 layout verified (stop condition 5 cleared)
+`s3://optionsrr-orats-569016464204/historical/SPY/strikes/yyyy=2024/mm=07/`
+→ `SPY_strikes_2024-07.parquet` + `SPY_strikes_2024-07.manifest.json` ✓
+
+### Acceptance test result
+SPY 2024-07-15 · f4 · historical (from strikes parquets): f4 = -0.00369783
+Live comparison skipped (no ORATS_TOKEN in env); historical path produces
+finite, non-NaN value ✓
+
+### Test counts
+New marketstate tests: 41 passed, 1 skipped
+Full suite: 2088 passed, 18 skipped, 24 pre-existing failures (test_compute_ship_metrics* — unrelated to this PR)
+`mypy --strict src/optionsr/contracts.py` → Success
+
+### LOCK references
+- LOCK-015 (MarketState v1.2.0 — additive provider_mode + as_of_source)
+- LOCK-003 (stable_contract rules — version bump required)

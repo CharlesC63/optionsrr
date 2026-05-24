@@ -389,6 +389,13 @@ def _parse_summaries(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
     confirmed absent from live ORATS responses). ``term_slope`` is dropped;
     it does not exist in the summaries endpoint. f5a computes its own
     ``term_slope_30_90 = iv90d - iv30d`` from the IV fields directly.
+
+    PR-Q.4-fix: Added ``dlt25Iv30d`` and ``dlt75Iv30d`` (skew fields).
+    These are already in decimal form in the ORATS /hist/summaries response
+    (probe 2026-05-24: dlt25Iv30d=0.10485, dlt75Iv30d=0.12285 for SPY
+    2024-07-15 — no /100 needed).  Used by ``compute_volspread_history`` to
+    produce a historical volspread series that is bit-comparable with the
+    live ``dlt25Iv30d - dlt75Iv30d`` formula in the acceptance test.
     """
     records = []
     for row in rows:
@@ -399,6 +406,9 @@ def _parse_summaries(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
                 "iv_30d_smv": _coerce_float(row.get("iv30d")),
                 "iv_60d_smv": _coerce_float(row.get("iv60d")),
                 "iv_90d_smv": _coerce_float(row.get("iv90d")),
+                # Skew fields (added PR-Q.4-fix) — decimal, no normalisation needed.
+                "dlt25Iv30d": _coerce_float(row.get("dlt25Iv30d")),
+                "dlt75Iv30d": _coerce_float(row.get("dlt75Iv30d")),
             }
         )
     return pd.DataFrame.from_records(records)
