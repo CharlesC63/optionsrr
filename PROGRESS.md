@@ -5111,3 +5111,36 @@ Closeout commit will backfill PR URL + merged-commit SHA after merge.
 - `ORATS_BASE_URL` in `S_IV/client.py` untouched
 
 Closeout commit will backfill PR URL + merged-commit SHA after merge.
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-020 — S-SKEW Indicator (memo §LOCK-010) — OPEN
+
+**Branch:** `lock-020-s-skew-indicator`
+**Status:** PR open (NOT merged) — awaits explicit approval
+**Pre-cleared by:** PR #73 (ORATS_AUDIT_2026-05-24) — schema bible + memo reconciliation
+
+### What shipped on branch
+- `src/optionsr/indicators/s_skew.py` — `SSkewIndicator(Indicator)` extending `_base.Indicator` ABC; `REQUIRED_COLUMNS = frozenset({"dlt25Iv30d", "dlt75Iv30d"})`; outputs `skew_25d_spread = dlt25Iv30d - dlt75Iv30d` (sign per PR-Q.4-fix bit-parity with live volspread formula) and `skew_zscore = rolling z-score over zscore_window` (defaults 60/20, `ddof=0`).
+- `tests/indicators/test_s_skew.py` — 16 cases (smoke, hand-computed spread, hand-computed z-score, sign convention both directions, NaN propagation, missing-column errors both individually and together, empty DataFrame, min_periods leading NaN, custom window, output series names, name attribute, PR-Q.4-fix probe parity SPY 2024-07-15 `dlt25=0.10485 / dlt75=0.12285 → -0.018`, input non-mutation). 16/16 green; full `tests/indicators/` 134 pass + 7 skip; universal `tests/test_orats_schema_drift.py` 3/3 still green.
+- `optionsr_logs/decisions/LOCK-020.md` — 10-section ratification doc with §3 spec reconciliation citing ORATS_AUDIT §4 for the three deviations (endpoint name, `exErnDlt*` PHANTOM ruling, sign-convention preservation).
+- `optionsr_logs/decisions/lock_manifest.txt` — LOCK-020.md sha256 appended → 22/22 entries verify.
+
+### Spec reconciliation (no Phase 1 rework — audit-cleared)
+1. Endpoint: memo `hist-eod-summaries` ≡ repo `hist/summaries` (notation only)
+2. `exErnDlt25Iv30d` / `exErnDlt75Iv30d` PHANTOM → adopt non-overlay `dlt25Iv30d` / `dlt75Iv30d`; earnings-mask deferred to follow-up LOCK if CPCV shows contamination
+3. Sign: `25Δ − 75Δ` per PR-Q.4-fix (live-vs-historical bit-parity)
+
+### No per-LOCK drift test
+Universal `tests/test_orats_schema_drift.py` (PR #73) covers `REQUIRED_COLUMNS` ↔ persisted-schema bible. First indicator LOCK to use the audit-cleared workflow end-to-end.
+
+### Downstream impact
+- Strategy 001 (B3-CapRev-4Stack, #1, $0.5M) consumes `skew_zscore` (L1 or L4 — confirm at sleeve wiring)
+- Strategy 004 (DISP-ShortCorr-4Stack, #10) consumes `skew_zscore` (L4 — confirm at sleeve wiring)
+- Renumber queue progress: ✓ LOCK-019 (§LOCK-013), ✓ LOCK-020 (§LOCK-010); LOCK-021 (§LOCK-011) BLOCKED on UW endpoint audit; LOCK-022 (§LOCK-009) Tier 3 hold.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- Pre-existing ~50-file formatter drift untouched (only the 4 LOCK-020 paths + 1 manifest + 2 docs staged)
+- `.venv/bin/python` (3.12.12) for all test runs
+- ORATS endpoints exclusively; `ORATS_BASE_URL` untouched
+
+Closeout commit will backfill PR URL + merged-commit SHA after merge.
