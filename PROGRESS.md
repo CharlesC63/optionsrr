@@ -4989,3 +4989,40 @@ consume the validated `feature_slots.yml` and will ship as repo **LOCK-018**.
 - AFML Ch. 7 (cross-validation), Ch. 14.2 (DSR)
 - Bailey & López de Prado (2014) — Deflated Sharpe Ratio paper
 - `optionsr_logs/handoffs/PHASE9_reconciliation_memo.md` (Board-approved 2026-05-24, decisions D1-D7)
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-019 — TS-VRP Indicator (memo §LOCK-013) — OPEN
+
+**Branch:** `lock-019-ts-vrp-indicator`
+**Status:** PR open (NOT merged) — awaiting review of §3 schema-gate open questions
+**Source:** Research_Memo_v2.0 Part 5 §LOCK-013 (renumbered: repo LOCK-013 is the `fit_per_ticker_d.py` sole-writer rule, orthogonal topic; renumber per PHASE9_reconciliation_memo §2 D1)
+
+### What shipped on branch
+- `src/optionsr/indicators/ts_vrp.py` — `TSVRPIndicator(Indicator)` extending `_base.Indicator` ABC; two outputs in `IndicatorResult.metadata`: `ts_vrp_ratio = atmIv30d/atmIv60d` (front/back IV term-structure) and `vrp_adj_zscore = rolling z-score of iv30d/orFcst20d` (implied/realized forward). Mask non-positive denominators to NaN; never raises on divide-by-zero. Z-score uses `ddof=0` (sklearn StandardScaler convention). Defaults: `zscore_window=60`, `min_periods=20`.
+- `tests/indicators/test_ts_vrp.py` — 15 cases (smoke, hand-computed ratio, hand-computed z-score with window=5/min_periods=3, zero/negative/NaN denom handling, missing-column KeyError, empty DataFrame, min_periods leading NaN, custom window respected, output series names match feature_slots, constant-ratio std=0 path, name attribute, input non-mutation). 15/15 pass; full `tests/indicators/` suite 114 pass + 7 skip.
+- `optionsr_logs/decisions/LOCK-019.md` — 10-section ratification doc with explicit §3 INCONCLUSIVE/DOWNSTREAM-DEFERRED finding for the schema gate.
+- `tests/data/orats_cores_schema.txt` — Phase 1 schema-probe artifact recording: summaries local probe (SPY 2024-07) has `iv_30d_smv` not `iv30d`, and no `orFcst20d`; cores parquets unprobeable in this session (no AWS creds, no local cache). Indirect evidence from `orats_cores.py` + `vix_slope.py` suggests Case B (M1..M4 interpolation needed) for cores.
+- `optionsr_logs/decisions/lock_manifest.txt` — appended sha256 `7447a85b…` → 20/20 entries verify.
+
+### Schema gate (Phase 1) — open questions surfaced to reviewer
+- **Q1.** Is `orFcst20d` exposed by any currently-ingested ORATS endpoint?
+- **Q2.** Is `atmIv60d` explicit in /hist/cores, or must it be interpolated from `atmIvM1..M4`?
+
+Per the LOCK doc §3, these do NOT block ratification of the indicator code (the indicator is a pure-pandas math primitive against named columns) — they block downstream wiring of Strategy 005 / Strategy 012.
+
+### Downstream unblocks (gated on Q1/Q2)
+- Strategy 005 (VRP-IC-Index, #2, $4.0M) → `vrp_adj_zscore` (L2)
+- Strategy 012 (TS-VRP-Calendar, #7, $1.5M) → `ts_vrp_ratio` (L2)
+- Combined capacity unlocked: $5.5M
+
+### Renumber queue progress
+- ✓ LOCK-019 (§LOCK-013 TS-VRP) — this PR
+- next: LOCK-020 (§LOCK-010 S-SKEW)
+- next: LOCK-021 (§LOCK-011 S-FLOW-PERSIST)
+- next: LOCK-022 (§LOCK-009 DISP)
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- Pre-existing ~50-file formatter drift untouched (only the 5 LOCK-019 paths + manifest + 2 docs staged)
+- `.venv/bin/python` used for all test runs (3.12.12)
+
+Closeout commit will backfill PR URL + merged-commit SHA after merge.

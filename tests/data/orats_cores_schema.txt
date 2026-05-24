@@ -1,0 +1,96 @@
+PR-LOCK-019 Phase 1 schema-confirmation artifact
+================================================
+
+Generated: 2026-05-24
+Branch: lock-019-ts-vrp-indicator
+
+Purpose: record what was probed locally for the memo §LOCK-013 TS-VRP
+indicator inputs (atmIv30d / atmIv60d in cores; iv30d / orFcst20d in
+summaries).
+
+------------------------------------------------------------------------
+SUMMARIES (LOCAL PROBE — SPY 2024-07)
+------------------------------------------------------------------------
+Source: ~/.optionsrr/cache/historical/SPY/summaries/yyyy=2024/mm=07/SPY_summaries_2024-07.parquet
+Probe:  .venv/bin/python -c "import pyarrow.parquet as pq;
+            print(pq.read_schema('<path>').to_string())"
+
+Schema:
+    trade_date    : string
+    ticker        : string
+    iv_30d_smv    : double
+    iv_60d_smv    : double
+    iv_90d_smv    : double
+    dlt25Iv30d    : double
+    dlt75Iv30d    : double
+    yyyy          : <partition>
+    mm            : <partition>
+
+Observation: the LOCAL summaries cache does NOT contain `iv30d` or
+`orFcst20d` as explicit columns. It contains a normalized representation
+(`iv_30d_smv` is ORATS' constant-maturity 30-day smoothed IV; the trailing
+`_smv` denotes the smoothed-market-value series). The 23-ticker pilot
+re-backfill (PR-Q.4.1, 2026-05-24) added the dlt25Iv30d/dlt75Iv30d skew
+columns natively but did NOT add `orFcst20d` or rename `iv_30d_smv`.
+
+------------------------------------------------------------------------
+CORES (REMOTE — S3) — UNAVAILABLE IN THIS SESSION
+------------------------------------------------------------------------
+Target: s3://optionsrr-orats-569016464204/historical/SPY/cores/yyyy=YYYY/mm=MM/...
+Status: aws-cli reports `NoCredentials` — no IAM credentials are loaded in
+        the agent shell. Local `~/.optionsrr/cache/historical/SPY/` contains
+        only `strikes/` and `summaries/` subdirectories; no `cores/` cache.
+
+Indirect evidence from `src/optionsr/data/historical/orats_cores.py`
+(the canonical ingestor for /hist/cores):
+    - `iv30d`     : present (stored as decimal after dividing the percent-units
+                    upstream value by 100; module docstring lines 25, 137, 182)
+    - `iv90d`     : present (same convention)
+    - `iv_pctile1y` : present
+    - `iv60d`     : NOT referenced by name in orats_cores.py docstrings or
+                    column lists; the historical /hist/cores response shape
+                    documented in that module covers only {iv30d, iv90d,
+                    iv_pctile1y, atmFitIv, [...] -> see ORATS public docs}.
+
+Indirect evidence from `src/optionsr/data/historical/vix_slope.py`:
+    _M1_CANDIDATES = ("atmIvM1", "iv_m1", "ivM1", "m1_iv")
+    _M2_CANDIDATES = ("atmIvM2", "iv_m2", "ivM2", "m2_iv")
+    => ORATS upstream uses M1..M4 monthly-bucket ATM IVs (atmIvM1..M4) for
+    front/back IV. A constant-maturity 30d/60d series is typically derived
+    by linear-time interpolation across these monthly buckets.
+
+------------------------------------------------------------------------
+PHASE 1 DECISION: INCONCLUSIVE / ESCALATE
+------------------------------------------------------------------------
+Per handoff `optionsr_logs/handoffs/PR-LOCK-019_Lead_prompt.md` §1.2:
+    Case A — both atmIv30d AND atmIv60d explicit:   indicator reads directly
+    Case B — only atmIvM1..M4 present:              interpolate
+    Case C — neither present:                       STOP, surface to user
+
+Local evidence is inconclusive (no cores parquet probed; summaries lack the
+memo names). The strongest signal in-repo is `vix_slope.py`'s candidate
+list, which suggests Case B (atmIvM1..M4 present, interpolation needed)
+for cores. However this cannot be definitively confirmed without a fresh
+cores parquet from ORATS.
+
+LOCK-019 ships the indicator code against the handoff-prescribed contract
+column names (`atmIv30d`, `atmIv60d`, `iv30d`, `orFcst20d`) — these are
+the indicator's REQUIRED INPUTS by name. The adapter layer that maps
+ORATS upstream columns to these inputs is a downstream concern (Strategy
+005 / 012 wiring). When that adapter is built, it must:
+    (a) Resolve `atmIv30d` / `atmIv60d` from either explicit cores columns
+        (if ORATS exposes them) or via interpolation over atmIvM1..M4 (Case B).
+    (b) Resolve `iv30d` / `orFcst20d` from /hist/cores (iv30d already
+        present per orats_cores.py) and from the realized-forecast field
+        (orFcst20d) — which has NOT been confirmed to exist in any
+        currently-cached parquet and may need a separate ingest path.
+
+Tracked open question — flagged in the PR body of #LOCK-019:
+    Q1. Is `orFcst20d` exposed by any ORATS endpoint we currently ingest?
+        If no, LOCK-019's `vrp_adj_zscore` ratio needs a new ingest path
+        before Strategy 005 can wire it up.
+    Q2. Is `atmIv60d` an explicit column in /hist/cores, or must it be
+        interpolated from atmIvM1..M4?
+
+------------------------------------------------------------------------
+end artifact
