@@ -4823,3 +4823,116 @@ All three risks are regime-independent → ban is permanent.
 - LOCK-016 (this PR — visual-only demotion list)
 - LOCK-008 (Discovery Swarm reproducibility invariant — cited by LOCK-016 §8)
 - AFML Ch. 3 (labeling), Ch. 7 (data-snooping)
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-017 — Confluence-Score Primary-Model Architecture Ratification
+
+**PR:** https://github.com/CharlesC63/optionsrr/pull/69 (squash-merged as `318676b`)
+**Branch:** `lock-017-feature-cap` → `main` (deleted post-merge)
+**Commit:** 868d7e1 · 7 files · +610 lines
+**CI:** 9/9 PASS (`per_ticker_guard`, `registry_guard`, `ship-rule`, `universe_lock`, `contract-compat`, `lock_integrity`, `trial_manifest_guard`, `import_linter`, `pytest` 1m31s)
+
+### What this PR does
+
+Ratifies the ≤5-feature primary-model rule from Research Memo v2.0 Part 5
+(memo §LOCK-014, filed in-repo as LOCK-017 due to collision). Hard cap of 5
+features per strategy primary model with confluence score / stack count
+relegated to meta-labeler input only. Establishes a two-tier architecture:
+rule-based primary model → meta-labeler (consumes confluence telemetry +
+per-layer scores + regime label) → fractional Kelly sizing
+`f = 0.25 × (2Φ(p) − 1)`.
+
+### Numbering deviation (memo §LOCK-014 → repo LOCK-017)
+
+Existing `optionsr_logs/decisions/LOCK-014.md` is the Massive vendor-prefix
+carve-out (2026-05-21, sole-legal-writer for
+`s3://optionsrr-data-569016464204/historical/massive/`). The two LOCKs cover
+completely orthogonal topics (data-bucket discipline vs model-architecture
+parsimony) so renumbering the new entry is safe. Memo source citation
+preserved verbatim ("Research_Memo_v2.0 Part 5 §LOCK-014") inside the LOCK
+file. Same pattern as LOCK-016 (memo §LOCK-012 → repo LOCK-016).
+
+**Broader collision flagged in PR body (not fixed here):** memo's LOCK-009
+through LOCK-015 numbering overlaps with already-ratified repo LOCKs. Future
+memo-§LOCK ratifications will continue picking the next free repo slot.
+
+### Triage corrections applied vs memo
+
+1. **Citation:** memo cited "Ch. 3 only" for the ≤5-feature rule. Ch. 3
+   covers labeling/meta-labeling architecture — not feature counts.
+   Corrected to **Ch. 3 (meta-labeling) + Ch. 11 (CPCV) + Ch. 12 (DSR /
+   overfitting)** — Ch. 11 is the actual basis for primary-model
+   dimensionality vs effective-sample-size-per-fold.
+2. **Per-sleeve feature register added:** memo did not require enforcement
+   tracking. Triage flagged strategies 001 (B3-CapRev-4Stack), 004
+   (DISP-ShortCorr-4Stack), and 012 (TS-VRP-Calendar) all hit exactly 5
+   with zero slack — `feature_slots.yml` + linter make compliance
+   enforceable rather than aspirational.
+3. **Composite-feature slot rule clarified:** memo §LOCK-011's
+   `s_flow_persist_score` is **one** slot (LOCK-017 §4); raw
+   `repeat_sweep_count_5d` / `sweep_prem_total_5d` go to meta-labeler only.
+
+### Files changed
+
+- `optionsr_logs/decisions/LOCK-017.md` — NEW. 10 sections + triage
+  corrections + signatures. Documents two-tier architecture diagram,
+  composite-features-as-one-slot rule, regime-as-meta-labeler placement
+  with §5 exception, AT-CAP HIGH-visibility list (strategies 001/004/012),
+  revoke conditions, full reference set.
+- `optionsr_logs/decisions/lock_manifest.txt` — appended sha256
+  `151c5633a304925eec66f14afbaa22d8131e821945a9b421710f53681fb611cf`.
+  All 18 entries verify under `shasum -a 256 -c`.
+- `config/feature_slots.yml` — NEW. 12 strategy entries:
+  - strategy_001_b3_caprev_4stack: 5 features, AT CAP (B3 ensemble + IV
+    rank + skew + flow persist + insider buy)
+  - strategy_004_disp_shortcorr_4stack: 5 features, AT CAP, status
+    held_2027
+  - strategy_005_vrp_ic_index: 4 features (1-slot headroom), status
+    ship_ready
+  - strategy_012_ts_vrp_calendar: 5 features, AT CAP, uses regime-as-primary
+    exception (LOCK-017 §5)
+  - strategies 002/003/006/007/008/009/010/011: tbd placeholders
+- `src/optionsr/strategies/__init__.py` — NEW package marker.
+- `src/optionsr/strategies/validator.py` — NEW. `validate_strategy_spec()`
+  enforces 6 rules:
+  - governance header must be `LOCK-017` (rejects accidental `LOCK-014`)
+  - `len(primary_features) ≤ 5`
+  - `slot_count == len(primary_features)`
+  - no feature in `{stack_count, confluence_score, c_t, l1_score..l4_score}`
+    (case-insensitive)
+  - `at_cap == true` iff `len(primary_features) == 5` (both directions
+    enforced)
+  - Repo-root-relative default path resolution via
+    `Path(__file__).resolve().parents[3]`.
+- `tests/strategies/__init__.py` — NEW package marker.
+- `tests/strategies/test_lock_017_validator.py` — NEW. 13 cases across 3
+  classes:
+  - `TestLock017Pass`: minimal compliant, at-cap compliant, empty
+    strategies section.
+  - `TestLock017Fail`: 6 features, slot_count mismatch, confluence as
+    primary, L2_score as primary, mixed-case Confluence_Score, at_cap flag
+    missing, at_cap flag true below cap, missing governance header, wrong
+    governance header (LOCK-014).
+  - `TestLock017RealConfig`: actual committed `config/feature_slots.yml`
+    passes the validator end-to-end.
+
+### Hygiene
+
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code` in commit
+  (`git log -1` verified).
+- Pre-existing ~50-file formatter drift on `main` untouched — `git status`
+  showed only the 7 new/edited paths staged before commit.
+- All 18 lock_manifest entries verify post-merge.
+
+### LOCK references
+- LOCK-017 (this PR — ≤5-feature primary-model cap + meta-labeler
+  architecture)
+- LOCK-004 (Hypothesis Agent firewall — cited in §2)
+- LOCK-006 (Regime label / MarketState — meta-labeler input per §5)
+- LOCK-008 (Discovery Swarm reproducibility — cited in §10)
+- LOCK-016 (visual-only demotion §4 parity test — cited in §4)
+- AFML Ch. 3 (meta-labeling), Ch. 11 (CPCV), Ch. 12 (DSR)
+
+### Forward queue impact
+
+The next memo-§LOCK ratification (likely §LOCK-015 promotion gate) can now
+consume the validated `feature_slots.yml` and will ship as repo **LOCK-018**.
