@@ -1,6 +1,8 @@
-"""Tests for LOCK-019 TS-VRP indicator."""
+"""Tests for LOCK-019 TS-VRP indicator (post schema-resolution: persisted snake_case columns)."""
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -14,10 +16,10 @@ def _make_df(n: int = 80, seed: int = 0) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     return pd.DataFrame(
         {
-            "atmIv30d": rng.uniform(0.10, 0.40, size=n),
-            "atmIv60d": rng.uniform(0.10, 0.40, size=n),
-            "iv30d": rng.uniform(0.10, 0.40, size=n),
-            "orFcst20d": rng.uniform(0.05, 0.30, size=n),
+            "atm_iv_30d": rng.uniform(0.10, 0.40, size=n),
+            "atm_iv_60d": rng.uniform(0.10, 0.40, size=n),
+            "iv_30d_smv": rng.uniform(0.10, 0.40, size=n),
+            "hv_30d": rng.uniform(0.05, 0.30, size=n),
         }
     )
 
@@ -36,10 +38,10 @@ def test_smoke_returns_indicator_result_with_both_series() -> None:
 def test_ts_vrp_ratio_hand_computed() -> None:
     df = pd.DataFrame(
         {
-            "atmIv30d": [0.20, 0.30, 0.15],
-            "atmIv60d": [0.10, 0.20, 0.30],
-            "iv30d": [0.2, 0.2, 0.2],
-            "orFcst20d": [0.1, 0.1, 0.1],
+            "atm_iv_30d": [0.20, 0.30, 0.15],
+            "atm_iv_60d": [0.10, 0.20, 0.30],
+            "iv_30d_smv": [0.2, 0.2, 0.2],
+            "hv_30d": [0.1, 0.1, 0.1],
         }
     )
     result = TSVRPIndicator().compute(df)
@@ -48,13 +50,12 @@ def test_ts_vrp_ratio_hand_computed() -> None:
 
 
 def test_vrp_adj_zscore_hand_computed_short_window() -> None:
-    # ratio = iv30d / orFcst20d
     df = pd.DataFrame(
         {
-            "atmIv30d": [0.1] * 5,
-            "atmIv60d": [0.1] * 5,
-            "iv30d": [0.10, 0.20, 0.30, 0.40, 0.50],
-            "orFcst20d": [0.10, 0.10, 0.10, 0.10, 0.10],
+            "atm_iv_30d": [0.1] * 5,
+            "atm_iv_60d": [0.1] * 5,
+            "iv_30d_smv": [0.10, 0.20, 0.30, 0.40, 0.50],
+            "hv_30d": [0.10, 0.10, 0.10, 0.10, 0.10],
         }
     )
     result = TSVRPIndicator(zscore_window=5, min_periods=3).compute(df)
@@ -72,31 +73,28 @@ def test_vrp_adj_zscore_hand_computed_short_window() -> None:
 
 def test_zero_in_atm_iv_60d_yields_nan() -> None:
     df = _make_df(n=30)
-    df.loc[5, "atmIv60d"] = 0.0
+    df.loc[5, "atm_iv_60d"] = 0.0
     result = TSVRPIndicator().compute(df)
     assert pd.isna(result.metadata["ts_vrp_ratio"].iloc[5])
 
 
 def test_negative_in_atm_iv_60d_yields_nan() -> None:
     df = _make_df(n=30)
-    df.loc[7, "atmIv60d"] = -0.05
+    df.loc[7, "atm_iv_60d"] = -0.05
     result = TSVRPIndicator().compute(df)
     assert pd.isna(result.metadata["ts_vrp_ratio"].iloc[7])
 
 
-def test_zero_in_or_fcst_20d_yields_nan() -> None:
+def test_zero_in_hv_30d_yields_nan() -> None:
     df = _make_df(n=80)
-    df.loc[40, "orFcst20d"] = 0.0
+    df.loc[40, "hv_30d"] = 0.0
     result = TSVRPIndicator().compute(df)
-    # Z-score row at that index uses the ratio which becomes NaN at the
-    # zero denom; rolling stats absorb the NaN, but the z value at the
-    # zero row should be NaN.
     assert pd.isna(result.metadata["vrp_adj_zscore"].iloc[40])
 
 
 def test_nan_input_propagates_to_output() -> None:
     df = _make_df(n=30)
-    df.loc[10, "atmIv30d"] = np.nan
+    df.loc[10, "atm_iv_30d"] = np.nan
     result = TSVRPIndicator().compute(df)
     assert pd.isna(result.metadata["ts_vrp_ratio"].iloc[10])
 
@@ -104,19 +102,19 @@ def test_nan_input_propagates_to_output() -> None:
 def test_missing_column_raises_key_error() -> None:
     df = pd.DataFrame(
         {
-            "atmIv30d": [0.2],
-            "atmIv60d": [0.1],
-            "iv30d": [0.2],
-            # orFcst20d intentionally absent
+            "atm_iv_30d": [0.2],
+            "atm_iv_60d": [0.1],
+            "iv_30d_smv": [0.2],
+            # hv_30d intentionally absent
         }
     )
-    with pytest.raises(KeyError, match="orFcst20d"):
+    with pytest.raises(KeyError, match="hv_30d"):
         TSVRPIndicator().compute(df)
 
 
 def test_empty_dataframe_returns_empty_series() -> None:
     df = pd.DataFrame(
-        {"atmIv30d": [], "atmIv60d": [], "iv30d": [], "orFcst20d": []},
+        {"atm_iv_30d": [], "atm_iv_60d": [], "iv_30d_smv": [], "hv_30d": []},
         dtype="float64",
     )
     result = TSVRPIndicator().compute(df)
@@ -128,7 +126,6 @@ def test_min_periods_unsatisfied_yields_leading_nans() -> None:
     df = _make_df(n=10)
     result = TSVRPIndicator(zscore_window=5, min_periods=4).compute(df)
     z = result.metadata["vrp_adj_zscore"]
-    # First 3 must be NaN (min_periods=4 not yet satisfied at indices 0..2)
     assert pd.isna(z.iloc[0])
     assert pd.isna(z.iloc[1])
     assert pd.isna(z.iloc[2])
@@ -138,7 +135,6 @@ def test_custom_zscore_window_respected() -> None:
     df = _make_df(n=200, seed=1)
     res_short = TSVRPIndicator(zscore_window=10, min_periods=5).compute(df)
     res_long = TSVRPIndicator(zscore_window=100, min_periods=20).compute(df)
-    # Short and long windows must produce different z-series.
     assert not res_short.metadata["vrp_adj_zscore"].equals(res_long.metadata["vrp_adj_zscore"])
     assert res_short.params["zscore_window"] == 10
     assert res_long.params["zscore_window"] == 100
@@ -155,16 +151,14 @@ def test_constant_ratio_yields_nan_or_zero_zscore() -> None:
     n = 80
     df = pd.DataFrame(
         {
-            "atmIv30d": [0.2] * n,
-            "atmIv60d": [0.1] * n,
-            "iv30d": [0.2] * n,
-            "orFcst20d": [0.1] * n,
+            "atm_iv_30d": [0.2] * n,
+            "atm_iv_60d": [0.1] * n,
+            "iv_30d_smv": [0.2] * n,
+            "hv_30d": [0.1] * n,
         }
     )
     result = TSVRPIndicator(zscore_window=20, min_periods=10).compute(df)
     z = result.metadata["vrp_adj_zscore"]
-    # std=0 -> division by zero -> NaN (with ddof=0 on a constant series).
-    # Accept either NaN (preferred) or 0 (some pandas builds).
     last = z.iloc[-1]
     assert pd.isna(last) or last == 0.0
 
@@ -179,3 +173,16 @@ def test_input_dataframe_not_mutated() -> None:
     snapshot = df.copy(deep=True)
     TSVRPIndicator().compute(df)
     pd.testing.assert_frame_equal(df, snapshot)
+
+
+def test_required_columns_match_persisted_schema() -> None:
+    """Drift test: every column in REQUIRED_COLUMNS must appear in the
+    persisted schema artifact. If someone renames an ingest column without
+    updating the indicator, this catches it cheaply."""
+    artifact = Path(__file__).resolve().parents[1] / "data" / "orats_cores_schema.txt"
+    text = artifact.read_text()
+    for col in TSVRPIndicator.REQUIRED_COLUMNS:
+        assert col in text, (
+            f"TSVRPIndicator.REQUIRED_COLUMNS contains {col!r} but it is not "
+            f"mentioned in {artifact} — schema drift?"
+        )
