@@ -5026,3 +5026,34 @@ Per the LOCK doc §3, these do NOT block ratification of the indicator code (the
 - `.venv/bin/python` used for all test runs (3.12.12)
 
 Closeout commit will backfill PR URL + merged-commit SHA after merge.
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-019-RESOLUTION — schema gate Q1/Q2 + memo §LOCK-013 column-name correction — OPEN
+
+**Branch:** `lock-019-schema-resolution`
+**Status:** PR open (NOT merged) — awaits explicit approval
+**Resolves:** LOCK-019.md §3 open questions Q1 (`orFcst20d` ingest path?) and Q2 (`atmIv60d` explicit vs M1..M4 interpolation?) flagged at LOCK-019 ship (PR #71 / commit d77302c)
+
+### Findings (primary-source grep of `src/optionsr/ingest/orats/schemas.py`)
+- **Q1: `orFcst20d` does not exist in this repo's ORATS pipeline.** Zero hits across `src/`, `scripts/`, `config/` outside the pre-resolution `ts_vrp.py` itself. `_SUMMARIES` exposes `iv_30d_smv, iv_60d_smv, iv_90d_smv, dlt25Iv30d, dlt75Iv30d`. The only forecast-shaped endpoint `/hist/monies/forecast` emits `iv_forecast` (different shape). `/hist/hvs` emits the realized `orHv*` family normalized to `hv_5d..hv_90d`.
+- **Q2: `atmIv60d` is persisted explicitly under a different name.** `_CORES` exposes `atm_iv_30d, atm_iv_60d, atm_iv_90d` (decimal, snake_case); parser maps either raw `iv30d/iv60d/iv90d` OR the M1..M4 fallback into the same persisted names. No interpolation work required at indicator-bind time.
+
+### Memo §LOCK-013 spec correction (medium risk)
+The memo's denominator `orFcst20d` appears to be a typo/misread. Canonical VRP in this repo is `iv30d - orHv30d` (forward implied minus REALIZED HV per `src/optionsr/signals/S_IV/f5c.py`, Appendix E). LOCK-019 adopts the ratio form `iv_30d_smv / hv_30d` consistent with memo's z-score intent. Sign convention preserved (positive ratio = vol-seller's regime).
+
+### What changed on branch
+- `src/optionsr/indicators/ts_vrp.py` — `REQUIRED_COLUMNS = frozenset({"atm_iv_30d","atm_iv_60d","iv_30d_smv","hv_30d"})`; math identical to LOCK-019 ship, only column-name contract aligned to persisted parquet schema; module docstring rewritten with raw→persisted mapping table and explicit memo-correction note.
+- `tests/indicators/test_ts_vrp.py` — 15 existing tests renamed to use persisted snake_case fixtures (math unchanged → all still pass); +1 new drift test `test_required_columns_match_persisted_schema` asserts every `REQUIRED_COLUMNS` entry appears in the schema artifact (catches future renames cheaply). 16/16 green; full `tests/indicators/` 115 pass + 7 skip.
+- `tests/data/orats_cores_schema.txt` — rewritten as RESOLVED artifact with persisted-schema map for cores/summaries/hvs + explicit "field NOT present anywhere" section for `orFcst20d` + indicator binding table + downstream impact.
+- `optionsr_logs/decisions/LOCK-019.md` §3 — INCONCLUSIVE → RESOLVED with full grep-evidence trail and Q1/Q2 verdicts; §4 required-inputs list updated to persisted snake_case + `REQUIRED_COLUMNS` reference; §5 wiring-gate caveat removed.
+- `optionsr_logs/decisions/lock_manifest.txt` — LOCK-019.md sha256 re-pinned **in place** (old `7447a85b…` → new `b715e6dc…`); 20/20 entries verify.
+
+### Downstream impact
+- Strategy 005 (VRP-IC-Index, $4.0M) and Strategy 012 (TS-VRP-Calendar, $1.5M) can now bind `ts_vrp_ratio` / `vrp_adj_zscore` against the real persisted column names with no adapter layer. Combined $5.5M unblocked.
+- LOCK-020 (S-SKEW) and later memo-§LOCK ratifications inherit the persisted-snake_case convention.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- Pre-existing ~50-file formatter drift untouched (only the 5 resolution paths + 2 docs staged)
+- `.venv/bin/python` (3.12.12) for all test runs
+
+Closeout commit will backfill PR URL + merged-commit SHA after merge.

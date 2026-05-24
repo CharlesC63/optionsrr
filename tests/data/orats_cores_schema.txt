@@ -1,96 +1,93 @@
-PR-LOCK-019 Phase 1 schema-confirmation artifact
-================================================
+PR-LOCK-019 Phase 1 schema artifact — RESOLVED 2026-05-24
+==========================================================
 
 Generated: 2026-05-24
-Branch: lock-019-ts-vrp-indicator
+Branch:    lock-019-schema-resolution
+Status:    RESOLVED (was INCONCLUSIVE at LOCK-019 ship, PR #71)
+Method:    primary-source grep of `src/optionsr/ingest/orats/schemas.py`
+           (the parser writes the parquet, so parser source == schema truth).
 
-Purpose: record what was probed locally for the memo §LOCK-013 TS-VRP
-indicator inputs (atmIv30d / atmIv60d in cores; iv30d / orFcst20d in
-summaries).
-
-------------------------------------------------------------------------
-SUMMARIES (LOCAL PROBE — SPY 2024-07)
-------------------------------------------------------------------------
-Source: ~/.optionsrr/cache/historical/SPY/summaries/yyyy=2024/mm=07/SPY_summaries_2024-07.parquet
-Probe:  .venv/bin/python -c "import pyarrow.parquet as pq;
-            print(pq.read_schema('<path>').to_string())"
-
-Schema:
-    trade_date    : string
-    ticker        : string
-    iv_30d_smv    : double
-    iv_60d_smv    : double
-    iv_90d_smv    : double
-    dlt25Iv30d    : double
-    dlt75Iv30d    : double
-    yyyy          : <partition>
-    mm            : <partition>
-
-Observation: the LOCAL summaries cache does NOT contain `iv30d` or
-`orFcst20d` as explicit columns. It contains a normalized representation
-(`iv_30d_smv` is ORATS' constant-maturity 30-day smoothed IV; the trailing
-`_smv` denotes the smoothed-market-value series). The 23-ticker pilot
-re-backfill (PR-Q.4.1, 2026-05-24) added the dlt25Iv30d/dlt75Iv30d skew
-columns natively but did NOT add `orFcst20d` or rename `iv_30d_smv`.
+Resolves LOCK-019.md §3 open questions Q1 (orFcst20d) and Q2 (atmIv60d).
 
 ------------------------------------------------------------------------
-CORES (REMOTE — S3) — UNAVAILABLE IN THIS SESSION
+=== Cores parquet (normalized schema) ===
 ------------------------------------------------------------------------
-Target: s3://optionsrr-orats-569016464204/historical/SPY/cores/yyyy=YYYY/mm=MM/...
-Status: aws-cli reports `NoCredentials` — no IAM credentials are loaded in
-        the agent shell. Local `~/.optionsrr/cache/historical/SPY/` contains
-        only `strikes/` and `summaries/` subdirectories; no `cores/` cache.
+trade_date, ticker, atm_iv_30d, atm_iv_60d, atm_iv_90d, iv_pctile_1y, skew_30d
 
-Indirect evidence from `src/optionsr/data/historical/orats_cores.py`
-(the canonical ingestor for /hist/cores):
-    - `iv30d`     : present (stored as decimal after dividing the percent-units
-                    upstream value by 100; module docstring lines 25, 137, 182)
-    - `iv90d`     : present (same convention)
-    - `iv_pctile1y` : present
-    - `iv60d`     : NOT referenced by name in orats_cores.py docstrings or
-                    column lists; the historical /hist/cores response shape
-                    documented in that module covers only {iv30d, iv90d,
-                    iv_pctile1y, atmFitIv, [...] -> see ORATS public docs}.
-
-Indirect evidence from `src/optionsr/data/historical/vix_slope.py`:
-    _M1_CANDIDATES = ("atmIvM1", "iv_m1", "ivM1", "m1_iv")
-    _M2_CANDIDATES = ("atmIvM2", "iv_m2", "ivM2", "m2_iv")
-    => ORATS upstream uses M1..M4 monthly-bucket ATM IVs (atmIvM1..M4) for
-    front/back IV. A constant-maturity 30d/60d series is typically derived
-    by linear-time interpolation across these monthly buckets.
+Source:    `src/optionsr/ingest/orats/schemas.py:_CORES` (lines 92-115)
+Endpoint:  /hist/cores
+Mapping:   raw ORATS `iv30d` (percent) -> `atm_iv_30d` (decimal, snake_case)
+           raw ORATS `iv60d` (percent) -> `atm_iv_60d` (decimal, snake_case)
+           raw ORATS `iv90d` (percent) -> `atm_iv_90d` (decimal, snake_case)
+           Fallback path: M1/M2/M3/M4 monthly buckets are converted to
+           constant-maturity 30/60/90 by the parser; either column source
+           lands at the same persisted name.
 
 ------------------------------------------------------------------------
-PHASE 1 DECISION: INCONCLUSIVE / ESCALATE
+=== Summaries parquet (normalized schema) ===
 ------------------------------------------------------------------------
-Per handoff `optionsr_logs/handoffs/PR-LOCK-019_Lead_prompt.md` §1.2:
-    Case A — both atmIv30d AND atmIv60d explicit:   indicator reads directly
-    Case B — only atmIvM1..M4 present:              interpolate
-    Case C — neither present:                       STOP, surface to user
+trade_date, ticker, iv_30d_smv, iv_60d_smv, iv_90d_smv, dlt25Iv30d, dlt75Iv30d
 
-Local evidence is inconclusive (no cores parquet probed; summaries lack the
-memo names). The strongest signal in-repo is `vix_slope.py`'s candidate
-list, which suggests Case B (atmIvM1..M4 present, interpolation needed)
-for cores. However this cannot be definitively confirmed without a fresh
-cores parquet from ORATS.
+Source:    `src/optionsr/ingest/orats/schemas.py:_SUMMARIES` (lines ~200-225)
+Endpoint:  /hist/summaries
+Mapping:   raw ORATS `iv30d` (decimal, smoothed) -> `iv_30d_smv`
+           raw ORATS `iv60d` (decimal, smoothed) -> `iv_60d_smv`
+           raw ORATS `iv90d` (decimal, smoothed) -> `iv_90d_smv`
+           The `_smv` suffix denotes ORATS' smoothed-market-value series.
 
-LOCK-019 ships the indicator code against the handoff-prescribed contract
-column names (`atmIv30d`, `atmIv60d`, `iv30d`, `orFcst20d`) — these are
-the indicator's REQUIRED INPUTS by name. The adapter layer that maps
-ORATS upstream columns to these inputs is a downstream concern (Strategy
-005 / 012 wiring). When that adapter is built, it must:
-    (a) Resolve `atmIv30d` / `atmIv60d` from either explicit cores columns
-        (if ORATS exposes them) or via interpolation over atmIvM1..M4 (Case B).
-    (b) Resolve `iv30d` / `orFcst20d` from /hist/cores (iv30d already
-        present per orats_cores.py) and from the realized-forecast field
-        (orFcst20d) — which has NOT been confirmed to exist in any
-        currently-cached parquet and may need a separate ingest path.
+------------------------------------------------------------------------
+=== HVS parquet (normalized schema) ===
+------------------------------------------------------------------------
+trade_date, ticker, hv_5d, hv_10d, hv_20d, hv_30d, hv_60d, hv_90d
 
-Tracked open question — flagged in the PR body of #LOCK-019:
-    Q1. Is `orFcst20d` exposed by any ORATS endpoint we currently ingest?
-        If no, LOCK-019's `vrp_adj_zscore` ratio needs a new ingest path
-        before Strategy 005 can wire it up.
-    Q2. Is `atmIv60d` an explicit column in /hist/cores, or must it be
-        interpolated from atmIvM1..M4?
+Source:    `src/optionsr/ingest/orats/schemas.py:_HVS` (lines ~230-260)
+Endpoint:  /hist/hvs
+Mapping:   raw ORATS `orHv5d`..`orHv90d` (percent, realized open-to-open)
+           -> `hv_5d`..`hv_90d` (decimal, snake_case)
+Probe note (2026-05-22): ORATS does NOT emit `orHv180d` or `orHv365d` —
+           plan stops at 90d.
+
+------------------------------------------------------------------------
+=== Field NOT present anywhere in the ORATS pipeline ===
+------------------------------------------------------------------------
+orFcst20d  — does not exist in any ORATS endpoint this repo touches.
+             Zero hits across `src/`, `scripts/`, `config/` (except the
+             pre-resolution `ts_vrp.py` itself, which has been corrected).
+             The only forecast endpoint is `/hist/monies/forecast`, which
+             emits `iv_forecast` (wide → long melt) — a different field
+             with a different shape, not a drop-in for `orFcst20d`.
+
+Memo §LOCK-013 spec correction (logged in LOCK-019.md §3):
+The memo wrote the VRP-adjusted z-score denominator as `orFcst20d`. This
+appears to be a typo or misread. The canonical VRP construction in this
+repo is `iv30d - orHv30d` (forward implied minus realized HV), ratified
+under §12 row f5c with Appendix E citation
+(`src/optionsr/signals/S_IV/f5c.py`). LOCK-019 adopts the ratio form
+`iv_30d_smv / hv_30d` consistent with the memo's z-score intent. Sign
+convention preserved (positive ratio = vol-seller's regime).
+
+------------------------------------------------------------------------
+=== LOCK-019 indicator → persisted column binding ===
+------------------------------------------------------------------------
+TSVRPIndicator.REQUIRED_COLUMNS = frozenset({
+    "atm_iv_30d",   # cores
+    "atm_iv_60d",   # cores
+    "iv_30d_smv",   # summaries
+    "hv_30d",       # hvs
+})
+
+ts_vrp_ratio    = atm_iv_30d / atm_iv_60d
+vrp_adj_zscore  = rolling-zscore(iv_30d_smv / hv_30d, window, min_periods)
+
+------------------------------------------------------------------------
+=== Downstream impact ===
+------------------------------------------------------------------------
+Strategy 005 (VRP-IC-Index, $4.0M) and Strategy 012 (TS-VRP-Calendar,
+$1.5M) can now bind `ts_vrp_ratio` / `vrp_adj_zscore` against the real
+persisted column names without an adapter layer. Combined: $5.5M.
+
+LOCK-020 (S-SKEW) and later memo-§LOCK ratifications inherit the same
+persisted-snake_case convention.
 
 ------------------------------------------------------------------------
 end artifact

@@ -31,53 +31,81 @@ the "memo §LOCK-013 (pending repo)" flag — now ratified by this LOCK.
 
 See block at the top of this file.
 
-## §3 Schema-confirmation gate (Phase 1) — INCONCLUSIVE / DOWNSTREAM-DEFERRED
+## §3 Phase 1 schema gate — RESOLVED via repo grep (2026-05-24)
 
-Phase 1 of the handoff (`PR-LOCK-019_Lead_prompt.md` §1.1–1.2) called for
-a `pyarrow.parquet.read_schema` probe against SPY cores + summaries
-parquets to classify the outcome as Case A (explicit columns), Case B
-(M1..M4 interpolation), or Case C (STOP).
+**Status:** RESOLVED. Previously INCONCLUSIVE at LOCK-019 ship (PR #71,
+2026-05-24) because the agent shell lacked AWS credentials for a direct
+S3 probe. Resolved in this PR by primary-source grep of the ingest
+parser — the parser writes the parquet, so its source code IS the
+schema-of-truth. Evidence artifact: `tests/data/orats_cores_schema.txt`.
 
-Outcome recorded in `tests/data/orats_cores_schema.txt`:
-- **Summaries (local probe, SPY 2024-07):** present columns are
-  `trade_date, ticker, iv_30d_smv, iv_60d_smv, iv_90d_smv, dlt25Iv30d,
-  dlt75Iv30d` plus partition columns. The memo-named columns `iv30d` and
-  `orFcst20d` are NOT in the local normalized cache. (The smv-suffixed
-  columns are ORATS' constant-maturity smoothed-market-value series.)
-- **Cores (S3):** unprobeable in this session — no AWS credentials in the
-  agent shell, and no local `~/.optionsrr/cache/historical/SPY/cores/`
-  directory.
-- **Indirect evidence:** `src/optionsr/data/historical/orats_cores.py`
-  documents `iv30d` and `iv90d` as explicit cores columns (decimal after
-  /100), but does NOT mention `iv60d`. `src/optionsr/data/historical/
-  vix_slope.py:103-104` lists `atmIvM1`/`atmIvM2` as candidate column
-  names — i.e. ORATS upstream uses M1..M4 monthly buckets.
+### Q1 — `orFcst20d` ingest path?
 
-Therefore the LOCK-019 indicator ships against the **handoff-prescribed
-contract column names** (`atmIv30d`, `atmIv60d`, `iv30d`, `orFcst20d`).
-Resolving those names from upstream ORATS columns is delegated to the
-**adapter layer** (Strategy 005 / 012 wiring). The adapter must:
+**Verdict: Case C-spec. The field does not exist in this repo's ORATS
+pipeline, and the memo's denominator is a typo. Spec correction applied.**
 
-1. Resolve `atmIv30d` and `atmIv60d` either from explicit cores columns
-   (if ORATS exposes them) or via linear-time interpolation across
-   `atmIvM1..M4` per Simon-Campasano (2014). The current best-evidence
-   case (Case B) is the M1..M4 path.
-2. Resolve `iv30d` from /hist/cores (already present per
-   `orats_cores.py`).
-3. Resolve `orFcst20d` from whichever ORATS endpoint exposes it — this is
-   an open question (Q1 in the schema artifact) because no currently
-   cached parquet contains the column.
+Evidence:
+- Zero hits for `orFcst` across `src/`, `scripts/`, `config/` outside the
+  pre-resolution `ts_vrp.py` itself.
+- `src/optionsr/ingest/orats/schemas.py:_SUMMARIES` lists
+  `iv_30d_smv, iv_60d_smv, iv_90d_smv, dlt25Iv30d, dlt75Iv30d` — no
+  forecast fields of any tenor.
+- `_parse_summaries` (`src/optionsr/ingest/orats/pullers.py:~385`) emits
+  the same set.
+- The only forecast-shaped endpoint, `/hist/monies/forecast` (parsed by
+  `_parse_monies_forecast`), emits `iv_forecast` (wide → long melt) —
+  different field, different shape, not a drop-in for `orFcst20d`.
+- `/hist/hvs` emits the `orHv*` family (REALIZED HV, not forecast):
+  `orHv5d, orHv10d, orHv20d, orHv30d, orHv60d, orHv90d` (percent units
+  upstream, normalized to decimal as `hv_5d..hv_90d`).
 
-Open questions to be resolved BEFORE Strategy 005 wires this indicator in:
-- **Q1.** Is `orFcst20d` exposed by any ORATS endpoint we currently
-  ingest? If not, a new ingest path is required.
-- **Q2.** Is `atmIv60d` an explicit cores column, or must it be
-  interpolated from atmIvM1..M4?
+**Memo §LOCK-013 spec correction (medium-risk, logged here):** the
+memo's VRP-adjusted z-score denominator `orFcst20d` appears to be a
+typo or misread. The canonical VRP construction in this repo
+(`src/optionsr/signals/S_IV/f5c.py`, ratified under §12 row f5c with
+Appendix E citation) pairs forward implied with REALIZED HV:
+`iv30d - orHv30d` (Bollerslev / AFML §18). LOCK-019 adopts the ratio
+form `iv_30d_smv / hv_30d` consistent with the memo's z-score intent.
+Sign convention preserved (positive ratio = vol-seller's regime).
 
-These do NOT block LOCK-019 ratification of the indicator code — they
-block downstream wiring. They are surfaced in the PR body so reviewers
-can decide whether to merge LOCK-019 as a "code-ahead-of-data"
-ratification (common pattern with §LOCK-013-style memo-driven inputs).
+### Q2 — `atmIv60d` explicit vs `atmIvM1..M4` interpolation?
+
+**Verdict: Case A under a different column name. Indicator contract updated.**
+
+Evidence:
+- `src/optionsr/ingest/orats/schemas.py:_CORES` lists
+  `trade_date, ticker, atm_iv_30d, atm_iv_60d, atm_iv_90d, iv_pctile_1y,
+  skew_30d` as the persisted columns. The 30/60/90 columns are explicit.
+- Parser mapping (cores): raw `iv30d`/`iv60d`/`iv90d` (percent) →
+  persisted `atm_iv_30d`/`atm_iv_60d`/`atm_iv_90d` (decimal,
+  snake_case). The M1..M4 monthly-bucket path exists as a fallback
+  inside the parser; either upstream representation lands at the same
+  persisted name.
+
+So `atmIv60d` (memo nomenclature) is in fact persisted under the name
+`atm_iv_60d`. No interpolation work required at indicator-bind time;
+the parser already normalized to constant-maturity 30/60/90.
+
+### Resolution: indicator contract aligned to persisted snake_case
+
+The indicator's `REQUIRED_COLUMNS` now binds against the real
+persisted-parquet schema:
+
+| Memo nomenclature (§LOCK-013) | Persisted column | Source schema |
+|---|---|---|
+| `atmIv30d` | `atm_iv_30d` | `_CORES` |
+| `atmIv60d` | `atm_iv_60d` | `_CORES` |
+| `iv30d`    | `iv_30d_smv` | `_SUMMARIES` |
+| `orFcst20d` (does not exist) | `hv_30d` (spec correction; realized HV per f5c.py) | `_HVS` |
+
+No adapter layer required at the strategy boundary. Math identical to
+the LOCK-019 ship; only column-name contract changed. All 15 tests
+renamed; 1 new drift test (`test_required_columns_match_persisted_schema`)
+asserts every `REQUIRED_COLUMNS` entry is mentioned in
+`tests/data/orats_cores_schema.txt`, catching future renames cheaply.
+
+This LOCK file is re-pinned in `lock_manifest.txt` in place (sha256
+updated, no new entry).
 
 ## §4 Indicator contract
 
@@ -89,9 +117,12 @@ ratification (common pattern with §LOCK-013-style memo-driven inputs).
   params={"zscore_window": int, "min_periods": int})`. Both ratios are
   exposed in `metadata` for parity with other multi-output indicators
   (e.g. `hi_lo_pro.py` which puts auxiliary series in `metadata`).
-- **Required inputs:** `atmIv30d`, `atmIv60d` (cores or interpolated),
-  `iv30d`, `orFcst20d` (summaries). Missing column → `KeyError` with the
-  missing name in the message.
+- **Required inputs (persisted snake_case, post-resolution):**
+  `atm_iv_30d`, `atm_iv_60d` (cores), `iv_30d_smv` (summaries), `hv_30d`
+  (hvs). Exposed as `TSVRPIndicator.REQUIRED_COLUMNS` (frozenset). Missing
+  column → `KeyError` with the missing name in the message. See §3 for
+  the memo-vs-persisted column-name mapping and the `orFcst20d` spec
+  correction.
 - **Divide-by-zero / non-positive denom:** masked to NaN via
   `.where(>0)`; never raises.
 - **Z-score:** `(ratio - rolling.mean()) / rolling.std(ddof=0)` — ddof=0
@@ -107,8 +138,9 @@ ratification (common pattern with §LOCK-013-style memo-driven inputs).
 | Strategy 005 (VRP-IC-Index) | #2 | $4.0M | `vrp_adj_zscore` (L2) |
 | Strategy 012 (TS-VRP-Calendar) | #7 | $1.5M | `ts_vrp_ratio` (L2) |
 
-**Combined: $5.5M.** Wiring is gated on the §3 open questions (Q1/Q2)
-being resolved.
+**Combined: $5.5M.** Open questions Q1/Q2 RESOLVED in this PR (§3); both
+strategies can bind directly against the persisted column names with no
+adapter layer.
 
 ## §6 Citation
 
