@@ -5144,3 +5144,38 @@ Universal `tests/test_orats_schema_drift.py` (PR #73) covers `REQUIRED_COLUMNS` 
 - ORATS endpoints exclusively; `ORATS_BASE_URL` untouched
 
 Closeout commit will backfill PR URL + merged-commit SHA after merge.
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-022 — DISP Indicator (memo §LOCK-009) — OPEN
+
+**Branch:** `lock-022-disp-indicator`
+**Status:** PR open (NOT merged) — awaits explicit approval
+**Pre-cleared by:** PR #73 (ORATS_AUDIT_2026-05-24)
+
+### What shipped on branch
+- `src/optionsr/indicators/disp.py` — `DISPIndicator(Indicator)` extending `_base.Indicator` ABC; `REQUIRED_COLUMNS = frozenset({"atm_iv_30d"})`; three outputs in `IndicatorResult.metadata`: `disp_raw = cross-sectional std-dev(atm_iv_30d) across constituents per trade_date`, `disp_zscore = rolling z-score(disp_raw, window=60, min_periods=20, ddof=0)`, `disp_pctile = rolling 252d percentile rank of disp_raw (0..1)`. **First panel-shaped indicator in the codebase** — accepts `(trade_date, ticker)` MultiIndex or flat DataFrame with both columns; `_normalize_panel` auto-promotes flat → MultiIndex; bad shape → `ValueError`. `min_constituents=5` floor masks dates with <5 non-NaN tickers to NaN.
+- `tests/indicators/test_disp.py` — 16 cases (smoke, hand-computed cross-sectional std, hand-computed z-score widening cross-section, hand-computed pctile strictly-rising-disp_raw last=1.0, constituents filter both behaviors, min_constituents floor, missing-column KeyError, flat→MultiIndex auto-promote, MultiIndex passthrough, bad shape ValueError, empty DataFrame, NaN counted as missing, all-constant cross-section=0, single-ticker-post-filter NaN, name+output series names). 16/16 green; full `tests/indicators/` 150 pass + 7 skip; universal `tests/test_orats_schema_drift.py` 3/3 still green.
+- `optionsr_logs/decisions/LOCK-022.md` — 10-section ratification doc resolving the three memo blockers in §3 (citation flip to Driessen-Maenhout-Vilkov 2009; scope = sector-ETF dispersion with SPX top-30 deferred to follow-up LOCK; LOCK-010 ordering satisfied via LOCK-020 merge).
+- `optionsr_logs/decisions/lock_manifest.txt` — LOCK-022.md sha256 appended → 23/23 entries verify.
+
+### Three blocker resolutions (Board-approved, no rework)
+1. Anchor citation flipped to Driessen-Maenhout-Vilkov 2009, *J. of Finance* 64(3): 1377–1406. Bawa Substack demoted to practitioner reference.
+2. Scope = sector-ETF dispersion (buildable on 23-ETF pilot); SPX top-30 single-name dispersion deferred to follow-up LOCK pending Phase 9 v2 universe hydration (~143 tickers per PHASE9_reconciliation_memo §6.2). Same "non-overlay with deferred follow-up" pattern as LOCK-020.
+3. LOCK-010 (S-SKEW) ordering dependency satisfied — LOCK-020 merged 2026-05-24 (PR #74).
+
+### Operational risk noted
+CRP <3pt revoke trigger fires in ~15–25% of rolling 252d windows per memo (operational, not tail event). Trigger lives in Strategy 004's strategy card, not this indicator — no code change.
+
+### Downstream impact
+- Strategy 004 (DISP-ShortCorr-4Stack, #10) consumes `disp_zscore`/`disp_pctile` but remains **HOLD-2027** per reconciliation memo regardless of this LOCK — pilot-universe ETF dispersion is a known degraded proxy for the memo's SPX top-30 design intent. LOCK-022 unblocks the indicator code, not the strategy timeline.
+- Renumber queue progress: ✓ LOCK-019 (§LOCK-013), ✓ LOCK-020 (§LOCK-010), ✓ LOCK-022 (§LOCK-009). LOCK-021 (§LOCK-011 S-FLOW-PERSIST) remains BLOCKED on UW endpoint audit.
+
+### Housekeeping note
+Parallel `LOCK-009.md` / `LOCK-009-v2.md` files in `optionsr_logs/decisions/` predate the renumber and are NOT touched by this PR (per `PHASE9_reconciliation_memo.md` §6.2 — separate housekeeping commit).
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- Pre-existing ~50-file formatter drift untouched
+- `.venv/bin/python` (3.12.12) for all test runs
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+
+Closeout commit will backfill PR URL + merged-commit SHA after merge.
