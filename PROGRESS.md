@@ -4739,3 +4739,87 @@ Full suite: 2088 passed, 18 skipped, 24 pre-existing failures (test_compute_ship
 ### LOCK references
 - LOCK-015 (MarketState v1.2.0 — additive provider_mode + as_of_source)
 - LOCK-003 (stable_contract rules — version bump required)
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-016 — Visual-Only Demotion List Ratification
+
+**PR:** https://github.com/CharlesC63/optionsrr/pull/68 (open, awaiting approval — NOT merged)
+**Branch:** `lock-016-visual-demote` → `main`
+**Commit:** 1d69ec6 · 6 files · +322 lines
+**CI:** 9/9 PASS (`per_ticker_guard`, `registry_guard`, `ship-rule`, `universe_lock`, `contract-compat`, `lock_integrity`, `trial_manifest_guard`, `import_linter`, `pytest` 1m27s)
+
+### What this PR does
+
+Ratifies the visual-only demotion list from Research Memo v2.0 Part 5. Permanent
+ban on **HiLoElite**, **SamCloud**, **SwingLevels** entering `feature_registry`,
+plus a registry-pattern clause (`§5` of the LOCK) that auto-demotes any future
+indicator failing the §4 parity test (causal / deterministic / specified /
+verifiable) — no Board vote required for catch-all demotions.
+
+Enforcement is at the point of contamination: a `register_feature()` linter
+fires at the moment of registration with an actionable `ValueError` citing the
+LOCK file.
+
+### Numbering deviation (memo §LOCK-012 → repo LOCK-016)
+
+The handoff prompt and Research Memo v2.0 both label this rule "LOCK-012".
+However, `optionsr_logs/decisions/LOCK-012.md` is already RATIFIED for the
+ORATS canonical bucket (2026-05-21, cited by LOCK-013 and PR-Q.0.4). Per user
+direction, this PR uses the next free repo slot **LOCK-016** while citing
+"Research_Memo_v2.0 Part 5 §LOCK-012" as the upstream source inside the LOCK
+file.
+
+**Broader collision flagged in PR body (not fixed here):** memo's LOCK-009
+through LOCK-015 numbering overlaps with already-ratified repo LOCKs covering
+different topics. Future memo-§LOCK ratifications should pick the next free
+repo slot.
+
+### Files changed
+
+- `optionsr_logs/decisions/LOCK-016.md` — NEW. 8 sections + signatures + revoke
+  clause. Matches LOCK-015 format. Cites AFML Ch. 3 (labeling) and Ch. 7
+  (data-snooping) as methodology basis.
+- `optionsr_logs/decisions/lock_manifest.txt` — appended sha256
+  `7c41ea9043dc8416562d4bfea76f6277a9c29c1536c65b56f7b678a804e108d2  LOCK-016.md`.
+  All 17 entries verify under `shasum -a 256 -c`.
+- `src/optionsr/features/__init__.py` — NEW package marker.
+- `src/optionsr/features/registry.py` — NEW. `FeatureSpec` dataclass,
+  module-level `FEATURE_REGISTRY: dict[str, FeatureSpec]`, `register_feature()`
+  public surface, `_lock_016_lint()` enforcer.
+  - `_BANNED_TOOLS` frozenset (case-insensitive substring match): `hiloelite`,
+    `hilo_elite`, `hiloelitepro`, `samcloud`, `sam_cloud`, `swinglevels`,
+    `swing_levels`.
+  - `_BANNED_PREFIXES = ("visual_",)` (case-sensitive prefix match).
+- `tests/features/__init__.py` — NEW package marker.
+- `tests/features/test_lock_016_linter.py` — NEW. 21 parametrised cases across
+  4 test classes (banned tools, prefixes, allowed names with substring-boundary
+  cases, integration via `register_feature`). 21/21 PASS locally and in CI.
+
+### AFML basis (commit-message-grade rationale)
+
+- **Look-ahead contamination (SwingLevels):** confirms swing high at bar T using
+  bars T+1…T+N in visual rendering. Training labels embed future information →
+  AUC inflation that collapses in live trading (canonical AFML Ch. 7
+  data-snooping failure).
+- **Unverifiable specification / drift (HiLoElite, SamCloud):** proprietary
+  Pine Script with undocumented multi-timeframe lookbacks (HiLoElite) and
+  unpublished Ichimoku parameters (SamCloud) cannot be replicated to parity in
+  a deterministic Python pipeline; backtest-vs-live feature drift guaranteed.
+- **Non-reproducible scanner contamination:** TOS Scanner outputs depend on
+  server-side filtering + refresh latency; allowing them into `feature_registry`
+  breaks LOCK-008's reproducibility invariant.
+
+All three risks are regime-independent → ban is permanent.
+
+### Hygiene
+
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code` in commit
+  (`git log -1` verified).
+- Pre-existing ~50-file formatter drift on `main` untouched — `git status`
+  showed only the 6 new/edited paths staged before commit.
+- Zero existing `register_feature` call sites to retro-fit (greppd `src/` and
+  `tests/`).
+
+### LOCK references
+- LOCK-016 (this PR — visual-only demotion list)
+- LOCK-008 (Discovery Swarm reproducibility invariant — cited by LOCK-016 §8)
+- AFML Ch. 3 (labeling), Ch. 7 (data-snooping)
