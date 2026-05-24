@@ -115,17 +115,18 @@ def test_schema_matches_golden(model: type[BaseModel]) -> None:
 @pytest.mark.parametrize("model", _V1_0_0_CONTRACTS, ids=lambda m: m.__name__)
 def test_contract_attributes(model: type[BaseModel]) -> None:
     """Contracts not yet bumped must carry LOCK-003 / v1.0.0 metadata."""
-    assert getattr(model, "__contract_version__", None) == "1.0.0", (
-        f"{model.__name__} is missing __contract_version__ == '1.0.0'"
-    )
-    assert getattr(model, "__contract_lock__", None) == "LOCK-003", (
-        f"{model.__name__} is missing __contract_lock__ == 'LOCK-003'"
-    )
+    assert (
+        getattr(model, "__contract_version__", None) == "1.0.0"
+    ), f"{model.__name__} is missing __contract_version__ == '1.0.0'"
+    assert (
+        getattr(model, "__contract_lock__", None) == "LOCK-003"
+    ), f"{model.__name__} is missing __contract_lock__ == 'LOCK-003'"
 
 
 # ---------------------------------------------------------------------------
 # MarketState v1.1.0 tests (PR-P.2.3, LOCK-010)
 # ---------------------------------------------------------------------------
+
 
 def test_market_state_v1_1_0_construct_with_defaults() -> None:
     """Backward compat: MarketState constructed with only the original 6 fields must work.
@@ -160,13 +161,13 @@ def test_market_state_v1_1_0_construct_with_all_fields() -> None:
 
 
 def test_market_state_version_bumped_to_v1_1_0() -> None:
-    """MarketState.__contract_version__ must be '1.1.0' and lock must be 'LOCK-010'."""
-    assert getattr(MarketState, "__contract_version__", None) == "1.1.0", (
-        "MarketState.__contract_version__ must be '1.1.0' after PR-P.2.3 (LOCK-010)"
-    )
-    assert getattr(MarketState, "__contract_lock__", None) == "LOCK-010", (
-        "MarketState.__contract_lock__ must be 'LOCK-010' after PR-P.2.3"
-    )
+    """MarketState.__contract_version__ must be '1.2.0' and lock must be 'LOCK-015'."""
+    assert (
+        getattr(MarketState, "__contract_version__", None) == "1.2.0"
+    ), "MarketState.__contract_version__ must be '1.2.0' after PR-Q.4 (LOCK-015)"
+    assert (
+        getattr(MarketState, "__contract_lock__", None) == "LOCK-015"
+    ), "MarketState.__contract_lock__ must be 'LOCK-015' after PR-Q.4"
 
 
 def test_market_state_new_fields_default_none_and_false() -> None:
