@@ -341,10 +341,20 @@ class HistoricalMarketStateProvider:
 
         ``volspread = dlt25Iv30d - dlt75Iv30d``
 
-        Computed from strikes parquets: for each trading day, find the
-        nearest-30-day expiry and interpolate the delta-25 put / call IVs.
-        This is the same calculation ORATS pre-computes in the summaries
-        endpoint's ``dlt25Iv30d`` field.
+        Primary path (PR-Q.4-fix): read ``dlt25Iv30d`` and ``dlt75Iv30d``
+        directly from the summaries parquet.  These are the pre-computed
+        constant-maturity skew fields that ORATS stores in ``/hist/summaries``,
+        identical to what the live ``/datav2/hist/summaries`` API returns.
+        Reading them directly gives bit-comparable values to the live path and
+        eliminates the nearest-expiry approximation error from the strikes path.
+
+        Fallback path: if the summaries parquet was written before PR-Q.4-fix
+        (i.e., it lacks ``dlt25Iv30d``/``dlt75Iv30d`` columns), fall back to
+        computing from strikes parquets via ``_compute_volspread_for_day``.
+        The fallback is methodologically correct in sign (post-PR-Q.4-fix) but
+        will have a small residual vs the live path due to nearest-expiry
+        approximation.  Re-backfilling the summaries source eliminates the
+        residual.
 
         Used by the PR-Q.4 acceptance test and the PR-Q.5 backtester to
         feed the ``f4.compute(volspread_history)`` feature.  Does NOT
@@ -358,28 +368,79 @@ class HistoricalMarketStateProvider:
         for td in _trading_days(start, end):
             months_needed.add((td.year, td.month))
 
-        # Load all required months of strikes data
-        month_frames: dict[tuple[int, int], pd.DataFrame] = {}
+        # ------------------------------------------------------------------
+        # Primary path: summaries parquet → dlt25Iv30d, dlt75Iv30d
+        # ------------------------------------------------------------------
+        summaries_frames: dict[tuple[int, int], pd.DataFrame] = {}
         for year, month in sorted(months_needed):
-            tbl = self._load_parquet_table(
-                ticker,
-                "strikes",
-                year,
-                month,
-                columns=["trade_date", "expir_date", "option_type", "delta", "mid_iv"],
-            )
-            if tbl is not None:
-                month_frames[(year, month)] = tbl.to_pandas()
+            try:
+                tbl = self._load_parquet_table(
+                    ticker,
+                    "summaries",
+                    year,
+                    month,
+                    columns=["trade_date", "dlt25Iv30d", "dlt75Iv30d"],
+                )
+                if tbl is not None:
+                    df = tbl.to_pandas()
+                    # Only use this month if the skew columns are present and
+                    # contain at least some non-NaN values.
+                    if (
+                        "dlt25Iv30d" in df.columns
+                        and "dlt75Iv30d" in df.columns
+                        and df["dlt25Iv30d"].notna().any()
+                    ):
+                        summaries_frames[(year, month)] = df
+            except Exception:
+                pass  # fall through to strikes path for this month
 
+        # ------------------------------------------------------------------
+        # Fallback path: strikes parquet → nearest-expiry approximation
+        # ------------------------------------------------------------------
+        # Only load strikes for months where summaries skew columns are absent.
+        months_needing_strikes = months_needed - set(summaries_frames.keys())
+        strikes_frames: dict[tuple[int, int], pd.DataFrame] = {}
+        for year, month in sorted(months_needing_strikes):
+            try:
+                tbl = self._load_parquet_table(
+                    ticker,
+                    "strikes",
+                    year,
+                    month,
+                    columns=["trade_date", "expir_date", "option_type", "delta", "mid_iv"],
+                )
+                if tbl is not None:
+                    strikes_frames[(year, month)] = tbl.to_pandas()
+            except Exception:
+                pass
+
+        # ------------------------------------------------------------------
+        # Build result series
+        # ------------------------------------------------------------------
         results: dict[str, float] = {}
         for td in _trading_days(start, end):
             ym = (td.year, td.month)
-            df = month_frames.get(ym)
-            if df is None:
-                results[td.isoformat()] = float("nan")
-                continue
-            vs = _compute_volspread_for_day(df, td)
-            results[td.isoformat()] = vs
+            td_str = td.isoformat()
+
+            if ym in summaries_frames:
+                # Primary: exact ORATS pre-computed skew values
+                sdf = summaries_frames[ym]
+                row_mask = sdf["trade_date"] == td_str
+                day_rows = sdf[row_mask]
+                if day_rows.empty:
+                    results[td_str] = float("nan")
+                else:
+                    r = day_rows.iloc[0]
+                    dlt25 = _decimal_passthrough(r.get("dlt25Iv30d"))
+                    dlt75 = _decimal_passthrough(r.get("dlt75Iv30d"))
+                    results[td_str] = (
+                        float("nan") if (math.isnan(dlt25) or math.isnan(dlt75)) else dlt25 - dlt75
+                    )
+            elif ym in strikes_frames:
+                # Fallback: approximate from strikes
+                results[td_str] = _compute_volspread_for_day(strikes_frames[ym], td)
+            else:
+                results[td_str] = float("nan")
 
         return pd.Series(results, name="volspread")
 
@@ -538,12 +599,27 @@ class HistoricalMarketStateProvider:
 def _compute_volspread_for_day(strikes_df: pd.DataFrame, trade_date: date) -> float:
     """Compute ``dlt25Iv30d - dlt75Iv30d`` from a strikes DataFrame slice.
 
+    ORATS delta naming convention (confirmed by probe 2026-05-24 against
+    /datav2/hist/summaries for SPY 2024-07-15):
+
+        dlt25Iv30d = IV at the 25-delta CALL (OTM call wing).
+                     In strikes parquet: option_type=="C", delta ≈ +0.25.
+        dlt75Iv30d = IV at the 75-delta CALL (deep ITM call = OTM put
+                     equivalent via put-call parity).
+                     In strikes parquet: option_type=="P", delta ≈ -0.25
+                     (stored as call_delta - 1.0, where call_delta ≈ 0.75).
+
+    Probe evidence:
+        summaries: dlt25Iv30d=0.10485, dlt75Iv30d=0.12285  (dlt25 < dlt75)
+        → OTM calls are cheaper than OTM puts (normal SPY put skew), so
+          dlt25 (call wing) < dlt75 (put wing), and dlt25-dlt75 is negative.
+
     Algorithm:
     1. Filter to rows where ``trade_date`` matches.
     2. Find the expiry closest to ``trade_date + 30 days``.
-    3. Among puts at that expiry, find the row with delta nearest to -0.25.
-    4. Among calls at that expiry, find the row with delta nearest to +0.25.
-    5. Return ``put_iv - call_iv``.
+    3. Among CALL rows, find delta nearest +0.25  → dlt25Iv30d proxy.
+    4. Among PUT rows, find delta nearest -0.25   → dlt75Iv30d proxy.
+    5. Return ``call_iv - put_iv``  (same sign as ``dlt25Iv30d - dlt75Iv30d``).
 
     Returns NaN if insufficient data.
     """
@@ -567,23 +643,25 @@ def _compute_volspread_for_day(strikes_df: pd.DataFrame, trade_date: date) -> fl
     closest = min(expiries, key=_expiry_dist)
     exp_day = day[day["expir_date"] == closest]
 
-    puts = exp_day[exp_day["option_type"] == "P"].copy()
     calls = exp_day[exp_day["option_type"] == "C"].copy()
+    puts = exp_day[exp_day["option_type"] == "P"].copy()
 
-    if puts.empty or calls.empty:
+    if calls.empty or puts.empty:
         return float("nan")
 
-    # Delta-25 put: delta ~ -0.25
-    puts["_delta_dist"] = (puts["delta"] + 0.25).abs()
-    put25_row = puts.loc[puts["_delta_dist"].idxmin()]
-    put_iv = float(put25_row["mid_iv"])
+    # dlt25Iv30d proxy: call row with delta nearest +0.25 (OTM call)
+    calls["_d25_dist"] = (calls["delta"] - 0.25).abs()
+    call25_row = calls.loc[calls["_d25_dist"].idxmin()]
+    dlt25_iv = float(call25_row["mid_iv"])
 
-    # Delta-25 call (ORATS calls this dlt75Iv30d): delta ~ +0.25
-    calls["_delta_dist"] = (calls["delta"] - 0.25).abs()
-    call25_row = calls.loc[calls["_delta_dist"].idxmin()]
-    call_iv = float(call25_row["mid_iv"])
+    # dlt75Iv30d proxy: put row with delta nearest -0.25 (OTM put = 75-delta call equiv.)
+    # Put delta is stored as call_delta - 1.0, so OTM put ≈ -0.25.
+    puts["_d25_dist"] = (puts["delta"] + 0.25).abs()
+    put25_row = puts.loc[puts["_d25_dist"].idxmin()]
+    dlt75_iv = float(put25_row["mid_iv"])
 
-    if math.isnan(put_iv) or math.isnan(call_iv):
+    if math.isnan(dlt25_iv) or math.isnan(dlt75_iv):
         return float("nan")
 
-    return put_iv - call_iv
+    # Mirror ORATS summaries formula: dlt25Iv30d - dlt75Iv30d = call_iv - put_iv
+    return dlt25_iv - dlt75_iv

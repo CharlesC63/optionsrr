@@ -203,6 +203,10 @@ _SUMMARIES = SourceSchema(
     # PR-Q.2.7: ``term_slope`` removed — not present in ORATS /hist/summaries
     # response (probe 2026-05-22 confirmed).  f5a computes term_slope_30_90
     # from iv_30d_smv / iv_90d_smv directly.
+    # PR-Q.4-fix: ``dlt25Iv30d`` and ``dlt75Iv30d`` added to dtype_map as
+    # optional forward-compat columns.  Not in required_columns so that
+    # parquets written before PR-Q.4-fix validate cleanly.  New backfills
+    # will include them; ``compute_volspread_history`` uses them when present.
     required_columns=(
         "trade_date",
         "ticker",
@@ -215,6 +219,8 @@ _SUMMARIES = SourceSchema(
         "iv_30d_smv": "float64",
         "iv_60d_smv": "float64",
         "iv_90d_smv": "float64",
+        "dlt25Iv30d": "float64",  # skew: 25-delta call IV at 30d tenor (decimal)
+        "dlt75Iv30d": "float64",  # skew: 75-delta call IV at 30d tenor (decimal)
     },
     primary_key=("trade_date", "ticker"),
     query_mode="per_day",

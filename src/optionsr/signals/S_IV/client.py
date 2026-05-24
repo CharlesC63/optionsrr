@@ -86,11 +86,15 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 ORATS_BASE_URL = "https://api.orats.io/datav2/"
+# Historical endpoint prefix — additive constant; ORATS_BASE_URL is never mutated.
+# Live path:       GET {ORATS_BASE_URL}{endpoint}          (e.g. /datav2/summaries)
+# Historical path: GET {ORATS_BASE_URL}{_HIST_PREFIX}/{endpoint} (e.g. /datav2/hist/summaries)
+_HIST_PREFIX = "hist"
 ORATS_TIMEOUT_SECONDS = 10.0
 INTRADAY_CACHE_TTL_SECONDS = 15 * 60  # 15 min — Appendix E
-HISTORICAL_CACHE_TTL_SECONDS = None    # forever (None => no expiry in helper)
+HISTORICAL_CACHE_TTL_SECONDS = None  # forever (None => no expiry in helper)
 AWS_SECRET_NAME = "optionsr/prod/orats/token"  # §15
-S3_SNAPSHOT_BUCKET = "optionsrr-orats"          # §15
+S3_SNAPSHOT_BUCKET = "optionsrr-orats"  # §15
 DEFAULT_ENV_FILE = Path.home() / ".optionsrr" / ".env"
 
 Endpoint = Literal[
@@ -110,6 +114,9 @@ Endpoint = Literal[
 # Endpoints S-IV is allowed to call.  Anything else raises ValueError at
 # fetch time — defence in depth for LOCK-007 ("only that sleeve's allowed
 # endpoints live INSIDE the client").
+# Note: the allow-list covers the *base* endpoint name (e.g. "summaries").
+# When trade_date is provided, fetch() prepends _HIST_PREFIX automatically;
+# the caller always passes the base name — never "hist/summaries" directly.
 S_IV_ALLOWED_ENDPOINTS: frozenset[str] = frozenset(
     {"strikes", "summaries", "cores", "hist/hv", "ivrank"}
 )
@@ -342,10 +349,7 @@ class S3Snapshotter:
             buf = io.BytesIO()
             df.to_parquet(buf, index=False)
             now = datetime.now(UTC).strftime("%H%M")
-            key = (
-                f"snapshots/{ticker}/{trade_date}/{now}_"
-                f"{endpoint.replace('/', '_')}.parquet"
-            )
+            key = f"snapshots/{ticker}/{trade_date}/{now}_" f"{endpoint.replace('/', '_')}.parquet"
             client.put_object(Bucket=self.bucket, Key=key, Body=buf.getvalue())
         except Exception as exc:
             logger.warning("S3 snapshot failed (%s/%s): %s", ticker, endpoint, exc)
@@ -444,21 +448,29 @@ class OratsClient:
         if extra_params:
             params.update(extra_params)
 
+        # Bug-A fix: when trade_date is provided, route to the historical mirror
+        # (/datav2/hist/<endpoint>) instead of the live snapshot endpoint
+        # (/datav2/<endpoint>).  ORATS_BASE_URL is never mutated — we build the
+        # full path locally using the _HIST_PREFIX constant.
+        # Guard: endpoints that already start with "hist/" (e.g. "hist/hv") must
+        # not be double-prefixed to "hist/hist/hv".
+        if trade_date is not None and not endpoint.startswith(f"{_HIST_PREFIX}/"):
+            url_path = f"{_HIST_PREFIX}/{endpoint}"
+        else:
+            url_path = endpoint
+
         cache_key = self._cache_key(endpoint, ticker, trade_date, extra_params)
         if self.cache is not None:
             cached = self.cache.get(cache_key)
             if cached is not None:
                 return json.loads(cached.decode("utf-8"))
 
-        resp = self._http.get(endpoint, params=params)
+        resp = self._http.get(url_path, params=params)
         if resp.status_code in (401, 403):
-            raise OratsAuthError(
-                f"ORATS auth failed ({resp.status_code}) — check token rotation"
-            )
+            raise OratsAuthError(f"ORATS auth failed ({resp.status_code}) — check token rotation")
         if resp.status_code >= 400:
             raise OratsHTTPError(
-                f"ORATS {endpoint} returned HTTP {resp.status_code}: "
-                f"{resp.text[:200]}"
+                f"ORATS {endpoint} returned HTTP {resp.status_code}: " f"{resp.text[:200]}"
             )
 
         payload: dict[str, Any] = resp.json()
@@ -468,13 +480,9 @@ class OratsClient:
         # bound and rely on tradeDate-keyed entries for natural rollover.
         if self.cache is not None:
             ttl = (
-                INTRADAY_CACHE_TTL_SECONDS
-                if endpoint in {"strikes", "summaries"}
-                else 24 * 60 * 60
+                INTRADAY_CACHE_TTL_SECONDS if endpoint in {"strikes", "summaries"} else 24 * 60 * 60
             )
-            self.cache.set(
-                cache_key, json.dumps(payload).encode("utf-8"), ex=ttl
-            )
+            self.cache.set(cache_key, json.dumps(payload).encode("utf-8"), ex=ttl)
 
         # Snapshot.  Fire-and-forget.
         if self.snapshotter is not None and endpoint in {"strikes", "summaries", "cores"}:
