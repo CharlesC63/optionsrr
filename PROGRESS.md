@@ -4958,3 +4958,34 @@ consume the validated `feature_slots.yml` and will ship as repo **LOCK-018**.
 - Refs: Research_Memo_v2.0 Part 5 §LOCK-015; AFML Ch. 7, 14.2;
   Bailey & López de Prado (2014); PHASE9_reconciliation_memo.md
   (Board D1+D2).
+
+## 2026-05-24 · Lead-Platform · PR-LOCK-018 — Confluence-Grade Promotion Gate Ratification
+
+**PR:** https://github.com/CharlesC63/optionsrr/pull/70 (squash-merged as `6531ef1`)
+**Branch:** `lock-018-promotion-gate` → `main` (deleted post-merge)
+**Commit:** 34f6bdc · 9 files · +687 lines
+**CI:** 9/9 PASS (`contract-compat`, `import_linter`, `lock_integrity`, `per_ticker_guard`, `pytest` 1m31s, `registry_guard`, `ship-rule`, `trial_manifest_guard`, `universe_lock`)
+
+### What shipped
+- `optionsr_logs/decisions/LOCK-018.md` — 8-section ratification doc; memo-verbatim thresholds (AUC≥0.55, path-IC≥0.04, DSR>0.95 strict, post-cost Sharpe≥1.0, ≥252d). Renumbered from memo §LOCK-015 to avoid collision with the already-ratified MarketState v1.2.0 LOCK-015 (orthogonal topic). Source citation preserves §LOCK-015.
+- `config/ship_rule.yaml` — sole source of truth for the four promotion thresholds; hash-pinned in `lock_manifest.txt` (sha256 `c0982ecca2149fc65a240cb86845d8612dddd77c0df2d855842b98447b4a340a`). Mutation requires a new LOCK + re-pin.
+- `src/optionsr/promotion/__init__.py` + `gate.py` — `check_promotion_eligibility()` policy layer wrapping existing `optionsr.lib.afml.dsr.deflated_sharpe` (LOCK-011 trial-count input); enforces grade caps (single-layer + double-stack at `current_paper`; triple/quad-stack eligible for `current_live`; macro-overlay exempt from path-IC).
+- `tests/promotion/test_lock_018_promotion_gate.py` — 14 parametrised cases covering pass/fail across all four thresholds, grade caps, and macro-overlay exemption; all 14 pass locally and in CI.
+- `optionsr_logs/decisions/lock_manifest.txt` — 19 entries total, all verify.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code` (verified via `git log -1`).
+- Pre-existing ~50-file formatter drift untouched — only the 9 LOCK-018 paths in the squash.
+- PR body flagged the broader memo-vs-repo numbering collision (memo LOCKs 009-015) and pointed to `PHASE9_reconciliation_memo.md` (Board-approved 2026-05-24 D1) as the authoritative renumber table.
+
+### Downstream unblocks
+- Strategy 005 is now eligible for confluence-grade promotion pending the 8 drift patches in `PHASE9_reconciliation_memo.md` §4.
+- LOCK-019 (memo §LOCK-013 TS-VRP indicator) is next in the renumber queue.
+- LOCK-020 (memo §LOCK-010 S-SKEW) + LOCK-021 (memo §LOCK-011 S-FLOW-PERSIST) bundled for the same Board cycle.
+- LOCK-022 (memo §LOCK-009 DISP) follows.
+
+### Source citations
+- Research_Memo_v2.0 Part 5 §LOCK-015 (memo-internal numbering)
+- AFML Ch. 7 (cross-validation), Ch. 14.2 (DSR)
+- Bailey & López de Prado (2014) — Deflated Sharpe Ratio paper
+- `optionsr_logs/handoffs/PHASE9_reconciliation_memo.md` (Board-approved 2026-05-24, decisions D1-D7)
