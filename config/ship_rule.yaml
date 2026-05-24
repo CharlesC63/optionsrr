@@ -1,0 +1,33 @@
+# config/ship_rule.yaml — sole source of truth for promotion thresholds (LOCK-018)
+# Hash-pinned in lock_manifest.txt under LOCK-018.
+# Mutation requires a new LOCK + re-pin. Do NOT edit casually.
+#
+# Source: OptionsRR Research Memo v2.0 Part 5 §LOCK-015 (pp. 101-102)
+# Board approval: 2026-05-24 (D2 of PHASE9_reconciliation_memo.md)
+
+schema_version: 1
+version: 1.0.0
+
+thresholds:
+  auc_min: 0.55
+  path_ic_min: 0.04
+  dsr_min: 0.95          # strict-greater (> 0.95, not >=)
+  post_cost_sharpe_min: 1.0
+  history_min_days: 252
+
+cpcv:
+  splits: 6
+  embargo_pct: 0.01
+  min_trades: 30
+
+grade_caps:
+  single-layer: current_paper
+  double-stack: current_paper
+  triple-stack: current_live
+  quadruple-stack: current_live
+  macro-overlay: current_live    # governance route; path-IC exempt
+
+# Strategies with confluence_grade == "macro-overlay" skip path_ic_min.
+# All other grades evaluate all four thresholds.
+path_ic_exempt_grades:
+  - macro-overlay
