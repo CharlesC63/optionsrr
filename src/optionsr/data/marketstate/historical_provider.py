@@ -401,18 +401,17 @@ class HistoricalMarketStateProvider:
         months_needing_strikes = months_needed - set(summaries_frames.keys())
         strikes_frames: dict[tuple[int, int], pd.DataFrame] = {}
         for year, month in sorted(months_needing_strikes):
-            try:
-                tbl = self._load_parquet_table(
-                    ticker,
-                    "strikes",
-                    year,
-                    month,
-                    columns=["trade_date", "expir_date", "option_type", "delta", "mid_iv"],
-                )
-                if tbl is not None:
-                    strikes_frames[(year, month)] = tbl.to_pandas()
-            except Exception:
-                pass
+            # Let HistoricalDataMissing / PreIPO / Stub propagate — the
+            # fixture's outer try/except will convert them to pytest.skip.
+            tbl = self._load_parquet_table(
+                ticker,
+                "strikes",
+                year,
+                month,
+                columns=["trade_date", "expir_date", "option_type", "delta", "mid_iv"],
+            )
+            if tbl is not None:
+                strikes_frames[(year, month)] = tbl.to_pandas()
 
         # ------------------------------------------------------------------
         # Build result series
@@ -643,20 +642,28 @@ def _compute_volspread_for_day(strikes_df: pd.DataFrame, trade_date: date) -> fl
     closest = min(expiries, key=_expiry_dist)
     exp_day = day[day["expir_date"] == closest]
 
-    calls = exp_day[exp_day["option_type"] == "C"].copy()
-    puts = exp_day[exp_day["option_type"] == "P"].copy()
+    # Use delta sign to partition call-side vs put-side rows.
+    # This is robust against option_type encoding variations in the parquet
+    # (e.g. "C"/"P", "c"/"p", or integer codes).  Call-side delta > 0 by
+    # Black-Scholes convention; put-side delta < 0 (stored as call_delta-1.0
+    # per _parse_strikes).
+    delta_col = exp_day["delta"].astype(float)
+    calls = exp_day[delta_col > 0].copy()
+    puts = exp_day[delta_col < 0].copy()
 
     if calls.empty or puts.empty:
         return float("nan")
 
-    # dlt25Iv30d proxy: call row with delta nearest +0.25 (OTM call)
-    calls["_d25_dist"] = (calls["delta"] - 0.25).abs()
+    # dlt25Iv30d proxy: call-side row with delta nearest +0.25 (OTM call)
+    calls = calls.copy()
+    calls["_d25_dist"] = (calls["delta"].astype(float) - 0.25).abs()
     call25_row = calls.loc[calls["_d25_dist"].idxmin()]
     dlt25_iv = float(call25_row["mid_iv"])
 
-    # dlt75Iv30d proxy: put row with delta nearest -0.25 (OTM put = 75-delta call equiv.)
-    # Put delta is stored as call_delta - 1.0, so OTM put ≈ -0.25.
-    puts["_d25_dist"] = (puts["delta"] + 0.25).abs()
+    # dlt75Iv30d proxy: put-side row with delta nearest -0.25 (OTM put = 75-delta call equiv.)
+    # Put delta stored as call_delta - 1.0, so OTM put delta ≈ -0.25.
+    puts = puts.copy()
+    puts["_d25_dist"] = (puts["delta"].astype(float) + 0.25).abs()
     put25_row = puts.loc[puts["_d25_dist"].idxmin()]
     dlt75_iv = float(put25_row["mid_iv"])
 
