@@ -5485,4 +5485,63 @@ Closeout commit will backfill PR URL + CI status after Board approval.
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · Strategy 005 build PR-2 — AFML Run (LOCK-018 verdict) — OPEN
+
+**Branch:** `feat/strategy-005-build-2-afml-run`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR #77 (extractors + primary-model rule) merged at 15b0ce1.
+
+**Strategy 005 build campaign:**
+- [x] PR: Vol-Sell Extractors — merged PR #77 (15b0ce1)
+- [x] PR: Vol-Sell AFML Run (this PR) — CAMPAIGN CLOSEOUT
+
+### What shipped on branch
+- **`src/optionsr/strategies/strategy_005_vrp_ic_index/meta_labeler.py`** — `build_meta_labeler()` factory; returns a fresh `SFlowMetaModel` (XGBoost `multi:softprob`, 3-class) per call. Mirrors the S_FLOW_meta template verbatim; no per-strategy hyperparameter tuning at the LOCK-018 baseline run.
+- **`src/optionsr/strategies/strategy_005_vrp_ic_index/training_matrix.py`** — `build_training_matrix(panel, trigger, straddle_paths, k_ahead, pt_sl)` → `TrainingMatrix(X, y, w, events, report)`. Bridges PR-1's feature panel + primary trigger to the AFML chain. Includes `synthesize_straddle_paths()` for synthetic / test use. PnL proxy: 5-day short-straddle (iron-condor simulator deferred to a follow-up scope).
+- **`scripts/strategy_005/run_lock_018_gate.py`** — End-to-end CLI runner. `--synthetic` deterministic in-memory data (CI smoke); `--live` raises NotImplementedError pending ORATS auto-load.
+- **`optionsr_logs/decisions/STRATEGY_005_LOCK_018_GATE_2026-05-25.md`** — **First real AFML verdict on disk.** Synthetic run; verdict = **FAIL** (expected for random synthetic data with no embedded alpha). Records all four metric values, thresholds, per-path Sharpe, failure diagnostics, and raw `ShipMetricsReport` JSON appendix.
+- **`optionsr_logs/decisions/lock_manifest.txt`** — 1 new SHA-256 pin (decision record). All 63 entries verify under `shasum -c`.
+- **3 new test files** (16 tests):
+  - `tests/strategies/test_strategy_005_meta_labeler.py` — 5 unit tests on the factory.
+  - `tests/strategies/test_strategy_005_training_matrix.py` — 8 unit tests on shape, labels, events tz, weights, error paths.
+  - `tests/strategies/test_strategy_005_gate_smoke.py` — 3 end-to-end subprocess tests: exits 0, writes record, emits PASS/FAIL JSON.
+
+### Synthetic verdict snapshot
+| Metric | Value | Threshold | Pass? |
+|---|---:|---:|:---:|
+| AUC | 0.5000 | 0.55 | ✗ |
+| path-IC | 0.0000 | 0.04 | ✗ |
+| DSR | 0.1324 | > 0.95 | ✗ |
+| post-cost Sharpe | -1.1339 | 1.0 | ✗ |
+
+The verdict IS the deliverable; PASS/FAIL on synthetic does not gate this PR's merge. A real `--live` verdict against ORATS data is reserved for a manual operator invocation post-merge once ORATS auto-load wiring lands.
+
+### Gate verification
+- `pytest tests/strategies/test_strategy_005_meta_labeler.py tests/strategies/test_strategy_005_training_matrix.py tests/strategies/test_strategy_005_gate_smoke.py` — **16 passed**
+- `pytest tests/promotion/` — green (no LOCK-018 gate regressions)
+- Full `pytest tests/` — **1571 passed, 12 skipped, 2 xfailed**; same 5 pre-existing failures on `tests/scripts/test_compute_ship_metrics.py` (live on `main`, unrelated)
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 63 entries verify
+- `python scripts/strategy_005/run_lock_018_gate.py --synthetic` — runs to completion, writes record, exits 0
+
+### Design decisions
+- **Meta-labeler is `SFlowMetaModel` verbatim.** Per-strategy tuning is explicitly forbidden by the handoff at the baseline run; if the gate FAILs, the verdict (not a model tweak) is the artefact.
+- **Triple-barrier uses AFML lib (no inlined algorithm).** Per-event `sigma_t` = std of cumulative log-returns (not bar-to-bar increments) so the lib's `(pt, sl)` multiples are calibrated to horizon-scale moves.
+- **Synthetic injects ~30% flat-path events.** XGBoost `multi:softprob` requires all three classes per CPCV fold; the lib only emits `label=0` when sigma is non-finite or non-positive, so flat (constant) paths produce the class-0 events the model needs to train.
+- **Compute_ship_metrics path is parquet-backed.** The runner writes a one-off labels store under `tempfile.TemporaryDirectory()`, mirrors the S_FLOW_meta integration-test pattern, and lets `_read_meta_ret` join on `(ticker, as_of)` per PR-L's contract.
+
+### Out of scope (follow-up PRs)
+- ORATS auto-load in `build_feature_panel` (PR-1 raises NotImplementedError on missing panels; `--live` mode is scaffolded but not exercisable until this lands).
+- Iron-condor PnL simulator (the current 5-day short-straddle proxy preserves sign + ordering but understates positive theta in stable regimes).
+- Per-strategy meta-labeler tuning after the first FAIL verdict — separate PR/LOCK.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No existing LOCK contract modified
+- No existing test or `config/ship_rule.yaml` modified
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `.venv/bin/python` (3.12.12) for all checks
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
