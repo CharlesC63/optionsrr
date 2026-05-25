@@ -1,0 +1,105 @@
+strategy_id: strategy_001_b3_caprev_4stack
+name: "B3-CapRev-4Stack"
+version: 0.1.0
+bucket: A
+tier: 1
+confluence_grade: four_stack
+layers: [L1, L2, L3, L4]
+sleeve: B3
+priority: null  # not specified in memo
+capacity_usd: null  # specified as range $30–100k per name; no single integer
+status: paper
+maximum_promotion: current_paper
+universe:
+  # 150–200 spec targets + 11 sector ETFs (tickers not individually enumerated in memo)
+
+economic_rationale: |
+  The B3-CapRev-4Stack strategy exploits mean-reversion following capitulation events in individual
+  equities. The B3-ensemble score aggregates five lookback horizons (10, 20, 60, 120, 252 days) into
+  a composite capitulation signal; entry requires ensemble_score ≥ 12.0, deep oversold stochastics
+  (%D < 5), and a lower-open-higher-close reversal bar at a 21-bar low. Put-skew mispricing
+  (put_skew_zscore > 2σ) confirms that options markets have overpriced downside protection, supplying
+  the options edge. Dark-pool block support and/or net bullish flow turning (L3) plus at least one
+  insider buy (L4) add structural confirmation. Edge persists for 5–15 days as the ensemble score
+  mean-reverts to baseline.
+
+data_signature:
+  orats:
+    - ivRank1y
+    - put_skew_zscore   # derived: s_iv.put_skew_zscore
+    - atmIv30d          # referenced implicitly via iv_gate ceiling
+  uw:
+    - b3_score.ensemble_score
+    - b3_score.gate_sector_breadth
+    - b3_score.components_by_lookback   # multi-lookback sub-score vectors
+    - hi_lo_pro.values
+    - hi_lo_pro.stoch_full_14
+    - reversal_signals.values
+    - s_dp.block_at_level
+    - s_dp.net_dark_pool_side
+    - s_dp.block_size_usd
+    - s_flow.premium_weighted_side
+    - s_flow.repeat_sweep_count_5d
+    - s_sm.insider_buy_count_30d
+  other: []
+
+entry_filters:
+  b3_ensemble_score_min: 12.0          # b3_score.ensemble_score >= 12.0
+  gate_sector_breadth_min: 0.50        # sector breadth NOT collapsed
+  hi_lo_pro_values: -2                 # %D < 5, deep oversold (%D condition maps to values == -2)
+  stoch_full_14_max: 5                 # hi_lo_pro.stoch_full_14 <= 5
+  reversal_signal_value: 1             # LOHB at 21-bar low
+  mahalanobis_distance_min: 7.81       # D²_M > χ²_0.95(3) ≈ 7.81
+  ivRank1y_max: 0.85                   # B3 IV ceiling
+  put_skew_zscore_min: 2.0             # put skew > 2σ = puts overpriced
+  dp_support_or_flow_turn: true        # s_dp.block_at_level OR s_dp.net_dark_pool_side > 0; OR s_flow.premium_weighted_side > -0.10
+  flow_premium_weighted_side_min: -0.10  # flow not aggressively bearish
+  insider_buy_count_30d_min: 1         # at least one insider buy in trailing 30 days
+
+primary_features:
+  - b3_ensemble.ensemble_score           # L1 — primary capitulation composite
+  - hi_lo_pro.stoch_full_14              # L1 — oversold oscillator gate
+  - ivRank1y                             # L2 — IV ceiling gate
+  - put_skew_zscore                      # L2 — skew mispricing (S-SKEW, LOCK-010)
+  - s_flow.premium_weighted_side         # L3 — flow direction confirmation
+
+slot_count: null  # not specified in memo
+at_cap: false     # not specified in memo
+
+meta_label_features:
+  - b3_ensemble.ensemble_score                              # L1
+  - b3_ensemble.components_by_lookback[10].trend_zscore    # L1
+  - b3_ensemble.components_by_lookback[120].drawdown_depth # L1
+  - reversal_signals.values                                 # L1
+  - hi_lo_pro.stoch_full_14                                # L1
+  - s_iv.ivRank1y                                          # L2 gate
+  - s_iv.put_skew_zscore                                   # L2 (S-SKEW, LOCK-010)
+  - s_dp.block_size_usd                                    # L3
+  - s_flow.premium_weighted_side                           # L3
+  - s_flow.repeat_sweep_count_5d                           # L3 (S-FLOW-PERSIST, LOCK-011)
+  - s_sm.insider_buy_count_30d                             # L4
+
+expected_post_cost_sharpe: "1.2–2.0"
+
+position_sizing:
+  # Confluence z-score: z = 0.30·z_L1 + 0.25·z_L2 + 0.30·z_L3 + 0.15·z_L4 (each layer normalized to [-1,+1])
+  # Bet size: m = 2Φ(z) − 1; fractional Kelly: f = 0.25·m·μ/σ²
+  # Four-stack max bet: f ≤ 0.22 of NAV per AFML Ch. 10
+  # Vega budget: ≤ 0.60% NAV per name, capped by ivRank1y ceiling gate (≤ 0.85)
+  kelly_fraction: 0.25   # 0.25·m·μ/σ² (fractional)
+  max_bet_fraction_nav: 0.22
+  vega_budget_pct_nav: 0.60
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-009   # implied by DISP sleeve reference in strategy context
+  - LOCK-010   # S-SKEW: put_skew_zscore feature
+  - LOCK-011   # S-FLOW-PERSIST: repeat_sweep_count_5d feature
+  - LOCK-015   # minimum 504-day CPCV history; current_paper ceiling for non-live
+
+regime_overrides: {}  # no explicit VIX-pause or regime override specified in memo for strategy 001
+
+references:
+  memo_section: "Bucket A · Strategy 001 · pp. 8–10"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
