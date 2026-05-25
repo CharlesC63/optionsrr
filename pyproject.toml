@@ -90,6 +90,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 markers = [
     "parity: parity test against legacy CSV fixture; auto-skipped if fixture missing",
+    "live: hits real external services (e.g. ORATS API); auto-skipped unless credentials present",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning:pytest_asyncio.*",
