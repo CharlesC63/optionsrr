@@ -5221,3 +5221,43 @@ Closeout commit will backfill PR URL + merged-commit SHA after merge.
 - ORATS exclusively; `ORATS_BASE_URL` untouched
 
 Closeout commit will backfill PR URL + merged-commit SHA after Board approval.
+
+## 2026-05-25 · Lead-Strategy · Strategy 005 build PR-1 — extractors + primary-model rule — OPEN
+
+**Branch:** `feat/strategy-005-build-1-extractors`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Strategy 005 build campaign:** 1 of 2
+  - ✅ PR-005-build-1 (extractors + primary-model rule) ← this PR
+  - ⏳ PR-005-build-2 (meta-labeler + LOCK-018 advancement-gate run)
+
+### What shipped on branch
+- `src/optionsr/strategies/strategy_005_vrp_ic_index/__init__.py` — public exports `build_feature_panel`, `apply_primary_rule`.
+- `src/optionsr/strategies/strategy_005_vrp_ic_index/extractors.py` — feature-panel builder. Output is a MultiIndex `(trade_date, ticker)` DataFrame with 5 primary features (`vrp_adj`, `ts_vrp_ratio`, `ivRank1y`, `gex_net_sign`, `oscillator_state`) and 10 meta-label features (the 9 L1 indicator outputs the card pins plus the raw ORATS `dlt25Iv30d` passthrough). TS-VRP family is computed via the locked `optionsr.indicators.ts_vrp.TSVRPIndicator` (LOCK-019) — no inlined formula. Raw ORATS column names kept camelCase per Patch-7 / LOCK-ORATS-AUDIT bible (`ivRank1y`, `dlt25Iv30d`); derived columns snake_case (`vrp_adj`, `ts_vrp_ratio`).
+- `src/optionsr/strategies/strategy_005_vrp_ic_index/primary_rule.py` — card-driven binary trigger. All thresholds (1.10 / [0.30, 0.80] / [0.95, 1.10] / 1 / "NEUTRAL") are loaded from the card YAML at import time and exposed as module-level constants (`IV30D_RATIO_MIN`, `IV_RANK_MIN`/`MAX`, `TS_VRP_RATIO_MIN`/`MAX`, `GEX_NET_SIGN_REQUIRED`, `OSCILLATOR_STATE_TOKEN`). Card-to-runtime drift is asserted-equal in the consistency test. Integer encoding of the NEUTRAL oscillator state is caller-supplied via the `neutral_value` kwarg.
+- `tests/strategies/test_strategy_005_primary_rule.py` — 19 boundary + AND-composition + index-preservation tests.
+- `tests/strategies/test_strategy_005_extractors.py` — 7 shape/no-NaN/hand-computed-VRP/camelCase-preservation/NotImplementedError tests + 2 PR-2 xfail stubs for `gex_net_sign` and `oscillator_state` auto-load from the S_GEX persistence path and the L1 indicator state source.
+- `tests/strategies/test_strategy_005_card_runtime_consistency.py` — 10-test no-drift gate between `feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml` and `primary_rule.py` constants + `extractors.py` feature-name tuples.
+
+### Out of scope (PR-2)
+- Meta-labeler sklearn pipeline (`TrainingMatrix` assembly with AFML sample weights, purged-CPCV walk-forward driver).
+- LOCK-018 four-metric advancement-gate evaluation (AUC ≥ 0.55, path-IC ≥ 0.04, DSR > 0.95, post-cost Sharpe > 1.0; 252-day min history).
+- Card status change `paper` → `current_paper` (gated on PR-2's LOCK-018 result).
+- Live wiring of `gex_net_sign` from S_GEX sleeve persistence and of `oscillator_state` from the L1 indicator source — currently the extractor raises `NotImplementedError` with a TODO pointing to PR-005-build-2, and the two xfail tests pin the expected post-wiring behavior.
+
+### Gate verification
+- `pytest tests/strategies/` — **49 passed, 2 xfailed** (intentional PR-2 stubs)
+- `pytest tests/promotion/` (LOCK-018) — **14 passed**
+- `pytest tests/test_orats_schema_drift.py` (universal ORATS bible gate) — **3 passed**
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all entries verify (manifest unchanged; no new locks)
+- Import sanity: `PYTHONPATH=src python -c "from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel, apply_primary_rule"` → OK
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- Card is hash-pinned and **untouched** by this PR (read-only against the card)
+- No indicator module modified (`ts_vrp.py`, `s_skew.py`, `disp.py`, etc. all hash-pinned LOCK contracts)
+- `config/ship_rule.yaml` and `config/feature_slots.yml` untouched
+- Pre-existing ~50-file formatter drift left alone (only the 6 new strategy-005 files + PROGRESS.md staged)
+- `.venv/bin/python` (3.12.12) for all checks; ORATS exclusively; `ORATS_BASE_URL` untouched
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
