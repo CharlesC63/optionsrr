@@ -5261,3 +5261,56 @@ Closeout commit will backfill PR URL + merged-commit SHA after Board approval.
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-Charter-1 — Bucket A etch + LOCK-023 + drift gate — OPEN
+
+**Branch:** `feat/strategy-charter-1-bucket-a-lock023`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+
+**Strategy Charter campaign:**
+- [x] PR-Charter-1 (this PR) — Bucket A (001–004) + LOCK-023 + drift gate
+- [ ] PR-Charter-2 — Bucket B Tier-1 (005–013)
+- [ ] PR-Charter-3 — Bucket B Tier-2 + Bucket C (014–024)
+- [ ] PR-Charter-4 — Bucket D + Bucket E (025–030)
+
+### What shipped on branch
+- **`feature_registry/strategy_charter/`** — new directory parallel to `feature_cards/`, etched with the first 4 strategy YAMLs + bucket summary (all copied unchanged from `optionsr_logs/handoffs/charter_drafts/`):
+  - `strategy_001_b3_caprev_4stack.yaml`
+  - `strategy_002_sm_congress_4stack.yaml`
+  - `strategy_003_opex_pin_4stack.yaml`
+  - `strategy_004_disp_shortcorr_4stack.yaml`
+  - `bucket_A_summary.md`
+- **`optionsr_logs/decisions/LOCK-023_strategy_charter_immutability.md`** — establishes the charter as immutable contract; documents the amendment procedure (decision record + version bump + manifest re-pin + commit tagline `LOCK-023 charter amendment per decision record`); enumerates scope (CI + runtime + pre-commit) and the cumulative etch roadmap across the 4 PR-Charter PRs.
+- **`optionsr_logs/decisions/lock_manifest.txt`** — 6 new SHA-256 entries appended (4 YAMLs + bucket summary + LOCK-023 doc) using the existing relative-path convention (`../../feature_registry/strategy_charter/...`). All 31 entries verify via `shasum -c`.
+- **`tests/test_strategy_charter_drift.py`** — universal drift gate (7 tests: 5 parametrized hash-pin checks + Bucket A directory-completeness + bucket-summary-present). Mirrors the LOCK-ORATS-AUDIT pattern; resolves manifest paths against the manifest's parent so the canonical key is an absolute Path.
+- **`src/optionsr/strategies/validator.py`** — extended with `verify_charter_hash(yaml_path)` + `CharterDriftError`. No-ops on non-charter paths so any spec-loader can call it unconditionally. Existing LOCK-017 `validate_strategy_spec()` untouched.
+- **`tests/strategies/test_charter_validator.py`** — 5 tests (pinned-YAML pass, pinned-summary pass, non-charter no-op, unpinned-file raise, drift-detected raise).
+- **`.claude/hooks/charter-immutable.sh`** — executable git `commit-msg` hook that blocks commits touching `feature_registry/strategy_charter/` files unless the commit message contains `LOCK-023 charter amendment per decision record`. Per-clone opt-in until central wiring lands; the CI drift gate is the always-on enforcement.
+
+### Path-convention adaptations from the handoff
+The handoff `.md` referenced two paths that do not exist in the current repo layout; resolved in this PR without changing intent:
+- Sandbox source `/home/user/workspace/charter_drafts/` → local `optionsr_logs/handoffs/charter_drafts/` (already on disk; no `pc pull` needed).
+- New repo-root `lock_manifest.txt` → existing `optionsr_logs/decisions/lock_manifest.txt`. The decisions/-side manifest is already used by every PR's `shasum -c` verification step; creating a parallel root-level manifest would split state. The drift gate test + the runtime validator both point at the canonical decisions/-side manifest and resolve its relative paths correctly.
+
+### Gate verification
+- `pytest tests/test_strategy_charter_drift.py` — 7 passed
+- `pytest tests/strategies/test_charter_validator.py` — 5 passed
+- `pytest tests/strategies/` (incl. existing LOCK-017 suite) — green
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 31 entries verify
+- Hook block test — `.claude/hooks/charter-immutable.sh` correctly rejects a no-tagline commit and accepts a tagline commit (manual verification, see PR description)
+
+### Out of scope (PR-Charter-2 / 3 / 4)
+- The remaining 26 strategy YAMLs (Buckets B / C / D / E) — same etch pattern, no LOCK-023 changes needed; only manifest appends + drift-gate auto-parametrization.
+- Wiring `.claude/hooks/charter-immutable.sh` into a central git-hook framework — left as per-clone opt-in until the wiring infrastructure lands.
+- Wiring `verify_charter_hash()` into the Strategy.__init__ load path — current PR only ships the validator; calling it from spec-loaders happens when the loader is implemented in a later PR.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No existing LOCK contract modified (LOCK-001 through LOCK-022 stay as-is)
+- No existing test or `config/ship_rule.yaml` modified
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `.venv/bin/python` (3.12.12) for all checks
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
+
