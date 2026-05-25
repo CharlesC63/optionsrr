@@ -1,0 +1,150 @@
+# Strategy 005 — VRP-IC-Index card (post-unhold, memo §4 patches applied)
+#
+# Imported per PHASE9_reconciliation_memo §5 Option C (selective copy from
+# zip card). All eight memo §4 drift patches applied at import; see the
+# decision record optionsr_logs/decisions/STRATEGY_005_UNHOLD_2026-05-24.md
+# §3 for the per-patch evidence trail.
+#
+# Hash-pinned in optionsr_logs/decisions/lock_manifest.txt.
+
+strategy_id: strategy_005_vrp_ic_index
+name: VRP-IC-Index
+version: 0.1.0
+sleeve: D
+confluence_grade: triple_stack          # L1 + L2 + L3 (L4 deliberately absent — index-level)
+priority: 2
+capacity_usd: 4_000_000
+status: paper                            # un-hold target; advancement to current_paper requires LOCK-018 gate pass
+
+universe:
+  - SPY
+  - QQQ
+  - IWM
+
+# Patch 4 — final lock_dependencies list (memo §4, Board D7).
+# LOCK-021 (S-FLOW-PERSIST) deferred per Option C: no top-10 strategy
+# hard-depends on nip / c_dpx; revisit if/when UW infrastructure lands.
+lock_dependencies:
+  - LOCK-006   # MarketState v1.x — regime label
+  - LOCK-017   # ≤5-feature primary-model cap
+  - LOCK-018   # confluence-grade advancement gate
+  - LOCK-019   # TS-VRP indicator (atm_iv_30d / atm_iv_60d; iv_30d_smv / hv_30d)
+  - LOCK-020   # S-SKEW indicator (dlt25Iv30d − dlt75Iv30d)
+  - LOCK-022   # DISP indicator (sector-ETF dispersion)
+
+# Patch 1 — bar_resolution: daily (LOCK-009-v2 §1).
+# Daily-only mandate; the prior "5min" was a phantom carryover from an
+# earlier draft. Path-IC is computed on daily bars across the constituent
+# panel.
+path_ic_config:
+  bar_resolution: daily
+  k_ahead: 5                    # 1-week holding for typical iron condor
+  embargo_days: 10
+  min_history_days: 252
+  cpcv_n_blocks: 8
+  cpcv_n_test_blocks: 2
+  random_state: 42
+
+# Patch 2 — ivRank1y canonical [0.30, 0.80] everywhere.
+# The stale "ivRank1y >= 0.40" line from the zip-card eq-spec draft is
+# explicitly NOT present here. Single canonical band.
+#
+# Patch 3 — iv30d_ratio_min: 1.10 (Board D5).
+# Locked at 1.10 per Bollerslev/AFML §18 calibration on the pilot
+# universe; the earlier 1.05 in the on-hold prompt is stale.
+#
+# Patch 7 — ORATS field-naming per tests/data/orats_schema.md (LOCK-ORATS-AUDIT):
+#   * Raw camelCase preserved for summaries columns: dlt25Iv30d,
+#     dlt75Iv30d, ivRank1y (bible canonical names per _SUMMARIES /
+#     _IVRANK schemas in src/optionsr/ingest/orats/schemas.py).
+#   * snake_case for cores/derived columns: atm_iv_30d, atm_iv_60d,
+#     iv_30d_smv, hv_30d (per _CORES / _SUMMARIES / _HVS persisted
+#     schemas).
+signal_formula:
+  entry_filters:
+    # L2 primary trade signal — implied 5%+ above realized HV
+    iv30d_ratio_min: 1.10                  # iv_30d_smv / hv_30d  (LOCK-019 TS-VRP family)
+    # IV-rank context: avoid both crushed-vol AND crisis regimes
+    ivRank1y_band: [0.30, 0.80]
+    # Term-structure: flat-to-mild-backwardation acceptable
+    ts_vrp_ratio_band: [0.95, 1.10]        # atm_iv_30d / atm_iv_60d  (LOCK-019)
+    # L3 dealer-positioning gate
+    gex_net_sign: 1                        # stable positive dealer GEX = mean-revert
+    # L1 price-state gate
+    oscillator_state: NEUTRAL
+  equations:
+    vrp_adj: "iv_30d_smv / hv_30d"
+    ts_vrp_ratio: "atm_iv_30d / atm_iv_60d"
+    iv_rank_band_check: "0.30 <= ivRank1y <= 0.80"
+
+# LOCK-017 primary model cap (mirrors config/feature_slots.yml entry).
+primary_features:
+  - vrp_adj                 # L2 primary (LOCK-019)
+  - ts_vrp_ratio            # L2 term-structure (LOCK-019)
+  - ivRank1y                # L2 percentile context (raw ORATS column name preserved)
+  - gex_net_sign            # L3 dealer positioning
+  - oscillator_state        # L1 price gate
+slot_count: 5
+at_cap: true
+
+# LOCK-018 advancement gate thresholds (memo pp. 101-102; mirrors
+# config/ship_rule.yaml; reproduced here for card-level provenance).
+#
+# Patch 5 — AUC threshold 0.55 (the 0.56 in the on-hold prompt line 296
+# was a one-char typo; memo p. 101-102 is the authoritative 0.55).
+ship_rules:
+  triple_stack:
+    auc_min: 0.55
+    dsr_min: 0.95            # strict-greater per LOCK-018
+    path_ic_min: 0.04
+    post_cost_sharpe_min: 1.0
+    history_min_days: 252
+
+# Patch 8 — meta_label_features list passes LOCK-016 visual-only linter.
+# Audit done at construction time against src/optionsr/features/registry.py
+# _BANNED_TOOLS (hiloelite, samcloud, swinglevels variants) and
+# _BANNED_PREFIXES ("visual_"). None of the names below contain a banned
+# substring or banned prefix; all pass _lock_016_lint().
+#
+# Memo §4 specifically called out:
+#   * squeeze_ultra.squeeze_type — replaced by squeeze_on (boolean form;
+#     the original .squeeze_type was a categorical chart-construct
+#     classifier that the memo flagged as likely visual-only).
+#   * hi_lo_pro.stoch_full_14 — retained; stoch_full_14 is a numeric
+#     stochastic value (not the chart construct). The LOCK-016 linter
+#     does not match the name; retaining per "linter is the gate, not
+#     human judgment" wording in handoff §P8.
+meta_label_features:
+  - ema_fib_stack__bull_aligned        # L1 — boolean alignment flag
+  - b3_ensemble__ensemble_score        # L1 composite (counts as 1 slot in LOCK-017 accounting)
+  - squeeze_on                         # L1 — boolean (replaces visual-flagged squeeze_type)
+  - hi_lo_pro__stoch_full_14           # L1 — numeric stochastic (linter-clean)
+  - momentum_continuation__score       # L1 — composite numeric
+  - quant_pivots__pivot_state          # L1 — pivot regime (numeric)
+  - ready_aim_fire__signal             # L1 — composite numeric
+  - reversal_signals__score            # L1 — composite numeric
+  - ten_x_bars__signal                 # L1 — composite numeric
+  - dlt25Iv30d                         # L2 — raw ORATS summaries column (camelCase preserved per ORATS bible)
+
+# Patch 6 — DROP confluence_weights (Board D6).
+# Confluence grade is binary (hit / miss against the binary trigger
+# panel), NOT a weighted-sum. Carrying confluence_weights here would
+# invite silent weighting drift. The position_sizing block intentionally
+# omits the weights map.
+position_sizing:
+  kelly_fraction: 0.25                  # f = 0.25 * (2Φ(p) − 1)
+  use_meta_labeler: true
+  confluence_grade: binary              # explicit; locks-out weight-map regressions
+
+regime_overrides:
+  vix_pause_threshold: 30               # LOCK-006 — pause sleeve when VIX ≥ 30
+
+# Provenance.
+references:
+  memo_section: "Research_Memo_v2.0 Part 6, Rank #2 (Strategy 005 VRP-IC-Index)"
+  reconciliation_memo: "PHASE9_reconciliation_memo.md §4 (Board-approved 2026-05-24 09:07 EDT, D1–D7)"
+  ship_rule_basis:
+    - "AFML López de Prado (2018) §14.2 (Deflated Sharpe)"
+    - "Bollerslev, Tauchen & Zhou (2009) — VRP economic content"
+    - "Bailey & López de Prado (2014) — DSR formula"
+  schema_basis: "tests/data/orats_schema.md (LOCK-ORATS-AUDIT, PR #73)"
