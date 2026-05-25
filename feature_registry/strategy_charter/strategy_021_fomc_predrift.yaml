@@ -1,0 +1,86 @@
+strategy_id: strategy_021_fomc_predrift
+name: "FOMC-PreDrift"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L2, L3]
+sleeve: M
+priority: null
+capacity_usd: null  # memo specifies max 0.30% NAV per FOMC event; no single-integer dollar cap
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+# ⚡ EVENT-DRIVEN: activates on FOMC meeting day T−1 (≈ 8 times/year per FOMC calendar).
+# MANDATORY close before FOMC announcement to eliminate binary announcement risk.
+
+universe:
+  - SPY
+  - SPX
+
+economic_rationale: |
+  The FOMC pre-drift activates on FOMC day T−1 (calendar event from L3 context). Market
+  tide: s_netp.net_prem_ticks_session > 0 on T−2 and T−1 (positive for ≥2 consecutive sessions). IV gate:
+  ivRank1y < 0.50 (L2; calls affordable). Pre-drift phenomenon per Lucca & Moench (2015): E[r_{T−1}] ≈
+  +0.49% per FOMC meeting day (pre-announcement window), documented 1994–2011.
+  Entry only when P(regime = calm) > 0.60 (calm regime required for pre-drift to dominate).
+
+data_signature:
+  orats:
+    - ivRank1y   # camelCase raw: IV rank gate (< 0.50 so calls are affordable)
+  uw:
+    - s_netp.net_prem_ticks_session   # L3: market tide (positive for ≥2 consecutive sessions at T-2 and T-1)
+  other:
+    - fomc_calendar                   # event trigger: FOMC meeting date (external calendar source)
+    - hmm_regime_posterior            # L2/L3: HMM calm-regime posterior probability
+
+entry_filters:
+  ivRank1y_max: 0.50                      # ivRank1y < 0.50 (calls affordable)
+  tide_positive_sessions_min: 2           # s_netp.net_prem_ticks_session > 0 on T-2 AND T-1
+  hmm_calm_prob_min: 0.60                 # P(regime = calm | VIX_t, tide_t) > 0.60
+  trigger_day: "FOMC_T_minus_1"          # calendar event gate
+
+primary_features:
+  - s_netp.net_prem_ticks_session   # L3 — primary: market tide positive at T-2 and T-1
+  - ivRank1y                        # L2 — calls affordability gate
+  - hmm_regime_posterior_calm       # L2/L3 — calm regime filter
+  - fomc_calendar_flag              # L3 — FOMC event context
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_netp.net_prem_ticks_session_T_minus_1
+  - s_netp.net_prem_ticks_session_T_minus_2
+  - s_iv.ivRank1y
+  - hmm_regime_posterior_calm
+  - fomc_calendar_flag
+  - ema_fib_stack.state
+
+expected_post_cost_sharpe: "0.6–0.9"
+
+position_sizing:
+  # z = 0.35·z_L2 + 0.65·z_L3 (L3-primary for event + tide)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # M sleeve: maximum position = 0.30% NAV per FOMC event (low-frequency: 8 meetings/year)
+  # MANDATORY close before FOMC announcement (eliminates binary announcement risk)
+  # Very small sample: requires 5+ years of FOMC data per AFML Ch. 7
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-006   # HMM regime-switching: calm-regime posterior gate
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09                 # per AFML Ch. 10 double-stack sizing table
+  max_position_pct_nav_per_event: 0.30        # M sleeve FOMC hard cap
+  mandatory_close_before_announcement: true   # eliminates binary announcement risk
+  frequency_per_year: 8                       # FOMC meetings/year
+  vega_budget_vert_days: 2                    # vert = 2 days = T-1 to announcement
+
+references:
+  memo_section: "Bucket C · Strategy 021 · pp. 41–42"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

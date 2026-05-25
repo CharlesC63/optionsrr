@@ -1,0 +1,88 @@
+strategy_id: strategy_018_dp_block_b1
+name: "DP-Block-B1"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L1, L3]
+sleeve: B1
+priority: null
+capacity_usd: null  # memo specifies $20–80k per name (implied by SR_net); no single integer
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+# ⚠ UW-DEPENDENT: requires UW /darkpool/{ticker} endpoint for s_dp.block_size_usd and
+# block_print_level. Will BLOCK until UW infra is on main.
+
+universe:
+  # General universe (not individually enumerated in memo)
+
+economic_rationale: |
+  The dark pool block print signal requires s_dp.block_size_usd ≥ 500,000 (UW /darkpool/{ticker} endpoint)
+  at a price level within 0.5% of quant_pivots.l1 or quant_pivots.l2:
+  block_at_support = (|block_print_level − l1| / l1 < 0.005) OR
+                     (|block_print_level − l2| / l2 < 0.005)
+  The L1 oversold gate: hi_lo_pro.values == −1 (stoch_full_14 < 20). Projected support quant_pivots.l1 is
+  derived from l1 = period_open − (ave_down / 100) × period_open.
+  L2 absent — no IV richness check means some put structures are entered when puts are expensive.
+
+data_signature:
+  orats: []   # L2 absent; no ORATS IV field required by the double-stack entry rule
+  uw:
+    - s_dp.block_size_usd       # L3 primary: dark pool block size (UW /darkpool/{ticker})
+    - s_dp.block_print_level    # L3: price level of the DP block print
+    - s_dp.net_dark_pool_side   # L3: contextual dark-pool direction
+    - hi_lo_pro.values          # L1: oversold gate (values == -1; stoch_full_14 < 20)
+    - hi_lo_pro.stoch_full_14   # L1: stochastic raw level
+    - quant_pivots.l1           # L1: projected support level 1
+    - quant_pivots.l2           # L1: projected support level 2
+  other: []
+
+entry_filters:
+  block_size_min_usd: 500000           # s_dp.block_size_usd >= $500,000
+  block_at_support_proximity_pct: 0.005 # block_print_level within 0.5% of quant_pivots.l1 or .l2
+  hi_lo_pro_values: -1                 # hi_lo_pro.values == -1 (stoch_full_14 < 20, oversold)
+
+primary_features:
+  - s_dp.block_size_usd         # L3 — primary: dark pool block size signal
+  - s_dp.block_print_level      # L3 — DP block price level
+  - quant_pivots.l1             # L1 — projected support pivot 1
+  - quant_pivots.l2             # L1 — projected support pivot 2
+  - hi_lo_pro.values            # L1 — oversold gate
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_dp.block_size_usd
+  - s_dp.block_print_level
+  - s_dp.net_dark_pool_side
+  - hi_lo_pro.values
+  - hi_lo_pro.stoch_full_14
+  - quant_pivots.l1
+  - quant_pivots.l2
+
+expected_post_cost_sharpe: "0.6–1.0"
+
+position_sizing:
+  # z = 0.45·z_L1 + 0.55·z_L3 (L3-primary dark pool)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # Block size s_dp.block_size_usd scales m linearly up to $5M block (above which no additional signal)
+  # B1 sleeve vega budget ≤ 0.40% NAV
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09         # per AFML Ch. 10 double-stack sizing table
+  block_size_linear_scale_cap_usd: 5000000  # no additional signal above $5M block
+  vega_budget_pct_nav: 0.40           # B1 sleeve hard cap
+  hold_days: 5                        # 5-day hold period per path-IC config
+
+references:
+  memo_section: "Bucket C · Strategy 018 · pp. 38–39"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
