@@ -1,0 +1,146 @@
+strategy_id: strategy_030_m_congress_sectorrotate
+name: "M-Congress-SectorRotate"
+version: 0.1.0
+bucket: E
+tier: 2
+confluence_grade: overlay  # macro-overlay grade — path-IC exempt per ship_rule.yaml
+
+# ⚠️  GATE NOTE: Bucket E overlay strategies do NOT use the standard AFML four-metric gate
+# (LOCK-018: DSR > 0.95, AUC ≥ 0.55, path-IC ≥ 0.04 standalone, max-DD / √252 ≤ threshold).
+# This overlay is path-IC exempt at the per-name level; path-IC ≥ 0.04 IS evaluated via
+# triple-barrier at the congress-cluster event level (vert = 30 on daily bars, 30–60 DTE
+# holding window). AUC ≥ 0.55 is binding (small-sample constraint; 15–25 events/year across
+# 11 sector ETFs). Minimum 5-year history required for reliable CPCV per AFML Ch. 3 and Ch. 7.
+# A separate governance decision record (distinct from LOCK-018) is required.
+# Regime Agent (LOCK-006) validation is mandatory (macro regime gate: P_HMM(calm) > 0.60).
+
+layers: [L4, L3]  # portfolio-level: L4 = congress cluster signal, L3 = sector tide
+sleeve: M
+priority: 30
+capacity_usd: null  # M-sleeve macro cap ≤ 0.40% NAV per sector ETF; max 3 concurrent sector overlays
+status: paper
+maximum_promotion: current_live  # Bucket E overlays: governance may allow current_live
+
+universe:
+  # 11 sector ETFs — standard SPDR sector suite (congress cluster trades on these)
+  - "XLK"   # Technology
+  - "XLV"   # Health Care
+  - "XLF"   # Financials
+  - "XLE"   # Energy
+  - "XLI"   # Industrials
+  - "XLC"   # Communication Services
+  - "XLY"   # Consumer Discretionary
+  - "XLP"   # Consumer Staples
+  - "XLU"   # Utilities
+  - "XLRE"  # Real Estate
+  - "XLB"   # Materials
+
+# ── Bucket E special flags ────────────────────────────────────────────────────
+purpose: "Sector rotation governance"
+is_alpha_strategy: false          # governance/overlay classification; alpha is secondary
+is_governance_required: true      # required by DSR constraint (LOCK-006 Regime Agent mandatory)
+benchmark_only: false
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Bucket E overlays are path-IC exempt (IC assessed at congress-cluster event level, not per-name)
+path_ic_exempt: true
+
+economic_rationale: |
+  The congress cluster signal requires ≥2 members from the same committee purchasing the same
+  sector ETF within 30 days (L4, from UW /stock/{ticker}/insider-buy-sells filtered by congress
+  role). The Bayesian posterior update for the sector-level signal:
+    P(sector_outperform | cluster_k) = ∏_{i=1}^{k} L_i · P₀ / Z
+  where L_i = likelihood ratio for the i-th congress purchase (scaled by
+  s_sm.congress_member_seniority_score; chair ≈ 3.5, member ≈ 2.0). With k = 2 committee
+  members from same sector: P(outperform | cluster_2) ≈ 0.72–0.80.
+  Sector tide: s_netp.net_prem_ticks_5d for the sector ETF > 0 for ≥5 days (L3).
+  Macro regime gate: P_HMM(calm) > 0.60 (Regime Agent, L2 proxy).
+
+  Sector rotation alpha from congress cluster (Ziobrowski 2004 at sector level):
+    α_sector = r̄_sector_60d − r̄_benchmark_60d ≈ 8–12%/yr (sector-level, committee-specific)
+  After 2-day filing lag adjustment and bid-ask cost:
+    E[π_sector_call] = α_sector · (60/252) · S_ETF · Δ_call − lag_decay · α_sector − c_spread
+  lag_decay ≈ 0.20 (20% alpha dissipated in 2-day filing lag window).
+  HMM posterior regime gate reduces false-positive trades in crisis regimes.
+
+  Position sizing: z = 0.20·z_L2_regime + 0.30·z_L3_sector_tide + 0.50·z_L4_cluster.
+  Bet size m = 2Φ(z) − 1; f = 0.25·m. M-sleeve macro cap ≤ 0.40% NAV per sector ETF.
+  congress_member_seniority_score scales the z_L4 component: chair signals receive
+  z_L4 × 1.5 boost. Maximum 3 concurrent sector overlays.
+
+  Path-IC target: ≥ 0.04 via triple-barrier (pt = 1.50, sl = 1.0, vert = 30) on daily bars
+  over the 30–60 DTE holding window. Labels per congress-cluster event (very sparse — 15–25
+  per year across 11 sector ETFs). Minimum 5-year history for reliable CPCV per AFML Ch. 3
+  and Ch. 7 (López de Prado). AUC ≥ 0.55 binding (small sample constraint).
+
+data_signature:
+  orats:
+    - "atmIv30d"    # 30d ATM IV — for sector ETF call pricing
+    - "atmIv60d"    # 60d ATM IV — holding period vol context
+    - "wksNextErn"  # earnings clearance for sector ETF options
+  uw:
+    - "s_sm.congress_member_seniority_score"  # L4: seniority weight (chair ≈ 3.5, member ≈ 2.0)
+    - "s_sm.insider_buy_count_30d"            # L4: congress purchase count (committee filter applied)
+    # Source endpoint: UW /stock/{ticker}/insider-buy-sells (filtered by congress role)
+    - "s_netp.net_prem_ticks_5d"             # L3: sector ETF 5-day net premium ticks
+    # Source endpoint: UW S-NETP sector-level endpoint
+  other:
+    - "HMM_Regime_Agent_posterior_calm"      # L2 proxy: macro regime gate (LOCK-006)
+    - "congress_committee_membership"         # external: committee membership registry
+    - "congress_filing_date"                  # external: STOCK Act disclosure filing date
+
+entry_filters:
+  congress_cluster_min_members: 2                  # ≥2 members from same committee in same sector ETF
+  congress_cluster_window_days: 30                 # all purchases within 30-day window
+  sector_net_prem_ticks_5d_positive: true          # s_netp.net_prem_ticks_5d > 0 for sector ETF
+  min_consecutive_sessions_tide: 5                 # ≥5 consecutive days of positive sector tide
+  hmm_calm_probability_min: 0.60                  # P_HMM(calm) > 0.60 — macro regime gate
+  max_concurrent_sector_overlays: 3               # maximum 3 concurrent active sector positions
+
+primary_features:
+  - "s_sm.congress_member_seniority_score"   # L4 — cluster seniority-weighted signal
+  - "s_sm.insider_buy_count_30d"             # L4 — committee purchase count
+  - "s_netp.net_prem_ticks_5d"              # L3 — sector tide
+  - "HMM_Regime_Agent_posterior_calm"        # L2 proxy — macro regime gate
+
+slot_count: 3       # maximum 3 concurrent sector overlays
+at_cap: false
+
+# Congress-cluster event labels for meta-labeling (sparse; 15–25 events/year)
+meta_label_features:
+  - "s_sm.congress_member_seniority_score"   # L4 — seniority weight (Bayesian likelihood ratio)
+  - "s_sm.insider_buy_count_30d"             # L4 — cluster size
+  - "s_netp.net_prem_ticks_5d"              # L3 — sector tide confirmation
+  - "HMM_Regime_Agent_posterior_calm"        # regime gate feature
+
+# Documented sector-level alpha from congress clustering (Ziobrowski et al. 2004)
+expected_post_cost_sharpe: "0.8–1.5"  # when congress clustering is strong;
+                                        # after 2-day filing lag decay (≈20% alpha dissipated)
+                                        # and options bid-ask spread
+
+position_sizing:
+  # z = 0.20·z_L2_regime + 0.30·z_L3_sector_tide + 0.50·z_L4_cluster
+  # m = 2Φ(z) − 1; f = 0.25·m
+  # chair signals: z_L4 × 1.5 boost
+  # M-sleeve macro cap: ≤ 0.40% NAV per sector ETF
+  kelly_fraction: 0.25           # 0.25·m
+  max_position_pct_nav: 0.004    # ≤ 0.40% NAV per sector ETF
+  z_l4_chair_boost: 1.5          # chair-level seniority multiplier on z_L4
+  use_meta_labeler: false         # governance overlay; meta-labeler not controlling activation
+  confluence_grade: binary
+  z_weights:
+    L2_regime: 0.20
+    L3_sector_tide: 0.30
+    L4_cluster: 0.50
+
+lock_dependencies:
+  - LOCK-006   # Regime Agent (HMM) — mandatory for M-sleeve activation / macro regime gate
+
+regime_overrides:
+  activated_by_regime_agent: true     # M-sleeve macro overlay requires Regime Agent validation
+  calm_regime_required: true          # P_HMM(calm) > 0.60 — crisis regimes suppress entry
+  hmm_crisis_suppression: true        # HMM posterior gate reduces false-positive trades in crisis
+
+references:
+  memo_section: "Bucket E · Strategy 030 · pp. 53–54"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

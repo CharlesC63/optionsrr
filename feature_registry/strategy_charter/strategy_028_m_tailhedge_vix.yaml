@@ -1,0 +1,118 @@
+strategy_id: strategy_028_m_tailhedge_vix
+name: "M-TailHedge-VIX"
+version: 0.1.0
+bucket: E
+tier: 2
+confluence_grade: overlay  # macro-overlay grade — path-IC exempt per ship_rule.yaml
+
+# ⚠️  GATE NOTE: Bucket E overlay strategies do NOT use the standard AFML four-metric gate
+# (LOCK-018: DSR > 0.95, AUC ≥ 0.55, path-IC ≥ 0.04 standalone, max-DD / √252 ≤ threshold).
+# Overlays are path-IC exempt: IC is assessed at the PORTFOLIO level (IC_hedge =
+# Corr(hedge_P&L, −R_portfolio)), not standalone. A separate governance decision record
+# (distinct from LOCK-018) is required — Regime Agent (LOCK-006) validation is mandatory.
+# Promotion to current_live requires separate governance review per DSR constraint
+# (is_governance_required: true).
+
+layers: [L2, L3]  # portfolio-level application; L2 = VIX term structure, L3 = market tide
+sleeve: M
+priority: 28
+capacity_usd: null  # sized as 3–8% of NAV in VIX calls or SPX put spreads; no fixed capacity integer
+status: paper
+maximum_promotion: current_live  # Bucket E overlays: governance may allow current_live
+
+universe:
+  - "SPX"     # SPX put spreads (primary hedge vehicle)
+  - "VIX"     # VIX calls (primary hedge vehicle)
+  - "SPXW"    # SPX weekly options for put spread construction
+
+# ── Bucket E special flags ────────────────────────────────────────────────────
+purpose: "Portfolio risk overlay"
+is_alpha_strategy: false          # not an alpha strategy — hedge carries negative standalone return
+is_governance_required: true      # required by DSR constraint (LOCK-006 Regime Agent mandatory)
+benchmark_only: false
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Bucket E overlays are path-IC exempt (IC assessed at portfolio level, not standalone)
+path_ic_exempt: true
+
+economic_rationale: |
+  The HMM Regime Agent classifies crisis when the VIX term structure inverts:
+  atmIv30d_VIX / atmIv60d_VIX > 1.10 (VIX front elevated vs. back). Market tide strongly
+  negative: s_netp.net_prem_ticks_5d < −0.30 for ≥3 consecutive sessions (L3).
+  HMM posterior update:
+    P(crisis | VIX_t, tide_t) = P(VIX_t, tide_t | crisis) · P_prior(crisis) / Z
+  Entry: P(crisis) > 0.60 from HMM posterior. Negative VIX term structure slope_TS < 0 confirms.
+
+  Optimal tail hedge weight minimizing portfolio variance (Roncalli, 2023):
+    w* = −Cov(V_tail, R_port) / Var(V_tail)
+  where V_tail = P&L of the VIX call / SPX put spread hedge and R_port = portfolio return.
+  Hedge expected carry (negative standalone):
+    E[π_hedge_daily] = Θ_hedge · 1 − (1−p_crisis) · Δ · μ_calm
+  Expected portfolio Sharpe improvement (tail hedge with w*):
+    SR_portfolio_hedged = SR_unhedged + w* · IC_hedge · √(N_crisis/N_total) / σ_hedge
+  Portfolio-level benefit measured as maximum drawdown reduction, not standalone return.
+
+  Position sizing: z = 0.65·z_L3_crisis + 0.35·z_L2_VIX.
+  Bet size m = 2Φ(z) − 1 (applied as hedge notional, not alpha notional).
+  w* scaled to 3–8% of NAV in VIX calls or SPX put spreads (standard tail hedge allocation
+  per Taleb/Spitznagel literature). M-sleeve macro overlay: activated by Regime Agent
+  independently of per-strategy signals.
+
+data_signature:
+  orats:
+    - "atmIv30d"   # ATM IV 30d — used for VIX products (atmIv30d_VIX in crisis check)
+    - "atmIv60d"   # ATM IV 60d — used for VIX products (atmIv60d_VIX in crisis check)
+    # Derived ratio: atmIv30d / atmIv60d for VIX products > 1.10 = crisis signal
+  uw:
+    - "s_netp.net_prem_ticks_5d"   # L3: market tide 5-day net premium ticks
+                                    # Source endpoint: UW S-NETP market-tide endpoint
+  other:
+    - "HMM_Regime_Agent_posterior"  # HMM crisis-state probability (LOCK-006)
+    - "VIX_term_structure_slope"    # slope_TS — directional confirmation of inversion
+
+entry_filters:
+  hmm_crisis_probability_min: 0.60          # P(crisis) > 0.60 from HMM posterior
+  atmIv30d_atmIv60d_ratio_min: 1.10         # VIX front/back ratio — term structure inverted
+  net_prem_ticks_5d_max: -0.30              # market tide strongly negative
+  min_consecutive_sessions_tide: 3          # ≥3 consecutive sessions of strong negative tide
+  vix_term_structure_slope_lt_zero: true    # slope_TS < 0 confirms inversion
+
+primary_features:
+  - "atmIv30d_atmIv60d_ratio"        # L2 — VIX term structure inversion
+  - "s_netp.net_prem_ticks_5d"       # L3 — market tide signal
+  - "HMM_Regime_Agent_posterior"     # Regime Agent crisis-state probability
+
+slot_count: null    # overlay; no fixed slot count — activated per crisis episode
+at_cap: false
+
+# Macro-overlay strategies require governance meta-labeling; crisis-episode labels
+meta_label_features:
+  - "HMM_Regime_Agent_posterior"     # primary regime classification input
+  - "atmIv30d_atmIv60d_ratio"        # L2 crisis confirmation
+  - "s_netp.net_prem_ticks_5d"       # L3 tide confirmation
+
+# Negative standalone carry by design; portfolio-level benefit = drawdown reduction
+expected_post_cost_sharpe: "N/A (standalone carry negative: −0.3 to −0.8)"
+# Portfolio-level benefit: measured as reduction in maximum drawdown, not standalone return
+
+position_sizing:
+  # z = 0.65·z_L3_crisis + 0.35·z_L2_VIX
+  # m = 2Φ(z) − 1 (applied as hedge notional, not alpha notional)
+  # w* scaled to 3–8% of NAV in VIX calls or SPX put spreads
+  kelly_fraction: null       # not applicable — sized as w* per Roncalli (2023) formula
+  hedge_pct_nav_min: 0.03    # 3% NAV minimum tail hedge allocation
+  hedge_pct_nav_max: 0.08    # 8% NAV maximum tail hedge allocation
+  use_meta_labeler: false    # governance overlay; meta-labeler does not control activation
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-006   # Regime Agent (HMM) — mandatory for M-sleeve activation
+
+regime_overrides:
+  activated_by_regime_agent: true   # M-sleeve macro overlay activated independently by Regime Agent
+  crisis_entry_threshold: 0.60      # P(crisis) > 0.60
+  crisis_episode_min_duration_days: 3  # ≥3 consecutive days of crisis state
+
+references:
+  memo_section: "Bucket E · Strategy 028 · pp. 50–52"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

@@ -1,0 +1,98 @@
+strategy_id: strategy_027_l3_flow_baseline
+name: "L3-Flow-Baseline"
+version: 0.1.0
+bucket: D
+tier: 3  # Benchmark only — not an alpha tier
+confluence_grade: single_layer
+
+# ⚠️  GATE NOTE: Bucket D strategies do NOT use the standard AFML four-metric gate
+# (LOCK-018: DSR > 0.95, AUC ≥ 0.55, path-IC ≥ 0.04, max-DD / √252 ≤ threshold).
+# They exist solely as benchmark / feeder signals; their sub-threshold metrics are
+# EXPECTED and diagnostic, not disqualifying.  A separate lightweight gate record
+# (distinct from LOCK-018) is required before this signal is wired into the
+# meta-labeler feature store as L3_score.
+
+layers: [L3]
+sleeve: A  # paper only per LOCK-015
+priority: 27
+capacity_usd: null  # benchmark; maximum paper position = 0.40% NAV per name (paper sizing only)
+status: paper
+maximum_promotion: current_paper  # hard cap per LOCK-015 — single-layer cannot reach current_live
+
+universe:
+  # Applied over the same spec-target universe as the stack strategies.
+  # UW flow data is ticker-specific; universe bounded by UW coverage.
+  - "spec_target_universe"  # placeholder — resolved at runtime via universe registry
+
+# ── Bucket D special flags ────────────────────────────────────────────────────
+purpose: "L3 baseline — feeds L3_score in confluence model"
+is_alpha_strategy: false     # BENCHMARK ONLY — alpha NOT expected at single-layer
+benchmark_only: true
+is_governance_required: false  # governance requirement is a Bucket E attribute
+# ─────────────────────────────────────────────────────────────────────────────
+
+economic_rationale: |
+  Pure L3 flow signal: s_flow.premium_weighted_side > 0.30 ONLY — no L1/L2/L4 filters.
+  The single-layer L3 flow score:
+    L3_score = clip(s_flow.premium_weighted_side, −1, +1)
+  The premium-weighted side is net_premium / total_premium across all option opens in the
+  session (from UW /stock/{ticker}/flow-alerts). Threshold 0.30 = net bullish premium
+  represents ≥65% of total premium. This is a BENCHMARK signal.
+
+  Edge context: Standalone flow signal gross Sharpe ≈ 0.3–0.6 per r/algotrading (2026)
+  30-day backtest on UW data. After options bid-ask cost c:
+    SR_net = SR_gross − c · √(N/σ) ≈ 0.45 − 0.22 = 0.23
+  False sweep rate (single sweep without repeat) reduces AUC: AUC_L3_alone ≈ 0.51–0.54
+  (below 0.55 ship-rule gate). DSR correction (aggressive flow strategies have negative skew
+  from gap risk): DSR ≈ SR_net × 0.65 ≈ 0.15 << 0.95 gate.
+
+  Flow persistence adds signal: s_flow.repeat_sweep_count_5d (LOCK-011) would significantly
+  improve AUC toward 0.55–0.60 when added to the feature set (justifying Strategy 014's
+  triple-stack upgrade). This benchmark isolates the pure L3 contribution.
+
+data_signature:
+  orats: []  # L3-only signal; no ORATS fields consumed directly
+  uw:
+    - "s_flow.premium_weighted_side"      # core L3 flow score input (net_prem / total_prem)
+    - "s_flow.repeat_sweep_count_5d"      # flow persistence sub-signal (diagnostic; LOCK-011)
+    # Source endpoint: UW /stock/{ticker}/flow-alerts
+  other: []
+
+entry_filters:
+  premium_weighted_side_min: 0.30   # s_flow.premium_weighted_side > 0.30
+                                     # (net bullish premium ≥ 65% of total)
+  # No L1/L2/L4 filters — pure single-layer per benchmark design
+
+primary_features:
+  - "s_flow.premium_weighted_side"   # L3 — core flow direction signal
+
+slot_count: null   # not specified; benchmark signal wired to feature store, not live slots
+at_cap: false
+
+# L3-only benchmark does not require meta-labeler features (it IS the L3 feeder)
+meta_label_features: []
+
+# Path-IC diagnostic (not a gate): L3-only typically produces path-IC 0.01–0.02 in purged
+# CPCV, demonstrating why AUC fails in isolation per AFML Ch. 3 and Ch. 7.
+# Triple-barrier params (diagnostic): pt = 1.0, sl = 0.80, vert = 5 on daily bars.
+expected_post_cost_sharpe: "0.3–0.6"  # gross ≈ 0.3–0.6 per r/algotrading (2026) 30-day backtest;
+                                       # post-cost with options spreads, standalone flow is borderline;
+                                       # fails AUC in isolation (too many false sweeps)
+
+position_sizing:
+  # f = 0.25·(2Φ(z_L3) − 1). Benchmark sizing only (paper trading).
+  # Maximum paper position = 0.40% NAV per name. Cannot reach current_live per LOCK-015.
+  kelly_fraction: 0.25        # 0.25·m; m = 2Φ(z_L3) − 1
+  max_position_pct_nav: 0.004 # 0.40% NAV per name — paper ceiling
+  use_meta_labeler: false     # benchmark feeder; meta-labeler is the consumer, not the controller
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-011   # s_flow.repeat_sweep_count_5d (S-FLOW-PERSIST) — diagnostic reference
+  - LOCK-015   # single-layer cannot be promoted to current_live
+
+regime_overrides: {}  # no regime overrides for standalone benchmark signal
+
+references:
+  memo_section: "Bucket D · Strategy 027 · pp. 49–50"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

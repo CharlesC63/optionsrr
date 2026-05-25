@@ -1,0 +1,101 @@
+strategy_id: strategy_026_l2_vrp_baseline
+name: "L2-VRP-Baseline"
+version: 0.1.0
+bucket: D
+tier: 3  # Benchmark only — not an alpha tier
+confluence_grade: single_layer
+
+# ⚠️  GATE NOTE: Bucket D strategies do NOT use the standard AFML four-metric gate
+# (LOCK-018: DSR > 0.95, AUC ≥ 0.55, path-IC ≥ 0.04, max-DD / √252 ≤ threshold).
+# They exist solely as benchmark / feeder signals; their sub-threshold metrics are
+# EXPECTED and diagnostic, not disqualifying.  A separate lightweight gate record
+# (distinct from LOCK-018) is required before this signal is wired into the
+# meta-labeler feature store as L2_score.
+
+layers: [L2]
+sleeve: D  # paper only per LOCK-015
+priority: 26
+capacity_usd: null  # benchmark; paper sizing only
+status: paper
+maximum_promotion: current_paper  # hard cap per LOCK-015 — single-layer cannot reach current_live
+
+universe:
+  # Applied over the same VRP-eligible universe as the multi-stack strategies.
+  # Index options (SPY, QQQ, etc.) are primary; per-name equities with liquid options secondary.
+  - "vrp_eligible_universe"  # placeholder — resolved at runtime via universe registry
+
+# ── Bucket D special flags ────────────────────────────────────────────────────
+purpose: "L2 baseline — feeds L2_score in confluence model"
+is_alpha_strategy: false     # BENCHMARK ONLY — alpha NOT expected at single-layer
+benchmark_only: true
+is_governance_required: false  # governance requirement is a Bucket E attribute
+# ─────────────────────────────────────────────────────────────────────────────
+
+economic_rationale: |
+  Pure L2 VRP signal: iv30d / orFcst20d > 1.15 ONLY — no L1/L3/L4 filters.
+  The single-layer L2 score:
+    L2_score = clip((iv30d/orFcst20d − 1.0) / 0.30, −1, +1)
+  This is a BENCHMARK signal establishing the standalone L2 (VRP) edge. The entry threshold
+  1.15 captures the upper quartile of VRP richness per ORATS historical distribution.
+
+  VRP identity in variance terms:
+    VRP = E_Q[σ²] − E_P[σ²] ≈ iv30d² − orFcst20d²
+
+  Edge context: Gross VRP Sharpe (Fallon, Park & Yu 2015): SR_gross ≈ 0.6 for SPY options.
+  After bid-ask and slippage (c ≈ 1.5 bps/day for index options):
+    SR_net = SR_gross − c · √(N/σ) ≈ 0.6 − 1.5 × √(52/1.5%) ≈ 0.6 − 0.23 = 0.37
+  (using weekly rebalance N = 52). DSR correction for negative skewness (VRP selling has
+  left tail): DSR ≈ SR_net × correction ≈ 0.37 × 0.70 = 0.26 << 0.95 gate.
+  SR_net ≈ 0.37 fails DSR gate without L3 regime filter — demonstrating the need for at
+  minimum a double-stack upgrade.
+
+data_signature:
+  orats:
+    - "iv30d"          # 30-day implied volatility (constant maturity)
+    - "orFcst20d"      # ORATS earnings-adjusted 20-day forecast volatility
+    - "ivRank1y"       # 252-day IV rank (min-max normalized) — context/attribution
+    - "atmIv30d"       # ATM IV 30d — used in VRP identity decomposition
+    - "atmIv60d"       # ATM IV 60d — term-structure context
+    - "wksNextErn"     # weeks to next earnings — L2 clearance check
+    - "slope"          # surface slope (maturity axis) — diagnostic
+    - "deriv"          # surface curvature — diagnostic
+  uw: []
+  other: []
+
+entry_filters:
+  iv30d_orFcst20d_ratio_min: 1.15   # iv30d / orFcst20d > 1.15 (upper quartile VRP richness)
+  # No L1/L3/L4 filters — pure single-layer per benchmark design
+
+primary_features:
+  - "iv30d_orFcst20d_ratio"    # L2 — core VRP richness ratio (iv30d/orFcst20d)
+  - "ivRank1y"                 # L2 — IV rank context
+  - "atmIv30d_atmIv60d_ratio"  # L2 — term-structure shape (front-back)
+
+slot_count: null   # not specified; benchmark signal wired to feature store, not live slots
+at_cap: false
+
+# L2-only benchmark does not require meta-labeler features (it IS the L2 feeder)
+meta_label_features: []
+
+# Path-IC diagnostic (not a gate): L2-only typically produces path-IC 0.01–0.03 in purged
+# CPCV, demonstrating single-layer post-cost degradation per AFML Ch. 3 and Ch. 7.
+# Triple-barrier params (diagnostic): pt = 1.0, sl = 0.80, vert = 20 on daily bars.
+expected_post_cost_sharpe: "0.4–0.7"  # gross ≈ 0.6 per Fallon, Park & Yu (2015);
+                                       # net after options costs 0.4–0.5;
+                                       # fails DSR in vol-spike years without L3 regime gate
+
+position_sizing:
+  # f = 0.25·(2Φ(z_L2) − 1). Benchmark sizing only (paper trading).
+  # Cannot reach current_live per LOCK-015.
+  kelly_fraction: 0.25        # 0.25·m; m = 2Φ(z_L2) − 1
+  use_meta_labeler: false     # benchmark feeder; meta-labeler is the consumer, not the controller
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-015   # single-layer cannot be promoted to current_live
+
+regime_overrides: {}  # no regime overrides for standalone benchmark signal
+
+references:
+  memo_section: "Bucket D · Strategy 026 · pp. 48–49"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
