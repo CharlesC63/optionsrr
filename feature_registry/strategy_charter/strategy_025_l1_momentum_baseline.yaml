@@ -1,0 +1,104 @@
+strategy_id: strategy_025_l1_momentum_baseline
+name: "L1-Momentum-Baseline"
+version: 0.1.0
+bucket: D
+tier: 3  # Benchmark only — not an alpha tier
+confluence_grade: single_layer
+
+# ⚠️  GATE NOTE: Bucket D strategies do NOT use the standard AFML four-metric gate
+# (LOCK-018: DSR > 0.95, AUC ≥ 0.55, path-IC ≥ 0.04, max-DD / √252 ≤ threshold).
+# They exist solely as benchmark / feeder signals; their sub-threshold metrics are
+# EXPECTED and diagnostic, not disqualifying.  A separate lightweight gate record
+# (distinct from LOCK-018) is required before this signal is wired into the
+# meta-labeler feature store.
+
+layers: [L1]
+sleeve: A  # paper only per LOCK-015
+priority: 25
+capacity_usd: null  # benchmark; NAV exposure capped at 0.50% per name (paper sizing only)
+status: paper
+maximum_promotion: current_paper  # hard cap per LOCK-015 — single-layer cannot reach current_live
+
+universe:
+  # No specific ticker universe enumerated in memo for this benchmark.
+  # Applied over the same spec-target universe as the stack strategies
+  # (approx. 150–200 names + 11 sector ETFs) but signal is per-name L1 only.
+  - "spec_target_universe"  # placeholder — resolved at runtime via the universe registry
+
+# ── Bucket D special flags ────────────────────────────────────────────────────
+purpose: "L1 baseline — feeds L1_score in confluence model"
+is_alpha_strategy: false     # BENCHMARK ONLY — alpha NOT expected at single-layer
+benchmark_only: true
+is_governance_required: false  # governance requirement is a Bucket E attribute
+# ─────────────────────────────────────────────────────────────────────────────
+
+economic_rationale: |
+  Pure L1 momentum: EMA-stack bull alignment (C_slope = 1.0) AND RAF FIRE_LONG
+  (ready_aim_fire.values == +3). No L2/L3/L4 filters. The single-layer L1 score is
+  L1_score = (1/8) · (raf_norm + su_norm + efs_norm + hlp_norm + txb_norm + mc_norm + rs_norm + b3_norm)
+  with all sub-parts normalized to [−1,+1] per the confluence framework. This is a BENCHMARK
+  signal — its output feeds L1_score in the meta-labeler feature store.
+
+  Edge context: Jegadeesh & Titman (1993) gross Sharpe ≈ 0.5–0.8 annualized for 3–12 month
+  momentum. After options bid-ask cost c per trade and slippage, post-cost SR degrades per the
+  Sharpe attenuation formula:
+    SR_net = SR_gross − c · √(N/σ)
+  For daily options rebalancing (N ≈ 252/year), c = 2 bps/day, σ_daily ≈ 1.5%:
+  SR attenuation ≈ 0.22. SR_gross = 0.55 → SR_net ≈ 0.33. The DSR correction for options
+  negative skewness further reduces: DSR ≈ 0.55 × 0.65 (skew correction) ≈ 0.36 — below the
+  DSR > 0.95 ship-rule gate. This benchmark establishes the L1 isolation Sharpe for attribution
+  analysis.
+
+data_signature:
+  orats: []  # L1-only signal; no ORATS fields consumed directly
+  uw:
+    - "ready_aim_fire.values"          # RAF state: +3 = FIRE_LONG
+    - "ema_fib_stack.state"            # EMA-stack alignment; 'bull' required
+    - "ema_fib_stack.c_slope"          # slope = 1.0 (bull)
+    - "b3_score.ensemble_score"        # sub-component of L1_score composite
+    - "hi_lo_pro.values"               # hlp_norm sub-component
+    - "ten_x_bars.adx"                 # trend strength sub-component
+    - "reversal_signals.values"        # rs_norm sub-component
+  other: []
+
+entry_filters:
+  ema_fib_stack_state: "bull"           # ema_fib_stack.state == 'bull'
+  ready_aim_fire_values: 3             # ready_aim_fire.values == +3 (FIRE_LONG)
+  # No L2/L3/L4 filters — pure single-layer per benchmark design
+
+primary_features:
+  - "ema_fib_stack.state"              # L1 — EMA-stack bull alignment
+  - "ema_fib_stack.c_slope"           # L1 — slope == 1.0
+  - "ready_aim_fire.values"           # L1 — RAF FIRE_LONG (+3)
+
+slot_count: null   # not specified; benchmark signal wired to feature store, not live slots
+at_cap: false
+
+# L1-only benchmark does not require meta-labeler features (it IS the L1 feeder)
+meta_label_features: []
+
+# Path-IC diagnostic (not a gate): L1-only typically produces 0.01–0.03 in purged CPCV,
+# below the 0.04 ship-rule threshold — expected and intentional for a benchmark.
+expected_post_cost_sharpe: "0.3–0.6"  # gross 0.5–0.8 per Jegadeesh & Titman (1993);
+                                       # net after options bid/ask costs and slippage 0.2–0.5;
+                                       # fails DSR at reasonable sample sizes
+
+position_sizing:
+  # f = 0.25·m = 0.25·(2Φ(z_L1) − 1). Benchmark sizing only (paper trading).
+  # Maximum paper position = 0.50% NAV per name. Cannot reach current_live per LOCK-015.
+  kelly_fraction: 0.25        # 0.25·m; m = 2Φ(z_L1) − 1
+  max_position_pct_nav: 0.005 # 0.50% NAV per name — paper ceiling
+  use_meta_labeler: false     # benchmark feeder; meta-labeler is the consumer, not the controller
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-015   # single-layer cannot be promoted to current_live
+
+# Bucket D is NOT path-IC exempt (path-IC is measured diagnostically, not as a gate)
+# path_ic_exempt: false  # omitted — Bucket D uses diagnostic IC, not a gate exemption
+
+regime_overrides: {}  # no regime overrides for standalone benchmark signal
+
+references:
+  memo_section: "Bucket D · Strategy 025 · pp. 47–48"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
