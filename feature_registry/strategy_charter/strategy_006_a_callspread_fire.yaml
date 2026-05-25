@@ -1,0 +1,98 @@
+strategy_id: strategy_006_a_callspread_fire
+name: "A-CallSpread-Fire"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: A
+priority: 2
+capacity_usd: 150000   # $50–150k per name
+status: paper
+maximum_promotion: current_paper
+universe: []   # top 150 liquid names
+
+economic_rationale: |
+  Trend-continuation strategy entering long call spreads when the EMA Fibonacci stack is in
+  full bull alignment and the Ready-Aim-Fire indicator fires FIRE_LONG. Edge derives from
+  trend momentum: close > EMA_8 > EMA_13 > EMA_21 > EMA_34 > EMA_55 > EMA_89 (slope
+  coherence C_slope = 1.0) combined with squeeze FIRE and persistent bullish institutional
+  flow (repeat sweeps). The IV rank gate (< 0.70) ensures calls are affordable. Triple-stack
+  filtering reduces trade frequency by ~70% vs L1-only, materially improving SR_net. Failure
+  mode: whipsaw — squeeze fires into choppy regime; TEMA filter (ready_aim_fire.tema_state
+  == +1) mitigates.
+
+data_signature:
+  orats:
+    - ivRank1y    # raw camelCase: 1-year IV rank
+  uw:
+    - s_flow      # premium_weighted_side, repeat_sweep_count_5d
+  other:
+    - ema_fib_stack.state            # EMA Fibonacci stack state
+    - ema_fib_stack.all_rising       # slope coherence check
+    - ready_aim_fire.values          # RAF signal value (+3 = FIRE_LONG)
+    - ready_aim_fire.sc              # stochastic accumulator depth
+    - ready_aim_fire.tema_state      # TEMA state
+    - ready_aim_fire.fisher          # Fisher transform of k3
+    - squeeze_ultra.values           # squeeze state (+1 = IDEAL_LONG)
+    - squeeze_ultra.squeeze_type     # squeeze type
+    - squeeze_ultra.stack_long       # stack long flag
+    - ten_x_bars.plus_di             # DMI positive
+    - ten_x_bars.minus_di            # DMI negative
+    - momentum_continuation.macd_hist # MACD histogram
+
+entry_filters:
+  ema_fib_stack_state: bull                  # ema_fib_stack.state == 'bull' (L1)
+  ready_aim_fire_values: 3                   # FIRE_LONG (L1)
+  squeeze_ultra_values: 1                    # IDEAL_LONG (L1)
+  ivRank1y_max: 0.70                         # s_iv.ivRank1y < 0.70 (L2)
+  flow_premium_weighted_side_min: 0.20       # s_flow.premium_weighted_side > 0.20 (L3)
+  repeat_sweep_count_5d_min: 2              # s_flow.repeat_sweep_count_5d >= 2 (L3, S-FLOW-PERSIST)
+
+primary_features:
+  - ema_fib_stack.state
+  - ready_aim_fire.fisher
+  - ready_aim_fire.sc
+  - squeeze_ultra.squeeze_type
+  - ivRank1y
+  - s_flow.premium_weighted_side
+  - s_flow.repeat_sweep_count_5d
+slot_count: 5
+at_cap: false
+
+meta_label_features:
+  - ema_fib_stack.state               # EMA bull alignment — L1
+  - ready_aim_fire.fisher             # Fisher transform of k3 — L1
+  - ready_aim_fire.sc                 # accumulator depth — L1
+  - squeeze_ultra.squeeze_type        # squeeze type — L1
+  - squeeze_ultra.stack_long          # stack long — L1
+  - s_iv.ivRank1y                     # IV rank — L2
+  - s_flow.premium_weighted_side      # net call premium — L3
+  - s_flow.repeat_sweep_count_5d      # repeat sweeps (S-FLOW-PERSIST) — L3
+  - ten_x_bars.plus_di_minus_minus_di # DMI spread — L1
+  - momentum_continuation.macd_hist   # MACD histogram — L1
+
+expected_post_cost_sharpe: "1.0–1.5"
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.50, L2: 0.20, L3: 0.30}
+  vega_budget_per_name_pct_nav: 0.0050   # <= 0.50% NAV
+  sc_depth_modulates_granularity: true   # deeper SC = higher conviction = larger m
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies: []
+
+regime_overrides: {}
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 006 · pp. 19-20"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
+
+# Trade structure: 30–45 DTE OTM call spread. Long ATM call, short 5% OTM call.
+# Net debit: 40–50% of width.
+# Binding ship-rule constraint: AUC >= 0.55.
+# Path-IC >= 0.04 via triple-barrier (pt=1.50, sl=1.0, vert=15) on daily bars.
+# Labels generated per EMA-stack/RAF FIRE co-occurrence event.
+# Sample weights: purged CPCV with 1% embargo per AFML Ch. 3 and Ch. 7.

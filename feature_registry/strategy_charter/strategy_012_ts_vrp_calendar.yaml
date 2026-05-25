@@ -1,0 +1,131 @@
+strategy_id: strategy_012_ts_vrp_calendar
+name: "TS-VRP-Calendar"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L2, L3, L1]   # L2-primary; primary question is vol mispricing (term structure)
+sleeve: D              # D-sleeve extended calendar
+priority: 7            # rank 7 in Top-10 Build Priority table (memo p. 65)
+capacity_usd: 3000000  # $1–3M SPY/QQQ/IWM; $50–150k per top-50 single name
+status: paper
+maximum_promotion: current_paper
+universe: [SPY, QQQ, IWM]   # + top-50 liquid single names
+
+economic_rationale: |
+  Term-structure VRP calendar spread strategy. The primary L2 edge is front-month implied vol
+  richness relative to the back month: atmIv30d / atmIv60d > 1.08 signals an inverted vol curve
+  (backwardation). The forecast-adjusted VRP condition iv30d / orFcst20d > 1.10 confirms IV is
+  elevated above the ORATS 20-day realized vol forecast, providing additional premium-selling edge.
+  Term-structure slope: slope_TS = (iv60d − iv30d) / √τ₃₀ where τ₃₀ = 30/365.
+  Calendar spread P&L decomposition:
+    π_calendar ≈ (Θ_back − Θ_front)·t + (ν_back − ν_front)·ΔIV + (Γ_front − Γ_back)·(ΔS)²/2
+  Net theta is positive (front decays faster). Net vega is positive at entry (back has more vega;
+  profits from IV convergence when front IV collapses faster). Greek relationships:
+    ν_net ≈ Vega_back − Vega_front > 0   (net long vega; long vol-of-vol in calendar)
+    Γ_net ≈ Γ_front − Γ_back < 0         (net short gamma near front expiry)
+  Breakeven IV change: ΔIV_BE = −Θ_net / ν_net.
+  L3 dealer/flow confirmation: positive GEX (net_gamma_sign > 0) confirms a stabilizing, pinning
+  regime that supports theta collection. Neutral tide (|net_prem_ticks_5d| < 0.20) confirms no
+  strong directional bias. L1 vol compression (squeeze_type >= 2 = BB inside KC = flat vol) is the
+  optimal entry window. Regime gate: pauses when VIX ≥ 25 (inverted curves change calendar
+  dynamics in high-vol regimes). Earnings clearance: wksNextErn > 3 (mandatory).
+  Required by: LOCK-013 (Term-Structure VRP Indicator, pp. 126–128).
+
+data_signature:
+  orats:
+    - atmIv30d    # raw camelCase: ATM 30-day IV (front-month richness numerator)
+    - atmIv60d    # raw camelCase: ATM 60-day IV (back-month richness denominator)
+    - iv30d       # raw camelCase: 30-day IV for VRP_adj numerator
+    - orFcst20d   # raw camelCase: ORATS 20-day realized vol forecast
+    - slope       # raw camelCase: ORATS vol surface slope (negative = inverted/backwardation)
+    - wksNextErn  # raw camelCase: weeks to next earnings
+  uw:
+    - dealer_gamma  # net_gamma_sign (s_gex): positive = stabilizing regime
+    - net_prem      # net_prem_ticks_5d (s_netp): 5-day net premium tide
+  other:
+    - squeeze_ultra.squeeze_type   # type >= 2: BB inside KC = vol compression (L1)
+    - slope_ts                     # derived: (iv60d − iv30d) / sqrt(τ₃₀) — term-structure slope
+
+entry_filters:
+  front_back_ratio_min: 1.08          # atmIv30d / atmIv60d > 1.08 (L2, primary)
+  vrp_adj_min: 1.10                   # iv30d / orFcst20d > 1.10 (L2, primary)
+  wks_next_ern_min: 3                 # wksNextErn > 3 — earnings clearance (L2)
+  gex_net_sign_gt: 0                  # s_gex.net_gamma_sign > 0 — stabilizing (L3)
+  net_prem_ticks_5d_max: 0.20         # |s_netp.net_prem_ticks_5d| < 0.20 — neutral tide (L3)
+  squeeze_type_min: 2                 # squeeze_ultra.squeeze_type >= 2 — BB inside KC (L1)
+  vix_pause_threshold: null           # pause entries when VIX >= 25; inline range: [20, 30]
+
+primary_features:
+  - front_back_ratio          # derived: atmIv30d / atmIv60d
+  - vrp_adj                   # derived: iv30d / orFcst20d
+  - slope_ts                  # derived: (iv60d − iv30d) / sqrt(tau_30)
+  - orats.slope               # raw: ORATS surface slope
+  - s_gex.net_gamma_sign      # UW dealer gamma sign
+  - s_netp.net_prem_ticks_5d  # UW 5-day net premium tide
+  - squeeze_ultra.squeeze_type  # 5-min/daily vol compression
+slot_count: 3   # up to 3 concurrent calendar positions across universe
+at_cap: false
+
+meta_label_features:
+  - orats.atmIv30d             # front-month ATM IV — L2
+  - orats.atmIv60d             # back-month ATM IV — L2
+  - orats.iv30d                # 30d IV for VRP_adj — L2
+  - orats.orFcst20d            # ORATS 20d forecast — L2
+  - orats.slope                # surface slope (negative = inverted) — L2
+  - orats.wksNextErn           # earnings clearance — L2
+  - s_gex.net_gamma_sign       # dealer gamma sign — L3
+  - s_netp.net_prem_ticks_5d   # 5-day tide — L3
+  - squeeze_ultra.squeeze_type # vol compression — L1
+
+expected_post_cost_sharpe:
+  range_low: 1.0
+  range_high: 1.5
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.20, L2: 0.50, L3: 0.30}   # L2-primary term structure
+  vega_budget_per_name_pct_nav: 0.0030   # D-sleeve calendars <= 0.30% NAV per name (net long vega)
+  d_sleeve_total_vega_cap_pct_nav: 0.0100
+  holding_window_days: [10, 15]          # close when front DTE < 7
+  use_meta_labeler: true
+  confluence_grade: binary
+
+risk_filters:
+  vix_pause_gte: null   # pause calendar entries when VIX >= 25; exact level: null (range 20–30 in memo)
+  regime_gate: "HMM Regime Agent classifies high-vol (VIX >= 25) — pause new entries"
+
+exit_rules:
+  close_when_front_dte_lt: 7   # front leg DTE < 7 days
+  holding_window_max_days: 15  # hard cap
+  triple_barrier:
+    pt: 1.00
+    sl: 0.80
+    vert: 15   # days (daily bars)
+
+labeling:
+  bar_timeframe: daily
+  barrier_type: triple_barrier
+  label_source: "calendar spread P&L at close or early exit"
+  sample_weights: "uniqueness × attribution per AFML Ch. 3 and Ch. 7 (López de Prado)"
+  binding_constraint: "DSR > 0.95"
+
+lock_deps: [LOCK-013]   # TS-VRP Indicator candidate — required by this strategy (pp. 126–128)
+
+notes: |
+  LOCK-013 prerequisite: TS-VRP-Ratio (atmIv30d/atmIv60d) and VRP-Adj (iv30d/orFcst20d) are
+  formally nominated in LOCK-013 for the Discovery Swarm pipeline. Strategy 012 depends on both
+  features being validated through LOCK-008 before live promotion.
+  Required by: Strategy 021 (FOMC-PreDrift) references TS-VRP-Ratio-MR via LOCK-013.
+  Regime gate: VIX >= 25 pauses new calendar entries (inverted curves change calendar dynamics
+  during panic — front month becomes cheap relative to back, inverting the trade logic).
+  OPEX-awareness: not OPEX-only, but avoid front-month calendars within 3 days of front expiry.
+  Trade structure: sell front ATM straddle, buy back ATM straddle (net credit on front side;
+  net debit on back side; position is net positive theta, net positive vega at entry).
+  Binding ship-rule constraint: DSR > 0.95.
+  Path-IC >= 0.04 via triple-barrier (pt=1.00, sl=0.80, vert=15) on daily bars over 10–15 DTE hold.
+  κ_shrinkage = 0.65 (term-structure VRP coefficient per memo p. 87).
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 012 · pp. 29–30; LOCK-013 pp. 126–128"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

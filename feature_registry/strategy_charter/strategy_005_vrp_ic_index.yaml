@@ -1,0 +1,97 @@
+strategy_id: strategy_005_vrp_ic_index
+name: "VRP-IC-Index"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: D
+priority: 1
+capacity_usd: 5000000   # $2–5M notional across SPY/QQQ/IWM
+status: paper
+maximum_promotion: current_paper
+universe: [SPY, QQQ, IWM]
+
+economic_rationale: |
+  VRP harvesting strategy via iron condor on index underlyings. The variance risk premium
+  VRP(τ) = E_Q[σ²(τ)] − E_P[σ²(τ)] ≈ iv30d² − orFcst20d² is harvested when implied
+  volatility is rich relative to the ORATS 20-day forecast. A 30–45 DTE iron condor is
+  entered when dealer gamma is positive (stabilizing tape), no directional conviction exists
+  in net premium flow, and price is rangebound (low ADX, oscillator centered). The edge is
+  positive when breakeven realized variance σ²_BE = 2Θ / (Γ_net · S²) exceeds realized
+  variance σ²_R — i.e., implied is rich enough that an above-forecast realized print still pays.
+  Failure mode: VIX spike >30 wipes multiple months of premium; mitigated by HMM Regime Agent
+  pausing D-sleeve in high-vol regime.
+
+data_signature:
+  orats:
+    - iv30d          # raw camelCase: 30-day implied vol
+    - orFcst20d      # raw camelCase: ORATS 20-day realized vol forecast
+    - ivRank1y       # raw camelCase: 1-year IV rank
+    - wksNextErn     # raw camelCase: weeks to next earnings
+  uw:
+    - dealer_gamma   # net_gamma_sign endpoint (s_gex)
+    - net_prem       # net_prem_ticks_5d endpoint (s_netp)
+  other:
+    - ten_x_bars.adx           # ADX indicator
+    - hi_lo_pro.values         # oscillator state (hi_lo_pro)
+    - hi_lo_pro.stoch_full_14  # stochastic full 14-period
+
+entry_filters:
+  iv30d_ratio_min: 1.10            # iv30d / orFcst20d >= 1.10 (L2)
+  ivRank1y_band: [0.30, 0.80]      # ivRank1y in [0.30, 0.80] (L2)
+  ts_vrp_ratio_band: [0.95, 1.10]  # term-structure VRP ratio (L2)
+  gex_net_sign: 1                  # s_gex.net_gamma_sign > 0 (L3)
+  oscillator_state: NEUTRAL        # hi_lo_pro.values == 0 (L1)
+  adx_max: 25                      # ten_x_bars.adx < 25 (L1)
+  net_prem_ticks_5d_max: 0.20      # |s_netp.net_prem_ticks_5d| < 0.20 (L3)
+  wks_next_ern_min: 3              # wksNextErn > 3 (no earnings)
+
+primary_features:
+  - iv_30d_smv        # derived: iv30d / orFcst20d (VRP ratio)
+  - ivRank1y          # raw: 1-year IV rank
+  - vrp_adj           # derived: forecast-adjusted VRP
+  - ts_vrp_ratio      # derived: term-structure VRP ratio
+  - atm_iv_30d        # derived: ATM 30-day IV
+slot_count: 3
+at_cap: false
+
+meta_label_features:
+  - s_iv.iv30d_vrp_ratio          # iv30d/orFcst20d — L2
+  - s_iv.ivRank1y                  # 1-year IV rank — L2
+  - s_iv.slope                     # term structure slope — L2
+  - s_gex.net_gamma_sign           # dealer gamma sign — L3
+  - s_netp.net_prem_ticks_5d       # 5-day net premium ticks — L3
+  - ema_fib_stack.state            # not bear — L1
+  - squeeze_ultra.squeeze_type     # type >= 2 = flat vol — L1
+  - ten_x_bars.adx                 # low = rangebound — L1
+  - hi_lo_pro.stoch_full_14        # near 50 = centered — L1
+  - quant_pivots.h1_minus_l1       # expected range vs IC width — L1
+
+expected_post_cost_sharpe: "1.0–1.4"
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.30, L2: 0.45, L3: 0.25}
+  vega_budget_per_condor_pct_nav: 0.0040   # <= 0.40% NAV
+  d_sleeve_net_vega_cap_pct_nav: 0.0100    # <= 1.0% NAV total
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies: []
+
+regime_overrides:
+  pause_when: "HMM Regime Agent classifies high-vol (VIX >= 30); D-sleeve paused"
+  hmm_gate: crisis_pause
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 005 · pp. 17-18"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
+
+# NOTE: Thresholds preserved exactly from existing card (all 8 memo §4 patches applied):
+#   iv30d_ratio_min=1.10, ivRank1y_band=[0.30, 0.80], ts_vrp_ratio_band=[0.95, 1.10],
+#   gex_net_sign=1, oscillator_state=NEUTRAL, AUC=0.55
+# Trade structure: 30–45 DTE iron condor, SPY/QQQ/IWM. Short strikes ~20-delta.
+#   Long wings 5 points further. Credit target = 30% of width.
+# Binding ship-rule constraint: DSR > 0.95.
+# Path-IC >= 0.04 via triple-barrier (pt=1.25, sl=1.0, vert=20) on 5-min bars.
