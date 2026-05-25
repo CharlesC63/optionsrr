@@ -1,0 +1,96 @@
+# ============================================================
+# INTRADAY / 0DTE FLAG
+# This strategy operates on 5-min bars with a vertical barrier
+# of 390 minutes (end of 0DTE session). It requires CUSTOM
+# LABELING LOGIC: labels generated on credit-to-debit ratio at
+# expiry (theta-weighted P&L labels). Standard daily labeling
+# is NOT applicable. Maximum 3 concurrent credit spread
+# positions on same underlying per session.
+# ============================================================
+strategy_id: strategy_010_0dte_pc_gexpos
+name: "0DTE-PC-GexPos"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: 0DTE-PC
+priority: 6
+capacity_usd: 3000000   # $1–3M daily credit spread notional
+status: paper
+maximum_promotion: current_paper
+universe: [SPY, QQQ, IWM]
+
+economic_rationale: |
+  0DTE premium-collection strategy entering credit spreads when positive GEX confirms a
+  dealer-stabilizing (pinning) regime. Positive GEX (GEX_net > 0) means dealers are net long
+  gamma — they stabilize price by selling into rallies and buying dips, suppressing realized
+  variance (σ²_R_GEX+ < σ²_R_GEX−). The VRP condition ivRank1y > 0.25 ensures IV is
+  elevated enough that credit >= 30% of spread width. A neutral session tide
+  (|net_prem_ticks_session| < 0.15) confirms no strong directional conviction exists to
+  threaten the short strikes. Volatility compression on 5-min bars (squeeze_type >= 1)
+  confirms L1 price clustering near center. Charm decay ∂Δ/∂t at 0DTE is maximal near the
+  pin strike — the credit spread profits from this accelerated time-decay. VRP_0DTE component:
+  VRP_0DTE = iv30d_intraday² − σ²_R_0DTE_realized. Edge ∝ VRP_0DTE × theta_richness ×
+  GEX_dampening_factor. OPEX-specific activation (strategy 003) targets 1.3–2.0.
+
+data_signature:
+  orats:
+    - ivRank1y    # raw camelCase: 1-year IV rank
+  uw:
+    - dealer_gamma  # net_gamma_sign (s_gex)
+    - net_prem      # net_prem_ticks_session (s_netp)
+  other:
+    - squeeze_ultra_5min.squeeze_type  # squeeze type on 5-min bars
+    - atm_iv_30d                       # derived: intraday ATM IV
+
+entry_filters:
+  gex_net_sign_gt: 0                       # s_gex.net_gamma_sign > 0 (L3, primary)
+  net_prem_ticks_session_max: 0.15         # |s_netp.net_prem_ticks_session| < 0.15 (L3)
+  ivRank1y_min: 0.25                       # s_iv.ivRank1y > 0.25 (L2)
+  squeeze_ultra_5min_type_min: 1           # squeeze_type >= 1 (some compression) (L1)
+
+primary_features:
+  - s_gex.net_gamma_sign
+  - s_netp.net_prem_ticks_session
+  - ivRank1y
+  - squeeze_ultra_5min.squeeze_type
+  - atm_iv_30d
+slot_count: 3   # max 3 concurrent credit spreads per session per underlying
+at_cap: false
+
+meta_label_features:
+  - s_gex.net_gamma_sign              # dealer gamma sign — L3
+  - s_netp.net_prem_ticks_session     # session tide — L3
+  - s_iv.ivRank1y                     # IV rank — L2
+  - squeeze_ultra_5min.squeeze_type   # 5-min compression — L1
+
+expected_post_cost_sharpe: "0.9–1.4"
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.25, L2: 0.35, L3: 0.40}
+  net_gamma_cap_pct_nav: 0.0005     # <= 0.05% NAV (net short gamma)
+  vega_budget_pct_nav: 0.0020       # <= 0.20% NAV (decays to zero by expiry)
+  max_concurrent_per_underlying: 3
+  session_close_required: true
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies: []
+
+regime_overrides:
+  bar_timeframe: 5min
+  session_close: mandatory
+  label_type: "credit-to-debit ratio at expiry (theta-weighted P&L)"
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 010 · pp. 25-27"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
+
+# UW dependency: dealer_gamma (net_gamma_sign) and net_prem (net_prem_ticks_session)
+#   — requires UW infrastructure (not on main).
+# Path-IC >= 0.04 via triple-barrier (pt=0.70, sl=0.80, vert=390) on 5-min bars.
+# Labels: credit-to-debit ratio at expiry (theta-weighted). Realized theta is primary P&L driver.
+# Sample weights per AFML Ch. 3 and Ch. 7 (López de Prado).
+# OPEX-specific activation (strategy 003) targets Sharpe 1.3–2.0.

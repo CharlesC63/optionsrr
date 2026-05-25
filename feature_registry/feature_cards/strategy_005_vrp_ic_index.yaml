@@ -1,3 +1,7 @@
+# NOTE: This card is the operational copy. The canonical charter is at
+# feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml (LOCK-023).
+# Any divergence: the charter wins.
+#
 # Strategy 005 — VRP-IC-Index card (post-unhold, memo §4 patches applied)
 #
 # Imported per PHASE9_reconciliation_memo §5 Option C (selective copy from
@@ -6,6 +10,9 @@
 # §3 for the per-patch evidence trail.
 #
 # Hash-pinned in optionsr_logs/decisions/lock_manifest.txt.
+#
+# Card ↔ Charter reconciliation: see
+# optionsr_logs/decisions/LOCK-023_amendment_001_strategy_005_card_reconciliation.md
 
 strategy_id: strategy_005_vrp_ic_index
 name: VRP-IC-Index

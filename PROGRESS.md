@@ -5313,4 +5313,66 @@ The handoff `.md` referenced two paths that do not exist in the current repo lay
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-Charter-2 — Bucket B Tier-1 etch (005–013) — OPEN
+
+**Branch:** `feat/strategy-charter-2-bucket-b-t1`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR-Charter-1 (`feat/strategy-charter-1-bucket-a-lock023`) merged at 7aa1e7a
+
+**Strategy Charter campaign:**
+- [x] PR-Charter-1 — Bucket A (001–004) + LOCK-023 + drift gate
+- [x] PR-Charter-2 (this PR) — Bucket B Tier-1 (005–013)
+- [ ] PR-Charter-3 — Bucket B Tier-2 + Bucket C (014–024)
+- [ ] PR-Charter-4 — Bucket D + Bucket E (025–030)
+
+### What shipped on branch
+- **`feature_registry/strategy_charter/`** — 9 new triple-stack strategy YAMLs + 1 bucket summary, copied unchanged from `optionsr_logs/handoffs/charter_drafts/`:
+  - `strategy_005_vrp_ic_index.yaml` (Vol-Sell — supersedes the operational card)
+  - `strategy_006_a_callspread_fire.yaml`
+  - `strategy_007_a2_putspread_fire.yaml`
+  - `strategy_008_b1_dipbuy_dp.yaml`
+  - `strategy_009_0dte_gexdir_fire.yaml`
+  - `strategy_010_0dte_pc_gexpos.yaml`
+  - `strategy_011_i39_orb_gex.yaml`
+  - `strategy_012_ts_vrp_calendar.yaml`
+  - `strategy_013_i78_gamm_pin_ifly.yaml`
+  - `bucket_B_T1_summary.md`
+  All YAMLs `version: 0.1.0`, `status: paper`.
+- **`feature_cards/strategy_005_vrp_ic_index.yaml`** — header comment only, pointing to the canonical charter copy + to the new reconciliation decision record. YAML body unchanged.
+- **`optionsr_logs/decisions/LOCK-023_amendment_001_strategy_005_card_reconciliation.md`** — documents schema divergence between the card (path_ic_config + memo §4 patch trail) and the charter (bucket/tier + data_signature + entry_filters). Resolution: charter wins; card preserved as operational copy for in-flight builds (PR #77 extractors, Vol-Sell AFML run forthcoming).
+- **`optionsr_logs/decisions/lock_manifest.txt`** — 10 new SHA-256 entries appended (9 strategy YAMLs + bucket summary) + 1 re-pin of the strategy 005 card (its hash changed when the header-comment pointer was added). All 41 entries verify via `shasum -c`.
+
+### Card → charter reconciliation summary (Strategy 005)
+- Charter `feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml` is canonical.
+- Card `feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml` kept as operational copy with header pointer.
+- Only numeric divergence: `capacity_usd` (card 4M, charter 5M with $2–5M range note). Charter authoritative; card line will be aligned in the build pipeline's next charter-aware PR.
+- AFML `path_ic_config` and `lock_dependencies` deliberately left out of the charter (execution-layer and LOCK-ledger concerns, respectively).
+
+### Gate verification
+- `pytest tests/test_strategy_charter_drift.py` — **17 passed** (auto-discovered the 9 new YAMLs + bucket_B_T1_summary, alongside the 4 PR-Charter-1 entries; no changes to the test file)
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 41 entries verify
+- Full `pytest tests/` — **1536 passed, 12 skipped, 2 xfailed**; same 5 pre-existing failures on `tests/scripts/test_compute_ship_metrics.py` documented from prior PRs (live on `main`, unrelated to charter etch)
+- Charter immutable hook (`.claude/hooks/charter-immutable.sh`) — each of the 3 etch commits contains the required `LOCK-023 charter amendment per decision record` tagline (or the LOCK-023 prefix for reconciliation / manifest commits)
+
+### Path-convention adaptations from the handoff
+- Sandbox source `/home/user/workspace/charter_drafts/` → local `optionsr_logs/handoffs/charter_drafts/` (already on disk; no `pc pull` needed).
+- New repo-root `lock_manifest.txt` → existing `optionsr_logs/decisions/lock_manifest.txt`, consistent with PR-Charter-1.
+
+### Out of scope (PR-Charter-3 / 4)
+- Bucket B Tier-2 + Bucket C (014–024) — PR-Charter-3.
+- Bucket D + Bucket E (025–030) — PR-Charter-4.
+- Wiring the build pipeline to read Strategy 005 from the charter instead of the card.
+- Wiring `verify_charter_hash()` into spec-loaders.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No existing LOCK contract modified
+- No existing test or `config/ship_rule.yaml` modified
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `.venv/bin/python` (3.12.12) for all checks
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+- Charter YAMLs etched as-authored — no edits to memo-compliant content
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
