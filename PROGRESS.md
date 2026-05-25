@@ -5179,3 +5179,45 @@ Parallel `LOCK-009.md` / `LOCK-009-v2.md` files in `optionsr_logs/decisions/` pr
 - ORATS exclusively; `ORATS_BASE_URL` untouched
 
 Closeout commit will backfill PR URL + merged-commit SHA after merge.
+
+## 2026-05-24 · Lead-Strategy · Strategy 005 un-hold (campaign closeout, 9/9) — OPEN
+
+**Branch:** `feat/strategy-005-unhold`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Phase 9 v2 campaign:** 9 of 9 (100% — this is the closeout PR)
+
+### What shipped on branch
+- `feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml` — VRP-IC-Index strategy card, selectively imported per memo §5 Option C with all 8 drift patches applied at construction time. Triple-stack (L1+L2+L3; L4 deliberately absent). Universe = SPY/QQQ/IWM. Capacity $4M. 5 primary_features + 10 meta_label_features; all 15 features pass LOCK-016 `_lock_016_lint()`.
+- `optionsr_logs/handoffs/Strategy_005_VRP-IC-Index_Lead-Strategy_prompt.md` — committed with line-targeted patches for P3 (`1.05` → `1.10` at L2 entry filter + `primary_decision` body), P4 (Hard-prereqs + `lock_refs` block → final post-renumber list `{LOCK-006, LOCK-017, LOCK-018, LOCK-019, LOCK-020, LOCK-022}`), P5 (`AUC ≥ 0.56` → `0.55` + post-cost Sharpe limb added), P7 (`atmIv30d / atmIv60d` → `atm_iv_30d / atm_iv_60d`). Section-heading historical references to old memo numbering left untouched per handoff "minimal patches, no full-section rewrites" guidance.
+- `optionsr_logs/decisions/STRATEGY_005_UNHOLD_2026-05-24.md` — 9-section decision record with per-patch evidence trail, final lock_dependencies list, LOCK-016 linter outcome (15/15 clean, 1 substitution `squeeze_ultra.squeeze_type → squeeze_on`, 0 removals), gate verification commands, deferred follow-ups (LOCK-021 + UW audit), and the 9/9 campaign closeout block.
+- `optionsr_logs/decisions/lock_manifest.txt` — appended sha256 entries for the decision record AND the strategy card → 25/25 entries verify.
+
+### The 8 patches (all applied — see decision record §3 for evidence)
+1. **P1** `bar_resolution: daily` (LOCK-009-v2 §1) — card-only
+2. **P2** `ivRank1y` band `[0.30, 0.80]`; stale `>= 0.40` line dropped
+3. **P3** `iv30d_ratio_min: 1.10` (Board D5) — card + prompt
+4. **P4** `lock_dependencies` = `[LOCK-006, LOCK-017, LOCK-018, LOCK-019, LOCK-020, LOCK-022]` — LOCK-021 deferred per Option C
+5. **P5** AUC threshold `0.55` (memo pp. 101-102) — prompt one-char fix
+6. **P6** DROP `position_sizing.confluence_weights` (Board D6); explicit `confluence_grade: binary` line locks-out regressions
+7. **P7** ORATS field-naming aligned to `tests/data/orats_schema.md` bible (raw camelCase for summaries; snake_case for cores/derived)
+8. **P8** All 10 `meta_label_features` pass LOCK-016 linter; one substitution (`squeeze_ultra.squeeze_type` → `squeeze_on`); `hi_lo_pro__stoch_full_14` retained (linter-clean)
+
+### Gate verification
+- LOCK-016 visual-only linter — 21/21 PASS (existing suite)
+- LOCK-017 ≤5-feature validator — 13/13 PASS (existing suite; `config/feature_slots.yml` Strategy 005 entry already `slot_count=5`/`at_cap=true`)
+- Universal ORATS schema-drift gate — 3/3 PASS
+- Full `tests/indicators/` — 150 pass + 7 skip (unchanged)
+- Card lint sweep — 15/15 features clean (`_lock_016_lint()` on every primary + meta name)
+
+### Out of scope (deferred to subsequent build PR)
+- Signal extractors / primary-model decision rule / meta-labeler / sizer / execution scaffolding / purged-CPCV harness all land in a separate `feat/strategy-005-build` PR. This PR is reconciliation only.
+- Advancement to `current_paper` still requires LOCK-018 four-metric ship-rule pass; this PR only unblocks the strategy card.
+- LOCK-021 (S-FLOW-PERSIST) UW endpoint audit follow-up (Option C deferral).
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- Pre-existing ~50-file formatter drift untouched
+- `.venv/bin/python` (3.12.12) for all checks
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+
+Closeout commit will backfill PR URL + merged-commit SHA after Board approval.
