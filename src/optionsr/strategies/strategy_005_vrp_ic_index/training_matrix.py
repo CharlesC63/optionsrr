@@ -100,7 +100,7 @@ def _build_event_close_path(
     triggered: pd.DataFrame,
     straddle_paths: pd.DataFrame,
     k_ahead: int,
-) -> tuple[pd.DataFrame, pd.Series]:
+) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     """Stack per-trigger straddle paths into a flat (close-indexed) frame.
 
     The AFML ``triple_barrier_labels`` helper expects a single DataFrame
@@ -120,6 +120,12 @@ def _build_event_close_path(
         first_pos: Series mapping each (trade_date, ticker) trigger
             event to the positional offset of its bar-0 row in the
             flattened events frame.
+        vol: Series indexed identically to ``events`` holding a per-event
+            constant sigma_t (the std of intra-event log-returns).
+            Passed explicitly to :func:`triple_barrier_labels` so the
+            barrier thresholds reflect each event's own volatility
+            rather than a cross-event EWM std (which would be polluted
+            by the bar-to-bar discontinuity at event boundaries).
     """
     if k_ahead < 1:
         raise ValueError(f"k_ahead must be >= 1 (got {k_ahead})")
@@ -145,6 +151,7 @@ def _build_event_close_path(
     n_rows = n_events * bars_per
 
     closes = np.empty(n_rows, dtype=np.float64)
+    sigmas = np.empty(n_rows, dtype=np.float64)
     for i, (_, row) in enumerate(aligned[expected_cols].iterrows()):
         prices = row.to_numpy(dtype=np.float64)
         # Short-straddle convention: positive return = premium decay.
@@ -156,6 +163,20 @@ def _build_event_close_path(
         synthetic_close = peak / prices_safe
         closes[i * bars_per : (i + 1) * bars_per] = synthetic_close
 
+        # Per-event sigma: std of the **cumulative** log-returns measured
+        # from bar 0. Calibrating sigma to cumulative scale (rather than
+        # bar-to-bar increments) makes the barrier multiples ``pt`` /
+        # ``sl`` comparable to a horizon-level move, so the default
+        # ``(pt=1.0, sl=1.0)`` produces a mix of pt / sl / vert touches
+        # instead of saturating every event to pt or sl. Floor at 1e-4
+        # so a flat path does not trigger the lib's sigma<=0 → label=0
+        # short-circuit on real-data edge cases.
+        log_close = np.log(np.clip(synthetic_close, 1e-12, None))
+        cum = log_close - log_close[0]
+        sigma_event = float(np.std(cum, ddof=0)) if cum.size > 1 else 0.0
+        sigma_event = max(sigma_event, 1e-4)
+        sigmas[i * bars_per : (i + 1) * bars_per] = sigma_event
+
     flat_index = pd.RangeIndex(n_rows)
     events = pd.DataFrame({"close": closes}, index=flat_index)
     first_pos = pd.Series(
@@ -164,7 +185,8 @@ def _build_event_close_path(
         name="first_pos",
         dtype=np.int64,
     )
-    return events, first_pos
+    vol = pd.Series(sigmas, index=flat_index, name="sigma", dtype=np.float64)
+    return events, first_pos, vol
 
 
 def synthesize_straddle_paths(
@@ -310,12 +332,12 @@ def build_training_matrix(
     if n_inner == 0:
         raise ValueError("after dropping NaN meta-feature rows, zero events remain")
 
-    flat_events, first_pos = _build_event_close_path(
+    flat_events, first_pos, vol = _build_event_close_path(
         triggered=triggered,
         straddle_paths=straddle_paths,
         k_ahead=k_ahead,
     )
-    labels = triple_barrier_labels(flat_events, pt=pt, sl=sl, vert=k_ahead)
+    labels = triple_barrier_labels(flat_events, pt=pt, sl=sl, vert=k_ahead, vol=vol)
     event_labels = _stretch_label_to_event(
         labels=labels,
         first_pos=first_pos,
