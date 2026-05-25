@@ -12,5 +12,15 @@ from optionsr.strategies.strategy_005_vrp_ic_index.meta_labeler import (
 from optionsr.strategies.strategy_005_vrp_ic_index.primary_rule import (
     apply_primary_rule,
 )
+from optionsr.strategies.strategy_005_vrp_ic_index.training_matrix import (
+    build_training_matrix,
+    synthesize_straddle_paths,
+)
 
-__all__ = ["apply_primary_rule", "build_feature_panel", "build_meta_labeler"]
+__all__ = [
+    "apply_primary_rule",
+    "build_feature_panel",
+    "build_meta_labeler",
+    "build_training_matrix",
+    "synthesize_straddle_paths",
+]
