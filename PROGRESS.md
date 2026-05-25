@@ -5428,4 +5428,61 @@ Closeout commit will backfill PR URL + CI status after Board approval.
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-Charter-4 — Bucket D + Bucket E etch (025–030) — CAMPAIGN CLOSEOUT — OPEN
+
+**Branch:** `feat/strategy-charter-4-bucket-d-e`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR-Charter-3 (`feat/strategy-charter-3-bucket-b-t2-c`) merged at 0aadcd3
+
+**Strategy Charter campaign — COMPLETE:**
+- [x] PR-Charter-1 — Bucket A (001–004) + LOCK-023 + drift gate
+- [x] PR-Charter-2 — Bucket B Tier-1 (005–013)
+- [x] PR-Charter-3 — Bucket B Tier-2 + Bucket C (014–024)
+- [x] PR-Charter-4 (this PR) — Bucket D + Bucket E (025–030) — CLOSEOUT
+
+**All 30 strategies are now etched under LOCK-023.** See closeout decision record: `optionsr_logs/decisions/LOCK-023_closeout_all_30_strategies_etched.md`.
+
+### What shipped on branch
+- **`feature_registry/strategy_charter/`** — 6 new strategy YAMLs + 1 bucket summary, copied unchanged from `optionsr_logs/handoffs/charter_drafts/`:
+  - Bucket D (single-layer benchmarks, `benchmark_only: true`, `maximum_promotion: current_paper`): `strategy_025_l1_momentum_baseline.yaml`, `strategy_026_l2_vrp_baseline.yaml`, `strategy_027_l3_flow_baseline.yaml`
+  - Bucket E (macro overlays, `path_ic_exempt: true`, `maximum_promotion: current_live`): `strategy_028_m_tailhedge_vix.yaml`, `strategy_029_m_regimepause_d.yaml`, `strategy_030_m_congress_sectorrotate.yaml`
+  - `bucket_D_E_summary.md`
+  All YAMLs `version: 0.1.0`, `status: paper`.
+- **`optionsr_logs/decisions/LOCK-023_closeout_all_30_strategies_etched.md`** — closeout decision record with the final 30-strategy roster, counts table, and post-etch next-steps list.
+- **`optionsr_logs/decisions/lock_manifest.txt`** — 8 new SHA-256 entries appended (6 YAMLs + bucket summary + closeout record). All 62 entries verify via `shasum -c`.
+
+### Charter total (post-merge)
+- `ls feature_registry/strategy_charter/strategy_*.yaml | wc -l` = **30** (target reached)
+- 6 bucket summaries (A / B T1 / B T2 / C / D / E — all present)
+
+### Bucket D vs Bucket E policy differences
+- **Bucket D** — `benchmark_only: true`; `maximum_promotion: current_paper`. Ablation baselines (pure L1 / L2 / L3) for sleeve-comparison. Sub-LOCK-018 metrics are expected and acceptable per `gate_notes:`.
+- **Bucket E** — `path_ic_exempt: true`; `maximum_promotion: current_live`. Macro overlays assessed at sleeve/portfolio level, not standalone. Require LOCK-006 (Regime Agent) validation.
+
+### Gate verification
+- `pytest tests/test_strategy_charter_drift.py` — **36 passed** (30 strategies + 6 bucket summaries; auto-discovered new YAMLs, no test changes)
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 62 entries verify
+- Full `pytest tests/` — **1555 passed, 12 skipped, 2 xfailed**; same 5 pre-existing failures on `tests/scripts/test_compute_ship_metrics.py` (live on `main`, unrelated to charter etch)
+- Charter immutable hook (`.claude/hooks/charter-immutable.sh`) — etch commit carries the `LOCK-023 charter amendment per decision record` tagline
+
+### Path-convention adaptations from the handoff
+- Sandbox source `/home/user/workspace/charter_drafts/` → local `optionsr_logs/handoffs/charter_drafts/` (already on disk; no `pc pull` needed).
+- New repo-root `lock_manifest.txt` → existing `optionsr_logs/decisions/lock_manifest.txt`, consistent with PR-Charter-1 / -2 / -3.
+
+### Post-etch next steps (from closeout record)
+1. **PR: Vol-Sell AFML Run** — first real LOCK-018 verdict against Strategy 005.
+2. Per-strategy build PRs for the remaining 29.
+3. Build-pipeline migration — switch from `feature_cards/` to `feature_registry/strategy_charter/` as the data source.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No existing LOCK contract modified
+- No existing test or `config/ship_rule.yaml` modified
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `.venv/bin/python` (3.12.12) for all checks
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+- Charter YAMLs etched as-authored — no edits to memo-compliant content
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
