@@ -1,0 +1,81 @@
+strategy_id: strategy_019_a195_sweep_dir
+name: "A195-Sweep-Dir"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L1, L3]
+sleeve: A-195
+priority: null
+capacity_usd: null  # memo does not specify a single-integer capacity
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+# ⚠ UW-DEPENDENT: requires UW /stock/{ticker}/flow-alerts endpoint for net_premium on 195-min bars.
+# Will BLOCK until UW infra is on main.
+
+universe:
+  # General universe of liquid names with active options flow (not individually enumerated)
+
+economic_rationale: |
+  The 195-min large sweep signal requires a single aggressive option open with
+  net_premium > $200,000 on a 195-min bar (UW /stock/{ticker}/flow-alerts). Direction:
+  s_flow.premium_weighted_side > 0 (bullish) or < 0 (bearish). The EMA-stack alignment gate:
+  ema_fib_stack.state ∈ {bull}    for bullish sweep
+  ema_fib_stack.state ∈ {bear}    for bearish sweep
+  The 195-min bar corresponds to exactly 3 39-min bars — a natural multi-timeframe confirmation unit.
+  Large single-sweep alpha decays faster than repeat-sweep alpha:
+  α_sweep(t) = α₀ · exp(−λ · t)    with λ ≈ 0.3/day (half-life ≈ 2.3 days)
+
+data_signature:
+  orats: []   # L2 absent; no ORATS field required by the double-stack entry rule
+  uw:
+    - s_flow.net_premium_195min        # L3 primary: single large sweep net premium on 195-min bar
+    - s_flow.premium_weighted_side     # L3: sweep direction (bullish > 0, bearish < 0)
+    - ema_fib_stack.state              # L1: EMA stack alignment in sweep direction
+  other: []
+
+entry_filters:
+  net_premium_min_usd: 200000          # single aggressive option open with net_premium > $200k
+  ema_state_aligned_with_sweep: true   # ema_fib_stack.state matches sweep direction (bull/bear)
+
+primary_features:
+  - s_flow.net_premium_195min        # L3 — primary: 195-min large sweep trigger
+  - s_flow.premium_weighted_side     # L3 — sweep direction indicator
+  - ema_fib_stack.state              # L1 — EMA alignment gate
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_flow.premium_weighted_side
+  - s_flow.net_premium_195min
+  - ema_fib_stack.state
+  - s_flow.repeat_sweep_count_5d
+  - ten_x_bars.adx
+  - momentum_continuation.macd_hist
+
+expected_post_cost_sharpe: "0.6–1.0"
+
+position_sizing:
+  # z = 0.40·z_L1 + 0.60·z_L3 (L3-primary large sweep)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # A-195 sleeve: hold ≤ 3 days (alpha half-life ≈ 2.3 days)
+  # Vega budget ≤ 0.35% NAV; position scaled by net_premium / 200,000 (normalized sweep size)
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09         # per AFML Ch. 10 double-stack sizing table
+  hold_days_max: 3                     # alpha half-life ≈ 2.3 days
+  vega_budget_pct_nav: 0.35           # A-195 sleeve hard cap
+  position_scale: "net_premium / 200000"  # normalized sweep size scaling
+
+references:
+  memo_section: "Bucket C · Strategy 019 · pp. 39–40"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

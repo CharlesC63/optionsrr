@@ -1,0 +1,87 @@
+strategy_id: strategy_017_mr_skewrevert
+name: "MR-SkewRevert"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L1, L2]
+sleeve: MR
+priority: null
+capacity_usd: null  # memo specifies $30–100k per name; no single integer
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+# ⚠ UW-DEPENDENT: requires UW endpoints for reversal_signals (LOHB pattern) and ema_fib_stack.
+# S-SKEW (LOCK-010) depends on UW vol/skew data. Will BLOCK until UW infra is on main.
+
+universe:
+  # 150 liquid names (not individually enumerated in memo)
+
+economic_rationale: |
+  The 25-delta risk-reversal is
+  RR_25Δ = σ_25Δ_put − σ_25Δ_call    (from ORATS volNN ladder)
+  Normalized by ATM IV: Skew_norm = RR_25Δ / iv30d. The S-SKEW z-score (LOCK-010):
+  z_skew = (Skew_norm,t − μ_Skew,252) / σ_Skew,252
+  Entry: s_iv.put_skew_zscore > 2.0 (put side > 2σ above trailing mean). The LOHB reversal candle
+  (reversal_signals.values == +1) at a 21-bar low confirms a price-level mean-reversion trigger. EMA gate:
+  ema_fib_stack.state ≠ bear (structural downtrend would validate the skew premium).
+
+data_signature:
+  orats:
+    - vol25P               # camelCase raw: 25-delta put vol from volNN ladder
+    - vol25C               # camelCase raw: 25-delta call vol from volNN ladder
+    - atmIv30d             # camelCase raw: ATM 30-day IV (Skew_norm denominator)
+    - put_skew_zscore      # snake_case derived: (Skew_norm,t − μ_Skew,252) / σ_Skew,252 (S-SKEW, LOCK-010)
+  uw:
+    - reversal_signals.values      # L1: LOHB reversal candle at 21-bar low (values == +1)
+    - ema_fib_stack.state          # L1: structural trend gate (not bear)
+    - s_iv.put_skew_zscore         # L2 primary: put skew z-score > 2.0
+  other: []
+
+entry_filters:
+  put_skew_zscore_min: 2.0             # s_iv.put_skew_zscore > 2.0 (put side > 2σ above mean)
+  reversal_signal_lohb: 1              # reversal_signals.values == +1 (LOHB pattern at 21-bar low)
+  ema_state_not: bear                  # ema_fib_stack.state != 'bear'
+
+primary_features:
+  - put_skew_zscore              # L2 — primary: S-SKEW z-score (LOCK-010)
+  - s_iv.rr_25delta              # L2 — raw risk-reversal level
+  - reversal_signals.values      # L1 — LOHB reversal candle confirmation
+  - ema_fib_stack.state          # L1 — structural trend gate
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_iv.put_skew_zscore
+  - s_iv.rr_25delta
+  - reversal_signals.values
+  - ema_fib_stack.state
+  - s_iv.ivRank1y
+  - s_iv.atmIv30d
+
+expected_post_cost_sharpe: "0.7–1.1"
+
+position_sizing:
+  # z = 0.30·z_L1 + 0.70·z_skew (L2-primary: skew z-score dominates)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # MR sleeve vega budget ≤ 0.35% NAV; requires daily delta-hedging
+  # Cap: $30–100k per name
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-010   # S-SKEW: put_skew_zscore derived feature; 252-day rolling mean/std
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09     # per AFML Ch. 10 double-stack sizing table
+  daily_delta_hedge_required: true # delta-neutral entry and daily rebalance
+  dte_window: "5–10"
+  vega_budget_pct_nav: 0.35       # MR sleeve hard cap
+
+references:
+  memo_section: "Bucket C · Strategy 017 · pp. 37–38"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

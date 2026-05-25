@@ -5375,4 +5375,57 @@ Closeout commit will backfill PR URL + CI status after Board approval.
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-Charter-3 — Bucket B Tier-2 + Bucket C etch (014–024) — OPEN
+
+**Branch:** `feat/strategy-charter-3-bucket-b-t2-c`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR-Charter-2 (`feat/strategy-charter-2-bucket-b-t1`) merged at cf2ad91
+
+**Strategy Charter campaign:**
+- [x] PR-Charter-1 — Bucket A (001–004) + LOCK-023 + drift gate
+- [x] PR-Charter-2 — Bucket B Tier-1 (005–013)
+- [x] PR-Charter-3 (this PR) — Bucket B Tier-2 + Bucket C (014–024)
+- [ ] PR-Charter-4 — Bucket D + Bucket E (025–030)
+
+### What shipped on branch
+- **`feature_registry/strategy_charter/`** — 11 new strategy YAMLs + 1 bucket summary, copied unchanged from `optionsr_logs/handoffs/charter_drafts/`:
+  - Bucket B Tier-2 (triple-stack, lower confluence): `strategy_014_a_flowpersist_5d.yaml`, `strategy_015_ern_calendar_crush.yaml`
+  - Bucket C (double-stack): `strategy_016_qb_obextreme_fade.yaml`, `strategy_017_mr_skewrevert.yaml`, `strategy_018_dp_block_b1.yaml`, `strategy_019_a195_sweep_dir.yaml`, `strategy_020_ern_postdrift.yaml`, `strategy_021_fomc_predrift.yaml`, `strategy_022_mr_vannasqueeze.yaml`, `strategy_023_m_breadthdiv.yaml`, `strategy_024_rebal_drift.yaml`
+  - `bucket_B_T2_C_summary.md`
+  All YAMLs `version: 0.1.0`, `status: paper`. Tier-3 research strategies (`tier: 3`): 022 Vanna-Squeeze, 024 Index-Rebalance.
+- **`optionsr_logs/decisions/lock_manifest.txt`** — 12 new SHA-256 entries appended (11 strategy YAMLs + bucket summary). All 54 entries verify via `shasum -c`.
+
+### Tier-3 research strategies (deferred live consideration)
+- **022 MR-Vanna-Squeeze** — etched as research-only spec; advancement to current_paper deferred.
+- **024 M-Rebal-Drift** — etched as research-only spec; advancement to current_paper deferred.
+
+### UW-dependent strategies (blocked on UW infra not on main)
+- **017 MR-SkewRevert**, **018 DP-Block-B1**, **022 Vanna-Squeeze** — charter is a specification, not an implementation; etch is unblocked. Implementation will follow once the UW endpoints land on main.
+
+### Gate verification
+- `pytest tests/test_strategy_charter_drift.py` — **29 passed** (24 strategies + 3 bucket summaries + 2 structural checks; auto-discovered new YAMLs, no test changes)
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 54 entries verify
+- Full `pytest tests/` — **1548 passed, 12 skipped, 2 xfailed**; same 5 pre-existing failures on `tests/scripts/test_compute_ship_metrics.py` (live on `main`, unrelated to charter etch)
+- Charter immutable hook (`.claude/hooks/charter-immutable.sh`) — etch commit carries the `LOCK-023 charter amendment per decision record` tagline
+
+### Path-convention adaptations from the handoff
+- Sandbox source `/home/user/workspace/charter_drafts/` → local `optionsr_logs/handoffs/charter_drafts/` (already on disk; no `pc pull` needed).
+- New repo-root `lock_manifest.txt` → existing `optionsr_logs/decisions/lock_manifest.txt`, consistent with PR-Charter-1 / -2.
+
+### Out of scope (PR-Charter-4)
+- Bucket D + Bucket E (025–030) — final etch PR in the campaign.
+- Implementation work for UW-dependent strategies (017, 018, 022).
+- Promotion of Tier-3 research strategies past `paper`.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No existing LOCK contract modified
+- No existing test or `config/ship_rule.yaml` modified
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `.venv/bin/python` (3.12.12) for all checks
+- ORATS exclusively; `ORATS_BASE_URL` untouched
+- Charter YAMLs etched as-authored — no edits to memo-compliant content
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 

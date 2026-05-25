@@ -1,0 +1,85 @@
+strategy_id: strategy_016_qb_obextreme_fade
+name: "QB-OBExtreme-Fade"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L1, L3]
+sleeve: QB
+priority: null
+capacity_usd: null  # memo specifies $20–80k per name; no single integer
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+universe:
+  # General universe (liquid names; not individually enumerated in memo)
+
+economic_rationale: |
+  The Hi/Lo Pro overbought extreme (hi_lo_pro.values == +2) requires stoch_full_14
+  > 95 — the top 5% of the stochastic distribution. The Ten-X-Bars short signal (ten_x_bars.values == −1)
+  requires ten_x_bars.minus_di > ten_x_bars.plus_di AND ten_x_bars.adx > 20 (bearish directional
+  strength). Stochastic distribution conditional on EMA-stack regime:
+  P(stoch_full_14 > 95 | ema_state = bull) = p_OB_bull
+  P(stoch_full_14 > 95 | ema_state = mixed/none) = p_OB_mixed
+  p_OB_mixed > p_OB_bull (OB signals more mean-reverting in non-trending regimes). L2 absent here — the
+  missing put-price gate means some trades enter when puts are expensive.
+
+data_signature:
+  orats: []   # L2 absent; no ORATS field required by the double-stack entry rule
+  uw:
+    - hi_lo_pro.values          # L1: overbought extreme signal (values == +2; stoch_full_14 > 95)
+    - hi_lo_pro.stoch_full_14   # L1: stochastic full %D
+    - ten_x_bars.values         # L1: DMI bearish (DI- > DI+, ADX > 20; values == -1)
+    - ten_x_bars.minus_di       # L1: DMI minus component
+    - ten_x_bars.plus_di        # L1: DMI plus component
+    - ten_x_bars.adx            # L1: average directional index
+    - s_flow.premium_weighted_side  # L3: call premium waning (flow non-confirmation)
+    - ema_fib_stack.state           # L1: regime context
+  other: []
+
+entry_filters:
+  hi_lo_pro_values: 2                  # hi_lo_pro.values == +2 (stoch_full_14 > 95)
+  ten_x_bars_values: -1                # ten_x_bars.values == -1 (DI- > DI+, ADX > 20)
+  flow_premium_weighted_side_max: 0.10 # s_flow.premium_weighted_side < 0.10 (call premium waning)
+
+primary_features:
+  - hi_lo_pro.values             # L1 — primary: OB extreme trigger
+  - hi_lo_pro.stoch_full_14      # L1 — stochastic %D raw level
+  - ten_x_bars.values            # L1 — DMI bearish confirmation
+  - ten_x_bars.adx               # L1 — directional strength gate
+  - s_flow.premium_weighted_side # L3 — flow non-confirmation of rally
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - hi_lo_pro.stoch_full_14
+  - hi_lo_pro.values
+  - ten_x_bars.minus_di
+  - ten_x_bars.plus_di
+  - ten_x_bars.adx
+  - s_flow.premium_weighted_side
+  - ema_fib_stack.state
+
+expected_post_cost_sharpe: "0.6–1.0"
+
+position_sizing:
+  # z = 0.60·z_L1 + 0.40·z_L3 (L1-primary OB, L3 flow non-confirmation)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # QB sleeve vega budget ≤ 0.30% NAV per name; hold 1–3 days (fast OB mean-reversion)
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09     # per AFML Ch. 10 double-stack sizing table
+  hold_days: "1–3"                 # OB mean-reversion is fast
+  vega_budget_pct_nav: 0.30       # QB sleeve hard cap
+
+references:
+  memo_section: "Bucket C · Strategy 016 · pp. 35–36"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

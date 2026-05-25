@@ -1,0 +1,87 @@
+strategy_id: strategy_024_rebal_drift
+name: "Rebal-Drift"
+version: 0.1.0
+bucket: C
+tier: 3
+confluence_grade: double_stack
+layers: [L1, L3]
+sleeve: A
+priority: null
+capacity_usd: null  # memo specifies $30–100k per event; no single integer
+status: paper
+maximum_promotion: current_paper  # Tier 3 research-only — HARD CAP: current_paper only; no live promotion until sufficient sample
+
+# ⚡ EVENT-DRIVEN: activates on SPX/NDX index addition announcement (corporate action event).
+# Passive rebalance buying window spans T_ann to T_eff (typically 5–10 business days).
+#
+# RESEARCH-ONLY (Tier 3): Very sparse sample. Requires 5+ years of index history for reliable CPCV.
+
+universe:
+  # SPX/NDX addition candidates (names added to the index; dynamic — not pre-enumerated)
+
+economic_rationale: |
+  Index addition event (L3 flow trigger): name added to SPX/NDX with announcement date
+  T_ann and effective date T_eff. The passive rebalance buying window spans T_ann to T_eff (typically 5–10
+  business days). Momentum gate: ema_fib_stack.state == bull on T_ann (L1). Historical passive-inflow
+  drift per Harris & Gurel (1986), Shleifer (1986): added stocks earn +3–5% from announcement to effective
+  date.
+  E[r_rebal | addition, T_ann to T_eff] ≈ μ_passive_inflow × (AUM_ETF / Float_stock)
+  where AUM_ETF = total ETF AUM tracking the index, Float_stock = free-float shares.
+
+data_signature:
+  orats: []   # no ORATS field required by the double-stack entry rule
+  uw:
+    - ema_fib_stack.state          # L1: momentum gate on announcement date
+  other:
+    - index_addition_calendar      # L3 event trigger: SPX/NDX addition announcements
+    - aum_etf                      # L3: total ETF AUM tracking the index
+    - float_stock                  # L3: free-float shares of the added name
+
+entry_filters:
+  ema_state_on_t_ann: bull             # ema_fib_stack.state == 'bull' on announcement date T_ann
+  index_filter: [SPX, NDX]            # only SPX and NDX additions
+  entry_day: "T_ann + 1"             # enter day after announcement
+
+primary_features:
+  - index_addition_flag              # L3 — primary: SPX/NDX addition event trigger
+  - aum_etf_to_float_ratio          # L3 — passive-inflow pressure proxy (AUM_ETF / Float_stock)
+  - days_to_effective_date           # L3 — time window T_ann to T_eff
+  - ema_fib_stack.state              # L1 — momentum alignment gate
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - ema_fib_stack.state
+  - index_addition_flag
+  - days_to_effective_date
+  - aum_etf_to_float_ratio
+  - ten_x_bars.volume_strength
+  - s_iv.ivRank1y
+
+expected_post_cost_sharpe: "0.5–0.8"
+
+position_sizing:
+  # z = 0.40·z_L1 + 0.60·z_L3_event
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # A-sleeve: 7–14 DTE call spread opened on T_ann+1
+  # Maximum per-event size $30–100k
+  # Very low frequency: 5–10 additions/quarter per major index
+  # Research-only until sufficient sample (5+ years of index history required per AFML Ch. 7)
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # Tier 3: capped at current_paper; no live promotion permitted
+
+regime_overrides:
+  double_stack_kelly_max: 0.09     # per AFML Ch. 10 double-stack sizing table
+  dte_call_spread: "7–14"          # 7–14 DTE call spread structure
+  hold_days_max: 10               # max T_ann to T_eff window
+  frequency: "5–10 additions/quarter per major index"
+
+references:
+  memo_section: "Bucket C · Strategy 024 · pp. 45–46"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

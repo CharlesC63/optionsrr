@@ -1,0 +1,85 @@
+strategy_id: strategy_020_ern_postdrift
+name: "ERN-PostDrift"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L1, L2]
+sleeve: A
+priority: null
+capacity_usd: null  # memo specifies $30–100k per name (post-event); no single integer
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+# ⚡ EVENT-DRIVEN: activates day after earnings (t+1). Tied to earnings calendar events.
+# Universe: large-cap only (≥ $5B market cap) for reliable PEAD effect.
+
+universe:
+  # Large-cap names with market cap ≥ $5B (not individually enumerated in memo)
+
+economic_rationale: |
+  Post-earnings drift (PEAD) activates on day t+1 after earnings, where gap direction aligns
+  with ema_fib_stack.state:
+  gap = (open_{t+1} − close_t) / close_t
+  drift_signal = sign(gap) · 𝟙[|gap| > gap_threshold]
+  IV crush confirmation (L2): ivRank1y_{t+1} − ivRank1y_t < −0.05 (≥5 percentile IV drop, confirming
+  earnings resolved). Volume confirmation: ten_x_bars.volume_strength == True (above-average volume on
+  gap bar, L1). PEAD documented by Bernard & Thomas (1989): SUE (standardized unexpected earnings)
+  quartile 4 drifts +2% over 60 days.
+
+data_signature:
+  orats:
+    - ivRank1y   # camelCase raw: IV rank (L2 — crush confirmation; ≥5 pct drop day-over-day)
+  uw:
+    - ema_fib_stack.state           # L1: EMA alignment with gap direction
+    - ten_x_bars.volume_strength    # L1: above-average volume on gap bar
+  other:
+    - earnings_calendar             # event trigger: earnings announcement date (t); gap computed at t+1
+
+entry_filters:
+  iv_rank_drop_min: -0.05                 # ivRank1y drops ≥ 5 percentile points day-over-day (IV crush confirmed)
+  volume_strength_required: true          # ten_x_bars.volume_strength == True
+  gap_direction_aligned_with_ema: true    # sign(gap) matches ema_fib_stack.state (bull/bear)
+  universe_market_cap_min_usd: 5000000000 # large-cap only: ≥ $5B for reliable PEAD
+
+primary_features:
+  - gap_magnitude                   # L1 — primary: gap size on earnings open
+  - ema_fib_stack.state             # L1 — gap/EMA alignment
+  - ten_x_bars.volume_strength      # L1 — volume confirmation
+  - ivRank1y                        # L2 — IV rank crush confirmation
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - gap_magnitude
+  - ema_fib_stack.state
+  - ten_x_bars.volume_strength
+  - s_iv.ivRank1y
+  - s_iv.ivRank1y_change_day_over_day
+  - momentum_continuation.macd_hist
+
+expected_post_cost_sharpe: "0.6–1.0"
+
+position_sizing:
+  # z = 0.50·z_L1 + 0.50·z_L2 (equal-weight double-stack)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # A-post-event sleeve: hold 10–20 days (PEAD window)
+  # Vega budget ≤ 0.35% NAV per event
+  # One label per ticker per quarter — high uniqueness, minimal purging
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04; one label per earnings event
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09     # per AFML Ch. 10 double-stack sizing table
+  hold_days: "10–20"               # PEAD window
+  vega_budget_pct_nav: 0.35       # A sleeve post-event cap
+
+references:
+  memo_section: "Bucket C · Strategy 020 · pp. 40–41"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
