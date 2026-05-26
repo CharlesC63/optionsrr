@@ -12,6 +12,17 @@ mismatch so silent drift is impossible.
 The *training* universe is the 3-index cohort declared on the strategy
 card (``feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml``);
 the pilot universe is loaded for cross-sectional context only.
+
+LOCK-024 (2026-05-26): the 3-index cohort is now the **locked** Strategy
+005 universe (not just the training universe). PR #96 falsified the
+expanded-universe hypothesis with a -1.89 pooled OOS Sharpe across the
+23-ETF pilot. PR #95 had already validated the structural parameter set
+on SPY/QQQ/IWM at +1.16 pooled OOS Sharpe. See
+``optionsr_logs/decisions/LOCK-024_decision_record.md``. The
+``STRATEGY_005_UNIVERSE`` alias below is the canonical
+"Strategy 005's locked universe" symbol going forward;
+``TRAINING_UNIVERSE_3`` is retained as the legacy name so downstream
+scripts that already import it remain unaffected.
 """
 
 from __future__ import annotations
@@ -24,6 +35,7 @@ import yaml
 __all__ = [
     "EXPECTED_PILOT_COUNT",
     "PILOT_UNIVERSE_23",
+    "STRATEGY_005_UNIVERSE",
     "TRAINING_UNIVERSE_3",
     "UniverseLockMismatch",
 ]
@@ -84,3 +96,5 @@ def _load_pilot_universe() -> tuple[str, ...]:
 
 PILOT_UNIVERSE_23: Final[tuple[str, ...]] = _load_pilot_universe()
 TRAINING_UNIVERSE_3: Final[tuple[str, ...]] = ("SPY", "QQQ", "IWM")
+# LOCK-024: canonical "Strategy 005's locked universe" — alias of TRAINING_UNIVERSE_3.
+STRATEGY_005_UNIVERSE: Final[tuple[str, ...]] = TRAINING_UNIVERSE_3

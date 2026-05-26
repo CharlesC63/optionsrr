@@ -10,7 +10,8 @@ priority: 1
 capacity_usd: 5000000   # $2–5M notional across SPY/QQQ/IWM
 status: paper
 maximum_promotion: current_paper
-universe: [SPY, QQQ, IWM]
+universe: [SPY, QQQ, IWM]      # LOCK-024 — narrowed to indices only; any expansion requires walk-forward re-validation (PR #96 evidence)
+universe_lock: LOCK-024        # universe is the locked field, not a recommendation
 
 economic_rationale: |
   VRP harvesting strategy via iron condor on index underlyings. The variance risk premium
@@ -70,6 +71,47 @@ meta_label_features:
 
 expected_post_cost_sharpe: "1.0–1.4"
 
+# LOCK-024 — Structural parameter lock (2026-05-26).
+# Decision record: optionsr_logs/decisions/LOCK-024_decision_record.md
+# Validation evidence: PR #95 walk-forward (3 folds on SPY/QQQ/IWM,
+#   pooled OOS Sharpe +1.16; in-sample +1.94).
+# Counter-evidence: PR #96 expanded to 23-ETF pilot universe, pooled OOS
+#   Sharpe -1.89 with every shuffle bucket negative. The 0.08Δ wing IC
+#   structure does NOT generalize to sector ETFs; Strategy 005 is therefore
+#   scoped to large/small-cap index ETFs only (universe: SPY/QQQ/IWM above).
+# Forward-performance expectation: pooled OOS Sharpe = +1.156. A sustained
+#   live-trading Sharpe below +0.4 over a rolling 6-month window is a
+#   degradation signal.
+structural_lock:
+  wing_delta: 0.08
+  target_dte: 21
+  dte_band: [18, 28]
+  management_style: close_at_30pct
+  short_delta: 0.30
+  cost_bps: 5.0
+  bands_reference: LOCK-023 amendment 004 (V=1.00, I=[0.20, 0.90], T=[0.90, 1.15]; unchanged)
+  forward_performance_expectation:
+    metric: pooled_oos_sharpe
+    value: 1.156
+    source: "PR #95 walk-forward validation (3 folds, 2023-06 through 2026-05)"
+    fold_sharpes:
+      f1_2023_06_to_2024_05: 2.0348
+      f2_2024_06_to_2025_05: 0.4874
+      f3_2025_06_to_2026_05: 1.3193
+    in_sample_reference: 1.9395
+    counter_evidence:
+      universe: 23-ETF pilot
+      pooled_oos_sharpe: -1.8883
+      reference_pr: "PR #96"
+  rationale: |
+    PR #96 expanded training to 23-ETF pilot universe (sectors + indices)
+    and produced pooled OOS Sharpe -1.89 with every shuffle bucket
+    negative. The 0.08-delta IC structure does not generalize to sector
+    ETFs (XBI, GDX, KRE, XOP, ARKK) — wide 0.08Δ wings get blown through
+    on volatile sector names. PR #95 had already validated the same
+    parameter set on SPY/QQQ/IWM with pooled OOS Sharpe +1.16. Strategy
+    005 is therefore scoped to large/small-cap index ETFs only.
+
 position_sizing:
   kelly_fraction: 0.25
   confluence_weights: {L1: 0.30, L2: 0.45, L3: 0.25}
@@ -97,6 +139,12 @@ references:
 # Current values:
 #   iv30d_ratio_min=1.00, ivRank1y_band=[0.20, 0.90], ts_vrp_ratio_band=[0.90, 1.15],
 #   gex_net_sign=1, oscillator_state=NEUTRAL, AUC=0.55
+#
+# LOCK-024 (2026-05-26): structural parameters locked at
+#   wing_delta=0.08, target_dte=21, dte_band=[18,28], management_style=close_at_30pct,
+#   short_delta=0.30, cost_bps=5.0. Universe narrowed to SPY/QQQ/IWM only.
+#   See structural_lock: block above and LOCK-024_decision_record.md for
+#   PR #95 walk-forward evidence + PR #96 universe-generalisation counter-evidence.
 # Trade structure: 30–45 DTE iron condor, SPY/QQQ/IWM. Short strikes ~20-delta.
 #   Long wings 5 points further. Credit target = 30% of width.
 # Binding ship-rule constraint: DSR > 0.95.
