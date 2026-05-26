@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-05-26T02:29:08+00:00",
+  "window": {
+    "start": "2021-12-01",
+    "end": "2026-05-25"
+  },
+  "tickers": [
+    "SPY",
+    "QQQ",
+    "IWM"
+  ],
+  "thresholds": [
+    1.05,
+    1.07,
+    1.1,
+    1.12,
+    1.15
+  ],
+  "verdict": {
+    "hypothesis": "H2_calibration",
+    "reasoning": "At the 1.10 threshold, the strongest (ticker, year) cell saw only 3 firings across the entire panel; at the 1.05 threshold the max jumps to 25. The 1.10 threshold is empirically too tight for liquid index ETFs in any of the observed regimes. A follow-up LOCK-023 amendment should propose a calibrated threshold (candidate: 1.05, justified by the matrix below).",
+    "total_triggers_by_threshold": {
+      "1.05": 123,
+      "1.07": 41,
+      "1.1": 11,
+      "1.12": 3,
+      "1.15": 0
+    },
+    "strongest_year": [
+      2025,
+      3
+    ],
+    "strongest_ticker": [
+      "IWM",
+      4
+    ]
+  },
+  "matrix": [
+    {
+      "ticker": "IWM",
+      "year": 2021,
+      "thr_1.05": 4.0,
+      "thr_1.07": 1.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 22.0,
+      "mean_vrp_adj": 1.0146112116936934,
+      "p75_vrp_adj": 1.0360056808350575
+    },
+    {
+      "ticker": "IWM",
+      "year": 2022,
+      "thr_1.05": 5.0,
+      "thr_1.07": 1.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 251.0,
+      "mean_vrp_adj": 1.0045550522839037,
+      "p75_vrp_adj": 1.0220964237009809
+    },
+    {
+      "ticker": "IWM",
+      "year": 2023,
+      "thr_1.05": 1.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 250.0,
+      "mean_vrp_adj": 1.0052619422730509,
+      "p75_vrp_adj": 1.0137917562173735
+    },
+    {
+      "ticker": "IWM",
+      "year": 2024,
+      "thr_1.05": 25.0,
+      "thr_1.07": 8.0,
+      "thr_1.10": 2.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 252.0,
+      "mean_vrp_adj": 1.0103722736749947,
+      "p75_vrp_adj": 1.0289837009828877
+    },
+    {
+      "ticker": "IWM",
+      "year": 2025,
+      "thr_1.05": 16.0,
+      "thr_1.07": 8.0,
+      "thr_1.10": 2.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 250.0,
+      "mean_vrp_adj": 1.0058439269146098,
+      "p75_vrp_adj": 1.016250810744675
+    },
+    {
+      "ticker": "IWM",
+      "year": 2026,
+      "thr_1.05": 2.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 98.0,
+      "mean_vrp_adj": 1.006051448958745,
+      "p75_vrp_adj": 1.0220643661654067
+    },
+    {
+      "ticker": "QQQ",
+      "year": 2021,
+      "thr_1.05": 0.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 22.0,
+      "mean_vrp_adj": 0.9694527641569297,
+      "p75_vrp_adj": 0.9956497174348344
+    },
+    {
+      "ticker": "QQQ",
+      "year": 2022,
+      "thr_1.05": 9.0,
+      "thr_1.07": 1.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 251.0,
+      "mean_vrp_adj": 1.0057449665601,
+      "p75_vrp_adj": 1.0227380439268594
+    },
+    {
+      "ticker": "QQQ",
+      "year": 2023,
+      "thr_1.05": 0.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 250.0,
+      "mean_vrp_adj": 0.9918822863018639,
+      "p75_vrp_adj": 1.007465123046257
+    },
+    {
+      "ticker": "QQQ",
+      "year": 2024,
+      "thr_1.05": 12.0,
+      "thr_1.07": 2.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 252.0,
+      "mean_vrp_adj": 0.9980245027130611,
+      "p75_vrp_adj": 1.0184631243172673
+    },
+    {
+      "ticker": "QQQ",
+      "year": 2025,
+      "thr_1.05": 15.0,
+      "thr_1.07": 7.0,
+      "thr_1.10": 3.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 250.0,
+      "mean_vrp_adj": 0.9961491237990521,
+      "p75_vrp_adj": 1.0149508580707471
+    },
+    {
+      "ticker": "QQQ",
+      "year": 2026,
+      "thr_1.05": 1.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 98.0,
+      "mean_vrp_adj": 1.0058399679009484,
+      "p75_vrp_adj": 1.0159423740594515
+    },
+    {
+      "ticker": "SPY",
+      "year": 2021,
+      "thr_1.05": 0.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 22.0,
+      "mean_vrp_adj": 0.9667395490704007,
+      "p75_vrp_adj": 0.9897567948849442
+    },
+    {
+      "ticker": "SPY",
+      "year": 2022,
+      "thr_1.05": 6.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 251.0,
+      "mean_vrp_adj": 0.9974021504505661,
+      "p75_vrp_adj": 1.01593609094491
+    },
+    {
+      "ticker": "SPY",
+      "year": 2023,
+      "thr_1.05": 2.0,
+      "thr_1.07": 1.0,
+      "thr_1.10": 1.0,
+      "thr_1.12": 1.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 250.0,
+      "mean_vrp_adj": 0.9891237817895097,
+      "p75_vrp_adj": 1.0087971141655896
+    },
+    {
+      "ticker": "SPY",
+      "year": 2024,
+      "thr_1.05": 7.0,
+      "thr_1.07": 2.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 252.0,
+      "mean_vrp_adj": 0.9967666353704792,
+      "p75_vrp_adj": 1.0219009648648223
+    },
+    {
+      "ticker": "SPY",
+      "year": 2025,
+      "thr_1.05": 17.0,
+      "thr_1.07": 10.0,
+      "thr_1.10": 3.0,
+      "thr_1.12": 2.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 249.0,
+      "mean_vrp_adj": 0.9950491461933897,
+      "p75_vrp_adj": 1.0145263776490896
+    },
+    {
+      "ticker": "SPY",
+      "year": 2026,
+      "thr_1.05": 1.0,
+      "thr_1.07": 0.0,
+      "thr_1.10": 0.0,
+      "thr_1.12": 0.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 98.0,
+      "mean_vrp_adj": 0.9986958896493862,
+      "p75_vrp_adj": 1.0202241213196968
+    },
+    {
+      "ticker": "__TOTAL__",
+      "year": 0,
+      "thr_1.05": 123.0,
+      "thr_1.07": 41.0,
+      "thr_1.10": 11.0,
+      "thr_1.12": 3.0,
+      "thr_1.15": 0.0,
+      "days_in_window": 3368.0,
+      "mean_vrp_adj": 0.9997096676110202,
+      "p75_vrp_adj": 1.01690574715062
+    }
+  ]
+}

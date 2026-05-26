@@ -5602,4 +5602,73 @@ Closeout commit will backfill PR URL + CI status after Board approval.
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-VolSell-VRP-Sensitivity — threshold sensitivity + multi-year window — OPEN
+
+**Branch:** `feat/strategy-005-vrp-sensitivity-sweep`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR #83 (`475ade1`) merged on main.
+
+**Strategy 005 build follow-up:** Vol-Sell PR-3.5 of N (diagnostic, inserted before the iron-condor sim).
+
+### Verdict: **H2_calibration**
+
+Across **3,368 panel rows** spanning Dec 2021 → May 2026 on SPY/QQQ/IWM:
+- At `vrp_adj >= 1.10` (card threshold): only **11** triggers total; strongest single `(ticker, year)` cell = 3.
+- At `vrp_adj >= 1.05`: **123** triggers; strongest cell = 25 (IWM 2024).
+- At `vrp_adj >= 1.15`: 0 triggers anywhere.
+
+The 1.10 threshold is empirically too tight on liquid index ETFs in every observed regime (2022 vol spike, 2023 calm, 2024 recovery, 2025 dry spell). A follow-up LOCK-023 amendment should propose a calibrated threshold (candidate: 1.05) and re-run `--live`.
+
+### What shipped on branch
+- **`scripts/strategy_005/sensitivity_sweep.py`** — diagnostic CLI: pulls live ORATS panel, counts triggers across `T ∈ {1.05, 1.07, 1.10, 1.12, 1.15}` per (ticker, year), classifies via H1/H2/H3 heuristics, writes JSON + decision-record markdown. CLI accepts `--start`, `--end`, `--tickers`, `--cache-dir`, `--decisions-dir`, `--diagnostics-dir` (the last two for test isolation).
+- **`optionsr_logs/decisions/STRATEGY_005_VRP_SENSITIVITY_2026-05-25.md`** — hash-pinned (manifest entry 66/66).
+- **`optionsr_logs/diagnostics/strategy_005_vrp_sensitivity_2026-05-25.json`** — 6.3 KB raw matrix + per-cell trigger detail (committed as evidence trail since under 1 MB).
+- **9 new tests** across 2 files: 6 in `test_strategy_005_sensitivity_sweep.py` (matrix shape, monotonicity, H1/H2/H3 verdict classifications, end-to-end main() smoke); 3 in `test_strategy_005_sensitivity_record.py` (markdown sections, JSON round-trip, file write).
+
+### Sensitivity matrix (real ORATS data)
+
+| (ticker, year) | thr_1.05 | thr_1.07 | thr_1.10 | thr_1.12 | thr_1.15 | days | mean vrp_adj | p75 vrp_adj |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| IWM 2021 |  4 |  1 |  0 |  0 |  0 |  22 | 1.0146 | 1.0360 |
+| IWM 2022 |  5 |  1 |  0 |  0 |  0 | 251 | 1.0046 | 1.0221 |
+| IWM 2023 |  1 |  0 |  0 |  0 |  0 | 250 | 1.0053 | 1.0138 |
+| IWM 2024 | 25 |  8 |  2 |  0 |  0 | 252 | 1.0104 | 1.0290 |
+| IWM 2025 | 16 |  8 |  2 |  0 |  0 | 250 | 1.0058 | 1.0163 |
+| IWM 2026 |  2 |  0 |  0 |  0 |  0 |  98 | 1.0061 | 1.0221 |
+| QQQ 2021 |  0 |  0 |  0 |  0 |  0 |  22 | 0.9695 | 0.9957 |
+| QQQ 2022 |  9 |  1 |  0 |  0 |  0 | 251 | 1.0057 | 1.0227 |
+| QQQ 2023 |  0 |  0 |  0 |  0 |  0 | 250 | 0.9919 | 1.0075 |
+| QQQ 2024 | 12 |  2 |  0 |  0 |  0 | 252 | 0.9980 | 1.0185 |
+| QQQ 2025 | 15 |  7 |  3 |  0 |  0 | 250 | 0.9961 | 1.0150 |
+| QQQ 2026 |  1 |  0 |  0 |  0 |  0 |  98 | 1.0058 | 1.0159 |
+| SPY 2021 |  0 |  0 |  0 |  0 |  0 |  22 | 0.9667 | 0.8983 |
+| SPY 2022 |  6 |  0 |  0 |  0 |  0 | 251 | 0.9974 | 1.0159 |
+| SPY 2023 |  2 |  1 |  1 |  1 |  0 | 250 | 0.9891 | 1.0088 |
+| SPY 2024 |  7 |  2 |  0 |  0 |  0 | 252 | 0.9968 | 1.0219 |
+| SPY 2025 | 17 | 10 |  3 |  2 |  0 | 249 | 0.9950 | 1.0145 |
+| SPY 2026 |  1 |  0 |  0 |  0 |  0 |  98 | 0.9987 | 1.0202 |
+| **TOTAL** | **123** | **41** | **11** | **3** | **0** | **3368** | 0.9997 | 1.0169 |
+
+### Gate verification
+- `pytest tests/strategies/test_strategy_005_sensitivity_*` — **9 passed**
+- Full `pytest tests/` — **1590 passed**, 13 skipped, 2 xfailed; same 5 pre-existing failures
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all **66 entries** verify
+- `python scripts/strategy_005/sensitivity_sweep.py --start 2021-12-01` — exits 0; writes JSON + record
+
+### Implications (no action taken in this PR)
+- **Card threshold edit is gated.** Strategy 005 card is hash-pinned (LOCK-016); changing `iv30d_ratio_min` from 1.10 → 1.05 requires a LOCK-023 amendment + card re-pin + charter re-pin (charter has the same field).
+- **Next PR candidate:** `STRATEGY_005_VRP_THRESHOLD_RECAL` — propose 1.05 (cleanest break in the matrix; 11× more triggers than 1.10; 3× more than 1.07).
+- **THEN the iron-condor sim** runs on the recalibrated threshold and produces a real four-metric verdict (not INSUFFICIENT_TRIGGERS).
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No LOCK contract modifications
+- No charter or card YAML edits — this PR is read-only with respect to strategy specifications
+- No `config/ship_rule.yaml` changes
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `ORATS_BASE_URL` untouched
+- `.venv/bin/python` (3.12.12) for all runs
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
