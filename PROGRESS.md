@@ -5671,4 +5671,57 @@ The 1.10 threshold is empirically too tight on liquid index ETFs in every observ
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-VolSell-VRP-Recalibration — LOCK-023 amendment 003 + post-recal --live verdict — OPEN
+
+**Branch:** `feat/strategy-005-vrp-threshold-recal`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR #84 (`08ed62a`) merged on main.
+
+**Strategy 005 build follow-up:** Vol-Sell PR-3.6 of N — governance amendment + verdict re-run.
+
+### Verdict: **INSUFFICIENT_TRIGGERS** (5 / 3,368)
+
+- 1.10 → 1.05 recalibration applied to charter + card + primary-rule code under the LOCK-023 amendment-003 governance path.
+- `--live` re-run on the full Dec 2021 → May 2026 window: **5 triggers** (was 0 at 1.10). Below the 30-trigger DSR-stability floor; AFML walk-forward did not run.
+- **New finding:** PR #84's sweep counted `vrp_adj >= T` in isolation (123 at 1.05). The live gate ANDs vrp_adj with `ivRank1y in [0.30, 0.80]` and `ts_vrp_ratio in [0.95, 1.10]` (both ORATS-real bands). The conjunction drops the count 123 → 5 — the two band conditions are co-binding.
+
+### What shipped on branch
+
+| Commit | Description |
+|---|---|
+| `fbf2d3a` | `LOCK-023_amendment_003_strategy_005_vrp_threshold_recal.md` — formal proposal + justification |
+| `7fab6ea` | Charter YAML: `iv30d_ratio_min: 1.10 → 1.05` (with LOCK-023 charter-immutable hook tagline) |
+| `b8e05aa` | Card YAML: same change (card↔charter agreement per amendment 001) |
+| `f12f08b` | `primary_rule.py` assertion bumped; 2 test fixtures updated to track the new boundary |
+| `324dc68` | `lock_manifest.txt` re-pinned (charter hash, card hash, amendment record; 67 entries) |
+| `f8e6589` | `STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_RECAL.md` + manifest pin (68 entries) |
+| (this commit) | PROGRESS.md — Vol-Sell PR-3.6 closeout |
+
+### Gate verification
+- `pytest tests/strategies/test_strategy_005_primary_rule.py tests/strategies/test_strategy_005_card_runtime_consistency.py` — **29 passed** (fixtures updated)
+- Full `pytest tests/` — **1590 passed**, 13 skipped, 2 xfailed; same 5 pre-existing failures
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all **68 entries** verify
+- Drift gate (`tests/test_strategy_charter_drift.py`) — green; auto-picks up the new charter hash
+- `python scripts/strategy_005/run_lock_018_gate.py --live --start 2021-12-01` — exits 0; `_LIVE_RECAL` record written
+
+### Implications (no action taken in this PR)
+
+The recalibration delivered the predicted directional move (0 → 5 triggers) — the PR did its job. The remaining shortfall is a real-data finding about the OTHER entry-filter bands, not a defect in the amendment.
+
+- **Next-PR candidate:** `STRATEGY_005_BAND_SENSITIVITY` — marginal sweep of `ivRank1y_band` and `ts_vrp_ratio_band` (same pattern as PR #84). Identify which AND-condition is the next bottleneck before any further parameter changes.
+- **If a band sweep reveals miscalibration:** propose LOCK-023 amendment 004 following the same governance pattern.
+- **If both bands are empirically correct:** the strategy may need structural redesign (iron-condor PnL simulator first, since it may change the meta-labeler's view of edge per trade).
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No NEW LOCK contract created (amendment record extends LOCK-023)
+- No other charter or card YAML touched
+- No `config/ship_rule.yaml` changes
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `ORATS_BASE_URL` untouched
+- Charter-immutable hook tagline included on the charter-edit commit
+- `.venv/bin/python` (3.12.12) for all runs
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
