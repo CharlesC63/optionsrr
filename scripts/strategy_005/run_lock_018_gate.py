@@ -144,6 +144,39 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "from overwriting each other."
         ),
     )
+    parser.add_argument(
+        "--label-source",
+        type=str,
+        default="straddle_proxy",
+        choices=("straddle_proxy", "iron_condor"),
+        help=(
+            "Diagnostic 3/4 (PR-VolSell-IronCondor-Sim): select the per-event "
+            "label source. ``straddle_proxy`` (default) preserves the existing "
+            "5-day synthetic-straddle + 30% flat-path-injection path. "
+            "``iron_condor`` prices a 16Δ-wing / 30Δ-short condor off ORATS "
+            "``hist-eod-strikes`` at T, holds to expiry, settles against the "
+            "Massive close on expiry, and uses tercile PnL labels (no flat-path "
+            "injection)."
+        ),
+    )
+    parser.add_argument(
+        "--iron-condor-skips-out",
+        type=str,
+        default=None,
+        help=(
+            "Optional path to write the iron-condor skips parquet "
+            "(only used when --label-source=iron_condor)."
+        ),
+    )
+    parser.add_argument(
+        "--iron-condor-pnl-out",
+        type=str,
+        default=None,
+        help=(
+            "Optional path to write the iron-condor per-event PnL parquet "
+            "(only used when --label-source=iron_condor)."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -578,6 +611,75 @@ def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
         )
 
     triggered_idx = trigger[trigger].index
+
+    if getattr(args, "label_source", "straddle_proxy") == "iron_condor":
+        # PR-VolSell-IronCondor-Sim (diagnostic 3): replace synthetic
+        # straddle proxy + 30% flat-path injection with real iron-condor
+        # PnL priced off ORATS hist-eod-strikes and Massive OHLCV.
+        from optionsr.strategies.strategy_005_vrp_ic_index.chain_loader import (
+            make_cached_chain_loader,
+        )
+        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_label import (
+            build_training_matrix_from_iron_condor,
+        )
+        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+            simulate_iron_condor_pnl,
+        )
+        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+            load_massive_panel,
+        )
+
+        triggers_df = pd.DataFrame(index=triggered_idx)
+        # Build an underlying-close lookup table covering the union of
+        # entry dates and the latest plausible expiry (~45 calendar days
+        # past the latest trigger).
+        last_trigger = pd.Timestamp(triggered_idx.get_level_values("trade_date").max()).date()
+        ohlcv = load_massive_panel(
+            TRAINING_UNIVERSE_3,
+            start=start,
+            end=last_trigger + dt.timedelta(days=60),
+            asset_class="equities",
+        )
+        close_lookup = ohlcv["close"].dropna()
+
+        def _underlying_loader(ticker, expiry_date):
+            key = (pd.Timestamp(expiry_date), ticker.upper())
+            try:
+                return float(close_lookup.loc[key])
+            except (KeyError, TypeError):
+                return None
+
+        chain_loader = make_cached_chain_loader(dte_low=25, dte_high=45, cache_dir=cache_dir)
+
+        pnl_df, skips_df = simulate_iron_condor_pnl(
+            triggers_df,
+            orats_chain_loader=chain_loader,
+            underlying_loader=_underlying_loader,
+        )
+        skip_pct = 100.0 * len(skips_df) / max(1, len(triggers_df))
+        LOGGER.info(
+            "iron-condor sim: %d priced / %d skipped (%.1f%% skip rate)",
+            len(pnl_df),
+            len(skips_df),
+            skip_pct,
+        )
+        if skip_pct > 15.0:
+            LOGGER.warning(
+                "iron-condor skip rate %.1f%% > 15%% — chain coverage may "
+                "warrant a separate PR per the handoff §skip-rate guidance",
+                skip_pct,
+            )
+        if getattr(args, "iron_condor_skips_out", None):
+            Path(args.iron_condor_skips_out).parent.mkdir(parents=True, exist_ok=True)
+            skips_df.to_parquet(args.iron_condor_skips_out, index=False)
+            LOGGER.info("wrote skips → %s", args.iron_condor_skips_out)
+        if getattr(args, "iron_condor_pnl_out", None):
+            Path(args.iron_condor_pnl_out).parent.mkdir(parents=True, exist_ok=True)
+            pnl_df.to_parquet(args.iron_condor_pnl_out, index=False)
+            LOGGER.info("wrote pnl → %s", args.iron_condor_pnl_out)
+
+        return build_training_matrix_from_iron_condor(panel, trigger, pnl_df)
+
     paths = synthesize_straddle_paths(triggered_idx, k_ahead=5, seed=args.seed)
     # XGBoost num_class=3 requires all three label classes per CPCV fold; the
     # straddle-path proxy only emits {-1, +1} from the AFML triple-barrier
@@ -585,10 +687,8 @@ def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
     # (constant price across the 5-bar window) so triple_barrier_labels'
     # sigma<=0 short-circuit produces label=0 events. Same deterministic
     # workaround the synthetic mode applies — see _build_synthetic_inputs.
-    # This is a data-preparation fix for the proxy, not meta-labeler tuning;
-    # the iron-condor PnL simulator (separate follow-up PR) will replace
-    # the proxy with a real PnL distribution that naturally produces
-    # neutral-outcome events.
+    # The iron-condor PnL simulator (--label-source=iron_condor) replaces
+    # this proxy with real PnL that naturally produces tercile-split events.
     rng = np.random.default_rng(args.seed)
     flat_mask = rng.random(len(triggered_idx)) < 0.30
     if flat_mask.any():
