@@ -5951,3 +5951,95 @@ closeout commit after the operator runs the audit.
 
 Closeout commit will backfill PR URL + CI status + coverage table after
 Board approval.
+
+---
+
+## 2026-05-26 · Lead-Strategy · PR-VolSell-L1-Indicators-Wire — 9 stub-zero meta features → real indicators + second four-metric verdict — OPEN
+
+PR-VolSell PR-3.10. Replaces the 9-feature stub-zero block in
+`live_panel.py` with real outputs from the L1 indicators sleeve
+(`src/optionsr/indicators/*.py`), fed by OHLCV from PR #88's
+`load_massive_panel`. Re-runs the LOCK-018 `--live` gate for the
+**second real four-metric verdict** on disk — this time with real
+meta-labeler inputs across 9 of 10 meta features.
+
+### Verdict: **FAIL** (Outcome C — real features did not help meaningfully)
+
+| Metric | PR #87 (stub-zero) | This PR (real L1) | Δ | Pass? |
+|---|---:|---:|---:|:---:|
+| AUC | 0.4457 | **0.4500** | **+0.0043** | ✗ (gap to 0.55: 0.10) |
+| path-IC | -0.0389 | **-0.0359** | **+0.0030** | ✗ (gap to 0.04: 0.075) |
+| DSR | 1.0000 | 1.0000 | 0.0000 | ✓ (flat-path artifact) |
+| Sharpe | 12.5635 | 12.5751 | +0.0116 | ✓ (flat-path artifact) |
+| Triggers | 775/3368 | 775/3368 | 0 | ✓ (bands unchanged) |
+
+Real L1 features moved AUC by +0.0043 and path-IC by +0.0030 — not
+material. The meta-labeler still cannot rank events better than random
+on the wired features. This matches handoff Outcome C and triggers the
+diagnostic-ordering plan documented in the verdict record.
+
+### What shipped on branch
+- `src/optionsr/strategies/strategy_005_vrp_ic_index/l1_features.py` —
+  `build_l1_features_panel(index, *, ohlcv) -> DataFrame` with the 9
+  real L1 meta features + stubbed `oscillator_state`. Per-ticker
+  compute → align to panel index. Derived ordinal `quant_pivots__pivot_state`
+  from H1/H2/L1/L2 metadata (the indicator's bare `.values` is the
+  period open, not a state). Warmup rows NaN-pass to the extractor's
+  primary-feature NaN-drop seam.
+- `src/optionsr/strategies/strategy_005_vrp_ic_index/live_panel.py` —
+  wires `load_massive_panel` (warmup-padded ±400 calendar days) +
+  `build_l1_features_panel` into `build_live_feature_panel`; renames
+  the prior `_stub_l1_features_panel` → `*_legacy` with deprecation
+  note; adds `massive_cache_dir` kwarg (default `data/cache/massive`).
+- `tests/strategies/test_strategy_005_l1_features.py` — 8 unit tests:
+  column set, post-warmup variance, warmup NaN, missing-ticker NaN-block,
+  index/column shape validation, determinism.
+- `tests/strategies/test_strategy_005_live_panel.py` — updated to
+  monkeypatch `load_massive_panel`; replaced the stub-zero assertion
+  with a "≥1 L1 column has variance" assertion; added a backcompat
+  test for the legacy stub.
+- `optionsr_logs/decisions/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_L1WIRED.md`
+  — full verdict record with PR #87 comparison + Outcome C analysis +
+  4-step next-PR diagnostic ordering.
+- `optionsr_logs/decisions/lock_manifest.txt` — pinned the verdict
+  record + `l1_features.py` + `live_panel.py` (manifest 73 → 76;
+  `shasum -c` clean).
+
+### Test verification
+- `pytest tests/strategies/test_strategy_005_l1_features.py tests/strategies/test_strategy_005_live_panel.py -v` —
+  **15 passed**.
+- Full `pytest tests/` — **1625 passed**, 14 skipped, 2 xfailed; same 5
+  pre-existing failures on `tests/scripts/test_compute_ship_metrics.py`.
+- `--live` LOCK-018 gate end-to-end on 23-ETF universe, training restricted to
+  SPY/QQQ/IWM, window 2021-12-01 → 2026-05-26 — completes in ~80s on
+  warm caches; 775 triggers, 773 OOS events post warmup-NaN drop;
+  verdict FAIL on AUC + path-IC.
+
+### Implications (no action taken in this PR)
+- **Real L1 features are now wired, but the meta-labeler still can't
+  rank events.** Outcome C of the handoff. Diagnostic ordering for
+  the next PR (per the verdict record):
+  1. **Feature-lag audit** (highest leverage, smallest diff) — re-run
+     with `ohlcv.groupby('ticker').shift(1)` before `build_l1_features_panel`.
+  2. **Primary-rule subset audit** — measure L1↔label rank-corr on
+     triggered vs non-triggered subsets to see if signal exists outside
+     the conditioning window.
+  3. **Iron-condor PnL sim (in parallel)** — resolves DSR/Sharpe
+     artifact; produces realistic per-event labels.
+  4. **L2/regime-aware feature stack** if (1)+(2) negative.
+- **No meta-labeler tuning** until lag audit + iron-condor sim land.
+- Two LOCK-023 amendments is the maximum ceiling per amendment 004 — any
+  further movement on entry bands is forbidden by that ceiling.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No new LOCK contract; no LOCK-023 amendment (bands unchanged)
+- No charter or card YAML edits
+- `config/ship_rule.yaml` untouched
+- Pre-existing ~50-file formatter drift on `main` left alone
+- ORATS exclusively for options data; `ORATS_BASE_URL` untouched
+- ORATS + Massive caches reused (no re-pull surge)
+- No new equity-data source introduced (Massive is the only OHLCV path)
+- `.venv/bin/python` (3.12.12) for all runs
+
+Closeout commit will backfill PR URL + CI status after Board approval.
