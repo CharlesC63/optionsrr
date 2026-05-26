@@ -1,10 +1,9 @@
 """Tests for the Strategy 005 live feature-panel adapter.
 
-The adapter's only real side-effect is calling
-``optionsr.strategies.strategy_005_vrp_ic_index.orats_loader.load_orats_panel``;
-we monkeypatch that to return a synthetic raw panel so these tests
-exercise the wiring (stubs for gex / l1 + extractor join) without
-hitting the network.
+The adapter pulls from two external sources — ORATS for IV/skew and
+Massive for daily OHLCV (the L1-indicator input). Both are
+monkeypatched here so these tests exercise the wiring (extractor join,
+real-vs-stub split, NaN propagation) without touching the network.
 """
 
 from __future__ import annotations
@@ -50,13 +49,48 @@ def _fake_raw_panel(tickers, dates) -> pd.DataFrame:
     )
 
 
-def test_build_live_feature_panel_returns_15_columns(monkeypatch) -> None:
-    dates = pd.bdate_range("2025-12-01", "2025-12-05")
+def _fake_ohlcv(tickers, *, end: str = "2025-12-05", bars: int = 600) -> pd.DataFrame:
+    """Synthetic OHLCV ending ``end`` with enough warmup for indicators."""
+    dates = pd.bdate_range(end=end, periods=bars).normalize()
+    pieces = []
+    for seed, ticker in enumerate(tickers):
+        r = np.random.default_rng(seed * 31 + 1)
+        p = 100.0 + np.cumsum(r.normal(0.0, 1.0, len(dates)))
+        df = pd.DataFrame(
+            {
+                "open": p,
+                "high": p + np.abs(r.normal(0, 0.5, len(dates))),
+                "low": p - np.abs(r.normal(0, 0.5, len(dates))),
+                "close": p + r.normal(0, 0.3, len(dates)),
+                "volume": r.integers(1_000_000, 5_000_000, len(dates)).astype("int64"),
+                "vwap": p,
+                "n_trades": 1000,
+            },
+            index=dates,
+        )
+        df["ticker"] = ticker
+        df = df.set_index("ticker", append=True)
+        df.index.names = ["trade_date", "ticker"]
+        pieces.append(df)
+    return pd.concat(pieces).sort_index()
 
-    def fake_loader(tickers, start, end, *, cache_dir=None):
+
+def _patch_loaders(monkeypatch, dates) -> None:
+    """Wire both ORATS + Massive monkeypatches at the live_panel import site."""
+
+    def fake_orats(tickers, start, end, *, cache_dir=None):
         return _fake_raw_panel(tickers, dates)
 
-    monkeypatch.setattr(live_panel, "load_orats_panel", fake_loader)
+    def fake_massive(tickers, *, start, end, **kwargs):
+        return _fake_ohlcv(tickers)
+
+    monkeypatch.setattr(live_panel, "load_orats_panel", fake_orats)
+    monkeypatch.setattr(live_panel, "load_massive_panel", fake_massive)
+
+
+def test_build_live_feature_panel_returns_15_columns(monkeypatch) -> None:
+    dates = pd.bdate_range("2025-12-01", "2025-12-05")
+    _patch_loaders(monkeypatch, dates)
 
     panel = build_live_feature_panel(
         TRAINING_UNIVERSE_3, start=dt.date(2025, 12, 1), end=dt.date(2025, 12, 5)
@@ -66,51 +100,59 @@ def test_build_live_feature_panel_returns_15_columns(monkeypatch) -> None:
     assert list(panel.columns) == expected_cols
 
 
-def test_build_live_feature_panel_gex_stub_is_plus_one(monkeypatch) -> None:
+def test_build_live_feature_panel_stubs_still_stubbed(monkeypatch) -> None:
+    """gex_net_sign + oscillator_state remain deterministic stubs."""
     dates = pd.bdate_range("2025-12-01", "2025-12-05")
-
-    def fake_loader(tickers, start, end, *, cache_dir=None):
-        return _fake_raw_panel(tickers, dates)
-
-    monkeypatch.setattr(live_panel, "load_orats_panel", fake_loader)
+    _patch_loaders(monkeypatch, dates)
 
     panel = build_live_feature_panel(
         TRAINING_UNIVERSE_3, start=dt.date(2025, 12, 1), end=dt.date(2025, 12, 5)
     )
-    # Stub contract: every gex_net_sign cell is +1.
     assert (panel["gex_net_sign"] == 1).all()
-    # Stub contract: every oscillator_state cell is the NEUTRAL value (0).
     assert (panel["oscillator_state"] == 0).all()
-    # Stub contract: meta-label L1 features are all zero (dlt25Iv30d is real).
-    for col in META_LABEL_FEATURE_NAMES:
-        if col == "dlt25Iv30d":
-            continue
-        assert (panel[col] == 0.0).all(), f"{col} should be stub-zero"
+
+
+def test_build_live_feature_panel_l1_features_are_real(monkeypatch) -> None:
+    """Post-wire: the 9 L1 meta features must have non-zero variance.
+
+    Pre-wire (stub-zero) baseline had every L1 meta feature ≡ 0.0 across
+    every (date, ticker). This test asserts at least one of the L1
+    features has non-zero variance, proving the indicator path fires.
+    """
+    dates = pd.bdate_range("2025-12-01", "2025-12-05")
+    _patch_loaders(monkeypatch, dates)
+
+    panel = build_live_feature_panel(
+        TRAINING_UNIVERSE_3, start=dt.date(2025, 12, 1), end=dt.date(2025, 12, 5)
+    )
+    l1_meta_cols = [c for c in META_LABEL_FEATURE_NAMES if c != "dlt25Iv30d"]
+    nontrivial = [c for c in l1_meta_cols if panel[c].dropna().nunique() > 1]
+    assert nontrivial, (
+        f"All L1 meta columns appear stub-flat post-wire; expected ≥1 with "
+        f"variance. Got per-column nunique: "
+        f"{ {c: panel[c].dropna().nunique() for c in l1_meta_cols} }"
+    )
 
 
 def test_build_live_feature_panel_propagates_real_orats(monkeypatch) -> None:
     """Real ORATS columns (dlt25Iv30d, ivRank1y, ts_vrp_ratio) survive the join."""
     dates = pd.bdate_range("2025-12-01", "2025-12-05")
-
-    def fake_loader(tickers, start, end, *, cache_dir=None):
-        return _fake_raw_panel(tickers, dates)
-
-    monkeypatch.setattr(live_panel, "load_orats_panel", fake_loader)
+    _patch_loaders(monkeypatch, dates)
 
     panel = build_live_feature_panel(
         TRAINING_UNIVERSE_3, start=dt.date(2025, 12, 1), end=dt.date(2025, 12, 5)
     )
-    # dlt25Iv30d is sourced from ORATS cores -> non-trivial values.
     assert panel["dlt25Iv30d"].notna().all()
     assert (panel["dlt25Iv30d"] > 0).all()
-    # ivRank1y is sourced from cores.
     assert panel["ivRank1y"].notna().all()
-    # ts_vrp_ratio is computed from real atmIvM1/atmIvM2.
     assert panel["ts_vrp_ratio"].notna().all()
 
 
 def test_build_live_feature_panel_empty_orats_raises(monkeypatch) -> None:
     monkeypatch.setattr(live_panel, "load_orats_panel", lambda *a, **kw: pd.DataFrame())
+    monkeypatch.setattr(
+        live_panel, "load_massive_panel", lambda *a, **kw: _fake_ohlcv(TRAINING_UNIVERSE_3)
+    )
     with pytest.raises(RuntimeError, match="empty panel"):
         build_live_feature_panel(
             TRAINING_UNIVERSE_3, start=dt.date(2025, 12, 1), end=dt.date(2025, 12, 5)
@@ -121,5 +163,16 @@ def test_pilot_universe_constants_are_locked() -> None:
     """Regression guard against silent UNIVERSE_LOCK drift."""
     assert len(PILOT_UNIVERSE_23) == 23
     assert TRAINING_UNIVERSE_3 == ("SPY", "QQQ", "IWM")
-    # Training universe is a subset of pilot universe.
     assert all(t in PILOT_UNIVERSE_23 for t in TRAINING_UNIVERSE_3)
+
+
+def test_stub_legacy_function_kept_for_backcompat() -> None:
+    """The pre-wire stub remains importable under its *_legacy alias."""
+    idx = pd.MultiIndex.from_product(
+        [pd.to_datetime(["2025-12-01"]), ("SPY",)], names=["trade_date", "ticker"]
+    )
+    legacy = live_panel._stub_l1_features_panel_legacy(idx)
+    assert (legacy["oscillator_state"] == 0).all()
+    l1_meta_cols = [c for c in META_LABEL_FEATURE_NAMES if c != "dlt25Iv30d"]
+    for c in l1_meta_cols:
+        assert (legacy[c] == 0.0).all()
