@@ -77,3 +77,7 @@ f9429eb7b60825098e51b98acf5c822ed96dc1049993ca2eb942a41d1b9d9a4d  ../../src/opti
 10c7c4a1321b630ee15f52bc49af010f85e1e00c5cee2162c342d81bbb114a4a  ../verdicts/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_LAG0.md
 40ee45d4d19e5ee09cf69275642557c71aa3fac2ceb1e7bedc4eeaa04462b11d  ../verdicts/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_LAG1.md
 5fbe2d68150cf3dd29aaf915b9f900fdb6d8178c69b9fddf49f7c56f94721559  ../memos/PR-VolSell-Feature-Lag-Audit_diff.md
+debd86b4b65bc6353bdec4bd0d063d1800effde9a288061789d788f5a38857b1  ../audits/strategy_005_primary_rule_subset_2026-05-26.parquet
+01b98dcc09bb2bf4f2c257af6a26d221f079e353108de2dfdef04de43d7b929a  STRATEGY_005_PRIMARY_RULE_SUBSET_AUDIT_2026-05-26.md
+0d7d8c780209213410a817658f73dddc1ab8e355dd4fc4e4bdf6d165be78722a  ../memos/PR-VolSell-Primary-Rule-Subset-Audit_summary.md
+14c121d36677aebf979ca11a9e521680ab002d09b28baa9be62e03725909875a  ../../scripts/strategy_005/audit_primary_rule_subset.py

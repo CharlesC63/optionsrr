@@ -87,6 +87,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Dry-run on SPY-only; subset counts won't match production.",
     )
     p.add_argument(
+        "--pilot",
+        action="store_true",
+        help=(
+            "Load the full 23-ETF pilot universe instead of the 3-ticker "
+            "training universe. Default matches `run_lock_018_gate.py --live`."
+        ),
+    )
+    p.add_argument(
         "--out",
         type=pathlib.Path,
         default=None,
@@ -249,9 +257,17 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     end = args.end or dt.date.today()
 
-    tickers = ("SPY",) if args.smoke else PILOT_UNIVERSE_23
+    # Match run_lock_018_gate.py --live default: load training universe only.
+    # The full 23-ETF pilot is only loaded when --pilot is set on the gate; the
+    # audit's primary-rule firing happens on the same 3 tickers either way.
+    if args.smoke:
+        tickers = ("SPY",)
+    elif args.pilot:
+        tickers = PILOT_UNIVERSE_23
+    else:
+        tickers = TRAINING_UNIVERSE_3
     LOGGER.info(
-        "loading panel: %d tickers, %s → %s (training universe restriction = %s)",
+        "loading panel: %d tickers, %s → %s (training-universe restriction = %s)",
         len(tickers),
         args.start,
         end,
