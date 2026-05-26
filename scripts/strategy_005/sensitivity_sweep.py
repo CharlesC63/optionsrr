@@ -285,6 +285,14 @@ def summarize_verdict(matrix: pd.DataFrame) -> VerdictSummary:
 # --- IO ----------------------------------------------------------------------
 
 
+def _safe_relative(path: Path) -> str:
+    """Return ``path`` relative to the repo root if possible, else as-is."""
+    try:
+        return str(Path(path).resolve().relative_to(_REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
 def _matrix_to_jsonable(matrix: pd.DataFrame) -> list[dict]:
     out: list[dict] = []
     for (ticker, year), row in matrix.iterrows():
@@ -417,8 +425,7 @@ def render_decision_record(
             "",
             "## Appendix: raw JSON",
             "",
-            f"See `{json_path.relative_to(_REPO_ROOT)}` for the full matrix + "
-            "per-row trigger detail.",
+            f"See `{_safe_relative(json_path)}` for the full matrix + " "per-row trigger detail.",
         ]
     )
     return "\n".join(body) + "\n"
@@ -488,6 +495,18 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("data/cache/orats"),
         help="ORATS parquet cache root (default data/cache/orats).",
     )
+    ap.add_argument(
+        "--decisions-dir",
+        type=Path,
+        default=_DECISIONS_DIR,
+        help="Output directory for the decision-record markdown.",
+    )
+    ap.add_argument(
+        "--diagnostics-dir",
+        type=Path,
+        default=_DIAGNOSTICS_DIR,
+        help="Output directory for the raw JSON dump.",
+    )
     args = ap.parse_args(argv)
 
     LOGGER.info(
@@ -508,7 +527,12 @@ def main(argv: list[str] | None = None) -> int:
     summary = summarize_verdict(matrix)
 
     json_path = write_json_dump(
-        matrix, summary, start=args.start, end=args.end, tickers=args.tickers
+        matrix,
+        summary,
+        start=args.start,
+        end=args.end,
+        tickers=args.tickers,
+        out_dir=args.diagnostics_dir,
     )
     record_path = write_decision_record(
         matrix,
@@ -517,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
         end=args.end,
         tickers=args.tickers,
         json_path=json_path,
+        out_dir=args.decisions_dir,
     )
 
     print_summary_table(matrix, summary)
