@@ -96,5 +96,10 @@ ee66190d09d57d9e62740ea9564fba3caaeb538ded564dad852ca04cd4af690f  ../../src/opti
 000a562111ef29feba9cd2e17fdce136d7e17e05ed2e17260fe9ee4b9660ef7e  ../audits/strategy_005_base_edge_sweep_events_2026-05-26.parquet
 893cc1d5074502b1d96ef7a982c7089f02e82c097566e51b0a0371987309ec82  STRATEGY_005_BASE_EDGE_SWEEP_2026-05-26.md
 47018b6c70752f5046097690f09872c3be200e2d5292f13b35833f6699f59ca4  ../memos/PR-VolSell-Base-Edge-Audit_summary.md
-4bf72f03a9dfa1ccd613de8ed094fc9ec4641a0a7d522601fc31faec018d10da  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/base_edge_sweep.py
+c074ba3fa87c9828d2cf31c95977b06bf18102c9f670273c1d63f190180b4ab2  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/base_edge_sweep.py
 b0c5429c94bf404e8ed3c9750ab557b6fde0203000ddf201be9c303a506975c9  ../../scripts/strategy_005/run_base_edge_sweep.py
+bbdbc406407f4cb1a783f1c2d62d06bb75030aaa01c808c328e18845d7ec55ab  ../audits/strategy_005_management_knob_sweep_summary_2026-05-26.parquet
+795ef8e9a590256ecd0afa6f3373046ba0829afa5e39fd76ddb2a4975d23512f  ../audits/strategy_005_management_knob_sweep_events_2026-05-26.parquet
+33bb4e41bdf5c3e2839214af1944dfac6ca9e68648cd0b03ed034470e24e0a4c  STRATEGY_005_MANAGEMENT_KNOB_SWEEP_2026-05-26.md
+040112d477b063068482f2f88e39b306f683fe2c23ad55a43300cbe1c7939578  ../memos/PR-VolSell-Management-Knob-Sweep_summary.md
+05c3c5e595134a65d11ff00b4b961408c5cf1ce3031d20e38df98c69922a8739  ../../scripts/strategy_005/run_management_knob_sweep.py
