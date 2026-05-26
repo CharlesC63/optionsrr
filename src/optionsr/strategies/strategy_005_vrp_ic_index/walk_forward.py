@@ -50,6 +50,7 @@ __all__ = [
     "DEFAULT_FOLD_BOUNDARIES",
     "walk_forward_validate",
     "stratified_shuffle_assignment",
+    "bootstrap_sharpe_ci",
 ]
 
 LOGGER = logging.getLogger("strategy_005.walk_forward")
@@ -148,6 +149,45 @@ def _compute_metrics(events: pd.DataFrame, *, span_years: float) -> dict[str, fl
 def _years_between(start: pd.Timestamp, end: pd.Timestamp) -> float:
     days = (end - start).days
     return max(days, 1) / 365.25
+
+
+def bootstrap_sharpe_ci(
+    pnl: pd.Series | np.ndarray,
+    *,
+    span_years: float,
+    n_iters: int = 1000,
+    ci: float = 0.95,
+    seed: int = 20260526,
+) -> tuple[float, float, float]:
+    """Bootstrap 95% CI on an annualised per-event Sharpe.
+
+    Resamples ``pnl`` with replacement ``n_iters`` times; for each sample
+    computes ``mean(pnl) / std(pnl) * sqrt(events_per_year)``. Returns
+    ``(point_estimate, lower, upper)`` at the requested ``ci`` level.
+
+    Reproducible: same ``seed`` + same input ⇒ identical bounds.
+    """
+    arr = np.asarray(pnl, dtype=np.float64)
+    n = arr.size
+    if n == 0:
+        return (float("nan"), float("nan"), float("nan"))
+    epy = _events_per_year(n, span_years)
+    sqrt_epy = math.sqrt(epy)
+
+    std = float(arr.std())
+    point = float(arr.mean()) / std * sqrt_epy if std > 0 else 0.0
+
+    rng = np.random.default_rng(seed)
+    sharpes = np.empty(n_iters, dtype=np.float64)
+    for i in range(n_iters):
+        sample = rng.choice(arr, size=n, replace=True)
+        s_std = sample.std()
+        sharpes[i] = (sample.mean() / s_std * sqrt_epy) if s_std > 0 else 0.0
+
+    alpha = (1.0 - ci) / 2.0
+    lo = float(np.quantile(sharpes, alpha))
+    hi = float(np.quantile(sharpes, 1.0 - alpha))
+    return (point, lo, hi)
 
 
 def stratified_shuffle_assignment(
