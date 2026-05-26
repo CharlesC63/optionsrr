@@ -5861,3 +5861,93 @@ Two recalibrations (amendments 003 + 004) is the **maximum permitted by amendmen
 Closeout commit will backfill PR URL + CI status after Board approval.
 
 
+
+---
+
+## 2026-05-26 · Lead-Platform · PR-VolSell-Massive-Loader — read-side Massive OHLCV loader (LOCK-014 v2) — OPEN
+
+PR-VolSell PR-3.9. Adds the read-side parquet loader that mirrors the existing
+ORATS loader pattern and reads from the canonical OptionsRR S3 carve-out
+written by `scripts/backfill_massive.py`. This is the L1-indicator-wire
+unblocker called out in PR #87's verdict record.
+
+### What shipped on branch
+- `src/optionsr/strategies/strategy_005_vrp_ic_index/massive_loader.py` —
+  `load_massive_panel(tickers, *, start, end, asset_class, cache_dir,
+  s3_bucket, s3_prefix)` returning a `(trade_date, ticker)`-MultiIndexed
+  OHLCV panel. Reuses `optionsr.ingest.massive.{paths.MassivePartition,
+  iter_months, schemas.validate_dataframe}` so the partition layout is
+  identical to S3 1:1. Cache-then-fetch; missing partitions log + NaN-fill;
+  schema violations raise; empty result raises `MassiveLoadError`.
+- `scripts/strategy_005/verify_massive_coverage.py` — per-ticker
+  `head_object` coverage audit; exits non-zero on incomplete coverage and
+  prints a `scripts/backfill_massive.py` command for each gap. Pure
+  argparse; reusable `audit_coverage` callable from tests.
+- `tests/strategies/test_strategy_005_massive_loader.py` — 11 unit tests
+  + 1 `@pytest.mark.s3` integration (skipped unless `OPTIONSRR_S3_TESTS=1`):
+  basic load, cache-hit short-circuit, cache-miss writeback, schema
+  failure propagation, empty result, missing-partition NaN-fill, sparse-
+  partition reindex, multi-month stitch + filter, no-cache path, bad
+  date range, empty ticker list.
+- `pyproject.toml` — registered `s3` pytest marker.
+- `optionsr_logs/decisions/lock_manifest.txt` — pinned the two new files
+  (manifest 71 → 73 entries; all `shasum -c` clean).
+
+### Public API
+```python
+def load_massive_panel(
+    tickers: Sequence[str],
+    *,
+    start: dt.date,
+    end: dt.date,
+    asset_class: str = "equities",
+    cache_dir: Path | None = Path("data/cache/massive"),
+    s3_bucket: str = "optionsrr-data-569016464204",
+    s3_prefix: str = "historical/massive",
+    client_factory=_make_canonical_s3_client,
+) -> pd.DataFrame
+```
+
+### Coverage audit (operator runs in real Terminal with AWS creds)
+```bash
+.venv/bin/python scripts/strategy_005/verify_massive_coverage.py \
+    --tickers SPY,QQQ,IWM,DIA,XLK,XLF,XLE,XLV,XLI,XLC,XLU,XLY,XLP,XLRE,\
+              XLB,SMH,XBI,KRE,ITB,IYR,XOP,GDX,ARKK \
+    --start 2021-12-01 --end 2026-05-26 --asset-class equities
+```
+Lead sandbox has no AWS creds; coverage table will be appended on the
+closeout commit after the operator runs the audit.
+
+### Test verification
+- `pytest tests/strategies/test_strategy_005_massive_loader.py -v` —
+  **11 passed, 1 skipped** (S3-integration; gated on env var).
+- Full `pytest tests/` — **1615 passed**, 14 skipped, 2 xfailed; same 5
+  pre-existing failures on `tests/scripts/test_compute_ship_metrics.py`.
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 73 entries
+  verify.
+
+### Implications (no action taken in this PR)
+- **Unblocks PR-VolSell-L1-Indicators-Wire** (next PR). `live_panel.py`
+  will call `load_massive_panel(...)` with a ≥400-day warmup window
+  and feed the resulting OHLCV panel into the L1 indicator modules,
+  replacing the `_stub_l1_features_panel` zero-fill that caused PR #87's
+  AUC<0.5 verdict.
+- No `live_panel.py` / `extractors.py` changes in this PR — strict
+  separation between read-side infrastructure and feature wiring.
+- No write-side changes. The loader is read-only and the existing
+  `scripts/backfill_massive.py` remains the sole writer to the carve-out.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No new LOCK contract; no LOCK-014 amendment (existing carve-out
+  governance is sufficient for a read-side loader)
+- No charter or card YAML edits
+- No `config/ship_rule.yaml` changes
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `ORATS_BASE_URL` untouched
+- No new equity-data source (no yfinance / alpaca / polygon / tiingo);
+  Massive is the only OHLCV path
+- `.venv/bin/python` (3.12.12) for all runs
+
+Closeout commit will backfill PR URL + CI status + coverage table after
+Board approval.
