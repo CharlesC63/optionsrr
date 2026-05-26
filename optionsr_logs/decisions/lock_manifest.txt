@@ -92,3 +92,9 @@ dca3ae8c314511472f6f59e59793237d207aa1b98afcd50b27d9201fe7d4a5af  ../../src/opti
 e56277f486f2b9eec012f00e1d777979f52ce66d526059689c0ef57f8bb433ec  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/iron_condor_label.py
 ee66190d09d57d9e62740ea9564fba3caaeb538ded564dad852ca04cd4af690f  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/chain_loader.py
 32a1491c48337526be8e473daee5490767fe645e2021c88bdcbdde1bc277ac30  ../../scripts/strategy_005/run_lock_018_gate.py
+69ee7817f229f06d500f39155aee751c62935860f47556365b0d58a41339e422  ../audits/strategy_005_base_edge_sweep_summary_2026-05-26.parquet
+000a562111ef29feba9cd2e17fdce136d7e17e05ed2e17260fe9ee4b9660ef7e  ../audits/strategy_005_base_edge_sweep_events_2026-05-26.parquet
+893cc1d5074502b1d96ef7a982c7089f02e82c097566e51b0a0371987309ec82  STRATEGY_005_BASE_EDGE_SWEEP_2026-05-26.md
+47018b6c70752f5046097690f09872c3be200e2d5292f13b35833f6699f59ca4  ../memos/PR-VolSell-Base-Edge-Audit_summary.md
+4bf72f03a9dfa1ccd613de8ed094fc9ec4641a0a7d522601fc31faec018d10da  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/base_edge_sweep.py
+b0c5429c94bf404e8ed3c9750ab557b6fde0203000ddf201be9c303a506975c9  ../../scripts/strategy_005/run_base_edge_sweep.py
