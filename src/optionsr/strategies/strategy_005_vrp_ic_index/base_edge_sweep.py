@@ -31,7 +31,7 @@ import logging
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final
 
 import numpy as np
 import pandas as pd
@@ -55,11 +55,50 @@ __all__ = [
     "VariantResult",
     "sweep_base_edge",
     "summarize_variants",
+    "sweep_management_knob",
+    "MANAGEMENT_KNOB_SUMMARY_COLUMNS",
+    "MANAGEMENT_KNOB_EVENT_COLUMNS",
 ]
 
 LOGGER = logging.getLogger("strategy_005.base_edge_sweep")
 
-ManagementStyle = Literal["hold_to_expiry", "close_at_25pct", "close_at_50pct"]
+ManagementStyle = str
+"""Management-style identifier.
+
+Accepted shapes:
+- ``"hold_to_expiry"`` — never close early.
+- ``"close_at_NNpct"`` where ``NN`` is an integer in [1, 99] — close when MTM
+  PnL ≥ NN% of entry credit. PR #93 hard-coded {25, 50}; PR-VolSell-
+  Management-Knob-Sweep (this PR) generalises to any integer percent so
+  ``sweep_management_knob`` can probe the local maximum.
+"""
+
+
+def _parse_close_threshold_fraction(management_style: str) -> float | None:
+    """Return the close-at fraction (e.g. 0.25 for ``close_at_25pct``) or None.
+
+    None signals ``hold_to_expiry`` semantics. Raises ``ValueError`` if the
+    style string is malformed (e.g. ``close_at_25percent``).
+    """
+    if management_style == "hold_to_expiry":
+        return None
+    if management_style.startswith("close_at_") and management_style.endswith("pct"):
+        inner = management_style[len("close_at_") : -len("pct")]
+        try:
+            pct = int(inner)
+        except ValueError as e:
+            raise ValueError(
+                f"management_style {management_style!r}: expected integer pct "
+                f"between close_at_ and pct, got {inner!r}"
+            ) from e
+        if not 1 <= pct <= 99:
+            raise ValueError(f"management_style {management_style!r}: pct={pct} must be in [1, 99]")
+        return pct / 100.0
+    raise ValueError(
+        f"unknown management_style {management_style!r}; expected "
+        f"'hold_to_expiry' or 'close_at_NNpct'"
+    )
+
 
 SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
     "wing_delta",
@@ -312,7 +351,8 @@ def _run_one_event(
                 ),
             }
 
-            threshold = 0.25 if spec.management_style == "close_at_25pct" else 0.50
+            threshold = _parse_close_threshold_fraction(spec.management_style)
+            assert threshold is not None, "non-hold style should produce a threshold"
             # Scan trading days entry+1 → expiry-1; first day MTM ≥ threshold fires exit
             cur = entry_date + dt.timedelta(days=1)
             while cur < expiry.date():
@@ -609,3 +649,173 @@ def summarize_variants(events_df: pd.DataFrame, skips_df: pd.DataFrame) -> pd.Da
         )
 
     return pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS))
+
+
+# --- Management-knob fine sweep (diagnostic 3.6) ----------------------------
+
+
+MANAGEMENT_KNOB_SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
+    "exit_threshold_pct",
+    "management_style",
+    "n_events",
+    "n_skips",
+    "win_rate",
+    "mean_pnl",
+    "median_pnl",
+    "std_pnl",
+    "total_pnl",
+    "max_drawdown",
+    "base_sharpe",
+    "sortino",
+    "profit_factor",
+    "avg_days_held",
+    "pct_mtm_target_hit",
+)
+
+MANAGEMENT_KNOB_EVENT_COLUMNS: Final[tuple[str, ...]] = (
+    "exit_threshold_pct",
+    "management_style",
+    "ticker",
+    "trade_date",
+    "expiry",
+    "exit_date",
+    "exit_reason",
+    "days_held",
+    "entry_credit",
+    "pnl_dollars",
+    "net_pnl",
+)
+
+
+def _canonical_exit_reason(
+    *, mgmt_style: str, exit_date: pd.Timestamp, expiry: pd.Timestamp
+) -> str:
+    """Map per-event row's exit_date/expiry to {mtm_target_hit, expiry_settled, skipped}.
+
+    ``skipped`` is reserved for the skips_df path (this helper only handles
+    priced events that produced a row). For priced events:
+    - ``hold_to_expiry`` style → ``expiry_settled``.
+    - ``close_at_NNpct`` style with exit_date < expiry → ``mtm_target_hit``.
+    - ``close_at_NNpct`` style with exit_date == expiry → ``expiry_settled``
+      (threshold never hit; held through).
+    """
+    if mgmt_style == "hold_to_expiry":
+        return "expiry_settled"
+    if pd.Timestamp(exit_date) < pd.Timestamp(expiry):
+        return "mtm_target_hit"
+    return "expiry_settled"
+
+
+def sweep_management_knob(
+    triggers: pd.DataFrame,
+    *,
+    orats_chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
+    underlying_loader: Callable[[str, dt.date], float | None],
+    wing_delta: float = 0.08,
+    target_dte: int = 21,
+    exit_thresholds_pct: tuple[int, ...] = (15, 20, 25, 30, 35, 40, 50, 60, 75),
+    include_hold_to_expiry_baseline: bool = True,
+    cost_bps: float = 5.0,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fine-grained sweep over the management-exit threshold at fixed (wing, DTE).
+
+    Holds ``wing_delta`` and ``target_dte`` constant; varies only the
+    close-at-NN% threshold. Optionally includes a ``hold_to_expiry`` baseline
+    row at the same (wing, DTE) so the no-management reference is visible
+    inline.
+
+    Reuses :func:`sweep_base_edge`'s per-event engine — the only new logic is
+    the variant grid construction and the per-event canonicalisation that
+    emits ``exit_reason ∈ {mtm_target_hit, expiry_settled, skipped}`` plus
+    ``days_held`` and ``exit_threshold_pct`` columns.
+
+    Returns:
+        ``(summary_df, events_df)``.
+
+        ``summary_df`` columns: see :data:`MANAGEMENT_KNOB_SUMMARY_COLUMNS`.
+        ``events_df`` columns: see :data:`MANAGEMENT_KNOB_EVENT_COLUMNS`.
+    """
+    styles: list[str] = [f"close_at_{int(p)}pct" for p in exit_thresholds_pct]
+    threshold_lookup: dict[str, int | None] = {
+        s: int(p) for s, p in zip(styles, exit_thresholds_pct, strict=True)
+    }
+    if include_hold_to_expiry_baseline:
+        styles.append("hold_to_expiry")
+        threshold_lookup["hold_to_expiry"] = None
+
+    # Validate the styles parse before any work runs (fail fast).
+    for s in styles:
+        _parse_close_threshold_fraction(s)
+
+    base_summary, base_events = sweep_base_edge(
+        triggers,
+        orats_chain_loader=orats_chain_loader,
+        underlying_loader=underlying_loader,
+        wing_deltas=(wing_delta,),
+        target_dtes=(target_dte,),
+        management_styles=tuple(styles),
+        cost_bps=cost_bps,
+    )
+
+    if base_events.empty:
+        events_df = pd.DataFrame(columns=list(MANAGEMENT_KNOB_EVENT_COLUMNS))
+    else:
+        ev = base_events.copy()
+        ev["exit_threshold_pct"] = ev["management_style"].map(
+            lambda s: threshold_lookup.get(s, np.nan)
+        )
+        ev["exit_reason"] = [
+            _canonical_exit_reason(
+                mgmt_style=row["management_style"],
+                exit_date=row["exit_date"],
+                expiry=row["expiry"],
+            )
+            for _, row in ev.iterrows()
+        ]
+        ev["days_held"] = (
+            pd.to_datetime(ev["exit_date"]) - pd.to_datetime(ev["trade_date"])
+        ).dt.days.astype(np.int64)
+        events_df = ev[list(MANAGEMENT_KNOB_EVENT_COLUMNS)].reset_index(drop=True)
+
+    # Build the fine-sweep summary including the two derived columns.
+    rows: list[dict] = []
+    for style in styles:
+        ev_style = (
+            events_df[events_df["management_style"] == style]
+            if not events_df.empty
+            else pd.DataFrame(columns=list(MANAGEMENT_KNOB_EVENT_COLUMNS))
+        )
+        base_row = base_summary[base_summary["management_style"] == style]
+        if base_row.empty:
+            continue
+        base_row = base_row.iloc[0]
+        n_events = int(base_row["n_events"])
+        if n_events == 0:
+            n_mtm = 0
+            pct_mtm = float("nan")
+            avg_held = float("nan")
+        else:
+            n_mtm = int((ev_style["exit_reason"] == "mtm_target_hit").sum())
+            pct_mtm = float(n_mtm / n_events)
+            avg_held = float(ev_style["days_held"].mean()) if not ev_style.empty else float("nan")
+        rows.append(
+            {
+                "exit_threshold_pct": threshold_lookup[style],
+                "management_style": style,
+                "n_events": n_events,
+                "n_skips": int(base_row["n_skips"]),
+                "win_rate": float(base_row["win_rate"]),
+                "mean_pnl": float(base_row["mean_pnl"]),
+                "median_pnl": float(base_row["median_pnl"]),
+                "std_pnl": float(base_row["std_pnl"]),
+                "total_pnl": float(base_row["total_pnl"]),
+                "max_drawdown": float(base_row["max_drawdown"]),
+                "base_sharpe": float(base_row["base_sharpe"]),
+                "sortino": float(base_row["sortino"]),
+                "profit_factor": float(base_row["profit_factor"]),
+                "avg_days_held": avg_held,
+                "pct_mtm_target_hit": pct_mtm,
+            }
+        )
+    summary_df = pd.DataFrame(rows, columns=list(MANAGEMENT_KNOB_SUMMARY_COLUMNS))
+    return summary_df, events_df
