@@ -29,7 +29,8 @@ def _panel(rows: list[dict]) -> pd.DataFrame:
 
 @pytest.mark.parametrize(
     ("vrp_adj", "expected"),
-    [(1.09, False), (1.10, True), (1.11, True)],
+    # Boundary updated under LOCK-023 amendment 003 (1.10 → 1.05).
+    [(1.04, False), (1.05, True), (1.06, True)],
 )
 def test_vrp_adj_boundary(vrp_adj, expected):
     from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
@@ -90,7 +91,7 @@ def test_and_composition_all_pass_vs_any_fail():
 
     rows = [
         _row(),  # all pass defaults
-        _row(vrp_adj=1.05),  # fails vrp_adj only
+        _row(vrp_adj=1.00),  # fails vrp_adj only (threshold = 1.05 under LOCK-023 amendment 003)
         _row(iv_rank=0.10),  # fails iv_rank only
         _row(ts_vrp_ratio=1.30),  # fails ts band
         _row(gex_net_sign=-1),  # fails gex
