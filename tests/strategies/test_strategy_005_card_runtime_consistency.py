@@ -58,8 +58,9 @@ def test_iv30d_ratio_min_matches_card(card):
 
     expected = card["signal_formula"]["entry_filters"]["iv30d_ratio_min"]
     assert primary_rule.IV30D_RATIO_MIN == expected
-    # Patch 3 / Board D5: locked at 1.10.
-    assert primary_rule.IV30D_RATIO_MIN == 1.10
+    # Patch 3 / Board D5: was 1.10, recalibrated to 1.05 under LOCK-023
+    # amendment 003 (PR #84 H2_calibration).
+    assert primary_rule.IV30D_RATIO_MIN == 1.05
 
 
 def test_iv_rank_band_matches_card(card):
