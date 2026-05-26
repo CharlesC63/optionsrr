@@ -32,7 +32,7 @@ c7ffc1f41cb6afa322865436cbff68148fb1c5c3e1b2b067e1e881b89afc575b  LOCK-022.md
 a1f16617786814f2ea29569dd8cc4602e3f2c6b134eb869a134b0135947da310  ../../feature_registry/strategy_charter/strategy_003_opex_pin_4stack.yaml
 c7cac85c4110a660e5b670cc98d1f9f157fe8f864b6cf4583ad9aa04d46079c9  ../../feature_registry/strategy_charter/strategy_004_disp_shortcorr_4stack.yaml
 e2abc79c96b70b0dc259a69cbda444158b81541abcfb29c381c2215d5b2912ff  ../../feature_registry/strategy_charter/bucket_A_summary.md
-4d115dc9b8ecfc7d198a1d4e9b5efa185c241cdd266759b19cc91c32323cc97b  ../../feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml
+7ca9e03a5b0e676a80a28d07a0d8ca1dedc2587d0afc216bac072d5d9c36c3d2  ../../feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml
 b0fc2309e3e6b85179dd41ddc5a1064e81aecafca8b00261f99b0aae8a5b6a5d  ../../feature_registry/strategy_charter/strategy_006_a_callspread_fire.yaml
 d75e8ff7219bf693292762e35cbe27802c878dd8124ee236160f3e73f5436d06  ../../feature_registry/strategy_charter/strategy_007_a2_putspread_fire.yaml
 3aabd394fb647d7bfa9762a73f8b3e22e96223a5e504100578602754f5d64ba6  ../../feature_registry/strategy_charter/strategy_008_b1_dipbuy_dp.yaml
@@ -117,3 +117,4 @@ d485fc69671b310cbd8e15c8b4a1803dc94ee373a5d99c6a63168656021a55e4  ../audits/stra
 db6fe25e832198ee2f89b96ceb6c68290c4b7dab3b779f479efe77371eba6b3b  STRATEGY_005_WALK_FORWARD_EXPANDED_2026-05-26.md
 8a2eed3e83be14b8aac01268c2c0e9a66acae27e1df373eacf1072a926ffcbe1  ../memos/PR-VolSell-Walk-Forward-Expanded-Universe_summary.md
 f49fe2c13a4839bbe98ef5af0118d8ce4f95039a0077a9c317cf4d4a69adb47f  ../../scripts/strategy_005/run_walk_forward_expanded.py
+8e2f4bd5281f9599055a15f123dba16c977625437fe9ac80ab8e186a60a59b41  LOCK-024_decision_record.md
