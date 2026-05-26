@@ -267,6 +267,77 @@ def _summarize_paths(
     return "\n".join(rows)
 
 
+def _write_insufficient_triggers_record(
+    *,
+    record_path: Path,
+    err: InsufficientTriggers,
+    card_grade: str,
+    target_status: str,
+    git_sha: str,
+) -> None:
+    """Write a 'insufficient triggers' verdict record (real --live)."""
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    as_of = dt.datetime.now(tz=dt.UTC).isoformat(timespec="seconds")
+    body = [
+        "# Strategy 005 — LOCK-018 advancement gate verdict (live)",
+        "",
+        f"**Date (UTC):** {as_of}",
+        "**Mode:** live (real ORATS)",
+        "**Sleeve:** strategy_005_vrp_ic_index",
+        f"**Confluence grade:** {card_grade}",
+        f"**Target status:** {target_status}",
+        f"**Git SHA:** `{git_sha}`",
+        f"**Window:** {err.window_start} → {err.window_end}",
+        f"**Panel rows evaluated:** {err.n_rows}",
+        f"**Primary-rule triggers:** {err.n_triggered}",
+        "",
+        "## Verdict: **INSUFFICIENT_TRIGGERS**",
+        "",
+        "The Strategy 005 primary rule fired fewer than 30 times in the "
+        "specified window, so the AFML walk-forward / DSR pipeline cannot "
+        "produce a stable four-metric verdict (DSR requires T >= 30 events "
+        "for stable skew / kurtosis; CPCV requires len(X) >= n_groups).",
+        "",
+        "## What this means",
+        "",
+        "- This is **not a meta-labeler failure**; the meta-labeler was never "
+        "  invoked. The primary-rule entry filter (vrp_adj >= 1.10, ivRank1y "
+        "  in [0.30, 0.80], ts_vrp_ratio in [0.95, 1.10], gex_net_sign == 1, "
+        "  oscillator_state == NEUTRAL) is more selective than the lookback "
+        "  window provided.",
+        "- The synthetic verdict on disk (`STRATEGY_005_LOCK_018_GATE_*.md` "
+        "  without the `_LIVE` suffix) remains the wiring-correctness proof.",
+        "- The ORATS-backed columns (`vrp_adj`, `ts_vrp_ratio`, `ivRank1y`, "
+        "  `dlt25Iv30d`) are real; `gex_net_sign` and `oscillator_state` are "
+        "  stubs (see `src/optionsr/strategies/strategy_005_vrp_ic_index/"
+        "live_panel.py` module docstring) — the stubs are PERMISSIVE here "
+        "  (always == required value) so the bottleneck is the real ORATS "
+        "  conditions, not the stubs.",
+        "",
+        "## Diagnostics",
+        "",
+        "- Widen the date window (multi-year lookback) and re-run. Strategy "
+        "  005's VRP-IC regime is historically thin; a 1-year window may "
+        "  legitimately contain zero firings on SPY/QQQ/IWM.",
+        "- Inspect the panel via `build_live_feature_panel(...)` and "
+        "  `panel['vrp_adj'].quantile([0.5, 0.9])` to confirm the IV/HV ratio "
+        "  rarely exceeds 1.10 in the window — this is real-market truth, "
+        "  not a wiring bug.",
+        "- A real PASS verdict (or even a real four-metric FAIL) requires "
+        "  either (a) a multi-year window that includes vol-rich regimes, "
+        "  or (b) the real S_GEX + L1 panels (currently stubbed) which may "
+        "  add discriminative power the primary rule was tuned against.",
+        "",
+        "## Cross-references",
+        "",
+        "- LOCK-018 — advancement gate (DSR / path-IC / AUC / post-cost Sharpe).",
+        "- UNIVERSE_LOCK_001 — pilot 23-ETF universe (data loaded, not trained).",
+        "- `optionsr_logs/decisions/STRATEGY_005_LOCK_018_GATE_2026-05-25.md` — "
+        "  prior synthetic verdict (FAIL).",
+    ]
+    record_path.write_text("\n".join(body) + "\n")
+
+
 def _write_decision_record(
     *,
     record_path: Path,
@@ -393,15 +464,105 @@ def _run_synthetic(
     return matrix
 
 
+def _default_live_window() -> tuple[dt.date, dt.date]:
+    """Default --live window: last 252 weekdays ending today (~1y lookback)."""
+    end = dt.date.today()
+    # 252 weekdays ≈ 366 calendar days; pad slightly to ensure coverage.
+    start = (pd.bdate_range(end=end, periods=252).date)[0]
+    return start, end
+
+
 def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
-    if not (args.start and args.end):
-        raise SystemExit("--live requires both --start and --end")
-    raise NotImplementedError(
-        "--live mode requires ORATS / S_GEX / L1 panel auto-load in "
-        "build_feature_panel; the PR-1 extractors module raises "
-        "NotImplementedError on those wires (TODO PR-005-build-2). "
-        "Run `--synthetic` for the LOCK-018 gate smoke until auto-load lands."
+    """Build the live (real-ORATS) training matrix.
+
+    Loads the pilot 23-ETF universe via the ORATS subprocess loader (with
+    parquet cache at ``data/cache/orats/``), assembles the feature panel
+    via :func:`build_live_feature_panel` (GEX + L1 columns are
+    deterministic stubs — see that module's docstring), applies the
+    Strategy 005 primary rule on the **3-ticker training universe only**
+    (SPY/QQQ/IWM per card), and runs the resulting trigger through
+    :func:`build_training_matrix` with a deterministic straddle path
+    proxy (the live ORATS-strike-by-strike chain replay is a separate
+    follow-on PR).
+    """
+    from optionsr.strategies.strategy_005_vrp_ic_index import (
+        apply_primary_rule,
+        synthesize_straddle_paths,
     )
+    from optionsr.strategies.strategy_005_vrp_ic_index.live_panel import (
+        build_live_feature_panel,
+    )
+    from optionsr.strategies.strategy_005_vrp_ic_index.universe import (
+        PILOT_UNIVERSE_23,
+        TRAINING_UNIVERSE_3,
+    )
+
+    start = dt.date.fromisoformat(args.start) if args.start else _default_live_window()[0]
+    end = dt.date.fromisoformat(args.end) if args.end else _default_live_window()[1]
+    if start > end:
+        raise SystemExit(f"--start ({start}) must be <= --end ({end})")
+
+    cache_dir = Path("data/cache/orats")
+    LOGGER.info(
+        "live: pilot=%d tickers, training=%s, window=%s → %s, cache=%s",
+        len(PILOT_UNIVERSE_23),
+        TRAINING_UNIVERSE_3,
+        start,
+        end,
+        cache_dir,
+    )
+
+    panel = build_live_feature_panel(PILOT_UNIVERSE_23, start=start, end=end, cache_dir=cache_dir)
+    # Restrict to the card's training universe before applying the primary
+    # rule — pilot data was loaded for cross-sectional context only.
+    panel = panel[panel.index.get_level_values("ticker").isin(TRAINING_UNIVERSE_3)]
+    if panel.empty:
+        raise RuntimeError(
+            f"live feature panel is empty after restricting to "
+            f"{TRAINING_UNIVERSE_3}; ORATS returned no data or "
+            "the NaN-drop on primary features removed every row"
+        )
+    LOGGER.info("live: panel rows (training universe only) = %d", len(panel))
+
+    trigger = apply_primary_rule(panel)
+    n_triggered = int(trigger.sum())
+    LOGGER.info("live: primary rule fired on %d / %d rows", n_triggered, len(panel))
+    if n_triggered < 30:
+        # Raise InsufficientTriggers so the main loop catches it and writes
+        # an "insufficient-triggers" decision record instead of a four-metric
+        # verdict. The verdict IS the deliverable — and "zero / very few
+        # triggers in the lookback" is itself a meaningful real-data finding.
+        raise InsufficientTriggers(
+            n_triggered=n_triggered,
+            n_rows=len(panel),
+            window_start=start,
+            window_end=end,
+        )
+
+    triggered_idx = trigger[trigger].index
+    paths = synthesize_straddle_paths(triggered_idx, k_ahead=5, seed=args.seed)
+    return build_training_matrix(panel, trigger, paths, k_ahead=5, pt_sl=(2.5, 2.5))
+
+
+class InsufficientTriggers(RuntimeError):
+    """Raised when --live's primary rule fires < 30 times in the window."""
+
+    def __init__(
+        self,
+        *,
+        n_triggered: int,
+        n_rows: int,
+        window_start: dt.date,
+        window_end: dt.date,
+    ) -> None:
+        self.n_triggered = n_triggered
+        self.n_rows = n_rows
+        self.window_start = window_start
+        self.window_end = window_end
+        super().__init__(
+            f"live primary rule fired on {n_triggered} / {n_rows} rows "
+            f"({window_start} → {window_end}); < 30 minimum for DSR stability"
+        )
 
 
 # --- Main --------------------------------------------------------------------
@@ -430,7 +591,35 @@ def main(argv: list[str] | None = None) -> int:
     if args.synthetic:
         matrix = _run_synthetic(args, card=card)
     else:
-        matrix = _run_live(args, card=card)
+        try:
+            matrix = _run_live(args, card=card)
+        except InsufficientTriggers as e:
+            today_str = dt.datetime.now(tz=dt.UTC).strftime("%Y-%m-%d")
+            record_path = (
+                Path(args.decision_record_dir) / f"STRATEGY_005_LOCK_018_GATE_{today_str}_LIVE.md"
+            )
+            _write_insufficient_triggers_record(
+                record_path=record_path,
+                err=e,
+                card_grade=card_grade,
+                target_status=target_status,
+                git_sha=_git_sha(),
+            )
+            LOGGER.info(
+                "VERDICT: INSUFFICIENT_TRIGGERS | %d events (< 30) → %s",
+                e.n_triggered,
+                record_path,
+            )
+            print(
+                json.dumps(
+                    {
+                        "verdict": "INSUFFICIENT_TRIGGERS",
+                        "n_triggered": e.n_triggered,
+                        "record": str(record_path),
+                    }
+                )
+            )
+            return 0
 
     LOGGER.info(
         "training matrix: X=%s y_unique=%s w_sum=%.4f",
@@ -500,7 +689,10 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     today_str = dt.datetime.now(tz=dt.UTC).strftime("%Y-%m-%d")
-    record_path = Path(args.decision_record_dir) / f"STRATEGY_005_LOCK_018_GATE_{today_str}.md"
+    suffix = "_LIVE" if args.live else ""
+    record_path = (
+        Path(args.decision_record_dir) / f"STRATEGY_005_LOCK_018_GATE_{today_str}{suffix}.md"
+    )
     _write_decision_record(
         record_path=record_path,
         ship_report=ship_report,

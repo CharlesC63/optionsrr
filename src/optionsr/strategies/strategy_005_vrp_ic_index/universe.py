@@ -1,0 +1,86 @@
+"""Strategy 005 pilot + training universe constants.
+
+The 23-ticker pilot universe is loaded from ``config/universe_v2.yaml``'s
+``tier_1_broad_etfs`` + ``tier_2_spdr_sectors`` + ``tier_3_industry_etfs``
+buckets, locked under LOCK-009-v2. See
+``optionsr_logs/decisions/UNIVERSE_LOCK_001_strategy_005_pilot_23.md`` for
+the audit trail. The list is materialised at import time (not duplicated
+inline) so any mutation of the yaml automatically propagates here; an
+import-time assertion raises :class:`UniverseLockMismatch` on a length
+mismatch so silent drift is impossible.
+
+The *training* universe is the 3-index cohort declared on the strategy
+card (``feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml``);
+the pilot universe is loaded for cross-sectional context only.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Final
+
+import yaml
+
+__all__ = [
+    "EXPECTED_PILOT_COUNT",
+    "PILOT_UNIVERSE_23",
+    "TRAINING_UNIVERSE_3",
+    "UniverseLockMismatch",
+]
+
+
+class UniverseLockMismatch(RuntimeError):
+    """Raised at import time when ``config/universe_v2.yaml`` drifts from
+    the count or tier shape this module expects."""
+
+
+EXPECTED_PILOT_COUNT: Final[int] = 23
+_PILOT_TIERS: Final[tuple[str, str, str]] = (
+    "tier_1_broad_etfs",
+    "tier_2_spdr_sectors",
+    "tier_3_industry_etfs",
+)
+_UNIVERSE_YAML: Final[Path] = Path(__file__).resolve().parents[4] / "config" / "universe_v2.yaml"
+
+
+def _load_pilot_universe() -> tuple[str, ...]:
+    if not _UNIVERSE_YAML.is_file():
+        raise UniverseLockMismatch(
+            f"config/universe_v2.yaml not found at {_UNIVERSE_YAML} — "
+            "Strategy 005 pilot universe cannot be resolved"
+        )
+    with _UNIVERSE_YAML.open() as fh:
+        raw = yaml.safe_load(fh) or {}
+    tiers = raw.get("tiers") or {}
+    out: list[str] = []
+    for tier_key in _PILOT_TIERS:
+        bucket = tiers.get(tier_key)
+        if not isinstance(bucket, dict):
+            raise UniverseLockMismatch(
+                f"config/universe_v2.yaml missing tiers.{tier_key} (expected for "
+                "Strategy 005 pilot universe per UNIVERSE_LOCK_001)"
+            )
+        tickers = bucket.get("tickers")
+        if not isinstance(tickers, list) or not tickers:
+            raise UniverseLockMismatch(
+                f"config/universe_v2.yaml tiers.{tier_key}.tickers must be a "
+                f"non-empty list (got {type(tickers).__name__})"
+            )
+        out.extend(str(t).upper() for t in tickers)
+    if len(out) != EXPECTED_PILOT_COUNT:
+        raise UniverseLockMismatch(
+            f"Strategy 005 pilot universe count drift: expected "
+            f"{EXPECTED_PILOT_COUNT}, got {len(out)} from "
+            f"tiers={list(_PILOT_TIERS)} in {_UNIVERSE_YAML}. "
+            "If tier 1/2/3 was mutated under LOCK-009-v2, update "
+            "UNIVERSE_LOCK_001 + this module's EXPECTED_PILOT_COUNT "
+            "in the same PR."
+        )
+    if len(set(out)) != len(out):
+        dupes = sorted({t for t in out if out.count(t) > 1})
+        raise UniverseLockMismatch(f"Strategy 005 pilot universe has duplicate tickers: {dupes}")
+    return tuple(out)
+
+
+PILOT_UNIVERSE_23: Final[tuple[str, ...]] = _load_pilot_universe()
+TRAINING_UNIVERSE_3: Final[tuple[str, ...]] = ("SPY", "QQQ", "IWM")

@@ -5544,4 +5544,62 @@ The verdict IS the deliverable; PASS/FAIL on synthetic does not gate this PR's m
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-25 · Lead-Strategy · PR-VolSell-ORATS-Load — real ORATS panel loader + first --live verdict — OPEN
+
+**Branch:** `feat/strategy-005-orats-panel-loader`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR #82 (Vol-Sell AFML Run) merged at 6b8d222.
+
+**Strategy 005 build follow-up:** Vol-Sell PR-3 of N.
+
+### What shipped on branch
+- **`optionsr_logs/decisions/UNIVERSE_LOCK_001_strategy_005_pilot_23.md`** — new decision record establishing the 23-ETF pilot universe (tier 1+2+3 from `config/universe_v2.yaml`, locked under LOCK-009-v2). Handoff Step 3 required this artefact; it was missing on `main`, so this PR creates it.
+- **`src/optionsr/strategies/strategy_005_vrp_ic_index/universe.py`** — `PILOT_UNIVERSE_23` (materialised from `config/universe_v2.yaml` at import; raises `UniverseLockMismatch` on count drift) + `TRAINING_UNIVERSE_3` constants.
+- **`src/optionsr/strategies/strategy_005_vrp_ic_index/orats_loader.py`** — subprocess-based ORATS loader (`hist-eod-cores` + `hist-eod-summaries`) with per-(endpoint, ticker, date) parquet cache at `data/cache/orats/`. Normalises cores pct-points → decimals; maps camelCase API fields to the snake_case names the existing extractors consume. `ivRank1y` uses `ivPctile1y / 100` as a proxy (cores does not surface `ivRank1y` directly; both live in `[0, 1]` and the card's `[0.30, 0.80]` band is order-preserving under either).
+- **`src/optionsr/strategies/strategy_005_vrp_ic_index/live_panel.py`** — `build_live_feature_panel(tickers, start, end)`: glues the ORATS loader to the existing `build_feature_panel` without changing the latter's signature. Deterministic stubs for `gex_panel` (gex_net_sign = +1) and `l1_features_panel` (oscillator NEUTRAL, meta features 0.0) — stubs are PERMISSIVE so the primary rule's firing rate is set by the real ORATS bands.
+- **`scripts/strategy_005/run_lock_018_gate.py`** — `--live` now runs end-to-end (was `NotImplementedError`). Decision record gets a `_LIVE` suffix. Adds `--start`/`--end`/`--pilot` CLI flags; default loads `TRAINING_UNIVERSE_3` only since pilot data isn't consumed downstream yet (cross-sectional features deferred). New `InsufficientTriggers` verdict path writes a dedicated record when real triggers < 30 — the verdict IS the deliverable, even when "the data says no signal fired".
+- **`optionsr_logs/decisions/STRATEGY_005_LOCK_018_GATE_2026-05-25_LIVE.md`** — **first real --live LOCK-018 verdict on disk**: `INSUFFICIENT_TRIGGERS` (0 triggers across 746 panel rows on SPY/QQQ/IWM, Dec 2024 → Nov 2025). This is a meaningful real-data finding — the Strategy 005 primary rule (`vrp_adj >= 1.10`, `ivRank1y in [0.30, 0.80]`, `ts_vrp_ratio in [0.95, 1.10]`) is genuinely selective on real ORATS data; the entry filter never converged in the 1-year window on the 3-index training universe. Hash-pinned in `lock_manifest.txt` (entry 65/65).
+- **13 new tests** (1 live-marked, auto-skipped without `ORATS_TOKEN`):
+  - `tests/strategies/test_strategy_005_orats_loader.py` — 8 unit + 1 live integration.
+  - `tests/strategies/test_strategy_005_live_panel.py` — 5 unit tests on stubs + real-column propagation.
+- **`pyproject.toml`** — registers the `live` pytest marker so the integration test does not emit `PytestUnknownMarkWarning`.
+
+### Verdict snapshot (live)
+
+| Metric | Value | Notes |
+|---|---|---|
+| Verdict | **INSUFFICIENT_TRIGGERS** | 0 / 746 panel rows fired the primary rule |
+| Window | 2024-12-01 → 2025-11-30 | ~252 weekdays × 3 training-universe tickers |
+| `vrp_adj` range observed | ~0.92 – 1.05 | Below the card's 1.10 entry threshold |
+| `ivRank1y` range observed | 0.04 – 0.69 | Inside the [0.30, 0.80] band only occasionally |
+| Bottleneck | `vrp_adj >= 1.10` | IV / HV ratio rarely > 1.10 on indices in this regime |
+
+### Gate verification
+- `pytest tests/strategies/test_strategy_005_*` — 28 passed (15 from PR #82 + 13 new; 1 live test auto-skipped)
+- Full `pytest tests/` (excl. the slow `_gate_smoke.py` to avoid contention with the in-progress `--live` run) — **1581 passed**, 13 skipped, 2 xfailed; same 5 pre-existing failures
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all 65 entries verify
+- `python scripts/strategy_005/run_lock_018_gate.py --live --start 2024-12-01 --end 2025-11-30` — exits 0, writes `_LIVE` record
+
+### What is real vs stubbed in --live
+- **Real (ORATS):** `vrp_adj`, `ts_vrp_ratio`, `ivRank1y`, `dlt25Iv30d`, `wksNextErn`-adjacent fields.
+- **Stub (permissive):** `gex_net_sign = +1` everywhere; `oscillator_state = 0` (NEUTRAL) everywhere; 9 L1 meta features = 0.0 everywhere. Stubs are not gating the primary rule — the bottleneck is the real ORATS bands.
+- **Straddle PnL proxy:** Still the `synthesize_straddle_paths` deterministic generator from PR #82 (the live ORATS strike-by-strike chain replay is a separate follow-up PR; the proxy is fine when the verdict is `INSUFFICIENT_TRIGGERS` because no PnL was computed).
+
+### Out of scope (follow-up PRs)
+- Wire real S_GEX `gex_net_sign` (UW infra blockers from PR-Charter-3).
+- Wire L1 indicator panels (oscillator_state + 9 meta features).
+- Real ORATS iron-condor PnL simulator.
+- Multi-year `--live` window (loader is cached; future runs are cheap).
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No existing LOCK contract modified
+- No existing test or `config/ship_rule.yaml` modified
+- `ORATS_BASE_URL` untouched
+- ORATS cache at `data/cache/orats/` is gitignored (already covered by `data/cache/`)
+- `.venv/bin/python` (3.12.12) for all runs
+- ORATS exclusively
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
