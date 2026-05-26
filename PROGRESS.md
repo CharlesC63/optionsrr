@@ -5724,4 +5724,68 @@ The recalibration delivered the predicted directional move (0 → 5 triggers) �
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-26 · Lead-Strategy · PR-VolSell-Band-Sensitivity — joint sweep of 3 real entry bands — OPEN
+
+**Branch:** `feat/strategy-005-band-sensitivity-sweep`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR #85 (`6ce8d74`) merged on main.
+
+**Strategy 005 build follow-up:** Vol-Sell PR-3.7 of N — conjunction-aware diagnostic.
+
+### Verdict: **B1_vrp_dominant**
+
+At post-PR-#85 card bands (V=1.05, I in [0.30, 0.80], T in [0.95, 1.10]):
+
+| Tier (3,368 rows) | Count |
+|---|---:|
+| Pass all 3 bands (= live triggers) | 5 |
+| Pass 2/3, fail vrp_adj only | **937** |
+| Pass 2/3, fail ivRank1y only | 7 |
+| Pass 2/3, fail ts_vrp_ratio only | 8 |
+| Pass ≤ 1/3 | 2,411 |
+
+Per-band kill rates: vrp_adj **96.3%**, ivRank1y 57.1%, ts_vrp_ratio 45.1%.
+
+The PR-#85 hypothesis that "ivRank1y / ts_vrp_ratio are the next bottleneck" is **falsified** by the conjunction-aware sweep. vrp_adj alone kills **117× more** of the otherwise-2-of-3-passing rows than either band peer. The post-PR-#85 1.05 cutoff is still empirically too tight for liquid index ETFs.
+
+### Candidate band tuple (greedy round-robin loosening)
+
+| Band | Card value | Candidate | Direction |
+|---|---:|---:|:-:|
+| vrp_adj | 1.05 | **1.00** | looser |
+| ivRank1y_lo | 0.30 | 0.20 | looser |
+| ivRank1y_hi | 0.80 | 0.90 | looser |
+| ts_vrp_ratio_lo | 0.95 | 0.90 | looser |
+| ts_vrp_ratio_hi | 1.10 | 1.15 | looser |
+| **JOINT TOTAL** | — | **775 triggers** | (DSR floor: 30) |
+
+### What shipped on branch
+- **`scripts/strategy_005/band_sensitivity_sweep.py`** — conjunction-aware diagnostic CLI: 5 OBAT marginal sweeps + 3 pairwise heatmaps + filter-contribution attribution + B1-B5 classifier + JSON + markdown writers.
+- **`optionsr_logs/decisions/STRATEGY_005_BAND_SENSITIVITY_2026-05-25.md`** — hash-pinned (manifest entry 69/69).
+- **`optionsr_logs/diagnostics/strategy_005_band_sensitivity_2026-05-25.json`** — 6.3 KB raw artifact (committed as evidence trail, under 1 MB).
+- **11 new tests** across 2 files: 9 in `test_strategy_005_band_sensitivity.py` (OBAT shape + monotonicity + pairwise shape + contribution sum + 5 classifier dispatches B1-B5); 2 in `test_strategy_005_band_sensitivity_record.py` (markdown sections + JSON round-trip).
+
+### Gate verification
+- `pytest tests/strategies/test_strategy_005_band_*` — **11 passed**
+- Full `pytest tests/` — **1601 passed**, 13 skipped, 2 xfailed; same 5 pre-existing failures unchanged
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all **69 entries** verify
+- `python scripts/strategy_005/band_sensitivity_sweep.py --start 2021-12-01` — exits 0; writes record + JSON
+
+### Implications (no action taken in this PR)
+- **Next-PR candidate:** LOCK-023 amendment 004 proposing further vrp_adj loosening (candidate 1.00 per the matrix; 117× more selective per the conjunction-aware analysis than either ivRank1y or ts_vrp_ratio).
+- **Methodological lesson:** sensitivity sweeps for AND-gated entry rules MUST be conjunction-aware. PR #84's single-knob sweep gave a misleadingly clean answer; PR #85's verdict surface-attributed the residual gap to the wrong bands. This script's pattern can be lifted into a shared utility for future strategies — but that's a separate refactor PR.
+- **Strategy may also benefit** from iron-condor PnL simulator before further parameter changes, since the meta-labeler's view of edge per trade changes meaningfully under realistic PnL.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No LOCK contract modifications
+- No charter or card YAML edits — this PR is read-only with respect to strategy specifications
+- No `config/ship_rule.yaml` changes
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `ORATS_BASE_URL` untouched
+- `.venv/bin/python` (3.12.12) for all runs
+- ORATS cache reused (no new API pulls)
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 
