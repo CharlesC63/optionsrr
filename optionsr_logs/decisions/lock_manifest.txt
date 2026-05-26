@@ -81,3 +81,14 @@ debd86b4b65bc6353bdec4bd0d063d1800effde9a288061789d788f5a38857b1  ../audits/stra
 01b98dcc09bb2bf4f2c257af6a26d221f079e353108de2dfdef04de43d7b929a  STRATEGY_005_PRIMARY_RULE_SUBSET_AUDIT_2026-05-26.md
 0d7d8c780209213410a817658f73dddc1ab8e355dd4fc4e4bdf6d165be78722a  ../memos/PR-VolSell-Primary-Rule-Subset-Audit_summary.md
 14c121d36677aebf979ca11a9e521680ab002d09b28baa9be62e03725909875a  ../../scripts/strategy_005/audit_primary_rule_subset.py
+d6a2a82661818febfc20a5c91a9bd8fa747d22e6a7e0004a7c85b077cd087eb3  ../verdicts/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_STRADDLE.md
+6d50b2cc0b31ca04368a99ea51fbb97633a482313ca475df01ef9bea7a9f4227  ../verdicts/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_ICONDOR.md
+34dc4ef41821506345979aaa6b615e9241cde3e7ffbf52c21d5e3d785ac21b39  ../memos/PR-VolSell-IronCondor-Sim_pnl_dist.md
+32461db5054b0c09bf2ace8809d986df2297e6e6b3e04a40e3ac441d6b4c11c8  ../memos/PR-VolSell-IronCondor-Sim_diff.md
+8daddc000a9e22c1c255e6bfaa643da90dc63b3884ef0dcb8ac23c27fee95961  ../memos/PR-VolSell-IronCondor-Sim_pnl_hist.png
+46e1e490a96ece1b3422ee624148bafbc0a1f3949c3f1f7c123d3f98be6e8cb6  ../audits/strategy_005_iron_condor_pnl_2026-05-26.parquet
+d7a2adb46dd417c441e2ef30e4238a5862876d9c1615dc9649a285134fb52de3  ../audits/strategy_005_iron_condor_skips_2026-05-26.parquet
+dca3ae8c314511472f6f59e59793237d207aa1b98afcd50b27d9201fe7d4a5af  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/iron_condor_sim.py
+e56277f486f2b9eec012f00e1d777979f52ce66d526059689c0ef57f8bb433ec  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/iron_condor_label.py
+ee66190d09d57d9e62740ea9564fba3caaeb538ded564dad852ca04cd4af690f  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/chain_loader.py
+32a1491c48337526be8e473daee5490767fe645e2021c88bdcbdde1bc277ac30  ../../scripts/strategy_005/run_lock_018_gate.py
