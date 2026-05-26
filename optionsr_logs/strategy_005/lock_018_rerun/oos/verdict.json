@@ -1,0 +1,12 @@
+{
+  "set": "oos",
+  "n_events": 543,
+  "span_years": 2.726899383983573,
+  "verdict": "FAIL",
+  "per_hurdle": {
+    "dsr": "FAIL",
+    "pbo": "MARGINAL",
+    "bootstrap_ci": "MARGINAL",
+    "cv": "PASS"
+  }
+}

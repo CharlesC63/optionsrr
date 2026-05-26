@@ -1,0 +1,12 @@
+{
+  "set": "in_sample",
+  "n_events": 758,
+  "span_years": 4.394250513347022,
+  "verdict": "FAIL",
+  "per_hurdle": {
+    "dsr": "FAIL",
+    "pbo": "MARGINAL",
+    "bootstrap_ci": "PASS",
+    "cv": "PASS"
+  }
+}

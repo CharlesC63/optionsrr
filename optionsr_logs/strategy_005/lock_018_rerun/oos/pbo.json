@@ -1,0 +1,7 @@
+{
+  "pbo": 0.5,
+  "n_partitions": 252,
+  "n_sub_periods": 10,
+  "train_sharpes_mean": 0.1038404617473331,
+  "test_sharpes_mean": 0.10384046174733307
+}

@@ -1,0 +1,49 @@
+{
+  "source_script": "scripts/strategy_005/run_lock_018_gate_rerun.py",
+  "source_events_parquet": "optionsr_logs/audits/strategy_005_walk_forward_events_2026-05-26.parquet",
+  "locked_variant": {
+    "universe": [
+      "SPY",
+      "QQQ",
+      "IWM"
+    ],
+    "wing_delta": 0.08,
+    "target_dte": 21,
+    "dte_band": [
+      18,
+      28
+    ],
+    "management_style": "close_at_30pct",
+    "short_delta": 0.3,
+    "cost_bps": 5.0,
+    "bands_reference": "LOCK-023 amendment 004 (V=1.00, I=[0.20, 0.90], T=[0.90, 1.15])",
+    "universe_lock": "LOCK-024"
+  },
+  "label_sets": {
+    "oos": {
+      "path": "optionsr_logs/strategy_005/lock_018_rerun/labels_oos.parquet",
+      "n": 543,
+      "date_min": "2023-08-02 00:00:00",
+      "date_max": "2026-04-24 00:00:00",
+      "partitions": [
+        "f1",
+        "f2",
+        "f3"
+      ]
+    },
+    "in_sample": {
+      "path": "optionsr_logs/strategy_005/lock_018_rerun/labels_in_sample.parquet",
+      "n": 758,
+      "date_min": "2021-12-01 00:00:00",
+      "date_max": "2026-04-24 00:00:00",
+      "partitions": [
+        "shuffle_b1",
+        "shuffle_b2",
+        "shuffle_b3"
+      ]
+    }
+  },
+  "n_trials_for_dsr": 40,
+  "trial_count_justification": "Floor: 27 base-edge sweep variants (PR #93) + 10 management-knob thresholds (PR #94) + 3 wing-delta candidates considered in PR #93 = 40 trials. We pass n_trials=40 to deflated_sharpe_pvalue (the conservative floor per handoff).",
+  "seed": 20260526
+}
