@@ -47,7 +47,7 @@ import json
 import logging
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -491,8 +491,8 @@ def write_json_dump(
         "verdict": {
             "hypothesis": verdict.hypothesis,
             "reasoning": verdict.reasoning,
-            "contribution": verdict.contribution.__dict__,
-            "candidate": (verdict.candidate.__dict__ if verdict.candidate else None),
+            "contribution": asdict(verdict.contribution),
+            "candidate": (asdict(verdict.candidate) if verdict.candidate else None),
         },
     }
     path.write_text(json.dumps(payload, indent=2))
