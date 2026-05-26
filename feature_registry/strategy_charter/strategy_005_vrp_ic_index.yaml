@@ -38,7 +38,7 @@ data_signature:
     - hi_lo_pro.stoch_full_14  # stochastic full 14-period
 
 entry_filters:
-  iv30d_ratio_min: 1.10            # iv30d / orFcst20d >= 1.10 (L2)
+  iv30d_ratio_min: 1.05            # was 1.10 — LOCK-023 amendment 003 (PR #84 H2_calibration)
   ivRank1y_band: [0.30, 0.80]      # ivRank1y in [0.30, 0.80] (L2)
   ts_vrp_ratio_band: [0.95, 1.10]  # term-structure VRP ratio (L2)
   gex_net_sign: 1                  # s_gex.net_gamma_sign > 0 (L3)
@@ -88,8 +88,12 @@ references:
   memo_section: "Bucket B Tier 1 · Strategy 005 · pp. 17-18"
   memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
 
-# NOTE: Thresholds preserved exactly from existing card (all 8 memo §4 patches applied):
-#   iv30d_ratio_min=1.10, ivRank1y_band=[0.30, 0.80], ts_vrp_ratio_band=[0.95, 1.10],
+# NOTE: Thresholds at etch were preserved exactly from existing card (all 8 memo §4
+# patches applied). One subsequent recalibration applied:
+#   iv30d_ratio_min: 1.10 → 1.05 (LOCK-023 amendment 003; see decision record
+#                                 LOCK-023_amendment_003_strategy_005_vrp_threshold_recal.md)
+# Current values:
+#   iv30d_ratio_min=1.05, ivRank1y_band=[0.30, 0.80], ts_vrp_ratio_band=[0.95, 1.10],
 #   gex_net_sign=1, oscillator_state=NEUTRAL, AUC=0.55
 # Trade structure: 30–45 DTE iron condor, SPY/QQQ/IWM. Short strikes ~20-delta.
 #   Long wings 5 points further. Credit target = 30% of width.
