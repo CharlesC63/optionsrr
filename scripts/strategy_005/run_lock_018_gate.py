@@ -124,6 +124,26 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Log per-fold breakdown.",
     )
+    parser.add_argument(
+        "--lag-features",
+        action="store_true",
+        help=(
+            "Diagnostic 1/4 (PR-VolSell-Feature-Lag-Audit): per-ticker shift "
+            "OHLCV by one trading day before L1 indicator computation. Output "
+            "record gets the `_LAG1` suffix; baseline (no flag) gets `_LAG0` "
+            "when --record-tag is set. Does not affect ORATS or trigger bands."
+        ),
+    )
+    parser.add_argument(
+        "--record-tag",
+        type=str,
+        default=None,
+        help=(
+            "Optional suffix tag appended to the decision-record filename "
+            "(e.g. LAG0, LAG1). Use to keep back-to-back diagnostic runs "
+            "from overwriting each other."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -524,7 +544,13 @@ def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
         cache_dir,
     )
 
-    panel = build_live_feature_panel(load_universe, start=start, end=end, cache_dir=cache_dir)
+    panel = build_live_feature_panel(
+        load_universe,
+        start=start,
+        end=end,
+        cache_dir=cache_dir,
+        lag_features=getattr(args, "lag_features", False),
+    )
     # Restrict to the card's training universe before applying the primary
     # rule — pilot data was loaded for cross-sectional context only.
     panel = panel[panel.index.get_level_values("ticker").isin(TRAINING_UNIVERSE_3)]
@@ -717,8 +743,9 @@ def main(argv: list[str] | None = None) -> int:
 
     today_str = dt.datetime.now(tz=dt.UTC).strftime("%Y-%m-%d")
     suffix = "_LIVE" if args.live else ""
+    tag = f"_{args.record_tag}" if getattr(args, "record_tag", None) else ""
     record_path = (
-        Path(args.decision_record_dir) / f"STRATEGY_005_LOCK_018_GATE_{today_str}{suffix}.md"
+        Path(args.decision_record_dir) / f"STRATEGY_005_LOCK_018_GATE_{today_str}{suffix}{tag}.md"
     )
     _write_decision_record(
         record_path=record_path,

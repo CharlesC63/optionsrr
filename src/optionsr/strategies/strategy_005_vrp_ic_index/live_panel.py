@@ -114,6 +114,7 @@ def build_live_feature_panel(
     *,
     cache_dir: Path | None = Path("data/cache/orats"),
     massive_cache_dir: Path | None = Path("data/cache/massive"),
+    lag_features: bool = False,
 ) -> pd.DataFrame:
     """Build Strategy 005's feature panel from real ORATS + Massive OHLCV + stub GEX.
 
@@ -168,7 +169,11 @@ def build_live_feature_panel(
         asset_class="equities",
         cache_dir=massive_cache_dir,
     )
-    l1_features_panel = build_l1_features_panel(orats_summaries.index, ohlcv=ohlcv)
+    if lag_features:
+        LOGGER.info("l1 features: lag_features=True (diagnostic 1 of 4)")
+    l1_features_panel = build_l1_features_panel(
+        orats_summaries.index, ohlcv=ohlcv, lag_features=lag_features
+    )
 
     return build_feature_panel(
         trade_dates=bdates,

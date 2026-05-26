@@ -72,5 +72,8 @@ ed6b99dec61a1b4ad3592d5b58c8ca35a1276f8d44e9b10675d9fccb2c2efe96  STRATEGY_005_L
 778b2bb450830afbd48f62a963c0f2dfc5445092b834277081242e655182ed78  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/massive_loader.py
 0255956df9e7637c4f3d3735a684d2047df2cb5ac868f8d441bd5a5a81c8655f  ../../scripts/strategy_005/verify_massive_coverage.py
 6c1d61ddb23d479c107b301d163c5faa7d1224a9ddad9c6b6cb44947014d5ecd  STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_L1WIRED.md
-2c6e7ce8863557544f21f8806e1b542bdb879be3e8c3ec025b668cadd0489d32  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/l1_features.py
-e122e7e7b34d25028a16b93ae37ae3b284e9febb403898f5bd658a6afdfa7c8a  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/live_panel.py
+f9429eb7b60825098e51b98acf5c822ed96dc1049993ca2eb942a41d1b9d9a4d  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/l1_features.py
+208ed08ddc144aeb37613372d8679d6a3030855dc95698c06750851deb708b55  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/live_panel.py
+10c7c4a1321b630ee15f52bc49af010f85e1e00c5cee2162c342d81bbb114a4a  ../verdicts/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_LAG0.md
+40ee45d4d19e5ee09cf69275642557c71aa3fac2ceb1e7bedc4eeaa04462b11d  ../verdicts/STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_LAG1.md
+5fbe2d68150cf3dd29aaf915b9f900fdb6d8178c69b9fddf49f7c56f94721559  ../memos/PR-VolSell-Feature-Lag-Audit_diff.md
