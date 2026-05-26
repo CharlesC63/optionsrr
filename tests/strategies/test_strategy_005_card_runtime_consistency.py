@@ -58,9 +58,9 @@ def test_iv30d_ratio_min_matches_card(card):
 
     expected = card["signal_formula"]["entry_filters"]["iv30d_ratio_min"]
     assert primary_rule.IV30D_RATIO_MIN == expected
-    # Patch 3 / Board D5: was 1.10, recalibrated to 1.05 under LOCK-023
-    # amendment 003 (PR #84 H2_calibration).
-    assert primary_rule.IV30D_RATIO_MIN == 1.05
+    # Patch 3 / Board D5: was 1.10 → 1.05 (LOCK-023 amendment 003) → 1.00
+    # (LOCK-023 amendment 004 multi-knob, PR #86 B1_vrp_dominant).
+    assert primary_rule.IV30D_RATIO_MIN == 1.00
 
 
 def test_iv_rank_band_matches_card(card):
@@ -68,9 +68,10 @@ def test_iv_rank_band_matches_card(card):
 
     expected = card["signal_formula"]["entry_filters"]["ivRank1y_band"]
     assert [primary_rule.IV_RANK_MIN, primary_rule.IV_RANK_MAX] == list(expected)
-    # Patch 2: canonical [0.30, 0.80].
-    assert primary_rule.IV_RANK_MIN == 0.30
-    assert primary_rule.IV_RANK_MAX == 0.80
+    # Patch 2: was [0.30, 0.80] → [0.20, 0.90] under LOCK-023 amendment 004
+    # (PR #86 B1_vrp_dominant; multi-knob loosening).
+    assert primary_rule.IV_RANK_MIN == 0.20
+    assert primary_rule.IV_RANK_MAX == 0.90
 
 
 def test_ts_vrp_ratio_band_matches_card(card):
@@ -78,8 +79,9 @@ def test_ts_vrp_ratio_band_matches_card(card):
 
     expected = card["signal_formula"]["entry_filters"]["ts_vrp_ratio_band"]
     assert [primary_rule.TS_VRP_RATIO_MIN, primary_rule.TS_VRP_RATIO_MAX] == list(expected)
-    assert primary_rule.TS_VRP_RATIO_MIN == 0.95
-    assert primary_rule.TS_VRP_RATIO_MAX == 1.10
+    # Was [0.95, 1.10] → [0.90, 1.15] under LOCK-023 amendment 004.
+    assert primary_rule.TS_VRP_RATIO_MIN == 0.90
+    assert primary_rule.TS_VRP_RATIO_MAX == 1.15
 
 
 def test_gex_net_sign_matches_card(card):

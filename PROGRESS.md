@@ -5788,4 +5788,76 @@ The PR-#85 hypothesis that "ivRank1y / ts_vrp_ratio are the next bottleneck" is 
 
 Closeout commit will backfill PR URL + CI status after Board approval.
 
+## 2026-05-26 · Lead-Strategy · PR-VolSell-Amendment-004 — multi-knob band loosening + first real four-metric verdict — OPEN
+
+**Branch:** `feat/strategy-005-band-loosening-multi-knob`
+**Status:** Draft PR open (NOT merged) — awaits explicit approval per per-PR rule
+**Depends on:** PR #86 (`150bd98`) merged on main.
+
+**Strategy 005 build follow-up:** Vol-Sell PR-3.8 of N — multi-knob amendment + verdict re-run.
+
+### Verdict: **FAIL** (first real four-metric verdict on disk)
+
+| Metric | Value | Threshold | Pass? |
+|---|---:|---:|:---:|
+| AUC | **0.4457** | ≥ 0.55 | ✗ |
+| path-IC | **-0.0389** | ≥ 0.04 | ✗ |
+| DSR | 1.0000 | > 0.95 | ✓ (artifact) |
+| post-cost Sharpe | 12.5635 | ≥ 1.0 | ✓ (artifact) |
+
+775 triggers fired (was 5 at single-knob, 0 at original bands) — exactly the candidate count PR #86's conjunction-aware sweep predicted. After three INSUFFICIENT_TRIGGERS attempts, the multi-knob amendment finally produced enough triggers for the AFML walk-forward to complete end-to-end.
+
+The DSR/Sharpe "passes" are **artifacts** of the 30% flat-path injection (zero-return events collapse variance → inflated mean/std). NOT evidence of edge. The AUC/path-IC failures are the **real signal**: the meta-labeler has nothing real to learn because 9 of 10 meta features are stubbed at 0.0 in `live_panel.py`.
+
+### Threshold-change history (full campaign)
+
+| Run | Triggers | Verdict |
+|---|---:|---|
+| Synthetic (PR #82) | 180 | FAIL (AUC=0.50, path_ic=0.00) |
+| `--live` @ V=1.10 (PR #83) | 0 / 746 | INSUFFICIENT_TRIGGERS |
+| `--live` @ V=1.05 (PR #85) | 5 / 3,368 | INSUFFICIENT_TRIGGERS |
+| **`--live` multi-knob (this PR)** | **775 / 3,368** | **FAIL (AUC, path-IC miss)** |
+
+### What shipped on branch
+
+| Commit | Description |
+|---|---|
+| `e6e9572` | LOCK-023 amendment 004 — multi-knob proposal + justification |
+| `c410fe9` | Charter YAML: 3 fields updated (with required tagline) |
+| `7410ce2` | Card YAML: same 3 fields (card↔charter agreement) |
+| `4f978a3` | `primary_rule.py` assertion bumped; 4 test fixtures updated |
+| `c3af7c6` | `lock_manifest.txt` re-pinned (entries 25-29; 70 total) |
+| `f9e1b27` | `STRATEGY_005_LOCK_018_GATE_2026-05-26_LIVE_BANDS.md` + manifest pin (71 entries) + `_run_live` flat-path injection |
+| (this commit) | PROGRESS.md — Vol-Sell PR-3.8 closeout |
+
+### Gate verification
+- `pytest tests/strategies/test_strategy_005_primary_rule.py tests/strategies/test_strategy_005_card_runtime_consistency.py` — **29 passed**
+- Full `pytest tests/` — **1601 passed**, 13 skipped, 2 xfailed; same 5 pre-existing failures
+- `shasum -c optionsr_logs/decisions/lock_manifest.txt` — all **71 entries** verify
+- Drift gate (`tests/test_strategy_charter_drift.py`) — green; auto-picks the new charter hash
+- `python scripts/strategy_005/run_lock_018_gate.py --live --start 2021-12-01` — exits 0; `_LIVE_BANDS` record written
+
+### Implications (no action taken in this PR)
+
+The recalibration delivered exactly what PR #86's conjunction-aware sweep predicted — the amendment did its job. The FAIL verdict is **informative**, not a defect:
+
+- **Next-PR candidate 1 (highest leverage):** wire real L1 indicator features into `live_panel.py` (replace the 9-feature stub-zero block). Meta-labelers are designed to exploit indicator-based meta features; zeros across all of them is worst-case.
+- **Next-PR candidate 2:** wire the real iron-condor PnL simulator. Will resolve the DSR/Sharpe artifact and give realistic labels for the meta-labeler.
+- **Do NOT tune the meta-labeler until the inputs are real.** Tuning on stub features overfits to noise.
+
+Two recalibrations (amendments 003 + 004) is the **maximum permitted by amendment 004's own governance**. Future regime changes must use regime-aware features or universe expansion, not further threshold tuning.
+
+### Hygiene
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`
+- No NEW LOCK contract created (amendment record extends LOCK-023)
+- No other charter or card YAML touched
+- No `config/ship_rule.yaml` changes
+- Pre-existing ~50-file formatter drift on `main` left alone
+- `ORATS_BASE_URL` untouched
+- Charter-immutable hook tagline included on the charter-edit commit
+- `.venv/bin/python` (3.12.12) for all runs
+- Test fixtures updated only where they encoded the OLD band values; the `TS_VRP_RATIO_MAX == 1.10` assertion on a different field intentionally left alone
+
+Closeout commit will backfill PR URL + CI status after Board approval.
+
 

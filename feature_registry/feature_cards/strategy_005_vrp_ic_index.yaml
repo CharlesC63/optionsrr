@@ -52,16 +52,20 @@ path_ic_config:
   cpcv_n_test_blocks: 2
   random_state: 42
 
-# Patch 2 — ivRank1y canonical [0.30, 0.80] everywhere.
-# The stale "ivRank1y >= 0.40" line from the zip-card eq-spec draft is
-# explicitly NOT present here. Single canonical band.
+# Patch 2 — ivRank1y canonical [0.30, 0.80] at etch — SUPERSEDED 2026-05-26.
+# Widened to [0.20, 0.90] per LOCK-023 amendment 004
+# (optionsr_logs/decisions/LOCK-023_amendment_004_strategy_005_band_loosening.md),
+# justified by PR #86's conjunction-aware sweep (verdict B1_vrp_dominant).
 #
-# Patch 3 — iv30d_ratio_min: 1.10 (Board D5) — SUPERSEDED 2026-05-25.
+# Patch 3 — iv30d_ratio_min: 1.10 (Board D5) — SUPERSEDED 2026-05-25/26.
 # Recalibrated to 1.05 per LOCK-023 amendment 003
-# (optionsr_logs/decisions/LOCK-023_amendment_003_strategy_005_vrp_threshold_recal.md),
-# justified by PR #84's sensitivity sweep (verdict H2_calibration: 1.10 fires
-# 11 times across 3,368 panel rows, insufficient for DSR stability; 1.05 fires
-# 123 times with every (ticker, year) cell active in 2022-2026 SPY/QQQ/IWM).
+# (PR #84 single-knob H2_calibration), then to 1.00 per LOCK-023 amendment 004
+# (PR #86 conjunction-aware B1_vrp_dominant). The single-knob recalibration
+# was insufficient because the other two bands (ivRank1y, ts_vrp_ratio) were
+# co-binding on the conjunction-relevant region — see the amendment 004
+# decision record for the joint-sweep evidence.
+#
+# Patch (post-amendment-004): ts_vrp_ratio_band [0.95, 1.10] → [0.90, 1.15].
 #
 # Patch 7 — ORATS field-naming per tests/data/orats_schema.md (LOCK-ORATS-AUDIT):
 #   * Raw camelCase preserved for summaries columns: dlt25Iv30d,
@@ -72,12 +76,12 @@ path_ic_config:
 #     schemas).
 signal_formula:
   entry_filters:
-    # L2 primary trade signal — implied 5%+ above realized HV
-    iv30d_ratio_min: 1.05                  # was 1.10 — LOCK-023 amendment 003 (PR #84 H2_calibration); iv_30d_smv / hv_30d (LOCK-019 TS-VRP family)
-    # IV-rank context: avoid both crushed-vol AND crisis regimes
-    ivRank1y_band: [0.30, 0.80]
-    # Term-structure: flat-to-mild-backwardation acceptable
-    ts_vrp_ratio_band: [0.95, 1.10]        # atm_iv_30d / atm_iv_60d  (LOCK-019)
+    # L2 primary trade signal — implied at or above realized HV (any positive VRP)
+    iv30d_ratio_min: 1.00                  # was 1.10 → 1.05 (amendment 003) → 1.00 (LOCK-023 amendment 004); iv_30d_smv / hv_30d (LOCK-019 TS-VRP family)
+    # IV-rank context: avoid only the calmest-decile and panic-decile regimes
+    ivRank1y_band: [0.20, 0.90]            # was [0.30, 0.80] — LOCK-023 amendment 004 (PR #86 B1_vrp_dominant)
+    # Term-structure: near-flat to mildly contangoed; excludes severe backwardation / steep contango
+    ts_vrp_ratio_band: [0.90, 1.15]        # was [0.95, 1.10] — LOCK-023 amendment 004; atm_iv_30d / atm_iv_60d (LOCK-019)
     # L3 dealer-positioning gate
     gex_net_sign: 1                        # stable positive dealer GEX = mean-revert
     # L1 price-state gate
