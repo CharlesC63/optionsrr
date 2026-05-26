@@ -40,12 +40,23 @@ from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
     META_LABEL_FEATURE_NAMES,
     build_feature_panel,
 )
+from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+    build_l1_features_panel,
+)
+from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+    load_massive_panel,
+)
 from optionsr.strategies.strategy_005_vrp_ic_index.orats_loader import (
     build_panels_for_strategy_005,
     load_orats_panel,
 )
 
 __all__ = ["build_live_feature_panel"]
+
+# Warmup buffer (calendar days) for L1 indicators. The longest lookback
+# is EmaFibStack's 89-period EMA + B3Ensemble's 252-bar IV-rank window.
+# 400 calendar days ≈ 280 business days, comfortably covering both.
+_L1_WARMUP_CALENDAR_DAYS = 400
 
 LOGGER = logging.getLogger("strategy_005.live_panel")
 
@@ -59,8 +70,14 @@ def _stub_gex_panel(index: pd.MultiIndex) -> pd.DataFrame:
     return pd.DataFrame({"gex_net_sign": np.ones(len(index), dtype=np.int64)}, index=index)
 
 
-def _stub_l1_features_panel(index: pd.MultiIndex) -> pd.DataFrame:
-    """Deterministic L1-features stub (oscillator NEUTRAL, meta features 0)."""
+def _stub_l1_features_panel_legacy(index: pd.MultiIndex) -> pd.DataFrame:
+    """DEPRECATED: legacy L1-features stub (oscillator NEUTRAL, meta features 0).
+
+    Kept for test compatibility with the pre-L1-wire baseline; do NOT
+    call from production code paths. The live panel now uses
+    :func:`optionsr.strategies.strategy_005_vrp_ic_index.l1_features.build_l1_features_panel`
+    fed by :func:`load_massive_panel`. See PR-VolSell-L1-Indicators-Wire.
+    """
     cols = ["oscillator_state"] + [c for c in META_LABEL_FEATURE_NAMES if c != "dlt25Iv30d"]
     data: dict[str, np.ndarray] = {c: np.zeros(len(index), dtype=np.float64) for c in cols}
     # oscillator_state is integer per the primary rule contract.
@@ -96,8 +113,9 @@ def build_live_feature_panel(
     end: dt.date,
     *,
     cache_dir: Path | None = Path("data/cache/orats"),
+    massive_cache_dir: Path | None = Path("data/cache/massive"),
 ) -> pd.DataFrame:
-    """Build Strategy 005's feature panel from real ORATS + stub GEX / L1.
+    """Build Strategy 005's feature panel from real ORATS + Massive OHLCV + stub GEX.
 
     Args:
         tickers: Pilot universe to pull (data loaded for these tickers;
@@ -105,13 +123,19 @@ def build_live_feature_panel(
         start: Inclusive first trade-date.
         end: Inclusive last trade-date.
         cache_dir: ORATS parquet cache root (default ``data/cache/orats``).
+        massive_cache_dir: Massive parquet cache root for daily OHLCV
+            (default ``data/cache/massive``). Fed to the L1 indicator
+            builder with a warmup-padded date window.
 
     Returns:
         Output of :func:`build_feature_panel` — a MultiIndexed
         ``(trade_date, ticker)`` DataFrame with the 5 primary + 10
         meta-label feature columns, NaN-dropped on the primary subset.
 
-    Note: GEX + L1 columns are deterministic stubs; see module docstring.
+    Note: ``gex_net_sign`` + ``oscillator_state`` remain deterministic
+    stubs (UW-backed / primary-rule gate, out of scope here). The 9 L1
+    meta features are now wired to the indicators sleeve via
+    :func:`build_l1_features_panel`.
     """
     LOGGER.info(
         "loading ORATS for %d tickers across %s → %s",
@@ -128,7 +152,23 @@ def build_live_feature_panel(
 
     orats_summaries, orats_ivrank = build_panels_for_strategy_005(raw)
     gex_panel = _stub_gex_panel(orats_summaries.index)
-    l1_features_panel = _stub_l1_features_panel(orats_summaries.index)
+
+    ohlcv_start = start - dt.timedelta(days=_L1_WARMUP_CALENDAR_DAYS)
+    LOGGER.info(
+        "loading Massive OHLCV for %d tickers across %s → %s " "(warmup-padded, %d-day buffer)",
+        len(tickers),
+        ohlcv_start,
+        end,
+        _L1_WARMUP_CALENDAR_DAYS,
+    )
+    ohlcv = load_massive_panel(
+        tickers,
+        start=ohlcv_start,
+        end=end,
+        asset_class="equities",
+        cache_dir=massive_cache_dir,
+    )
+    l1_features_panel = build_l1_features_panel(orats_summaries.index, ohlcv=ohlcv)
 
     return build_feature_panel(
         trade_dates=bdates,
