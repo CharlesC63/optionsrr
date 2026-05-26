@@ -29,8 +29,9 @@ def _panel(rows: list[dict]) -> pd.DataFrame:
 
 @pytest.mark.parametrize(
     ("vrp_adj", "expected"),
-    # Boundary updated under LOCK-023 amendment 003 (1.10 → 1.05).
-    [(1.04, False), (1.05, True), (1.06, True)],
+    # Boundary updated twice: amendment 003 (1.10 → 1.05), then
+    # amendment 004 multi-knob (1.05 → 1.00).
+    [(0.99, False), (1.00, True), (1.01, True)],
 )
 def test_vrp_adj_boundary(vrp_adj, expected):
     from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
@@ -41,7 +42,8 @@ def test_vrp_adj_boundary(vrp_adj, expected):
 
 @pytest.mark.parametrize(
     ("iv_rank", "expected"),
-    [(0.29, False), (0.30, True), (0.80, True), (0.81, False)],
+    # Boundary updated under LOCK-023 amendment 004 ([0.30, 0.80] → [0.20, 0.90]).
+    [(0.19, False), (0.20, True), (0.90, True), (0.91, False)],
 )
 def test_iv_rank_band_boundary(iv_rank, expected):
     from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
@@ -52,7 +54,8 @@ def test_iv_rank_band_boundary(iv_rank, expected):
 
 @pytest.mark.parametrize(
     ("ts_vrp_ratio", "expected"),
-    [(0.94, False), (0.95, True), (1.10, True), (1.11, False)],
+    # Boundary updated under LOCK-023 amendment 004 ([0.95, 1.10] → [0.90, 1.15]).
+    [(0.89, False), (0.90, True), (1.15, True), (1.16, False)],
 )
 def test_ts_vrp_ratio_band_boundary(ts_vrp_ratio, expected):
     from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
@@ -91,7 +94,7 @@ def test_and_composition_all_pass_vs_any_fail():
 
     rows = [
         _row(),  # all pass defaults
-        _row(vrp_adj=1.00),  # fails vrp_adj only (threshold = 1.05 under LOCK-023 amendment 003)
+        _row(vrp_adj=0.95),  # fails vrp_adj only (threshold = 1.00 under LOCK-023 amendment 004)
         _row(iv_rank=0.10),  # fails iv_rank only
         _row(ts_vrp_ratio=1.30),  # fails ts band
         _row(gex_net_sign=-1),  # fails gex

@@ -40,10 +40,11 @@ TS_VRP_RATIO_MAX: Final[float] = float(_FILTERS["ts_vrp_ratio_band"][1])
 GEX_NET_SIGN_REQUIRED: Final[int] = int(_FILTERS["gex_net_sign"])
 OSCILLATOR_STATE_TOKEN: Final[str] = str(_FILTERS["oscillator_state"])
 
-# Patch-3 / Board D5 sanity assertion — recalibrated to 1.05 under LOCK-023
-# amendment 003 (PR #84 H2_calibration). Was 1.10; see
-# optionsr_logs/decisions/LOCK-023_amendment_003_strategy_005_vrp_threshold_recal.md.
-assert IV30D_RATIO_MIN == 1.05, "strategy 005 card drift: iv30d_ratio_min != 1.05"
+# Patch-3 / Board D5 sanity assertion — recalibrated twice:
+#   1.10 → 1.05 under LOCK-023 amendment 003 (PR #84 single-knob H2_calibration)
+#   1.05 → 1.00 under LOCK-023 amendment 004 (PR #86 conjunction-aware B1_vrp_dominant)
+# See optionsr_logs/decisions/LOCK-023_amendment_004_strategy_005_band_loosening.md.
+assert IV30D_RATIO_MIN == 1.00, "strategy 005 card drift: iv30d_ratio_min != 1.00"
 
 
 def apply_primary_rule(panel: pd.DataFrame, *, neutral_value: int = 0) -> pd.Series:
