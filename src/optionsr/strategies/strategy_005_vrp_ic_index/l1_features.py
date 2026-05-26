@@ -170,6 +170,7 @@ def build_l1_features_panel(
     index: pd.MultiIndex,
     *,
     ohlcv: pd.DataFrame,
+    lag_features: bool = False,
 ) -> pd.DataFrame:
     """Compute the 9 real L1 meta features + stubbed oscillator_state.
 
@@ -181,6 +182,15 @@ def build_l1_features_panel(
             plus a warmup buffer (≥250 bars per ticker for the longest
             indicator lookback). Required columns: ``open, high, low,
             close, volume``.
+        lag_features: Diagnostic-only knob (PR-VolSell-Feature-Lag-Audit).
+            When ``True``, every OHLCV column is shifted forward one
+            trading day per ticker BEFORE indicator computation — the
+            indicator at trade_date T sees the bar that closed at T-1.
+            Default ``False`` (no behavior change for production
+            callers). The hypothesis being tested: if AUC < 0.5 on the
+            wired L1 features is look-ahead bias (features at T-0
+            aligned with labels that already incorporate the T-0 move),
+            then lagging by 1 day should restore discrimination.
 
     Returns:
         DataFrame indexed by ``index`` with columns ``oscillator_state``
@@ -219,6 +229,18 @@ def build_l1_features_panel(
         if bars.empty:
             LOGGER.warning("l1_features: ticker %s has zero non-NaN close bars", ticker)
             continue
+        if lag_features:
+            # Shift OHLCV by one trading day so indicators at trade_date T
+            # are computed from the bar that closed at T-1. Drops the
+            # first row (NaN after shift) so downstream NaN-handling is
+            # clean. Diagnostic-only — see docstring.
+            bars = bars.sort_index()
+            bars = (
+                bars[["open", "high", "low", "close", "volume"]].shift(1).dropna(subset=["close"])
+            )
+            if bars.empty:
+                LOGGER.warning("l1_features: ticker %s has zero bars after lag-shift", ticker)
+                continue
         try:
             feats = _compute_for_ticker(bars)
         except Exception as exc:
