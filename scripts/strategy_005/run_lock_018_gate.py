@@ -92,6 +92,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--start", type=str, default=None, help="Live mode: ISO start date.")
     parser.add_argument("--end", type=str, default=None, help="Live mode: ISO end date.")
     parser.add_argument(
+        "--pilot",
+        action="store_true",
+        help=(
+            "Live mode: load the full PILOT_UNIVERSE_23 (slower; for "
+            "cross-sectional features in future PRs). Default loads only "
+            "TRAINING_UNIVERSE_3 (SPY/QQQ/IWM) since gex_net_sign and L1 "
+            "meta features are currently stubs in live_panel.py."
+        ),
+    )
+    parser.add_argument(
         "--n-events",
         type=int,
         default=180,
@@ -503,16 +513,18 @@ def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
         raise SystemExit(f"--start ({start}) must be <= --end ({end})")
 
     cache_dir = Path("data/cache/orats")
+    load_universe = PILOT_UNIVERSE_23 if args.pilot else TRAINING_UNIVERSE_3
     LOGGER.info(
-        "live: pilot=%d tickers, training=%s, window=%s → %s, cache=%s",
-        len(PILOT_UNIVERSE_23),
+        "live: load=%d tickers (%s), training=%s, window=%s → %s, cache=%s",
+        len(load_universe),
+        "pilot" if args.pilot else "training-only",
         TRAINING_UNIVERSE_3,
         start,
         end,
         cache_dir,
     )
 
-    panel = build_live_feature_panel(PILOT_UNIVERSE_23, start=start, end=end, cache_dir=cache_dir)
+    panel = build_live_feature_panel(load_universe, start=start, end=end, cache_dir=cache_dir)
     # Restrict to the card's training universe before applying the primary
     # rule — pilot data was loaded for cross-sectional context only.
     panel = panel[panel.index.get_level_values("ticker").isin(TRAINING_UNIVERSE_3)]
@@ -541,6 +553,21 @@ def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
 
     triggered_idx = trigger[trigger].index
     paths = synthesize_straddle_paths(triggered_idx, k_ahead=5, seed=args.seed)
+    # XGBoost num_class=3 requires all three label classes per CPCV fold; the
+    # straddle-path proxy only emits {-1, +1} from the AFML triple-barrier
+    # (sigma is always positive for synthesized paths). Inject ~30% flat paths
+    # (constant price across the 5-bar window) so triple_barrier_labels'
+    # sigma<=0 short-circuit produces label=0 events. Same deterministic
+    # workaround the synthetic mode applies — see _build_synthetic_inputs.
+    # This is a data-preparation fix for the proxy, not meta-labeler tuning;
+    # the iron-condor PnL simulator (separate follow-up PR) will replace
+    # the proxy with a real PnL distribution that naturally produces
+    # neutral-outcome events.
+    rng = np.random.default_rng(args.seed)
+    flat_mask = rng.random(len(triggered_idx)) < 0.30
+    if flat_mask.any():
+        flat_values = np.ones((int(flat_mask.sum()), paths.shape[1]), dtype=np.float64)
+        paths.iloc[flat_mask, :] = flat_values
     return build_training_matrix(panel, trigger, paths, k_ahead=5, pt_sl=(2.5, 2.5))
 
 
