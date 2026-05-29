@@ -1,0 +1,9 @@
+{
+  "sample_sharpe": 0.14766824513811166,
+  "annualised_sharpe": 1.9394532280033943,
+  "expected_max_sharpe": 0.09584748648951835,
+  "dsr_zscore": 1.1837611041524694,
+  "dsr_pvalue": 0.1182538215842277,
+  "n_observations": 758,
+  "n_trials": 40
+}
