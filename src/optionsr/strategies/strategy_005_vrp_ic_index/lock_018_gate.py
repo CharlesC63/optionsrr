@@ -44,6 +44,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from optionsr.lib.afml.dsr import deflated_sharpe as _lib_deflated_sharpe
+
 __all__ = [
     "DSRResult",
     "PBOResult",
@@ -146,24 +148,40 @@ def deflated_sharpe_pvalue(
             n_trials=n_trials,
         )
     sr = _safe_sharpe(arr)
-    ann_factor = _annualisation_factor(n, span_years)
-    ann_sr = sr * ann_factor
+    ann_sr = sr * _annualisation_factor(n, span_years)
 
+    # SR-estimator std under the AFML / Bailey-LdP form: RAW (Pearson) kurtosis
+    # with the (gamma4 - 1)/4 term (NOT excess/4 — the prior form here dropped
+    # the +2 offset and was slightly anti-conservative).
     skew = float(stats.skew(arr, bias=False))
-    kurt_excess = float(stats.kurtosis(arr, bias=False, fisher=True))
-    # Sharpe variance under the AFML formulation (per-event SR).
-    sr_var_per_obs = (1.0 - skew * sr + (kurt_excess / 4.0) * sr * sr) / max(1, n - 1)
-    sr_std = math.sqrt(max(sr_var_per_obs, 1e-12))
+    kurt_raw = float(stats.kurtosis(arr, bias=False, fisher=False))
+    sr_var = (1.0 - skew * sr + ((kurt_raw - 1.0) / 4.0) * sr * sr) / max(1, n - 1)
+    sr_std = math.sqrt(max(sr_var, 1e-12))
 
-    # E[max SR] across N independent trials (López de Prado, AFML §14.2).
-    gamma = 0.5772156649015329  # Euler-Mascheroni
-    z_upper = stats.norm.ppf(1.0 - 1.0 / max(2, n_trials))
-    z_e = stats.norm.ppf(1.0 - 1.0 / (max(2, n_trials) * math.e))
-    expected_max_sr = sr_std * ((1.0 - gamma) * z_upper + gamma * z_e)
+    # DSR is computed by the CANONICAL implementation in lib/afml/dsr.py — the
+    # single source of truth, with the sigma_SR-scaled selection hurdle. It
+    # returns a probability Phi(z); this gate reports the one-sided
+    # p-value = 1 - DSR (PASS when < 0.05). The lib requires T >= 30 for stable
+    # moments; for shorter series we fall back to the identical hurdle locally
+    # so the gate never raises. n_trials == 1 ⇒ no deflation (hurdle 0); the old
+    # max(2, n_trials) floor over-deflated single-trial runs and is removed.
+    n_eff_trials = max(1, n_trials)
+    if n >= 30:
+        dsr_prob = float(_lib_deflated_sharpe(pd.Series(arr), trial_count=n_eff_trials))
+        zscore = float(stats.norm.ppf(min(max(dsr_prob, 1e-12), 1.0 - 1e-12)))
+        expected_max_sr = sr - zscore * sr_std
+    else:
+        if n_eff_trials == 1:
+            expected_max_sr = 0.0
+        else:
+            gamma = 0.5772156649015329  # Euler-Mascheroni
+            z_upper = stats.norm.ppf(1.0 - 1.0 / n_eff_trials)
+            z_e = stats.norm.ppf(1.0 - 1.0 / (n_eff_trials * math.e))
+            expected_max_sr = sr_std * ((1.0 - gamma) * z_upper + gamma * z_e)
+        zscore = (sr - expected_max_sr) / sr_std if sr_std > 0 else 0.0
+        dsr_prob = float(stats.norm.cdf(zscore))
 
-    zscore = (sr - expected_max_sr) / sr_std if sr_std > 0 else 0.0
-    pvalue = float(1.0 - stats.norm.cdf(zscore))
-
+    pvalue = float(1.0 - dsr_prob)
     return DSRResult(
         sample_sharpe=float(sr),
         annualised_sharpe=float(ann_sr),
@@ -199,6 +217,15 @@ def pbo_combinatorial(
     peers to compare against. It does answer "are this strategy's
     train and test Sharpes co-monotone across partitions" — a weaker
     but still useful overfitting signal.
+
+    DEMOTED TO INFORMATIONAL (LOCK-025). Because the single-strategy PBO sits
+    at ~0.5 by construction (no peers to rank against), it is REPORTED but no
+    longer drives the advancement verdict — see
+    ``scripts/strategy_005/run_lock_018_gate_rerun.py::_hurdle_set_verdict``.
+    Selection-bias / overfitting control is carried by the sigma_SR-scaled DSR
+    (``lib/afml/dsr``) and the minBTL guard (``lib/afml/minbtl``); the genuine
+    multi-strategy PBO lives in ``lib/afml/pbo.compute_pbo`` for when a real
+    cross-sectional cohort of strategies is available.
     """
     arr = np.asarray(pnl, dtype=np.float64)
     n = arr.size

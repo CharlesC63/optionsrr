@@ -90,15 +90,20 @@ def _hurdle_set_verdict(
     else:
         per_hurdle["dsr"] = "FAIL"
 
-    # PBO < 0.5 PASS; [0.5, 0.6] MARGINAL; > 0.6 FAIL.
+    # PBO is INFORMATIONAL only (LOCK-025): the single-strategy combinatorial
+    # PBO is a degenerate ~0.5 self-consistency proxy (no peers to rank
+    # against), so it is REPORTED but does NOT drive the verdict. Selection-bias
+    # / overfitting control is carried by the sigma_SR-scaled DSR + the minBTL
+    # guard. The raw classification is kept under an INFORMATIONAL tag for
+    # transparency; the blocking verdict below excludes it.
     if math.isnan(pbo):
-        per_hurdle["pbo"] = "FAIL"
+        per_hurdle["pbo"] = "INFORMATIONAL(nan)"
     elif pbo < 0.5:
-        per_hurdle["pbo"] = "PASS"
+        per_hurdle["pbo"] = "INFORMATIONAL(<0.5)"
     elif pbo <= 0.6:
-        per_hurdle["pbo"] = "MARGINAL"
+        per_hurdle["pbo"] = "INFORMATIONAL(~0.5)"
     else:
-        per_hurdle["pbo"] = "FAIL"
+        per_hurdle["pbo"] = "INFORMATIONAL(>0.6)"
 
     # Bootstrap lower > 0 PASS; [-0.1, 0] MARGINAL; < -0.1 FAIL.
     if boot_lower > 0.0:
@@ -117,9 +122,11 @@ def _hurdle_set_verdict(
     else:
         per_hurdle["cv"] = "FAIL"
 
-    if any(v == "FAIL" for v in per_hurdle.values()):
+    # Verdict over BLOCKING hurdles only — PBO is informational (LOCK-025).
+    blocking = {k: v for k, v in per_hurdle.items() if k != "pbo"}
+    if any(v == "FAIL" for v in blocking.values()):
         return "FAIL", per_hurdle
-    if any(v == "MARGINAL" for v in per_hurdle.values()):
+    if any(v == "MARGINAL" for v in blocking.values()):
         return "MARGINAL", per_hurdle
     return "PASS", per_hurdle
 

@@ -47,6 +47,18 @@ class UniverseLockMismatch(RuntimeError):
 
 
 EXPECTED_PILOT_COUNT: Final[int] = 23
+# Frozen ticker identity for the 23-ticker pilot (LOCK-009-v2 / UNIVERSE_LOCK_001).
+# The count guard alone cannot catch a same-count ticker SWAP in
+# config/universe_v2.yaml (e.g. IYR -> some other ETF, still 8 tier-3 names),
+# which would silently change what gets tested. This set makes identity drift
+# an import-time error too.
+_EXPECTED_PILOT_SET: Final[frozenset[str]] = frozenset(
+    {
+        "SPY", "QQQ", "IWM", "DIA",
+        "XLK", "XLF", "XLE", "XLV", "XLI", "XLC", "XLU", "XLY", "XLP", "XLRE", "XLB",
+        "SMH", "XBI", "KRE", "ITB", "IYR", "XOP", "GDX", "ARKK",
+    }
+)
 _PILOT_TIERS: Final[tuple[str, str, str]] = (
     "tier_1_broad_etfs",
     "tier_2_spdr_sectors",
@@ -91,6 +103,16 @@ def _load_pilot_universe() -> tuple[str, ...]:
     if len(set(out)) != len(out):
         dupes = sorted({t for t in out if out.count(t) > 1})
         raise UniverseLockMismatch(f"Strategy 005 pilot universe has duplicate tickers: {dupes}")
+    if set(out) != _EXPECTED_PILOT_SET:
+        added = sorted(set(out) - _EXPECTED_PILOT_SET)
+        removed = sorted(_EXPECTED_PILOT_SET - set(out))
+        raise UniverseLockMismatch(
+            "Strategy 005 pilot universe identity drift vs the LOCK-009-v2 / "
+            f"UNIVERSE_LOCK_001 frozen set: added={added}, removed={removed}. "
+            "A same-count ticker swap in config/universe_v2.yaml keeps the count "
+            "at 23 but changes what is tested — if intentional, update "
+            "_EXPECTED_PILOT_SET here AND the lock records in the same PR."
+        )
     return tuple(out)
 
 

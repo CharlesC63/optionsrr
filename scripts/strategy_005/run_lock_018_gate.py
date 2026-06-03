@@ -147,16 +147,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--label-source",
         type=str,
-        default="straddle_proxy",
+        default="iron_condor",
         choices=("straddle_proxy", "iron_condor"),
         help=(
-            "Diagnostic 3/4 (PR-VolSell-IronCondor-Sim): select the per-event "
-            "label source. ``straddle_proxy`` (default) preserves the existing "
-            "5-day synthetic-straddle + 30% flat-path-injection path. "
-            "``iron_condor`` prices a 16Δ-wing / 30Δ-short condor off ORATS "
-            "``hist-eod-strikes`` at T, holds to expiry, settles against the "
-            "Massive close on expiry, and uses tercile PnL labels (no flat-path "
-            "injection)."
+            "Per-event label source. ``iron_condor`` (default) prices a "
+            "16Δ-wing / 30Δ-short condor off ORATS ``hist-eod-strikes`` at T, "
+            "holds to expiry, settles against the Massive close, and uses "
+            "tercile PnL labels (no flat-path injection) — the only credible "
+            "source for an advancement verdict. ``straddle_proxy`` is a "
+            "DEPRECATED synthetic 5-day proxy that injects ~30% flat paths to "
+            "satisfy num_class=3; it must not be used for advancement verdicts."
         ),
     )
     parser.add_argument(
@@ -680,6 +680,12 @@ def _run_live(args: argparse.Namespace, *, card: dict) -> TrainingMatrix:
 
         return build_training_matrix_from_iron_condor(panel, trigger, pnl_df)
 
+    LOGGER.warning(
+        "label-source=straddle_proxy injects ~30%% synthetic flat paths to "
+        "satisfy num_class=3; its metrics are NOT a valid advancement verdict "
+        "(this is the artifact behind the historical DSR=1.0 / Sharpe=12.58 "
+        "LIVE reports). Use --label-source=iron_condor for any real verdict.",
+    )
     paths = synthesize_straddle_paths(triggered_idx, k_ahead=5, seed=args.seed)
     # XGBoost num_class=3 requires all three label classes per CPCV fold; the
     # straddle-path proxy only emits {-1, +1} from the AFML triple-barrier

@@ -8,8 +8,8 @@ layers: [L1, L2, L3]
 sleeve: D
 priority: 1
 capacity_usd: 5000000   # $2–5M notional across SPY/QQQ/IWM
-status: paper
-maximum_promotion: current_paper
+status: deprecated   # LOCK-026 (2026-06-03) — DOUBLE-RED: fails AFML even in-sample under honest N=40 deflation; advancement frozen
+maximum_promotion: current_paper   # frozen — see status: deprecated (LOCK-026)
 universe: [SPY, QQQ, IWM]      # LOCK-024 — narrowed to indices only; any expansion requires walk-forward re-validation (PR #96 evidence)
 universe_lock: LOCK-024        # universe is the locked field, not a recommendation
 
@@ -149,3 +149,16 @@ references:
 #   Long wings 5 points further. Credit target = 30% of width.
 # Binding ship-rule constraint: DSR > 0.95.
 # Path-IC >= 0.04 via triple-barrier (pt=1.25, sl=1.0, vert=20) on 5-min bars.
+#
+# LOCK-026 (2026-06-03): status moved paper -> deprecated. The LOCK-018 gate
+#   rerun on this LOCK-024-locked variant returned DOUBLE-RED at the honest
+#   campaign trial count N=40: in-sample DSR p=0.1183 and OOS DSR p=0.6719 (both
+#   > 0.05) — the strategy fails AFML statistical hygiene even on home data once
+#   the 40 searched trials are deflated for. It also fails the LOCK-025 minBTL
+#   guard (N=40 @ SR*=1.0 needs ~1208 trading days; the Dec-2021->May-2026 window
+#   is ~1100). The DOUBLE-RED used the strategy-local gate (already sigma_SR-
+#   correct), so the LOCK-025 lib-DSR fix does not change it. Structural
+#   parameters above (LOCK-024) are HELD UNCHANGED — deprecation is a
+#   statistical-hygiene verdict, not a parameter rejection. Reinstatement
+#   requires a fresh advancement-gate PASS under the LOCK-025 hardened gate.
+#   See LOCK-026_strategy_005_deprecation.md.

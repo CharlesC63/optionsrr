@@ -29,20 +29,24 @@ from .bars import dollar_bars, premium_imbalance_bars
 from .cpcv import PurgedCPCV
 from .dsr import deflated_sharpe
 from .frac_diff import find_min_d, frac_diff_FFD
+from .haircut import HaircutResult, harvey_liu_haircut
 from .importance import mda, mdi, sfi, shap_importance
 from .labels import filtered_triple_barrier, triple_barrier_labels
-from .minbtl import min_backtest_length
+from .minbtl import false_strategy_min_backtest_length, min_backtest_length
 from .pbo import compute_pbo
 from .weights import time_decay, uniqueness_x_return
 
 __all__ = [
+    "HaircutResult",
     "PurgedCPCV",
     "compute_pbo",
     "deflated_sharpe",
     "dollar_bars",
+    "false_strategy_min_backtest_length",
     "filtered_triple_barrier",
     "find_min_d",
     "frac_diff_FFD",
+    "harvey_liu_haircut",
     "mda",
     "mdi",
     "min_backtest_length",

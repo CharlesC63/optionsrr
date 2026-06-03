@@ -196,13 +196,23 @@ def path_ic(
     fold_paths: Sequence[Sequence[int]],
     fold_results: Sequence[FoldResult],
 ) -> float:
-    """Overall Spearman rank correlation of ``oos_proba`` vs ``y``.
+    """OVERALL OOS rank-IC: Spearman rank correlation of ``oos_proba`` vs ``y``.
 
-    PR-L.md §13.2: PR-K's :class:`FoldResult` does not expose per-fold
-    test-row indices, so strict per-path IC (AFML §11.4) is deferred
-    to phase-9.  Phase-8 PoC computes the overall Spearman corr
-    across all rows; ``fold_paths`` / ``fold_results`` are accepted
-    for API compatibility but unused.
+    NOTE ON THE NAME (LOCK-025): despite the function name this is NOT the
+    per-path IC of AFML §11.4 — it is the *overall* OOS rank-IC across all
+    rows.  True per-path IC requires each CPCV path's own OOS-prediction
+    attribution (compute the IC within each backtest path, then average), but
+    :class:`WalkForwardReport` does not retain that: ``paths`` holds fold-index
+    lists, ``oos_predictions`` is already averaged over folds, and
+    :class:`FoldResult` exposes no test-row indices.  Computing true per-path
+    IC therefore requires extending the frozen PR-K walk-forward contract and
+    is deferred to phase-9.
+
+    Because applying the 0.04 *per-path* hurdle to an *overall* statistic is a
+    category error, :func:`compute_ship_metrics` REPORTS this value but treats
+    it as INFORMATIONAL (non-blocking) under LOCK-025 — see that function.
+    ``fold_paths`` / ``fold_results`` are accepted for API compatibility but
+    unused.
     """
     if len(y) != len(oos_proba):
         raise ValueError(
@@ -347,8 +357,23 @@ def compute_ship_metrics(
     failures: list[str] = []
     if auc_v < auc_threshold:
         failures.append("auc")
+    # path_ic DEMOTED TO INFORMATIONAL (LOCK-025, Phase-0 gate hardening).
+    # :func:`path_ic` returns the OVERALL OOS rank-IC, not the per-path IC the
+    # 0.04 hurdle was calibrated for (true per-path IC needs per-fold OOS
+    # attribution that WalkForwardReport does not retain — deferred to
+    # phase-9).  Enforcing a per-path threshold against an overall statistic is
+    # a category error, so the value + threshold stay in the §3.4 JSON for
+    # continuity but path_ic is NOT a blocking failure here.  (The production
+    # gate optionsr.promotion.gate keeps its own path_ic gate, governed by
+    # config/ship_rule.yaml's path_ic_exempt_grades — out of scope for this
+    # demotion.)
     if path_ic_v < path_ic_threshold:
-        failures.append("path_ic")
+        logger.warning(
+            "path_ic %.4f < %.2f but NON-BLOCKING (overall-IC fallback, not "
+            "per-path IC; LOCK-025). per-path IC deferred to phase-9.",
+            path_ic_v,
+            path_ic_threshold,
+        )
     if dsr_v < dsr_threshold:
         failures.append("dsr")
     if sharpe_v < sharpe_threshold:
