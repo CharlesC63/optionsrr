@@ -6294,3 +6294,79 @@ deflation framing. LOCK-024 stays locked; this rerun does NOT auto-amend.
 - `.venv/bin/python` (3.12.12); driver runtime ~0.5 sec on cached labels
 
 PR #98: https://github.com/CharlesC63/optionsrr/pull/98
+
+## PR-Phase0-Gate-Hardening — advancement-gate instrument hardening + Strategy 005 deprecation (2026-06-03)
+
+Branch `feat/phase0-gate-fix` off `main`; PR #100. Finishes the Phase-0
+advancement-gate instrument: the keystone DSR correctness fix, four
+literature-driven gate upgrades (LOCK-025), the 2026-06-03 universe-audit fixes,
+and the formal Strategy 005 deprecation (LOCK-026). 7 commits; all 9 CI checks
+green; Group C Board review (Auditor/Tester/Risk) pending sign-off.
+
+### DSR σ_SR fix (keystone, LOCK-025 D1)
+`lib/afml/dsr.deflated_sharpe` scaled the dimensionless expected-max bracket
+directly as the Sharpe-unit hurdle (σ_SR ≡ 1), collapsing DSR → 0 for any
+`trial_count > 1`. Fixed to scale by σ_SR per Bailey-LdP eq. 17 (empirical
+`std(trial_sharpes)` when supplied, else `sr_std`). Verified: strong edge
+(SR 0.30, N=40) DSR≈1.000; modest edge (SR 0.12, N=40) DSR≈0.72 (was 0.0000);
+N=1 = closed-form PSR; deflation smooth + monotone in N. 6 regression tests.
+
+### Gate hardening (LOCK-025 D2–D7, operator-ratified)
+- LOCK-018 gate unified on the lib DSR ((raw-1)/4 kurtosis, no max(2,n_trials) floor).
+- `iron_condor` is the default label source; `straddle_proxy` warns loudly.
+- **path_ic** in `compute_ship_metrics` → informational (it is the overall-IC, not
+  per-path; per-path deferred to phase-9). §3.4 JSON field set unchanged.
+- **PBO** single-strategy proxy → informational (degenerate ~0.5).
+- **minBTL** hard advancement-blocking guard: new
+  `lib/afml/minbtl.false_strategy_min_backtest_length` (False-Strategy-Theorem),
+  wired into the gate (history_days ≥ minBTL(trial_count) @ SR*=post_cost_sharpe_min).
+  minBTL(40, 1.0) ≈ 1208 trading days.
+- **Harvey & Liu (2015)** Bonferroni haircut: new `lib/afml/haircut`, report-only.
+- afml package is `mypy --strict` clean (0 errors). 2026 LdP Sharpe-Inference
+  standard noted as future consideration, not adopted.
+
+### Four-metric gate in CI (P0.4)
+New `tests/pipeline/test_ship_metrics_gate.py` runs `compute_ship_metrics`
+end-to-end (synthetic matrix + tmp labels) for known-PASS/known-FAIL across
+AUC/path-IC/DSR/post-cost-Sharpe, plus the production `check_promotion_eligibility`
+path — closes the `ship-rule.yml` no-real-data skip gap (issue #27), no fake parquet.
+
+### Universe integrity (P0, 2026-06-03 audit)
+`universe.py` asserts the 23-ticker **identity** (`_EXPECTED_PILOT_SET`), not just
+count; `universe_lock.yml` hash-pins `config/universe_v2.yaml` (e73eb667…).
+Regime-coverage acceptance recorded (2022 bear / Aug-2024 yen-carry / Apr-2025 tariff).
+
+### Strategy 005 deprecation (LOCK-026)
+DOUBLE-RED stands under the hardened gate: in-sample DSR p=0.1183, OOS p=0.6719
+(both > 0.05) at N=40 — fails AFML even on home data; also fails minBTL
+(needs ~1208d, has ~1100d). Used the strategy-local gate (already σ_SR-correct),
+so the lib-DSR fix doesn't change it. Charter `status: paper → deprecated`
+(LOCK-023 amendment, re-pinned); LOCK-024 structural params held unchanged. PBO
+demoted in `_hurdle_set_verdict` — verdict unaffected (DSR drove the FAIL).
+
+### Hygiene + governance
+- LOCK-021 gap is a deliberate Board-deferred (Option C, 2026-05-24) reservation
+  for S-FLOW-PERSIST, blocked on a UW audit — documented in
+  `SEQUENCE_NOTE_LOCK-021_reserved.md` (not a `LOCK-*.md`).
+- **Deviation:** the handoff's blanket `git rm --cached optionsr_logs/**/*.parquet`
+  was NOT applied — 15/16 are LOCK-018 evidence pinned in `lock_manifest.txt`;
+  untracking would break `lock_integrity` + the audit trail. The `.gitignore` rule
+  stops future accumulation (the real goal); existing evidence stays tracked.
+- Stray `" 2"`-suffixed duplicate files removed; broad ruff-format churn on
+  pre-existing unformatted files (hook side-effect) restored — only intended
+  changes committed.
+- No `Co-Authored-By: Claude` / no `🤖 Generated with Claude Code`; "advancement
+  gate" terminology; ORATS only, `ORATS_BASE_URL` untouched; `ib_async` only.
+
+### LOCK references
+- LOCK-025 (`LOCK-025_phase0_gate_hardening.md`) — gate hardening, parameters pre-registered.
+- LOCK-026 (`LOCK-026_strategy_005_deprecation.md`) — Strategy 005 deprecation.
+- Re-pinned: `lock_018_gate.py`, `run_lock_018_gate.py`, `run_lock_018_gate_rerun.py`,
+  charter `strategy_005_vrp_ic_index.yaml`. Companion analysis archived at repo root.
+
+### Verification
+9/9 CI green (pytest, import_linter, lock_integrity, registry_guard, ship-rule,
+universe_lock, trial_manifest_guard, per_ticker_guard, contract-compat). Local:
+pytest 340 passed, import-linter 6/6 contracts, mypy-strict afml 0 errors.
+
+PR #100: https://github.com/CharlesC63/optionsrr/pull/100
