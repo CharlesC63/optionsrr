@@ -1,0 +1,201 @@
+{
+  "as_of": "2026-06-03 08:50:15.929776+00:00",
+  "n_priced_events": 1303,
+  "n_features_indicators_siv": 101,
+  "n_features_gex": 6,
+  "results": [
+    {
+      "name": "H0_baseline",
+      "n_events": 1303,
+      "n_taken": 1303,
+      "win_rate_all": 0.3415195702225633,
+      "win_rate_taken": 0.3415195702225633,
+      "mean_ret_on_debit": -0.2860845715507073,
+      "auc": null,
+      "path_ic": null,
+      "post_cost_sharpe": -9.827271497276453,
+      "dsr": 8.465498296165814e-92,
+      "minbtl_required_days": 0.0,
+      "history_days": 1814,
+      "confluence_grade": "double-stack",
+      "trial_count": 1,
+      "gate_eligible": false,
+      "gate_failures": [
+        "AUC 0.500 < 0.55",
+        "path-IC 0.000 < 0.04",
+        "DSR 0.000 <= 0.95 (strict-greater required)",
+        "post-cost Sharpe -9.827 < 1.0"
+      ],
+      "lock025_pass": false,
+      "top_features": []
+    },
+    {
+      "name": "H1_indicators_siv",
+      "n_events": 1303,
+      "n_taken": 146,
+      "win_rate_all": 0.3415195702225633,
+      "win_rate_taken": 0.5342465753424658,
+      "mean_ret_on_debit": -0.07355404007181221,
+      "auc": 0.6560854875461617,
+      "path_ic": 0.28862040428770624,
+      "post_cost_sharpe": -0.8115121159905089,
+      "dsr": 0.008273009692609452,
+      "minbtl_required_days": 68.07669571287614,
+      "history_days": 1814,
+      "confluence_grade": "double-stack",
+      "trial_count": 2,
+      "gate_eligible": false,
+      "gate_failures": [
+        "DSR 0.008 <= 0.95 (strict-greater required)",
+        "post-cost Sharpe -0.812 < 1.0"
+      ],
+      "lock025_pass": false,
+      "top_features": [
+        [
+          "ready_aim_fire__matr",
+          0.14085278017862302
+        ],
+        [
+          "b3_ensemble_components_by_lookback_120_trend_zscore",
+          0.018658495062989555
+        ],
+        [
+          "ready_aim_fire__minus_di",
+          0.01656321206883027
+        ],
+        [
+          "siv_f3_volspread",
+          0.016513449097718902
+        ],
+        [
+          "b3_ensemble_components_by_lookback_20_trend_zscore",
+          0.012954087111390566
+        ],
+        [
+          "quant_pivots__ave_down",
+          0.0090018595636574
+        ],
+        [
+          "b3_ensemble_components_by_lookback_120_drawdown_depth",
+          0.007718498729734846
+        ],
+        [
+          "b3_ensemble_components_by_lookback_20_volume_confirmation",
+          0.007231345433592717
+        ],
+        [
+          "siv_f1_d_cvol_z",
+          0.005806552997564274
+        ],
+        [
+          "b3_ensemble_components_by_lookback_40_trend_zscore",
+          0.005738456300254269
+        ],
+        [
+          "siv_f5e_contango_signed",
+          0.005565595453235983
+        ],
+        [
+          "b3_ensemble_components_by_lookback_60_trend_zscore",
+          0.005324637908907803
+        ],
+        [
+          "hi_lo_pro__stoch_k_fast",
+          0.005212016447971646
+        ],
+        [
+          "siv_f5b_iv_rank_1y",
+          0.005010345459783849
+        ],
+        [
+          "ready_aim_fire__adx",
+          0.004900343102590465
+        ]
+      ]
+    },
+    {
+      "name": "H2_indicators_siv_gex",
+      "n_events": 1303,
+      "n_taken": 153,
+      "win_rate_all": 0.3415195702225633,
+      "win_rate_taken": 0.5163398692810458,
+      "mean_ret_on_debit": -0.07322208304816188,
+      "auc": 0.6529058956025249,
+      "path_ic": 0.28367938201148224,
+      "post_cost_sharpe": -0.8338738358208596,
+      "dsr": 0.007316582146383548,
+      "minbtl_required_days": 68.07669571287614,
+      "history_days": 1814,
+      "confluence_grade": "triple-stack",
+      "trial_count": 2,
+      "gate_eligible": false,
+      "gate_failures": [
+        "DSR 0.007 <= 0.95 (strict-greater required)",
+        "post-cost Sharpe -0.834 < 1.0"
+      ],
+      "lock025_pass": false,
+      "top_features": [
+        [
+          "ready_aim_fire__matr",
+          0.119994237971766
+        ],
+        [
+          "b3_ensemble_components_by_lookback_120_trend_zscore",
+          0.022244048086744517
+        ],
+        [
+          "ready_aim_fire__minus_di",
+          0.017317513946727314
+        ],
+        [
+          "b3_ensemble_components_by_lookback_20_trend_zscore",
+          0.012409313532908861
+        ],
+        [
+          "siv_f3_volspread",
+          0.011733584767292582
+        ],
+        [
+          "b3_ensemble_components_by_lookback_120_drawdown_depth",
+          0.010937377229511935
+        ],
+        [
+          "gex_pc_ratio",
+          0.008218747544590066
+        ],
+        [
+          "b3_ensemble_components_by_lookback_40_trend_zscore",
+          0.007571828920143409
+        ],
+        [
+          "quant_pivots__ave_down",
+          0.00751944684528949
+        ],
+        [
+          "b3_ensemble_components_by_lookback_20_volume_confirmation",
+          0.007443492836751275
+        ],
+        [
+          "quant_pivots__up_sd",
+          0.0071213430763991115
+        ],
+        [
+          "siv_f5e_contango_signed",
+          0.006867290013357286
+        ],
+        [
+          "b3_ensemble_components_by_lookback_60_trend_zscore",
+          0.006385374924700815
+        ],
+        [
+          "ready_aim_fire__adx",
+          0.0056101202168615805
+        ],
+        [
+          "siv_f1_d_cvol_z",
+          0.00551845158586739
+        ]
+      ]
+    }
+  ]
+}

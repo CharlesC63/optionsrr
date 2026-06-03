@@ -1,0 +1,26 @@
+# Sleeve-A (Strategy 006) meta-labeler config — mirrors S_FLOW_meta/config.yaml
+# hyperparameters exactly, EXCEPT objective: the Sleeve-A meta-label is a
+# BINARY take/pass (option-PnL win vs loss of the v2 bull_aligned-onset side
+# model), so objective is binary:logistic (num_class drops out) rather than
+# S_FLOW_meta's multi:softprob num_class=3 (which exists because that sleeve's
+# label is the 3-class triple-barrier {-1,0,+1}). See the campaign decision
+# record for the v2 spec correction.
+sleeve: A
+strategy_id: strategy_006_a_callspread_fire
+primary: ema_fib_stack.bull_aligned_onset   # v2 corrected primary
+label: option_pnl_win                        # binary: net debit-vertical PnL > 0
+cost_basis: config/costs.yaml                # per-leg half-spread + fees in the sim
+walk_forward:
+  n_groups: 6
+  n_test_groups: 2
+  embargo_pct: 0.01
+n_trials: 2          # H1, H2 — DSR/minBTL deflate against N=2
+model:
+  library: xgboost
+  objective: binary:logistic
+  learning_rate: 0.05
+  max_depth: 4
+  n_estimators: 200
+  reg_alpha: 0.1
+  reg_lambda: 1.0
+  seed: 42

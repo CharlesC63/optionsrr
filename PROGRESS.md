@@ -6370,3 +6370,62 @@ universe_lock, trial_manifest_guard, per_ticker_guard, contract-compat). Local:
 pytest 340 passed, import-linter 6/6 contracts, mypy-strict afml 0 errors.
 
 PR #100: https://github.com/CharlesC63/optionsrr/pull/100
+
+---
+
+## 2026-06-03 · PR-Sleeve-A-Trend-MetaLabel — Strategy 006 trend meta-label campaign (FAIL / deprecate-on-data)
+
+Executed the PR-Sleeve-A-Trend-MetaLabel handoff end-to-end on
+`feat/sleeve-A-trend-metalabel`. Controlled, pre-registered (N=2) test of whether
+an AFML meta-labeler + the historically-available signal layer turns the Sleeve-A
+trend side-model into a strategy that clears the LOCK-025 advancement gate, judged
+on **modeled option P&L** (a new directional debit-vertical sim), never underlying.
+
+### Pre-result spec correction (operator-blessed, N unchanged)
+- The literal pre-registered long trigger `ready_aim_fire FIRE_LONG (==+3) ∧
+  ema_fib_stack.bull_aligned` is **empty** — 0 events / 23 ETFs / 5.4y (raw
+  FIRE_LONG = 36). The legs are structurally mutually exclusive (oversold turn-up
+  vs established stack). Independently reproduced.
+- Operator approved reverting to the agreed **v2 primary**: side-model =
+  `ema_fib_stack.bull_aligned` ONSET; RAF + all sub-parts → meta features. N = 2.
+
+### Build (the one genuinely-new piece)
+- `src/optionsr/sleeves/A/debit_vertical_sim.py` — directional debit-call-vertical
+  PnL sim (long ~0.50Δ / short ~0.30Δ, DTE 18–28, triple-barrier exit, off-chain
+  MTM + intrinsic fallback, `config/costs.yaml` per-leg costs); 15 unit tests.
+- Plus `events.py` (bull-onset + triple-barrier exits), `features.py` (94 numeric
+  indicator sub-parts + 7 cache-available S-IV features f1/f2/f3/f4/f5a/f5b/f5e),
+  `meta_labeler.py` (XGBoost binary take/pass), `campaign.py` (CPCV + LOCK-025
+  gate). Runners under `scripts/sleeve_A/`. 26 new tests; import-linter 6/6.
+
+### Verdict — FAIL (1,303 priced events of 1,341 onsets)
+| Hyp | taken | win% all→taken | AUC | post-cost Sharpe | DSR(N=2) | gate |
+|---|---:|---|---:|---:|---:|:--:|
+| H0 raw take-all | 1303 | 34.2% | — | −9.83 | ~0 | FAIL |
+| H1 ind+S-IV | 146 | 34.2%→53.4% | 0.656 | −0.81 | 0.008 | FAIL |
+| H2 +GEX | 153 | 34.2%→51.6% | 0.653 | −0.83 | 0.007 | FAIL |
+
+Meta-labeler has **genuine ranking skill** (AUC 0.656>0.55, path-IC 0.289>0.04,
+clear lift over H0) but the selected subset is still **net-negative post-cost** —
+DSR≈0, Sharpe<0. minBTL(N=2)≈68d is NOT binding (1,814d available); the economics
+are: theta + 4-leg crossed bid/ask on ~5-day triple-barrier exits exceed the
+rankable edge. GEX adds nothing. **Deprecate the trend-via-indicators thesis as a
+18–28 DTE debit vertical on this data.** Strategy 006 stays `RESEARCH-RESTART`;
+no advancement, no LOCK, charter (immutable, LOCK-023) not amended.
+
+### §9 next action
+Diagnosis stands (signal layer thin without UW flow; debit-vertical bleeds on fast
+exits). Next trials (each separate, freshly pre-registered, new N): (a)
+forward-UW-capture track; (b) structure change / A2 bearish mirror (FIRE_SHORT
+fires 439× vs 36 long); (c) different family. Sim is reusable for all.
+
+### Artifacts + verification
+`optionsr_logs/sleeve_A_trend_metalabel/{REPORT.md, campaign_results.json,
+events_panel.parquet, sim_pnl.parquet, sim_skips.parquet, gex_features.parquet}`;
+decision record `optionsr_logs/decisions/STRATEGY_006_SLEEVE_A_TREND_2026-06-03.md`.
+Local: full pytest 1686 passed / 13 skip / 2 xfail (5 `test_compute_ship_metrics`
+subprocess failures are a local-env-only artifact — package not pip-installed in
+the venv, so the spawned subprocess can't import `optionsr`; all 7 pass under
+`PYTHONPATH=src`, and CI's `uv sync` installs the package). import-linter 6/6.
+No `Co-Authored-By: Claude` / no "Generated with Claude Code"; "advancement gate"
+terminology; ORATS only (`ORATS_BASE_URL` untouched); `ib_async` only.
