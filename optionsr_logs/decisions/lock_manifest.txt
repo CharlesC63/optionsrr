@@ -91,7 +91,7 @@ d7a2adb46dd417c441e2ef30e4238a5862876d9c1615dc9649a285134fb52de3  ../audits/stra
 dca3ae8c314511472f6f59e59793237d207aa1b98afcd50b27d9201fe7d4a5af  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/iron_condor_sim.py
 e56277f486f2b9eec012f00e1d777979f52ce66d526059689c0ef57f8bb433ec  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/iron_condor_label.py
 ee66190d09d57d9e62740ea9564fba3caaeb538ded564dad852ca04cd4af690f  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/chain_loader.py
-32a1491c48337526be8e473daee5490767fe645e2021c88bdcbdde1bc277ac30  ../../scripts/strategy_005/run_lock_018_gate.py
+ef9b1623a8b2029012c646c907c54e77f36b240ea6e0eeceaf518d303606f0b7  ../../scripts/strategy_005/run_lock_018_gate.py
 69ee7817f229f06d500f39155aee751c62935860f47556365b0d58a41339e422  ../audits/strategy_005_base_edge_sweep_summary_2026-05-26.parquet
 000a562111ef29feba9cd2e17fdce136d7e17e05ed2e17260fe9ee4b9660ef7e  ../audits/strategy_005_base_edge_sweep_events_2026-05-26.parquet
 893cc1d5074502b1d96ef7a982c7089f02e82c097566e51b0a0371987309ec82  STRATEGY_005_BASE_EDGE_SWEEP_2026-05-26.md
@@ -118,11 +118,12 @@ db6fe25e832198ee2f89b96ceb6c68290c4b7dab3b779f479efe77371eba6b3b  STRATEGY_005_W
 8a2eed3e83be14b8aac01268c2c0e9a66acae27e1df373eacf1072a926ffcbe1  ../memos/PR-VolSell-Walk-Forward-Expanded-Universe_summary.md
 f49fe2c13a4839bbe98ef5af0118d8ce4f95039a0077a9c317cf4d4a69adb47f  ../../scripts/strategy_005/run_walk_forward_expanded.py
 8e2f4bd5281f9599055a15f123dba16c977625437fe9ac80ab8e186a60a59b41  LOCK-024_decision_record.md
-456a5f5164226fd7cd97a9ce3b651e37d96f55c2213ec2b0be8041d6139bb868  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/lock_018_gate.py
-5c7dc894b4ce6203d0b653c4d11f0b72f1d4b7303dfe0f578974330fe01ac1b4  ../../scripts/strategy_005/run_lock_018_gate_rerun.py
+97846ce1b6a70c440681ca46d89fa8917e4c04a9871c1845df03d43af7ef55ca  ../../src/optionsr/strategies/strategy_005_vrp_ic_index/lock_018_gate.py
+3bc2e1df277e53321dff16d00474263bb191170ea928113dcd929b3bbf5d5e1c  ../../scripts/strategy_005/run_lock_018_gate_rerun.py
 aef662661d9c4bf0ceadc1a75869c4da8f700a695a7bff8d3f08518b2b9f043e  ../strategy_005/lock_018_rerun/REPORT.md
 7e3dbfd539431d8401b09d7895c1142c877d18fae389d7f7d3bb44a394ff87d1  ../strategy_005/lock_018_rerun/labels_manifest.json
 94c24db5f59beb5843bc298671d014f4037813e67ec8a0dcae9631a50c032294  ../strategy_005/lock_018_rerun/labels_oos.parquet
 b526e5c6c3f0f899f56e5ef09efce6baacd9dc81ed086a635b7ae9016444a497  ../strategy_005/lock_018_rerun/labels_in_sample.parquet
 ae1204bc8989e1532011661c207aabe259dda1bdd696dbb811e1177c90f85349  ../strategy_005/lock_018_rerun/oos/verdict.json
 77ce735aa902e543263343d604d4c5b691b8b7662a2f1096018c6a70169d98dc  ../strategy_005/lock_018_rerun/in_sample/verdict.json
+c906a1b9045bdd3a680af900b95b34de4430bbb1ca3434a4ef45c23ad77c9d6a  LOCK-025_phase0_gate_hardening.md

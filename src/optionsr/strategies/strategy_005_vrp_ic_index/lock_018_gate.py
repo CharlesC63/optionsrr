@@ -217,6 +217,15 @@ def pbo_combinatorial(
     peers to compare against. It does answer "are this strategy's
     train and test Sharpes co-monotone across partitions" — a weaker
     but still useful overfitting signal.
+
+    DEMOTED TO INFORMATIONAL (LOCK-025). Because the single-strategy PBO sits
+    at ~0.5 by construction (no peers to rank against), it is REPORTED but no
+    longer drives the advancement verdict — see
+    ``scripts/strategy_005/run_lock_018_gate_rerun.py::_hurdle_set_verdict``.
+    Selection-bias / overfitting control is carried by the sigma_SR-scaled DSR
+    (``lib/afml/dsr``) and the minBTL guard (``lib/afml/minbtl``); the genuine
+    multi-strategy PBO lives in ``lib/afml/pbo.compute_pbo`` for when a real
+    cross-sectional cohort of strategies is available.
     """
     arr = np.asarray(pnl, dtype=np.float64)
     n = arr.size

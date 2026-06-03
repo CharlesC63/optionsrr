@@ -28,6 +28,7 @@ from __future__ import annotations
 from typing import Literal
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 from scipy.stats import kurtosis as _kurtosis
 from scipy.stats import norm, skew
@@ -42,7 +43,7 @@ def deflated_sharpe(
     trial_count: int,
     kurtosis_method: Literal["pearson", "kurtosis"] = "pearson",
     *,
-    trial_sharpes: pd.Series | np.ndarray | None = None,
+    trial_sharpes: pd.Series | npt.NDArray[np.float64] | None = None,
 ) -> float:
     """Compute the Deflated Sharpe Ratio (AFML §14.2, BLdP 2014).
 

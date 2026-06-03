@@ -67,14 +67,16 @@ def ship_rule(tmp_path: Path):
 
 
 def _passing_inputs(grade: str = "triple-stack", **overrides) -> PromotionInputs:
+    # history_days=756 (3y) clears the LOCK-025 minBTL guard at the default
+    # trial_count=10 (minBTL(10, SR*=1.0) ≈ 625 trading days).
     defaults = dict(
         auc=0.65,
         path_ic=0.08,
-        returns=_passing_returns(),
+        returns=_passing_returns(n=756),
         post_cost_sharpe=1.5,
         trial_count=10,
         confluence_grade=grade,
-        history_days=504,
+        history_days=756,
     )
     defaults.update(overrides)
     return PromotionInputs(**defaults)
@@ -225,3 +227,43 @@ def test_dsr_metric_matches_deflated_sharpe_directly(ship_rule) -> None:
     )
     expected = float(deflated_sharpe(returns, trial_count))
     assert result.metrics["dsr"] == pytest.approx(expected)
+
+
+# --- LOCK-025 gate-hardening: minBTL guard + Harvey-Liu haircut ----------------
+
+
+def test_minbtl_guard_blocks_when_history_too_short_for_trials(ship_rule) -> None:
+    """40 trials need ~1208 trading days @ SR*=1.0; 800 days fails minBTL alone."""
+    result = check_promotion_eligibility(
+        _passing_inputs(trial_count=40, history_days=800),
+        "current_live",
+        ship_rule,
+    )
+    assert result.eligible is False
+    assert any("minBTL" in f for f in result.failures)
+    # minBTL is the SOLE blocker here — the four metrics + 252-floor all pass.
+    assert not any("AUC" in f for f in result.failures)
+    assert not any("DSR" in f for f in result.failures)
+    assert not any("post-cost Sharpe" in f for f in result.failures)
+    assert result.metrics["minbtl_required_days"] > 800
+
+
+def test_minbtl_guard_is_noop_for_single_trial(ship_rule) -> None:
+    """trial_count == 1 ⇒ no selection bias ⇒ minBTL 0 ⇒ never blocks."""
+    result = check_promotion_eligibility(
+        _passing_inputs(trial_count=1, history_days=300),
+        "current_live",
+        ship_rule,
+    )
+    assert result.eligible is True
+    assert all("minBTL" not in f for f in result.failures)
+    assert result.metrics["minbtl_required_days"] == 0.0
+
+
+def test_haircut_reported_but_never_blocks(ship_rule) -> None:
+    """Harvey-Liu haircut is REPORT-ONLY: present in metrics, never a failure."""
+    result = check_promotion_eligibility(_passing_inputs(), "current_live", ship_rule)
+    assert "haircut_sharpe" in result.metrics
+    assert "haircut_ratio" in result.metrics
+    assert 0.0 <= result.metrics["haircut_ratio"] <= 1.0
+    assert all("haircut" not in f.lower() for f in result.failures)
