@@ -64,3 +64,38 @@ jobs:
           fi
 
           echo "universe_lock: config/universe.yaml matches LOCK-009 (sha256=$ACTUAL_HASH)."
+
+      - name: Verify config/universe_v2.yaml SHA256 (Strategy 005 pilot driver)
+        run: |
+          set -euo pipefail
+
+          UNIVERSE_V2="config/universe_v2.yaml"
+
+          # config/universe_v2.yaml drives the Strategy 005 pilot universe
+          # (tiers 1+2+3, resolved at import time in
+          # src/optionsr/strategies/strategy_005_vrp_ic_index/universe.py), so
+          # it must be hash-pinned too. Previously only universe.yaml was pinned,
+          # leaving a gap: a silent tier edit would change the tested universe
+          # without tripping CI. Pinned per LOCK-009-v2. On any INTENTIONAL
+          # change, update EXPECTED_V2 here + LOCK-009-v2.md + lock_manifest.txt
+          # in the same PR.
+          EXPECTED_V2="e73eb667ac8148ce05fd5dadbf8608eed7f060bfbb8cbaf8f6ea4e502c724845"
+
+          if [[ ! -f "$UNIVERSE_V2" ]]; then
+            echo "::error::$UNIVERSE_V2 is missing."
+            exit 1
+          fi
+
+          ACTUAL_V2="$(sha256sum "$UNIVERSE_V2" | awk '{print $1}')"
+
+          if [[ "$EXPECTED_V2" != "$ACTUAL_V2" ]]; then
+            echo "::error::config/universe_v2.yaml has drifted from LOCK-009-v2."
+            echo "  expected sha256: $EXPECTED_V2"
+            echo "  actual sha256:   $ACTUAL_V2"
+            echo ""
+            echo "If this change is intentional, update EXPECTED_V2 in this"
+            echo "workflow + LOCK-009-v2.md + lock_manifest.txt in the same PR."
+            exit 1
+          fi
+
+          echo "universe_lock: config/universe_v2.yaml matches LOCK-009-v2 (sha256=$ACTUAL_V2)."
