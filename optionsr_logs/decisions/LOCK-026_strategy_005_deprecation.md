@@ -115,8 +115,8 @@ superseding this LOCK and a Group C Board review.
 - Companion analysis: repo-root `ROBUST_AND_PROFITABLE_PLAN_2026-05-29.md`,
   `AUDIT_AND_PLAN_2026-05-29.md`.
 
-## Signatures (Group C Governance Board — to be completed on the promotion PR)
+## Signatures (Group C Governance Board — recorded on advancement PR #100, 2026-06-03)
 
-- Auditor:
-- Tester:
-- Risk:
+- Auditor: **PASS** — verified the DOUBLE-RED stands independent of PBO (in-sample DSR p=0.1183, OOS p=0.6719 both FAIL); LOCK-024 params held byte-for-byte.
+- Tester:  **PASS** — reproduced minBTL(40, 1.0)=1208.04 days vs the ~1100-day window; charter `status: deprecated`; 9/9 CI green.
+- Risk:    **PASS** — deprecation has no live-portfolio impact (Strategy 005 never live; `current_live` empty).

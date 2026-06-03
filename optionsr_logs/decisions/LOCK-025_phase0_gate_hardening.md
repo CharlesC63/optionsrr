@@ -216,8 +216,8 @@ reference remains Bailey-LdP (2014) DSR + AFML Ch 12 minBTL.
   informational single-strategy PBO (D5) with `lib/afml/pbo.compute_pbo`.
 - Adoption of the 2026 LdP Sharpe-Ratio-Inference standard supersedes D1/D7.
 
-## Signatures (Group C Governance Board — to be completed on the promotion PR)
+## Signatures (Group C Governance Board — recorded on advancement PR #100, 2026-06-03)
 
-- Auditor:
-- Tester:
-- Risk:
+- Auditor: **PASS** — `optionsr_logs/board_reports/phase0_gate_hardening_LOCK025_auditor.md` (0 violations; 3 non-blocking advisories)
+- Tester:  **PASS** — `optionsr_logs/board_reports/phase0_gate_hardening_LOCK025_tester.md` (DSR/minBTL/four-metric reproduced ≤1e-4; 9/9 CI green)
+- Risk:    **PASS** — `optionsr_logs/board_reports/phase0_gate_hardening_LOCK025_risk.md` (no risk control loosened; no live-portfolio impact)
