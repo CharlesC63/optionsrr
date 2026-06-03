@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.stats import kurtosis, norm, skew
 
 from optionsr.lib.afml.dsr import deflated_sharpe
 
@@ -12,6 +13,14 @@ from optionsr.lib.afml.dsr import deflated_sharpe
 def _gaussian_returns(mean: float, std: float, T: int, seed: int = 0) -> pd.Series:
     rng = np.random.default_rng(seed)
     return pd.Series(rng.normal(mean, std, size=T))
+
+
+def _series_with_sr(sr_target: float, T: int = 543, seed: int = 3) -> pd.Series:
+    """Construct a return series with per-observation Sharpe == ``sr_target``
+    (mean = sr_target, std = 1) so DSR behaviour is deterministic."""
+    r = np.random.default_rng(seed).normal(0.0, 1.0, T)
+    r = (r - r.mean()) / r.std(ddof=1)
+    return pd.Series(r + sr_target)
 
 
 class TestDeflatedSharpe:
@@ -66,3 +75,50 @@ class TestDeflatedSharpe:
         for n in [1, 10, 100, 1_000, 10_000]:
             dsr = deflated_sharpe(returns, trial_count=n)
             assert 0.0 <= dsr <= 1.0
+
+    # --- sigma_SR scaling regression suite (guards the LOCK-018 gate bug) ---
+
+    def test_sigma_sr_scaling_modest_edge_not_auto_zeroed(self) -> None:
+        # REGRESSION GUARD. A modest real edge (per-event SR ~0.12 over 543
+        # events) must NOT collapse to ~0 once we admit more than one trial.
+        # The pre-fix hurdle omitted sigma_SR (used sigma_SR == 1), which drove
+        # DSR -> ~0.0000 for any N > 1 regardless of true skill. The fixed
+        # hurdle scales by sigma_SR (defaulting to sr_std). Verified value
+        # ~0.72 at N=40; assert it lands in a sane mid band.
+        r = _series_with_sr(0.12)
+        dsr = deflated_sharpe(r, trial_count=40)
+        assert 0.5 < dsr < 0.95  # was 0.0000 under the bug
+
+    def test_strong_edge_survives_many_trials(self) -> None:
+        # A strong edge (per-event SR ~0.30) must still PASS the 0.95 hurdle at
+        # N=40 — i.e. the gate can actually advance genuine skill. Impossible
+        # under the pre-fix code, which auto-zeroed every N>1 strategy.
+        r = _series_with_sr(0.30)
+        assert deflated_sharpe(r, trial_count=40) > 0.95
+
+    def test_deflation_smooth_and_monotone_in_trials(self) -> None:
+        r = _series_with_sr(0.12)
+        vals = [deflated_sharpe(r, trial_count=n) for n in (1, 5, 40, 1000)]
+        assert vals[0] > vals[1] > vals[2] > vals[3]  # more trials -> lower DSR
+        assert vals[0] - vals[2] > 0.1  # meaningful deflation, not a cliff to 0
+
+    def test_n1_matches_closed_form_psr(self) -> None:
+        # N=1 == no selection bias == plain Probabilistic Sharpe Ratio.
+        r = _series_with_sr(0.12)
+        arr = r.to_numpy()
+        T = arr.size
+        sr = arr.mean() / arr.std(ddof=1)
+        g3 = float(skew(arr, bias=False))
+        g4 = float(kurtosis(arr, fisher=False, bias=False))
+        psr = float(norm.cdf(sr * np.sqrt(T - 1) / np.sqrt(1.0 - g3 * sr + ((g4 - 1.0) / 4.0) * sr**2)))
+        assert deflated_sharpe(r, trial_count=1) == pytest.approx(psr, abs=1e-9)
+
+    def test_trial_sharpes_dispersion_controls_hurdle(self) -> None:
+        # Explicit cross-trial Sharpe dispersion (the true sigma_SR) sets the
+        # hurdle: zero dispersion == no selection (equals N=1); wide dispersion
+        # deflates hard.
+        r = _series_with_sr(0.12)
+        tight = deflated_sharpe(r, trial_count=40, trial_sharpes=np.full(40, 0.12))
+        wide = deflated_sharpe(r, trial_count=40, trial_sharpes=np.linspace(-1.0, 1.0, 40))
+        assert tight > wide
+        assert tight == pytest.approx(deflated_sharpe(r, trial_count=1), abs=1e-9)

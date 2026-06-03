@@ -62,6 +62,9 @@ optionsr_logs/*.log
 !optionsr_logs/indicator_eval/
 !optionsr_logs/ship_runs/
 !optionsr_logs/cemetery/
+# Audit/event parquet artifacts are research outputs, not source — keep them
+# out of git (existing tracked ones need `git rm --cached` once).
+optionsr_logs/**/*.parquet
 
 # === IDE ===
 .vscode/
