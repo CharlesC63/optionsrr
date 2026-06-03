@@ -62,3 +62,24 @@ PYTHONPATH=src .venv/bin/python scripts/sleeve_A/run_underlying_diagnostic.py
 Reuses `sleeves/A/{events,features,meta_labeler,campaign}.py` (campaign.py was refactored to expose `compute_oos_predictions` + `score_hypothesis` so one model is trained on the underlying-win label and scored on both reads — behavior-preserving; 26 sleeve-A tests green). Only new code: the delta-1 return/label computation + this runner. Artifacts: `underlying_diagnostic_results.json` (committed), `underlying_diag_returns.parquet` (gitignored, reproducible).
 
 Diagnostic-hygiene note: the signal (bull_aligned onset), the instrument (delta-1), the cost (4 bps), and the two reads were all pre-registered before any number was read — U0/A/B are pre-registered *measurements*, not a search; the trial budget is unchanged.
+
+---
+
+## Data-correction re-certification addendum (split-adjusted, 2026-06-03)
+
+Re-run with the **same pre-registered design** on **split-adjusted** OHLCV (`optionsr.data.adjusted.load_adjusted_ohlcv`; six 2:1 splits in `config/corporate_actions.yaml`). **Data correction of an already-run analysis — not a new trial; N unchanged.** Correcting the six 2:1 splits removes the fake −50% delta-1 returns and the fake triple-barrier stop touches they caused. The bull_aligned-onset event set grows 1,341 → 1,376 (the EMA-89 stack shock had suppressed/distorted onsets on the six split tickers after their split dates).
+
+| metric | RAW (#102) | ADJUSTED |
+|---|---:|---:|
+| n events | 1,341 | 1,376 |
+| **U0** take-all Sharpe | 0.981 | 0.978 |
+| **U0** DSR | 0.986 | 0.986 |
+| U0 win% | 51.2% | 51.2% |
+| U0 median ret | +0.92% | +0.91% |
+| **Read A** AUC | 0.458 | 0.460 |
+| Read A Sharpe | 0.017 | −0.262 |
+| Read A path-IC | −0.077 | −0.073 |
+| **Read B** Sharpe | −0.893 | −0.027 |
+| Read B skew | −1.81 | +0.27 |
+
+**Verdict stands — "right signal, wrong instrument."** U0 still carries real directional edge on the underlying (Sharpe 0.978, DSR 0.986 — still ~just under the 1.0 hurdle), and the option-payoff meta-labeler still does not transfer to direction (Read A AUC 0.460 < 0.5). The most visible correction is **Read B's skew: −1.81 → +0.27** — the extreme left tail in the raw read was the fake −50% split returns inside the delta-1 series; with them removed, Read B's Sharpe rises from −0.89 to ≈0 but stays non-positive (the longer horizon still has no edge). No headline conclusion changes. Companion: `optionsr_logs/decisions/SLEEVE_A_DATA_CORRECTION_RERUN_2026-06-03.md`.

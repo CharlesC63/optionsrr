@@ -109,6 +109,17 @@ logger = logging.getLogger(__name__)
 
 HIST_STRIKES_ENDPOINT = "hist/strikes"
 
+# Source-level garbage guard. A handful of ORATS /hist/strikes rows carry
+# degenerate gamma or open-interest (e.g. a near-expiry deep-ITM strike) whose
+# ``|gamma * OI|`` blows up to ~1e218, which then dominates the OI-weighted sum
+# and produces a |gex_total| of ~1e222 — vs a sane per-day max of ~1e9 across
+# the pilot universe. Any single strike whose ``|gamma * callOI|`` or
+# ``|gamma * putOI|`` exceeds this bound is dropped (and logged) before the sum,
+# so the garbage never reaches the parquet. Legit per-strike ``|gamma * OI|`` is
+# O(1e3-1e6), so 1e12 leaves a vast margin. (The XGBoost meta-labeler also nulls
+# float32-overflow magnitudes downstream; this fixes it at the source instead.)
+GEX_STRIKE_ABS_BOUND: float = 1e12
+
 OUTPUT_SCHEMA: dict[str, str] = {
     "trade_date": "object",
     "ticker": "object",
@@ -223,6 +234,27 @@ def _compute_gex_for_day(
 
     if df.empty:
         return None
+
+    # Source-level garbage guard: drop degenerate strikes whose |gamma * OI|
+    # exceeds the sane bound before they can dominate the OI-weighted sum.
+    gamma_abs = df["_gamma"].abs()
+    degenerate = ((gamma_abs * df["_call_oi"].abs()) > GEX_STRIKE_ABS_BOUND) | (
+        (gamma_abs * df["_put_oi"].abs()) > GEX_STRIKE_ABS_BOUND
+    )
+    if bool(degenerate.any()):
+        bad = df.loc[degenerate, ["_strike", "_gamma", "_call_oi", "_put_oi"]]
+        logger.warning(
+            "ORATS /hist/strikes %s %s: dropping %d degenerate strike(s) with "
+            "|gamma*OI| > %.0e (garbage gamma/OI): %s",
+            ticker,
+            trade_date,
+            int(degenerate.sum()),
+            GEX_STRIKE_ABS_BOUND,
+            bad.to_dict("records"),
+        )
+        df = df.loc[~degenerate]
+        if df.empty:
+            return None
 
     # GEX formula — OI-weighted, 100x contract multiplier
     # GEX_call = sum_K ( gamma_K * callOI_K * 100 * stockPrice )

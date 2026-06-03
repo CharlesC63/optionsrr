@@ -229,6 +229,60 @@ class TestComputeGexForDay:
         result = _compute_gex_for_day(rows, "SPY", "2023-01-03")
         assert result is None
 
+    def test_degenerate_strike_is_dropped_at_source(self, caplog):
+        """A garbage strike (|gamma*OI| ≫ 1e12) is dropped before the sum, so
+        gex_total stays sane (the PR-Data-Split-Adjustment F2 fix).
+
+        Reproduces the XLP 2024-02-12 / XLI 2024-07-22 pathology where a single
+        degenerate put strike drove gex_total to ~1e222.
+        """
+        from optionsr.data.historical.orats_gex_real import _compute_gex_for_day
+
+        rows = [
+            {  # sane ATM strike
+                "ticker": "XLP",
+                "tradeDate": "2024-02-12",
+                "strike": 73.0,
+                "gamma": 0.05,
+                "callOpenInterest": 1000,
+                "putOpenInterest": 1000,
+                "stockPrice": 73.0,
+            },
+            {  # degenerate put strike: gamma*putOI = 1e200 * 1000 ≫ 1e12
+                "ticker": "XLP",
+                "tradeDate": "2024-02-12",
+                "strike": 50.0,
+                "gamma": 1e200,
+                "callOpenInterest": 0,
+                "putOpenInterest": 1000,
+                "stockPrice": 73.0,
+            },
+        ]
+        with caplog.at_level(logging.WARNING):
+            result = _compute_gex_for_day(rows, "XLP", "2024-02-12")
+        assert result is not None
+        # Only the sane strike survives: gex_total ≈ 0 (balanced 1000/1000 OI),
+        # nowhere near the 1e222 garbage the degenerate strike would have caused.
+        assert abs(result["gex_total"]) < 1e9
+        assert "degenerate strike" in caplog.text
+
+    def test_all_degenerate_strikes_returns_none(self):
+        """A chain with nothing but degenerate strikes → None (no garbage row)."""
+        from optionsr.data.historical.orats_gex_real import _compute_gex_for_day
+
+        rows = [
+            {
+                "ticker": "XLI",
+                "tradeDate": "2024-07-22",
+                "strike": 50.0,
+                "gamma": 1e150,
+                "callOpenInterest": 0,
+                "putOpenInterest": 5000,
+                "stockPrice": 120.0,
+            }
+        ]
+        assert _compute_gex_for_day(rows, "XLI", "2024-07-22") is None
+
 
 # ---------------------------------------------------------------------------
 # URL-pattern regression test — guards against the PR-P.0.6 502 bug
@@ -588,9 +642,9 @@ class TestEmptyBodyAndMissingDataSkip:
 
         assert len(df) == 0, "Empty-body days must produce no rows"
         warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
-        assert any("empty body" in m.lower() for m in warning_msgs), (
-            f"Expected WARNING with 'empty body', got: {warning_msgs}"
-        )
+        assert any(
+            "empty body" in m.lower() for m in warning_msgs
+        ), f"Expected WARNING with 'empty body', got: {warning_msgs}"
 
     def test_empty_body_does_not_raise(self, tmp_path, monkeypatch):
         """JSONDecodeError from empty body must not propagate to the caller."""
@@ -643,9 +697,9 @@ class TestEmptyBodyAndMissingDataSkip:
 
         assert len(df) == 0
         warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
-        assert any("missing data key" in m.lower() for m in warning_msgs), (
-            f"Expected WARNING with 'missing data key', got: {warning_msgs}"
-        )
+        assert any(
+            "missing data key" in m.lower() for m in warning_msgs
+        ), f"Expected WARNING with 'missing data key', got: {warning_msgs}"
 
     def test_null_data_value_is_skipped(self, tmp_path, monkeypatch, caplog):
         """Response with 'data': null (None) → day skipped, WARNING logged."""
@@ -672,9 +726,9 @@ class TestEmptyBodyAndMissingDataSkip:
 
         assert len(df) == 0
         warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
-        assert any("null" in m.lower() for m in warning_msgs), (
-            f"Expected WARNING mentioning 'null', got: {warning_msgs}"
-        )
+        assert any(
+            "null" in m.lower() for m in warning_msgs
+        ), f"Expected WARNING mentioning 'null', got: {warning_msgs}"
 
     def test_empty_data_array_is_skipped_silently(self, tmp_path, monkeypatch, caplog):
         """Response with 'data': [] → day skipped at DEBUG level (non-trading day path)."""
@@ -702,9 +756,9 @@ class TestEmptyBodyAndMissingDataSkip:
         assert len(df) == 0
         # Empty-array skip should NOT produce a WARNING (it's a normal non-trading day).
         warning_msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
-        assert not any("empty data array" in m.lower() for m in warning_msgs), (
-            "Empty data array should be DEBUG not WARNING"
-        )
+        assert not any(
+            "empty data array" in m.lower() for m in warning_msgs
+        ), "Empty data array should be DEBUG not WARNING"
 
     def test_happy_path_still_produces_rows_regression_guard(self, tmp_path, monkeypatch):
         """Non-empty data response continues to produce rows after skip logic added."""

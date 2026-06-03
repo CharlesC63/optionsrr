@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from optionsr.data.adjusted import load_adjusted_ohlcv
 from optionsr.sleeves.A.campaign import run_baseline, run_meta_hypothesis
 from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
 from optionsr.sleeves.A.features import build_feature_matrix
@@ -62,7 +63,22 @@ def main() -> None:
     events["trade_date"] = pd.to_datetime(events["trade_date"])
     events["exit_date"] = pd.to_datetime(events["exit_date"])
 
-    panel = load_massive_panel(
+    # Two panels, by the PR-Data-Split-Adjustment contract:
+    #   * adj_panel  — split-ADJUSTED; feeds indicator features (continuous
+    #     price-path reads). Events (events_panel.parquet) are also built on
+    #     adjusted data by build_events.py.
+    #   * raw_panel  — RAW spot; feeds the option sim's underlying loader, which
+    #     prices against RAW contemporaneous chains. Adjusting spot but not the
+    #     (contemporaneous) strikes would corrupt every moneyness. No onset hold
+    #     spans a split ex-date, so raw spot/chains are always on one scale.
+    adj_panel = load_adjusted_ohlcv(
+        tickers,
+        start=START,
+        end=END,
+        cache_dir=Path("data/cache/massive"),
+        client_factory=_fail_s3,
+    )
+    raw_panel = load_massive_panel(
         tickers,
         start=START,
         end=END,
@@ -72,7 +88,7 @@ def main() -> None:
 
     # --- 1. Directional option-PnL sim over every event ---------------------
     chain_loader = make_cached_chain_loader(dte_low=1, dte_high=30)
-    underlying_loader = _make_underlying_loader(panel)
+    underlying_loader = _make_underlying_loader(raw_panel)  # RAW spot vs RAW chains
     pnl, skips = simulate_debit_vertical_pnl(
         events[["ticker", "trade_date", "exit_date"]],
         chain_loader=chain_loader,
@@ -90,7 +106,7 @@ def main() -> None:
     priced = priced.sort_values("trade_date").reset_index(drop=True)
     priced["win"] = (priced["net_pnl"] > 0).astype(int)
 
-    feats = build_feature_matrix(priced[["ticker", "trade_date"]], panel, with_siv=True)
+    feats = build_feature_matrix(priced[["ticker", "trade_date"]], adj_panel, with_siv=True)
     feats = feats.reset_index(drop=True)
 
     # --- 3. Optional GEX features (H2) --------------------------------------
