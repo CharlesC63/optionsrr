@@ -6487,3 +6487,57 @@ New code: only the delta-1 return/label computation + thin runner
 campaign.py refactor (3 new tests). Local: sleeve-A tests 29/29; import-linter
 6/6. No Claude trailers; "advancement gate" terminology; ORATS only
 (`ORATS_BASE_URL` untouched); `ib_async` only.
+
+---
+
+## 2026-06-03 · PR-Sleeve-A-Beta-Alpha-Disambiguation — U0 is BETA, not alpha (DIAGNOSTIC; family closed)
+
+Executed the PR-Sleeve-A-Beta-Alpha-Disambiguation handoff end-to-end on
+`feat/sleeve-A-beta-alpha-disambiguation`. **Diagnostic** — no LOCK, no
+charter/registry mutation, 0 promotable trials, N unchanged; placebos are a null
+distribution. The final gate on the trend-direction family: is U0 (PR #102
+take-all `bull_aligned`-onset, per-event Sharpe 0.981) trend-timing **alpha** or
+long-equity **beta** in the 2021–2026 bull window?
+
+### Design (pre-registered, frozen)
+Re-base EVERYTHING to one comparable convention — daily equal-weight portfolio
+returns, flat days = 0, Sharpe = mean/std·√252, time-in-market reported — same
+window 2021-01→2026-05, 23 ETFs, 4 bps r/t (frozen). Six reads: U0, B1
+(buy-hold eqw-23 + SPY), B2 (regime overlay), Placebo-U / Placebo-R (1,000 draws,
+seed=7), beta regression (NW-HAC lags=5). New code: `sleeves/A/beta_alpha.py`
+(daily-series builder + 2 placebo samplers + OLS; 7 unit tests incl.
+hand-computed daily series) + thin runner `scripts/sleeve_A/run_beta_alpha_diagnostic.py`.
+No meta-labeler, no option sim, no ORATS pulls.
+
+### Results (daily √252, net 4 bps)
+| Read | daily Sharpe | TiM |
+|---|---:|---:|
+| U0 onset take-all (re-based) | **0.673** | 76% |
+| B1 buy-hold eqw-23 | 0.589 | 100% |
+| SPY alone | 0.854 | 100% |
+| B2 regime overlay (leak-free) | 0.416 | 82% |
+
+Placebo-U: U0 at **84th** pct (p95=0.865, mean 0.406). Placebo-R: U0 at 84.7th
+(p80=0.616). Beta reg: β=0.49, Jensen α=+3.95%/yr, **α t=0.67** (≪2).
+
+### Verdict — BETA → trend-direction family CLOSED on this data
+Frozen tree: U0 < 95th Placebo-U (84th) AND α t<2 with U0≈B1 → **BETA**. The
+PR #102 0.98 was the per-event annualization + market drift: U0 sits between the
+passive benchmarks, fails the random-timing significance bar, shows no
+significant alpha; the leak-free regime overlay (B2 0.416) *underperforms*
+passive. → Close the `bull_aligned`-onset/regime family in any expression; pivot
+to (a) forward-UW-capture track or (b) the queued post-earnings IV-crush
+candidate (defined-risk, event-driven, regime-independent).
+
+### Correctness note
+A first B2 pass scored an implausible 5.47 — a look-ahead from earning a regime
+run only through its last in-regime day (silently skipping the break-day loss).
+Caught via the implausible number, fixed to hold into break day `e+1` → 0.416.
+U0/B1/placebos/regression unaffected (triple-barrier exits are observable in real
+time); verdict is BETA either way (REGIME branch needs U0≥95th Placebo-U first).
+
+### Artifacts + verification
+`optionsr_logs/sleeve_A_trend_metalabel/{REPORT_beta_alpha.md, beta_alpha_results.json}`;
+decision note `optionsr_logs/decisions/STRATEGY_006_SLEEVE_A_BETA_ALPHA_2026-06-03.md`.
+Local: sleeve-A 36/36; import-linter 6/6. No Claude trailers; "advancement gate"
+terminology; ORATS only (`ORATS_BASE_URL` untouched); `ib_async` only.
