@@ -6429,3 +6429,61 @@ the venv, so the spawned subprocess can't import `optionsr`; all 7 pass under
 `PYTHONPATH=src`, and CI's `uv sync` installs the package). import-linter 6/6.
 No `Co-Authored-By: Claude` / no "Generated with Claude Code"; "advancement gate"
 terminology; ORATS only (`ORATS_BASE_URL` untouched); `ib_async` only.
+
+---
+
+## 2026-06-03 · PR-Sleeve-A-Underlying-Diagnostic — where does the 006 FAIL live? (DIAGNOSTIC)
+
+Executed the PR-Sleeve-A-Underlying-Diagnostic handoff end-to-end on
+`feat/sleeve-A-underlying-diagnostic`. **Diagnostic, not a strategy** — advances
+nothing, mutates no charter/registry, writes no LOCK, adds 0 promotable trials
+(N unchanged; 006 stays the record). Decomposes the Strategy-006 H1 FAIL: is the
+loss in the **signal** or the **option structure**?
+
+### Design (pre-registered, frozen)
+Reuse 006 verbatim (`events.py`, `features.py` H1 set = 94 indicators + 7 S-IV,
+**no GEX**, `meta_labeler.py`, `campaign.py`). One change — the instrument: per
+event the return is the realized **long underlying** (delta-1), 4 bps round-trip
+(frozen, not swept). Reads: (A) onset→triple-barrier exit (same hold as 006),
+(B) same taken events→vert=20; plus U0 take-all control. Meta-label = underlying
+net win; meta-labeler **re-trained** on it (one model, scored on both reads).
+campaign.py refactored to expose `compute_oos_predictions` + `score_hypothesis`
+(behavior-preserving; 29 sleeve-A tests green) so one model serves both reads.
+
+### Results (1,341 events, net 4 bps)
+| Read | n taken | win% | AUC | Sharpe | DSR | skew | median ret |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| U0 underlying take-all | 1341 | 51.2% | — | **0.981** | 0.986 | +0.21 | **+0.92%** |
+| A meta, tb-exit | 882 | 48.1% | **0.458** | 0.017 | 0.315 | +0.24 | −0.92% |
+| B meta, vert=20 | 882 | 48.2% | 0.421 | −0.893 | 0.004 | −1.81 | −0.19% |
+(006 option H1, same events: AUC 0.656, Sharpe −0.81.)
+
+### Verdict — "right signal, wrong instrument" + meta-objective caveat
+1. **Signal is real on the underlying:** U0 take-all Sharpe **0.98** / DSR 0.986 /
+   median +0.92% / +skew, net of 4 bps → the 006 debit-vertical FAIL localizes to
+   the **option structure** (theta + 4-leg spread on ~5-day exits turned a ~0.98
+   underlying edge into −0.81).
+2. **006's AUC 0.656 was option-payoff ranking, not direction:** re-trained on the
+   underlying-win label the same features give OOS AUC **0.458** (<0.5) and collapse
+   the take-all edge 0.98→0.017 → the option-payoff meta-labeler is the wrong tool
+   for a directional expression. The "AUC was a mirage / no edge on any instrument"
+   hypothesis is **rejected** (U0 DSR 0.986).
+3. **~5-day horizon is right:** read B (20-bar) is worse (Sharpe −0.89, skew −1.81);
+   no horizon-mismatch fix.
+
+### Fork (separate, freshly pre-registered trial; new N)
+Express the bull_aligned-onset signal via a **cheaper, lower-theta directional
+instrument** (delta-1 ETF/future or single-leg / longer-DTE call) and **drop the
+option-payoff meta-labeler** (take-all ≈0.98; or a direction-trained selector).
+Cost/structure is the binding lever (underlying edge real but ~0.98, just under
+the 1.0 hurdle).
+
+### Artifacts + verification
+`optionsr_logs/sleeve_A_trend_metalabel/{REPORT_underlying_diagnostic.md,
+underlying_diagnostic_results.json}`; decision note
+`optionsr_logs/decisions/STRATEGY_006_SLEEVE_A_UNDERLYING_DIAGNOSTIC_2026-06-03.md`.
+New code: only the delta-1 return/label computation + thin runner
+`scripts/sleeve_A/run_underlying_diagnostic.py` + the behavior-preserving
+campaign.py refactor (3 new tests). Local: sleeve-A tests 29/29; import-linter
+6/6. No Claude trailers; "advancement gate" terminology; ORATS only
+(`ORATS_BASE_URL` untouched); `ib_async` only.
