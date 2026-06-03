@@ -1,10 +1,21 @@
-"""OptionsR indicator implementations.
+"""OptionsR indicator implementations — LEGACY (superseded; frozen).
+
+.. deprecated:: PR-Indicator-Fresh-Rebuild (2026-06-03)
+    These modules are the OptionsR-carried ports whose math was documented FROM
+    the port (circular). They are **superseded** by the clean-room layer in
+    :mod:`optionsr.indicators.tos`, which is built directly from the verbatim
+    ThinkScript originals (``docs/indicators/originals/ORIGINALS_thinkscript.md``)
+    and is provably look-ahead-free. **Do not import these modules in new code.**
+    They are retained ONLY so the dead-campaign consumers (Strategy 005/006,
+    ``sleeves/A/*``) keep computing byte-identically; nothing new may depend on
+    them, and ``B3Ensemble`` is excluded from the new layer entirely (operator
+    directive — see ``INDICATOR_FRESH_REBUILD_2026-06-03.md``). The ORATS-based
+    indicators ``disp``/``s_skew``/``ts_vrp`` are NOT ThinkScript ports and
+    remain canonical.
 
 The 7 ThinkOrSwim indicators reimplemented in vectorized pandas, plus the
-new B3-Ensemble (capitulation) and EMA Fibonacci Stack indicators added
-in Phase 1.1. Source-of-truth math lives in ``charles_tos_indicators_source.md``
-for the original 7 and in ``optionsr_logs/research/sleeve_B3_ensemble_design.md``
-for the B3-Ensemble.
+B3-Ensemble (capitulation) and EMA Fibonacci Stack indicators added in
+Phase 1.1.
 """
 
 from optionsr.indicators._base import Indicator, IndicatorResult

@@ -1,0 +1,207 @@
+"""Hand-computed unit tests for the TOS primitives (PR-Indicator-Fresh-Rebuild Task 1).
+
+Every primitive is checked against a value computed by hand on a short series,
+plus structural invariants (TEMA of a constant is constant, Inertia of a line is
+the line, etc.). Causality of the recursive primitives is exercised by the
+truncation suite separately.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from optionsr.indicators.tos import _primitives as P
+
+
+def _s(vals) -> pd.Series:
+    return pd.Series([float(v) for v in vals])
+
+
+# --- moving averages ---------------------------------------------------------
+
+
+def test_ema_recursive_seed_first_value():
+    # span=2 -> alpha = 2/(2+1) = 2/3, seeded at first value.
+    out = P.ema(_s([1, 2, 3]), 2).to_numpy()
+    a = 2.0 / 3.0
+    e0 = 1.0
+    e1 = e0 + a * (2 - e0)
+    e2 = e1 + a * (3 - e1)
+    np.testing.assert_allclose(out, [e0, e1, e2])
+
+
+def test_wilders_alpha_one_over_length():
+    # length=2 -> alpha=0.5.
+    out = P.wilders(_s([1, 2, 3]), 2).to_numpy()
+    np.testing.assert_allclose(out, [1.0, 1.5, 2.25])
+
+
+def test_sma_needs_full_window():
+    out = P.sma(_s([1, 2, 3, 4]), 3)
+    assert np.isnan(out.iloc[0]) and np.isnan(out.iloc[1])
+    np.testing.assert_allclose(out.iloc[2:].to_numpy(), [2.0, 3.0])
+
+
+def test_tema_of_constant_is_constant():
+    out = P.tema(_s([5.0] * 30), 10).to_numpy()
+    np.testing.assert_allclose(out, 5.0, atol=1e-9)
+
+
+def test_tema_formula_matches_3e1_minus_3e2_plus_e3():
+    x = _s(np.linspace(1, 50, 60))
+    e1 = P.ema(x, 10)
+    e2 = P.ema(e1, 10)
+    e3 = P.ema(e2, 10)
+    np.testing.assert_allclose(P.tema(x, 10).to_numpy(), (3 * e1 - 3 * e2 + e3).to_numpy())
+
+
+# --- offsets / crosses -------------------------------------------------------
+
+
+def test_get_value_is_backward_lag():
+    out = P.get_value(_s([10, 20, 30, 40]), 2)
+    assert np.isnan(out.iloc[0]) and np.isnan(out.iloc[1])
+    np.testing.assert_allclose(out.iloc[2:].to_numpy(), [10.0, 20.0])
+
+
+def test_crosses_above_and_below():
+    a = _s([1, 2, 3, 2, 1])
+    b = _s([2, 2, 2, 2, 2])
+    ca = P.crosses_above(a, b)
+    cb = P.crosses_below(a, b)
+    assert ca.tolist() == [False, False, True, False, False]
+    assert cb.tolist() == [False, False, False, False, True]
+
+
+# --- true range / ATR / DMI / ADX --------------------------------------------
+
+
+def test_true_range_hand_computed():
+    high = _s([10, 12, 11])
+    low = _s([9, 10, 9])
+    close = _s([9.5, 11, 10])
+    tr = P.true_range(high, close, low).to_numpy()
+    # bar0: H-L = 1
+    # bar1: max(12-10, |12-9.5|, |10-9.5|) = max(2, 2.5, 0.5) = 2.5
+    # bar2: max(11-9, |11-11|, |9-11|) = max(2, 0, 2) = 2
+    np.testing.assert_allclose(tr, [1.0, 2.5, 2.0])
+
+
+def test_atr_is_wilders_of_true_range():
+    high = _s(np.linspace(10, 20, 40))
+    low = high - 1.0
+    close = high - 0.5
+    tr = P.true_range(high, close, low)
+    np.testing.assert_allclose(P.atr(high, close, low, 14).to_numpy(), P.wilders(tr, 14).to_numpy())
+
+
+def test_dmi_pure_uptrend_has_plus_di_dominant_and_high_adx():
+    n = 120
+    high = _s(np.linspace(10, 40, n) + 0.5)
+    low = _s(np.linspace(10, 40, n) - 0.5)
+    close = _s(np.linspace(10, 40, n))
+    pdi = P.plus_di(high, close, low, 14).iloc[-1]
+    mdi = P.minus_di(high, close, low, 14).iloc[-1]
+    adx_v = P.adx(high, close, low, 14).iloc[-1]
+    assert pdi > mdi
+    assert mdi < 5.0
+    assert adx_v > 40.0
+
+
+# --- StochasticFull ----------------------------------------------------------
+
+
+def test_stochastic_full_fastk_at_top_of_range_is_100():
+    # Strictly rising closes that each set a new high -> FastK = 100 every bar
+    # once the window is full; EMA-slowed FullK converges to 100.
+    n = 40
+    close = _s(np.arange(1, n + 1, dtype=float))
+    high = close + 0.0
+    low = close - 0.0
+    # flat-range guard: give a 1-wide range so denom != 0
+    high = close + 0.5
+    low = close - 0.5
+    full_k, full_d = P.stochastic_full(high, low, close, k_period=5, d_period=3, slowing=3)
+    # close sits 0.5 above its own low; window low = (close-4)-0.5, window high = close+0.5
+    # FastK = 100*(close - (close-4-0.5)) / ((close+0.5)-(close-4.5)) = 100*4.5/5 = 90
+    assert full_k.iloc[-1] == pytest.approx(90.0, abs=1e-6)
+    assert full_d.iloc[-1] == pytest.approx(90.0, abs=1e-6)
+
+
+def test_stochastic_full_at_bottom_of_range_is_low():
+    n = 40
+    close = _s(np.arange(n, 0, -1, dtype=float))  # strictly falling
+    high = close + 0.5
+    low = close - 0.5
+    full_k, _ = P.stochastic_full(high, low, close, k_period=5, d_period=3, slowing=3)
+    # symmetric to the rising case -> 10
+    assert full_k.iloc[-1] == pytest.approx(10.0, abs=1e-6)
+
+
+# --- Fisher transform --------------------------------------------------------
+
+
+def test_fisher_of_zero_is_zero():
+    out = P.fisher_transform(_s([0.0] * 10)).to_numpy()
+    np.testing.assert_allclose(out, 0.0, atol=1e-12)
+
+
+def test_fisher_recursion_hand_computed():
+    # x = 0.5 each bar; f[t] = 0.5*(ln(3) + f[t-1]), f seed 0.
+    x = _s([0.5, 0.5, 0.5])
+    out = P.fisher_transform(x).to_numpy()
+    g = 0.5 * np.log(3.0)
+    f0 = g
+    f1 = 0.5 * (np.log(3.0) + f0)
+    f2 = 0.5 * (np.log(3.0) + f1)
+    np.testing.assert_allclose(out, [f0, f1, f2])
+
+
+def test_fisher_guards_out_of_domain():
+    # |x| >= 1 carries the prior value forward (no blow-up).
+    out = P.fisher_transform(_s([0.5, 2.0, 0.5]))
+    assert np.isfinite(out).all()
+
+
+# --- Inertia / TTM histogram -------------------------------------------------
+
+
+def test_inertia_of_a_line_is_the_line_endpoint():
+    # Perfectly linear y -> regression endpoint equals y itself.
+    y = _s([2, 4, 6, 8, 10, 12])
+    out = P.inertia(y, 5)
+    # at bar 4 (window [2,4,6,8,10]) endpoint = 10; bar 5 -> 12.
+    assert out.iloc[4] == pytest.approx(10.0)
+    assert out.iloc[5] == pytest.approx(12.0)
+
+
+def test_inertia_of_constant_is_constant():
+    out = P.inertia(_s([7.0] * 10), 5)
+    np.testing.assert_allclose(out.dropna().to_numpy(), 7.0)
+
+
+def test_ttm_histogram_positive_when_close_above_midline_band():
+    n = 60
+    close = _s(np.linspace(100, 160, n))  # strong uptrend
+    high = close + 1.0
+    low = close - 1.0
+    hist = P.ttm_squeeze_histogram(high, close, low, 21)
+    # In a sustained uptrend, close runs above the donchian/EMA midline -> hist > 0.
+    assert hist.iloc[-1] > 0.0
+
+
+# --- ATR trailing stop -------------------------------------------------------
+
+
+def test_atr_trailing_stop_trails_below_in_uptrend():
+    n = 80
+    close = _s(np.linspace(100, 180, n))
+    high = close + 1.0
+    low = close - 1.0
+    stop = P.atr_trailing_stop(high, close, low, atr_period=5, atr_factor=3.1)
+    # Stop stays below price and ratchets up (non-decreasing) in a clean uptrend.
+    assert (stop.iloc[20:] < close.iloc[20:]).all()
+    diffs = stop.iloc[20:].diff().dropna()
+    assert (diffs >= -1e-9).all()

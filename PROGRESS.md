@@ -6580,3 +6580,45 @@ predicted. Decision record:
 per-analysis addenda in the three `REPORT*.md`. No LOCK/charter/registry/manifest
 mutation. No Claude trailers; "advancement gate" terminology; ORATS only
 (`ORATS_BASE_URL` untouched); `ib_async` only.
+
+## 2026-06-03 · PR-Indicator-Fresh-Rebuild — clean-room indicator layer from the ThinkScript originals
+
+**Operator-directed reset** ("start completely fresh with these indicators";
+"forget about b3"). Rebuilt the indicator layer **clean-room** from the verbatim
+ThinkScript originals (`docs/indicators/originals/ORIGINALS_thinkscript.md`,
+READ-ONLY) — killing the old port→catalog circularity. **Instrument-building
+only: no thesis/backtest/strategy work.**
+
+### Landed — new canonical layer `optionsr.indicators.tos`
+- `tos/_primitives.py` — TOS built-ins once, audited: StochasticFull (EXP
+  slowing), TTM_Squeeze Histogram (Carter Inertia), TEMA, Wilder ATR/DMI/ADX,
+  ATRTrailingStop (3.1), Fisher recursion, GetValue, crosses. 19 hand-computed tests.
+- **13 clean-room indicators**, each on the `Indicator` ABC, exposing every
+  internal state as a named sub-part — **224 sub-parts** (legacy had 73):
+  SqueezeUltra, ReadyAimFire, QuantPivots, MomentumContinuation, MomentumReversal,
+  TenXBars, HolbLohb, SamCloud, TrueMomentum, SwingLevels, TrueMomentumScore,
+  HiLoElite, EmaFibStack.
+- **No-look-ahead suite (BLOCKING, permanent):** truncation invariance over every
+  sub-part of every indicator — **all 13 pass**, with a planted-look-ahead
+  self-test proving the probe is non-vacuous.
+- **270 golden-vector tests** green; all 13 run on **split-adjusted** SPY (real
+  data via `load_adjusted_ohlcv`).
+
+### Two documented causality deviations
+- **Swing Levels** — original's `[-lookForward]` forward refs (100-bar look-ahead)
+  rebuilt **causal**: a swing is confirmed only after `lookForward` bars elapse.
+- **True Momentum / Score** — leak-free HTF (`close(period=WEEK)` uses only the
+  running partial / prior-completed week).
+
+### Decisions / status
+- **B3 excluded** (operator). **EmaFibStack = canonical spec** awaiting the real
+  "StackedEMAs" source (not uploaded) — flagged. Legacy ports marked deprecated +
+  frozen for dead-campaign consumers (Strategy 005/006); **nothing new imports
+  legacy or b3**; import-linter **6/6**; full pytest green.
+- **TOS screen-value cross-check (4 tickers) data-blocked** (NVDA/INTC/TSLA/PLTR
+  not in the 23-ETF cache, ORATS lacks clean OHLC) — flagged for operator per the
+  handoff fallback; layer verified by synthetic vectors + the causality proof.
+- No LOCK/charter/registry/`lock_manifest.txt` mutation. Decision record:
+  `optionsr_logs/decisions/INDICATOR_FRESH_REBUILD_2026-06-03.md`; catalog
+  rewritten from originals. No Claude trailers; "advancement gate" terminology;
+  ORATS only (`ORATS_BASE_URL` untouched); `ib_async` only.
