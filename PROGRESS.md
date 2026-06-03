@@ -6541,3 +6541,42 @@ time); verdict is BETA either way (REGIME branch needs U0≥95th Placebo-U first
 decision note `optionsr_logs/decisions/STRATEGY_006_SLEEVE_A_BETA_ALPHA_2026-06-03.md`.
 Local: sleeve-A 36/36; import-linter 6/6. No Claude trailers; "advancement gate"
 terminology; ORATS only (`ORATS_BASE_URL` untouched); `ib_async` only.
+
+## 2026-06-03 · PR-Data-Split-Adjustment — P0 OHLCV split fix + Sleeve-A re-certification
+
+**Data-integrity fix, not a strategy.** Cowork's 2026-06-03 scan found the OHLCV
+cache carried **six unadjusted 2:1 splits** (genuine raw prices through real
+splits, no adjustment anywhere): SMH 2023-05-05; XLB/XLE/XLK/XLU/XLY 2025-12-05.
+Each is a fake one-day ~−50% return poisoning every return / EMA / triple-barrier
+label / benchmark spanning it. Verified independently in **both** vendors (Massive
+close + ORATS cores `pxAtmIv`); an exhaustive ">25% one-day move" scan over all 23
+tickers / full cache found exactly these six and no others.
+
+### Landed
+- `config/corporate_actions.yaml` — the six verified splits (ticker, ex-date, ratio).
+- `src/optionsr/data/adjusted.py` — `load_adjusted_ohlcv()` (CRSP back-adjust OHLC,
+  forward-adjust volume) + `detect_unregistered_splits()` permanent guard.
+  **Raw-vs-adjusted contract** (in docstrings): indicators/labels/returns/benchmarks
+  use ADJUSTED; option sims keep RAW spot vs raw contemporaneous chains.
+- Guard bands are **deliberately wider** than the clean ratio: SMH's real 2:1
+  printed 0.5106 (a +2.1% up day), OUTSIDE a naive 0.49-0.51 band — that band would
+  have missed a real split.
+- `orats_gex_real.py` — source-level GEX sanitization: drop strikes with
+  `|gamma·OI| > 1e12`. The two garbage days (XLP 2024-02-12, XLI 2024-07-22, ~1e222)
+  recompute to sane values (≈ +2.9e7 / −6.7e7).
+- Tests: `tests/data/test_adjusted.py` (13) + 2 GEX-sanitization tests.
+
+### Re-certification (same pre-registered analyses, adjusted inputs; N unchanged) — ALL VERDICTS STAND
+
+| Analysis | RAW verdict | ADJUSTED verdict |
+|---|---|---|
+| #101 006 campaign | FAIL | **FAIL** (H1 AUC 0.625, Sharpe −0.67, DSR 0.020; H2 worse; GEX adds nothing) |
+| #102 underlying | right signal, wrong instrument | **unchanged** (U0 0.978/DSR 0.986; Read A AUC 0.460<0.5; Read B skew −1.81→+0.27, the split artifact) |
+| #103 beta-alpha | BETA | **BETA, reinforced** (B1 0.589→0.749 as splits removed fake −50%s; U0 0.587 now < B1; Placebo-U 84th→64th; α t 0.67→0.42) |
+
+No verdict flips. The #103 correction is exactly the B1-understatement the handoff
+predicted. Decision record:
+`optionsr_logs/decisions/SLEEVE_A_DATA_CORRECTION_RERUN_2026-06-03.md`;
+per-analysis addenda in the three `REPORT*.md`. No LOCK/charter/registry/manifest
+mutation. No Claude trailers; "advancement gate" terminology; ORATS only
+(`ORATS_BASE_URL` untouched); `ib_async` only.

@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from optionsr.data.adjusted import load_adjusted_ohlcv
 from optionsr.indicators.ema_fib_stack import EmaFibStack
 from optionsr.lib.afml.labels import triple_barrier_labels
 from optionsr.sleeves.A.beta_alpha import (
@@ -47,7 +48,6 @@ from optionsr.sleeves.A.events import (
     attach_triple_barrier_exits,
     compute_bull_onset_events,
 )
-from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import load_massive_panel
 from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
 
 ART = Path("optionsr_logs/sleeve_A_trend_metalabel")
@@ -160,7 +160,10 @@ def _read(name: str, port: np.ndarray, tim: float, extra: dict | None = None) ->
 def main() -> None:
     ART.mkdir(parents=True, exist_ok=True)
     tickers = list(PILOT_UNIVERSE_23)
-    panel = load_massive_panel(
+    # Split-ADJUSTED OHLCV: every read here (daily returns, EMA-fib regime,
+    # triple-barrier exits, onset events, benchmarks) compares prices across
+    # time, so all of it uses the adjusted series. (PR-Data-Split-Adjustment.)
+    panel = load_adjusted_ohlcv(
         tickers,
         start=START,
         end=END,

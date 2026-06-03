@@ -61,3 +61,24 @@ PYTHONPATH=src .venv/bin/python scripts/sleeve_A/run_beta_alpha_diagnostic.py
 New code: `src/optionsr/sleeves/A/beta_alpha.py` (daily-series builder, placebo samplers, NW-HAC OLS; 7 unit tests incl. a hand-computed daily-series case) + the thin runner. Reuses `events.py` + the massive loader; no meta-labeler, no option sim, no ORATS pulls. Artifacts: `beta_alpha_results.json` (committed). 36/36 sleeve-A tests; import-linter 6/6.
 
 Pre-registration hygiene: the benchmark set, costs (4 bps), placebo design (1,000 draws, seed 7), and thresholds (95th/80th, t ≥ 2) were frozen before any number was computed; none were swept to move the verdict.
+
+---
+
+## Data-correction re-certification addendum (split-adjusted, 2026-06-03)
+
+Re-run with the **same pre-registered design** (same daily convention, 4 bps, 1,000 placebo draws seed = 7, frozen 95th/80th/t ≥ 2 thresholds) on **split-adjusted** OHLCV (`optionsr.data.adjusted.load_adjusted_ohlcv`; six 2:1 splits in `config/corporate_actions.yaml`). **This is a data correction of an already-run analysis — not a new trial; N is unchanged.** It is exactly the case this report's own footnote about B1 flagged: the raw run's equal-weight buy-and-hold **ate the five fake −50% returns on 2025-12-05 (≈ −10.9% fake portfolio day) plus SMH's 2023-05-05** — so the passive benchmark was understated. Onset positions 1,341 → 1,376.
+
+| read | RAW (#103) | ADJUSTED |
+|---|---:|---:|
+| U0 daily Sharpe | 0.673 | 0.587 |
+| B1 buy-hold eqw-23 | 0.589 | **0.749** |
+| SPY alone | 0.854 | 0.854 |
+| B2 regime overlay | 0.416 | 0.453 |
+| Placebo-U pctile (95th bar) | 84.0 | **64.0** (p95 0.889) |
+| Placebo-R pctile (80th bar) | 84.7 | 76.3 (p80 0.619) |
+| β to SPY | 0.49 | 0.50 |
+| Jensen α (annual) | +3.95% | +2.49% |
+| α t-stat | 0.67 | **0.42** |
+| **verdict** | BETA | **BETA** |
+
+**Verdict stands — BETA, reinforced.** With the splits corrected, the equal-weight buy-and-hold benchmark rises to 0.749 (it had been depressed by the fake −50% returns), so **U0 (0.587) now sits *below* passive buy-and-hold**, ranks only at the **64th percentile** of the random-timing null (down from 84th), and its alpha over SPY is even less significant (t = 0.42). Every branch of the frozen verdict tree still resolves to BETA; the correction makes the call more decisive, not less. SPY-alone is unchanged (SPY had no split). Companion: `optionsr_logs/decisions/SLEEVE_A_DATA_CORRECTION_RERUN_2026-06-03.md`.

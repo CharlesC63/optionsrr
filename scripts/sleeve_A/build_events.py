@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from optionsr.data.adjusted import load_adjusted_ohlcv
 from optionsr.sleeves.A.events import attach_triple_barrier_exits, compute_bull_onset_events
-from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import load_massive_panel
 from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
 
 ART = Path("optionsr_logs/sleeve_A_trend_metalabel")
@@ -28,7 +28,11 @@ def _fail_s3():
 def main() -> None:
     ART.mkdir(parents=True, exist_ok=True)
     tickers = list(PILOT_UNIVERSE_23)
-    panel = load_massive_panel(
+    # Split-ADJUSTED OHLCV: onsets (EMA-fib stack) and triple-barrier exits are
+    # price-path reads — a raw split shock fabricates EMA-stack breaks and
+    # fake stop-loss touches, so events are built on the adjusted series.
+    # (PR-Data-Split-Adjustment.)
+    panel = load_adjusted_ohlcv(
         tickers,
         start=START,
         end=END,

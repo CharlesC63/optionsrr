@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-06-03 20:15:54.734467+00:00",
+  "as_of": "2026-06-03 21:18:25.486930+00:00",
   "diagnostic": true,
   "advances": false,
   "window": "2021-01-01..2026-05-20",
@@ -8,26 +8,26 @@
   "round_trip_cost_bps": 4.0,
   "convention": "daily equal-weight, flat=0, Sharpe=mean/std*sqrt(252)",
   "verdict": "BETA",
-  "u0_daily_sharpe": 0.6729518597486743,
-  "b1_eqw23_sharpe": 0.5892139894991151,
-  "b2_regime_sharpe": 0.4162147571222917,
+  "u0_daily_sharpe": 0.5872964718332946,
+  "b1_eqw23_sharpe": 0.7486778138900556,
+  "b2_regime_sharpe": 0.45344160886964385,
   "spy_sharpe": 0.8537205886488131,
   "reads": [
     {
       "name": "U0_onset_takeall",
-      "daily_sharpe": 0.6729518597486743,
-      "time_in_market": 0.7594374537379719,
-      "mean_daily": 0.00043753341227060084,
+      "daily_sharpe": 0.5872964718332946,
+      "time_in_market": 0.7623982235381199,
+      "mean_daily": 0.0003831981514807364,
       "n_days": 1351,
-      "placebo_u_pctile": 84.0,
-      "placebo_r_pctile": 84.7,
-      "n_positions": 1341
+      "placebo_u_pctile": 64.0,
+      "placebo_r_pctile": 76.3,
+      "n_positions": 1376
     },
     {
       "name": "B1_buy_and_hold_eqw23",
-      "daily_sharpe": 0.5892139894991151,
+      "daily_sharpe": 0.7486778138900556,
       "time_in_market": 0.999259807549963,
-      "mean_daily": 0.00042426068841097306,
+      "mean_daily": 0.0005210846609821094,
       "n_days": 1351
     },
     {
@@ -39,39 +39,39 @@
     },
     {
       "name": "B2_regime_overlay",
-      "daily_sharpe": 0.4162147571222917,
+      "daily_sharpe": 0.45344160886964385,
       "time_in_market": 0.8193930421909696,
-      "mean_daily": 0.00028068865721298853,
+      "mean_daily": 0.0003014060308025341,
       "n_days": 1351,
-      "n_runs": 1378
+      "n_runs": 1419
     },
     {
       "name": "PlaceboU_uniform",
       "n_draws": 1000,
       "seed": 7,
-      "sharpe_mean": 0.4055968073578045,
-      "sharpe_std": 0.27428785008501816,
-      "sharpe_p50": 0.39225524897624586,
-      "sharpe_p95": 0.864673536604841,
-      "u0_pctile": 84.0
+      "sharpe_mean": 0.5024837591759655,
+      "sharpe_std": 0.232251910539137,
+      "sharpe_p50": 0.5080313878457627,
+      "sharpe_p95": 0.8894189619717641,
+      "u0_pctile": 64.0
     },
     {
       "name": "PlaceboR_in_regime",
       "n_draws": 1000,
       "seed": 7,
-      "sharpe_mean": 0.41695226268315383,
-      "sharpe_std": 0.2387507146337844,
-      "sharpe_p50": 0.41104996003513733,
-      "sharpe_p95": 0.8134499744196556,
-      "sharpe_p80": 0.6161624875795702,
-      "u0_pctile": 84.7
+      "sharpe_mean": 0.42135947627897774,
+      "sharpe_std": 0.24223059240489775,
+      "sharpe_p50": 0.4208228230728992,
+      "sharpe_p95": 0.832199237167313,
+      "sharpe_p80": 0.618813888155791,
+      "u0_pctile": 76.3
     },
     {
       "name": "beta_regression",
-      "beta": 0.49002101794001696,
-      "alpha_daily": 0.000156576726253238,
-      "alpha_annual": 0.03945733501581598,
-      "alpha_tstat": 0.6694632717870637,
+      "beta": 0.4958431020397077,
+      "alpha_daily": 9.885923723747555e-05,
+      "alpha_annual": 0.024912527783843837,
+      "alpha_tstat": 0.42258080800569625,
       "n_obs": 1350,
       "method": "Newey-West HAC (Bartlett, lags=5); statsmodels unavailable"
     }

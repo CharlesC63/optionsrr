@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from optionsr.data.adjusted import load_adjusted_ohlcv
 from optionsr.sleeves.A.campaign import (
     compute_oos_predictions,
     run_baseline,
@@ -44,7 +45,6 @@ from optionsr.sleeves.A.events import (
     compute_bull_onset_events,
 )
 from optionsr.sleeves.A.features import build_feature_matrix
-from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import load_massive_panel
 from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
 
 ART = Path("optionsr_logs/sleeve_A_trend_metalabel")
@@ -102,7 +102,11 @@ def _delta1_returns(events: pd.DataFrame, closes: dict[str, pd.Series]) -> pd.Da
 def main() -> None:
     ART.mkdir(parents=True, exist_ok=True)
     tickers = list(PILOT_UNIVERSE_23)
-    panel = load_massive_panel(
+    # Split-ADJUSTED OHLCV: this diagnostic is entirely delta-1 (events,
+    # triple-barrier labels, underlying returns, indicator features) — every
+    # consumer compares prices across time, so all of it uses the adjusted
+    # series. No option sim here → no raw-spot path. (PR-Data-Split-Adjustment.)
+    panel = load_adjusted_ohlcv(
         tickers,
         start=START,
         end=END,

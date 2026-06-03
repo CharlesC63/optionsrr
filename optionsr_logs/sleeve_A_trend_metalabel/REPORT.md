@@ -178,3 +178,24 @@ embargo (events sorted chronologically pooled across tickers); cross-ticker
 label concurrency is not t1-purged — a known limitation of the shared splitter.
 Two ORATS GEX days carried garbage open-interest (|gex| ~ 1e222); those are
 nulled (treated as missing) by the meta-labeler's float32-overflow guard.
+
+---
+
+## Data-correction re-certification addendum (split-adjusted, 2026-06-03)
+
+Re-run with the **identical pre-registered design** on **split-adjusted** OHLCV (`optionsr.data.adjusted.load_adjusted_ohlcv`; six 2:1 splits in `config/corporate_actions.yaml`). **Data correction of an already-run analysis — not a new trial; N is unchanged (still H1, H2).** Indicator features and the onset/triple-barrier event panel use the adjusted series; the option sim keeps **raw** spot against raw contemporaneous chains (no onset hold spans a split ex-date). The two garbage GEX days are now fixed **at source** (`orats_gex_real.py` drops strikes with `|gamma·OI| > 1e12`) — XLP 2024-02-12 and XLI 2024-07-22 recompute to sane values (≈ +2.9e7 / −6.7e7) instead of ~1e222. Onset events 1,341 → 1,376; priced 1,303 → 1,338 (6 skipped on missing chains, 32 on no-eligible-expiry).
+
+| Hyp | metric | RAW | ADJUSTED | gate |
+|---|---|---:|---:|:--:|
+| H0 | post-cost Sharpe | −9.83 | −10.07 | FAIL |
+| H1 | n taken | 146 | 134 | |
+| H1 | win% (taken) | 53.4% | 50.8% | |
+| H1 | AUC | 0.656 | 0.625 | |
+| H1 | path-IC | 0.289 | 0.245 | |
+| H1 | post-cost Sharpe | −0.81 | −0.67 | |
+| H1 | DSR (N=2) | 0.008 | 0.020 | **FAIL** |
+| H2 | AUC | 0.653 | 0.632 | |
+| H2 | post-cost Sharpe | −0.83 | −1.08 | |
+| H2 | DSR (N=2) | 0.007 | 0.001 | **FAIL** |
+
+**Verdict stands — FAIL.** Neither H1 nor H2 clears the LOCK-025 gate (both `lock025_pass=False`). The meta-labeler still has genuine ranking skill (AUC 0.625 > 0.55, path-IC 0.245 > 0.04, win-rate lift 33.8% → 50.8%) but the selected subset is still net-negative post-cost, DSR ≈ 0; GEX still adds nothing (H2 ≈ H1). The debit-vertical structure still bleeds on fast triple-barrier exits. Companion: `optionsr_logs/decisions/SLEEVE_A_DATA_CORRECTION_RERUN_2026-06-03.md`.

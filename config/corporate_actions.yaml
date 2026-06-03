@@ -1,0 +1,83 @@
+# Corporate actions — share splits affecting raw vendor prices
+# =============================================================
+#
+# Source of truth for back-adjusting the Massive OHLCV cache (and any other
+# raw price series) so that indicators, triple-barrier labels, returns, and
+# benchmarks see a price series that is *continuous across each split*.
+# Consumed by ``optionsr.data.adjusted.load_adjusted_ohlcv``.
+#
+# WHY THIS EXISTS
+# ---------------
+# Both data vendors carry genuine raw market prices straight through share
+# splits — nothing in the ingest pipeline adjusts for them. A 2:1 forward
+# split shows up as a one-day ~-50% "return", which silently poisons every
+# return, every EMA/indicator (an EMA-89 carries the shock for months), every
+# triple-barrier label (a fake stop-loss touch on the split day), and every
+# benchmark spanning the date. See PR-Data-Split-Adjustment.
+#
+# CONVENTION
+# ----------
+#   ratio   = new_shares : old_shares.  A 2:1 forward split → ``2.0``.
+#             (A reverse 1:N split would be ``ratio: <1.0``, e.g. a 1:4 reverse
+#             split → ``0.25``; none exist in the current universe/window.)
+#   ex_date = first trading day on which the *vendor* close is already quoted
+#             on the post-split (new-share) scale.
+#
+#   Back-adjustment (CRSP-style, anchored to the most recent scale):
+#     * every price with trade_date STRICTLY BEFORE ex_date is multiplied by
+#       1 / ratio  (pre-split prices brought down onto the post-split scale);
+#     * every volume before ex_date is multiplied by ratio (more shares);
+#     * prices/volumes on and after ex_date are left unchanged.
+#   Factors of multiple splits on the same ticker compound.
+#
+# VERIFICATION (2026-06-03, independently confirmed in BOTH vendors)
+# -----------------------------------------------------------------
+# Each ratio below is the CLEAN corporate-action ratio. The per-vendor
+# close-to-close ratios recorded in the comments differ slightly from the
+# clean 0.5 because the split day also carries that day's genuine market move
+# (e.g. SMH was +2.1% on its ex-date, so its raw close ratio is 0.5106, not
+# 0.50). An exhaustive ">25% one-day move" scan across all 23 universe tickers
+# and the full 2020-2026 cache found EXACTLY these six events and no others,
+# in both the Massive close series and the ORATS cores ``pxAtmIv`` series.
+#
+#   NOTE for the ingest guard (optionsr.data.adjusted.detect_unregistered_splits):
+#   because the raw close-to-close ratio carries the day's market move, the
+#   split-detection bands MUST be wider than the clean ratio. SMH's 0.5106 sits
+#   OUTSIDE a naive 0.49-0.51 band — that band would have missed a real split.
+
+splits:
+  - ticker: SMH
+    ex_date: 2023-05-05
+    ratio: 2.0            # 2:1 forward split (VanEck Semiconductor ETF)
+    # massive close   243.61 -> 124.38  (ratio 0.5106)
+    # cores pxAtmIv   243.47 -> 124.60  (ratio 0.5118)
+
+  - ticker: XLB
+    ex_date: 2025-12-05
+    ratio: 2.0            # 2:1 forward split (Materials Select Sector SPDR)
+    # massive close    88.47 ->  44.09  (ratio 0.4984)
+    # cores pxAtmIv     88.38 ->  44.20  (ratio 0.5001)
+
+  - ticker: XLE
+    ex_date: 2025-12-05
+    ratio: 2.0            # 2:1 forward split (Energy Select Sector SPDR)
+    # massive close    92.22 ->  45.92  (ratio 0.4979)
+    # cores pxAtmIv     92.03 ->  46.09  (ratio 0.5008)
+
+  - ticker: XLK
+    ex_date: 2025-12-05
+    ratio: 2.0            # 2:1 forward split (Technology Select Sector SPDR)
+    # massive close   291.07 -> 146.60  (ratio 0.5037)
+    # cores pxAtmIv   290.20 -> 146.49  (ratio 0.5048)
+
+  - ticker: XLU
+    ex_date: 2025-12-05
+    ratio: 2.0            # 2:1 forward split (Utilities Select Sector SPDR)
+    # massive close    87.42 ->  43.30  (ratio 0.4953)
+    # cores pxAtmIv     87.38 ->  43.47  (ratio 0.4975)
+
+  - ticker: XLY
+    ex_date: 2025-12-05
+    ratio: 2.0            # 2:1 forward split (Consumer Discretionary Select Sector SPDR)
+    # massive close   238.14 -> 119.73  (ratio 0.5028)
+    # cores pxAtmIv   237.59 -> 119.66  (ratio 0.5036)
