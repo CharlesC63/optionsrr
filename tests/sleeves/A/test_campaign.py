@@ -7,8 +7,11 @@ import pandas as pd
 
 from optionsr.sleeves.A.campaign import (
     annualized_sharpe,
+    compute_oos_predictions,
     run_baseline,
     run_meta_hypothesis,
+    score_hypothesis,
+    taken_subset_skew,
 )
 
 
@@ -58,3 +61,46 @@ def test_meta_hypothesis_returns_result_and_gate_fields() -> None:
     assert isinstance(res.gate_failures, list)
     assert isinstance(res.lock025_pass, bool)
     assert res.n_taken <= res.n_events
+
+
+def test_taken_subset_skew_sign() -> None:
+    # small wins (+0.01) with a few big losers (-0.5) → negative skew.
+    ret = np.array([0.01] * 50 + [-0.5, -0.6, -0.7])
+    take = np.ones(len(ret), dtype=bool)
+    assert taken_subset_skew(ret, take) < 0
+    # symmetric → ~0
+    sym = np.array([-0.1, 0.1] * 30)
+    assert abs(taken_subset_skew(sym, np.ones(len(sym), dtype=bool))) < 0.2
+
+
+def test_score_hypothesis_rescore_same_model_two_reads() -> None:
+    """The diagnostic pattern: one model (p_oos), two economic reads, same taken set."""
+    rng = np.random.default_rng(5)
+    n = 200
+    feats = pd.DataFrame(rng.normal(size=(n, 5)), columns=[f"f{i}" for i in range(5)])
+    win = pd.Series((feats["f0"] + 0.5 * rng.normal(size=n) > 0).astype(int))
+    ret_a = pd.Series(rng.normal(0.0, 0.3, size=n))
+    ret_b = pd.Series(ret_a.to_numpy() - 0.05)  # a different (worse) read
+    p_oos = compute_oos_predictions(feats, win, ret_a)
+    assert p_oos.shape == (n,)
+    res_a = score_hypothesis("A", p_oos, win, ret_a, _events(n), trial_count=2)
+    res_b = score_hypothesis("B", p_oos, win, ret_b, _events(n), trial_count=2)
+    # same model+threshold → identical taken set across the two reads
+    assert res_a.n_taken == res_b.n_taken
+    # read B is uniformly 5bp worse → lower mean taken return
+    assert res_b.mean_ret_taken < res_a.mean_ret_taken
+
+
+def test_run_meta_hypothesis_matches_building_blocks() -> None:
+    rng = np.random.default_rng(11)
+    n = 180
+    feats = pd.DataFrame(rng.normal(size=(n, 4)), columns=[f"f{i}" for i in range(4)])
+    win = pd.Series((rng.normal(size=n) > 0).astype(int))
+    ret = pd.Series(rng.normal(-0.05, 0.3, size=n))
+    ev = _events(n)
+    direct = run_meta_hypothesis("X", feats, win, ret, ev, trial_count=2, compute_importance=False)
+    p_oos = compute_oos_predictions(feats, win, ret)
+    composed = score_hypothesis("X", p_oos, win, ret, ev, trial_count=2)
+    assert direct.n_taken == composed.n_taken
+    assert direct.post_cost_sharpe == composed.post_cost_sharpe
+    assert direct.dsr == composed.dsr
