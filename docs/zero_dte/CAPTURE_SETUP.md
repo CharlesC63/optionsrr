@@ -9,9 +9,10 @@ key) so a missed/overlapping run never corrupts the append-only store.
 - **Intraday:** every 30 min during RTH (09:30–16:00 ET) — UW spot + SPXW 0DTE
   chain + GEX-by-strike + market-tide + **SPY dark-pool prints** (≥ 50k shares).
 - **EOD:** once at ~16:05 ET with `--eod` — additionally pulls the **authoritative
-  ORATS EOD strikes chain** (bid/ask/IV/greeks/OI/vol). The dark-pool partition is
-  captured every run (**EOD at minimum**); `--darkpool-min-size N` overrides the
-  50,000-share floor.
+  ORATS EOD strikes chain** (bid/ask/IV/greeks/OI/vol) and the day's **SPY 1m + 5m
+  candles** from Massive (the candles partition; equities only — options stay
+  ORATS-only). The dark-pool partition is captured every run (**EOD at minimum**);
+  `--darkpool-min-size N` overrides the 50,000-share floor.
 
 > **The clock is already running** — the first real snapshot landed
 > 2026-06-04 (see `data/capture/zero_dte/capture_manifest.json` → `clock_start`).
@@ -60,8 +61,13 @@ data/capture/zero_dte/
   gex/date=YYYY-MM-DD.parquet      # snapshot_ts, source, expiry, strike, call_gex, put_gex, total_gex
   tide/date=YYYY-MM-DD.parquet     # snapshot_ts, source, net_call_premium, net_put_premium, net_volume
   darkpool/date=YYYY-MM-DD.parquet # snapshot_ts, source, tracking_id, executed_at, price, size, premium, sale_cond_codes
+  candles/date=YYYY-MM-DD.parquet  # snapshot_ts, source, ticker, resolution, bar_ts, open, high, low, close, volume, vwap, n_trades  (EOD; SPY 1m+5m from Massive)
   capture_manifest.json            # every run: ts, mode, spot, expiry, per-table row counts, status; clock_start
 ```
+
+For deep historical minute bars (not the daily capture), use
+`scripts/zero_dte/backfill_massive_intraday.py` → `data/cache/intraday_massive/`,
+read via `optionsr.data.intraday.load_intraday(ticker, res, source="auto")`.
 
 Integrity guards (fail-loud, in the script): explicit per-table schema
 (drift raises), idempotent dedup (no duplicate snapshots), and the manifest
