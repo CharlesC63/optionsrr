@@ -90,7 +90,7 @@ class TrueMomentumParams:
     atr_factor: float = 3.1
 
 
-# --- leak-free higher-timeframe close ---------------------------------------
+# --- leak-free higher-timeframe close + weekly-cadence recursion -------------
 
 
 def _weekly_close_causal(close: pd.Series, index: pd.DatetimeIndex) -> tuple[pd.Series, pd.Series]:
@@ -112,8 +112,7 @@ def _weekly_close_causal(close: pd.Series, index: pd.DatetimeIndex) -> tuple[pd.
     the ONLY place HTF information enters the indicator.
     """
     # ISO (year, week) key per bar — groups daily bars into calendar weeks.
-    iso = index.isocalendar()
-    week_id = (iso["year"].astype(np.int64) * 100 + iso["week"].astype(np.int64)).to_numpy()
+    week_id = P.iso_week_id(index)
 
     c = close.to_numpy(dtype=float)
     n = len(c)
@@ -167,21 +166,26 @@ class TrueMomentum(Indicator):
         #     frame is positionally indexed we fall back to treating each daily
         #     bar as its own week (degenerate but causal). ---
         if isinstance(idx, pd.DatetimeIndex):
-            higher_close, higher_close_prev = _weekly_close_causal(close, idx)
+            higher_close, _ = _weekly_close_causal(close, idx)
+            week_id = P.iso_week_id(idx)
         else:
+            # positional index: degenerate one-bar-per-week fallback (causal).
             higher_close = close.copy()
-            higher_close_prev = close.shift(1)
+            week_id = np.arange(n)
 
-        # ── Core oscillator (ThinkScript lines 568-577) ──────────────────
-        delta = higher_close - higher_close_prev
-        a1 = P.ema(delta, p.l1)
-        a2 = P.ema(delta.abs(), p.l1)
-        a2_np = a2.to_numpy()
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = a1.to_numpy() / a2_np
-        a3 = pd.Series(np.where(a2_np > 0.0, ratio, 0.0), index=idx)
-        tm = 50.0 * (a3 + 1.0)
-        tm_signal = P.ema(tm, p.l2)
+        # ── Core oscillator (ThinkScript lines 568-577) — WEEKLY cadence ──
+        # A1/A2 and the tm_signal EMA step once per completed ISO week, with TOS
+        # developing-bar publishing inside the current week (see
+        # P.tm_weekly_cadence). Stepping them per daily bar (the earlier port)
+        # over-smoothed by ~5x — the cadence bug fixed here.
+        a1_a, a2_a, a3_a, tm_a, sig_a = P.tm_weekly_cadence(
+            close.to_numpy(dtype=float), week_id, p.l1, p.l2
+        )
+        a1 = pd.Series(a1_a, index=idx)
+        a2 = pd.Series(a2_a, index=idx)
+        a3 = pd.Series(a3_a, index=idx)
+        tm = pd.Series(tm_a, index=idx)
+        tm_signal = pd.Series(sig_a, index=idx)
         spread = tm - tm_signal  # TrueMomentum - EMA
 
         # ── Trend-direction machine (lines 578-595) ──────────────────────

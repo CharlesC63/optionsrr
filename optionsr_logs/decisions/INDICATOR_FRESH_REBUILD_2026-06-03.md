@@ -76,6 +76,46 @@ from the originals (DAILY branches), on audited primitives:
 2. **True Momentum / Score — leak-free HTF.** `close(period=WEEK)` uses only the
    running partial / prior-completed week. Tested via truncation invariance.
 
+## True Momentum cadence fix (external cross-check, 2026-06-03)
+
+Cowork's external TOS cross-check found a **cadence bug** in the first build of
+`true_momentum.py` (and its mirror in `true_momentum_score.py`): the `A1`/`A2`
+and `tm_signal` EMAs stepped **per daily bar** on the running weekly Δ, whereas
+the original steps them **per completed ISO week**. Daily stepping over-smooths
+by ~5× (21 daily steps/week of memory instead of 21 weekly steps), so the TM
+line/signal were wrong at the live edge.
+
+**Fix:** a shared primitive `optionsr.indicators.tos._primitives.tm_weekly_cadence`
+implements TOS developing-bar semantics — committed EMA states advance once per
+completed week on `Δ = weeklyClose(W) − weeklyClose(W−1)` (seed at the first
+finite weekly Δ); inside the current week the published value is the prior
+committed state stepped once with the running partial-week Δ (so the last day of
+a week equals that week's committed state, and continuity holds). Both
+`TrueMomentum` and `TrueMomentumScore`'s TM component now use it. Still causal
+(truncation suite green). `QuantPivots`' separate weekly mechanism is unaffected
+(verified: not modified, no reference to the new primitives).
+
+**Validation (NEW regression test, UW feed fixtures, daily 2026-06-02 close):**
+committed `tests/indicators/tos/fixtures/{nvda,intc}_daily_close_uw.csv` (the
+recent ~2-year window of the UW 5Y feed — past the weekly EMA's ~21-week memory)
+and `test_true_momentum_golden_uw.py`:
+
+| ticker | tm (golden, ±4) | tm_signal (golden, ±0.6) |
+|---|---|---|
+| NVDA | 64.99 (61.5808) | 58.87 (58.5372) |
+| INTC | 68.84 (72.7191) | 72.12 (72.4748) |
+
+Both within the handoff's live-edge feed/timing tolerance (TOS used Schwab's feed;
+fixtures are UW). The smoother `tm_signal` lands within ±0.36 for both.
+
+**Downstream impact:** the indicator layer has **no consumers yet** (the legacy
+ports remain pinned to dead campaigns), so no recorded result changes. The three
+synthetic TM/TMS tests that had encoded the old daily cadence were updated to the
+correct weekly behaviour (formula-match → `tm_weekly_cadence`; flat-series adds a
+warmup-week NaN; the perfectly-linear trend test now uses a down-then-up regime
+so a genuine bull cross occurs); one obsolete internal-helper test was removed and
+replaced by a hand-computed `tm_weekly_cadence` primitive test.
+
 ## Decisions recorded
 
 - **`B3Ensemble` excluded** (operator: "forget about b3"). Not rebuilt, mapped,

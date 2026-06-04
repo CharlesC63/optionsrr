@@ -6622,3 +6622,17 @@ only: no thesis/backtest/strategy work.**
   `optionsr_logs/decisions/INDICATOR_FRESH_REBUILD_2026-06-03.md`; catalog
   rewritten from originals. No Claude trailers; "advancement gate" terminology;
   ORATS only (`ORATS_BASE_URL` untouched); `ib_async` only.
+
+### True Momentum cadence fix (external cross-check, same branch)
+Cowork's TOS cross-check caught a **cadence bug**: True Momentum's `A1`/`A2` and
+`tm_signal` EMAs stepped **per daily bar** on the running weekly Δ; the original
+steps them **per completed ISO week** (~5× over-smoothing). Fixed via a shared
+primitive `P.tm_weekly_cadence` (TOS developing-bar: committed EMA states advance
+once per week on `Δ = weeklyClose(W) − weeklyClose(W−1)`; inside the current week,
+the prior committed state stepped once with the running partial-week Δ).
+Propagated to `TrueMomentumScore`'s TM component; `QuantPivots` unaffected; still
+causal (truncation green). NEW regression test pinned to UW-feed fixtures
+`tests/indicators/tos/fixtures/{nvda,intc}_daily_close_uw.csv` — at 2026-06-02,
+tm_signal 58.87/72.12 vs golden 58.5372/72.4748 (±0.6) and tm 64.99/68.84 vs
+61.5808/72.7191 (±4); live-edge feed/timing tolerance (TOS=Schwab, fixtures=UW).
+Three synthetic TM/TMS tests updated to the correct weekly cadence (documented).

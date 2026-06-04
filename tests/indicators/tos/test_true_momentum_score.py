@@ -264,24 +264,10 @@ class TestMacd:
 
 # ----------------------------------------------------------- True Momentum (TO_X)
 class TestTrueMomentum:
-    def test_weekly_prev_close_is_prior_week_last(self) -> None:
-        """Hand-trace _weekly_prev_close on a small two-week frame."""
-        idx = pd.to_datetime(
-            [
-                "2022-01-03",
-                "2022-01-04",
-                "2022-01-05",  # ISO week 1 (Mon-Wed)
-                "2022-01-10",
-                "2022-01-11",
-            ]  # ISO week 2 (Mon-Tue)
-        )
-        close = pd.Series([10.0, 11.0, 12.0, 13.0, 14.0], index=idx)
-        _running, wk = TrueMomentumScore._weekly_running_close(close)
-        prev = TrueMomentumScore._weekly_prev_close(close, wk)
-        # Week 1 has no prior week ⇒ NaN; week 2's prior-week close is 12 (week1 last).
-        assert prev.iloc[0:3].isna().all()
-        assert prev.iloc[3] == 12.0
-        assert prev.iloc[4] == 12.0
+    # The WEEK close + A1/A2 cadence is now the shared P.tm_weekly_cadence
+    # primitive (weekly-step developing-bar); its prior-completed-week behaviour
+    # is hand-traced in tests/indicators/tos/test_primitives.py and pinned by the
+    # NVDA/INTC TOS golden vectors in test_true_momentum_golden_uw.py.
 
     def test_true_momentum_centered_at_50(self) -> None:
         """TrueMomentum = 50*(A3+1) with A3 in [-1,1] ⇒ TM in [0,100]; flat data ⇒ ~50."""
@@ -293,7 +279,10 @@ class TestTrueMomentum:
         )
         res = TrueMomentumScore().compute(df)
         tm = res.metadata["tm_true_momentum"]
-        assert np.allclose(tm.to_numpy(), 50.0)
+        # Weekly cadence: the first ISO week (no prior completed week) is NaN
+        # warmup; from the seed week on, every weekly Δ is 0 ⇒ TM == 50.
+        assert tm.isna().any()
+        assert np.allclose(tm.dropna().to_numpy(), 50.0)
         # A3==0 ⇒ TO components 0 ⇒ tm_part 0.
         assert (res.metadata["tm_part"] == 0.0).all()
 

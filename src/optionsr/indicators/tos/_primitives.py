@@ -33,12 +33,15 @@ __all__ = [
     "fisher_transform",
     "get_value",
     "inertia",
+    "iso_week_id",
     "minus_di",
     "plus_di",
     "sma",
     "stochastic_full",
     "tema",
+    "tm_weekly_cadence",
     "true_range",
+    "ttm_squeeze_histogram",
     "wilders",
 ]
 
@@ -254,6 +257,80 @@ def ttm_squeeze_histogram(
 
 
 # --- ATR trailing stop (modified trail) --------------------------------------
+
+
+def iso_week_id(index: pd.DatetimeIndex) -> np.ndarray:
+    """Per-bar ISO ``year*100 + week`` key — groups daily bars into calendar weeks."""
+    iso = index.isocalendar()
+    return (iso["year"].astype(np.int64) * 100 + iso["week"].astype(np.int64)).to_numpy()
+
+
+def tm_weekly_cadence(
+    close: np.ndarray, week_id: np.ndarray, l1: int, l2: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """ThinkScript True-Momentum weekly-cadence recursion (TOS developing-bar).
+
+    True Momentum's ``A1/A2`` and the ``tm_signal`` EMA are computed on the
+    ``close(period = WEEK)`` series, so they advance **one EMA step per completed
+    ISO week** — NOT per daily bar. Stepping them per daily bar on the running
+    weekly Δ over-smooths by ~5x (the cadence bug that the external NVDA/INTC
+    cross-check caught). This reproduces TOS exactly and causally:
+
+    * **Committed** states advance once per completed week. When week ``W`` closes,
+      ``Δ_W = weeklyClose(W) − weeklyClose(W−1)`` and
+      ``a1_c(W) = a1_c(W−1) + α₁·(Δ_W − a1_c(W−1))`` (``α₁ = 2/(L1+1)``); likewise
+      ``a2_c`` on ``|Δ_W|`` and ``sig_c`` on the committed ``tm``. Seed = the first
+      finite weekly Δ (TOS ``ExpAverage`` ``adjust=False``).
+    * **Developing** publish: on every daily bar inside the current (incomplete)
+      week ``W_cur`` the committed state of ``W_cur−1`` is stepped **once** with the
+      running partial-week Δ (``close[t] − weeklyClose(W_cur−1)``). On the last
+      trading day of a week the developing step equals that week's committed state
+      (continuity), so when the week closes the developing step *becomes* committed.
+
+    Causal: ``a1_c(W−1)`` uses only completed weeks before ``t`` and the developing
+    Δ uses only ``close[t]``. Returns ``(a1, a2, a3, tm, tm_signal)`` daily arrays
+    (NaN during the pre-seed warmup week). ``week_id`` is the per-bar ISO key from
+    :func:`iso_week_id`.
+    """
+    alpha1 = 2.0 / (l1 + 1.0)
+    alpha2 = 2.0 / (l2 + 1.0)
+    n = len(close)
+    a1 = np.full(n, np.nan)
+    a2 = np.full(n, np.nan)
+    a3 = np.full(n, np.nan)
+    tm = np.full(n, np.nan)
+    sig = np.full(n, np.nan)
+
+    c_a1 = c_a2 = c_sig = np.nan  # committed states after the last completed week
+    c_week_close = np.nan  # last completed week's close
+    dev_a1 = dev_a2 = dev_sig = np.nan  # developing values at the most recent bar
+    prev_wid = None
+
+    for i in range(n):
+        wid = week_id[i]
+        if prev_wid is not None and wid != prev_wid:
+            c_a1, c_a2, c_sig = dev_a1, dev_a2, dev_sig
+            c_week_close = close[i - 1]
+        prev_wid = wid
+
+        if np.isnan(c_week_close):
+            dev_a1 = dev_a2 = dev_sig = np.nan
+            continue
+
+        delta_dev = close[i] - c_week_close
+        if np.isnan(c_a1):  # seed at the first finite weekly Δ
+            dev_a1 = delta_dev
+            dev_a2 = abs(delta_dev)
+        else:
+            dev_a1 = c_a1 + alpha1 * (delta_dev - c_a1)
+            dev_a2 = c_a2 + alpha1 * (abs(delta_dev) - c_a2)
+        dev_a3 = dev_a1 / dev_a2 if dev_a2 > 0.0 else 0.0
+        dev_tm = 50.0 * (dev_a3 + 1.0)
+        dev_sig = dev_tm if np.isnan(c_sig) else c_sig + alpha2 * (dev_tm - c_sig)
+
+        a1[i], a2[i], a3[i], tm[i], sig[i] = dev_a1, dev_a2, dev_a3, dev_tm, dev_sig
+
+    return a1, a2, a3, tm, sig
 
 
 def atr_trailing_stop(

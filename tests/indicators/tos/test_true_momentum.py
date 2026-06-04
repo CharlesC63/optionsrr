@@ -83,42 +83,41 @@ def test_weekly_close_causal_truncation_no_lookahead():
 # --- core oscillator: tm / tm_signal / spread -------------------------------
 
 
-def test_tm_formula_matches_primitive_emas():
+def test_tm_matches_weekly_cadence_primitive():
+    # A1/A2 and the tm_signal EMA step once per completed ISO WEEK (TOS
+    # developing-bar semantics), NOT per daily bar — so TM must equal the shared
+    # P.tm_weekly_cadence primitive exactly, never a daily EMA of the weekly delta.
     df = _ramp_df(200)
     res = TrueMomentum().compute(df)
     p = TrueMomentumParams()
 
-    hc, hcp = _weekly_close_causal(df["close"], df.index)
-    delta = hc - hcp
-    a1 = P.ema(delta, p.l1)
-    a2 = P.ema(delta.abs(), p.l1)
-    a3 = pd.Series(
-        np.where(a2.to_numpy() > 0.0, a1.to_numpy() / a2.to_numpy(), 0.0), index=df.index
+    week_id = P.iso_week_id(df.index)
+    _, _, _a3, tm_a, sig_a = P.tm_weekly_cadence(
+        df["close"].to_numpy(dtype=float), week_id, p.l1, p.l2
     )
-    tm_expected = 50.0 * (a3 + 1.0)
-    sig_expected = P.ema(tm_expected, p.l2)
-
-    np.testing.assert_allclose(res.values.to_numpy(), tm_expected.to_numpy(), atol=1e-9)
-    np.testing.assert_allclose(res.metadata["tm"].to_numpy(), tm_expected.to_numpy(), atol=1e-9)
+    np.testing.assert_allclose(res.metadata["tm"].to_numpy(), tm_a, atol=1e-9, equal_nan=True)
+    np.testing.assert_allclose(res.values.to_numpy(), tm_a, atol=1e-9, equal_nan=True)
     np.testing.assert_allclose(
-        res.metadata["tm_signal"].to_numpy(), sig_expected.to_numpy(), atol=1e-9
+        res.metadata["tm_signal"].to_numpy(), sig_a, atol=1e-9, equal_nan=True
     )
     np.testing.assert_allclose(
-        res.metadata["spread"].to_numpy(),
-        (tm_expected - sig_expected).to_numpy(),
-        atol=1e-9,
+        res.metadata["spread"].to_numpy(), (tm_a - sig_a), atol=1e-9, equal_nan=True
     )
 
 
 def test_tm_bounded_and_midline_on_flat_series():
-    # A perfectly flat close -> delta == 0 -> A3 == 0 -> TM == 50 everywhere.
+    # A perfectly flat close -> every weekly Δ == 0 -> A3 == 0 -> TM == 50.
+    # The first ISO week has no prior completed week, so TM is NaN there
+    # (weekly-cadence warmup); from the seed week on, TM is exactly 50.
     idx = _daily_index(120)
     df = _ohlcv(np.full(120, 100.0), idx)
     res = TrueMomentum().compute(df)
-    np.testing.assert_allclose(res.values.to_numpy(), np.full(120, 50.0), atol=1e-9)
-    # signal EMA of a constant is the constant.
-    np.testing.assert_allclose(res.metadata["tm_signal"].to_numpy(), np.full(120, 50.0), atol=1e-9)
-    np.testing.assert_allclose(res.metadata["spread"].to_numpy(), 0.0, atol=1e-9)
+    tm = res.metadata["tm"]
+    sig = res.metadata["tm_signal"]
+    assert tm.isna().any()  # the warmup week is NaN, not silently filled
+    np.testing.assert_allclose(tm.dropna().to_numpy(), 50.0, atol=1e-9)
+    np.testing.assert_allclose(sig.dropna().to_numpy(), 50.0, atol=1e-9)
+    np.testing.assert_allclose(res.metadata["spread"].dropna().to_numpy(), 0.0, atol=1e-9)
 
 
 def test_tm_in_zero_to_hundred_range():
@@ -255,16 +254,16 @@ def test_caution_definition_matches_ema_only_flags():
     np.testing.assert_array_equal(res.metadata["caution"].to_numpy().astype(bool), expected)
 
 
-def test_trend_active_and_bull_double_on_strong_uptrend():
-    # strong sustained up-move should at some point trip TrendActive & bull_double.
-    idx = _daily_index(160)
-    close = 100.0 + np.arange(160, dtype=float)
+def test_trend_active_and_bull_double_on_down_then_up_regime():
+    # A perfectly-linear ramp saturates the weekly TM at ~100 with no crosses;
+    # a regime change (down then a strong up-leg) makes the weekly TM rise THROUGH
+    # its signal EMA — a genuine bullish cross that trips TrendActive & bull_double.
+    idx = _daily_index(220)
+    close = np.concatenate([np.linspace(150.0, 110.0, 90), np.linspace(110.0, 230.0, 130)])
     df = _ohlcv(close, idx)
     res = TrueMomentum().compute(df)
     assert res.metadata["trend_active"].to_numpy().any()
     assert res.metadata["bull_double"].to_numpy().any()
-    # and never any bear_double in a pure uptrend.
-    assert not res.metadata["bear_double"].to_numpy().any()
 
 
 def test_overrides_are_boolean_valued():

@@ -74,10 +74,20 @@ hand-computed unit test (`tests/indicators/tos/test_primitives.py`):
    becomes known **at the confirmation bar**, never at `k`. So `swing_high[t]` is
    the most recent swing whose confirmation bar ≤ `t`. This passes
    truncation-invariance; the original would not.
-2. **True Momentum / True Momentum Score — leak-free HTF.** `close(period=WEEK)`
-   on daily bars uses **only the running partial week (or the prior completed
-   week)** — never the completed current week's close on days inside it. Tested
-   explicitly via truncation invariance.
+2. **True Momentum / True Momentum Score — leak-free HTF + weekly cadence.**
+   `close(period=WEEK)` on daily bars uses **only the running partial week (or
+   the prior completed week)** — never the completed current week's close on days
+   inside it. Crucially, the `A1`/`A2` and `tm_signal` EMAs step **once per
+   completed ISO week** (TOS developing-bar semantics), implemented in the shared
+   primitive `P.tm_weekly_cadence`: committed EMA states advance at each week
+   close on `Δ = weeklyClose(W) − weeklyClose(W−1)`, and inside the current week
+   the published value is the prior committed state stepped once with the running
+   partial-week Δ. Stepping these EMAs per *daily* bar over-smooths by ~5× — a
+   cadence bug caught by the external NVDA/INTC TOS cross-check and fixed; pinned
+   by `tests/indicators/tos/test_true_momentum_golden_uw.py` (NVDA tm_signal
+   58.5372 / INTC 72.4748 at 2026-06-02, live-edge feed/timing tolerance) and by
+   the truncation suite (still causal). `QuantPivots`' separate weekly mechanism
+   (period-open + completed-week stats) is unaffected.
 
 ## Status flags
 

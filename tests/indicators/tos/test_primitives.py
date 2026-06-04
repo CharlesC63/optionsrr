@@ -195,6 +195,46 @@ def test_ttm_histogram_positive_when_close_above_midline_band():
 # --- ATR trailing stop -------------------------------------------------------
 
 
+def test_tm_weekly_cadence_steps_once_per_week_with_developing_bar():
+    # Three ISO weeks (Mon-Wed each), closes per week. The weekly Δ EMA must step
+    # ONCE per completed week; inside a week it publishes the prior committed state
+    # stepped once with the running partial-week Δ, and the last day of a week
+    # equals that week's committed state (continuity).
+    idx = pd.to_datetime(
+        [
+            "2022-01-03",
+            "2022-01-04",
+            "2022-01-05",  # week 1 -> closes 10,11,12
+            "2022-01-10",
+            "2022-01-11",
+            "2022-01-12",  # week 2 -> closes 20,21,24
+            "2022-01-17",
+            "2022-01-18",
+            "2022-01-19",
+        ]  # week 3 -> closes 30,30,30
+    )
+    close = np.array([10, 11, 12, 20, 21, 24, 30, 30, 30], dtype=float)
+    week_id = P.iso_week_id(pd.DatetimeIndex(idx))
+    a1, a2, a3, tm, sig = P.tm_weekly_cadence(close, week_id, l1=21, l2=21)
+
+    alpha = 2.0 / 22.0
+    # Week 1: no prior completed week -> warmup NaN.
+    assert np.isnan(tm[0]) and np.isnan(tm[1]) and np.isnan(tm[2])
+    # Week 2 seeds the EMA at the first finite weekly Δ = close - week1_last(12).
+    # last day of week2 (close 24): Δ = 24-12 = 12 -> seed a1 = 12, a2 = 12.
+    assert a1[5] == pytest.approx(12.0)
+    assert a2[5] == pytest.approx(12.0)
+    assert tm[5] == pytest.approx(50.0 * (12.0 / 12.0 + 1.0))  # 100
+    # Week 3 commits week2 (a1=a2=12), then steps once with Δ = 30-24 = 6.
+    expect_a1 = 12.0 + alpha * (6.0 - 12.0)
+    expect_a2 = 12.0 + alpha * (6.0 - 12.0)
+    assert a1[8] == pytest.approx(expect_a1)
+    assert a2[8] == pytest.approx(expect_a2)
+    # Developing continuity: within week 3 every day uses the SAME committed
+    # state (week2) — only the running Δ changes; flat week3 closes -> identical.
+    assert tm[6] == pytest.approx(tm[7]) == pytest.approx(tm[8])
+
+
 def test_atr_trailing_stop_trails_below_in_uptrend():
     n = 80
     close = _s(np.linspace(100, 180, n))

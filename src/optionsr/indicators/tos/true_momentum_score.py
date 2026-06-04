@@ -157,52 +157,9 @@ class TrueMomentumScore(Indicator):
         self.params = params or TrueMomentumScoreParams()
 
     # ------------------------------------------------------------------ helpers
-    @staticmethod
-    def _weekly_running_close(close: pd.Series) -> tuple[pd.Series, np.ndarray]:
-        """Leak-free WEEK ``close(period=WEEK)`` sampled at every daily bar.
-
-        For each daily bar ``t`` returns the close of the most recent bar within
-        ``t``'s ISO (year, week): i.e. the running weekly close as known at ``t``.
-        Strictly causal — never references a later bar in the same or a future
-        week. Requires a ``DatetimeIndex``; for a non-datetime index every bar is
-        treated as its own week (the weekly close collapses to ``close`` and the
-        weekly difference reduces to the daily difference).
-        """
-        if isinstance(close.index, pd.DatetimeIndex):
-            iso = close.index.isocalendar()
-            week_key = iso["year"].to_numpy() * 100 + iso["week"].to_numpy()
-        else:
-            # No calendar — degenerate to per-bar weeks (running close == close).
-            week_key = np.arange(len(close))
-        # Running close is just `close` itself (the latest known close at t);
-        # what makes it "weekly" is the prior-week lookup in `_weekly_prev_close`.
-        return pd.Series(close.to_numpy(dtype=float), index=close.index), week_key
-
-    @staticmethod
-    def _weekly_prev_close(close: pd.Series, week_key: np.ndarray) -> pd.Series:
-        """``close(period=WEEK)[1]`` — the close of the *prior* completed week.
-
-        For each bar ``t`` this is the last close of the most recent week strictly
-        before ``t``'s week. Causal.
-        """
-        c = close.to_numpy(dtype=float)
-        n = len(c)
-        out = np.full(n, np.nan, dtype=float)
-        prev_week_last_close = np.nan
-        cur_week = None
-        running_week_close = np.nan
-        for i in range(n):
-            wk = week_key[i]
-            if cur_week is None:
-                cur_week = wk
-            elif wk != cur_week:
-                # The week just ended; its last seen close becomes the prior-week close.
-                prev_week_last_close = running_week_close
-                cur_week = wk
-            out[i] = prev_week_last_close
-            running_week_close = c[i]
-        return pd.Series(out, index=close.index)
-
+    # NOTE: the WEEK higher-timeframe close + A1/A2 cadence now lives in the
+    # shared primitive ``P.tm_weekly_cadence`` (weekly-step developing-bar
+    # semantics) — see _true_momentum below.
     @staticmethod
     def _thrust_state(any_buy: pd.Series, any_sell: pd.Series) -> pd.Series:
         """TOS ``thrust = CompoundValue(1, if anyBuy 1 else if anySell -1 else thrust[1], 0)``.
@@ -232,19 +189,20 @@ class TrueMomentumScore(Indicator):
         p = self.params
         close = df["close"].astype(float)
 
-        wk_close, week_key = self._weekly_running_close(close)
-        prev_wk_close = self._weekly_prev_close(close, week_key)
-        # close(period=WEEK) - close(period=WEEK)[1]
-        wk_diff = wk_close - prev_wk_close
-
-        a1 = P.ema(wk_diff.fillna(0.0), p.tm_l1)
-        a2 = P.ema(wk_diff.abs().fillna(0.0), p.tm_l1)
-        a3 = pd.Series(
-            np.where(a2.to_numpy() != 0.0, a1.to_numpy() / a2.replace(0.0, np.nan).to_numpy(), 0.0),
-            index=close.index,
+        # A1/A2 and the tm_signal EMA step once per completed ISO WEEK (TOS
+        # developing-bar semantics), NOT per daily bar — see P.tm_weekly_cadence.
+        # The earlier per-daily-bar stepping over-smoothed by ~5x (cadence bug
+        # caught by the NVDA/INTC cross-check; same fix as TrueMomentum).
+        if isinstance(close.index, pd.DatetimeIndex):
+            week_id = P.iso_week_id(close.index)
+        else:
+            week_id = np.arange(len(close))
+        _, _, a3_a, tm_a, sig_a = P.tm_weekly_cadence(
+            close.to_numpy(dtype=float), week_id, p.tm_l1, p.tm_l2
         )
-        true_momentum = 50.0 * (a3 + 1.0)
-        ema_tm = P.ema(true_momentum, p.tm_l2)
+        a3 = pd.Series(a3_a, index=close.index)
+        true_momentum = pd.Series(tm_a, index=close.index)
+        ema_tm = pd.Series(sig_a, index=close.index)
 
         delta = (true_momentum - ema_tm).abs()
         tm_gt = true_momentum > ema_tm
