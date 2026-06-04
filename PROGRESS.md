@@ -6869,10 +6869,13 @@ decision.
   `~/Library/Logs/optionsrr/`. Retired the old EOD-only `...capture.plist`; removed the
   redundant cron capture lines (launchd pointer left in crontab); rewrote `CAPTURE_SETUP.md`
   (launchd primary + FDA prerequisite + sleep/coalescing caveat).
-- **Remaining (operator action, not code):** grant Full Disk Access to the venv python, then
-  reinstall/reload the agents + `launchctl start` to record the **observed scheduler-initiated
-  manifest write**. The launchd install/load was correctly blocked by the auto-mode classifier
-  as out-of-scope persistence; a one-paste runbook was delivered.
+- **Observed scheduler-initiated manifest write — CONFIRMED (2026-06-04).** After the operator
+  granted Full Disk Access to the venv python and reinstalled the agents, `launchctl start
+  com.optionsrr.zerodte.capture.intraday` fired cleanly — **last exit code 0** (no more
+  EX_CONFIG/78) — and wrote `capture_manifest.json` (**runs 6→7**, mode intraday, status ok),
+  the log now in TCC-safe `~/Library/Logs/optionsrr/`. Task 3's "Done means" is satisfied. (The
+  launchd install/load was correctly blocked by the auto-mode classifier as out-of-scope
+  persistence; the operator ran the delivered one-paste runbook.)
 
 Local: full suite **2666 passed / 13 skipped / 2 xfailed**; ruff clean on new files. options
 ORATS/UW-capture only; `ib_async` only; no Claude trailers; "advancement gate" terminology. PR
