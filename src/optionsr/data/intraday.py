@@ -27,18 +27,27 @@ from optionsr.data.uw import resolve_uw_token
 
 __all__ = [
     "DEFAULT_CACHE_DIR",
+    "MASSIVE_CACHE_DIR",
     "RESOLUTIONS",
     "IntegrityReport",
     "IntradayUnavailableError",
     "fetch_uw_ohlc",
+    "integrity_report",
     "load_intraday",
+    "load_massive_store",
     "load_spx_proxy_intraday",
+    "massive_store_dir",
     "write_intraday",
 ]
 
 LOGGER = logging.getLogger("optionsr.data.intraday")
 
 DEFAULT_CACHE_DIR = Path("data/cache/intraday")
+# Massive minute-bar store (PR-0DTE-Data-Expansion): month-partitioned parquet
+# under ``<root>/<sanitized_ticker>/<resolution>/yyyy=YYYY/mm=MM.parquet``.
+# Massive serves deep history (>=5y SPY 1m) AND the I:SPX index, so it is the
+# preferred source; the UW cache remains the fallback.
+MASSIVE_CACHE_DIR = Path("data/cache/intraday_massive")
 _UW_BASE = "https://api.unusualwhales.com"
 _UW_ENV_VAR = "UNUSUAL_WHALES_TOKEN"  # the key actually present in ~/.optionsrr/.env
 RESOLUTIONS: tuple[str, ...] = ("5m", "15m", "30m", "1h")
@@ -129,6 +138,40 @@ def _cache_path(ticker: str, resolution: str, cache_dir: Path) -> Path:
     return cache_dir / ticker.upper() / f"{resolution}.parquet"
 
 
+def _sanitize_ticker(ticker: str) -> str:
+    """Filesystem-safe ticker dir (``I:SPX`` -> ``I_SPX``)."""
+    return ticker.upper().replace(":", "_")
+
+
+def massive_store_dir(ticker: str, resolution: str, root: Path = MASSIVE_CACHE_DIR) -> Path:
+    """Directory holding the month-partitioned Massive bars for ``(ticker, res)``."""
+    return root / _sanitize_ticker(ticker) / resolution
+
+
+def load_massive_store(
+    ticker: str, resolution: str, root: Path = MASSIVE_CACHE_DIR
+) -> pd.DataFrame | None:
+    """Read all month partitions of the Massive store for ``(ticker, res)``.
+
+    Returns a ``timestamp``-sorted, duplicate-collapsed frame, or ``None`` when no
+    store exists (so callers can fall back to the UW cache).
+    """
+    d = massive_store_dir(ticker, resolution, root)
+    if not d.is_dir():
+        return None
+    parts = sorted(d.rglob("*.parquet"))
+    if not parts:
+        return None
+    frames = [pd.read_parquet(p) for p in parts]
+    df = pd.concat(frames, ignore_index=True)
+    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+    return (
+        df.drop_duplicates(subset="timestamp", keep="last")
+        .sort_values("timestamp")
+        .reset_index(drop=True)
+    )
+
+
 def write_intraday(
     df: pd.DataFrame,
     ticker: str,
@@ -216,41 +259,74 @@ def load_intraday(
     ticker: str,
     resolution: str = "15m",
     *,
+    source: str = "auto",
     cache_dir: Path = DEFAULT_CACHE_DIR,
+    massive_cache_dir: Path = MASSIVE_CACHE_DIR,
     rth_only: bool = True,
 ) -> pd.DataFrame:
     """Load cached intraday candles for ``ticker``, fail-loud on integrity issues.
 
+    Source routing (``source``):
+
+    * ``"auto"`` (default) — prefer the Massive store (deep history + index
+      tickers); fall back to the UW cache when no Massive store exists.
+    * ``"massive"`` — Massive store only; raise if absent.
+    * ``"uw"`` — UW cache only (the original behaviour; index tickers raise).
+
     Args:
-        ticker: Equity/ETF symbol. **Index SPX raises** —
-            :func:`load_spx_proxy_intraday` is the explicit, flagged proxy path.
-        resolution: One of :data:`RESOLUTIONS`.
-        cache_dir: Cache root (``data/cache/intraday`` by default).
+        ticker: Equity/ETF symbol, or a Massive index ticker (``I:SPX``) served by
+            the Massive store. For the UW path, **index SPX raises** —
+            :func:`load_spx_proxy_intraday` is the explicit, flagged proxy.
+        resolution: e.g. ``"1m"``, ``"5m"``, ``"15m"`` (Massive serves ``1m``; UW
+            does not).
+        source / cache_dir / massive_cache_dir: routing + cache roots.
         rth_only: Return only regular-session bars (the default for signal work).
 
     Raises:
-        IntradayUnavailableError: ticker is an index (no UW intraday) or no cache
-            exists for ``(ticker, resolution)``.
-        ValueError: duplicate timestamps in the cache (corruption — fail loud
-            rather than silently dedup on read).
+        IntradayUnavailableError: no store/cache for ``(ticker, resolution)``, or an
+            index ticker on the UW path.
+        ValueError: duplicate timestamps (corruption — fail loud, never silently
+            dedup on read).
     """
-    if ticker.upper() in _INDEX_TICKERS:
-        raise IntradayUnavailableError(
-            f"{ticker.upper()} intraday candles are not available (UW refuses index OHLC; "
-            "ORATS is EOD-only). Use load_spx_proxy_intraday() for the FLAGGED SPY-spliced "
-            "proxy, and read docs/zero_dte/DATA_FOUNDATION.md for the basis-risk caveat."
-        )
-    path = _cache_path(ticker, resolution, cache_dir)
-    if not path.is_file():
-        raise IntradayUnavailableError(
-            f"no intraday cache for {ticker.upper()} {resolution} at {path}; "
-            "run scripts/zero_dte/backfill_intraday.py first"
-        )
-    df = pd.read_parquet(path)
-    rep = integrity_report(df, ticker.upper(), resolution)
+    if source not in ("auto", "massive", "uw"):
+        raise ValueError(f"source must be 'auto'|'massive'|'uw', got {source!r}")
+    tkr = ticker.upper()
+    used = source
+    df: pd.DataFrame | None = None
+
+    if source in ("auto", "massive"):
+        df = load_massive_store(tkr, resolution, massive_cache_dir)
+        if df is not None:
+            used = "massive"
+        elif source == "massive":
+            raise IntradayUnavailableError(
+                f"no Massive intraday store for {tkr} {resolution} at "
+                f"{massive_store_dir(tkr, resolution, massive_cache_dir)}; "
+                "run scripts/zero_dte/backfill_massive_intraday.py first"
+            )
+
+    if df is None:  # UW path (source='uw', or 'auto' with no Massive store)
+        used = "uw"
+        if tkr in _INDEX_TICKERS:
+            raise IntradayUnavailableError(
+                f"{tkr} intraday candles are not available on the UW path (UW refuses index "
+                "OHLC; ORATS is EOD-only). Backfill the Massive store (I:SPX) or use "
+                "load_spx_proxy_intraday() for the FLAGGED SPY-spliced proxy — see "
+                "docs/zero_dte/DATA_FOUNDATION.md for the basis-risk caveat."
+            )
+        path = _cache_path(tkr, resolution, cache_dir)
+        if not path.is_file():
+            raise IntradayUnavailableError(
+                f"no intraday cache for {tkr} {resolution} at {path}; "
+                "run scripts/zero_dte/backfill_intraday.py (UW) or "
+                "backfill_massive_intraday.py (Massive) first"
+            )
+        df = pd.read_parquet(path)
+
+    rep = integrity_report(df, tkr, resolution)
     if rep.n_duplicates:
-        raise ValueError(f"corrupt intraday cache: {rep.summary()}")
-    LOGGER.info("load_intraday %s", rep.summary())
+        raise ValueError(f"corrupt intraday data [{used}]: {rep.summary()}")
+    LOGGER.info("load_intraday[%s] %s", used, rep.summary())
     if rth_only:
         df = df[_rth_mask(df["timestamp"]).to_numpy()].reset_index(drop=True)
     return df

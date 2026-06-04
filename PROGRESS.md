@@ -6731,3 +6731,42 @@ READ-ONLY). **Instruments only — no thesis/backtest/strategy work, no tuning, 
 import-linter clean (indicators → data downward; no signals/sleeves/agents);
 ORATS-only; `ib_async` only; no Claude trailers; "advancement gate" terminology.
 PR vs `main`; awaiting operator merge.
+
+## 2026-06-04 · PR-0DTE-Data-Expansion — Massive intraday backfill + capture candles partition
+
+**Operator pivot:** scalp requirements (hold 5–10 min typical / 30–60 max) made
+the 0DTE intraday history too shallow (UW ~6 RTH days, refuses SPX index). Operator
+enabled the **Massive REST API** (`MASSIVE_API_KEY`). **Data/instruments ONLY — no
+thesis/backtest/signal work; no LOCK/charter/registry/`lock_manifest.txt` mutation.**
+Builds on #106 (capture store) + #108 (dark-pool partition; NOT re-implemented).
+
+### Vendor rule (operator decision)
+**"Options should always use ORATS."** Massive equities/index bars adopted; Massive
+options **probed only, not used** (Task 3 declined). `ORATS_BASE_URL` untouched.
+
+### Task 0 — entitlement matrix (real calls, `data/cache/massive_probe.json`)
+SPY 1m deep (bars at 30d/1y/2y/**5y**); **I:SPX index 1m+5m entitled** (retires the
+SPY×10 proxy); options contracts + per-contract 1m bars entitled but **not used**;
+option chain snapshot **403**; short-volume entitled (daily venue-aggregated ATS).
+
+### Landed
+- **`optionsr.data.massive`** — Polygon-style REST client: `resolve_massive_token`
+  (env→dotfile, fail-loud, never hardcoded), Bearer auth, `next_url` pagination,
+  429 backoff, `bars_to_frame`. 12 hermetic tests.
+- **Capture candles partition** (`capture_spx.py`, EOD): SPY 1m+5m from Massive,
+  bar-identity dedup (ticker, resolution, bar_ts). Verified 1,104 real bars on
+  disk, idempotent. 5 tests.
+- **Resumable backfill** (`backfill_massive_intraday.py`) →
+  `data/cache/intraday_massive/<TICKER>/<RES>/yyyy=/mm=.parquet` (gitignored),
+  per-series integrity report. **24 months landed, dups=0:** SPY 1m 422,159 / 5m
+  94,864 / I:SPX 1m 195,606 / I:SPX 5m 39,362 (2024-06-03→2026-06-03).
+- **`load_intraday(..., source="auto"|"massive"|"uw")`** — prefers Massive, falls
+  back to UW; I:SPX from Massive; UW path still raises for index OHLC. 9 hermetic
+  tests; existing 6 intraday tests green.
+- Docs (`DATA_FOUNDATION.md` access matrix + store layout + **hold-grid {5,10,15,
+  30,60m} now backtestable on ≥2y real bars**; `CAPTURE_SETUP.md`); decision record
+  `ZERO_DTE_DATA_EXPANSION_2026-06-04.md`.
+
+`MASSIVE_API_KEY` via env/dotfile only; `ORATS_BASE_URL` untouched; options
+ORATS-only; `ib_async` only; no Claude trailers; "advancement gate" terminology.
+PR vs `main`; awaiting operator merge.
