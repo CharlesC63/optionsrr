@@ -92,6 +92,18 @@ class SqueezeUltraParams:
     ema_mid: int = 13
     ema_slow: int = 21
 
+    @classmethod
+    def intraday(cls) -> SqueezeUltraParams:
+        """Intraday preset (``< DAY`` aggregation) — ``Length = 13``.
+
+        The original branches ``Length = if GetAggregationPeriod() <
+        AggregationPeriod.DAY then 13 else 21`` (``ORIGINALS_thinkscript.md``
+        Squeeze Ultra, ~line 35). Only the window changes; the formula and every
+        other parameter are identical to the canonical DAILY set. Use on 5-min /
+        15-min bars. Additive — the DAILY defaults remain the no-arg behaviour.
+        """
+        return cls(length=13)
+
 
 def _stdev(series: pd.Series, length: int) -> pd.Series:
     """TOS ``StDev(data, length)`` — trailing POPULATION std (``ddof=0``).
