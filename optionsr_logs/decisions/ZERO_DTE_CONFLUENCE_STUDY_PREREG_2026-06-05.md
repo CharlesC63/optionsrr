@@ -108,10 +108,11 @@ I:SPX) **1m RTH frame** is resampled **per trading session** with:
   RTH-filtered again (`09:30 ≤ label < 16:00`);
 - labels stored back as a UTC tz-aware `timestamp` column (native schema).
 
-Resulting RTH bars per session: **3m → 130 bars** (first `09:30`, last `15:57`);
-**5m → 78 bars** (native, last `15:55`); **15m → 25 bars** (first `09:30`, last
-`15:45`). The resampler is unit-tested against hand-built 1m→3m/15m bars, and the
-run harness cross-checks **resampled-1m→5m ≈ native-5m** on OHLCV+volume.
+Resulting RTH bars per session (390 RTH minutes / frame): **3m → 130 bars** (first
+`09:30`, last `15:57`); **5m → 78 bars** (native, last `15:55`); **15m → 26 bars**
+(first `09:30`, last `15:45`). The resampler is unit-tested against hand-built
+1m→3m/15m bars, and the run harness cross-checks **resampled-1m→5m ≈ native-5m** on
+OHLCV+volume.
 
 ### 3.2 Causality
 
@@ -299,7 +300,14 @@ any of the 4 dead single-KDE hypotheses and is **not** blocked by the cemetery.
 At most ONE pre-result spec correction, documented inline here with a timestamp,
 before any Stage-B run. Beyond that, the design is immutable for this study.
 
-*(no corrections recorded yet)*
+- **2026-06-05 (pre-result, NON-design — found during resampler unit-testing,
+  before any Stage-A/Stage-B verdict):** §3.1's stated 15m bars-per-session was
+  corrected from 25 → **26** (390 RTH min / 15 = 26; the original "25" was an
+  off-by-one count). This is an **arithmetic-typo correction of a derived figure**,
+  not a design change — the frozen resample rule (`label="left"`, `closed="left"`,
+  `origin="start"`, per-session, the agg map) is unchanged, and 26 is what that rule
+  mechanically produces. It therefore **does NOT consume** the one design
+  spec-correction budget. No design spec correction has been used.
 
 ## 16. Hard constraints
 

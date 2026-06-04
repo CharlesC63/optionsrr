@@ -6880,3 +6880,29 @@ decision.
 Local: full suite **2666 passed / 13 skipped / 2 xfailed**; ruff clean on new files. options
 ORATS/UW-capture only; `ib_async` only; no Claude trailers; "advancement gate" terminology. PR
 vs `main`; awaiting operator review.
+
+## 2026-06-05 · PR-0DTE-Confluence-Study — SPY-signal confluence study (3m/5m/15m) + MomentumContinuation completion
+
+**THESIS / second 0DTE campaign. VERDICT: FAIL at Stage-A (0 / 320 passers). A FAIL is a publishable answer.**
+
+### Pre-registration (committed BEFORE engine — the audit anchor)
+`optionsr_logs/decisions/ZERO_DTE_CONFLUENCE_STUDY_PREREG_2026-06-05.md` @ `a8bab4f`; engine @ `2b6cfc6` (git-order proof). Two FROZEN rule-based composites over the **same 21 canonical signed edges** as study 1, recomputed on **SPY** (real volume), at 3m/5m/15m. Nothing trained → LOCK-017 ≤5-feature cap not implicated. `K=5` never swept; one pre-engine NON-design arithmetic fix only (15m bars/session 25→26); no grid widening.
+
+### Engine (`src/optionsr/sims/zero_dte_study/confluence.py` + `scripts/zero_dte/run_confluence_study.py`)
+- **Resampler:** 1m→3m/15m, per-session, bar-START labels, RTH `[09:30,16:00)` ET — verified to reproduce **native Massive 5m EXACTLY** (resampled-1m→5m vs native-5m: SPY 100.0% labels / I:SPX 99.9%, **max|Δclose|=0.0000**).
+- **C1** single-TF: `net_vote = Σ sign(edge_i)` over the 21 edges; crossing-entry at `±K=5`. **C2** MTF: fast-TF (3m/5m) crossing GATED by causal 15m `net_vote` sign-agreement (`merge_asof` on the 15m bar's close time — no lookahead). **M:** canonical MomentumContinuation singles.
+- `run_stage_a` parameterised by per-frame `holds` (study-1 5m path unchanged). `FRAME_HOLDS` frozen; 15m holds 5/10/15→1 bar (degeneracy reported & flagged).
+- Stage-B events SPY-timed (fire + level-invalidation on SPY bars) but priced at **I:SPX** spot (label-aligned same-frame resample), SPXW debit+credit verticals, frozen prior-EOD ORATS smile — wired but **not run** (0 passers).
+- 13 hermetic tests (`tests/sims/zero_dte_study/test_confluence.py`); 215 zero-dte tests green; full suite green; ruff/format/mypy clean.
+
+### MomentumContinuation now has a real verdict (it FIRES on SPY)
+Study 1: untestable on I:SPX (index volume ≡ 0 → 0 fires). On SPY it fires **long/short** 2,287/2,630 (3m), 1,255/1,399 (5m), 439/505 (15m). Best cell 15m/OPEN/long: n=159, **hit 61.6%, p=0.002**, but path-IC 0.033 < 0.04 → no passer. Only 2/320 cells reach path-IC ≥ 0.04 (both MomentumContinuation 15m/OPEN/hold-30), neither directionally significant.
+
+### Confluence verdict (C1/C2)
+Max path-IC C1/C2 = **0.029** (< 0.04 bar). `net_vote` std ~7.6–8.0, `|net_vote|≥5` on ~68–74% of bars. Best directional near-miss: **C2 3m/MIDDAY/long/hold-60 — n=1000, hit 57.6%, binom p≈9e-7**, path-IC 0.012. Significant *direction* in places, but no *continuous* edge clearing the path-IC screen → FAIL.
+
+### Delta-1 (INFORMATIONAL — NOT a gate, NOT passers; `confluence_delta1_nearmiss.csv`)
+On directionally-significant near-miss cells, SPY underlying net of a 1-tick round-trip: **MomentumContinuation 15m-OPEN-long net Sharpe ≈ 2.1** (mean +0.021%/event, hit 61.6%); 7/27 cells net-Sharpe>1, 19/27 positive mean. Quantifies the operator's "delta-1 preserves the edge" — but post-hoc-selected, **undeflated** (N_study2=320 would erase it), rough √252 annualisation. Points to a **separate freshly-pre-registered delta-1 trial**, never to widening this study.
+
+### Records / hygiene
+`ZERO_DTE_CONFLUENCE_STUDY_RESULTS_2026-06-05.md`; `optionsr_logs/zero_dte_study/confluence_stage_a_results.csv` (320 rows) + `confluence_delta1_nearmiss.csv`; **trial_manifest +1 → n=2** (`X-Trial-Logged-By: log_trial.py`). No charter/LOCK/registry/`lock_manifest.txt` mutated; no cemetery rows (0 Stage-B cells per pre-reg §14); `DISCRETIONARY_PLAYBOOK.md` unmodified (no confluence gate cleared). Daily trend-direction family stays closed. Options ORATS-only; `ib_async` only; **no Claude trailers**. PR vs `main`; awaiting operator review. **A FAIL is a publishable answer.**
