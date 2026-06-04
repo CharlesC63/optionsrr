@@ -100,3 +100,125 @@ hand-computed unit test (`tests/indicators/tos/test_primitives.py`):
 - **No thesis/backtest/strategy work** is implied by this catalog — it documents
   instruments only. Feature production for any sleeve is decided later, freshly
   pre-registered, under the four-metric ship rule.
+
+---
+
+# TrendSpider layer `optionsr.indicators.tsp` (operator-authorized addition, 2026-06-04)
+
+> **PR-TrendSpider-Indicators.** The instrument substrate for the discretionary
+> **SPX 0DTE** track, built clean-room **FROM** the staged ground truth
+> `docs/indicators/originals/ORIGINALS_trendspider.md` (operator upload
+> 2026-06-04, READ-ONLY) on the shared causal primitives in
+> `optionsr.indicators.tsp._common` (reusing `tos._primitives` for ATR/EMA/SMA).
+> An **operator-authorized roster ADDITION** alongside the `tos` layer (decision
+> record `optionsr_logs/decisions/TRENDSPIDER_INDICATORS_2026-06-04.md`) — touches
+> no LOCK / charter / registry / `lock_manifest.txt`. Instruments only.
+
+## Replicability classification (binding, from the staging doc)
+
+| Class | Policy | Members |
+|---|---|---|
+| **A** | full source → rebuild exact | Flowbot (`FlowPanel`), MAEC (`Maec`), Turtle (`Turtle`) |
+| **B** | public algo + params + goldens → rebuild from spec | KDE S/R, Gann Swing, Harmonic Patterns, MobyTick Dark-Pool (UW-native), Chande Adaptive Donchian, BlueMoon MA-lines (flagged), Daily Pivots (flagged) |
+| **C** | proprietary black box → **EXCLUDED, no code** | ExtremeEdge Pro, AdaptiveTrend, PullbackPro, ZoneCast-Base (TrendPulse); GRM, SGE-A2C, TOF (DAFE) |
+
+## OHLCV bar indicators (`ALL_TSP_INDICATORS` — 8, **112 sub-parts**)
+
+Each conforms to the repo `Indicator` ABC; every meaningful internal state is a
+named numeric metadata series. All are **provably look-ahead-free** — enforced by
+`tests/indicators/tsp/test_truncation_invariance.py` (truncation invariance over
+every sub-part + a planted-look-ahead self-test).
+
+| Class | Class group | Original (§ in originals file) | Sub-parts | Primary `values` |
+|---|---|---|---:|---|
+| `Maec` | A | Verbatim script 2 — MAEC | 20 | `efficiency_ratio` |
+| `Turtle` | A | Verbatim script 3 — Turtle (Long-Only) | 15 | `turtle_long_state` |
+| `KdeSupportResistance` | B | §4 KDE S/R | 27 | `dist_to_nearest_resistance` |
+| `GannSwing` | B | §5 Gann Swing (2-Bar/Continuation) | 7 | `swing_line` |
+| `HarmonicPatterns` | B | §6 Harmonic Patterns (XABCD + 3-Drives) | 12 | `pattern_code` |
+| `ChandeAdaptiveDonchian` | B | §8 Chande Adaptive Donchian | 8 | `mid_channel` |
+| `MaLines` | B | §9 + §15 BlueMoon/ZoneCast MA-lines | 13 | `stack_state` |
+| `DailyPivots` | B | §10 Daily Pivot Breakout | 10 | `pivot_p` |
+
+Run `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.tsp import ALL_TSP_INDICATORS"`.
+
+## Data-display components (NOT in `ALL_TSP_INDICATORS`)
+
+`FlowPanel` (Flowbot aggregation engine; ~14 sub-parts: sentiment / pc_vol /
+pc_premium / call+put totals / top-expiry + top-strike tables) and
+`DarkPoolLevels` (MobyTick rebuilt natively from UW prints; level price/size/date/
+rank) consume a **normalised flow / dark-pool-print frame + an `as_of` cutoff**,
+not an OHLCV bar frame. Their causality gate is **as-of invariance** (output at
+`as_of = T` uses only rows timestamped `<= T`), tested in their own modules — a
+documented design split, not a silent omission. UW adapters
+(`flow_panel_from_uw`, `dark_pool_levels_from_uw`) prefer the 0DTE capture store
+and **fail loud** on a missing token/data (the TOF `[SYN]` lesson). Dark-pool
+cross-vendor validation vs the staged MobyTick SPY top-30:
+`docs/indicators/dark_pool_cross_vendor_2026-06-04.md` (real UW pull).
+
+## Causality conventions
+
+1. **Pivot-keyed indicators** (KDE S/R, Gann, Harmonic) publish pivot-derived
+   state only from the **confirmation bar** `k + pivot_right` forward — the same
+   deferral the `tos` Swing Levels uses (`tsp._common.causal_pivots` +
+   `latch_from_confirmation`). KDE recomputes its level set event-driven (when a
+   new pivot confirms) and latches it forward; Harmonic confirms a pattern at
+   `D_bar + pivot_right` (Latest-Only).
+2. **MAEC absorption S/R levels** — the original keeps "the 5 most recent zones"
+   by sorting the whole series (a forward dependency); rebuilt causally as a
+   single forward pass publishing each zone from its detection bar forward.
+3. **Daily Pivots** use the **prior completed RTH session** (`prior_session_hlc`)
+   — daily and intraday share one causal implementation.
+
+## Golden-vector handling (honest; local lake = SPY only)
+
+Index/individual-name intraday data ($SPX 5m, NVDA/TSLA 15m) is NOT in the lake,
+so those goldens are **documented references with tolerance** (in the module
+docstrings) and the executable tests are **constructive** (synthetic fixtures with
+known answers). Nothing substitutes synthetic data for real.
+
+- **KDE S/R** ($SPX 5m documented): R 7595.03/96.3%, S 7567.22/100%, R 7530.87/
+  78.5%, S 7501.75/84.9% — executable test asserts level **proximity + ordering +
+  count within tolerance** (not exact floats), per the handoff.
+- **Harmonic** ($SPX BEAR 3-Drives documented + **reproduced constructively**):
+  Entry 7597.27 · SL 7599.64 · AD/XA 1.754 · R:R 4.42 · T1 7586.80 · T2 7580.33 ·
+  T4 7569.86. T3 7575.94 implies a 0.778 retracement vs canonical 0.786 → **flagged
+  approximate**. XABCD AD/XA uses the conventional `|A−D|/|X−A|`; Three-Drives uses
+  `|D−X|/|A−X|` (the staged golden's metric) — kept separate by design.
+- **Gann** 7553.650, **Turtle** NVDA channels 217.550/214.510/232.280/214.510/
+  217.725, **Chande** 223.640/214.580, **MA-lines** TSLA 423.736/427.009 + NVDA
+  218.330/218.712 — documented; constructive tests assert the channel/EMA/SMA math
+  exactly (vs `tos._primitives`).
+
+## Flagged canonical interpretations (NOT vendor-verified)
+
+- **MA Lines** triggers (LONG = `ema10>ema21>ema200 & close>ema10`; EXIT =
+  `close<ema50`) and the ATR-buffer stop line — lines exact, triggers canonical.
+- **Daily Pivots** — floor-trader pivots; store params unconfirmed.
+- **Chande Adaptive Donchian** — volatility-rank → channel-length mapping is a
+  documented interpretation of Chande's published idea.
+- **Turtle** — fills at the breakout/current bar (the original's next-bar-open
+  fill is a look-ahead); reference port.
+
+## Group C — EXCLUDED black boxes (no code, no features, no backtest)
+
+No published formula → not testable, not portable, not admissible. **No
+pseudo-rebuilds.** ExtremeEdge Pro, AdaptiveTrend (unfalsifiable: dozens of label
+families fire continuously), PullbackPro, ZoneCast-Base; GRM (own panel WR 24.0% /
+NetPnL −1.09%), SGE-A2C (own IS WR 52.4% "trained, not predictive" → OOS 33.3%),
+TOF (strike walls marked `[SYN]` = synthetic). Concepts get transparent
+plainly-named equivalents later from real UW/ORATS data — never claimed as clones.
+
+## Intraday branches for the 13 `tos` indicators
+
+The `tos` layer is parameterised for 5-min/15-min use **with no formula changes**:
+`SqueezeUltraParams.intraday()` gives the original's intraday `Length = 13`
+(additive; the DAILY default stays 21); where the original specifies only daily
+params, **those daily params apply per-bar on intraday data**. The aggregation-
+gated HiLo Elite OB/OS tables and True-Momentum/Score HTF+L1/L2 tables remain
+canonical DAILY/WEEK (per the fresh-rebuild design); their per-aggregation tables
+are recorded in `ORIGINALS_thinkscript.md` and left un-activated to preserve "no
+formula changes". `tests/indicators/tos/test_intraday_branches.py` proves all 13
+run + stay truncation-invariant on 5-min/15-min `DatetimeIndex` frames and that
+`iso_week_id` / True-Momentum weekly cadence / Quant-Pivots completed-week stats
+behave correctly on intraday timestamps.

@@ -6675,3 +6675,59 @@ trend-direction family stays closed; 0DTE is a new intraday family.
 No `ORATS_BASE_URL` change; ORATS-only options vendor; `ib_async` only; no Claude
 trailers; "advancement gate" terminology. Next: PR-TrendSpider-Indicators, then
 the pre-registered 0DTE signal study (where the error model + predictive work live).
+
+## 2026-06-04 · PR-TrendSpider-Indicators — clean-room TrendSpider indicator substrate (`tsp`)
+
+**Operator-authorized roster ADDITION (documented, not silent):** a new
+`optionsr.indicators.tsp` package — the TrendSpider indicator substrate for the
+discretionary SPX 0DTE track — built clean-room from the staged ground truth
+`docs/indicators/originals/ORIGINALS_trendspider.md` (operator upload 2026-06-04,
+READ-ONLY). **Instruments only — no thesis/backtest/strategy work, no tuning, no
+"does it predict?".** Touches no LOCK / charter / `models/registry.yaml` /
+`lock_manifest.txt`. `B3Ensemble` stays excluded.
+
+### Classification (binding, from the staging doc)
+- **Group A (full source → exact):** Flowbot, MAEC, Turtle.
+- **Group B (public algo + params + goldens → from spec):** KDE S/R, Gann Swing,
+  Harmonic Patterns, MobyTick Dark-Pool (rebuilt NATIVELY from UW prints), Chande
+  Adaptive Donchian, BlueMoon MA-lines (lines exact; triggers flagged-canonical),
+  Daily Pivots (canonical; params flagged).
+- **Group C (proprietary black boxes → EXCLUDED, no code):** ExtremeEdge Pro,
+  AdaptiveTrend, PullbackPro, ZoneCast-Base (TrendPulse); GRM (own WR 24.0% /
+  NetPnL −1.09%), SGE-A2C (IS 52.4% "trained, not predictive" → OOS 33.3%), TOF
+  (`[SYN]` synthetic walls) (DAFE). No pseudo-rebuilds.
+
+### Landed (this session, in progress)
+- **Foundation** `tsp/_common.py` — shared causal primitives built once and
+  hand-tested: `causal_pivots(left,right)` (strict-forward/weak-backward swing
+  pivots confirmed at `k+right` — the Swing-Levels lesson generalised),
+  `latch_from_confirmation` (publish only from the confirmation bar forward),
+  `floor_pivots`, `prior_session_hlc`/`session_id` (prior-completed-RTH-session;
+  daily + intraday share one causal impl). Reuses `tos._primitives`.
+- **Components** (build → adversarial-causality-verify, one agent each): 8 OHLCV
+  bar indicators in `ALL_TSP_INDICATORS` (MAEC, Turtle, KDE S/R, Gann Swing,
+  Harmonic Patterns, Chande Adaptive Donchian, MA Lines, Daily Pivots) + 2
+  data-display components (FlowPanel, DarkPoolLevels) kept OUT of
+  `ALL_TSP_INDICATORS` (they take a normalised flow/print frame + `as_of`, so
+  their gate is **as-of invariance**, not OHLCV truncation — a documented split).
+- **Causality (BLOCKING):** OHLCV truncation-invariance over every sub-part of
+  every `tsp` bar indicator (planted-look-ahead self-test); pivot-keyed indicators
+  publish only from the confirmation bar forward.
+- **Goldens, honest:** local lake has only SPY → executable tests are
+  CONSTRUCTIVE (synthetic fixtures with known answers; KDE asserts proximity +
+  ordering + count within tolerance); staged $SPX/NVDA/TSLA goldens are DOCUMENTED
+  references with tolerance. Nothing substitutes synthetic data for real (TOF
+  `[SYN]` lesson).
+- **Dark-pool cross-vendor report** `docs/indicators/dark_pool_cross_vendor_2026-06-04.md`
+  with a REAL UW pull: documents granular-prints-vs-aggregated-levels convention,
+  UW history-depth limit, and condition-code handling — no fabricated match rate.
+- **Intraday branches** for the 13 `tos` indicators: SqueezeUltra length-13
+  intraday preset; daily params apply per-bar on intraday for daily-only
+  indicators; new `test_intraday_branches.py` proves truncation invariance +
+  `iso_week_id`/weekly-cadence/QuantPivots week handling on 5m/15m DatetimeIndex.
+- **Decision record** `optionsr_logs/decisions/TRENDSPIDER_INDICATORS_2026-06-04.md`;
+  catalog `tsp` section appended.
+
+import-linter clean (indicators → data downward; no signals/sleeves/agents);
+ORATS-only; `ib_async` only; no Claude trailers; "advancement gate" terminology.
+PR vs `main`; awaiting operator merge.
