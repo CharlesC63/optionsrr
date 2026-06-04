@@ -13,6 +13,10 @@ Per the Task-0 access matrix:
     EOD at minimum; SPY is the tape since UW serves no SPX index dark pool).
   * **ORATS** (EOD authoritative): the SPX 0DTE strikes chain (bid/ask/IV/greeks/
     OI/vol). Pulled on ``--eod`` (the EOD snapshot is its authoritative form).
+  * **Massive** (equities aggregates): the day's **SPY 1m + 5m candles**, appended
+    once at ``--eod`` (Massive serves >=5y of minute history and UW cannot serve
+    1-minute bars). Equities only — options remain ORATS-only per the operator
+    vendor rule.
 
 Output: append-only partitioned parquet under ``data/capture/zero_dte/<table>/
 date=YYYY-MM-DD.parquet`` (gitignored), idempotent (dedup on snapshot key),
@@ -46,6 +50,10 @@ TICKER = "SPX"
 # dark-pool tape for SPX); SPY is the validation target for the MobyTick rebuild.
 DARKPOOL_TICKER = "SPY"
 DARKPOOL_MIN_SIZE = 50_000
+# Intraday candles: SPY 1m + 5m from Massive (Task-0-entitled, >=5y depth). UW
+# cannot serve 1-minute bars, so Massive is the candles source of record.
+CANDLE_TICKER = "SPY"
+CANDLE_RESOLUTIONS: tuple[tuple[str, int, str], ...] = (("1m", 1, "minute"), ("5m", 5, "minute"))
 
 # Explicit per-table schemas (column sets) — drift fails loud.
 SCHEMAS: dict[str, tuple[str, ...]] = {
@@ -81,6 +89,22 @@ SCHEMAS: dict[str, tuple[str, ...]] = {
         "premium",
         "sale_cond_codes",
     ),
+    # Intraday candles (SPY 1m + 5m). ``bar_ts`` is the bar's own start time;
+    # ``snapshot_ts`` records the capture run that wrote it.
+    "candles": (
+        "snapshot_ts",
+        "source",
+        "ticker",
+        "resolution",
+        "bar_ts",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "vwap",
+        "n_trades",
+    ),
 }
 # Dedup keys per table (idempotent re-runs).
 _KEYS: dict[str, tuple[str, ...]] = {
@@ -92,6 +116,9 @@ _KEYS: dict[str, tuple[str, ...]] = {
     # overlapping intraday snapshots collapses to one row, so the partition is the
     # day's deduplicated dark-pool tape regardless of how often the daemon fires.
     "darkpool": ("tracking_id", "executed_at", "price", "size"),
+    # Dedup on the BAR identity (ticker, resolution, bar start) so re-runs of the
+    # EOD candle pull collapse to one row per bar.
+    "candles": ("ticker", "resolution", "bar_ts"),
 }
 
 
@@ -298,6 +325,45 @@ def _capture_darkpool(ts: str, min_size: int) -> pd.DataFrame:
     return pd.DataFrame(out, columns=list(SCHEMAS["darkpool"]))
 
 
+def _capture_candles(ts: str, capture_date: str) -> pd.DataFrame:
+    """SPY 1m + 5m intraday bars for ``capture_date`` from Massive (equities — unrestricted).
+
+    Massive is the candles source of record: Task-0 confirmed >=5y of SPY minute
+    history, and UW cannot serve 1-minute bars. Fail loud — ``MassiveClient``
+    resolves ``MASSIVE_API_KEY`` (raises if absent) and the aggregates call raises
+    on any auth/endpoint failure; nothing is silently substituted. ``bar_ts`` is the
+    bar's own UTC start; dedup is on (ticker, resolution, bar_ts) so EOD re-runs
+    collapse. (Options remain ORATS-only per the operator vendor rule — this is
+    SPY equity data, not options.)
+    """
+    from optionsr.data.massive import MassiveClient
+
+    out = []
+    with MassiveClient() as cli:
+        for res, mult, span in CANDLE_RESOLUTIONS:
+            for b in cli.aggregates(CANDLE_TICKER, mult, span, capture_date, capture_date):
+                bar_ms = b.get("t")
+                if bar_ms is None:
+                    continue
+                out.append(
+                    {
+                        "snapshot_ts": ts,
+                        "source": "massive.aggs",
+                        "ticker": CANDLE_TICKER,
+                        "resolution": res,
+                        "bar_ts": pd.Timestamp(int(bar_ms), unit="ms", tz="UTC").isoformat(),
+                        "open": _f(b.get("o")),
+                        "high": _f(b.get("h")),
+                        "low": _f(b.get("l")),
+                        "close": _f(b.get("c")),
+                        "volume": _f(b.get("v")),
+                        "vwap": _f(b.get("vw")),
+                        "n_trades": _f(b.get("n")),
+                    }
+                )
+    return pd.DataFrame(out, columns=list(SCHEMAS["candles"]))
+
+
 def _f(v) -> float | None:
     try:
         return float(v)
@@ -379,6 +445,11 @@ def capture_once(eod: bool, strike_pct: float, darkpool_min_size: int = DARKPOOL
     rec["tables"]["darkpool"] = _write_table(
         "darkpool", _capture_darkpool(ts, darkpool_min_size), capture_date
     )
+    # Intraday candles once daily at EOD (the day's complete SPY 1m + 5m bars).
+    if eod:
+        rec["tables"]["candles"] = _write_table(
+            "candles", _capture_candles(ts, capture_date), capture_date
+        )
     _update_manifest(rec)
     return rec
 
