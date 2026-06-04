@@ -163,18 +163,26 @@ def evaluate_cell(
 
 
 def run_stage_a(
-    df: pd.DataFrame, triggers: dict[str, TriggerSignals] | None = None
+    df: pd.DataFrame,
+    triggers: dict[str, TriggerSignals] | None = None,
+    *,
+    holds: dict[int, int] | None = None,
 ) -> pd.DataFrame:
-    """Run the full Stage-A grid (21 indicators x long/short x 4 windows x 5 holds).
+    """Run the full Stage-A grid (N indicators x long/short x 4 windows x 5 holds).
 
     ``df`` must be an RTH OHLCV frame with a tz-aware (UTC) ``DatetimeIndex``.
-    Returns one row per cell (840 rows), every cell reported.
+    ``holds`` maps nominal hold minutes -> bar count for this frame (defaults to the
+    5-min mapping ``HOLDS``; the confluence study passes a per-frame mapping). The
+    nominal hold minutes (dict keys) are what label each cell's ``hold_min``, so a
+    cell is identified by ``(indicator, direction, window, hold_min)`` independent of
+    frame. Returns one row per cell, every cell reported.
     """
     if not isinstance(df.index, pd.DatetimeIndex) or df.index.tz is None:
         raise ValueError("run_stage_a requires a tz-aware (UTC) DatetimeIndex")
+    holds = holds if holds is not None else HOLDS
     triggers = triggers or build_all_triggers(df)
     minute, date_key = _et_minute_and_date(df.index)
-    fwd_cache = {h: forward_returns(df["close"], date_key, bars) for h, bars in HOLDS.items()}
+    fwd_cache = {h: forward_returns(df["close"], date_key, bars) for h, bars in holds.items()}
 
     rows: list[StageACell] = []
     for name, sig in triggers.items():
@@ -183,7 +191,7 @@ def run_stage_a(
         short_fire = sig.short_fire.to_numpy(dtype=bool)
         for window, (lo, hi) in WINDOWS.items():
             in_window = (minute >= lo) & (minute < hi)
-            for hold_min in HOLDS:
+            for hold_min in holds:
                 fwd = fwd_cache[hold_min]
                 in_fin = in_window & np.isfinite(edge) & np.isfinite(fwd)
                 path_ic = _path_ic(edge[in_window], fwd[in_window])
