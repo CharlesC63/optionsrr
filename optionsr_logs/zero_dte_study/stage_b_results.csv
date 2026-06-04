@@ -1,0 +1,5 @@
+indicator,direction,window,hold_min,structure,n_events,mean_pnl,net_sharpe,auc,path_ic,dsr,n_study,advanced,pnl_ci_halfwidth
+KdeSupportResistance,long,OPEN,5,debit_vertical,180,-0.5346297529065124,-15.04685074957946,,,1.0878137395655382e-37,844,False,0.08240007370972606
+KdeSupportResistance,long,OPEN,5,credit_vertical,180,-0.792407848775513,-18.063494260327115,,,6.505342237664725e-66,844,False,0.10173422764870672
+KdeSupportResistance,long,OPEN,60,debit_vertical,180,-0.3021902833089752,-4.2681677952041115,,,4.601655640874406e-11,844,False,0.1641946871149119
+KdeSupportResistance,long,OPEN,60,credit_vertical,180,-0.7908108680535428,-9.561909801288188,,,1.0066550326239104e-35,844,False,0.19179976721196
