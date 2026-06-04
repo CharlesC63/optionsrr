@@ -8,7 +8,9 @@ the close (``--eod``).
 Per the Task-0 access matrix:
   * **UW** (intraday-capable, standalone token): spot (stock-state), the SPXW
     0DTE chain (option-contracts), GEX by strike (greek-exposure/strike-expiry),
-    and market-tide flow. Used every snapshot.
+    market-tide flow, and **SPY dark-pool prints** (``darkpool/{ticker}``, price/
+    size/time/condition, >= 50k shares). Used every snapshot (dark pool runs at
+    EOD at minimum; SPY is the tape since UW serves no SPX index dark pool).
   * **ORATS** (EOD authoritative): the SPX 0DTE strikes chain (bid/ask/IV/greeks/
     OI/vol). Pulled on ``--eod`` (the EOD snapshot is its authoritative form).
 
@@ -40,6 +42,10 @@ ROOT = Path("data/capture/zero_dte")
 MANIFEST = ROOT / "capture_manifest.json"
 UW_BASE = "https://api.unusualwhales.com"
 TICKER = "SPX"
+# Dark pool prints are pulled on the liquid SPY tape (UW serves no index
+# dark-pool tape for SPX); SPY is the validation target for the MobyTick rebuild.
+DARKPOOL_TICKER = "SPY"
+DARKPOOL_MIN_SIZE = 50_000
 
 # Explicit per-table schemas (column sets) — drift fails loud.
 SCHEMAS: dict[str, tuple[str, ...]] = {
@@ -63,6 +69,18 @@ SCHEMAS: dict[str, tuple[str, ...]] = {
     ),
     "gex": ("snapshot_ts", "source", "expiry", "strike", "call_gex", "put_gex", "total_gex"),
     "tide": ("snapshot_ts", "source", "net_call_premium", "net_put_premium", "net_volume"),
+    # Dark-pool prints (SPY tape). ``snapshot_ts`` records which capture run first
+    # saw the print; ``executed_at`` is the print's own tape time.
+    "darkpool": (
+        "snapshot_ts",
+        "source",
+        "tracking_id",
+        "executed_at",
+        "price",
+        "size",
+        "premium",
+        "sale_cond_codes",
+    ),
 }
 # Dedup keys per table (idempotent re-runs).
 _KEYS: dict[str, tuple[str, ...]] = {
@@ -70,6 +88,10 @@ _KEYS: dict[str, tuple[str, ...]] = {
     "chain": ("snapshot_ts", "source", "expiry", "strike", "right"),
     "gex": ("snapshot_ts", "source", "expiry", "strike"),
     "tide": ("snapshot_ts", "source"),
+    # Dedup on the PRINT identity (not the snapshot): the same print re-pulled by
+    # overlapping intraday snapshots collapses to one row, so the partition is the
+    # day's deduplicated dark-pool tape regardless of how often the daemon fires.
+    "darkpool": ("tracking_id", "executed_at", "price", "size"),
 }
 
 
@@ -240,6 +262,42 @@ def _capture_tide(ts: str) -> pd.DataFrame:
     )
 
 
+def _capture_darkpool(ts: str, min_size: int) -> pd.DataFrame:
+    """UW SPY dark-pool prints >= ``min_size`` shares (price/size/time/condition).
+
+    Reuses the fail-loud :func:`_uw` transport: a missing token (``resolve_uw_token``
+    raises) or an unavailable endpoint (``raise_for_status`` on 401/403/5xx) aborts
+    the run loudly — nothing is silently swallowed. A 200 response whose body lacks
+    the ``data`` list is also treated as an endpoint failure (raises). An empty
+    ``data`` list (no qualifying prints, e.g. a quiet session) writes zero rows.
+    """
+    payload = _uw(f"/api/darkpool/{DARKPOOL_TICKER}")
+    if "data" not in payload:
+        raise ValueError(
+            f"UW dark-pool payload for {DARKPOOL_TICKER} missing 'data' key; "
+            f"got keys={sorted(payload)} (endpoint unavailable / shape drift)"
+        )
+    out = []
+    for r in payload["data"]:
+        size = _f(r.get("size"))
+        price = _f(r.get("price"))
+        if size is None or price is None or size < min_size:
+            continue
+        out.append(
+            {
+                "snapshot_ts": ts,
+                "source": "uw.darkpool",
+                "tracking_id": str(r.get("tracking_id") or ""),
+                "executed_at": r.get("executed_at"),
+                "price": price,
+                "size": size,
+                "premium": _f(r.get("premium")),
+                "sale_cond_codes": r.get("sale_cond_codes"),
+            }
+        )
+    return pd.DataFrame(out, columns=list(SCHEMAS["darkpool"]))
+
+
 def _f(v) -> float | None:
     try:
         return float(v)
@@ -291,7 +349,7 @@ def _update_manifest(record: dict) -> None:
     MANIFEST.write_text(json.dumps(data, indent=2, default=str))
 
 
-def capture_once(eod: bool, strike_pct: float) -> dict:
+def capture_once(eod: bool, strike_pct: float, darkpool_min_size: int = DARKPOOL_MIN_SIZE) -> dict:
     now = dt.datetime.now(tz=dt.UTC)
     ts = now.isoformat()
     today = now.astimezone().date()
@@ -316,6 +374,11 @@ def capture_once(eod: bool, strike_pct: float) -> dict:
         rec["tables"]["chain_orats"] = _write_table("chain", orats_chain, capture_date)
     rec["tables"]["gex"] = _write_table("gex", _capture_gex(ts, expiry), capture_date)
     rec["tables"]["tide"] = _write_table("tide", _capture_tide(ts), capture_date)
+    # Dark-pool prints every run (EOD at minimum); SPY tape, min 50k shares.
+    rec["darkpool_min_size"] = darkpool_min_size
+    rec["tables"]["darkpool"] = _write_table(
+        "darkpool", _capture_darkpool(ts, darkpool_min_size), capture_date
+    )
     _update_manifest(rec)
     return rec
 
@@ -329,8 +392,16 @@ def main() -> None:
     ap.add_argument(
         "--strike-pct", type=float, default=0.05, help="capture strikes within ±pct of spot"
     )
+    ap.add_argument(
+        "--darkpool-min-size",
+        type=int,
+        default=DARKPOOL_MIN_SIZE,
+        help="minimum dark-pool print size in shares (default 50000)",
+    )
     args = ap.parse_args()
-    rec = capture_once(eod=args.eod, strike_pct=args.strike_pct)
+    rec = capture_once(
+        eod=args.eod, strike_pct=args.strike_pct, darkpool_min_size=args.darkpool_min_size
+    )
     print(f"captured {rec['mode']} snapshot @ {rec['snapshot_ts']}")
     print(f"  SPX spot={rec['spot']:.2f}  0DTE expiry={rec['expiry']}")
     for tbl, (added, total) in rec["tables"].items():

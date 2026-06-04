@@ -7,9 +7,11 @@ key) so a missed/overlapping run never corrupts the append-only store.
 ## Cadence (operator decision)
 
 - **Intraday:** every 30 min during RTH (09:30–16:00 ET) — UW spot + SPXW 0DTE
-  chain + GEX-by-strike + market-tide.
+  chain + GEX-by-strike + market-tide + **SPY dark-pool prints** (≥ 50k shares).
 - **EOD:** once at ~16:05 ET with `--eod` — additionally pulls the **authoritative
-  ORATS EOD strikes chain** (bid/ask/IV/greeks/OI/vol).
+  ORATS EOD strikes chain** (bid/ask/IV/greeks/OI/vol). The dark-pool partition is
+  captured every run (**EOD at minimum**); `--darkpool-min-size N` overrides the
+  50,000-share floor.
 
 > **The clock is already running** — the first real snapshot landed
 > 2026-06-04 (see `data/capture/zero_dte/capture_manifest.json` → `clock_start`).
@@ -57,13 +59,18 @@ data/capture/zero_dte/
   chain/date=YYYY-MM-DD.parquet    # snapshot_ts, source, expiry, strike, right, bid/ask/mid, iv, greeks, oi, volume
   gex/date=YYYY-MM-DD.parquet      # snapshot_ts, source, expiry, strike, call_gex, put_gex, total_gex
   tide/date=YYYY-MM-DD.parquet     # snapshot_ts, source, net_call_premium, net_put_premium, net_volume
+  darkpool/date=YYYY-MM-DD.parquet # snapshot_ts, source, tracking_id, executed_at, price, size, premium, sale_cond_codes
   capture_manifest.json            # every run: ts, mode, spot, expiry, per-table row counts, status; clock_start
 ```
 
 Integrity guards (fail-loud, in the script): explicit per-table schema
-(drift raises), idempotent dedup on the snapshot key (no duplicate snapshots),
-and the manifest records every run for session-gap auditing vs the trading
-calendar.
+(drift raises), idempotent dedup (no duplicate snapshots), and the manifest
+records every run for session-gap auditing vs the trading calendar. The
+**dark-pool** partition dedups on the **print identity** (`tracking_id`,
+`executed_at`, `price`, `size`) instead of the snapshot key, so overlapping
+intraday pulls collapse to one row per print; a missing UW token or an
+unavailable `darkpool/SPY` endpoint **fails the run loudly** (it is never
+silently skipped).
 
 ## Health check
 
