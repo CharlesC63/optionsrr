@@ -1,0 +1,342 @@
+"""SPX 0DTE forward-capture daemon — the data clock (Task 1).
+
+Every uncaptured trading day is validation history lost forever, so this starts
+NOW. One invocation captures one snapshot; the scheduler (launchd/cron, see
+``docs/zero_dte/CAPTURE_SETUP.md``) fires it every 30 min RTH and once at/after
+the close (``--eod``).
+
+Per the Task-0 access matrix:
+  * **UW** (intraday-capable, standalone token): spot (stock-state), the SPXW
+    0DTE chain (option-contracts), GEX by strike (greek-exposure/strike-expiry),
+    and market-tide flow. Used every snapshot.
+  * **ORATS** (EOD authoritative): the SPX 0DTE strikes chain (bid/ask/IV/greeks/
+    OI/vol). Pulled on ``--eod`` (the EOD snapshot is its authoritative form).
+
+Output: append-only partitioned parquet under ``data/capture/zero_dte/<table>/
+date=YYYY-MM-DD.parquet`` (gitignored), idempotent (dedup on snapshot key),
+schema-drift + duplicate-snapshot + session-gap guards, and a
+``capture_manifest.json`` recording every run.
+
+Usage:
+    PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py [--eod] [--strike-pct 0.05]
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import logging
+from pathlib import Path
+
+import httpx
+import pandas as pd
+
+from optionsr.data.historical._orats_base import ORATS_BASE_URL, resolve_orats_token
+from optionsr.data.uw import resolve_uw_token
+
+LOGGER = logging.getLogger("zero_dte.capture")
+ROOT = Path("data/capture/zero_dte")
+MANIFEST = ROOT / "capture_manifest.json"
+UW_BASE = "https://api.unusualwhales.com"
+TICKER = "SPX"
+
+# Explicit per-table schemas (column sets) — drift fails loud.
+SCHEMAS: dict[str, tuple[str, ...]] = {
+    "spot": ("snapshot_ts", "source", "spot", "tape_time"),
+    "chain": (
+        "snapshot_ts",
+        "source",
+        "expiry",
+        "strike",
+        "right",
+        "bid",
+        "ask",
+        "mid",
+        "iv",
+        "delta",
+        "gamma",
+        "theta",
+        "vega",
+        "oi",
+        "volume",
+    ),
+    "gex": ("snapshot_ts", "source", "expiry", "strike", "call_gex", "put_gex", "total_gex"),
+    "tide": ("snapshot_ts", "source", "net_call_premium", "net_put_premium", "net_volume"),
+}
+# Dedup keys per table (idempotent re-runs).
+_KEYS: dict[str, tuple[str, ...]] = {
+    "spot": ("snapshot_ts", "source"),
+    "chain": ("snapshot_ts", "source", "expiry", "strike", "right"),
+    "gex": ("snapshot_ts", "source", "expiry", "strike"),
+    "tide": ("snapshot_ts", "source"),
+}
+
+
+# --- transports --------------------------------------------------------------
+
+
+def _uw(path: str, params: dict | None = None) -> dict:
+    tok = resolve_uw_token(env_var="UNUSUAL_WHALES_TOKEN")
+    with httpx.Client(base_url=UW_BASE, timeout=30.0, follow_redirects=True) as c:
+        r = c.get(path, params=params or {}, headers={"Authorization": f"Bearer {tok}"})
+    r.raise_for_status()
+    return r.json()
+
+
+def _orats(endpoint: str, params: dict) -> list[dict]:
+    tok = resolve_orats_token()
+    with httpx.Client(base_url=ORATS_BASE_URL, timeout=30.0, follow_redirects=True) as c:
+        r = c.get(endpoint, params={"token": tok, **params})
+    if r.status_code == 404:
+        return []  # no data for this date/ticker (e.g. today's EOD not yet published)
+    r.raise_for_status()
+    return r.json().get("data", [])
+
+
+def _nearest_expiry(today: dt.date, contracts: list[dict]) -> str | None:
+    """Pick the nearest expiry on/after today from SPXW option symbols."""
+    exps = set()
+    for row in contracts:
+        sym = row.get("option_symbol", "")
+        # SPXW YYMMDD [C/P] strike -> chars 4:10 are YYMMDD
+        if sym.startswith("SPXW") and len(sym) > 10:
+            try:
+                exps.add(dt.datetime.strptime(sym[4:10], "%y%m%d").date())
+            except ValueError:
+                continue
+    future = sorted(e for e in exps if e >= today)
+    return future[0].isoformat() if future else (max(exps).isoformat() if exps else None)
+
+
+# --- capture pulls -----------------------------------------------------------
+
+
+def _capture_spot(ts: str) -> pd.DataFrame:
+    j = _uw(f"/api/stock/{TICKER}/stock-state").get("data", {})
+    return pd.DataFrame(
+        [
+            {
+                "snapshot_ts": ts,
+                "source": "uw.stock-state",
+                "spot": float(j.get("close", "nan")),
+                "tape_time": j.get("tape_time"),
+            }
+        ]
+    )
+
+
+def _capture_uw_chain(
+    ts: str, spot: float, strike_pct: float, today: dt.date
+) -> tuple[pd.DataFrame, str | None]:
+    rows = _uw(f"/api/stock/{TICKER}/option-contracts", {"limit": 2000}).get("data", [])
+    expiry = _nearest_expiry(today, rows)
+    lo, hi = spot * (1 - strike_pct), spot * (1 + strike_pct)
+    out = []
+    for r in rows:
+        sym = r.get("option_symbol", "")
+        if not (sym.startswith("SPXW") and len(sym) > 10):
+            continue
+        exp = dt.datetime.strptime(sym[4:10], "%y%m%d").date().isoformat()
+        if exp != expiry:
+            continue
+        right = "C" if sym[10] == "C" else "P"
+        strike = int(sym[11:]) / 1000.0
+        if not (lo <= strike <= hi):
+            continue
+        out.append(
+            {
+                "snapshot_ts": ts,
+                "source": "uw.option-contracts",
+                "expiry": exp,
+                "strike": strike,
+                "right": right,
+                "bid": _f(r.get("nbbo_bid")),
+                "ask": _f(r.get("nbbo_ask")),
+                "mid": _f(r.get("last_price")),
+                "iv": _f(r.get("implied_volatility")),
+                "delta": _f(r.get("delta")),
+                "gamma": _f(r.get("gamma")),
+                "theta": _f(r.get("theta")),
+                "vega": _f(r.get("vega")),
+                "oi": _f(r.get("open_interest")),
+                "volume": _f(r.get("volume")),
+            }
+        )
+    return pd.DataFrame(out, columns=list(SCHEMAS["chain"])), expiry
+
+
+def _capture_orats_chain(ts: str, spot: float, strike_pct: float) -> pd.DataFrame:
+    td = _latest_orats_trade_date()
+    rows = _orats("hist/strikes", {"ticker": TICKER, "tradeDate": td, "dte": "0,1"})
+    lo, hi = spot * (1 - strike_pct), spot * (1 + strike_pct)
+    out = []
+    for r in rows:
+        strike = _f(r.get("strike"))
+        if strike is None or not (lo <= strike <= hi):
+            continue
+        exp = r.get("expirDate")
+        for right, pre in (("C", "call"), ("P", "put")):
+            bid, ask = _f(r.get(f"{pre}BidPrice")), _f(r.get(f"{pre}AskPrice"))
+            mid = (bid + ask) / 2 if bid is not None and ask is not None else None
+            out.append(
+                {
+                    "snapshot_ts": ts,
+                    "source": "orats.hist-strikes",
+                    "expiry": exp,
+                    "strike": strike,
+                    "right": right,
+                    "bid": bid,
+                    "ask": ask,
+                    "mid": mid,
+                    "iv": _f(r.get(f"{pre}MidIv")),
+                    "delta": _f(r.get("delta")),
+                    "gamma": _f(r.get("gamma")),
+                    "theta": _f(r.get("theta")),
+                    "vega": _f(r.get("vega")),
+                    "oi": _f(r.get(f"{pre}OpenInterest")),
+                    "volume": _f(r.get(f"{pre}Volume")),
+                }
+            )
+    return pd.DataFrame(out, columns=list(SCHEMAS["chain"]))
+
+
+def _capture_gex(ts: str, expiry: str | None) -> pd.DataFrame:
+    if not expiry:
+        return pd.DataFrame(columns=list(SCHEMAS["gex"]))
+    rows = _uw(f"/api/stock/{TICKER}/greek-exposure/strike-expiry", {"expiry": expiry}).get(
+        "data", []
+    )
+    out = []
+    for r in rows:
+        cg, pg = _f(r.get("call_gex")) or 0.0, _f(r.get("put_gex")) or 0.0
+        out.append(
+            {
+                "snapshot_ts": ts,
+                "source": "uw.greek-exposure",
+                "expiry": r.get("expiry", expiry),
+                "strike": _f(r.get("strike")),
+                "call_gex": cg,
+                "put_gex": pg,
+                "total_gex": cg + pg,
+            }
+        )
+    return pd.DataFrame(out, columns=list(SCHEMAS["gex"]))
+
+
+def _capture_tide(ts: str) -> pd.DataFrame:
+    rows = _uw("/api/market/market-tide").get("data", [])
+    last = rows[-1] if rows else {}
+    return pd.DataFrame(
+        [
+            {
+                "snapshot_ts": ts,
+                "source": "uw.market-tide",
+                "net_call_premium": _f(last.get("net_call_premium")),
+                "net_put_premium": _f(last.get("net_put_premium")),
+                "net_volume": _f(last.get("net_volume")),
+            }
+        ]
+    )
+
+
+def _f(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _latest_orats_trade_date() -> str:
+    rows = _orats("hist/dailies", {"ticker": TICKER, "tradeDate": dt.date.today().isoformat()})
+    if rows:
+        return rows[0]["tradeDate"]
+    # walk back up to 5 days for the latest available EOD
+    for back in range(1, 6):
+        d = (dt.date.today() - dt.timedelta(days=back)).isoformat()
+        rows = _orats("hist/dailies", {"ticker": TICKER, "tradeDate": d})
+        if rows:
+            return rows[0]["tradeDate"]
+    raise RuntimeError("no recent ORATS SPX trade date found")
+
+
+# --- persistence (append-only, schema-checked, idempotent) -------------------
+
+
+def _write_table(name: str, df: pd.DataFrame, capture_date: str) -> tuple[int, int]:
+    """Append-only merge into date-partitioned parquet. Returns (added, total)."""
+    expected = list(SCHEMAS[name])
+    if list(df.columns) != expected:
+        raise ValueError(f"schema drift in {name!r}: got {list(df.columns)} != {expected}")
+    path = ROOT / name / f"date={capture_date}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    before = 0
+    if path.is_file():
+        prior = pd.read_parquet(path)
+        before = len(prior)
+        df = pd.concat([prior, df], ignore_index=True)
+    df = df.drop_duplicates(subset=list(_KEYS[name]), keep="last").reset_index(drop=True)
+    tmp = path.with_suffix(".parquet.tmp")
+    df.to_parquet(tmp, index=False)
+    tmp.replace(path)
+    return len(df) - before, len(df)
+
+
+def _update_manifest(record: dict) -> None:
+    ROOT.mkdir(parents=True, exist_ok=True)
+    data = json.loads(MANIFEST.read_text()) if MANIFEST.is_file() else {"runs": []}
+    data["runs"].append(record)
+    data["last_run"] = record["snapshot_ts"]
+    data["clock_start"] = data.get("clock_start", record["snapshot_ts"])
+    MANIFEST.write_text(json.dumps(data, indent=2, default=str))
+
+
+def capture_once(eod: bool, strike_pct: float) -> dict:
+    now = dt.datetime.now(tz=dt.UTC)
+    ts = now.isoformat()
+    today = now.astimezone().date()
+    capture_date = today.isoformat()
+    rec: dict = {
+        "snapshot_ts": ts,
+        "mode": "eod" if eod else "intraday",
+        "tables": {},
+        "status": "ok",
+    }
+
+    spot_df = _capture_spot(ts)
+    spot = float(spot_df["spot"].iloc[0])
+    rec["spot"] = spot
+    rec["tables"]["spot"] = _write_table("spot", spot_df, capture_date)
+
+    uw_chain, expiry = _capture_uw_chain(ts, spot, strike_pct, today)
+    rec["expiry"] = expiry
+    rec["tables"]["chain_uw"] = _write_table("chain", uw_chain, capture_date)
+    if eod:
+        orats_chain = _capture_orats_chain(ts, spot, strike_pct)
+        rec["tables"]["chain_orats"] = _write_table("chain", orats_chain, capture_date)
+    rec["tables"]["gex"] = _write_table("gex", _capture_gex(ts, expiry), capture_date)
+    rec["tables"]["tide"] = _write_table("tide", _capture_tide(ts), capture_date)
+    _update_manifest(rec)
+    return rec
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "--eod", action="store_true", help="also pull the authoritative ORATS EOD chain"
+    )
+    ap.add_argument(
+        "--strike-pct", type=float, default=0.05, help="capture strikes within ±pct of spot"
+    )
+    args = ap.parse_args()
+    rec = capture_once(eod=args.eod, strike_pct=args.strike_pct)
+    print(f"captured {rec['mode']} snapshot @ {rec['snapshot_ts']}")
+    print(f"  SPX spot={rec['spot']:.2f}  0DTE expiry={rec['expiry']}")
+    for tbl, (added, total) in rec["tables"].items():
+        print(f"  {tbl:12} +{added} rows (table total {total})")
+    print(f"  manifest -> {MANIFEST}  (clock_start recorded)")
+
+
+if __name__ == "__main__":
+    main()

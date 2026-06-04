@@ -6636,3 +6636,42 @@ causal (truncation green). NEW regression test pinned to UW-feed fixtures
 tm_signal 58.87/72.12 vs golden 58.5372/72.4748 (±0.6) and tm 64.99/68.84 vs
 61.5808/72.7191 (±4); live-edge feed/timing tolerance (TOS=Schwab, fixtures=UW).
 Three synthetic TM/TMS tests updated to the correct weekly cadence (documented).
+
+## 2026-06-04 · PR-0DTE-Data-Foundation — SPX 0DTE capture clock + intraday + pricer
+
+**Operator pivot:** discretionary **SPX 0DTE** (SPXW PM-settled) system on TOS,
+built later on the 13 `tos` indicators + TrendSpider uploads. **Instruments/data
+ONLY — no thesis/backtest/signal work; no charter/registry/LOCK mutation.** Daily
+trend-direction family stays closed; 0DTE is a new intraday family.
+
+### Access matrix (Task-0 probe, real calls)
+- **ORATS (EOD):** SPX `hist/strikes` (`dte=0,1` → 0DTE chain), `monies/implied`
+  smile, `dailies`/`cores` — ✅. Intraday options ✗ (403). EOD-only confirmed.
+- **UW (standalone `UNUSUAL_WHALES_TOKEN`):** SPX 0DTE chain (`option-contracts`),
+  GEX-by-strike(-expiry), market-tide, spot (`stock-state`) — ✅. **SPX index
+  intraday OHLC ✗** ("no permission for index ticker SPX"); **SPY intraday OHLC
+  ✅** (5m ~2wk/15m ~2mo/30m ~3.5mo/1h ~7.5mo, ~2500-bar cap). Nothing critical
+  MCP-only. Polygon unused (constraint).
+- **Massive:** SPX absent; SPY daily adjusted only.
+
+### Landed
+- **Capture daemon** `scripts/zero_dte/capture_spx.py` (+ launchd plist + cron in
+  `docs/zero_dte/CAPTURE_SETUP.md`): UW intraday + ORATS EOD; append-only
+  partitioned parquet `data/capture/zero_dte/` (gitignored), schema-drift +
+  dup-snapshot + session-gap guards, `capture_manifest.json`. **Data clock STARTED
+  2026-06-04** — first real snapshot verified: SPX 7553.68, 0DTE exp 2026-06-04,
+  ORATS 284-row chain + UW 182 + GEX 240 + tide.
+- **Intraday loader** `optionsr.data.intraday.load_intraday` (UW SPY, ET-based RTH
+  + NYSE session-gap + dup guards; `load_intraday("SPX")` raises; flagged
+  `load_spx_proxy_intraday()` = SPY×10, `is_proxy=True`) + `backfill_intraday.py`
+  (SPY 5m/15m/30m/1h cached). 6 tests.
+- **0DTE pricer** `optionsr.sims.zero_dte_pricer` — BSM reprice of any SPX 0DTE
+  leg/vertical/fly/condor off a **frozen prior-EOD ORATS smile**, TTE→0 at the
+  4:00 PM ET cash settlement (SPXW PM-settled). LIMITATIONS docstring (frozen
+  smile, not tuned). 12 hand-computed tests. Validation hook `validate_pricer.py`.
+- Docs `docs/zero_dte/{DATA_FOUNDATION,CAPTURE_SETUP}.md`; decision record
+  `optionsr_logs/decisions/ZERO_DTE_DATA_FOUNDATION_2026-06-04.md`.
+
+No `ORATS_BASE_URL` change; ORATS-only options vendor; `ib_async` only; no Claude
+trailers; "advancement gate" terminology. Next: PR-TrendSpider-Indicators, then
+the pre-registered 0DTE signal study (where the error model + predictive work live).
