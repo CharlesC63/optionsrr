@@ -6819,3 +6819,64 @@ durable forward opportunity; nothing here is backtested or claimed.
 options ORATS-only (`ORATS_BASE_URL` untouched); `ib_async` only; deterministic
 seeds; no Claude trailers; "advancement gate" terminology. PR vs `main`; awaiting
 operator review.
+
+## 2026-06-04 · PR-0DTE-Discretionary-Package — KDE-centered TOS deliverables + scheduler repair
+
+**Operator deliverable decision after the #110 signal-study FAIL.** Honest labelling is
+mandatory and never blurred: the KDE-support-touch LONG in the OPEN window is a **validated
+*underlying* edge** (path-IC 0.045, hit-rate 0.73, p≈1e-10 @60m on 2y); the **0DTE
+*option-structure* expression FAILED** the four-metric advancement gate net of costs (net
+Sharpe −4..−18 @ N_study=844). No new predictive claims; no charter/LOCK/registry/
+`lock_manifest.txt` mutation; survivors do NOT auto-advance.
+
+### Task 1 — KDE levels → thinkorswim (`scripts/zero_dte/generate_tos_levels.py`)
+Computes today's KDE S/R via the **exact** `optionsr.indicators.tsp.KdeSupportResistance` on
+I:SPX 5m (`load_intraday(..., source="auto")`), plus **gamma flip** (per-strike net-GEX
+sign-flip nearest spot — the aggregate cumsum is net-short-gamma everywhere on a single
+snapshot, so the per-strike flip is the useful chart estimate), **call/put walls** (max |GEX|),
+and **max pain** (OI intrinsic-min) from the latest capture-store GEX + chain partitions.
+**Fail-loud** on a missing/stale capture partition — levels are never fabricated. Writes
+`data/tos/SPX_levels_YYYY-MM-DD.csv` (level, kind, strength) + a generated ThinkScript study
+`data/tos/OptionsRR_SPX_Levels_YYYY-MM-DD.ts` (levels as horizontal plots + touch `Alert()`s,
+honest-label header) + a console summary. `data/tos/` gitignored. **13 hermetic tests**
+(synthetic frames + a golden ThinkScript string under `tests/zero_dte/golden/`).
+
+### Task 2 — `docs/zero_dte/DISCRETIONARY_PLAYBOOK.md` + paper protocol
+The validated cell (OPEN 09:30–10:15 ET, KDE-support touch LONG, entry touch-and-hold,
+invalidation = entry-bar low breach, holds 5/60m); the flow-confirmation gate (take only when
+flow `CONFIRMING`/`FLAT`, never against `AMPLIFYING`-divergent tape; power-hour rules per the
+dashboard spec §5); **honest** structure guidance — (a) delta-1 SPY/micros preserves the raw
+edge; (b) 0DTE options ONLY with patient limits well inside the spread (crossing wide spreads
+re-creates the backtest FAIL); (c) skip when the ATM half-spread materially exceeds the
+calibrated ~$0.15 reference (1-tick $0.05 floor, `zero_dte_costs.py`/LOCK-005). **Pre-declared,
+binding paper protocol:** min **N=30** before any judgement; kill if hit-rate < 55% OR
+cumulative net P&L < 0 at N≥30; `data/paper/trades.csv` 12-column schema committed as a header
+template; weekly Tier-F scorecard append. Advancement of ANYTHING remains a separate operator
+decision.
+
+### Task 3 — capture-scheduler REPAIR (cron failed day-1)
+- **EOD recovered + verified** on disk (chain 1126 authoritative ORATS rows + candles 908 +
+  gex/darkpool/spot landed).
+- **Root-caused the launchd `EX_CONFIG`/exit-78:** the repo is under `~/Documents`
+  (TCC-protected), so the scheduler process lacks **Full Disk Access** and dies at job-setup
+  **before the script runs** (the exit-78 fires wrote nothing to the log). This is the **same
+  TCC cause** as the cron day-1 failure — switching cron→launchd alone does **not** fix it. Not
+  a code defect (a stripped-env probe inheriting Documents access succeeds, exit 0).
+- **Migrated to a launchd two-label design:** `com.optionsrr.zerodte.capture.intraday.plist`
+  (every RTH half-hour) + separate-label `...eod.plist` (16:05 `--eod`), both exec the venv
+  python **directly** (no `/bin/zsh` wrapper → FDA scopes to one binary), with
+  `EnvironmentVariables` PYTHONPATH + `WorkingDirectory` + logs to TCC-safe
+  `~/Library/Logs/optionsrr/`. Retired the old EOD-only `...capture.plist`; removed the
+  redundant cron capture lines (launchd pointer left in crontab); rewrote `CAPTURE_SETUP.md`
+  (launchd primary + FDA prerequisite + sleep/coalescing caveat).
+- **Observed scheduler-initiated manifest write — CONFIRMED (2026-06-04).** After the operator
+  granted Full Disk Access to the venv python and reinstalled the agents, `launchctl start
+  com.optionsrr.zerodte.capture.intraday` fired cleanly — **last exit code 0** (no more
+  EX_CONFIG/78) — and wrote `capture_manifest.json` (**runs 6→7**, mode intraday, status ok),
+  the log now in TCC-safe `~/Library/Logs/optionsrr/`. Task 3's "Done means" is satisfied. (The
+  launchd install/load was correctly blocked by the auto-mode classifier as out-of-scope
+  persistence; the operator ran the delivered one-paste runbook.)
+
+Local: full suite **2666 passed / 13 skipped / 2 xfailed**; ruff clean on new files. options
+ORATS/UW-capture only; `ib_async` only; no Claude trailers; "advancement gate" terminology. PR
+vs `main`; awaiting operator review.
