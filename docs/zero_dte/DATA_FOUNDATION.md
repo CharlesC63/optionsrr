@@ -21,6 +21,7 @@ exists.
 | SPX spot | ✅ `hist/dailies.clsPx` (EOD) | ✅ `stock-state` (intraday `tape_time`) | — |
 | **SPX intraday underlying OHLC** | ❌ EOD-only | ❌ **"no permission for index ticker SPX"** | ❌ SPX absent |
 | **SPY** intraday underlying OHLC | ❌ | ✅ 5m (~2wk) / 15m (~2mo) / 30m (~3.5mo) / 1h (~7.5mo) — capped ~2500 bars/call | daily adjusted only |
+| **SPY** dark-pool prints (price/size/time/condition) | — | ✅ `darkpool/SPY` (off-exchange tape; the MobyTick-rebuild source) | — |
 
 **Nothing critical is MCP-only.** The standalone UW token covers SPX chains,
 GEX, flow, spot, and SPY candles — so the capture daemon runs unattended without
@@ -38,11 +39,18 @@ constraint), even though a `POLYGON_API_KEY` exists in the env.
 ## What is CAPTURED (the data clock — started 2026-06-04)
 
 `scripts/zero_dte/capture_spx.py` (see `CAPTURE_SETUP.md`) appends, per snapshot:
-SPX spot, the SPXW 0DTE chain (strikes ±5% of spot), GEX by strike, and
-market-tide — UW intraday + ORATS at the close. Append-only partitioned parquet
-under `data/capture/zero_dte/` (gitignored), idempotent, schema-checked,
-manifested. **First real snapshot verified on disk 2026-06-04** (SPX 7553.68,
-0DTE expiry 2026-06-04; ORATS 284-row chain + UW 182 + GEX 240 + tide).
+SPX spot, the SPXW 0DTE chain (strikes ±5% of spot), GEX by strike, market-tide,
+and **SPY dark-pool prints** (`darkpool/SPY`, price/size/`executed_at`/condition,
+≥ 50,000 shares; `--darkpool-min-size` overridable) — UW intraday + ORATS at the
+close. Append-only partitioned parquet under `data/capture/zero_dte/<table>/
+date=YYYY-MM-DD.parquet` (gitignored), idempotent, schema-checked, manifested.
+The **dark-pool partition dedups on the PRINT identity** (`tracking_id`,
+`executed_at`, `price`, `size`) rather than the snapshot key, so overlapping
+intraday pulls collapse to one row per print — the partition is the day's
+deduplicated off-exchange tape regardless of cadence (dark pool runs at EOD at
+minimum). **First real snapshots verified on disk 2026-06-04** (SPX 7553.68,
+0DTE expiry 2026-06-04; ORATS 284-row chain + UW 91 + GEX 240 + tide; **34 SPY
+dark-pool prints ≥ 50k shares**, idempotent across a re-pull).
 
 ## What is APPROXIMATED (and the honest caveats)
 
