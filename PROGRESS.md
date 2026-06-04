@@ -6770,3 +6770,52 @@ option chain snapshot **403**; short-volume entitled (daily venue-aggregated ATS
 `MASSIVE_API_KEY` via env/dotfile only; `ORATS_BASE_URL` untouched; options
 ORATS-only; `ib_async` only; no Claude trailers; "advancement gate" terminology.
 PR vs `main`; awaiting operator merge.
+
+## 2026-06-04 · PR-0DTE-Signal-Study — pre-registered SPX 0DTE scalp study (Tier-H FAIL; Tier-F registered)
+
+**THESIS work** — the first predictive work of the 0DTE track. Full AFML rigor:
+**pre-registration committed BEFORE any engine code** (`189014a` → later commits =
+audit anchor), honest N, bounded grid, **DSR deflated at the true trial count**, no
+grid widening. **A FAIL is an acceptable, reportable outcome — and that is the
+verdict.** No charter/LOCK/registry/`lock_manifest.txt` mutation; survivors do NOT
+auto-advance.
+
+### Design (frozen, pre-reg `ZERO_DTE_SIGNAL_STUDY_PREREG_2026-06-04.md`)
+21 bar indicators (13 `tos` + 8 `tsp`) × long/short × 4 ET windows (OPEN/MIDDAY/
+CHARM/POWER) × {5,10,15,30,60}min holds on **I:SPX 5-min** sleeve-native bars (2y,
+194k 1m / 38.8k 5m, SPY×10 proxy prohibited). Two structures (debit vertical +
+credit vertical), FIXED strike rules; exits = time-stop + level-invalidation;
+spread-crossing cost model; four-metric gate (AUC≥0.55, path-IC≥0.04, **DSR>0.95 at
+N_study**, net Sharpe>1.0). **N_study = 840 Stage-A cells + 2·passers**.
+
+### Verdict — FAIL
+- **Stage-A** (840 cells, all reported): **2 passers** — `KdeSupportResistance`
+  long, OPEN window (5m & 60m). The 60m KDE-support-touch has genuine *underlying*
+  edge (path-IC 0.045, hit-rate **0.73**, p≈1e-10). 40 cells reached IC≥0.04.
+  **MomentumContinuation fires 0×** — I:SPX index volume is identically 0 (volume-
+  gated trigger; documented data constraint, not a defect; no SPY-volume hybrid
+  added — that would be post-hoc widening). **P=2 → N_study=844**.
+- **Stage-B** (4 cells, gate @ N=844): **0 advancers**. Both structures on both
+  passers are strongly NET-NEGATIVE (net Sharpe −4..−18, DSR≈0): theta + 4-leg
+  crossed spreads on 5–60min holds overwhelm a ~0.045 path-IC — **"right signal,
+  wrong instrument"** (same as the Sleeve-A #102 diagnostic). Robust to pricer
+  error (the sign is decisive). 4 FAIL cells → `data/cemetery.parquet` (`_0DTE`).
+
+### Built
+- `optionsr.sims.zero_dte_study`: `triggers.py` (21-indicator frozen table),
+  `stage_a.py` (CPCV path-IC engine), `stage_b.py` (ORATS-smile pricer PnL + gate),
+  `tier_f.py` (FORWARD scorecards — signed delta-flow/GEX/charm; flow+charm marked
+  unavailable from the 1-day capture store, no fabrication). `zero_dte_costs.py`
+  (spread-crossing). `scripts/zero_dte/run_signal_study.py` (deterministic driver).
+  99 hermetic tests + the real run; results CSVs in `optionsr_logs/zero_dte_study/`.
+- Decision records: pre-registration + `ZERO_DTE_SIGNAL_STUDY_RESULTS_2026-06-04.md`.
+
+### Tier-F (forward, NO historical claim)
+Registered now (definitions frozen), evaluated only on accruing capture + the paper
+protocol: PRIMARY signed delta-notional flow (HIRO-equiv), CONDITIONING GEX regime/
+OI-vs-flow divergence, CHARM, EXPLORATORY (gamma-flip/max-pain/dark-pool). The
+durable forward opportunity; nothing here is backtested or claimed.
+
+options ORATS-only (`ORATS_BASE_URL` untouched); `ib_async` only; deterministic
+seeds; no Claude trailers; "advancement gate" terminology. PR vs `main`; awaiting
+operator review.
