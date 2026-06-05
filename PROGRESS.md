@@ -6906,3 +6906,27 @@ On directionally-significant near-miss cells, SPY underlying net of a 1-tick rou
 
 ### Records / hygiene
 `ZERO_DTE_CONFLUENCE_STUDY_RESULTS_2026-06-05.md`; `optionsr_logs/zero_dte_study/confluence_stage_a_results.csv` (320 rows) + `confluence_delta1_nearmiss.csv`; **trial_manifest +1 → n=2** (`X-Trial-Logged-By: log_trial.py`). No charter/LOCK/registry/`lock_manifest.txt` mutated; no cemetery rows (0 Stage-B cells per pre-reg §14); `DISCRETIONARY_PLAYBOOK.md` unmodified (no confluence gate cleared). Daily trend-direction family stays closed. Options ORATS-only; `ib_async` only; **no Claude trailers**. PR vs `main`; awaiting operator review. **A FAIL is a publishable answer.**
+
+## 2026-06-05 · PR-Delta1-MomCont-OOS-Trial — out-of-sample confirmatory delta-1 trial (MomentumContinuation 15m/OPEN/long)
+
+**THESIS / third 0DTE campaign (confirmatory OOS). VERDICT: FAIL — both cells refuted out-of-sample. MomCont-delta-1 family CLOSED. A FAIL is a publishable answer.**
+
+### Pre-registration (committed BEFORE runner — the audit anchor)
+`optionsr_logs/decisions/ZERO_DTE_DELTA1_MOMCONT_TRIAL_PREREG_2026-06-05.md` @ `b6b95dc`; data-bound pin @ `66fcafe`; engine+runner @ `08d8ea9` (git-order proof). Tests study 2's **informational** delta-1 flag (`MomentumContinuation@15m/OPEN/long`, discovery net Sharpe 2.11) — selected post-hoc from study 2's grid on 2024-06-03→2026-06-03, so that window is **QUARANTINED**. Two frozen cells: A = 1-bar (15 min) hold, B = 4-bar (60 min) hold; hold-30 excluded (discovery p=0.077). Gates: `n>=30`; one-sided binom `p<0.05` (Stage-A long direction); delta-1 `mean>0 AND net_Sharpe>1.0 AND DSR(trial_count=2)>0.95`. No AUC, no path-IC (confirmatory, not a screen). `N_trial3=2`.
+
+### Data — Massive SPY 1m backfilled to plan floor
+`backfill_massive_intraday.py --months 113 --series SPY:1m:1:minute`: **+89 months / 1,487,118 bars**; store now **2017-01-03 → 2026-06-03, 1,909,277 bars, dups=0**. OOS window pinned **[2017-01-03, 2024-05-31]** (724,770 RTH 1m → 48,336 RTH 15m bars) — ~7.4 y across 2018 vol, the 2020 COVID crash, and the 2022 bear.
+
+### Engine / runner (`src/optionsr/sims/zero_dte_study/oos_trial.py` + `scripts/zero_dte/run_delta1_momcont_oos.py`)
+Reuses the study-2 confluence engine verbatim. New: `assert_oos_only` quarantine guard (raises on any bar ET-date ≥ 2024-06-03), the two frozen cells, the §5 gate. Pure delta-1 — `build_confluence_events` is fed the SPY frame as its I:SPX argument (those columns unused); **no options priced, ORATS untouched**. 9 hermetic tests (quarantine raise, golden delta-1 nets, SURVIVE/FAIL/UNDERPOWERED gate, end-to-end smoke); full suite **2688 passed**; ruff/format/mypy(contracts)/import-linter clean.
+
+### Result — the discovery edge VANISHES OOS (both cells well-powered, n=532)
+| Cell | hold | n | Stage-A hit | binom p | delta-1 Sharpe | DSR@2 | verdict |
+|---|---|---:|---:|---:|---:|---:|---|
+| A | 1 bar (15m) | 532 | **0.5038** | 0.448 | **−0.642** | 0.073 | FAIL |
+| B | 4 bars (60m) | 532 | 0.5113 | 0.317 | +0.010 | 0.307 | FAIL |
+
+Discovery → OOS: A hit 0.6164→**0.5038**, Sharpe +2.111→**−0.642**; B hit 0.6038→0.5113, Sharpe +1.606→+0.010. The 61.6% discovery hit-rate collapses to a coin flip; the +2.11 Sharpe goes negative. A textbook refutation of a post-hoc in-sample-selected cell — exactly what the quarantine design was built to catch.
+
+### Records / hygiene
+`ZERO_DTE_DELTA1_MOMCONT_TRIAL_RESULTS_2026-06-05.md`; `delta1_momcont_oos_results.csv`; **trial_manifest +1 → n=3** (`X-Trial-Logged-By: log_trial.py`). **MomCont-delta-1 family CLOSED**; 2 cemetery rows (`_0DTE`, now 6 total: 4 KDE option-structure + these 2). No charter/LOCK/registry/`lock_manifest.txt` mutated; **playbook NOT amended** (no validated appendix). Daily trend-direction family stays closed. Pure delta-1; `ORATS_BASE_URL` untouched; `ib_async` only; no Claude trailers. PR vs `main`; awaiting operator review. **A FAIL closes the family — a publishable answer.**
