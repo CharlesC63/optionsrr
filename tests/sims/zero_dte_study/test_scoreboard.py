@@ -92,7 +92,9 @@ class TestRegime:
         rv = realized_vol_5d(closes)
         assert np.isnan(rv.iloc[4])  # warmup (needs 5 log returns)
         lr = np.log(closes / closes.shift(1)).to_numpy()[1:6]
-        assert rv.iloc[5] == np.std(lr, ddof=0) * np.sqrt(252)
+        # approx, not exact: pandas rolling-std vs np.std can differ by a few ULPs across
+        # pandas versions (the formula/convention is what is pinned).
+        assert rv.iloc[5] == pytest.approx(np.std(lr, ddof=0) * np.sqrt(252))
 
     def test_vol_bin_and_trend_bin(self):
         rv = pd.Series([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
