@@ -93,8 +93,13 @@ NOT added here under any circumstance.
   — NOT a tunable parameter (it is "as far back as the plan serves", not a choice).
   - **Preflight finding (2026-06-05):** the Massive plan serves SPY 1m from **~2017**
     (2016-and-earlier → HTTP 403 `NOT_AUTHORIZED` "plan doesn't include this data
-    timeframe"; 2017-01-03 onward served). The exact earliest served date is confirmed
-    and recorded by the backfill integrity report (§9 fill-in if it differs).
+    timeframe"; 2017-01-03 onward served).
+  - **Backfill result (PINNED, data-determined — see §9):** the store now holds SPY 1m
+    **2017-01-03 → 2026-06-03, 1,909,277 bars, dups=0** (RTH 919,476). **The OOS window
+    is therefore `[2017-01-03 , 2024-05-31]`** — earliest served (2017-01-03) through
+    the last RTH trading day before the quarantined discovery start (2024-06-03;
+    2024-06-01/02 are a weekend). ~7.4 years across the 2018 vol spikes, the 2020 COVID
+    crash, and the 2022 bear.
 - **Integrity gate (must pass before the run):** the backfilled store reports
   `dups=0` and RTH session counts consistent with the NYSE calendar over the OOS span.
 
@@ -156,7 +161,12 @@ before the real run. Beyond that, the design is immutable for this trial. (The
 data-determined OOS window START is pinned from the backfill integrity report and is
 a derived figure, **not** a design spec correction.)
 
-*(no corrections recorded yet)*
+- **2026-06-05 (data-determined fill-in, NON-design — NOT a spec correction):** §4's
+  OOS window START was pinned to **2017-01-03** from the backfill integrity report
+  (1,909,277 SPY 1m bars 2017-01-03→2026-06-03, dups=0). This is the realized
+  "earliest-served" data bound (the Massive plan floor), pre-declared in §4/§9 as a
+  derived figure — it is **not** a design choice and does **not** consume the one
+  design spec-correction budget. No design spec-correction has been used.
 
 ## 10. Hard constraints
 
