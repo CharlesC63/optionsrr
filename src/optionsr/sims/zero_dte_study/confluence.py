@@ -230,15 +230,28 @@ def build_frame_triggers(frames: dict[str, pd.DataFrame]) -> FrameTriggers:
 
 
 def family_indicator(
-    frames: dict[str, pd.DataFrame], frame: str, family: str, ft: FrameTriggers
+    frames: dict[str, pd.DataFrame],
+    frame: str,
+    family: str,
+    ft: FrameTriggers,
+    indicator: str | None = None,
 ) -> TriggerSignals:
-    """The synthetic (C1/C2) or real (M) ``TriggerSignals`` for ``(family, frame)``."""
+    """The ``TriggerSignals`` for ``(family, frame)``.
+
+    Families: ``C1`` / ``C2`` synthetic composites; ``M`` the canonical
+    MomentumContinuation single; ``I`` a generic single named indicator (the
+    visual-package scoreboard runs every canonical indicator this way — pass its
+    ``indicator`` name)."""
     if family == "C1":
         return build_c1(frames[frame], nv=ft.nv[frame])
     if family == "C2":
         return build_c2(frames[frame], ft.nv[HTF], nv=ft.nv[frame])
     if family == "M":
         return ft.trig[frame]["MomentumContinuation"]
+    if family == "I":
+        if indicator is None:
+            raise ValueError("family 'I' requires an indicator name")
+        return ft.trig[frame][indicator]
     raise ValueError(f"unknown family {family!r}")
 
 
@@ -286,18 +299,21 @@ def build_confluence_events(
     (and counted by the caller via the row drop). ``indicator`` is frame-qualified
     ('C1_confluence@3m') so ``run_stage_b``'s group key is unique per frame. Extra
     ``spy_entry``/``spy_exit`` columns carry the SPY close for the delta-1 table.
+
+    Also records, per event, the **intra-hold I:SPX excursion in SPX points over the
+    FULL hold window** ``[entry, hold_expiry]`` (``hold_expiry_pos`` = ``min(i +
+    hold_bars, session_end)``, the time-stop bar — NOT the early level-invalidation
+    ``exit_pos``): ``mfe`` (max favorable, >= 0), ``mae`` (max adverse, <= 0), and
+    ``reach10`` (did MFE reach >= +10 SPX pts). Favorable/adverse are signed by
+    direction; excursion uses the I:SPX bar high/low. These descriptive columns feed
+    the visual-package scoreboard; they are ignored by the Stage-B / delta-1 paths.
     """
     ft = ft if ft is not None else build_frame_triggers(frames)
     rows: list[dict] = []
-    for _, p in passers.iterrows():
-        frame = p["frame"]
-        family = p["family"]
+    # Group passers by frame so the per-frame setup (ET conversion, I:SPX reindex) is
+    # computed once per frame instead of once per passer (the scoreboard runs ~2500).
+    for frame, fgrp in passers.groupby("frame", sort=False):
         spy = frames[frame]
-        sig = family_indicator(frames, frame, family, ft)
-        is_long = p["direction"] == "long"
-        fire = (sig.long_fire if is_long else sig.short_fire).to_numpy(dtype=bool)
-        edge = sig.edge.to_numpy(dtype=float)
-
         et = spy.index.tz_convert("America/New_York")
         et_naive = et.tz_localize(None)
         minute = (et.hour * 60 + et.minute).to_numpy()
@@ -307,46 +323,83 @@ def build_confluence_events(
         high = spy["high"].to_numpy(dtype=float)
         n = len(spy)
 
-        spot = ispx_frames[frame]["close"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
+        ispx = ispx_frames[frame]
+        spot = ispx["close"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
+        spot_high = ispx["high"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
+        spot_low = ispx["low"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
 
-        lo_w, hi_w = WINDOWS[p["window"]]
-        in_w = (minute >= lo_w) & (minute < hi_w)
-        hold_bars = FRAME_HOLDS[frame][int(p["hold_min"])]
-        qual = f"{p['indicator']}@{frame}"
-        for i in np.flatnonzero(fire & in_w):
-            end = i
-            while end + 1 < n and dates[end + 1] == dates[i]:
-                end += 1
-            ts = min(i + hold_bars, end)
-            ex = ts
-            for j in range(i + 1, ts + 1):
-                breach = low[j] < low[i] if is_long else high[j] > high[i]
-                if breach:
-                    ex = j
-                    break
-            es, xs = spot[i], spot[ex]
-            if not (np.isfinite(es) and np.isfinite(xs)):
-                continue
-            rows.append(
-                {
-                    "indicator": qual,
-                    "direction": p["direction"],
-                    "window": p["window"],
-                    "hold_min": int(p["hold_min"]),
-                    "entry_pos": int(i),
-                    "exit_pos": int(ex),
-                    "entry_spot": float(es),
-                    "exit_spot": float(xs),
-                    "entry_et": et_naive[i].to_pydatetime(),
-                    "exit_et": et_naive[ex].to_pydatetime(),
-                    "expiry": dates[i],
-                    "edge": float(edge[i]),
-                    "is_long": is_long,
-                    "spy_entry": float(spy_close[i]),
-                    "spy_exit": float(spy_close[ex]),
-                }
-            )
+        for _, p in fgrp.iterrows():
+            family = p["family"]
+            sig = family_indicator(frames, frame, family, ft, indicator=p["indicator"])
+            is_long = p["direction"] == "long"
+            fire = (sig.long_fire if is_long else sig.short_fire).to_numpy(dtype=bool)
+            edge = sig.edge.to_numpy(dtype=float)
+            lo_w, hi_w = WINDOWS[p["window"]]
+            in_w = (minute >= lo_w) & (minute < hi_w)
+            hold_bars = FRAME_HOLDS[frame][int(p["hold_min"])]
+            qual = f"{p['indicator']}@{frame}"
+            for i in np.flatnonzero(fire & in_w):
+                end = i
+                while end + 1 < n and dates[end + 1] == dates[i]:
+                    end += 1
+                ts = min(i + hold_bars, end)
+                ex = ts
+                for j in range(i + 1, ts + 1):
+                    breach = low[j] < low[i] if is_long else high[j] > high[i]
+                    if breach:
+                        ex = j
+                        break
+                es, xs = spot[i], spot[ex]
+                if not (np.isfinite(es) and np.isfinite(xs)):
+                    continue
+                mfe, mae, reach10 = _hold_excursion(spot_high, spot_low, i, ts, es, is_long)
+                xs_exp = spot[ts] if np.isfinite(spot[ts]) else xs  # I:SPX close at hold-expiry
+                rows.append(
+                    {
+                        "indicator": qual,
+                        "direction": p["direction"],
+                        "window": p["window"],
+                        "hold_min": int(p["hold_min"]),
+                        "entry_pos": int(i),
+                        "exit_pos": int(ex),
+                        "hold_expiry_pos": int(ts),
+                        "entry_spot": float(es),
+                        "exit_spot": float(xs),
+                        "spot_at_expiry": float(xs_exp),
+                        "entry_et": et_naive[i].to_pydatetime(),
+                        "exit_et": et_naive[ex].to_pydatetime(),
+                        "expiry": dates[i],
+                        "edge": float(edge[i]),
+                        "is_long": is_long,
+                        "spy_entry": float(spy_close[i]),
+                        "spy_exit": float(spy_close[ex]),
+                        "mfe": mfe,
+                        "mae": mae,
+                        "reach10": reach10,
+                    }
+                )
     return pd.DataFrame(rows)
+
+
+def _hold_excursion(
+    spot_high: np.ndarray, spot_low: np.ndarray, i: int, ts: int, entry: float, is_long: bool
+) -> tuple[float, float, bool]:
+    """Intra-hold I:SPX excursion in SPX points over the full hold window ``[i+1, ts]``
+    (bars after entry through the time-stop bar). Returns ``(mfe>=0, mae<=0, reach10)``
+    signed by direction (long: favorable=up; short: favorable=down)."""
+    hi = spot_high[i + 1 : ts + 1]
+    lo = spot_low[i + 1 : ts + 1]
+    hi = hi[np.isfinite(hi)]
+    lo = lo[np.isfinite(lo)]
+    if hi.size == 0 or lo.size == 0:
+        return 0.0, 0.0, False
+    if is_long:
+        mfe = float(hi.max() - entry)  # up is favorable
+        mae = float(lo.min() - entry)  # down is adverse (<= 0)
+    else:
+        mfe = float(entry - lo.min())  # down is favorable
+        mae = float(entry - hi.max())  # up is adverse (<= 0)
+    return mfe, mae, bool(mfe >= 10.0)
 
 
 def delta1_table(events: pd.DataFrame, *, tick: float = 0.01) -> pd.DataFrame:

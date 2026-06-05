@@ -187,3 +187,30 @@ results. It mirrors the study's pre-registration discipline.
 - **Daily stop:** pre-set a max daily loss; honour it. 0DTE gamma punishes "one more try".
 - **Honesty:** the underlying edge is validated; the option expression is not. Every trade is a
   forward data point in a protocol, not a proven setup.
+
+---
+
+## 7. The OptionsRR visual-trading package (companion deliverables)
+
+The discretionary workflow is supported by the visual-trading bundle (descriptive decision
+aids — one decision per layer; the #112 confluence study, 0/320, showed stacking
+simultaneous votes adds nothing):
+
+- **`INDICATOR_SCOREBOARD.md`** — which of the 21 canonical indicators reach the operator's
+  +10-SPX-pt target, ranked **per vol/trend regime** (hit-rate x reach10). DESCRIPTIVE
+  rankings on 2024-06->2026-06 data, **NOT validated edges** — the #113 OOS trial showed
+  in-window rankings can vanish out-of-sample (61.6%->50.4%). KDE-support-OPEN (§1) is the
+  one validated entry; everything else on the board is a paper-protocol candidate only.
+- **`EXIT_PLAYBOOK.md`** — the "is +10 realistic / when do I exit" answer, **one page per vol
+  regime** (MarketState tells you which page applies today): profit target, the entry-bar-low
+  stop (§6), the time-stop ladder, the 60-min hard max, and the per-structure exit translation
+  (long options capture ~5.5 of a +10 move; debit/credit verticals need patient fills — the §3
+  lesson, quantified on the 39 cached smiles).
+- **`CHART_LOADOUT.md`** + **`DAILY_DRIVER.md`** — the three-layer TOS setup (Market / Trade /
+  Positioning) and the morning-to-close routine, with the `OptionsRR_MarketState` (Layer 1) and
+  `OptionsRR_TradeAssistant` (Layer 2) studies and where the gamma dashboard (§2) sits.
+
+**The N>=30 paper protocol (§5, `data/paper/trades.csv`) is the ONLY validator of any
+scoreboard cell or exit heuristic.** A high scoreboard rank is a hypothesis to paper-test, not
+a green light. *(The swing-levels-generator handoff is PARKED by the 2026-06-04 visual pivot —
+not executed here.)*
