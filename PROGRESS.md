@@ -6946,3 +6946,60 @@ Baseline +10-pt feasibility (window x horizon x vol): **+10 in 5-10min is HIGH-v
 
 ### Task 4 / hygiene
 `DISCRETIONARY_PLAYBOOK.md` cross-refs the scoreboard/exit-playbook/loadout + restates **N>=30 paper protocol is the ONLY validator**; swing-levels generator PARKED. **27 new hermetic tests**; full suite green; ruff/format/mypy(contracts)/import-linter clean. **NO manifest bump** (nothing here is a thesis trial); no charter/LOCK/registry/`lock_manifest.txt` mutation; `ib_async` only; no options pricing beyond the cached smiles; no Claude trailers. PR vs `main`; awaiting operator merge.
+
+---
+
+## 2026-06-07 · PR-Validation-Recalibration — fix the false-negative machinery (LOCK-027)
+
+Branch: `feat/validation-recalibration`. **Machinery only — no study re-run, no new
+predictive claim; #110/#112/#113 numbers STAND.** Basis:
+`optionsr_logs/audits/VALIDATION_FALSE_NEGATIVE_AUDIT_2026-06-07.md` (three independent
+oversight audits: engine bit-for-bit correct, data clean, gates miscalibrated toward
+false negatives + 2 corrupt I:SPX sessions + 4 anti-conservative conventions).
+
+### Task 0 — LOCK-027 (committed FIRST)
+`optionsr_logs/decisions/LOCK-027_validation_recalibration.md` + re-pin in
+`lock_manifest.txt`. Tagline "LOCK-023 charter amendment per decision record". Seven
+amendment items, each citing the audit finding it remediates.
+
+### Task 1 — engine fixes
+- **`src/optionsr/lib/afml/gates.py`** (NEW, the single canonical helper — LOCK-027 §7,
+  "no module outside lib/afml may hand-roll a verdict"): `benjamini_hochberg`,
+  `drift_null_prob`, `newey_west_tstat`, `max_overlapping_holds`, `wilson_score_interval`,
+  `paper_protocol_kill`, `stage_a_screen` + `finalize_stage_a_grid`, `stage_b_gate`,
+  `delta1_oos_verdict`. Exported from `optionsr.lib.afml`.
+- **`stage_a.py`** — drift-null binomial (`binom_p`; legacy `binom_p_vs_half` kept);
+  path-IC **demoted** to a `path_ic` diagnostic; min-economic-effect leg (mean net ≥ 1 bp
+  AND cluster-robust Newey-West `t_stat` ≥ 2); grid-level BH-FDR q=0.10. Routed through gates.
+- **`stage_b.py` + `oos_trial.py`** — minBTL/**UNDERPOWERED** path (no FAIL/cemetery below
+  power); **N/A-by-design** AUC/IC for constant-edge cells; **√(events/yr)** annualization +
+  `sharpe_legacy252`; delta-1 evaluates the conservative **`net_stopfill`** (engine col kept).
+- **`confluence.py`** — I:SPX **staleness guard** (>5 min stale ⇒ skip + `n_skipped_stale`);
+  `breach_close_exit` rename + `spy_exit_stopfill`; `is_half_day` tag; POWER session-last-bar
+  exclusion (`n_excluded_power_lastbar`); `ispx_session_coverage_warnings` loader assertion;
+  BH-FDR applied ONCE across the full 320-cell grid; `delta1_table` reports engine + stopfill.
+- **CI tripwire** `tests/sims/zero_dte_study/test_no_handrolled_gates.py` — tokenize-based grep
+  of `src/optionsr/sims/**` for hand-rolled gate literals (0.95/0.04/0.55 in comparison
+  context), fails with a LOCK-027 §7 pointer.
+
+### Task 2 — I:SPX data repair (gitignored store; docs + report committed)
+Re-pulled the two corrupt month partitions. **2025-09-09 REPAIRED** (182→390 RTH 1m);
+**2024-08-22 FEED-PERMANENT** (Massive serves only 09:30–11:30, 121 RTH) — documented in
+`docs/zero_dte/DATA_FOUNDATION.md` + `optionsr_logs/audits/ISPX_REPAIR_INTEGRITY_2026-06-07.md`;
+the staleness guard + loader assertion fail-loud on it.
+
+### Task 3 — tests
+`tests/afml/test_gates.py` (24 goldens: BH, drift-null binomial, Newey-West, Wilson,
+paper-protocol kill, stage-A/stage-B/delta-1 verdicts incl. minBTL/UNDERPOWERED,
+constant-edge N/A, annualization). Updated the 4 study test files (staleness, stopfill<engine,
+half-day, POWER exclusion, loader coverage). **Full suite: 2763 passed, 13 skipped, 2 xfailed,
+0 failed**; truncation-invariance suite still BLOCKING and green.
+
+### Task 4 — docs/logs
+Manual §5.8/§5.9 LOCK-027 amendment paragraphs; `DISCRETIONARY_PLAYBOOK.md §5` paper-protocol
+Wilson kill rule (supersedes the 2026-06-06 rule per LOCK-027); this PROGRESS entry + MASTER_LOG.
+
+### Hygiene
+No charter/registry mutated; no historical results/prereg/decision records edited; ORATS +
+`ORATS_BASE_URL` untouched; `ib_async` only; no Claude trailers. PR vs `main`; awaiting operator
+merge. **No study verdict changes — machinery only.**

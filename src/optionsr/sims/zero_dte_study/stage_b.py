@@ -20,12 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
-import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
 
 from optionsr.data.historical._orats_base import ORATS_BASE_URL, resolve_orats_token
-from optionsr.lib.afml.dsr import deflated_sharpe
+from optionsr.lib.afml.gates import stage_b_gate
 from optionsr.sims.zero_dte_costs import CostModel
 from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure, year_fraction_to_close
 
@@ -169,12 +167,19 @@ class StageBCell:
     structure: str
     n_events: int
     mean_pnl: float
-    net_sharpe: float
+    net_sharpe: float  # honest √(events/yr) annualization (LOCK-027 §3)
+    sharpe_legacy252: float  # legacy √252 (reported for comparability)
     auc: float
     path_ic: float
     dsr: float
+    events_per_year: float
+    min_btl_events: float
+    auc_na_by_design: bool  # constant-edge rule trigger (LOCK-027 §2)
+    path_ic_na_by_design: bool
     n_study: int
+    underpowered: bool  # n_events < minBTL ⇒ reported, NO FAIL, NO cemetery
     advanced: bool
+    verdict: str  # "ADVANCE" | "FAIL" | "UNDERPOWERED"
     pnl_ci_halfwidth: float
 
 
@@ -216,7 +221,7 @@ def run_stage_b(
     for (ind, dirn, win, hold), grp in events.groupby(keys, sort=False):
         is_long = bool(grp["is_long"].iloc[0])
         for structure in ("debit_vertical", "credit_vertical"):
-            pnls, edges = [], []
+            pnls, edges, times = [], [], []
             for _, e in grp.iterrows():
                 expiry = e["expiry"]
                 if expiry not in smile_cache:
@@ -241,7 +246,10 @@ def run_stage_b(
                 )
                 pnls.append(pnl)
                 edges.append(float(e["edge"]))
-            rows.append(_score_cell(ind, dirn, win, int(hold), structure, pnls, edges, n_study))
+                times.append(e["entry_et"])
+            rows.append(
+                _score_cell(ind, dirn, win, int(hold), structure, pnls, edges, times, n_study)
+            )
     return pd.DataFrame([vars(c) for c in rows])
 
 
@@ -253,71 +261,33 @@ def _score_cell(
     structure: str,
     pnls: list[float],
     edges: list[float],
+    times: list,
     n_study: int,
 ) -> StageBCell:
-    arr = np.asarray(pnls, dtype=float)
-    arr = arr[np.isfinite(arr)]
-    n = arr.size
-    if n < 30:
-        return StageBCell(
-            ind,
-            dirn,
-            win,
-            hold,
-            structure,
-            n,
-            float("nan"),
-            float("nan"),
-            float("nan"),
-            float("nan"),
-            float("nan"),
-            n_study,
-            False,
-            float("nan"),
-        )
-    mean_pnl = float(arr.mean())
-    std = float(arr.std(ddof=1))
-    # events/year for annualisation (assume ~252 trading days; events are per-event).
-    sharpe = (mean_pnl / std * math.sqrt(252.0)) if std > 0 else float("nan")
-    e = np.asarray(edges, dtype=float)[: len(pnls)]
-    e = e[np.isfinite(np.asarray(pnls, dtype=float))]
-    rho, _ = spearmanr(e, arr) if np.unique(e).size > 1 else (float("nan"), 0)
-    path_ic = float(rho) if np.isfinite(rho) else float("nan")
-    wins = (arr > 0).astype(int)
-    auc = _auc(wins, e) if wins.min() != wins.max() and np.unique(e).size > 1 else float("nan")
-    dsr = deflated_sharpe(pd.Series(arr), trial_count=n_study, kurtosis_method="pearson")
-    ci = 1.96 * std / math.sqrt(n)
-    advanced = bool(
-        np.isfinite(auc)
-        and auc >= 0.55
-        and np.isfinite(path_ic)
-        and path_ic >= 0.04
-        and dsr > 0.95
-        and np.isfinite(sharpe)
-        and sharpe > 1.0
-    )
+    """Score one (passer x structure) cell via the canonical ``gates.stage_b_gate``
+    (LOCK-027 §2/§3/§7) — minBTL/UNDERPOWERED, N/A-by-design AUC/IC for
+    constant-edge cells, √(events/yr) annualization + legacy column."""
+    g = stage_b_gate(net_pnls=pnls, edges=edges, event_times=times, n_study=n_study)
     return StageBCell(
-        ind,
-        dirn,
-        win,
-        hold,
-        structure,
-        n,
-        mean_pnl,
-        sharpe,
-        auc,
-        path_ic,
-        float(dsr),
-        n_study,
-        advanced,
-        ci,
+        indicator=ind,
+        direction=dirn,
+        window=win,
+        hold_min=hold,
+        structure=structure,
+        n_events=g.n_events,
+        mean_pnl=g.mean_pnl,
+        net_sharpe=g.net_sharpe,
+        sharpe_legacy252=g.sharpe_legacy252,
+        auc=g.auc,
+        path_ic=g.path_ic,
+        dsr=g.dsr,
+        events_per_year=g.events_per_year,
+        min_btl_events=g.min_btl_events,
+        auc_na_by_design=g.auc_na_by_design,
+        path_ic_na_by_design=g.path_ic_na_by_design,
+        n_study=g.n_study,
+        underpowered=g.underpowered,
+        advanced=g.advanced,
+        verdict=g.verdict,
+        pnl_ci_halfwidth=g.pnl_ci_halfwidth,
     )
-
-
-def _auc(y: np.ndarray, score: np.ndarray) -> float:
-    from sklearn.metrics import roc_auc_score
-
-    try:
-        return float(roc_auc_score(y, score))
-    except ValueError:
-        return float("nan")

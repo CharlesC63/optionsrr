@@ -5,20 +5,28 @@ FROZEN by ``optionsr_logs/decisions/ZERO_DTE_DELTA1_MOMCONT_TRIAL_PREREG_2026-06
 INFORMATIONAL delta-1 finding (``MomentumContinuation@15m / OPEN / long``) on SPY
 history strictly DISJOINT from the discovery window (quarantined: ET date ≥
 2024-06-03). **Pure delta-1 — no options, no I:SPX, ORATS untouched.** Reuses the
-study-2 engine (``confluence.py``) verbatim; the only new logic is the quarantine
+study-2 engine (``confluence.py``) verbatim; the new logic is the quarantine
 guard, the two frozen cells, and the §5 gate.
+
+**LOCK-027 (amended machinery, not a re-run).** The §5 verdict is produced by the
+single canonical helper ``optionsr.lib.afml.gates.delta1_oos_verdict`` (LOCK-027
+§7): the power gate is now ``n_events ≥ minBTL`` (UNDERPOWERED below it — no FAIL),
+per-event Sharpe is annualized by ``√(events/yr)`` (legacy ``√252`` kept), the
+binomial inherits the Stage-A drift-null null, and the gate evaluates the
+conservative ``net_stopfill`` (true stop-level fill) column, with ``net_engine``
+(breach-bar close) reported alongside (LOCK-027 §4). The #113 FAIL verdict on
+record is unchanged — this PR is machinery only.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import math
 from dataclasses import asdict, dataclass
 
 import numpy as np
 import pandas as pd
 
-from optionsr.lib.afml.dsr import deflated_sharpe
+from optionsr.lib.afml.gates import delta1_oos_verdict
 from optionsr.sims.zero_dte_study.confluence import (
     FRAME_HOLDS,
     build_confluence_events,
@@ -58,19 +66,27 @@ def assert_oos_only(
         )
 
 
-def cell_delta1_nets(events: pd.DataFrame, hold_min: int, *, tick: float = TICK) -> np.ndarray:
-    """Per-event delta-1 net returns for the OPEN/long cell at ``hold_min``.
-
-    delta1_table convention (long): ``net = (spy_exit - spy_entry)/spy_entry -
-    2*tick/spy_entry`` over the engine's level-invalidation/time-stop exit.
-    """
-    grp = events[
+def _open_long_subset(events: pd.DataFrame, hold_min: int) -> pd.DataFrame:
+    return events[
         (events["direction"] == "long")
         & (events["window"] == "OPEN")
         & (events["hold_min"] == hold_min)
     ]
+
+
+def cell_delta1_nets(
+    events: pd.DataFrame, hold_min: int, *, tick: float = TICK, exit_col: str = "spy_exit"
+) -> np.ndarray:
+    """Per-event delta-1 net returns for the OPEN/long cell at ``hold_min``.
+
+    delta1_table convention (long): ``net = (spy_exit - spy_entry)/spy_entry -
+    2*tick/spy_entry`` over the chosen exit column — ``spy_exit`` is the engine
+    (breach-bar close) exit; ``spy_exit_stopfill`` is the conservative true
+    stop-level fill (LOCK-027 §4; the gate uses it). Returns the finite nets.
+    """
+    grp = _open_long_subset(events, hold_min)
     se = grp["spy_entry"].to_numpy(dtype=float)
-    sx = grp["spy_exit"].to_numpy(dtype=float)
+    sx = grp[exit_col].to_numpy(dtype=float)
     with np.errstate(invalid="ignore", divide="ignore"):
         net = (sx - se) / se - 2.0 * tick / se  # long side: sign = +1
     return net[np.isfinite(net)]
@@ -84,13 +100,17 @@ class OOSCellResult:
     n_events: int
     stage_a_hit_rate: float
     binom_p: float
-    path_ic: float  # informational ONLY — NOT a gate (pre-reg §5)
+    path_ic: float  # informational ONLY — NOT a gate (pre-reg §5 / LOCK-027 §1)
     delta1_n: int
-    delta1_mean_net: float
-    delta1_net_sharpe: float
+    delta1_mean_net: float  # on net_stopfill (the gated column, LOCK-027 §4)
+    delta1_mean_net_engine: float  # breach-bar close (reported)
+    delta1_net_sharpe: float  # honest √(events/yr) on net_stopfill (LOCK-027 §3)
+    delta1_sharpe_legacy252: float
     delta1_hit_rate: float
     delta1_dsr: float
-    crit_n: bool
+    events_per_year: float
+    min_btl_events: float
+    crit_n: bool  # powered (n_events >= minBTL); False ⇒ UNDERPOWERED
     crit_binom: bool
     crit_delta1: bool
     verdict: str  # SURVIVE | FAIL | UNDERPOWERED
@@ -99,7 +119,8 @@ class OOSCellResult:
 def evaluate_cell(
     label: str, hold_min: int, sa: pd.DataFrame, events: pd.DataFrame
 ) -> OOSCellResult:
-    """Apply the pre-reg §5 gate to one cell from a precomputed Stage-A table + events."""
+    """Apply the LOCK-027 §5 gate to one cell from a precomputed Stage-A table +
+    events, via the canonical ``gates.delta1_oos_verdict``."""
     bars = FRAME_HOLDS["15m"][hold_min]
     cell_sa = sa[
         (sa["window"] == "OPEN") & (sa["direction"] == "long") & (sa["hold_min"] == hold_min)
@@ -109,35 +130,18 @@ def evaluate_cell(
     binp = float(cell_sa["binom_p"].iloc[0]) if len(cell_sa) else 1.0
     pic = float(cell_sa["path_ic"].iloc[0]) if len(cell_sa) else float("nan")
 
-    nets = cell_delta1_nets(events, hold_min)
-    nd = int(nets.size)
-    mean = float(nets.mean()) if nd else float("nan")
-    std = float(nets.std(ddof=1)) if nd > 1 else float("nan")
-    sharpe = (mean / std * math.sqrt(252.0)) if (nd > 1 and std > 0) else float("nan")
-    d1hit = float(np.mean(nets > 0)) if nd else float("nan")
-    # deflated_sharpe requires >= 30 returns; an underpowered cell (n<30) gets no DSR.
-    dsr = (
-        float(deflated_sharpe(pd.Series(nets), trial_count=N_TRIAL3, kurtosis_method="pearson"))
-        if nd >= 30
-        else float("nan")
+    grp = _open_long_subset(events, hold_min)
+    net_engine = cell_delta1_nets(events, hold_min, exit_col="spy_exit")
+    net_stopfill = (
+        cell_delta1_nets(events, hold_min, exit_col="spy_exit_stopfill")
+        if "spy_exit_stopfill" in events.columns
+        else net_engine
     )
+    times = grp["entry_et"] if "entry_et" in grp.columns else None
 
-    crit_n = n >= 30
-    crit_binom = bool(np.isfinite(binp) and binp < 0.05)
-    crit_delta1 = bool(
-        np.isfinite(mean)
-        and mean > 0
-        and np.isfinite(sharpe)
-        and sharpe > 1.0
-        and np.isfinite(dsr)
-        and dsr > 0.95
+    v = delta1_oos_verdict(
+        net_stopfill=net_stopfill, binom_p=binp, event_times=times, n_trials=N_TRIAL3
     )
-    if not crit_n:
-        verdict = "UNDERPOWERED"
-    elif crit_binom and crit_delta1:
-        verdict = "SURVIVE"
-    else:
-        verdict = "FAIL"
     return OOSCellResult(
         cell=label,
         hold_min=hold_min,
@@ -146,15 +150,19 @@ def evaluate_cell(
         stage_a_hit_rate=hit,
         binom_p=binp,
         path_ic=pic,
-        delta1_n=nd,
-        delta1_mean_net=mean,
-        delta1_net_sharpe=sharpe,
-        delta1_hit_rate=d1hit,
-        delta1_dsr=dsr,
-        crit_n=crit_n,
-        crit_binom=crit_binom,
-        crit_delta1=crit_delta1,
-        verdict=verdict,
+        delta1_n=v.n_events,
+        delta1_mean_net=v.mean_net,
+        delta1_mean_net_engine=float(net_engine.mean()) if net_engine.size else float("nan"),
+        delta1_net_sharpe=v.net_sharpe,
+        delta1_sharpe_legacy252=v.sharpe_legacy252,
+        delta1_hit_rate=v.hit_rate,
+        delta1_dsr=v.dsr,
+        events_per_year=v.events_per_year,
+        min_btl_events=v.min_btl_events,
+        crit_n=not v.underpowered,
+        crit_binom=v.crit_binom,
+        crit_delta1=v.crit_delta1,
+        verdict=v.verdict,
     )
 
 

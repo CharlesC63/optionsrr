@@ -6,6 +6,7 @@ import datetime as dt
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from optionsr.sims.zero_dte_costs import CostModel
 from optionsr.sims.zero_dte_pricer import Smile
@@ -47,13 +48,20 @@ class TestStructures:
         assert abs(bs_delta(5000.0, 5000.0, 0.01, 0.15, True) - 0.5) < 0.05
 
 
-def _events(n: int, *, drift: float) -> pd.DataFrame:
-    """n synthetic long events; exit_spot = entry_spot*(1+drift) for a known PnL sign."""
-    base = dt.datetime(2025, 1, 6, 9, 35)
+def _events(
+    n: int, *, drift: float, edge_const: bool = False, span_days: float = 0.0
+) -> pd.DataFrame:
+    """n synthetic long events; exit_spot = entry_spot*(1+drift) for a known PnL sign.
+
+    ``edge_const`` makes every event's edge identical (a rule-based constant-edge
+    trigger). ``span_days`` spreads ``entry_et`` over a window (for √(events/yr))."""
+    base = dt.datetime(2024, 6, 3, 9, 35)
     rows = []
     rng = np.random.default_rng(1)
     for i in range(n):
         es = 5000.0 + rng.normal(0, 5)
+        offset = (span_days / max(n - 1, 1)) * i if span_days else 0.0
+        entry = base + dt.timedelta(days=offset)
         rows.append(
             {
                 "indicator": "KdeSupportResistance",
@@ -64,10 +72,10 @@ def _events(n: int, *, drift: float) -> pd.DataFrame:
                 "exit_pos": i + 1,
                 "entry_spot": es,
                 "exit_spot": es * (1 + drift),
-                "entry_et": base,
-                "exit_et": base + dt.timedelta(minutes=5),
-                "expiry": dt.date(2025, 1, 6),
-                "edge": float(rng.normal(0, 1)),
+                "entry_et": entry,
+                "exit_et": entry + dt.timedelta(minutes=5),
+                "expiry": entry.date(),
+                "edge": 1.0 if edge_const else float(rng.normal(0, 1)),
                 "is_long": True,
             }
         )
@@ -82,16 +90,49 @@ class TestRunStageB:
         assert set(res["structure"]) == {"debit_vertical", "credit_vertical"}
         assert (res["n_study"] == 844).all()
         assert res["n_events"].iloc[0] == 40
+        # LOCK-027 columns flow through run_stage_b.
+        for col in (
+            "verdict",
+            "net_sharpe",
+            "sharpe_legacy252",
+            "events_per_year",
+            "min_btl_events",
+            "underpowered",
+            "auc_na_by_design",
+            "path_ic_na_by_design",
+        ):
+            assert col in res.columns
 
-    def test_dsr_at_large_n_blocks_advancement(self):
-        # Even a positive drift should NOT advance at N_study=844 (DSR deflation).
-        ev = _events(40, drift=0.001)
+    def test_dsr_at_large_n_is_underpowered_not_fail(self):
+        # At N_study=844 over a 2-year window the cell is structurally UNDERPOWERED
+        # (LOCK-027 §2) — reported, NOT a FAIL, NOT advanced, NOT cemetery-eligible.
+        ev = _events(40, drift=0.001, span_days=2 * 365)
         res = run_stage_b(ev, ev, n_study=844, cost=_cost(), smile_loader=lambda exp: _flat_smile())
-        assert not res["advanced"].any()  # honest multiple-testing hurdle
+        assert not res["advanced"].any()
+        assert (res["verdict"] == "UNDERPOWERED").all()
+        assert res["underpowered"].all()
+
+    def test_constant_edge_is_na_by_design(self):
+        # A rule-based constant edge ⇒ AUC/path-IC undefined ⇒ N/A-by-design, not
+        # NaN→FAIL (LOCK-027 §2).
+        ev = _events(40, drift=0.002, edge_const=True)
+        res = run_stage_b(ev, ev, n_study=844, cost=_cost(), smile_loader=lambda exp: _flat_smile())
+        assert res["auc_na_by_design"].all() and res["path_ic_na_by_design"].all()
+        assert res["auc"].isna().all() and res["path_ic"].isna().all()
+
+    def test_annualization_is_events_per_year(self):
+        ev = _events(144, drift=0.001, span_days=2 * 365.25)
+        res = run_stage_b(ev, ev, n_study=2, cost=_cost(), smile_loader=lambda exp: _flat_smile())
+        row = res.iloc[0]
+        assert row["events_per_year"] == pytest.approx(72.0, rel=0.05)
+        # honest Sharpe differs from the legacy √252 column by √(epy/252)
+        if np.isfinite(row["net_sharpe"]) and row["sharpe_legacy252"]:
+            ratio = row["net_sharpe"] / row["sharpe_legacy252"]
+            assert ratio == pytest.approx((row["events_per_year"] / 252.0) ** 0.5, rel=1e-6)
 
     def test_missing_smile_skips_event(self):
         ev = _events(40, drift=0.002)
         res = run_stage_b(ev, ev, n_study=844, cost=_cost(), smile_loader=lambda exp: None)
-        # No smile -> no priced events -> n_events 0 -> not advanced.
+        # No smile -> no priced events -> n_events 0 -> not advanced (UNDERPOWERED).
         assert (res["n_events"] == 0).all()
         assert not res["advanced"].any()

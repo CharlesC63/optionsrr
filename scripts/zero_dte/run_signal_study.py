@@ -95,7 +95,14 @@ def _append_cemetery(stage_b: pd.DataFrame) -> None:
     cem = pd.read_parquet(CEMETERY)
     now = dt.datetime.now(dt.UTC).isoformat()
     new = []
-    for _, c in stage_b[~stage_b["advanced"]].iterrows():
+    # LOCK-027 §2: only FAIL cells are cemeteried; UNDERPOWERED cells are reported,
+    # never buried (they may accrue events via paper/forward capture).
+    failed = (
+        stage_b[stage_b["verdict"] == "FAIL"]
+        if "verdict" in stage_b.columns
+        else stage_b[~stage_b["advanced"]]
+    )
+    for _, c in failed.iterrows():
         sid = (
             f"0dte_{c['indicator']}_{c['direction']}_{c['window']}_{c['hold_min']}_{c['structure']}"
         )

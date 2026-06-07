@@ -92,14 +92,21 @@ def _sa_row(hold_min: int, *, n: int, binom_p: float, hit: float = 0.62) -> pd.D
     )
 
 
-def _events(hold_min: int, exits: list[float], entry: float = 100.0) -> pd.DataFrame:
+def _events(
+    hold_min: int, exits: list[float], entry: float = 100.0, *, span_years: float = 4.0
+) -> pd.DataFrame:
+    """Synthetic OPEN/long events. ``entry_et`` is spread over ``span_years`` so the
+    √(events/yr) annualization and minBTL power gate (LOCK-027) have a real span."""
+    n = len(exits)
+    times = pd.date_range("2020-01-02 09:35", periods=n, freq=f"{span_years * 365.25 / n}D")
     return pd.DataFrame(
         {
             "direction": "long",
             "window": "OPEN",
             "hold_min": hold_min,
-            "spy_entry": [entry] * len(exits),
+            "spy_entry": [entry] * n,
             "spy_exit": exits,
+            "entry_et": times,
         }
     )
 
@@ -126,8 +133,19 @@ class TestGate:
 
     def test_underpowered_when_few_events(self):
         sa = _sa_row(15, n=20, binom_p=0.001)
+        # 10 events over a 4-year span is below minBTL ⇒ UNDERPOWERED (LOCK-027 §2).
         r = evaluate_cell("A", 15, sa, _events(15, [100.42, 100.52] * 10))
         assert not r.crit_n and r.verdict == "UNDERPOWERED"
+
+    def test_gate_evaluates_stopfill_and_reports_engine(self):
+        # With a stopfill column the gate evaluates net_stopfill; the engine column
+        # is reported separately (LOCK-027 §4). Here stopfill exits worse than the
+        # engine close, so the stopfill mean is below the engine mean.
+        sa = _sa_row(15, n=60, binom_p=0.001)
+        ev = _events(15, [100.42, 100.52] * 30)
+        ev["spy_exit_stopfill"] = ev["spy_exit"] - 0.30  # true stop fills worse
+        r = evaluate_cell("A", 15, sa, ev)
+        assert r.delta1_mean_net < r.delta1_mean_net_engine
 
 
 # --- end-to-end smoke on a synthetic pre-2024 frame --------------------------

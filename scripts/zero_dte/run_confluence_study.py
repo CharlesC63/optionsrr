@@ -33,6 +33,7 @@ from optionsr.sims.zero_dte_study.confluence import (
     build_confluence_events,
     build_frame_triggers,
     delta1_table,
+    ispx_session_coverage_warnings,
     resample_ohlcv_1m,
     run_confluence_stage_a,
     to_indexed,
@@ -73,6 +74,15 @@ def _resampler_crosscheck(ticker: str) -> None:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+
+    # LOCK-027 / Task-1.4 loader assertion: flag sessions where SPY has a full 1m
+    # RTH count but I:SPX/1m is starved (the corrupt-session signature) BEFORE any
+    # resampled frame can silently ffill prior-session spot.
+    spy_1m = load_intraday("SPY", "1m", source="auto", rth_only=True)
+    ispx_1m = load_intraday("I:SPX", "1m", source="auto", rth_only=True)
+    offenders = ispx_session_coverage_warnings(spy_1m, ispx_1m)
+    if offenders:
+        print(f"⚠ I:SPX coverage-starved sessions (staleness guard will skip): {offenders}")
 
     spy = {f: _frame("SPY", f) for f in FRAMES}
     ispx = {f: _frame("I:SPX", f) for f in FRAMES}
@@ -122,7 +132,11 @@ def main() -> None:
 
     # Stage-B: SPY-timed events, I:SPX spot, frozen smile + spread-crossing cost.
     events = build_confluence_events(passers, spy, ispx, ft)
-    print(f"Stage-B events: {len(events)} across {events['indicator'].nunique()} passers")
+    print(
+        f"Stage-B events: {len(events)} across {events['indicator'].nunique()} passers "
+        f"(skipped {events.attrs.get('n_skipped_stale', 0)} stale-I:SPX, excluded "
+        f"{events.attrs.get('n_excluded_power_lastbar', 0)} POWER last-bar; LOCK-027)"
+    )
 
     chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
     spot = float(
@@ -172,7 +186,14 @@ def _append_cemetery(stage_b: pd.DataFrame, n_study2: int) -> None:
     now = dt.datetime.now(dt.UTC).isoformat()
     reason = f"0DTE confluence study Stage-B FAIL: gate not cleared at N_study2={n_study2}"
     new = []
-    for _, c in stage_b[~stage_b["advanced"]].iterrows():
+    # LOCK-027 §2: only FAIL cells are cemeteried; UNDERPOWERED cells are reported,
+    # never buried (they may accrue events via paper/forward capture).
+    failed = (
+        stage_b[stage_b["verdict"] == "FAIL"]
+        if "verdict" in stage_b.columns
+        else stage_b[~stage_b["advanced"]]
+    )
+    for _, c in failed.iterrows():
         sid = f"0dte_conf_{c['indicator']}_{c['direction']}_{c['window']}_{c['hold_min']}_{c['structure']}"
         new.append(
             {

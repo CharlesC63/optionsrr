@@ -141,14 +141,18 @@ band. **Re-paste daily** — the levels are dated and the study header carries t
 This is declared **before** logging any trades, so the judgement cannot be moved after seeing
 results. It mirrors the study's pre-registration discipline.
 
-- **Minimum sample: N = 30 setups logged before ANY judgement.** No conclusions, no sizing-up,
-  no "it's working" before 30 completed setups. Every §1 setup that triggers is logged —
+- **Minimum sample: log to N = 100; judge one-shot at N = 50 and N = 100.** No conclusions, no
+  sizing-up, no "it's working" before the checkpoint. Every §1 setup that triggers is logged —
   winners, losers, and skips (with reason) — to avoid cherry-picking.
-- **Kill criteria (either one, evaluated only at N ≥ 30):**
-  1. **hit-rate < 55%** at N ≥ 30, **OR**
-  2. **cumulative net P&L < 0** at N ≥ 30.
-  Hitting either ⇒ the discretionary expression is **dead** for this data; stop and record it
-  (as the study recorded its FAIL). This is symmetric with the study's kill rule — a FAIL is an
+- **Kill criteria — LOCK-027 (supersedes the 2026-06-06 "hit-rate < 55% OR cum net < 0 at
+  N ≥ 30" rule per LOCK-027).** Evaluated **one-shot** at **N = 50** and **N = 100** (NOT
+  continuously — continuous monitoring inflated the old rule's false-kill to ~51%):
+  1. **Wilson 80%-upper-bound of hit-rate < 0.55** ⇒ kill, **OR**
+  2. **cumulative net P&L < 0 at N = 100** ⇒ kill.
+  The old N ≥ 30 rule had a **28.6%** one-shot false-kill on a TRUE 60% edge (Audit
+  2026-06-07, Finding 5); the Wilson rule cuts that to **~5.7%** at modest cost. Computed by
+  `optionsr.lib.afml.gates.paper_protocol_kill(hits, n, cum_net)`. Hitting either ⇒ the
+  discretionary expression is **dead** for this data; stop and record it — a FAIL is an
   acceptable, reportable outcome.
 - **Log every trade** to `data/paper/trades.csv` (committed header template), one row per setup:
 

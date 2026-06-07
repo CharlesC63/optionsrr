@@ -29,6 +29,21 @@ from .bars import dollar_bars, premium_imbalance_bars
 from .cpcv import PurgedCPCV
 from .dsr import deflated_sharpe
 from .frac_diff import find_min_d, frac_diff_FFD
+from .gates import (
+    Delta1Verdict,
+    StageACellScreen,
+    StageBGateResult,
+    benjamini_hochberg,
+    delta1_oos_verdict,
+    drift_null_prob,
+    finalize_stage_a_grid,
+    newey_west_tstat,
+    paper_protocol_kill,
+    stage_a_screen,
+    stage_b_gate,
+    wilson_score_interval,
+    wilson_upper_bound,
+)
 from .haircut import HaircutResult, harvey_liu_haircut
 from .importance import mda, mdi, sfi, shap_importance
 from .labels import filtered_triple_barrier, triple_barrier_labels
@@ -37,23 +52,36 @@ from .pbo import compute_pbo
 from .weights import time_decay, uniqueness_x_return
 
 __all__ = [
+    "Delta1Verdict",
     "HaircutResult",
     "PurgedCPCV",
+    "StageACellScreen",
+    "StageBGateResult",
+    "benjamini_hochberg",
     "compute_pbo",
     "deflated_sharpe",
+    "delta1_oos_verdict",
     "dollar_bars",
+    "drift_null_prob",
     "false_strategy_min_backtest_length",
     "filtered_triple_barrier",
+    "finalize_stage_a_grid",
     "find_min_d",
     "frac_diff_FFD",
     "harvey_liu_haircut",
     "mda",
     "mdi",
     "min_backtest_length",
+    "newey_west_tstat",
+    "paper_protocol_kill",
     "premium_imbalance_bars",
     "sfi",
     "shap_importance",
+    "stage_a_screen",
+    "stage_b_gate",
     "time_decay",
     "triple_barrier_labels",
     "uniqueness_x_return",
+    "wilson_score_interval",
+    "wilson_upper_bound",
 ]
