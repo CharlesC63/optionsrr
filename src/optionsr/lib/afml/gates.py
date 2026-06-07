@@ -71,6 +71,7 @@ __all__ = [
     "stage_a_screen",
     "stage_b_gate",
     "wilson_score_interval",
+    "wilson_upper_bound",
 ]
 
 # --- pre-registered thresholds (LOCK-027; defined ONCE, here) -----------------
@@ -180,18 +181,36 @@ def newey_west_tstat(x: Sequence[float] | _FloatArray, lag: int) -> float:
     return mean / se
 
 
-def wilson_score_interval(successes: int, n: int, confidence: float = 0.80) -> tuple[float, float]:
-    """Two-sided Wilson (1927) score interval for a binomial proportion at the
-    given (two-sided) ``confidence``. The upper bound of the 80 % interval drives
-    the LOCK-027 §5 paper-protocol kill rule."""
-    if n <= 0:
-        return (0.0, 1.0)
-    z = float(norm.ppf(0.5 + confidence / 2.0))
+def _wilson_bounds(successes: int, n: int, z: float) -> tuple[float, float]:
+    """Wilson (1927) score interval bounds for a given z-multiplier."""
     phat = min(max(successes / n, 0.0), 1.0)
     denom = 1.0 + z * z / n
     center = (phat + z * z / (2.0 * n)) / denom
     half = (z * math.sqrt(phat * (1.0 - phat) / n + z * z / (4.0 * n * n))) / denom
     return (center - half, center + half)
+
+
+def wilson_score_interval(successes: int, n: int, confidence: float = 0.80) -> tuple[float, float]:
+    """**Two-sided** Wilson (1927) score interval for a binomial proportion at the
+    given two-sided ``confidence`` (z = Φ⁻¹(0.5 + confidence/2)). The LOCK-027 §5
+    kill rule does NOT use this — it uses the ONE-SIDED :func:`wilson_upper_bound`."""
+    if n <= 0:
+        return (0.0, 1.0)
+    z = float(norm.ppf(0.5 + confidence / 2.0))
+    return _wilson_bounds(successes, n, z)
+
+
+def wilson_upper_bound(successes: int, n: int, confidence: float = 0.80) -> float:
+    """**One-sided** Wilson (1927) upper confidence bound at ``confidence``
+    (z = Φ⁻¹(confidence)). This is the "Wilson 80 % upper bound" of LOCK-027 §5 /
+    the audit Finding 5 — the one-sided reading is the only one that reproduces the
+    pre-registered exact-binomial calibration (N=50: false-kill ~5.7 % on a true
+    60 % edge, null-kill ~44.5 %); the two-sided 80 % interval's upper edge does
+    not (~1.6 % / ~24 %)."""
+    if n <= 0:
+        return 1.0
+    z = float(norm.ppf(confidence))
+    return _wilson_bounds(successes, n, z)[1]
 
 
 def paper_protocol_kill(
@@ -203,18 +222,18 @@ def paper_protocol_kill(
     hit_floor: float = 0.55,
 ) -> dict[str, float | bool | int]:
     """LOCK-027 §5 paper-protocol kill decision (evaluated one-shot at N=50 and
-    N=100 by the operator). Kill iff the Wilson ``confidence``-upper-bound of the
-    hit-rate is below ``hit_floor``; the cum-net leg kills iff ``cum_net < 0`` at
-    ``n >= 100``. Supersedes the 2026-06-06 "hit < 55 % OR cum net < 0 at N≥30"
-    rule (false-kill 28.6 % one-shot on a true 60 % edge → ~5.7 %)."""
-    lo, hi = wilson_score_interval(hits, n, confidence)
+    N=100 by the operator). Kill iff the **one-sided** Wilson ``confidence``-upper-
+    bound of the hit-rate is below ``hit_floor``; the cum-net leg kills iff
+    ``cum_net < 0`` at ``n >= 100``. Supersedes the 2026-06-06 "hit < 55 % OR cum
+    net < 0 at N≥30" rule (false-kill 28.6 % one-shot on a true 60 % edge → ~5.7 %
+    at N=50 under the one-sided 80 % bound)."""
+    hi = wilson_upper_bound(hits, n, confidence)
     kill_hit = bool(hi < hit_floor)
     kill_cum = bool(cum_net is not None and n >= 100 and cum_net < 0.0)
     return {
         "n": n,
         "hits": hits,
         "hit_rate": (hits / n) if n else float("nan"),
-        "wilson_lower": lo,
         "wilson_upper": hi,
         "kill_hit_rate": kill_hit,
         "kill_cum_net": kill_cum,

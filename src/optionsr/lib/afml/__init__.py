@@ -42,6 +42,7 @@ from .gates import (
     stage_a_screen,
     stage_b_gate,
     wilson_score_interval,
+    wilson_upper_bound,
 )
 from .haircut import HaircutResult, harvey_liu_haircut
 from .importance import mda, mdi, sfi, shap_importance
@@ -82,4 +83,5 @@ __all__ = [
     "triple_barrier_labels",
     "uniqueness_x_return",
     "wilson_score_interval",
+    "wilson_upper_bound",
 ]

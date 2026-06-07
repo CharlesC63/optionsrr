@@ -86,19 +86,38 @@ class TestNeweyWest:
 
 
 class TestWilsonAndPaperProtocol:
-    def test_wilson_golden_30_of_50(self):
+    def test_two_sided_interval_golden(self):
+        # The general two-sided interval (z=Φ⁻¹(0.90)=1.2816) — NOT what the kill rule uses.
         lo, hi = g.wilson_score_interval(30, 50, 0.80)
         assert lo == pytest.approx(0.5094, abs=1e-3)
         assert hi == pytest.approx(0.6843, abs=1e-3)
 
+    def test_one_sided_upper_bound_golden(self):
+        # LOCK-027 §5 "Wilson 80% upper bound" = one-sided (z=Φ⁻¹(0.80)=0.8416).
+        assert g.wilson_upper_bound(30, 50, 0.80) == pytest.approx(0.6565, abs=1e-3)
+        # the kill rule reads the one-sided bound, NOT the two-sided edge
+        assert g.paper_protocol_kill(30, 50)["wilson_upper"] == pytest.approx(0.6565, abs=1e-3)
+
+    def test_calibration_reproduces_audit_finding5(self):
+        # Exact-binomial: one-sided 80% upper-bound kill at N=50 -> false-kill ~5.7%
+        # on a true 60% edge, null-kill ~44.5% on a true 50% (LOCK-027 §5 / Finding 5).
+        from scipy.stats import binom
+
+        def false_kill(p_true: float, n: int = 50, floor: float = 0.55) -> float:
+            ks = np.arange(n + 1)
+            up = np.array([g.wilson_upper_bound(int(k), n, 0.80) for k in ks])
+            return float(binom.pmf(ks, n, p_true)[up < floor].sum())
+
+        assert false_kill(0.60) == pytest.approx(0.057, abs=0.005)
+        assert false_kill(0.50) == pytest.approx(0.445, abs=0.01)
+
     def test_kill_when_wilson_upper_below_floor(self):
-        # 22/50 (44%): Wilson-80 upper ~0.530 < 0.55 -> kill
+        # 22/50 (44%): one-sided upper ~0.4995 < 0.55 -> kill
         k = g.paper_protocol_kill(22, 50)
         assert k["wilson_upper"] < 0.55 and k["kill_hit_rate"] and k["kill"]
 
     def test_no_kill_on_borderline_56pct(self):
-        # 28/50 (56%): upper ~0.647 >= 0.55 -> survives (the false-kill the old
-        # hit<55 rule produced)
+        # 28/50 (56%): one-sided upper ~0.6178 >= 0.55 -> survives
         k = g.paper_protocol_kill(28, 50)
         assert not k["kill_hit_rate"] and not k["kill"]
 
