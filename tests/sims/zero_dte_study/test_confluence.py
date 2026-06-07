@@ -18,11 +18,13 @@ import pytest
 from optionsr.sims.zero_dte_study.confluence import (
     FRAME_HOLDS,
     K_CONFLUENCE,
+    FrameTriggers,
     align_htf_vote,
     build_c1,
     build_c2,
     build_confluence_events,
     delta1_table,
+    ispx_session_coverage_warnings,
     net_vote,
     resample_ohlcv_1m,
     run_confluence_stage_a,
@@ -266,8 +268,6 @@ def test_run_confluence_stage_a_full_320_grid():
 
 class TestStageBEvents:
     def _scenario(self, hold_min: int, spy_low_breach_at: int | None = None):
-        from optionsr.sims.zero_dte_study.confluence import FrameTriggers
-
         idx = pd.date_range(_UTC_0930, periods=12, freq="5min", tz="UTC")  # 09:30..10:25
         close = 100.0 + np.arange(12)
         low = close - 1.0
@@ -320,6 +320,175 @@ class TestStageBEvents:
         d1 = delta1_table(ev, tick=0.01)
         assert len(d1) == 1
         row = d1.iloc[0]
-        # long: (103-102)/102 - 2*0.01/102
-        assert row["mean_net_ret"] == pytest.approx((103 - 102) / 102 - 0.02 / 102)
+        # long, no breach: engine == stopfill == (103-102)/102 - 2*0.01/102 (LOCK-027 §4)
+        expected = (103 - 102) / 102 - 0.02 / 102
+        assert row["mean_net_engine"] == pytest.approx(expected)
+        assert row["mean_net_stopfill"] == pytest.approx(expected)
         assert row["n_events"] == 1 and row["hit_rate"] == 1.0
+
+
+# --- LOCK-027 engine fixes: staleness, stopfill, half-day, POWER exclusion ----
+
+_N5M = 12  # one 09:30..10:25 session of 5-min bars
+
+
+def _spy_session(n: int = _N5M, *, last_min_et: str | None = None) -> pd.DataFrame:
+    """One RTH session of 5m SPY bars. If ``last_min_et`` is given (e.g. '12:55'),
+    the session ends there (a half-day); otherwise it runs from 09:30 for n bars."""
+    if last_min_et is not None:
+        start = pd.Timestamp("2026-01-05 14:30", tz="UTC")  # 09:30 ET
+        end = pd.Timestamp(f"2026-01-05 {last_min_et}", tz="UTC") + pd.Timedelta(hours=5)
+        idx = pd.date_range(start, end, freq="5min")
+    else:
+        idx = pd.date_range(_UTC_0930, periods=n, freq="5min", tz="UTC")
+    m = len(idx)
+    close = 100.0 + np.arange(m)
+    return pd.DataFrame(
+        {
+            "open": close,
+            "high": close + 1.0,
+            "low": close - 1.0,
+            "close": close,
+            "volume": np.ones(m),
+        },
+        index=idx,
+    )
+
+
+def _passers_c1(window: str = "OPEN", hold_min: int = 5) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "family": "C1",
+                "frame": "5m",
+                "indicator": "C1_confluence",
+                "direction": "long",
+                "window": window,
+                "hold_min": hold_min,
+            }
+        ]
+    )
+
+
+def _ft_cross_at(idx: pd.DatetimeIndex, cross_bar: int) -> FrameTriggers:
+    nv = pd.Series(np.where(np.arange(len(idx)) >= cross_bar, 5.0, 0.0), index=idx)
+    return FrameTriggers(trig={"5m": {}}, nv={"5m": nv})
+
+
+class TestStalenessGuard:
+    def test_fresh_ispx_keeps_event(self):
+        spy = _spy_session()
+        ispx = spy.copy()
+        ispx["close"] = spy["close"] + 5000.0
+        ft = _ft_cross_at(spy.index, 2)
+        ev = build_confluence_events(_passers_c1(), {"5m": spy}, {"5m": ispx}, ft=ft)
+        assert len(ev) == 1 and ev.attrs["n_skipped_stale"] == 0
+
+    def test_stale_ispx_skips_event(self):
+        # Event fires at bar 2 (09:40); drop the I:SPX bars at/just before it so the
+        # nearest real I:SPX bar is 09:30 (10 min stale > 5) -> the event is skipped.
+        spy = _spy_session()
+        ispx = spy.copy()
+        ispx["close"] = spy["close"] + 5000.0
+        ispx = ispx.drop(ispx.index[[1, 2, 3]])
+        ft = _ft_cross_at(spy.index, 2)
+        ev = build_confluence_events(_passers_c1(), {"5m": spy}, {"5m": ispx}, ft=ft)
+        assert len(ev) == 0 and ev.attrs["n_skipped_stale"] == 1
+
+
+class TestStopfillVsEngine:
+    def test_stopfill_below_engine_on_bounce(self):
+        # Long, hold 15m (3 bars on 5m). Bar 3 breaches the entry low but CLOSES back
+        # up: engine exits at the (high) breach-bar close, the true stop fills at the
+        # (low) stop level -> net_stopfill < net_engine (LOCK-027 §4).
+        idx = pd.date_range(_UTC_0930, periods=_N5M, freq="5min", tz="UTC")
+        close = 100.0 + np.arange(_N5M, dtype=float)
+        high = close + 1.0
+        low = close - 1.0
+        open_ = close.copy()
+        low[3] = 90.0  # breach: low[3] << low[2]
+        close[3] = 106.0  # but closes back up (a bounce)
+        open_[3] = 103.0  # stop fills at min(low[2], open[3]) = low[2]
+        spy = pd.DataFrame(
+            {"open": open_, "high": high, "low": low, "close": close, "volume": np.ones(_N5M)},
+            index=idx,
+        )
+        ispx = spy.copy()
+        ispx["close"] = spy["close"] + 5000.0
+        ispx["high"] = spy["high"] + 5000.0
+        ispx["low"] = spy["low"] + 5000.0
+        ft = _ft_cross_at(idx, 2)
+        ev = build_confluence_events(_passers_c1(hold_min=15), {"5m": spy}, {"5m": ispx}, ft=ft)
+        assert len(ev) == 1
+        row = ev.iloc[0]
+        assert bool(row["breached"]) and row["exit_pos"] == 3
+        assert row["spy_exit_stopfill"] < row["spy_exit"]
+        d1 = delta1_table(ev)
+        assert d1.iloc[0]["mean_net_stopfill"] < d1.iloc[0]["mean_net_engine"]
+
+
+class TestHalfDayAndPowerExclusion:
+    def test_half_day_tagged(self):
+        spy = _spy_session(last_min_et="12:55")  # early 13:00 close
+        ispx = spy.copy()
+        ispx["close"] = spy["close"] + 5000.0
+        ft = _ft_cross_at(spy.index, 2)
+        ev = build_confluence_events(_passers_c1(), {"5m": spy}, {"5m": ispx}, ft=ft)
+        assert len(ev) == 1 and bool(ev.iloc[0]["is_half_day"])
+
+    def test_full_day_not_half(self):
+        spy = _spy_session(last_min_et="15:55")
+        ispx = spy.copy()
+        ispx["close"] = spy["close"] + 5000.0
+        ft = _ft_cross_at(spy.index, 2)
+        ev = build_confluence_events(_passers_c1(), {"5m": spy}, {"5m": ispx}, ft=ft)
+        assert len(ev) == 1 and not bool(ev.iloc[0]["is_half_day"])
+
+    def test_power_last_bar_event_excluded(self):
+        # A POWER-window event firing on the session's LAST bar has fwd ≡ 0
+        # (guaranteed loss) and is excluded (LOCK-027 / Finding 4).
+        idx = pd.date_range(_UTC_0930, periods=78, freq="5min", tz="UTC")  # 09:30..15:55
+        close = 100.0 + np.arange(78, dtype=float)
+        spy = pd.DataFrame(
+            {
+                "open": close,
+                "high": close + 1,
+                "low": close - 1,
+                "close": close,
+                "volume": np.ones(78),
+            },
+            index=idx,
+        )
+        ispx = spy.copy()
+        ispx["close"] = spy["close"] + 5000.0
+        last = len(idx) - 1  # 15:55 ET, inside POWER (15:30-16:00) and the session end
+        ft = _ft_cross_at(idx, last)  # crossing up exactly on the last bar
+        ev = build_confluence_events(_passers_c1(window="POWER"), {"5m": spy}, {"5m": ispx}, ft=ft)
+        assert len(ev) == 0 and ev.attrs["n_excluded_power_lastbar"] == 1
+
+
+class TestLoaderCoverageWarning:
+    def _one_min(self, n: int, day: str = "2024-08-22") -> pd.DataFrame:
+        ts = pd.date_range(f"{day} 13:30", periods=n, freq="1min", tz="UTC")  # 09:30 ET (EDT)
+        c = 100.0 + np.arange(n)
+        return pd.DataFrame(
+            {
+                "timestamp": ts,
+                "open": c,
+                "high": c + 1,
+                "low": c - 1,
+                "close": c,
+                "volume": np.ones(n),
+            }
+        )
+
+    def test_starved_ispx_session_flagged(self):
+        spy_1m = self._one_min(390)  # full RTH 1m count
+        ispx_1m = self._one_min(200)  # starved (< 300)
+        offenders = ispx_session_coverage_warnings(spy_1m, ispx_1m)
+        assert offenders == ["2024-08-22"]
+
+    def test_balanced_sessions_clean(self):
+        spy_1m = self._one_min(390)
+        ispx_1m = self._one_min(385)
+        assert ispx_session_coverage_warnings(spy_1m, ispx_1m) == []

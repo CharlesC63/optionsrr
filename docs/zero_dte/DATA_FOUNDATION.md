@@ -49,6 +49,28 @@ the decision record.
 - **Shallow SPY intraday candles** (UW) under `data/cache/intraday/SPY/` remain
   the `source="uw"` fallback.
 
+## Known I:SPX 1m feed gaps (LOCK-027 repair, 2026-06-07)
+
+The validation audit (`optionsr_logs/audits/VALIDATION_FALSE_NEGATIVE_AUDIT_2026-06-07.md`)
+found two sessions where SPY had a full 390-bar RTH 1m count but I:SPX/1m was
+starved — the `method="ffill"` reindex silently injected prior spot. Re-ingested
+2026-06-07 (`backfill_massive_intraday.py` semantics, force-overwrite of the two
+month partitions). Outcome:
+
+| Session | SPY 1m RTH | I:SPX 1m RTH (before) | After re-pull | Status |
+|---|---:|---:|---:|---|
+| 2025-09-09 | 390 | 182 (morning missing) | **390** | **REPAIRED** — Massive now serves the full session |
+| 2024-08-22 | 390 | 121 (only 09:30–11:30) | 121 | **FEED-PERMANENT** — Massive serves only the morning; no afternoon I:SPX bars exist upstream |
+
+2024-08-22 is a **feed-permanent** upstream gap; it is **not** silently tolerated:
+the LOCK-027 I:SPX **staleness guard** (`confluence.build_confluence_events`, > 5 min
+stale ⇒ skip + `n_skipped_stale`) drops any event whose entry/exit label has no fresh
+I:SPX bar, and the loader assertion
+(`confluence.ispx_session_coverage_warnings`, SPY ≥ 380 1m but I:SPX/1m < 300 ⇒ loud
+warning) flags the session at load time. Integrity report:
+`optionsr_logs/audits/ISPX_REPAIR_INTEGRITY_2026-06-07.md`. (The store itself is
+gitignored; only this documentation and the integrity report are committed.)
+
 ## Hold-grid backtestability (operator scalp tiers)
 
 The scalp profile (typical hold 5–10 min, hard max 30–60 min) maps to the

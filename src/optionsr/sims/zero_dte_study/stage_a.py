@@ -1,15 +1,23 @@
 """Stage-A underlying screen for the 0DTE signal study (Tier-H).
 
-Per the pre-registration (§4/§9): for each cell ``(indicator, direction, window,
-hold)`` compute the event count, directional hit-rate, mean signed return, and the
-**path-IC** (Spearman of the signed ``edge`` vs the forward I:SPX return over
-in-window bars). Forward returns truncate at the 16:00 ET session close (0DTE — no
-overnight carry). The locked purged CPCV (``PurgedCPCV(6, 2, 0.01)``) is run for
-fold-stability reporting only — the triggers are rule-based (no fitting), so the
-full in-window path IS the OOS path (manual §5.9 path-level inference).
+Per the pre-registration (§4/§9) for each cell ``(indicator, direction, window,
+hold)`` the engine computes the event count, directional hit-rate, mean signed
+return, and the all-bars **path-IC**. Forward returns truncate at the 16:00 ET
+session close (0DTE — no overnight carry). The locked purged CPCV
+(``PurgedCPCV(6, 2, 0.01)``) is run for fold-stability reporting only — the
+triggers are rule-based (no fitting), so the full in-window path IS the OOS path
+(manual §5.9 path-level inference).
 
-Pass rule (pre-registered, FROZEN): ``path-IC >= 0.04`` AND ``n_events >= 30`` AND
-one-sided binomial ``hit_rate > 0.5`` at ``p < 0.05``. Every cell is reported.
+**LOCK-027 §1 screen (amended).** The all-bars path-IC ≥ 0.04 arm is DEMOTED to a
+reported diagnostic (column ``path_ic`` stays, gate removed — it was the audit's
+highest-confidence false-negative mechanism). The screen verdict is now produced
+by the single canonical helper ``optionsr.lib.afml.gates`` (LOCK-027 §7 — no
+module outside ``lib/afml/`` may hand-roll a screen verdict): a one-sided binomial
+vs the in-window **drift null** (``binom_p``; the legacy vs-0.5 value is kept as
+``binom_p_vs_half``), a minimum-economic-effect leg (mean net ≥ 1 bp/event AND
+cluster-robust Newey-West ``t_stat`` ≥ 2), and a grid-level Benjamini-Hochberg
+FDR at q = 0.10 (``bh_fdr_pass``). ``n_events ≥ 30`` unchanged. Every cell is
+reported.
 """
 
 from __future__ import annotations
@@ -18,9 +26,15 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binomtest, spearmanr
+from scipy.stats import spearmanr
 
 from optionsr.lib.afml.cpcv import PurgedCPCV
+from optionsr.lib.afml.gates import (
+    drift_null_prob,
+    finalize_stage_a_grid,
+    max_overlapping_holds,
+    stage_a_screen,
+)
 from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
 
 # ET time-of-day windows (minute-of-day bounds, [lo, hi)) — pre-reg §3.
@@ -33,10 +47,6 @@ WINDOWS: dict[str, tuple[int, int]] = {
 # Hold grid in 5-min bars — pre-reg §4.
 HOLDS: dict[int, int] = {5: 1, 10: 2, 15: 3, 30: 6, 60: 12}
 
-PASS_IC = 0.04
-PASS_MIN_EVENTS = 30
-PASS_ALPHA = 0.05
-
 
 @dataclass(frozen=True)
 class StageACell:
@@ -47,11 +57,18 @@ class StageACell:
     n_events: int
     hit_rate: float
     mean_ret: float
-    path_ic: float
+    drift_null: float
+    binom_p: float  # one-sided binomial vs the in-window drift null (LOCK-027 §1)
+    binom_p_vs_half: float  # legacy vs-0.5 (reported, not gating)
+    mean_net_bps: float
+    t_stat: float  # cluster-robust Newey-West HAC t on mean net
+    path_ic: float  # DIAGNOSTIC ONLY (demoted, LOCK-027 §1)
     ic_fold_mean: float
     ic_fold_std: float
-    binom_p: float
-    passed: bool
+    crit_n: bool
+    crit_economic: bool
+    bh_fdr_pass: bool  # set at grid level by finalize_stage_a_grid
+    passed: bool  # set at grid level by finalize_stage_a_grid
 
 
 def _et_minute_and_date(index: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray]:
@@ -116,49 +133,46 @@ def evaluate_cell(
     direction: str,
     window: str,
     hold_min: int,
+    hold_bars: int,
     in_window: np.ndarray,
     fire: np.ndarray,
     edge: np.ndarray,
     fwd_ret_long: np.ndarray,
+    drift_null: float,
     path_ic: float,
     ic_fold_mean: float,
     ic_fold_std: float,
 ) -> StageACell:
-    """Build one Stage-A cell. ``fwd_ret_long`` is the long-convention return; the
-    short cell flips its sign for hit-rate/mean."""
+    """Build one Stage-A cell via the canonical ``gates.stage_a_screen`` (LOCK-027
+    §1). ``fwd_ret_long`` is the long-convention return; the short cell flips its
+    sign. ``drift_null`` is the direction-matched in-window null. ``bh_fdr_pass`` /
+    ``passed`` are placeholders set later by ``finalize_stage_a_grid``."""
     ev = in_window & fire & np.isfinite(fwd_ret_long)
-    n = int(ev.sum())
     rets = fwd_ret_long[ev]
     if direction == "short":
         rets = -rets
-    if n > 0:
-        hit_rate = float(np.mean(rets > 0))
-        mean_ret = float(np.mean(rets))
-        wins = int(np.sum(rets > 0))
-        binom_p = float(binomtest(wins, n, 0.5, alternative="greater").pvalue)
-    else:
-        hit_rate = mean_ret = float("nan")
-        binom_p = 1.0
-    passed = bool(
-        np.isfinite(path_ic)
-        and path_ic >= PASS_IC
-        and n >= PASS_MIN_EVENTS
-        and hit_rate > 0.5
-        and binom_p < PASS_ALPHA
-    )
+    nw_lag = max_overlapping_holds(np.flatnonzero(ev), hold_bars)
+    s = stage_a_screen(rets, drift_null=drift_null, path_ic=path_ic, nw_lag=nw_lag)
     return StageACell(
         indicator=indicator,
         direction=direction,
         window=window,
         hold_min=hold_min,
-        n_events=n,
-        hit_rate=hit_rate,
-        mean_ret=mean_ret,
-        path_ic=path_ic,
+        n_events=s.n_events,
+        hit_rate=s.hit_rate,
+        mean_ret=s.mean_ret,
+        drift_null=s.drift_null,
+        binom_p=s.binom_p,
+        binom_p_vs_half=s.binom_p_vs_half,
+        mean_net_bps=s.mean_net_bps,
+        t_stat=s.t_stat,
+        path_ic=s.path_ic,
         ic_fold_mean=ic_fold_mean,
         ic_fold_std=ic_fold_std,
-        binom_p=binom_p,
-        passed=passed,
+        crit_n=s.crit_n,
+        crit_economic=s.crit_economic,
+        bh_fdr_pass=False,
+        passed=False,
     )
 
 
@@ -167,15 +181,20 @@ def run_stage_a(
     triggers: dict[str, TriggerSignals] | None = None,
     *,
     holds: dict[int, int] | None = None,
+    apply_grid_fdr: bool = True,
 ) -> pd.DataFrame:
     """Run the full Stage-A grid (N indicators x long/short x 4 windows x 5 holds).
 
     ``df`` must be an RTH OHLCV frame with a tz-aware (UTC) ``DatetimeIndex``.
-    ``holds`` maps nominal hold minutes -> bar count for this frame (defaults to the
-    5-min mapping ``HOLDS``; the confluence study passes a per-frame mapping). The
-    nominal hold minutes (dict keys) are what label each cell's ``hold_min``, so a
-    cell is identified by ``(indicator, direction, window, hold_min)`` independent of
-    frame. Returns one row per cell, every cell reported.
+    ``holds`` maps nominal hold minutes -> bar count for this frame (defaults to
+    the 5-min mapping ``HOLDS``). The nominal hold minutes label each cell's
+    ``hold_min`` so a cell is identified by ``(indicator, direction, window,
+    hold_min)`` independent of frame.
+
+    The LOCK-027 §1 grid-level Benjamini-Hochberg FDR (``finalize_stage_a_grid``)
+    is applied here when ``apply_grid_fdr`` is True. The confluence study sets it
+    False per-block and finalizes ONCE across the full concatenated grid so the
+    FDR family is the whole study, not each block.
     """
     if not isinstance(df.index, pd.DatetimeIndex) or df.index.tz is None:
         raise ValueError("run_stage_a requires a tz-aware (UTC) DatetimeIndex")
@@ -191,25 +210,36 @@ def run_stage_a(
         short_fire = sig.short_fire.to_numpy(dtype=bool)
         for window, (lo, hi) in WINDOWS.items():
             in_window = (minute >= lo) & (minute < hi)
-            for hold_min in holds:
+            for hold_min, hold_bars in holds.items():
                 fwd = fwd_cache[hold_min]
                 in_fin = in_window & np.isfinite(edge) & np.isfinite(fwd)
                 path_ic = _path_ic(edge[in_window], fwd[in_window])
                 ic_m, ic_s = _cpcv_fold_ic(edge[in_fin], fwd[in_fin])
-                for direction, fire in (("long", long_fire), ("short", short_fire)):
+                # In-window drift null per direction: P(signed fwd > 0) over the
+                # SAME (window, hold) population path-IC is computed on.
+                pop = fwd[in_window]
+                drift_long = drift_null_prob(pop)
+                drift_short = drift_null_prob(-pop)
+                for direction, fire, drift in (
+                    ("long", long_fire, drift_long),
+                    ("short", short_fire, drift_short),
+                ):
                     rows.append(
                         evaluate_cell(
                             indicator=name,
                             direction=direction,
                             window=window,
                             hold_min=hold_min,
+                            hold_bars=hold_bars,
                             in_window=in_window,
                             fire=fire,
                             edge=edge,
                             fwd_ret_long=fwd,
+                            drift_null=drift,
                             path_ic=path_ic,
                             ic_fold_mean=ic_m,
                             ic_fold_std=ic_s,
                         )
                     )
-    return pd.DataFrame([vars(c) for c in rows])
+    out = pd.DataFrame([vars(c) for c in rows])
+    return finalize_stage_a_grid(out) if apply_grid_fdr else out

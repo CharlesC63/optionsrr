@@ -341,9 +341,36 @@ Run **all three** every backtest, log to feature registry:
 - **`N`** is the OptionsRR-local trial manifest count, incremented atomically by `scripts/log_trial.py` for every backtest that completes. Cemetery entries from OptionsR count as historical trials only if their config has been re-evaluated under OptionsRR's pipeline.
 - **MinBTL** is computed per Ch 12 and logged. A sleeve with MinBTL > available history is not promotable.
 
+> **Amendment — LOCK-027 (2026-06-07, validation-stack recalibration).** For
+> **per-event studies** (the 0DTE study engine and any future event/crossing
+> screen), the methodology above is operationalised by the single canonical helper
+> `optionsr.lib.afml.gates` — **no module outside `lib/afml/` may hand-roll an
+> advancement/screen verdict** (a CI tripwire enforces this; the 0DTE engine
+> re-broke the LOCK-025 fix by hand-rolling its own gate the next day). The
+> recalibration: (1) the **Stage-A screen** for event triggers is a one-sided
+> binomial vs the **in-window drift null** + a minimum-economic-effect leg (mean
+> net ≥ 1 bp/event AND cluster-robust Newey-West t ≥ 2) + **BH-FDR q = 0.10** across
+> the grid — the all-bars path-IC ≥ 0.04 arm is **demoted to a reported diagnostic**
+> (it was structurally unreachable for crossing triggers). (2) The four-metric ship
+> rule is **unchanged for live advancement** but is evaluated **only when
+> `n_events ≥ minBTL`** — below it the verdict is **UNDERPOWERED** (reported, not a
+> FAIL, no cemetery row), and rule-based **constant-edge** cells declare AUC/path-IC
+> **N/A-by-design** rather than `NaN → FAIL`. (3) Per-event Sharpe is annualized by
+> **√(events/year)** (the legacy √252 is kept as `sharpe_legacy252`; all gates read
+> the honest column). (4) Delta-1 tables report both `net_engine` and the
+> conservative `net_stopfill`; gates evaluate `net_stopfill`. See
+> `optionsr_logs/decisions/LOCK-027_validation_recalibration.md`.
+
 ### 5.9 Path-level inference — RULE
 
 Predictions and IC are computed at **path level**, never fold level. M-A3's mistake was averaging IC across folds; OptionsRR concatenates per-fold OOS predictions into a single path and computes IC once on that path.
+
+> **Amendment — LOCK-027.** The **all-bars** path-IC used by the 0DTE event-study
+> Stage-A screen is *not* a per-path IC (events fire on 1.4–10 % of bars); it is
+> therefore **demoted to a reported diagnostic** for event/crossing triggers (it no
+> longer gates). This mirrors LOCK-025 D4 (which demoted an overall-IC gate in the
+> production path). True path-level IC remains the rule wherever per-fold OOS
+> prediction attribution exists.
 
 ### 5.10 Bet sizing — Ch 10
 

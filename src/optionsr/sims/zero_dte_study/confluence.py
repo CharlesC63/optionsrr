@@ -22,14 +22,31 @@ by the pre-registration.
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
+from optionsr.lib.afml.gates import events_per_year, finalize_stage_a_grid
 from optionsr.sims.zero_dte_study.stage_a import WINDOWS, run_stage_a
 from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+
+LOGGER = logging.getLogger("optionsr.sims.zero_dte_study.confluence")
+
+# I:SPX staleness guard (LOCK-027 §1 / Task-1.3): an event whose entry or exit
+# label sits more than this many minutes after the last REAL I:SPX bar (per
+# session) is skipped — the ffill reindex would otherwise inject prior-session
+# spot (the audit's 2024-08-22 / 2025-09-09 corruption).
+MAX_STALENESS_MIN: float = 5.0
+# A session is a half-day if its last RTH bar starts before 15:00 ET (early
+# 13:00 close ⇒ last 3m/5m/15m bar ~12:55; normal sessions end 15:45-15:57).
+HALF_DAY_LAST_BAR_MIN: int = 15 * 60
+# Loader coverage assertion (Task-1.4): a session with a full SPY 1m RTH count
+# but a starved I:SPX 1m count is the corrupt-session signature.
+SPY_FULL_1M_BARS: int = 380
+ISPX_MIN_1M_BARS: int = 300
 
 # --- frozen frame constants (pre-reg §3/§7) ---------------------------------
 FRAMES: tuple[str, ...] = ("3m", "5m", "15m")
@@ -268,16 +285,23 @@ def run_confluence_stage_a(
 ) -> pd.DataFrame:
     """Run the full 320-cell confluence Stage-A grid (pre-reg §8). ``frames`` maps
     '3m'/'5m'/'15m' -> RTH OHLCV frame with a tz-aware UTC ``DatetimeIndex``. Adds
-    ``family`` and ``frame`` columns; otherwise identical schema to ``run_stage_a``."""
+    ``family`` and ``frame`` columns; otherwise identical schema to ``run_stage_a``.
+
+    The LOCK-027 §1(c) Benjamini-Hochberg FDR is applied ONCE across the full
+    concatenated 320-cell grid (not per block), so the discovery family is the
+    whole study — each block is run with ``apply_grid_fdr=False`` and finalized
+    here together."""
     ft = ft if ft is not None else build_frame_triggers(frames)
     parts: list[pd.DataFrame] = []
     for family, frame, name in STAGE_A_PLAN:
         sig = family_indicator(frames, frame, family, ft)
-        sub = run_stage_a(frames[frame], {name: sig}, holds=FRAME_HOLDS[frame])
+        sub = run_stage_a(
+            frames[frame], {name: sig}, holds=FRAME_HOLDS[frame], apply_grid_fdr=False
+        )
         sub.insert(0, "family", family)
         sub.insert(1, "frame", frame)
         parts.append(sub)
-    return pd.concat(parts, ignore_index=True)
+    return finalize_stage_a_grid(pd.concat(parts, ignore_index=True))
 
 
 # --- Stage-B events (SPY-timed, I:SPX spot) + delta-1 (pre-reg §10/§10.1) -----
@@ -302,14 +326,28 @@ def build_confluence_events(
 
     Also records, per event, the **intra-hold I:SPX excursion in SPX points over the
     FULL hold window** ``[entry, hold_expiry]`` (``hold_expiry_pos`` = ``min(i +
-    hold_bars, session_end)``, the time-stop bar — NOT the early level-invalidation
+    hold_bars, session_end)``, the time-stop bar — NOT the early breach-close
     ``exit_pos``): ``mfe`` (max favorable, >= 0), ``mae`` (max adverse, <= 0), and
     ``reach10`` (did MFE reach >= +10 SPX pts). Favorable/adverse are signed by
     direction; excursion uses the I:SPX bar high/low. These descriptive columns feed
     the visual-package scoreboard; they are ignored by the Stage-B / delta-1 paths.
+
+    **LOCK-027 amendments (machinery).** (§1/Task-1.3) An **I:SPX staleness guard**
+    skips any event whose entry or exit label is more than ``MAX_STALENESS_MIN``
+    minutes after the last real I:SPX bar in that session (the ffill would inject
+    prior-session spot); the skip count is reported in ``df.attrs["n_skipped_stale"]``.
+    (§4) The level-invalidation exit is the **breach_close_exit** (it is NOT a stop
+    order — it exits at the breach bar's CLOSE); the conservative true stop-level
+    fill ``spy_exit_stopfill`` (``min(low[i], open[j])`` long / ``max(high[i],
+    open[j])`` short on the breach bar) is recorded alongside ``spy_exit`` for the
+    delta-1 gate. (§3/Finding 4) ``is_half_day`` is tagged per event and POWER
+    session-last-bar events (``fwd ≡ 0`` guaranteed-loss artifact) are excluded
+    (count in ``df.attrs["n_excluded_power_lastbar"]``).
     """
     ft = ft if ft is not None else build_frame_triggers(frames)
     rows: list[dict] = []
+    n_skipped_stale = 0
+    n_excluded_power_lastbar = 0
     # Group passers by frame so the per-frame setup (ET conversion, I:SPX reindex) is
     # computed once per frame instead of once per passer (the scoreboard runs ~2500).
     for frame, fgrp in passers.groupby("frame", sort=False):
@@ -318,6 +356,7 @@ def build_confluence_events(
         et_naive = et.tz_localize(None)
         minute = (et.hour * 60 + et.minute).to_numpy()
         dates = np.array(list(et.date))
+        spy_open = spy["open"].to_numpy(dtype=float)
         spy_close = spy["close"].to_numpy(dtype=float)
         low = spy["low"].to_numpy(dtype=float)
         high = spy["high"].to_numpy(dtype=float)
@@ -327,6 +366,7 @@ def build_confluence_events(
         spot = ispx["close"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
         spot_high = ispx["high"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
         spot_low = ispx["low"].reindex(spy.index, method="ffill").to_numpy(dtype=float)
+        fresh = _ispx_freshness(spy.index, ispx.index)
 
         for _, p in fgrp.iterrows():
             family = p["family"]
@@ -336,22 +376,39 @@ def build_confluence_events(
             edge = sig.edge.to_numpy(dtype=float)
             lo_w, hi_w = WINDOWS[p["window"]]
             in_w = (minute >= lo_w) & (minute < hi_w)
+            is_power = p["window"] == "POWER"
             hold_bars = FRAME_HOLDS[frame][int(p["hold_min"])]
             qual = f"{p['indicator']}@{frame}"
             for i in np.flatnonzero(fire & in_w):
                 end = i
                 while end + 1 < n and dates[end + 1] == dates[i]:
                     end += 1
+                # POWER session-last-bar events have fwd ≡ 0 (guaranteed loss): exclude.
+                if is_power and i == end:
+                    n_excluded_power_lastbar += 1
+                    continue
                 ts = min(i + hold_bars, end)
                 ex = ts
+                breached = False
                 for j in range(i + 1, ts + 1):
                     breach = low[j] < low[i] if is_long else high[j] > high[i]
                     if breach:
                         ex = j
+                        breached = True
                         break
+                # I:SPX staleness guard: skip if entry or exit label is stale.
+                if not (fresh[i] and fresh[ex]):
+                    n_skipped_stale += 1
+                    continue
                 es, xs = spot[i], spot[ex]
                 if not (np.isfinite(es) and np.isfinite(xs)):
                     continue
+                # breach_close_exit (engine) at the breach bar's close; the
+                # conservative stop-level fill is the true stop price (LOCK-027 §4).
+                if breached:
+                    stop_fill = min(low[i], spy_open[ex]) if is_long else max(high[i], spy_open[ex])
+                else:
+                    stop_fill = spy_close[ex]
                 mfe, mae, reach10 = _hold_excursion(spot_high, spot_low, i, ts, es, is_long)
                 xs_exp = spot[ts] if np.isfinite(spot[ts]) else xs  # I:SPX close at hold-expiry
                 rows.append(
@@ -363,6 +420,7 @@ def build_confluence_events(
                         "entry_pos": int(i),
                         "exit_pos": int(ex),
                         "hold_expiry_pos": int(ts),
+                        "breached": bool(breached),
                         "entry_spot": float(es),
                         "exit_spot": float(xs),
                         "spot_at_expiry": float(xs_exp),
@@ -372,13 +430,93 @@ def build_confluence_events(
                         "edge": float(edge[i]),
                         "is_long": is_long,
                         "spy_entry": float(spy_close[i]),
-                        "spy_exit": float(spy_close[ex]),
+                        "spy_exit": float(spy_close[ex]),  # breach_close_exit (engine)
+                        "spy_exit_stopfill": float(stop_fill),  # true stop-level fill
+                        "is_half_day": bool(minute[end] < HALF_DAY_LAST_BAR_MIN),
                         "mfe": mfe,
                         "mae": mae,
                         "reach10": reach10,
                     }
                 )
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    out.attrs["n_skipped_stale"] = int(n_skipped_stale)
+    out.attrs["n_excluded_power_lastbar"] = int(n_excluded_power_lastbar)
+    if n_skipped_stale or n_excluded_power_lastbar:
+        LOGGER.info(
+            "build_confluence_events: skipped %d stale-I:SPX events, excluded %d "
+            "POWER last-bar events",
+            n_skipped_stale,
+            n_excluded_power_lastbar,
+        )
+    return out
+
+
+def _ispx_freshness(
+    spy_index: pd.DatetimeIndex,
+    ispx_index: pd.DatetimeIndex,
+    *,
+    max_staleness_min: float = MAX_STALENESS_MIN,
+) -> np.ndarray:
+    """Boolean per-SPY-label freshness of the (ffilled) I:SPX spot (LOCK-027 §1).
+
+    A label is fresh iff the most recent real I:SPX bar at or before it is in the
+    SAME ET session AND within ``max_staleness_min`` minutes. Labels with no prior
+    real I:SPX bar, or whose nearest real bar is in a prior session (the ffill
+    cross-session bug), or stale beyond the threshold, are NOT fresh."""
+    n = len(spy_index)
+    if n == 0:
+        return np.zeros(0, dtype=bool)
+    if len(ispx_index) == 0:
+        return np.zeros(n, dtype=bool)
+    spy_ns = spy_index.asi8
+    ispx_ns = ispx_index.asi8
+    idx = np.searchsorted(ispx_ns, spy_ns, side="right") - 1
+    has_prev = idx >= 0
+    safe = np.clip(idx, 0, len(ispx_ns) - 1)
+    last_ns = np.where(has_prev, ispx_ns[safe], -1)
+    stale_min = np.where(has_prev, (spy_ns - last_ns) / 6e10, np.inf)
+    spy_ord = np.array([d.toordinal() for d in spy_index.tz_convert("America/New_York").date])
+    ispx_ord = np.array([d.toordinal() for d in ispx_index.tz_convert("America/New_York").date])
+    last_ord = np.where(has_prev, ispx_ord[safe], -1)
+    return has_prev & (last_ord == spy_ord) & (stale_min <= max_staleness_min)
+
+
+def ispx_session_coverage_warnings(
+    spy_1m: pd.DataFrame,
+    ispx_1m: pd.DataFrame,
+    *,
+    spy_min: int = SPY_FULL_1M_BARS,
+    ispx_min: int = ISPX_MIN_1M_BARS,
+) -> list[str]:
+    """Loader assertion (LOCK-027 / Task-1.4): list sessions where SPY has a full
+    1m RTH count (``>= spy_min`` bars) but I:SPX/1m is starved (``< ispx_min``) —
+    the corrupt-session signature (2024-08-22 / 2025-09-09). Frames are 1m RTH
+    OHLCV with a ``timestamp`` column (UTC). Emits a loud warning per offender and
+    returns the offending session dates (ISO strings)."""
+
+    def _per_session_counts(df: pd.DataFrame) -> dict[str, int]:
+        if df.empty:
+            return {}
+        et = pd.to_datetime(df["timestamp"], utc=True).dt.tz_convert("America/New_York")
+        return et.dt.date.astype(str).value_counts().to_dict()
+
+    spy_counts = _per_session_counts(spy_1m)
+    ispx_counts = _per_session_counts(ispx_1m)
+    offenders: list[str] = []
+    for sess, n_spy in sorted(spy_counts.items()):
+        if n_spy >= spy_min and ispx_counts.get(sess, 0) < ispx_min:
+            offenders.append(sess)
+            LOGGER.warning(
+                "I:SPX session coverage starved: %s SPY 1m=%d (>= %d) but "
+                "I:SPX 1m=%d (< %d) — likely a corrupt/feed-permanent gap "
+                "(LOCK-027 staleness guard will skip its events)",
+                sess,
+                n_spy,
+                spy_min,
+                ispx_counts.get(sess, 0),
+                ispx_min,
+            )
+    return offenders
 
 
 def _hold_excursion(
@@ -402,46 +540,67 @@ def _hold_excursion(
     return mfe, mae, bool(mfe >= 10.0)
 
 
+_DELTA1_COLUMNS = [
+    "indicator",
+    "direction",
+    "window",
+    "hold_min",
+    "n_events",
+    "mean_net_engine",
+    "mean_net_stopfill",
+    "net_sharpe_engine",
+    "net_sharpe_stopfill",
+    "sharpe_legacy252_stopfill",
+    "hit_rate",
+]
+
+
 def delta1_table(events: pd.DataFrame, *, tick: float = 0.01) -> pd.DataFrame:
     """Informational (NOT a gate, pre-reg §10.1): per-passer SPY underlying return
-    net of a 1-tick round-trip cost (``2 * tick / entry_SPY``). One row per passer."""
+    net of a 1-tick round-trip cost (``2 * tick / entry_SPY``). One row per passer.
+
+    LOCK-027 §4: reports BOTH ``net_engine`` (exit at the breach bar's CLOSE) and
+    ``net_stopfill`` (the conservative true stop-level fill); §3: the honest
+    ``√(events/yr)`` Sharpe with the legacy ``√252`` kept for comparability."""
     if events.empty:
-        return pd.DataFrame(
-            columns=[
-                "indicator",
-                "direction",
-                "window",
-                "hold_min",
-                "n_events",
-                "mean_net_ret",
-                "net_sharpe",
-                "hit_rate",
-            ]
-        )
+        return pd.DataFrame(columns=_DELTA1_COLUMNS)
     keys = ["indicator", "direction", "window", "hold_min"]
+    has_stopfill = "spy_exit_stopfill" in events.columns
     rows: list[dict] = []
     for (ind, dirn, win, hold), grp in events.groupby(keys, sort=False):
         se = grp["spy_entry"].to_numpy(dtype=float)
-        sx = grp["spy_exit"].to_numpy(dtype=float)
+        sx_engine = grp["spy_exit"].to_numpy(dtype=float)
+        sx_stop = grp["spy_exit_stopfill"].to_numpy(dtype=float) if has_stopfill else sx_engine
         sgn = 1.0 if bool(grp["is_long"].iloc[0]) else -1.0
-        with np.errstate(invalid="ignore", divide="ignore"):
-            net = sgn * (sx - se) / se - 2.0 * tick / se
-        net = net[np.isfinite(net)]
-        n = int(net.size)
-        mean = float(net.mean()) if n else float("nan")
-        std = float(net.std(ddof=1)) if n > 1 else float("nan")
-        sharpe = (mean / std * math.sqrt(252.0)) if (n > 1 and std > 0) else float("nan")
-        hit = float(np.mean(net > 0)) if n else float("nan")
+        epy = events_per_year(grp["entry_et"]) if "entry_et" in grp.columns else 252.0
+
+        def _stats(sx: np.ndarray, epy: float = epy, se: np.ndarray = se, sgn: float = sgn):
+            with np.errstate(invalid="ignore", divide="ignore"):
+                net = sgn * (sx - se) / se - 2.0 * tick / se
+            net = net[np.isfinite(net)]
+            n = int(net.size)
+            mean = float(net.mean()) if n else float("nan")
+            std = float(net.std(ddof=1)) if n > 1 else float("nan")
+            sharpe = (mean / std * math.sqrt(epy)) if (n > 1 and std > 0) else float("nan")
+            legacy = (mean / std * math.sqrt(252.0)) if (n > 1 and std > 0) else float("nan")
+            hit = float(np.mean(net > 0)) if n else float("nan")
+            return n, mean, sharpe, legacy, hit
+
+        n_e, mean_e, sharpe_e, _legacy_e, _hit_e = _stats(sx_engine)
+        n_s, mean_s, sharpe_s, legacy_s, hit_s = _stats(sx_stop)
         rows.append(
             {
                 "indicator": ind,
                 "direction": dirn,
                 "window": win,
                 "hold_min": int(hold),
-                "n_events": n,
-                "mean_net_ret": mean,
-                "net_sharpe": sharpe,
-                "hit_rate": hit,
+                "n_events": n_s,
+                "mean_net_engine": mean_e,
+                "mean_net_stopfill": mean_s,
+                "net_sharpe_engine": sharpe_e,
+                "net_sharpe_stopfill": sharpe_s,
+                "sharpe_legacy252_stopfill": legacy_s,
+                "hit_rate": hit_s,
             }
         )
     return pd.DataFrame(rows)

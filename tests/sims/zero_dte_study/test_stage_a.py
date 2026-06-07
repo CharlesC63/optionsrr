@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from optionsr.sims.zero_dte_study.stage_a import (
     HOLDS,
@@ -59,84 +60,74 @@ class TestForwardReturns:
 
 
 class TestEvaluateCell:
-    def _arrays(self, n_bars, fire_idx, ret_val, edge_corr=True):
+    """LOCK-027 §1: ``evaluate_cell`` computes the per-cell screen (crit_n,
+    crit_economic, drift-null binomial, demoted path-IC); ``passed`` is set at
+    grid level (here it stays False — see ``finalize_stage_a_grid``)."""
+
+    def _arrays(self, n_bars, fire_idx, fwd_vals):
         in_window = np.ones(n_bars, dtype=bool)
         fire = np.zeros(n_bars, dtype=bool)
         fire[fire_idx] = True
         fwd = np.full(n_bars, np.nan)
-        fwd[fire_idx] = ret_val
+        fwd[fire_idx] = fwd_vals
         edge = np.zeros(n_bars)
         return in_window, fire, edge, fwd
 
-    def test_passes_when_all_gates_met(self):
-        # 40 long events all winning, with a path-IC supplied >= 0.04.
-        iw, fire, edge, fwd = self._arrays(40, list(range(40)), 0.01)
-        cell = evaluate_cell(
+    def _cell(self, n, fwd_vals, *, direction="long", drift_null=0.5, path_ic=0.05):
+        iw, fire, edge, fwd = self._arrays(n, list(range(n)), fwd_vals)
+        return evaluate_cell(
             indicator="X",
-            direction="long",
+            direction=direction,
             window="OPEN",
             hold_min=5,
+            hold_bars=1,
             in_window=iw,
             fire=fire,
             edge=edge,
             fwd_ret_long=fwd,
-            path_ic=0.05,
-            ic_fold_mean=0.05,
-            ic_fold_std=0.01,
-        )
-        assert cell.n_events == 40 and cell.hit_rate == 1.0 and cell.passed
-
-    def test_fails_on_low_ic(self):
-        iw, fire, edge, fwd = self._arrays(40, list(range(40)), 0.01)
-        cell = evaluate_cell(
-            indicator="X",
-            direction="long",
-            window="OPEN",
-            hold_min=5,
-            in_window=iw,
-            fire=fire,
-            edge=edge,
-            fwd_ret_long=fwd,
-            path_ic=0.02,
-            ic_fold_mean=0.02,
-            ic_fold_std=0.01,
-        )
-        assert not cell.passed  # IC < 0.04
-
-    def test_fails_on_too_few_events(self):
-        iw, fire, edge, fwd = self._arrays(20, list(range(20)), 0.01)
-        cell = evaluate_cell(
-            indicator="X",
-            direction="long",
-            window="OPEN",
-            hold_min=5,
-            in_window=iw,
-            fire=fire,
-            edge=edge,
-            fwd_ret_long=fwd,
-            path_ic=0.10,
-            ic_fold_mean=0.1,
+            drift_null=drift_null,
+            path_ic=path_ic,
+            ic_fold_mean=0.0,
             ic_fold_std=0.0,
         )
-        assert cell.n_events == 20 and not cell.passed  # < 30 events
+
+    def test_screen_met_when_powered_and_economic(self):
+        rng = np.random.default_rng(0)
+        cell = self._cell(40, rng.normal(0.0006, 0.0002, 40))  # mean ~6bp, tight
+        assert cell.n_events == 40 and cell.crit_n and cell.crit_economic
+        assert cell.mean_net_bps >= 1.0 and cell.t_stat >= 2.0
+
+    def test_low_path_ic_does_not_block(self):
+        # path-IC is demoted to a diagnostic (LOCK-027 §1): a near-zero / negative
+        # IC must not flip crit_economic.
+        rng = np.random.default_rng(1)
+        cell = self._cell(40, rng.normal(0.0006, 0.0002, 40), path_ic=-0.014)
+        assert cell.crit_economic and cell.path_ic == pytest.approx(-0.014)
+
+    def test_too_few_events_fails_crit_n(self):
+        rng = np.random.default_rng(2)
+        cell = self._cell(20, rng.normal(0.0006, 0.0002, 20))
+        assert cell.n_events == 20 and not cell.crit_n
+
+    def test_trivial_effect_fails_economic(self):
+        # mean ~0.05 bp (< 1 bp floor) -> not economic even if "significant".
+        cell = self._cell(40, np.full(40, 5e-6) + 1e-9)
+        assert cell.crit_n and not cell.crit_economic
 
     def test_short_flips_return_sign(self):
         # Falling price (negative long return) => short events WIN.
-        iw, fire, edge, fwd = self._arrays(40, list(range(40)), -0.01)
-        cell = evaluate_cell(
-            indicator="X",
-            direction="short",
-            window="OPEN",
-            hold_min=5,
-            in_window=iw,
-            fire=fire,
-            edge=edge,
-            fwd_ret_long=fwd,
-            path_ic=0.05,
-            ic_fold_mean=0.05,
-            ic_fold_std=0.0,
-        )
-        assert cell.hit_rate == 1.0 and cell.mean_ret == 0.01 and cell.passed
+        rng = np.random.default_rng(3)
+        cell = self._cell(40, -np.abs(rng.normal(0.0006, 0.0002, 40)), direction="short")
+        assert cell.hit_rate == 1.0 and cell.mean_ret > 0 and cell.crit_economic
+
+    def test_drift_null_raises_the_bar(self):
+        # The SAME 40 wins are less significant under a 0.6 drift null than 0.5.
+        rng = np.random.default_rng(4)
+        vals = np.abs(rng.normal(0.0006, 0.0002, 40))
+        lo = self._cell(40, vals, drift_null=0.5)
+        hi = self._cell(40, vals, drift_null=0.6)
+        assert hi.binom_p > lo.binom_p
+        assert lo.binom_p_vs_half == pytest.approx(lo.binom_p)  # 0.5 null == vs_half
 
 
 def test_run_stage_a_full_grid():
@@ -148,11 +139,19 @@ def test_run_stage_a_full_grid():
     assert set(res["window"]) == set(WINDOWS)
     assert set(res["hold_min"]) == set(HOLDS)
     assert res["passed"].dtype == bool
+    # LOCK-027 §1 columns are present and reported on every cell.
+    for col in (
+        "drift_null",
+        "binom_p",
+        "binom_p_vs_half",
+        "mean_net_bps",
+        "t_stat",
+        "bh_fdr_pass",
+    ):
+        assert col in res.columns
 
 
 def test_run_stage_a_requires_tz_aware_index():
     df = _two_session_5m()
-    import pytest
-
     with pytest.raises(ValueError, match="tz-aware"):
         run_stage_a(df.tz_localize(None))
