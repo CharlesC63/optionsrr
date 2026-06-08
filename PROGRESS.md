@@ -7092,3 +7092,47 @@ modernization + matching test updates. No verdict/model/guarded-data change. Com
 **Hygiene.** No LOCK file / charter / `models/registry.yaml` / `trial_manifest.json` / `frac_diff:`
 write touched; `ib_async` only; no Claude trailers; advancement-gate terminology. PR vs `main`;
 awaiting operator merge.
+
+## 2026-06-08 · Devs · PR research-lake-wiring (ULTRACODE chain PR-1) — S3 research-data wiring + integrity-audit machinery (branch feat/research-lake-wiring)
+
+PR-1 of the ULTRACODE-Foundation-And-Autonomy-Chain. Executed under operator direction
+"open PRs (you merge), land PR-1 then checkpoint" — **self-merge declined; LOCK-030 autonomy
+grant NOT authored** (its sole purpose was the self-merge waiver the operator declined). Built
+in an isolated git worktree off `main` to avoid disturbing the live sibling-session checkout.
+
+**Built (creds-free, hermetically tested):**
+- `src/optionsr/data/orats_lake.py` — partition-aware reader of the materialised ORATS lake
+  (`{ticker}/{dataset}/yyyy=/mm=/…parquet`, reusing `ingest/orats/paths.MonthPartition`):
+  `load_iv` (8 datasets) + `load_chain` (strikes), 22-ticker chain-universe guard
+  (`NonChainTickerError` for single names), local cache mirror + skip-existing, cores
+  percent→decimal IV normalisation (the audited foot-gun).
+- `src/optionsr/data/lake_audit.py` + `scripts/audit_research_lake.py` — the integrity audit
+  (coverage, chain-completeness, index volume==0, split-jump scan via
+  `adjusted.detect_unregistered_splits`); dependency-injected logic, hermetically tested.
+- `scripts/secret_scan.py` + `.github/workflows/secret_scan.yml` — credential-grep CI backstop
+  (AKIA/ASIA/private-key/secret patterns); `…EXAMPLE` placeholders + one hash-allowlisted
+  already-rotated dead key skipped; tree currently clean.
+- `docs/architecture/data_dictionary.md` — every dataset/column/unit + IV-scale note.
+- `config/corporate_actions.yaml` — added **XOP 1:4 reverse (2020-03-30, ratio 0.25)**,
+  the only event missing from the otherwise-complete table (handoff premise was stale).
+  Flagged UNVERIFIED pending the audit run.
+- Tests: `test_orats_lake` (12), `test_lake_audit` (6), `test_secret_scan` (6),
+  `test_corporate_actions_universe` (7); updated `test_adjusted` (6→7 split surface). Full
+  suite green (2457 passed before this entry).
+
+**Corrections to the handoff's stale premises (built to real repo state):** `adjusted.py` is
+already a complete module (wiring = pointing the lake's bar path at `load_adjusted_ohlcv`);
+`corporate_actions.yaml` already had 6 splits, not 3 (only XOP missing); the chain universe
+doc says "21" but lists 22 (incl. `XLC*`) — encoded 22, audit settles the count.
+
+**DEFERRED / checkpoint items:** (1) the **live integrity-audit run** — AWS is gated to
+Devs-Infra/operator (the auto-mode classifier enforced it); the audit *code* is built + tested,
+only the *run* against live S3 is pending creds. (2) XOP vendor-ratio confirmation (same S3
+dependency). (3) **Security note surfaced:** a real IAM access-key ID `AKIA…CSF` is committed in
+`MASTER_LOG.md` / `LOCK-009-v2.md` — already documented as **rotated + disabled**; allowlisted
+by hash, flagged for operator awareness.
+
+**Hygiene.** Only `src/optionsr/data/**`, `scripts/**`, `config/corporate_actions.yaml`,
+`docs/**`, `.github/workflows/**`, `tests/**` touched. No LOCK/charter/`registry.yaml`/
+`trial_manifest`/`frac_diff` write; no Claude trailers; advancement-gate terminology; import-linter
+6/6, mypy contracts clean. PR vs `main`; **awaiting operator merge.**
