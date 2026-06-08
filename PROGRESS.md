@@ -7246,3 +7246,36 @@ all unchanged; regime stays `current_paper`. Runtime lane + the mandated `causal
 Next: operator merges #120 → the regime verdict can move **AMBER→GREEN** (served == validated decode)
 and the research loop may condition on the full 4-state regime instead of the coarse `high_vol`-vs-not
 split; fold the runtime note into `model_card.md` at the next regime promote.
+
+---
+
+## 2026-06-08 · Devs Runtime+Platform · PR-2 tastytrade broker foundation (LOCK-028)
+
+Branch: `feat/tastytrade-broker-foundation` (worktree `worktrees/tastytrade-broker-foundation`).
+Execution venue change IBKR → tastytrade. NO thesis, NO predictive claim. **NO live-order path.**
+
+- **LOCK-028 (committed first):** `optionsr_logs/decisions/LOCK-028.md` (+ manifest re-pin),
+  tagline "LOCK-023 charter amendment per decision record". Records broker=tastytrade; IBKR/`ib_async`
+  retired; SDK pinned `tastytrade>=12.4,<13`; ORATS stays the research source; cert sandbox quirks;
+  live-order path PROHIBITED until a future LOCK-029. Root `CLAUDE.md` broker hard-rule amended (1 line).
+- **Contract:** `BrokerAdapter` `@stable_contract` Protocol + frozen `OrderLeg/OrderSpec/OrderResult/
+  Quote/AccountEvent` in `contracts.py` (mypy --strict clean). 5 golden snapshots generated.
+- **Adapter:** `src/optionsr/agents/broker/tastytrade_adapter.py` over the lazy-imported SDK behind an
+  injectable gateway seam. **Hard cert enforcement:** `place_order`/`cancel_order` assert `env=="cert"`
+  and raise `LiveTradingNotEnabled` otherwise — no flag/arg/env bypass. `repr`-redacted credentials.
+  SPX/SPXW/SPY/XSP OCC + DXLink symbology.
+- **Observability:** new `src/optionsr/lib/activity_log.py` — append-only fsync JSONL with secret
+  redaction + `correlation_id` lifecycle threading (the first execution surface; OBSERVABILITY_POLICY).
+- **Verify (operator-run, NOT CI):** `scripts/broker/verify_sandbox.py` (cert plumbing),
+  `scripts/broker/verify_quotes.py` (prod read-only quotes).
+- **Tests (hermetic):** sandbox enforcement (prod place/cancel raises, gateway never reached),
+  symbology goldens, redaction, OrderSpec validation, `.env` git-ignore, activity-log replay/append-only.
+- **Dependency note:** `tastytrade` 12.x needs `httpx>=0.28.1` vs the pinned data-stack `httpx<0.28`, so
+  the SDK is NOT a resolved dep (lazy-imported; installed in the verify env). ib-async dropped from
+  pyproject + uv.lock. httpx unification deferred to a future LOCK. LOCK file named bare `LOCK-028.md`
+  for the `contract-compat` sed extraction.
+- **Security:** compromised first OAuth app deleted by operator before build (confirmed). No credential
+  value ever requested/echoed/committed; `.env.example` placeholders only; `.env` git-ignored.
+
+Next: operator merges the build PR and runs `verify_sandbox.py` (cert) + `verify_quotes.py` (prod).
+Live paper execution + a live-order path remain gated on a future LOCK-029 live-risk charter.

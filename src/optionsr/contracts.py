@@ -16,19 +16,26 @@ depend on any domain module.
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import AsyncIterator, Sequence
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from optionsr.lib.stable import stable_contract
 
 __all__ = [
+    "AccountEvent",
     "AgentInput",
     "AgentOutput",
+    "BrokerAdapter",
     "HypothesisSpec",
     "MarketState",
+    "OrderLeg",
+    "OrderResult",
+    "OrderSpec",
+    "Quote",
     "RegimeState",
     "TradingState",
 ]
@@ -130,7 +137,7 @@ class MarketState(BaseModel):
     gex_cp_ratio: float | None = Field(
         default=None,
         description=(
-            "Call GEX divided by total absolute GEX, in [0, 1]. None when " "gex_total is None."
+            "Call GEX divided by total absolute GEX, in [0, 1]. None when gex_total is None."
         ),
     )
     # Availability flags — explicit boolean signals so consumers do not have
@@ -257,3 +264,159 @@ class RegimeState(BaseModel):
         le=1.0,
         description="HMM/LightGBM agreement metric (LOCK-006 gate).",
     )
+
+
+# ---------------------------------------------------------------------------
+# 7. OrderLeg / OrderSpec / OrderResult — broker order surface (LOCK-028).
+#    Execution venue = tastytrade. LIMIT-only, DAY-only for now; single-leg
+#    plus multi-leg vertical support. Extension needs a contract PR.
+# ---------------------------------------------------------------------------
+@stable_contract(version="1.0.0", lock="LOCK-028")
+class OrderLeg(BaseModel):
+    """One leg of a broker order, keyed by OCC option symbol (LOCK-028)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    occ_symbol: str = Field(
+        description="OCC-2010 21-char option symbol (root padded to 6, YYMMDD, C/P, strike*1000)."
+    )
+    action: Literal[
+        "BUY_TO_OPEN",
+        "SELL_TO_OPEN",
+        "BUY_TO_CLOSE",
+        "SELL_TO_CLOSE",
+    ] = Field(description="Open/close direction for this leg.")
+    quantity: int = Field(gt=0, description="Contract count for this leg; strictly positive.")
+
+
+@stable_contract(version="1.0.0", lock="LOCK-028")
+class OrderSpec(BaseModel):
+    """Broker-agnostic order request (LOCK-028).
+
+    Carries one or more legs (single-leg or multi-leg vertical). Order type is
+    LIMIT-only and time-in-force is DAY-only for now; both are widened only by a
+    contract PR under a new LOCK.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    legs: list[OrderLeg] = Field(
+        min_length=1,
+        description="One or more legs; a vertical is two legs. Must be non-empty.",
+    )
+    order_type: Literal["LIMIT"] = Field(
+        default="LIMIT",
+        description="Only LIMIT is supported in this contract version.",
+    )
+    time_in_force: Literal["DAY"] = Field(
+        default="DAY",
+        description="Only DAY is supported in this contract version.",
+    )
+    limit_price: Decimal = Field(
+        description=(
+            "Net limit price for the whole order. Sign follows the tastytrade "
+            "convention: negative = debit (you pay), positive = credit (you receive)."
+        )
+    )
+
+
+@stable_contract(version="1.0.0", lock="LOCK-028")
+class OrderResult(BaseModel):
+    """Result of submitting (or dry-running) an order (LOCK-028)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    order_id: str = Field(
+        description="Broker order id, or 'dry_run' sentinel when status == 'dry_run'."
+    )
+    status: Literal[
+        "dry_run",
+        "received",
+        "live",
+        "filled",
+        "cancelled",
+        "rejected",
+    ] = Field(description="Terminal or working status of the submission.")
+    submitted_at: datetime = Field(description="Submission wall-clock time, UTC.")
+    message: str | None = Field(
+        default=None,
+        description="Broker note / rejection reason; never carries credential material.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 8. Quote / AccountEvent — broker streaming payloads (LOCK-028).
+# ---------------------------------------------------------------------------
+@stable_contract(version="1.0.0", lock="LOCK-028")
+class Quote(BaseModel):
+    """A top-of-book option/equity quote from the DXLink stream (LOCK-028)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str = Field(description="DXLink streamer symbol, e.g. '.SPXW250620P5000'.")
+    bid: Decimal = Field(description="Best bid price.")
+    ask: Decimal = Field(description="Best ask price.")
+    bid_size: Decimal = Field(description="Best-bid size.")
+    ask_size: Decimal = Field(description="Best-ask size.")
+    as_of: datetime = Field(description="Quote wall-clock time, UTC.")
+
+
+@stable_contract(version="1.0.0", lock="LOCK-028")
+class AccountEvent(BaseModel):
+    """A streamed account-level event (balance/position/order/fill/status) (LOCK-028)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    account: str = Field(description="Account number the event belongs to.")
+    event_type: Literal["balance", "position", "order", "fill", "status"] = Field(
+        description="Class of account event."
+    )
+    as_of: datetime = Field(description="Event wall-clock time, UTC.")
+    payload: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Event-specific data (already secret-redacted by the adapter).",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 9. BrokerAdapter — the execution Protocol implemented by the tastytrade
+#    adapter (LOCK-028). Minimal surface; extension needs a contract PR.
+#    No live-order path: the implementation hard-asserts env == 'cert' inside
+#    place_order/cancel_order and raises LiveTradingNotEnabled otherwise.
+# ---------------------------------------------------------------------------
+@stable_contract(version="1.0.0", lock="LOCK-028")
+@runtime_checkable
+class BrokerAdapter(Protocol):
+    """Structural broker interface (LOCK-028). All network calls are async."""
+
+    async def get_accounts(self) -> list[str]:
+        """Return the account numbers visible to the session."""
+        ...
+
+    async def get_balances(self, account: str) -> dict[str, Any]:
+        """Return the balance envelope for one account."""
+        ...
+
+    async def get_positions(self, account: str) -> list[dict[str, Any]]:
+        """Return open positions for one account."""
+        ...
+
+    async def get_option_chain(self, symbol: str, expiration: date) -> list[dict[str, Any]]:
+        """Return the option chain for an underlying and expiration."""
+        ...
+
+    async def place_order(self, account: str, order: OrderSpec) -> OrderResult:
+        """Submit an order. Implementations MUST reject non-cert env (LOCK-028)."""
+        ...
+
+    async def cancel_order(self, account: str, order_id: str) -> None:
+        """Cancel a working order. Implementations MUST reject non-cert env (LOCK-028)."""
+        ...
+
+    def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
+        """Yield live quotes for the given streamer symbols."""
+        ...
+
+    def stream_account(self, account: str) -> AsyncIterator[AccountEvent]:
+        """Yield account-level events for one account."""
+        ...

@@ -1,0 +1,78 @@
+{
+  "description": "A top-of-book option/equity quote from the DXLink stream (LOCK-028).",
+  "properties": {
+    "as_of": {
+      "description": "Quote wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "ask": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Best ask price.",
+      "title": "Ask"
+    },
+    "ask_size": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Best-ask size.",
+      "title": "Ask Size"
+    },
+    "bid": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Best bid price.",
+      "title": "Bid"
+    },
+    "bid_size": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        }
+      ],
+      "description": "Best-bid size.",
+      "title": "Bid Size"
+    },
+    "symbol": {
+      "description": "DXLink streamer symbol, e.g. '.SPXW250620P5000'.",
+      "title": "Symbol",
+      "type": "string"
+    }
+  },
+  "required": [
+    "symbol",
+    "bid",
+    "ask",
+    "bid_size",
+    "ask_size",
+    "as_of"
+  ],
+  "title": "Quote",
+  "type": "object"
+}
