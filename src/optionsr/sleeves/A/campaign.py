@@ -11,7 +11,7 @@ the binary option-PnL win (``net_pnl > 0``).
   set, OOS via ``PurgedCPCV(6, 2, 0.01)``; position = take iff OOS
   ``P(win) > 0.5``; the per-event economic series (taken → ret_on_debit,
   passed → 0) is fed to ``optionsr.promotion.gate.check_promotion_eligibility``
-  (the σ_SR-fixed DSR + minBTL guard, LOCK-025) at ``trial_count = 2``.
+  (the sigma_SR-fixed DSR + minBTL guard, LOCK-025) at ``trial_count = 2``.
 
 Reuses ``lib/afml`` (PurgedCPCV, importance) + ``promotion.gate``; does NOT
 import ``optionsr.pipeline`` (that gate judges underlying ``meta_ret`` — the
@@ -37,6 +37,7 @@ from scipy.stats import spearmanr
 from sklearn.metrics import roc_auc_score
 
 from optionsr.lib.afml.cpcv import PurgedCPCV
+from optionsr.lib.afml.gates import SHIP_AUC_MIN, SHIP_DSR_MIN, SHIP_SHARPE_MIN
 from optionsr.lib.afml.importance import mda
 from optionsr.promotion.gate import PromotionInputs, check_promotion_eligibility
 from optionsr.sleeves.A.meta_labeler import SleeveAMetaLabeler
@@ -117,9 +118,18 @@ def _history_days(events: pd.DataFrame) -> int:
 def _lock025_verdict(
     auc: float | None, dsr: float, sharpe: float, history_days: int, minbtl: float
 ) -> bool:
-    """The LOCK-025 binding hurdles (path-IC demoted to informational, D4)."""
+    """The LOCK-025 binding hurdles (path-IC demoted to informational, D4).
+
+    Thresholds reference the single source of truth in ``lib/afml/gates`` rather
+    than hand-rolled literals (LOCK-027 §7): ``SHIP_AUC_MIN`` == 0.55,
+    ``SHIP_DSR_MIN`` == 0.95, ``SHIP_SHARPE_MIN`` == 1.0 — behavior unchanged.
+    """
     return bool(
-        auc is not None and auc >= 0.55 and dsr > 0.95 and sharpe >= 1.0 and history_days >= minbtl
+        auc is not None
+        and auc >= SHIP_AUC_MIN
+        and dsr > SHIP_DSR_MIN
+        and sharpe >= SHIP_SHARPE_MIN
+        and history_days >= minbtl
     )
 
 
