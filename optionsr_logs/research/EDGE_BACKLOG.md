@@ -56,19 +56,25 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
   (iron-condor / debit-vertical) is wired → a full historical gate run.
 - **blocked-on-data** — UW dealer-flow / GEX history / event calendar not in the
   historical store → logged to `discovery_inbox`, never cemeteried.
-- **blocked-on-engine** — data exists but no simulator is wired for the structure
-  (calendars) → logged to `discovery_inbox` until the engine lands.
+- **blocked-on-engine** — the raw data exists but the engine cannot build the
+  trigger or structure: either no simulator is wired for the structure
+  (calendars), or the trigger is a derived/cross-dataset ratio the single-raw-
+  column runner cannot compute (EDGE-01's `iv_fcst_ratio`) → logged to
+  `discovery_inbox` until the engine lands.
 
 ---
 
 ## EDGE-01-ivfcst-revert-short — IV/Forecast mean-reversion (short premium)
 
-- **family:** vol-pricing · **readiness:** runnable
+- **family:** vol-pricing · **readiness:** blocked-on-engine (derived-ratio trigger)
 - **mechanism:** implied IV well above the ORATS forecast → stretched vol risk
   premium; hedgers overpay for convexity and mean reversion pays the seller.
-- **trigger:** `monies_forecast.iv_fcst_ratio > 1.30`
+- **trigger:** `monies_forecast.iv_fcst_ratio > 1.30` — `iv_fcst_ratio` is a
+  derived implied÷forecast ratio; the lake serves raw `monies_forecast.iv_forecast`
+  only, and the single-raw-column runner cannot compute a cross-dataset ratio.
 - **confirmation:** `iv_pctile_1y` elevated agrees with the rich read.
-- **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE)
+- **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE) — the structure is
+  wired; the *trigger* is the gap. **Unblock via PR-Edge-Ratio-Triggers (Path A).**
 - **stops:** STOP −200% credit; SCALE +50% credit; force-close 5 DTE · **sample_target:** 25
 
 ## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol

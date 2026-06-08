@@ -101,6 +101,11 @@ class EdgeSpec:
     stops: str
     sample_target: int = 25
     universe: tuple[str, ...] = field(default_factory=lambda: _INDEX_ETFS)
+    # Optional explicit reason that overrides the generic computed one. Set it
+    # when the standard structure-simulator / missing-data text would be
+    # inaccurate -- e.g. a blocked-on-engine edge whose structure IS wired but
+    # whose trigger is a derived/cross-dataset ratio the runner cannot compute.
+    blocked_detail: str = ""
 
     @property
     def blocked(self) -> bool:
@@ -108,6 +113,10 @@ class EdgeSpec:
 
     @property
     def blocked_reason(self) -> str:
+        if not self.blocked:
+            return ""
+        if self.blocked_detail:
+            return self.blocked_detail
         if self.readiness == BLOCKED_DATA:
             return (
                 f"trigger data for {self.edge_id} ({self.family}) is not in the historical "
@@ -131,7 +140,10 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             edge_id="EDGE-01-ivfcst-revert-short",
             title="IV/Forecast mean-reversion (short premium when rich)",
             family=VOL_PRICING,
-            readiness=RUNNABLE,
+            # BLOCKED_ENGINE, not RUNNABLE: the structure (iron_condor) IS wired,
+            # but the trigger is a derived cross-dataset ratio the single-raw-
+            # column runner cannot compute. Mechanism is sound -- see blocked_detail.
+            readiness=BLOCKED_ENGINE,
             mechanism=(
                 "When implied IV runs well above the ORATS forecast, the vol risk "
                 "premium is stretched; hedgers overpay for convexity and mean reversion "
@@ -145,6 +157,12 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             confirmation="iv_pctile_1y elevated (cores) agrees with the rich read",
             stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
             universe=_INDEX_ETFS,
+            blocked_detail=(
+                "trigger `iv_fcst_ratio` is a derived implied÷forecast ratio; the lake "
+                "serves raw `monies_forecast.iv_forecast` only, and the single-raw-column "
+                "runner cannot compute a cross-dataset ratio. Unblock via "
+                "PR-Edge-Ratio-Triggers (Path A)."
+            ),
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",

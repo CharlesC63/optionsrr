@@ -33,20 +33,41 @@ def test_parse_board_verdict_fail_outranks_pass() -> None:
 
 
 # --- Hypothesis candidate selection (Task 1) -----------------------------
-def test_next_candidate_skips_cemeteried_edges() -> None:
-    backlog = ["EDGE-01", "EDGE-02", "EDGE-03"]
-    assert next_candidate_edge(backlog, ["EDGE-01"]) == "EDGE-02"
-    assert next_candidate_edge(backlog, ["EDGE-01", "EDGE-02"]) == "EDGE-03"
+# Selection now filters on readiness: only a RUNNABLE, resolvable, non-cemeteried
+# edge is proposed. Over the real seed backlog EDGE-01 is BLOCKED_ENGINE (derived
+# iv_fcst_ratio trigger) and EDGE-03 is BLOCKED_ENGINE (calendar), so the first
+# proposable edge is EDGE-02.
+_EDGE_01 = "EDGE-01-ivfcst-revert-short"
+_EDGE_02 = "EDGE-02-ivpctile-extreme-short"
+_EDGE_03 = "EDGE-03-termstructure-calendar"
+_EDGE_04 = "EDGE-04-skew-credit-spread"
 
 
-def test_next_candidate_deterministic_order() -> None:
-    backlog = ["EDGE-03", "EDGE-01", "EDGE-02"]
-    assert next_candidate_edge(backlog, []) == "EDGE-03"  # first non-dead, in order
+def test_next_candidate_is_first_runnable_over_real_backlog() -> None:
+    # EDGE-01 (BLOCKED_ENGINE) is skipped even though it leads the backlog.
+    assert next_candidate_edge(seed_edge_ids(), []) == _EDGE_02
 
 
-def test_next_candidate_none_when_all_dead() -> None:
-    backlog = ["EDGE-01", "EDGE-02"]
-    assert next_candidate_edge(backlog, ["EDGE-01", "EDGE-02"]) is None
+def test_next_candidate_skips_cemeteried_runnable_edges() -> None:
+    backlog = seed_edge_ids()
+    # Cemetery the first RUNNABLE edge -> the next RUNNABLE one is proposed.
+    assert next_candidate_edge(backlog, [_EDGE_02]) == _EDGE_04
+
+
+def test_next_candidate_skips_unknown_and_non_runnable_ids() -> None:
+    # Unknown ids (no spec) and BLOCKED edges are both skipped, in order.
+    backlog = ["EDGE-99-not-real", _EDGE_01, _EDGE_03, _EDGE_04]
+    assert next_candidate_edge(backlog, []) == _EDGE_04
+
+
+def test_next_candidate_respects_backlog_order_not_table_order() -> None:
+    # Selection follows the given backlog order among RUNNABLE edges.
+    assert next_candidate_edge([_EDGE_04, _EDGE_02], []) == _EDGE_04
+
+
+def test_next_candidate_none_when_no_runnable() -> None:
+    # A backlog of only non-RUNNABLE ids (blocked / unknown) yields no candidate.
+    assert next_candidate_edge([_EDGE_01, _EDGE_03, "EDGE-99-not-real"], []) is None
 
 
 def test_spec_to_params_carries_the_engine_fields() -> None:
