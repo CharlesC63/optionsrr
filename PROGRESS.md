@@ -7157,3 +7157,21 @@ fixed two real audit-code bugs the hermetic tests missed: (1) the single-name ch
 `optionsrr` client_factory. Report + coverage manifest committed under
 `optionsr_logs/audits/` (bounded 2024-Q2 first run; the split-jump scan over the real split
 dates was verified manually — SMH/forward 2:1 confirmed, XOP refuted).
+
+### CORRECTION #2 (2026-06-08) — XOP RE-INSTATED (my removal was wrong) + three lake conventions
+A two-source reconciliation (Cowork oversight) showed my XOP removal was an error caused by
+verifying against the **wrong source**. I checked ORATS `dailies` (flat 27.99→27.89) and called
+XOP "phantom" — but **ORATS `dailies` are split-ADJUSTED and structurally CANNOT show a split.**
+The control proves it: SMH (a known, registered 2:1 split) reads **243.61→124.38 (halves) in the
+RAW Massive bars** but a **flat 120.54→123.09 in `dailies`**. The RAW Massive bars show **XOP
+8.03→32.01 (4×)** — a genuine 1:4 reverse split. Verified live (optionsrr profile).
+
+**Fixes:** (1) XOP re-instated in `corporate_actions.yaml` (ratio 0.25, 2020-03-30, VERIFIED vs
+raw); `test_adjusted` + `test_corporate_actions_universe` back to the 7-event form. (2) The audit's
+split-jump scan now runs on **raw Massive bars over FULL history** (decoupled `--split-scan-start/
+-end`), reporting jumps_total/registered/unregistered — `dailies` must never be a split-detection
+source. (3) Documented the **three conventions** (Massive=RAW, dailies=ADJUSTED, strikes=AS-TRADED)
++ the moneyness landmine in `data_dictionary.md` and `RESEARCH_DATA_LAKE.md`; corrected the
+"refuted" text. (4) `orats_lake` docstring states the convention; new `test_lake_conventions.py`
+covers the moneyness landmine (hermetic) + a live SMH two-source check (`@pytest.mark.s3`).
+**Lesson:** never verify splits against an adjusted series; the raw Massive bars are source of truth.

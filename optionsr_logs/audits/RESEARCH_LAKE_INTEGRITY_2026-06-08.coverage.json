@@ -1,6 +1,11 @@
 {
   "as_of": "2026-06-08",
   "verdict": "GREEN",
+  "split_scan": {
+    "jumps_total": 7,
+    "registered": 7,
+    "unregistered": 0
+  },
   "coverage": [
     {
       "ticker": "DIA",

@@ -1057,3 +1057,9 @@ forward splits. Loader schema/IV-scale confirmed against real data.
 **AUDIT RAN (optionsrr profile, 2024-Q2):** GREEN, 176 cells, 0 findings; all 22 chain
 tickers have strikes (XLC confirmed → universe is 22). Fixed 2 audit-code bugs (single-name
 check raised NonChainTickerError; load_bars lacked the optionsrr profile). Report committed.
+
+**CORRECTION #2 (XOP re-instated):** my earlier XOP removal was wrong — I verified against ORATS
+`dailies`, which are split-ADJUSTED and cannot show splits (SMH known-2:1 proves it: raw halves,
+dailies flat). Raw Massive shows XOP 8.03→32.01 (4×) — real 1:4 reverse. Re-instated; split scan
+moved to raw bars over full history; documented the three lake conventions (RAW/ADJUSTED/AS-TRADED)
++ moneyness landmine. N unchanged; no LOCK/registry/contracts writes.

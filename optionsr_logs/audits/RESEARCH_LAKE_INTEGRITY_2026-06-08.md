@@ -6,6 +6,11 @@
 
 _None — all checks pass._
 
+## Split scan (raw Massive bars, full history)
+
+- split-band jumps found: **7** (registered: 7, unregistered: 0)
+- raw bars are the source of truth; ORATS `dailies` are adjusted (blind to splits).
+
 ## Coverage
 
 | Ticker | Dataset | Rows | First | Last | Null(id) |
