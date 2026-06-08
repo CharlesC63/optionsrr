@@ -7,8 +7,10 @@ before the scheduler is ever armed:
 - a global **enable flag** (the scheduler ships DISABLED; the loop never self-arms);
 - a **kill file** checked at the top of every cycle (present -> halt immediately);
 - a **per-period promotion cap** (halt when hit, awaiting operator review);
-- **halt-on-anomaly** (metric/data/registry drift, Board-agent error, or repeated
-  dissent -> freeze + alert).
+- **halt-on-anomaly**: a Board-agent error (a reviewer that raised / could not run)
+  is recorded as a CRITICAL anomaly -> immediate halt; repeated (cumulative) Board
+  dissent halts at a threshold. Metric/data/registry-drift detectors record via
+  ``AnomalyMonitor.record(..., critical=True)`` and are a documented future extension.
 """
 
 from __future__ import annotations
@@ -50,7 +52,9 @@ class AnomalyMonitor:
         if crit:
             return f"critical anomaly: {crit[-1]['kind']} ({crit[-1]['detail']})"
         if self._dissent_streak >= self.dissent_halt_threshold:
-            return f"repeated Board dissent ({self._dissent_streak} consecutive)"
+            return (
+                f"repeated Board dissent ({self._dissent_streak} cumulative; resets on a promotion)"
+            )
         return ""
 
 

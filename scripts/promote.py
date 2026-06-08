@@ -405,17 +405,22 @@ def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[
 
 
 class LoopLivePromotionRejected(RuntimeError):
-    """Raised when a loop-initiated promotion targets ``current_live`` (LOCK-030).
+    """Raised when a ``current_live`` promotion lacks an explicit human grant (LOCK-030).
 
-    The autonomous research loop self-promotes to ``current_paper`` ONLY. Advancing
-    to ``current_live`` (real capital) is human-gated: it requires a future
-    live-risk LOCK + human Opus signatures + operator merge. There is no
-    config/flag that lets the loop reach ``current_live``.
+    ``current_live`` (real capital) is human-gated and **fails closed**: it is
+    rejected for ANY initiator -- the autonomous research loop, any future
+    autonomous initiator, or an unspecified caller -- unless ``initiated_by`` is
+    an explicit human grant (see ``_LIVE_GRANT_INITIATORS``). The loop hardcodes
+    ``initiated_by="research_loop"`` and so can NEVER reach ``current_live``;
+    there is no flag/arg/env that bypasses this. Live entry additionally requires
+    a future live-risk LOCK + human Opus signatures + operator merge.
     """
 
 
-# Initiators whose promotions are ceiling-capped at current_paper (LOCK-030).
-_PAPER_CAPPED_INITIATORS = frozenset({"research_loop"})
+# ALLOWLIST (fail closed): only an explicit human grant may reach current_live.
+# Any other initiator -- including None (unspecified) and any autonomous name --
+# is rejected. A human promoting to live must pass --initiated-by human.
+_LIVE_GRANT_INITIATORS = frozenset({"human"})
 
 
 def promote(
@@ -439,14 +444,17 @@ def promote(
         )
         sys.exit(1)
 
-    # 1b. Loop-initiated promotions are ceiling-capped at current_paper (LOCK-030).
-    #     A loop-initiated current_live is rejected with a named exception — no
-    #     human live-risk grant exists (that needs a future LOCK).
-    if initiated_by in _PAPER_CAPPED_INITIATORS and slot == "current_live":
+    # 1b. current_live fails closed (LOCK-030): rejected for ANY initiator unless
+    #     an explicit human grant is supplied. This fires BEFORE any registry/git
+    #     side effect. The loop passes initiated_by="research_loop" (never a grant),
+    #     so it can never reach current_live; an unspecified caller (None) is also
+    #     rejected. A human promoting to live must pass --initiated-by human.
+    if slot == "current_live" and initiated_by not in _LIVE_GRANT_INITIATORS:
         raise LoopLivePromotionRejected(
-            f"initiator {initiated_by!r} may promote to current_paper only; "
-            "current_live is human-gated (future live-risk LOCK + human Opus "
-            "signatures + operator merge). LOCK-030."
+            f"current_live requires an explicit human grant "
+            f"(initiated_by in {sorted(_LIVE_GRANT_INITIATORS)}); got initiated_by={initiated_by!r}. "
+            "Live capital is human-gated: future live-risk LOCK + human Opus signatures + "
+            "operator merge. No autonomous initiator may reach current_live. LOCK-030."
         )
 
     # 2. Validate artifact URI scheme
@@ -756,9 +764,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         dest="initiated_by",
         default=None,
         help=(
-            "Caller identity for provenance (LOCK-030). A loop initiator "
-            "('research_loop') is ceiling-capped at current_paper; a "
-            "loop-initiated current_live is rejected."
+            "Caller identity for provenance (LOCK-030). current_live fails closed: "
+            "it is rejected for ANY initiator unless --initiated-by human (an "
+            "explicit human grant). The loop passes 'research_loop' and can only "
+            "reach current_paper."
         ),
     )
     parser.add_argument(

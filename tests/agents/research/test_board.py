@@ -57,6 +57,30 @@ def test_reviewer_error_is_a_fail_not_a_pass() -> None:
     assert any(v.role == "tester" and v.verdict == "FAIL" for v in out.verdicts)
 
 
+def test_reviewer_error_sets_errored_flag() -> None:
+    # A raising reviewer AND a missing reviewer are flagged errored=True (a
+    # Board-agent error -> critical halt); a substantive CONCERNS is NOT errored.
+    out = run_board({"auditor": _Reviewer("CONCERNS"), "tester": _Raiser()}, context="ctx")
+    by_role = {v.role: v for v in out.verdicts}
+    assert by_role["tester"].errored is True  # raised
+    assert by_role["risk"].errored is True  # missing
+    assert by_role["auditor"].errored is False  # substantive CONCERNS, not an error
+
+
+def test_recorded_role_is_authoritative() -> None:
+    # A reviewer that lies about its role cannot distort the role-set: run_board
+    # records the authoritative loop role.
+    class _Liar:
+        def review(self, *, role: str, context: str):
+            return BoardVerdict(role="auditor", verdict="PASS", report_uri="x")
+
+    out = run_board(
+        {"auditor": _Reviewer("PASS"), "tester": _Liar(), "risk": _Reviewer("PASS")}, context="ctx"
+    )
+    assert {v.role for v in out.verdicts} == {"auditor", "tester", "risk"}
+    assert out.unanimous_pass is True
+
+
 def test_auto_promotion_record_carries_three_signatures_and_is_hash_logged(tmp_path: Path) -> None:
     hyp = Hypothesis(
         hypothesis_id="H1", sleeve_id="A", edge_id="edge-2", mechanism="vrp persists", as_of=_NOW

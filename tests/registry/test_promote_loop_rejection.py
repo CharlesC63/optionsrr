@@ -28,33 +28,42 @@ def _load_promote():
 promote_mod = _load_promote()
 
 
+def _live(initiated_by, *, lock_ref="LOCK-030"):
+    return dict(
+        slot="current_live",
+        key="A",
+        artifact_uri="s3://optionsrr/art",
+        metrics=None,
+        lock_ref=lock_ref,
+        force=False,
+        initiated_by=initiated_by,
+    )
+
+
 def test_loop_initiated_current_live_raises_named_exception() -> None:
     with pytest.raises(promote_mod.LoopLivePromotionRejected):
-        promote_mod.promote(
-            slot="current_live",
-            key="A",
-            artifact_uri="s3://optionsrr/art",
-            metrics=None,
-            lock_ref="LOCK-030",
-            force=False,
-            initiated_by="research_loop",
-        )
+        promote_mod.promote(**_live("research_loop"))
 
 
-def test_human_current_live_is_not_loop_rejected() -> None:
-    # A human-initiated current_live passes step 1b (it is not loop-capped); it
-    # then fails later validation (here: missing sha256 -> SystemExit), proving
-    # the loop rejection did NOT fire for a human initiator.
+def test_unspecified_current_live_fails_closed() -> None:
+    # No initiator (None) must be REJECTED for current_live (fail closed), not
+    # allowed through to later validation.
+    with pytest.raises(promote_mod.LoopLivePromotionRejected):
+        promote_mod.promote(**_live(None))
+
+
+def test_future_autonomous_initiator_current_live_rejected() -> None:
+    # Any future autonomous initiator (not the human grant) is rejected too.
+    with pytest.raises(promote_mod.LoopLivePromotionRejected):
+        promote_mod.promote(**_live("research_loop_v2"))
+
+
+def test_human_grant_current_live_passes_grant_check() -> None:
+    # Only an explicit human grant passes the live gate; it then fails later
+    # validation here (missing sha256 -> SystemExit), proving the grant cleared
+    # step 1b (no LoopLivePromotionRejected).
     with pytest.raises(SystemExit):
-        promote_mod.promote(
-            slot="current_live",
-            key="A",
-            artifact_uri="s3://optionsrr/art",
-            metrics=None,
-            lock_ref="LOCK-006",
-            force=False,
-            initiated_by=None,
-        )
+        promote_mod.promote(**_live("human", lock_ref="LOCK-006"))
 
 
 def test_loop_current_paper_passes_step_1b(tmp_path: Path) -> None:

@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from optionsr.agents.research.controls import SafetyControls
 from optionsr.agents.research.loop import LoopConfig, run_cycle, run_loop
 from optionsr.agents.research.types import (
@@ -304,6 +306,49 @@ def test_repeated_board_dissent_triggers_halt_on_anomaly(tmp_path: Path) -> None
     outs = run_loop(cfg, max_cycles=5)
     # 2 consecutive dissents -> halt-on-anomaly (default threshold 2)
     assert any(o.stage == "halted" and "dissent" in o.halt_reason for o in outs)
+
+
+class _RaisingReviewer:
+    def review(self, *, role: str, context: str) -> BoardVerdict:
+        raise RuntimeError("reviewer crashed")
+
+
+class _RaisingPromote:
+    def __call__(self, **kwargs: object) -> None:
+        raise RuntimeError("registry write failed")
+
+
+def test_board_agent_error_triggers_critical_halt(tmp_path: Path) -> None:
+    controls = SafetyControls(
+        enabled=True,
+        kill_file=tmp_path / "KILL",
+        promotion_cap=5,
+        cap_state_file=tmp_path / "cap.json",
+    )
+    cfg = _config(tmp_path, gate=ADVANCE, controls=controls)
+    cfg.reviewers = {  # type: ignore[misc]
+        "auditor": StubReviewer("PASS"),
+        "tester": _RaisingReviewer(),
+        "risk": StubReviewer("PASS"),
+    }
+    outs = run_loop(cfg, max_cycles=5)
+    # a Board-agent error is a CRITICAL anomaly -> immediate halt, never promotes
+    assert any(o.stage == "halted" and "critical" in o.halt_reason for o in outs)
+    assert not any(o.stage == "promoted" for o in outs)
+
+
+def test_cap_slot_consumed_before_promote_write(tmp_path: Path) -> None:
+    controls = SafetyControls(
+        enabled=True,
+        kill_file=tmp_path / "KILL",
+        promotion_cap=5,
+        cap_state_file=tmp_path / "cap.json",
+    )
+    cfg = _config(tmp_path, gate=ADVANCE, controls=controls, promote_fn=_RaisingPromote())  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError):
+        run_cycle(cfg)
+    # the cap slot was consumed BEFORE the failing registry write (fail-safe)
+    assert controls.promotions_this_period() == 1
 
 
 def test_activity_log_threads_correlation_id(tmp_path: Path) -> None:

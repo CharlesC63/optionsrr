@@ -48,16 +48,34 @@ def run_board(reviewers: Mapping[str, BoardReviewer], *, context: str) -> BoardO
     for role in BOARD_ROLES:
         reviewer = reviewers.get(role)
         if reviewer is None:
+            # A missing reviewer is a Board-agent error, not a substantive FAIL.
             verdicts.append(
-                BoardVerdict(role=role, verdict="FAIL", report_uri="", rationale="no reviewer")
+                BoardVerdict(
+                    role=role, verdict="FAIL", report_uri="", rationale="no reviewer", errored=True
+                )
             )
             continue
         try:
-            verdicts.append(reviewer.review(role=role, context=context))
+            v = reviewer.review(role=role, context=context)
+            # Record with the AUTHORITATIVE loop role (never trust a reviewer's
+            # self-reported role) so a buggy reviewer cannot distort unanimity.
+            verdicts.append(
+                BoardVerdict(
+                    role=role,
+                    verdict=v.verdict,
+                    report_uri=v.report_uri,
+                    rationale=v.rationale,
+                    errored=v.errored,
+                )
+            )
         except Exception as exc:
             verdicts.append(
                 BoardVerdict(
-                    role=role, verdict="FAIL", report_uri="", rationale=f"reviewer error: {exc}"
+                    role=role,
+                    verdict="FAIL",
+                    report_uri="",
+                    rationale=f"reviewer error: {exc}",
+                    errored=True,
                 )
             )
     return BoardOutcome(verdicts=tuple(verdicts))

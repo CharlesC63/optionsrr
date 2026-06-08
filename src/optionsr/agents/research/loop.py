@@ -247,14 +247,22 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
 
     if not board.unanimous_pass:
         dissent = ", ".join(f"{v.role}:{v.verdict}" for v in board.dissent)
-        cfg.controls.anomaly.record("board_dissent", dissent)
+        # A Board-agent ERROR (a reviewer that raised / could not run) is a
+        # CRITICAL anomaly -> immediate halt; a substantive CONCERNS/FAIL is an
+        # ordinary dissent counting toward the repeated-dissent halt.
+        errored = any(v.errored for v in board.dissent)
+        cfg.controls.anomaly.record("board_dissent", dissent, critical=errored)
         _route_needs_human_review(cfg, hypothesis, gate, cid, dissent)
-        _log(cfg, "research.board_blocked", cid, dissent=dissent)
+        _log(cfg, "research.board_blocked", cid, dissent=dissent, errored=errored)
         return CycleOutcome(
             stage="board_blocked", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
         )
 
-    # 9. unanimous PASS + ADVANCE -> auto-promotion record + promote to current_paper
+    # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, promote.
+    #    Consume the per-period promotion-cap slot BEFORE the registry write
+    #    (fail-safe ordering: if promote_fn fails, the cap is over-counted, never
+    #    under-counted, so a failed write can never let an extra promotion slip).
+    cfg.controls.record_promotion()
     record_path = write_auto_promotion_record(
         cfg.auto_promo_dir,
         correlation_id=cid,
@@ -274,7 +282,6 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         initiated_by="research_loop",
         promoted_by=f"AUTO-PROMO-{cid}",
     )
-    cfg.controls.record_promotion()
     cfg.controls.anomaly.record("promotion", hypothesis.sleeve_id)
     _log(
         cfg,
