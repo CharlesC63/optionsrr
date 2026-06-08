@@ -1,0 +1,60 @@
+{
+  "n_folds_used": 28,
+  "auc_mean": {
+    "baseline": 0.7391800128253282,
+    "causal": 0.7488262486264851,
+    "server": 0.6666964840552666,
+    "causal_fit": 0.7606293763591847
+  },
+  "auc_n": {
+    "baseline": 28,
+    "causal": 28,
+    "server": 28,
+    "causal_fit": 28
+  },
+  "flicker_viterbi_vs_server_mean": 0.19009428923223895,
+  "flicker_viterbi_vs_causal_mean": 0.01740271839815707,
+  "change_rate_mean": {
+    "viterbi": 0.054226000367196214,
+    "causal": 0.062201179231320625,
+    "server": 0.0486324834674987
+  },
+  "economics": {
+    "served_state_counts": {
+      "0": 2056,
+      "1": 1336,
+      "2": 19,
+      "3": 192
+    },
+    "viterbi_state_counts": {
+      "0": 1570,
+      "1": 1336,
+      "2": 505,
+      "3": 192
+    },
+    "per_state": {
+      "0": {
+        "served_share": 0.5706355814598946,
+        "fwd_vol_mean": 0.0061824902881491015,
+        "fwd_ret_mean": 0.0006552778713791857
+      },
+      "1": {
+        "served_share": 0.3708021093533167,
+        "fwd_vol_mean": 0.009201612034636755,
+        "fwd_ret_mean": 0.0005165261214108935
+      },
+      "2": {
+        "served_share": 0.00527338329170136,
+        "fwd_vol_mean": 0.004625131111397325,
+        "fwd_ret_mean": 0.0014623250232098475
+      },
+      "3": {
+        "served_share": 0.05328892589508743,
+        "fwd_vol_mean": 0.009095544952947163,
+        "fwd_ret_mean": -0.00048762713534342047
+      }
+    }
+  },
+  "recorded_lightgbm_auc": 0.7240908451543279,
+  "matrix_rows": 3603
+}
