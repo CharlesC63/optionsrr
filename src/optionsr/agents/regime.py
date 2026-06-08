@@ -11,15 +11,38 @@ Cross-group contracts consumed here:
     - LOCK-003: ``RegimeState`` v1.0.0, Platform-owned, ``src/optionsr/contracts.py``.
     - LOCK-006: Regime MODEL training gates (HMM-likelihood + LightGBM-AUC +
                 agreement); state_map + crisis_rule supplied by PR-P.1.1.
+
+Runtime decode note (PR-Regime-Serve-Decoder-Fix, 2026-06-08)
+------------------------------------------------------------
+The served decode is an **online causal forward filter**, not a memoryless
+single-observation argmax.  ``REGIME_VALIDATION_AUDIT_2026-06-08.md`` (verdict
+AMBER) found the prior serve path classified each bar as a 1-observation
+sequence, so ``hmm.predict`` / ``predict_proba`` reduced to ``argmax_s (log π_s +
+log b_s(o_t))`` — no transition matrix, no temporal context.  Measured effects
+over 2012-2026: 19.0% flicker vs the validated Viterbi decode (forward filter:
+1.7%) and ``trend_up`` collapsing to 0.5% of served bars (14% under Viterbi).
+
+The fix carries the filtered log-posterior ``log_alpha = log P(state_t |
+obs_0..obs_t)`` across bars and serves its argmax (see
+``optionsr.sleeves._regime.causal_decode.filter_init`` / ``filter_step``).  This
+is causal (no look-ahead) and 98.3% faithful to the validated Viterbi decode.
+On cold start (no prior bar) the first step uses ``startprob`` only, so day-one
+behavior is identical to the old single-obs result; smoothing accrues from bar 2.
+No weights / registry / spec / LOCK change — this is a decode-rule fix, not a
+re-fit.  The S3 ``model_card.md`` artifact is sha256-pinned in the registry and
+cannot be edited without a re-promote; folding this note into the card is
+deferred to the next regime promote.  See ``REGIME_SERVE_DECODE_NOTES.md``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import functools
 import hashlib
 import logging
 import pickle
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -335,14 +358,72 @@ def _validate_feature_vector(x: np.ndarray, n_features: int) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Streaming causal forward-filter state (PR-Regime-Serve-Decoder-Fix).
+# ---------------------------------------------------------------------------
+@dataclasses.dataclass
+class _RegimeFilter:
+    """Carried state for the online causal forward decode (one streaming session).
+
+    ``log_alpha`` is the normalized filtered log-posterior ``log P(state_t |
+    obs_0..obs_t)`` from the previous bar; ``None`` means cold start (no prior bar),
+    where the first decode uses ``startprob`` only and is identical to the served
+    single-observation argmax.  ``model_fingerprint`` is the stable registry artifact
+    URI of the model that produced ``log_alpha`` (``id(artifacts)`` is a fallback for
+    direct callers); it guards against silently reusing filter state across a model
+    swap — e.g. a registry re-point mid-stream forces a cold restart rather than
+    mixing decoders.
+
+    A streaming node (``RegimeNode``) owns one of these and threads it through every
+    classification; standalone ``predict()`` calls pass ``None`` (each is a one-off
+    cold-start classification).  The carry has no built-in time/session boundary: the
+    regime model operates on contiguous (daily) bars, so carrying ``log_alpha`` to the
+    next bar matches the validated batch decode.  On a stream restart or a gap longer
+    than one bar period (process restart, multi-day feed outage), the driver should
+    call ``RegimeNode.reset_filter()`` to drop the stale prior.
+    """
+
+    log_alpha: np.ndarray | None = None
+    model_fingerprint: str | int | None = None
+
+    def reset(self) -> None:
+        """Drop carried state — the next classification is a cold start."""
+        self.log_alpha = None
+        self.model_fingerprint = None
+
+
+def _emission_logprob(hmm_model: GaussianHMM, x_std: np.ndarray) -> np.ndarray:
+    """Per-state emission log-probabilities for standardised bars, shape (T, n_states).
+
+    Thin seam over ``causal_decode.emission_logprob`` so the served streaming decode
+    and the batch validation decoder (``forward_filter_states``) share identical
+    emission numerics.  ``causal_decode`` is imported lazily, mirroring the loader's
+    defensive ``optionsr.sleeves._regime`` import style.
+    """
+    from optionsr.sleeves._regime import causal_decode
+
+    return causal_decode.emission_logprob(hmm_model, x_std)
+
+
+# ---------------------------------------------------------------------------
 # Core inference logic.
 # ---------------------------------------------------------------------------
 def _run_inference(
     feature_vector: np.ndarray,
     artifacts: _RegimeArtifacts,
     as_of: datetime,
+    *,
+    filter_state: _RegimeFilter | None = None,
+    model_key: str | None = None,
 ) -> RegimeState:
-    """CPU-bound inference: standardise → HMM Viterbi → LightGBM → RegimeState.
+    """CPU-bound inference: standardise → causal forward filter → LightGBM → RegimeState.
+
+    The HMM state is decoded with an **online causal forward filter** — the argmax of
+    the filtered posterior ``P(state_t | obs_0..obs_t)`` — not a memoryless
+    single-observation argmax (see the module-level "Runtime decode note").  When
+    ``filter_state`` carries a prior bar's ``log_alpha`` the decode applies the HMM
+    transition matrix (temporal smoothing); on cold start (``filter_state`` is ``None``
+    or empty) it uses ``startprob`` only, which is numerically identical to the old
+    single-observation result, so day-one behavior is unchanged.
 
     Parameters
     ----------
@@ -353,20 +434,65 @@ def _run_inference(
         Loaded and verified artifact bundle.
     as_of:
         Classification wall-clock time (UTC).
+    filter_state:
+        Optional streaming forward-filter state carried across bars by a
+        ``RegimeNode``.  ``None`` (the default) means a one-off cold-start decode.
+    model_key:
+        Stable identifier for the model behind ``artifacts`` (the registry artifact
+        URI).  Stored on ``filter_state`` to detect a model swap across bars; falls
+        back to ``id(artifacts)`` when ``None`` (direct callers).
     """
+    from optionsr.sleeves._regime import causal_decode
+
     n_features = len(artifacts.feature_names)
     _validate_feature_vector(feature_vector, n_features)
 
     # Standardise.
     x_std: np.ndarray = artifacts.standardizer.transform(feature_vector)  # (1, 7)
 
-    # HMM Viterbi state + log-likelihood.
-    hmm_state_int: int = int(artifacts.hmm_model.predict(x_std)[0])
-    hmm_log_likelihood: float = float(artifacts.hmm_model.score(x_std))
+    # Per-state emission log-probabilities for this single bar (shared with the
+    # batch causal decoder via the _emission_logprob seam).
+    emission_t: np.ndarray = _emission_logprob(artifacts.hmm_model, x_std)[0]  # (n_states,)
 
-    # HMM posterior probabilities (P(state | observation)).
-    post: np.ndarray = artifacts.hmm_model.predict_proba(x_std)  # (1, n_states)
-    hmm_posteriors: np.ndarray = post[0]  # (n_states,)
+    # Online causal forward filter: carry log_alpha across bars.  Cold start (no
+    # prior / model swap) seeds from startprob — identical to the served single-obs
+    # argmax; otherwise apply the transition step for temporal smoothing.  The
+    # fingerprint is the stable registry URI when available (id(artifacts) is a
+    # GC-reusable fallback for direct callers); a mismatch forces a cold restart.
+    fingerprint: str | int = model_key if model_key is not None else id(artifacts)
+    prior = (
+        filter_state.log_alpha
+        if (filter_state is not None and filter_state.model_fingerprint == fingerprint)
+        else None
+    )
+    if prior is None:
+        log_alpha = causal_decode.filter_init(
+            causal_decode.log_startprob(artifacts.hmm_model), emission_t
+        )
+    else:
+        log_alpha = causal_decode.filter_step(
+            prior, causal_decode.log_transmat(artifacts.hmm_model), emission_t
+        )
+
+    # Guard a degenerate bar whose standardised emission overflowed to -inf for every
+    # state (corrupt feed or a pathological standardiser scale) → a non-finite
+    # log_alpha.  Never persist it: a stored NaN would poison every subsequent bar in
+    # the stream.  Fail loud instead of emitting NaN probabilities.
+    if not np.isfinite(log_alpha).all():
+        raise ValueError(
+            "Regime forward filter produced a non-finite posterior; the standardised "
+            "feature emission is degenerate (all-state -inf). Filter state left "
+            "unchanged — inspect the feed / standardiser for this bar."
+        )
+
+    if filter_state is not None:
+        filter_state.log_alpha = log_alpha
+        filter_state.model_fingerprint = fingerprint
+
+    hmm_state_int: int = int(np.argmax(log_alpha))
+    # Filtered posterior P(state_t | obs_0..obs_t); cold start == old predict_proba.
+    hmm_posteriors: np.ndarray = np.exp(log_alpha)  # (n_states,)
+    hmm_log_likelihood: float = float(artifacts.hmm_model.score(x_std))
 
     # LightGBM "regime change" probability (cross-check; does not override HMM).
     x_lgb: np.ndarray = _build_lgb_features(x_std, artifacts.feature_names)
@@ -386,10 +512,10 @@ def _run_inference(
         artifacts.state_map[i]: float(hmm_posteriors[i]) for i in range(len(artifacts.state_map))
     }
 
-    # Agreement metric: HMM-argmax vs LightGBM-binary (no change = 0, change = 1).
-    # HMM argmax of posterior == Viterbi state (for a 1-observation sequence).
+    # Agreement metric: HMM-state vs LightGBM-binary (no change = 0, change = 1).
+    # The served decode IS the current filtered state, not a change.
     # LightGBM predicts "will regime change in next K bars"; a value >= 0.5 means
-    # "change expected".  Agreement = HMM argmax is consistent with LightGBM signal.
+    # "change expected".  Agreement = the filtered state is consistent with LightGBM.
     hmm_no_change = 1  # this observation IS the current state, not a change
     lgb_no_change = 1 if lgb_change_proba < 0.5 else 0
     agreement: float = 1.0 if (hmm_no_change == lgb_no_change) else 0.0
@@ -397,7 +523,7 @@ def _run_inference(
     if lgb_no_change == 0:
         logger.info(
             "Regime Monitor: LightGBM signals regime change (proba=%.3f); "
-            "HMM Viterbi state=%d (%s). Logged for Monitor Agent inspection.",
+            "HMM filtered state=%d (%s). Logged for Monitor Agent inspection.",
             lgb_change_proba,
             hmm_state_int,
             regime_label,
@@ -420,6 +546,7 @@ def predict(
     state: MarketState,
     *,
     aws_profile: str | None = "optionsrr",
+    filter_state: _RegimeFilter | None = None,
 ) -> RegimeState:
     """Classify the current market regime from a ``MarketState`` snapshot.
 
@@ -436,6 +563,11 @@ def predict(
     aws_profile:
         Boto3 profile name.  Defaults to ``'optionsrr'`` per the project
         AWS convention.  Pass ``None`` to use the default credential chain.
+    filter_state:
+        Optional streaming causal forward-filter state (see ``_RegimeFilter``).
+        Pass the same instance across consecutive bars to carry temporal context;
+        ``None`` (the default) decodes this bar as a one-off cold start.  A
+        ``RegimeNode`` supplies and reuses its own instance per stream.
 
     Returns
     -------
@@ -447,7 +579,13 @@ def predict(
     artifact_uri = _registry_artifact_uri()
     artifacts = _get_artifacts(artifact_uri, aws_profile)
     feature_vector = _market_state_to_feature_vector(state, artifacts.feature_names)
-    return _run_inference(feature_vector, artifacts, state.as_of)
+    return _run_inference(
+        feature_vector,
+        artifacts,
+        state.as_of,
+        filter_state=filter_state,
+        model_key=artifact_uri,
+    )
 
 
 def _market_state_to_feature_vector(
@@ -511,14 +649,43 @@ class RegimeNode:
 
     The node is async-compatible; CPU-bound inference is dispatched via
     ``asyncio.to_thread`` so it does not block the event loop.
+
+    The node is a **streaming classifier**: it owns a ``_RegimeFilter`` and carries
+    the causal forward-filter state (``alpha_{t-1}``) across consecutive bars, so the
+    served regime label uses temporal context rather than being re-decided from
+    scratch each bar (PR-Regime-Serve-Decoder-Fix).  One node instance == one stream;
+    use a fresh node per independent stream.
+
+    The filter is read-modify-written per bar.  Because ``__call__`` dispatches to a
+    worker thread, a lock serialises access so two overlapping invocations of the same
+    node cannot race and silently drop a bar's smoothing — bars are still processed in
+    call order, one at a time.
+
+    The carry has no built-in time/session boundary (the model is a contiguous
+    daily-bar decode, matching the validated batch decoder).  Call
+    :meth:`reset_filter` to drop the prior on a stream restart or a gap longer than
+    one bar period (process restart, multi-day feed outage), so a stale observation is
+    not smoothed across the discontinuity.
     """
 
     def __init__(self, *, aws_profile: str | None = "optionsrr") -> None:
         self._aws_profile = aws_profile
+        self._filter = _RegimeFilter()
+        self._lock = threading.Lock()
+
+    def reset_filter(self) -> None:
+        """Reset the carried forward-filter state — the next bar is a cold start."""
+        with self._lock:
+            self._filter.reset()
 
     def _predict_sync(self, state: MarketState) -> RegimeState:
-        """Synchronous predict — called from the async wrapper."""
-        return predict(state, aws_profile=self._aws_profile)
+        """Synchronous predict — called from the async wrapper.
+
+        Holds ``self._lock`` for the whole filter read-modify-write so concurrent
+        dispatches to ``asyncio.to_thread`` serialise rather than race on the filter.
+        """
+        with self._lock:
+            return predict(state, aws_profile=self._aws_profile, filter_state=self._filter)
 
     async def __call__(self, state: MarketState) -> RegimeState:
         """LangGraph node entrypoint.  Dispatches CPU-bound inference to a thread."""
