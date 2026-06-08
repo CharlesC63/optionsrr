@@ -24,6 +24,9 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     "aws_temp_key_id": re.compile(r"ASIA[0-9A-Z]{16}"),
     "private_key_block": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
     "aws_secret_access_key": re.compile(r"aws_secret_access_key\s*[=:]\s*[\"']?[A-Za-z0-9/+=]{40}"),
+    # Anthropic API key (LOCK-030): the research-loop LLM agents read it from
+    # ~/.optionsrr/.env only; CI must catch an accidental commit.
+    "anthropic_api_key": re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"),
 }
 
 _SKIP_DIRS = {

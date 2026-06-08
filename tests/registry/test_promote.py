@@ -103,6 +103,7 @@ def _run_promote(
     lock_ref: str = "LOCK-002",
     force: bool = False,
     artifact_sha256: dict[str, str] | None = None,
+    initiated_by: str | None = None,
 ) -> None:
     """Call promote_mod.promote() with REPO_ROOT and REGISTRY_PATH patched to
     the temporary repo so tests never touch the real registry."""
@@ -123,6 +124,7 @@ def _run_promote(
             lock_ref=lock_ref,
             force=force,
             artifact_sha256=artifact_sha256,
+            initiated_by=initiated_by,
         )
     finally:
         promote_mod.REPO_ROOT = orig_root
@@ -348,6 +350,7 @@ def test_commit_message_references_slot_and_key(tmp_path):
         artifact_uri="s3://optionsrr-models/A/v1.0.0/model.joblib",
         lock_ref="LOCK-002",
         artifact_sha256=_FAKE_SHA256_MAP,
+        initiated_by="human",  # current_live requires an explicit human grant (LOCK-030)
     )
 
     msg = _last_commit_message(tmp_path)
@@ -488,6 +491,7 @@ def test_promote_artifact_sha256_required_for_live(tmp_path):
             artifact_uri="s3://optionsrr-models/_regime/v1.0.0/model.joblib",
             lock_ref="LOCK-006",
             artifact_sha256=None,
+            initiated_by="human",  # pass the live grant so the test exercises the sha256 gate
         )
     assert exc_info.value.code == 1
 

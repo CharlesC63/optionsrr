@@ -1,0 +1,323 @@
+"""The autonomous research-loop orchestrator (LOCK-030 Tasks 1-3).
+
+One cycle, in order: preflight controls -> Hypothesis agent (mechanism required,
+else skip) -> cemetery check -> commit prereg FIRST -> run campaign -> evaluate
+the FULL deterministic gate (binding) -> trial manifest +1 -> cemetery-write
+failures -> on a gate-clearing survivor, unanimous three-Opus Board sign-off ->
+self-promote to ``current_paper`` (only) + write the auto-promotion record.
+
+Safety invariants enforced here and proven by hermetic tests:
+- the deterministic gate is the binding pass/fail; the Board is only consulted on
+  an ADVANCE survivor, so an LLM verdict can NEVER override a deterministic FAIL;
+- the loop self-promotes to ``current_paper`` ONLY (it passes
+  ``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
+- the kill file is checked at the top AND mid-cycle; the promotion cap and
+  halt-on-anomaly bound the self-launching loop.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from optionsr.agents.research.board import run_board, write_auto_promotion_record
+from optionsr.agents.research.cemetery import dead_signal_ids, write_failed_cells
+from optionsr.agents.research.controls import SafetyControls
+from optionsr.agents.research.gate import evaluate_gate
+from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
+from optionsr.agents.research.types import (
+    CampaignResult,
+    CycleOutcome,
+    GateOutcome,
+    Hypothesis,
+)
+from optionsr.lib.activity_log import log_activity
+
+__all__ = ["LoopConfig", "run_cycle", "run_loop"]
+
+_ACTOR = "research_loop"
+_DOMAIN = "research"
+_ENV = "research"
+
+
+def _default_cid() -> str:
+    return f"CAMP-{uuid.uuid4().hex[:16]}"
+
+
+# promote_fn signature: (*, slot, key, artifact_uri, metrics, lock_ref,
+#                         initiated_by, promoted_by) -> None
+PromoteFn = Callable[..., None]
+
+
+@dataclass(kw_only=True)
+class LoopConfig:
+    """Everything the loop needs, with injectable seams for hermetic tests."""
+
+    # injectable agents / engine
+    hypothesis_agent: HypothesisAgent
+    campaign_runner: CampaignRunner
+    reviewers: Mapping[str, BoardReviewer]
+    promote_fn: PromoteFn
+    controls: SafetyControls
+    backlog: Sequence[str]
+
+    # paths
+    prereg_dir: Path
+    cemetery_path: Path
+    auto_promo_dir: Path
+    needs_human_review_dir: Path
+    activity_root: Path | None = None
+
+    # regime conditioning is OFF unless the verdict is GREEN (LOCK-030 D5)
+    regime_verdict: str = "AMBER"
+
+    # The deterministic gate. Production default routes through lib/afml/gates.py
+    # (no hand-rolled literals); tests inject a known GateOutcome to exercise the
+    # loop's promotion/halt logic without crafting gate-passing data.
+    gate_fn: Callable[[CampaignResult], GateOutcome] = evaluate_gate
+
+    # optional hooks
+    trial_increment_fn: Callable[[], int] | None = None
+    prereg_commit_fn: Callable[[Path, str], None] | None = None
+    cid_factory: Callable[[], str] = _default_cid
+    now_fn: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+
+
+def _log(cfg: LoopConfig, event: str, cid: str, **fields: object) -> None:
+    log_activity(
+        event,
+        domain=_DOMAIN,
+        env=_ENV,
+        actor=_ACTOR,
+        correlation_id=cid,
+        activity_root=cfg.activity_root,
+        **fields,
+    )
+
+
+def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
+    cfg.prereg_dir.mkdir(parents=True, exist_ok=True)
+    path = cfg.prereg_dir / f"PREREG-{cid}.md"
+    body = (
+        f"# PREREG {cid}\n\n"
+        f"**Committed:** {cfg.now_fn().isoformat()}\n"
+        f"**Hypothesis:** {hypothesis.hypothesis_id}\n"
+        f"**Sleeve:** {hypothesis.sleeve_id}\n"
+        f"**Edge:** {hypothesis.edge_id}\n\n"
+        f"## Mechanism (required)\n{hypothesis.mechanism}\n\n"
+        f"## Params\n{hypothesis.params}\n\n"
+        "Committed FIRST, before the campaign runs (the git-order discipline). "
+        "The deterministic four-metric advancement gate disposes; the Hypothesis "
+        "agent has zero trading authority.\n"
+    )
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+def _board_context(hypothesis: Hypothesis, campaign: CampaignResult, gate: GateOutcome) -> str:
+    metrics = ", ".join(f"{k}={v:.4f}" for k, v in sorted(gate.metrics.items()))
+    return (
+        f"Review sleeve {hypothesis.sleeve_id} (edge {hypothesis.edge_id}) for promotion to "
+        f"current_paper.\n\nMechanism:\n{hypothesis.mechanism}\n\n"
+        f"Deterministic gate: {gate.verdict} (advanced={gate.advanced}); metrics: {metrics}\n"
+        f"Artifact: {campaign.artifact_uri}\nCorrelation id: {campaign.correlation_id}\n\n"
+        "Return VERDICT: PASS only if AFML methodology, the recompute, and risk all clear. "
+        "You may BLOCK but cannot override the deterministic gate."
+    )
+
+
+def _route_needs_human_review(
+    cfg: LoopConfig, hypothesis: Hypothesis, gate: GateOutcome, cid: str, dissent: str
+) -> None:
+    cfg.needs_human_review_dir.mkdir(parents=True, exist_ok=True)
+    path = cfg.needs_human_review_dir / f"NEEDS-REVIEW-{cid}.md"
+    path.write_text(
+        f"# NEEDS HUMAN REVIEW {cid}\n\n"
+        f"Sleeve {hypothesis.sleeve_id} cleared the deterministic gate ({gate.verdict}) "
+        f"but the Board did not unanimously PASS.\nDissent: {dissent}\n",
+        encoding="utf-8",
+    )
+
+
+def run_cycle(cfg: LoopConfig) -> CycleOutcome:
+    """Run one full loop cycle. Returns the outcome; never raises on a Board error."""
+    cid = cfg.cid_factory()
+
+    # 1. preflight controls (enable flag, kill file at top, cap, anomaly)
+    halt = cfg.controls.preflight_halt_reason()
+    if halt:
+        _log(cfg, "research.loop_halt", cid, reason=halt)
+        return CycleOutcome(stage="halted", correlation_id=cid, halt_reason=halt)
+
+    # 2. hypothesis (mechanism required, else skip)
+    dead = dead_signal_ids(cfg.cemetery_path)
+    hypothesis = cfg.hypothesis_agent.propose(backlog=cfg.backlog, cemetery_signal_ids=dead)
+    if hypothesis is None:
+        _log(
+            cfg,
+            "research.hypothesis_skipped",
+            cid,
+            reason="no admissible hypothesis / no mechanism",
+        )
+        return CycleOutcome(stage="skipped_no_mechanism", correlation_id=cid)
+    _log(
+        cfg,
+        "research.hypothesis_drafted",
+        cid,
+        sleeve=hypothesis.sleeve_id,
+        hypothesis_id=hypothesis.hypothesis_id,
+        edge=hypothesis.edge_id,
+    )
+
+    # 3. cemetery check (skip dead cells)
+    if hypothesis.sleeve_id in dead or hypothesis.edge_id in dead:
+        _log(cfg, "research.cemetery_skip", cid, signal=hypothesis.edge_id)
+        return CycleOutcome(stage="skipped_cemetery", correlation_id=cid, hypothesis=hypothesis)
+
+    # 4. write + commit the prereg FIRST (git-order discipline; the audit trail)
+    prereg_path = _write_prereg(cfg, hypothesis, cid)
+    if cfg.prereg_commit_fn is not None:
+        cfg.prereg_commit_fn(prereg_path, f"prereg: {hypothesis.hypothesis_id} ({cid})")
+    _log(cfg, "research.prereg_committed", cid, prereg_path=str(prereg_path))
+
+    # kill file re-checked mid-cycle, before the expensive campaign
+    if cfg.controls.kill_requested():
+        reason = "kill file present (mid-cycle)"
+        _log(cfg, "research.loop_halt", cid, reason=reason)
+        return CycleOutcome(
+            stage="halted", correlation_id=cid, hypothesis=hypothesis, halt_reason=reason
+        )
+
+    # 5. run the campaign (regime-agnostic until the verdict is GREEN)
+    regime_on = cfg.regime_verdict == "GREEN"
+    campaign = cfg.campaign_runner.run(hypothesis, regime_conditioning=regime_on)
+    _log(
+        cfg,
+        "research.campaign_launched",
+        cid,
+        sleeve=hypothesis.sleeve_id,
+        n_study=campaign.n_study,
+        regime_conditioning=regime_on,
+    )
+
+    # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
+    gate = cfg.gate_fn(campaign)
+    _log(
+        cfg,
+        "research.gate_result",
+        cid,
+        verdict=gate.verdict,
+        advanced=gate.advanced,
+        **{k: round(v, 4) for k, v in gate.metrics.items()},
+    )
+
+    # 7. trial manifest +1
+    if cfg.trial_increment_fn is not None:
+        n = cfg.trial_increment_fn()
+        _log(cfg, "research.trial_logged", cid, n=n)
+
+    # 8. dispositions
+    if gate.verdict == "FAIL":
+        buried = write_failed_cells(cfg.cemetery_path, campaign.cells, now=cfg.now_fn())
+        _log(cfg, "research.cemetery_write", cid, buried=buried)
+        return CycleOutcome(stage="gate_fail", correlation_id=cid, hypothesis=hypothesis, gate=gate)
+
+    if gate.verdict == "UNDERPOWERED":
+        _log(cfg, "research.gate_underpowered", cid)  # no FAIL, no cemetery (LOCK-027)
+        return CycleOutcome(
+            stage="gate_underpowered", correlation_id=cid, hypothesis=hypothesis, gate=gate
+        )
+
+    # gate.verdict == "ADVANCE": a survivor. ONLY now is the Board consulted, so a
+    # deterministic FAIL can never be overridden by an LLM (LOCK-030 D3).
+    context = _board_context(hypothesis, campaign, gate)
+    board = run_board(cfg.reviewers, context=context)
+    for v in board.verdicts:
+        _log(
+            cfg,
+            "research.board_verdict",
+            cid,
+            role=v.role,
+            verdict=v.verdict,
+            report_uri=v.report_uri,
+        )
+
+    if not board.unanimous_pass:
+        dissent = ", ".join(f"{v.role}:{v.verdict}" for v in board.dissent)
+        # A Board-agent ERROR (a reviewer that raised / could not run) is a
+        # CRITICAL anomaly -> immediate halt; a substantive CONCERNS/FAIL is an
+        # ordinary dissent counting toward the repeated-dissent halt.
+        errored = any(v.errored for v in board.dissent)
+        cfg.controls.anomaly.record("board_dissent", dissent, critical=errored)
+        _route_needs_human_review(cfg, hypothesis, gate, cid, dissent)
+        _log(cfg, "research.board_blocked", cid, dissent=dissent, errored=errored)
+        return CycleOutcome(
+            stage="board_blocked", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
+        )
+
+    # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, promote.
+    #    Consume the per-period promotion-cap slot BEFORE the registry write
+    #    (fail-safe ordering: if promote_fn fails, the cap is over-counted, never
+    #    under-counted, so a failed write can never let an extra promotion slip).
+    cfg.controls.record_promotion()
+    record_path = write_auto_promotion_record(
+        cfg.auto_promo_dir,
+        correlation_id=cid,
+        hypothesis=hypothesis,
+        gate=gate,
+        board=board,
+        now=cfg.now_fn(),
+    )
+    _log(cfg, "research.auto_promotion_record_written", cid, record_path=str(record_path))
+
+    cfg.promote_fn(
+        slot="current_paper",
+        key=hypothesis.sleeve_id,
+        artifact_uri=campaign.artifact_uri,
+        metrics=gate.metrics,
+        lock_ref="LOCK-030",
+        initiated_by="research_loop",
+        promoted_by=f"AUTO-PROMO-{cid}",
+    )
+    cfg.controls.anomaly.record("promotion", hypothesis.sleeve_id)
+    _log(
+        cfg,
+        "research.promotion",
+        cid,
+        sleeve=hypothesis.sleeve_id,
+        from_tier="RESEARCH-RESTART",
+        to_tier="current_paper",
+        promoted_by=f"AUTO-PROMO-{cid}",
+    )
+    return CycleOutcome(
+        stage="promoted",
+        correlation_id=cid,
+        hypothesis=hypothesis,
+        gate=gate,
+        board=board,
+        promoted=True,
+        auto_promotion_record=str(record_path),
+    )
+
+
+def run_loop(cfg: LoopConfig, *, max_cycles: int | None = None) -> list[CycleOutcome]:
+    """Self-launch cycles until a control halts the loop (kill / cap / anomaly).
+
+    ``max_cycles`` bounds the loop for tests / a single scheduler tick.
+    """
+    outcomes: list[CycleOutcome] = []
+    n = 0
+    while max_cycles is None or n < max_cycles:
+        halt = cfg.controls.preflight_halt_reason()
+        if halt:
+            outcomes.append(CycleOutcome(stage="halted", correlation_id="", halt_reason=halt))
+            break
+        outcome = run_cycle(cfg)
+        outcomes.append(outcome)
+        if outcome.stage == "halted":
+            break
+        n += 1
+    return outcomes

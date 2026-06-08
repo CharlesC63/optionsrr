@@ -1,0 +1,145 @@
+"""Data types for the autonomous research loop (LOCK-030).
+
+Internal to the Devs-Runtime lane (``agents/research/``). These are NOT
+``@stable_contract`` cross-group payloads -- they never cross a group boundary;
+they wire the loop's stages together. The only cross-group writes the loop makes
+go through ``scripts/promote.py`` (the registry) and ``LOCK-NN.md`` records.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+
+@dataclass(frozen=True)
+class Hypothesis:
+    """One research hypothesis drafted from the EDGE_RESEARCH_CHARTER backlog.
+
+    ``mechanism`` is REQUIRED and non-empty (the charter rule: "No mechanism
+    statement -> no campaign"). The Hypothesis agent has zero trading authority
+    (manual Invariant 3 / LOCK-004); it proposes, the gate disposes.
+    """
+
+    hypothesis_id: str
+    sleeve_id: str
+    edge_id: str
+    mechanism: str
+    as_of: datetime
+    params: dict[str, object] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.mechanism.strip():
+            raise ValueError(
+                "Hypothesis.mechanism is required and non-empty "
+                "(EDGE_RESEARCH_CHARTER: no mechanism statement -> no campaign)."
+            )
+
+
+@dataclass(frozen=True)
+class CampaignCell:
+    """One cell of a campaign grid (for BH-FDR accounting)."""
+
+    cell_id: str
+    signal_id: str
+    sleeve_id: str
+    verdict: str  # ADVANCE | FAIL | UNDERPOWERED
+    p_value: float
+    metrics: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CampaignResult:
+    """Output of running a campaign on the existing sims/strategy engines.
+
+    Carries the raw per-event series the deterministic gate consumes -- the loop
+    never recomputes metrics itself, it routes these into ``lib/afml/gates.py``.
+    ``oos_*`` fields carry the mandatory disjoint out-of-sample confirmation
+    window (#113 lesson); ``binom_p`` is the Stage-A drift-null binomial p the
+    delta-1 confirmatory verdict consumes.
+    """
+
+    hypothesis_id: str
+    sleeve_id: str
+    correlation_id: str
+    artifact_uri: str
+    n_study: int
+    # in-sample / full-campaign per-event series
+    net_pnls: list[float]
+    edges: list[float]
+    event_times: list[datetime]
+    # disjoint OOS confirmation window
+    oos_net_stopfill: list[float]
+    oos_event_times: list[datetime]
+    binom_p: float
+    # per-cell grid for BH-FDR accounting
+    cells: list[CampaignCell] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class GateOutcome:
+    """Deterministic advancement-gate result. The BINDING pass/fail (LOCK-030 D3).
+
+    ``verdict`` is one of ADVANCE | FAIL | UNDERPOWERED. ``advanced`` is True only
+    when the four-metric Stage-B gate ADVANCEs AND the disjoint-OOS delta-1
+    confirmatory verdict SURVIVEs. No LLM can change this.
+    """
+
+    verdict: str
+    advanced: bool
+    underpowered: bool
+    stage_b_verdict: str
+    delta1_verdict: str
+    metrics: dict[str, float] = field(default_factory=dict)
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class BoardVerdict:
+    """One Group C reviewer's verdict (role in {auditor, tester, risk}).
+
+    ``errored`` distinguishes a reviewer that raised / could not be run (a
+    Board-agent error -> critical halt) from a substantive CONCERNS/FAIL verdict.
+    """
+
+    role: str
+    verdict: str  # PASS | CONCERNS | FAIL
+    report_uri: str
+    rationale: str = ""
+    errored: bool = False
+
+    @property
+    def passed(self) -> bool:
+        return self.verdict == "PASS"
+
+
+@dataclass(frozen=True)
+class BoardOutcome:
+    """Aggregate of the three Board verdicts. Unanimous PASS is required."""
+
+    verdicts: tuple[BoardVerdict, ...]
+
+    @property
+    def unanimous_pass(self) -> bool:
+        roles = {v.role for v in self.verdicts}
+        required = {"auditor", "tester", "risk"}
+        return required <= roles and all(v.passed for v in self.verdicts)
+
+    @property
+    def dissent(self) -> tuple[BoardVerdict, ...]:
+        return tuple(v for v in self.verdicts if not v.passed)
+
+
+@dataclass(frozen=True)
+class CycleOutcome:
+    """Result of one loop cycle."""
+
+    stage: str  # halted | skipped_no_mechanism | skipped_cemetery | gate_fail |
+    # gate_underpowered | board_blocked | promoted
+    correlation_id: str
+    hypothesis: Hypothesis | None = None
+    gate: GateOutcome | None = None
+    board: BoardOutcome | None = None
+    promoted: bool = False
+    auto_promotion_record: str | None = None
+    halt_reason: str = ""

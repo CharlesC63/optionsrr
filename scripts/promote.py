@@ -404,6 +404,25 @@ def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[
 # ---------------------------------------------------------------------------
 
 
+class LoopLivePromotionRejected(RuntimeError):
+    """Raised when a ``current_live`` promotion lacks an explicit human grant (LOCK-030).
+
+    ``current_live`` (real capital) is human-gated and **fails closed**: it is
+    rejected for ANY initiator -- the autonomous research loop, any future
+    autonomous initiator, or an unspecified caller -- unless ``initiated_by`` is
+    an explicit human grant (see ``_LIVE_GRANT_INITIATORS``). The loop hardcodes
+    ``initiated_by="research_loop"`` and so can NEVER reach ``current_live``;
+    there is no flag/arg/env that bypasses this. Live entry additionally requires
+    a future live-risk LOCK + human Opus signatures + operator merge.
+    """
+
+
+# ALLOWLIST (fail closed): only an explicit human grant may reach current_live.
+# Any other initiator -- including None (unspecified) and any autonomous name --
+# is rejected. A human promoting to live must pass --initiated-by human.
+_LIVE_GRANT_INITIATORS = frozenset({"human"})
+
+
 def promote(
     slot: str,
     key: str,
@@ -413,6 +432,8 @@ def promote(
     force: bool,
     artifact_sha256: dict[str, str] | None = None,
     per_fold_metrics: dict[str, list[float]] | None = None,
+    initiated_by: str | None = None,
+    promoted_by: str | None = None,
 ) -> None:
     """Perform a full (create or force-overwrite) promotion end-to-end."""
 
@@ -422,6 +443,19 @@ def promote(
             f"ABORT: unknown slot {slot!r}. Must be one of {sorted(VALID_SLOTS)}.", file=sys.stderr
         )
         sys.exit(1)
+
+    # 1b. current_live fails closed (LOCK-030): rejected for ANY initiator unless
+    #     an explicit human grant is supplied. This fires BEFORE any registry/git
+    #     side effect. The loop passes initiated_by="research_loop" (never a grant),
+    #     so it can never reach current_live; an unspecified caller (None) is also
+    #     rejected. A human promoting to live must pass --initiated-by human.
+    if slot == "current_live" and initiated_by not in _LIVE_GRANT_INITIATORS:
+        raise LoopLivePromotionRejected(
+            f"current_live requires an explicit human grant "
+            f"(initiated_by in {sorted(_LIVE_GRANT_INITIATORS)}); got initiated_by={initiated_by!r}. "
+            "Live capital is human-gated: future live-risk LOCK + human Opus signatures + "
+            "operator merge. No autonomous initiator may reach current_live. LOCK-030."
+        )
 
     # 2. Validate artifact URI scheme
     if not (artifact_uri.startswith("s3://") or artifact_uri.startswith("file://")):
@@ -468,6 +502,10 @@ def promote(
         entry["artifact_sha256"] = artifact_sha256
     if per_fold_metrics:
         entry["per_fold_metrics"] = per_fold_metrics
+    if initiated_by:
+        entry["initiated_by"] = initiated_by
+    if promoted_by:
+        entry["promoted_by"] = promoted_by
 
     # 8. Write atomically
     slot_data[key] = entry
@@ -721,6 +759,23 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "default to absent (the field is optional, not required)."
         ),
     )
+    parser.add_argument(
+        "--initiated-by",
+        dest="initiated_by",
+        default=None,
+        help=(
+            "Caller identity for provenance (LOCK-030). current_live fails closed: "
+            "it is rejected for ANY initiator unless --initiated-by human (an "
+            "explicit human grant). The loop passes 'research_loop' and can only "
+            "reach current_paper."
+        ),
+    )
+    parser.add_argument(
+        "--promoted-by",
+        dest="promoted_by",
+        default=None,
+        help="Provenance reference recorded in the registry entry (e.g. an auto-promotion record id).",
+    )
     return parser.parse_args(argv)
 
 
@@ -836,16 +891,22 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         lock_ref: str = args.lock_ref or "LOCK-002"
-        promote(
-            slot=args.slot,
-            key=args.key,
-            artifact_uri=artifact_uri,
-            metrics=metrics,
-            lock_ref=lock_ref,
-            force=args.force,
-            artifact_sha256=artifact_sha256,
-            per_fold_metrics=per_fold_metrics,
-        )
+        try:
+            promote(
+                slot=args.slot,
+                key=args.key,
+                artifact_uri=artifact_uri,
+                metrics=metrics,
+                lock_ref=lock_ref,
+                force=args.force,
+                artifact_sha256=artifact_sha256,
+                per_fold_metrics=per_fold_metrics,
+                initiated_by=args.initiated_by,
+                promoted_by=args.promoted_by,
+            )
+        except LoopLivePromotionRejected as exc:
+            print(f"ABORT: {exc}", file=sys.stderr)
+            return 1
     return 0
 
 

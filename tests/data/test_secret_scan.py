@@ -22,6 +22,8 @@ _spec.loader.exec_module(secret_scan)
 # placeholder rule does not skip it; the EXAMPLE form is exercised separately.
 _FAKE_AKIA = "AKIA" + "ABCDEFGH12345678"
 _FAKE_PRIV = "-----BEGIN RSA PRIVATE " + "KEY-----"
+# Anthropic key shape (LOCK-030), assembled from fragments so this file is clean.
+_FAKE_ANTHROPIC = "sk-ant-" + "api03-" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
 
 
 class TestScanTree:
@@ -40,6 +42,11 @@ class TestScanTree:
         # ".env"-less filename with no suffix is still scanned (suffix "" allowed)
         hits = secret_scan.scan_tree(tmp_path)
         assert any(label == "private_key_block" for _, _, label in hits)
+
+    def test_anthropic_key_caught(self, tmp_path: Path) -> None:
+        (tmp_path / "leak.env").write_text(f"ANTHROPIC_API_KEY={_FAKE_ANTHROPIC}\n")
+        hits = secret_scan.scan_tree(tmp_path)
+        assert any(label == "anthropic_api_key" for _, _, label in hits)
 
     def test_example_placeholder_skipped(self, tmp_path: Path) -> None:
         # The canonical AWS "…EXAMPLE" doc key (used in the redaction test) is not real.

@@ -7257,7 +7257,7 @@ Execution venue change IBKR → tastytrade. NO thesis, NO predictive claim. **NO
 - **LOCK-028 (committed first):** `optionsr_logs/decisions/LOCK-028.md` (+ manifest re-pin),
   tagline "LOCK-023 charter amendment per decision record". Records broker=tastytrade; IBKR/`ib_async`
   retired; SDK pinned `tastytrade>=12.4,<13`; ORATS stays the research source; cert sandbox quirks;
-  live-order path PROHIBITED until a future LOCK-029. Root `CLAUDE.md` broker hard-rule amended (1 line).
+  live-order path PROHIBITED until a future LOCK-030. Root `CLAUDE.md` broker hard-rule amended (1 line).
 - **Contract:** `BrokerAdapter` `@stable_contract` Protocol + frozen `OrderLeg/OrderSpec/OrderResult/
   Quote/AccountEvent` in `contracts.py` (mypy --strict clean). 5 golden snapshots generated.
 - **Adapter:** `src/optionsr/agents/broker/tastytrade_adapter.py` over the lazy-imported SDK behind an
@@ -7278,4 +7278,42 @@ Execution venue change IBKR → tastytrade. NO thesis, NO predictive claim. **NO
   value ever requested/echoed/committed; `.env.example` placeholders only; `.env` git-ignored.
 
 Next: operator merges the build PR and runs `verify_sandbox.py` (cert) + `verify_quotes.py` (prod).
-Live paper execution + a live-order path remain gated on a future LOCK-029 live-risk charter.
+Live paper execution + a live-order path remain gated on a future LOCK-030 live-risk charter.
+
+---
+
+## 2026-06-08 · Devs Runtime · PR-4 autonomous research loop (LOCK-030)
+
+Branch: `feat/autonomous-research-loop` (worktree). Research → gate → 3-Opus Board →
+self-promote-to-`current_paper`. **No live-order path; live capital human-gated. Scheduler
+ships DISABLED.**
+
+- **LOCK-030 (committed first):** §16 paper-only amendment (loop's 3 Opus Board agents may
+  produce the 3 signatures for `current_paper` only; unanimity; hash-logged auto-promotion
+  record). Deterministic four-metric gate stays binding; Board veto-only. `current_live`
+  human-gated. `sk-ant-` added to `scripts/secret_scan.py`. Manifest re-pinned.
+- **`src/optionsr/agents/research/`:** `loop.py` (one cycle + self-launch), `gate.py`
+  (routes to `lib/afml/gates.py` `stage_b_gate` + disjoint-OOS `delta1_oos_verdict`; NO
+  hand-rolled literals), `board.py` (unanimous 3-Opus + hash-logged auto-promo record +
+  lazy `ClaudeBoardReviewer`), `controls.py` (enable flag / kill file / promotion cap /
+  halt-on-anomaly), `hypothesis.py` (lazy `ClaudeHypothesisAgent`, mechanism-required),
+  `cemetery.py`, `auth.py` (ANTHROPIC_API_KEY from `~/.optionsrr/.env` only), `types.py`,
+  `protocols.py` (injectable seams).
+- **`promote.py`:** loop-initiated `current_live` rejected with `LoopLivePromotionRejected`;
+  `initiated_by`/`promoted_by` provenance recorded; loop capped at `current_paper`.
+- **Scheduler:** `scripts/research/run_loop_cycle.py` (disabled by default) +
+  `com.optionsrr.research-loop.plist.disabled` template + arming docs.
+- **Observability:** reuses `lib/activity_log` (landed in PR-2) — 8 events per campaign
+  under one `correlation_id`, secret-redacted.
+- **Tests (hermetic, no anthropic/network):** promotes-to-paper on synthetic passing gate +
+  3 PASS; no promotion on any Board block; **LLM verdict can never override a deterministic
+  FAIL**; underpowered no-promote/no-cemetery; prereg-committed-first; regime-agnostic until
+  GREEN; kill switch / promotion cap / halt-on-anomaly; `promote.py` rejects loop
+  `current_live`; auto-promo record carries 3 signatures + hash; gate routes through
+  `lib/afml`. (45 new tests.)
+- **Dependency note:** `anthropic` is httpx-compatible with the data stack but lazy-imported
+  and kept out of the resolved deps (hermetic CI); recorded-pinned in LOCK-030.
+
+Next: operator merges the build PR, then arms the scheduler (separate explicit action) once
+a production `CampaignRunner` is wired. Live paper execution + a `current_live` path remain
+gated on a future live-risk LOCK.
