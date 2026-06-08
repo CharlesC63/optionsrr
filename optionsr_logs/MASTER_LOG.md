@@ -1102,3 +1102,31 @@ update is deferred to the next regime promote.
 **feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypothesis queue:** unchanged (N
 unchanged) — runtime decode fix, no new hypotheses/trials. Once #120 merges, the regime verdict can be
 revisited GREEN and the loop may condition on the full 4-state regime (not just `high_vol`-vs-not).
+
+---
+
+## 2026-06-08 · PR-2 tastytrade broker foundation (LOCK-028)
+
+**Code:** New `BrokerAdapter` `@stable_contract` Protocol + `OrderLeg/OrderSpec/OrderResult/Quote/
+AccountEvent` frozen payloads in `contracts.py` (5 goldens). New `src/optionsr/agents/broker/`
+(`tastytrade_adapter.py`, `config.py`, `symbology.py`, `errors.py`) implementing the contract over the
+lazy-imported tastytrade SDK with a **hard cert-only order boundary** (`place_order`/`cancel_order`
+raise `LiveTradingNotEnabled` outside `env=="cert"`; no bypass). New `src/optionsr/lib/activity_log.py`
+(append-only fsync JSONL, secret redaction, correlation-id threading). Operator-run
+`scripts/broker/verify_{sandbox,quotes}.py` (NOT CI). Root `CLAUDE.md` broker line amended; `ib-async`
+retired from `pyproject.toml` + `uv.lock`. `docs/architecture/broker.md` added.
+
+**Governance:** `LOCK-028.md` committed first (manifest re-pinned), tagline "LOCK-023 charter amendment
+per decision record". Records broker=tastytrade, SDK pin `tastytrade>=12.4,<13` (not a resolved dep —
+httpx<0.28 conflict; lazy-imported, verify-env only), ORATS unchanged, commissions deferred to a future
+cost LOCK (`config/costs.yaml` untouched), live-order path PROHIBITED until a future LOCK-029.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypothesis queue:** unchanged (N
+unchanged — platform/runtime PR, no trials). **registry.yaml / spec.yaml / weights:** untouched.
+
+**Tests:** hermetic, no network. Sandbox-enforcement (prod place/cancel raises, gateway never reached),
+symbology goldens (SPX/SPXW/SPY/XSP OCC + DXLink), credential redaction, OrderSpec validation, `.env`
+git-ignore assertion, activity-log redaction/append-only/replay.
+
+**Still pending:** operator merges the build PR, then runs the cert + prod verify scripts. Live paper
+execution and any live-order path await a future LOCK-029 live-risk charter.
