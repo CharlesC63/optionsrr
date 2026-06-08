@@ -124,15 +124,20 @@ per-ticker first/last chain date that settles the exact count. `load_iv("strikes
 
 ## Split surface (back-adjustment) — `config/corporate_actions.yaml`
 
-The whole adjustment surface for the chain universe is **7 events** in 10y:
+The whole adjustment surface for the chain universe is **6 events** in 10y, all
+vendor-verified 2026-06-03 and re-confirmed against the live lake 2026-06-08:
 
-| Ticker | Ex-date | Ratio | Kind | Status |
-|---|---|---|---|---|
-| SMH | 2023-05-05 | 2.0 | 2:1 forward | vendor-verified 2026-06-03 |
-| XLB XLE XLK XLU XLY | 2025-12-05 | 2.0 | 2:1 forward | vendor-verified 2026-06-03 |
-| XOP | 2020-03-30 | 0.25 | 1:4 reverse | **UNVERIFIED** — pending audit (S3) |
+| Ticker | Ex-date | Ratio | Kind |
+|---|---|---|---|
+| SMH | 2023-05-05 | 2.0 | 2:1 forward |
+| XLB XLE XLK XLU XLY | 2025-12-05 | 2.0 | 2:1 forward |
 
-Single-name splits (AAPL/TSLA/NVDA …) are **moot for options work** — those names have no
+The handoff additionally claimed an **XOP 1:4 reverse (2020-03-30)**; the 2026-06-08
+live-lake audit **refuted** it — XOP's full 2016-2026 `dailies` history shows **zero**
+split-band jumps (close 27.99 → 27.89 across 2020-03-27 → 03-30). XOP is therefore **not
+registered**; registering it would inject a phantom 4x discontinuity into a clean series.
+
+Single-name splits (AAPL/TSLA/NVDA) are **moot for options work** — those names have no
 chains. Equity bars are back-adjusted at read by `load_adjusted_ohlcv`, whose
 `detect_unregistered_splits` guard fails loudly on any split-band jump not in the table.
 

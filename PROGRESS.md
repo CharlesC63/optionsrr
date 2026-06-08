@@ -7136,3 +7136,13 @@ by hash, flagged for operator awareness.
 `docs/**`, `.github/workflows/**`, `tests/**` touched. No LOCK/charter/`registry.yaml`/
 `trial_manifest`/`frac_diff` write; no Claude trailers; advancement-gate terminology; import-linter
 6/6, mypy contracts clean. PR vs `main`; **awaiting operator merge.**
+
+### CORRECTION (2026-06-08, post-audit) — XOP split refuted, removed
+Granted the `optionsrr` AWS profile, ran the live verification. **The handoff's "XOP 1:4
+reverse 2020-03-30" is FALSE** — XOP's full 2016-2026 `dailies` shows **0 split-band jumps**
+(close 27.99→27.89 across the claimed date). The provisional XOP entry would have injected a
+phantom 4x discontinuity, so it was **removed**: `corporate_actions.yaml` back to the 6
+vendor-verified forward splits; `test_adjusted` restored; `test_corporate_actions_universe`
+now asserts XOP-not-registered + a synthetic reverse-split golden; data dictionary updated.
+Smoke-test also confirmed AWS access works and the live lake schema matches the loader
+exactly (cores percent→decimal normalisation correct; strikes mid_iv decimal ~0.12 ATM).

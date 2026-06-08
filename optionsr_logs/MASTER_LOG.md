@@ -1048,3 +1048,8 @@ Devs-Infra/operator AWS access (auto-mode gate). Security note: rotated+disabled
 
 **discovery_inbox:** unchanged. **Hypothesis queue:** unchanged — this is data-foundation
 plumbing, no new hypotheses or trials (N unchanged).
+
+**CORRECTION (post-audit, AWS optionsrr profile granted):** the handoff's XOP 1:4 reverse
+(2020-03-30) was REFUTED by the live lake (0 split-band jumps in XOP 2016-2026) and REMOVED —
+it would have injected a phantom 4x discontinuity. Split surface is the 6 vendor-verified
+forward splits. Loader schema/IV-scale confirmed against real data.
