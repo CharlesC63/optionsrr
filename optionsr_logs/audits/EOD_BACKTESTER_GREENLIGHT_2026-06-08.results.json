@@ -1,0 +1,101 @@
+{
+  "harness": "scripts/eod_backtester_greenlight.py",
+  "data_source": "EOD S3 research lake (optionsr.data.orats_lake) \u2014 NOT orats CLI",
+  "as_of_utc": "2026-06-08T10:38:57+00:00",
+  "seeds": {
+    "meta_labeler_random_state": 42
+  },
+  "window": {
+    "requested_start": "2016-05-01",
+    "requested_end": "2025-04-30",
+    "actual_start": "2016-05-02",
+    "actual_end": "2025-04-30"
+  },
+  "universe": [
+    "SPY",
+    "QQQ",
+    "IWM"
+  ],
+  "n_panel_rows": 6765,
+  "n_primary_triggers": 2204,
+  "insufficient_triggers": false,
+  "iron_condor_sim": {
+    "n_priced": 2202,
+    "n_skipped": 2,
+    "skip_pct": 0.09,
+    "skip_reasons": {
+      "no_long_put_below_short": 2
+    }
+  },
+  "headline_verdict_canonical": "FAIL",
+  "stage_b_gate": {
+    "n_events": 2128,
+    "n_study": 1,
+    "mean_pnl": 2.980623120300726,
+    "net_sharpe": 0.1414155138598031,
+    "sharpe_legacy252": 0.14386257966632077,
+    "auc": 0.474188455222938,
+    "path_ic": 0.0700348979518078,
+    "dsr": 0.6621104309485921,
+    "events_per_year": 243.5,
+    "min_btl_events": 0.0,
+    "auc_na_by_design": false,
+    "path_ic_na_by_design": false,
+    "pnl_ci_halfwidth": 13.974290019245261,
+    "underpowered": false,
+    "advanced": false,
+    "verdict": "FAIL"
+  },
+  "legacy_gate": {
+    "verdict": "FAIL",
+    "ship_rule_passed": false,
+    "promotion_eligible": false,
+    "ship_blocking_failures": [
+      "auc",
+      "dsr",
+      "sharpe_post_cost"
+    ],
+    "promotion_failures": [
+      "AUC 0.505 < 0.55",
+      "path-IC 0.007 < 0.04",
+      "DSR 0.662 <= 0.95 (strict-greater required)",
+      "post-cost Sharpe 0.418 < 1.0"
+    ],
+    "metrics": {
+      "auc": 0.5050696279226842,
+      "path_ic": 0.006949481093520937,
+      "dsr": 0.6621104309485921,
+      "sharpe_post_cost": 0.4180549643483744
+    },
+    "thresholds": {
+      "auc": 0.55,
+      "path_ic": 0.04,
+      "dsr": 0.95,
+      "sharpe": 1.0
+    },
+    "history_days": 3192
+  },
+  "agreement": {
+    "comparable": true,
+    "canonical_verdict": "FAIL",
+    "legacy_verdict": "FAIL",
+    "canonical_advance": false,
+    "legacy_pass": false,
+    "verdicts_agree": true,
+    "metric_deltas": {
+      "auc": -0.030881172699746162,
+      "path_ic": 0.06308541685828686,
+      "dsr": 0.0,
+      "net_sharpe_vs_sharpe_post_cost": -0.2766394504885713
+    },
+    "note": "stage_b auc/path_ic use OOS edge vs win-indicator (LOCK-027); legacy auc/path_ic use the 3-class y label (LOCK-025). They are DIFFERENT statistics by construction \u2014 deltas are informational."
+  },
+  "per_event_pnl_provenance": "net_pnl = per_event_pnl(oos_proba, meta_ret): pos = sign(oos_proba-0.5)*(|oos_proba-0.5|>0.05); net_pnl = pos*meta_ret - 5bps*1e-4*(pos!=0). meta_ret = iron-condor expiry net PnL (dollars). oos_proba = CPCV-averaged P(y=+1) from the meta-labeler. Identical to run_lock_018_gate._per_event_pnl and ship_metrics._realised_pnl.",
+  "coverage_notes": [
+    "feature panel: 6765 rows, 2016-05-02\u21922025-04-30 after primary-NaN-drop",
+    "primary rule: 2204 fires of 6765 panel rows",
+    "iron-condor sim: 2202 priced / 2 skipped (0.1%); reasons={'no_long_put_below_short': 2}",
+    "training matrix: 2128 events used after join + NaN-drop"
+  ],
+  "blockers": []
+}
