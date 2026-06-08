@@ -79,10 +79,32 @@ Halt at any time:
 touch optionsr_logs/research/KILL                    # checked at top of every cycle
 ```
 
-The production `LoopConfig` wiring (the `ClaudeHypothesisAgent` + three `ClaudeBoardReviewer`
-+ a `CampaignRunner` over the real engines) is the operator-armed, post-broker step; it is
-intentionally NOT wired into the shipped-disabled entry so landing this PR can never run a
-live cycle. **Live paper execution is deferred** to a post-broker follow-up.
+**Team wired (PR-Autonomous-Team-Wiring).** The production `LoopConfig` is now assembled by
+`scripts/research/run_loop_cycle.py::build_loop_config` — the real `ClaudeHypothesisAgent`,
+`EdgeCampaignRunner`, three `ClaudeBoardReviewer`, the edge-report writer, and a `promote.py`
+adapter (force + sha256). It stays **disabled by default**: `build_loop_config(enabled=False)`
+and the preflight halt mean landing this PR still cannot run a cycle. The operator arms it
+explicitly (above) or runs the supervised smoke once:
+
+```bash
+PYTHONPATH=src python scripts/research/smoke_one_cycle.py   # one real cycle, in-process arm
+```
+
+### The edge framework + the engine (PR-Autonomous-Team-Wiring)
+
+The quant agent researches **options edges** (recurring mispricings that pay after costs)
+across three sources: vol-pricing (ORATS lake), dealer-flow (UW GEX/flow), and multi-signal
+confluence. The 12 seed edges live in `optionsr_logs/research/EDGE_BACKLOG.md` (machine mirror:
+`agents/research/edge_backlog.py`). `EdgeCampaignRunner` builds the exact trigger event series
+over a **discovery window + a disjoint OOS window** (#113, asserted both directions) and prices
+the edge's structure by **reusing the proven simulators** — `iron_condor_sim`
+(short premium) and `debit_vertical_sim` (long premium) — over the lake + Massive bars. It
+returns the raw series the gate consumes and **never computes a verdict**. An edge whose trigger
+data is not in the historical store (UW GEX history / an event calendar) or whose structure has
+no simulator (calendars) returns **blocked-on-data / -engine** → logged to
+`optionsr_logs/discovery_inbox.md`, **never cemeteried**. **Every campaign** writes a
+calibration report to `optionsr_logs/reports/<edge_id>_<date>.md` (pass, fail, or blocked); the
+forward 25+-instance calibration is the paper-trading phase that begins only after promotion.
 
 ## Agent auth (LLM agents only, LOCK-030 D6)
 

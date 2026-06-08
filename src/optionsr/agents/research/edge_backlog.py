@@ -1,0 +1,382 @@
+"""The options EDGE-DESIGN backlog (PR-Autonomous-Team-Wiring).
+
+An *edge* is a recurring options mispricing that pays after costs. The quant
+agent proposes edge hypotheses across three mispricing sources:
+
+1. **Vol-pricing edges** (ORATS lake): IV/Fcst mean-reversion, ``iv_pctile_1y``
+   extremes, term-structure inversion → calendars, skew/slope vs positioning.
+2. **Dealer-flow edges** (Unusual Whales GEX/flow): call-wall break, put-wall
+   hold, net-gamma regime flip, charm imbalance, repeated-hits + GEX confluence.
+3. **Behavioral / multi-signal confluence**: triple-cheap / triple-rich stacks,
+   post-event vol-carry.
+
+This module is the *machine-readable* mirror of
+``optionsr_logs/research/EDGE_BACKLOG.md``. Each :class:`EdgeSpec` carries the
+operationalised edge so the deterministic :class:`EdgeCampaignRunner` can build
+the exact trigger event series and dispatch the exact options structure -- no
+natural-language parsing on the hot path. The Claude hypothesis agent *refines*
+these specs (sharpening the mechanism + trigger) but the structured fields are
+the contract the engine consumes.
+
+Boundaries (operator, 2026-06-08): EOD / swing edges only. 0DTE / intraday /
+time-of-day edges are the deferred "next frontier" (0DTE paused). TrendSpider
+(``indicators/tsp/``) is excluded entirely. An edge whose trigger data is not in
+the historical store is *blocked-on-data* (logged to ``discovery_inbox``), never
+half-tested or cemeteried.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+__all__ = [
+    "BLOCKED_DATA",
+    "BLOCKED_ENGINE",
+    "DEALER_FLOW",
+    "EDGE_SPECS",
+    "RUNNABLE",
+    "VOL_PRICING",
+    "EdgeSpec",
+    "load_edge_ids",
+    "seed_edge_ids",
+    "spec_for",
+]
+
+# --- edge families -----------------------------------------------------------
+VOL_PRICING = "vol_pricing"
+DEALER_FLOW = "dealer_flow"
+CONFLUENCE = "confluence"
+
+# --- runner readiness (drives blocked-on-data routing) -----------------------
+# RUNNABLE        -> the trigger data is in the ORATS backtest lake AND a
+#                    simulator (iron-condor / debit-vertical) is wired.
+# BLOCKED_DATA    -> the trigger data (UW dealer-flow / GEX history, an earnings
+#                    calendar) is NOT in the historical store -> discovery_inbox.
+# BLOCKED_ENGINE  -> the data exists but no simulator is wired for the structure
+#                    (e.g. calendars) -> discovery_inbox until the engine lands.
+RUNNABLE = "runnable"
+BLOCKED_DATA = "blocked_on_data"
+BLOCKED_ENGINE = "blocked_on_engine"
+
+# The liquid index + sector ETFs that carry full option chains (a subset of
+# orats_lake.CHAIN_UNIVERSE). Single names have no chains (LOCK: 21-ETF universe).
+_INDEX_ETFS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "DIA")
+_SECTOR_ETFS: tuple[str, ...] = (
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+)
+
+
+@dataclass(frozen=True)
+class EdgeSpec:
+    """One fully-operationalised edge (the operator's "operationalize template").
+
+    ``trigger_op`` + ``trigger_threshold`` are DATA, not code comparison
+    literals -- the runner builds the entry mask via an operator-dispatch table,
+    so no gate/screen literal ever appears in a comparison (LOCK-027 §7 tripwire
+    stays green and edge thresholds stay tunable).
+    """
+
+    edge_id: str
+    title: str
+    family: str  # VOL_PRICING | DEALER_FLOW | CONFLUENCE
+    readiness: str  # RUNNABLE | BLOCKED_DATA | BLOCKED_ENGINE
+    mechanism: str
+    dataset: str  # ORATS lake dataset for the trigger series
+    trigger_column: str  # column to threshold
+    trigger_op: str  # ">" | "<" | ">=" | "<="
+    trigger_threshold: float
+    structure: str  # "iron_condor" | "debit_vertical" | "calendar"
+    confirmation: str
+    stops: str
+    sample_target: int = 25
+    universe: tuple[str, ...] = field(default_factory=lambda: _INDEX_ETFS)
+
+    @property
+    def blocked(self) -> bool:
+        return self.readiness != RUNNABLE
+
+    @property
+    def blocked_reason(self) -> str:
+        if self.readiness == BLOCKED_DATA:
+            return (
+                f"trigger data for {self.edge_id} ({self.family}) is not in the historical "
+                f"store (UW dealer-flow / GEX / event calendar not captured): blocked-on-data"
+            )
+        if self.readiness == BLOCKED_ENGINE:
+            return (
+                f"no simulator wired for structure {self.structure!r} ({self.edge_id}): "
+                f"blocked-on-engine"
+            )
+        return ""
+
+
+# The 12 framework edges (seed backlog). Mechanisms are one-sentence stand-ins;
+# the Claude hypothesis agent sharpens them (who is on the losing side, why it
+# persists, the falsifiable prediction) at prereg time per EDGE_RESEARCH_CHARTER.
+EDGE_SPECS: dict[str, EdgeSpec] = {
+    spec.edge_id: spec
+    for spec in (
+        EdgeSpec(
+            edge_id="EDGE-01-ivfcst-revert-short",
+            title="IV/Forecast mean-reversion (short premium when rich)",
+            family=VOL_PRICING,
+            readiness=RUNNABLE,
+            mechanism=(
+                "When implied IV runs well above the ORATS forecast, the vol risk "
+                "premium is stretched; hedgers overpay for convexity and mean reversion "
+                "pays the premium seller."
+            ),
+            dataset="monies_forecast",
+            trigger_column="iv_fcst_ratio",
+            trigger_op=">",
+            trigger_threshold=1.30,
+            structure="iron_condor",
+            confirmation="iv_pctile_1y elevated (cores) agrees with the rich read",
+            stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
+            universe=_INDEX_ETFS,
+        ),
+        EdgeSpec(
+            edge_id="EDGE-02-ivpctile-extreme-short",
+            title="iv_pctile_1y > 95 short-vol",
+            family=VOL_PRICING,
+            readiness=RUNNABLE,
+            mechanism=(
+                "At a 1-year IV percentile extreme, realized vol rarely keeps pace with "
+                "the priced level; structural demand for crash protection overprices "
+                "options and the premium seller harvests the gap."
+            ),
+            dataset="cores",
+            trigger_column="iv_pctile_1y",
+            trigger_op=">",
+            trigger_threshold=95.0,
+            structure="iron_condor",
+            confirmation="term structure not inverted (no imminent event spike)",
+            stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
+            universe=_INDEX_ETFS + _SECTOR_ETFS,
+        ),
+        EdgeSpec(
+            edge_id="EDGE-03-termstructure-calendar",
+            title="Term-structure inversion → calendar (iv30 > iv60)",
+            family=VOL_PRICING,
+            readiness=BLOCKED_ENGINE,
+            mechanism=(
+                "Front-month IV above back-month IV signals event/stress demand that "
+                "decays; a calendar is long the cheap back, short the rich front."
+            ),
+            dataset="summaries",
+            trigger_column="iv_30d_smv",
+            trigger_op=">",
+            trigger_threshold=0.0,  # ratio vs iv_60d_smv; calendar engine not wired
+            structure="calendar",
+            confirmation="iv_pctile_1y not at a floor",
+            stops="STOP -50% debit; force-close at front expiry",
+        ),
+        EdgeSpec(
+            edge_id="EDGE-04-skew-credit-spread",
+            title="Skew steepening vs positioning (credit spread)",
+            family=VOL_PRICING,
+            readiness=RUNNABLE,
+            mechanism=(
+                "When 30-day skew steepens beyond its norm, downside puts are bid by "
+                "mandate-constrained hedgers; selling the rich wing harvests the skew "
+                "premium when the feared move does not arrive."
+            ),
+            dataset="cores",
+            trigger_column="skew_30d",
+            trigger_op=">",
+            trigger_threshold=1.10,
+            structure="iron_condor",
+            confirmation="iv_pctile_1y mid-to-high (skew is not a crash already underway)",
+            stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
+            universe=_INDEX_ETFS + _SECTOR_ETFS,
+        ),
+        EdgeSpec(
+            edge_id="EDGE-05-netgamma-flip",
+            title="Net-gamma regime flip -> vol expansion",
+            family=DEALER_FLOW,
+            readiness=BLOCKED_DATA,
+            mechanism=(
+                "When dealer net gamma flips negative, hedging amplifies moves; the "
+                "regime shift precedes a vol expansion long options capture."
+            ),
+            dataset="uw_gex",
+            trigger_column="gex_sign",
+            trigger_op="<",
+            trigger_threshold=0.0,
+            structure="debit_vertical",
+            confirmation="flip_strike breached intraday",
+            stops="STOP -50% debit; SCALE +55% debit; force-close 5 DTE",
+        ),
+        EdgeSpec(
+            edge_id="EDGE-06-putwall-hold",
+            title="Put-wall hold (premium sell into support)",
+            family=DEALER_FLOW,
+            readiness=BLOCKED_DATA,
+            mechanism=(
+                "A large put-wall is a dealer long-gamma shelf; price tends to hold "
+                "above it, so selling put premium into the wall harvests the shelf."
+            ),
+            dataset="uw_gex",
+            trigger_column="net_gex",
+            trigger_op=">",
+            trigger_threshold=0.0,
+            structure="iron_condor",
+            confirmation="repeated hits at the wall without break",
+            stops="STOP -200% credit; force-close 5 DTE",
+        ),
+        EdgeSpec(
+            edge_id="EDGE-07-callwall-break",
+            title="Call-wall break (gamma squeeze)",
+            family=DEALER_FLOW,
+            readiness=BLOCKED_DATA,
+            mechanism=(
+                "Through a large call-wall, dealers chase delta and amplify the move; "
+                "a long-call structure rides the squeeze."
+            ),
+            dataset="uw_gex",
+            trigger_column="net_gex",
+            trigger_op="<",
+            trigger_threshold=0.0,
+            structure="debit_vertical",
+            confirmation="break confirmed on close above the wall",
+            stops="STOP -50% debit; SCALE +55% debit; force-close 5 DTE",
+        ),
+        EdgeSpec(
+            edge_id="EDGE-08-charm-direction",
+            title="Charm-imbalance direction",
+            family=DEALER_FLOW,
+            readiness=BLOCKED_DATA,
+            mechanism=(
+                "Into expiry, charm (delta decay) forces directional dealer hedging "
+                "whose sign is predictable from positioning."
+            ),
+            dataset="uw_gex",
+            trigger_column="net_gex",
+            trigger_op=">",
+            trigger_threshold=0.0,
+            structure="debit_vertical",
+            confirmation="OPEX-week timing",
+            stops="STOP -50% debit; force-close at expiry",
+        ),
+        EdgeSpec(
+            edge_id="EDGE-09-triple-cheap-long",
+            title="Triple-cheap long premium (vol at a floor)",
+            family=CONFLUENCE,
+            readiness=RUNNABLE,
+            mechanism=(
+                "When IV sits at a 1-year floor, optionality is underpriced relative to "
+                "the realized-vol distribution; a debit vertical is cheap convexity into "
+                "a likely vol expansion."
+            ),
+            dataset="cores",
+            trigger_column="iv_pctile_1y",
+            trigger_op="<",
+            trigger_threshold=10.0,
+            structure="debit_vertical",
+            confirmation="forecast IV above implied (cheap vs ORATS forecast)",
+            stops="STOP -50% debit; SCALE +55% debit; force-close 5 DTE",
+            universe=_INDEX_ETFS,
+        ),
+        EdgeSpec(
+            edge_id="EDGE-10-triple-rich-ic",
+            title="Triple-rich iron condor (vol stacked rich)",
+            family=CONFLUENCE,
+            readiness=RUNNABLE,
+            mechanism=(
+                "When IV percentile, VRP, and skew all read rich together, the premium "
+                "is stacked against the buyer; an iron condor harvests the multi-signal "
+                "richness with defined risk."
+            ),
+            dataset="cores",
+            trigger_column="iv_pctile_1y",
+            trigger_op=">",
+            trigger_threshold=90.0,
+            structure="iron_condor",
+            confirmation="skew_30d steep AND iv30 > forecast",
+            stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
+            universe=_INDEX_ETFS + _SECTOR_ETFS,
+        ),
+        EdgeSpec(
+            edge_id="EDGE-11-postevent-shortvol",
+            title="Post-event short-vol carry",
+            family=CONFLUENCE,
+            readiness=BLOCKED_DATA,
+            mechanism=(
+                "After a scheduled event, implied vol stays elevated while realized "
+                "collapses; selling the post-event premium harvests the crush."
+            ),
+            dataset="event_calendar",
+            trigger_column="days_since_event",
+            trigger_op="<",
+            trigger_threshold=2.0,
+            structure="iron_condor",
+            confirmation="iv_pctile_1y still elevated post-event",
+            stops="STOP -200% credit; force-close 5 DTE",
+        ),
+        EdgeSpec(
+            edge_id="EDGE-12-repeated-hits-gex",
+            title="Repeated-hits-at-wall + GEX confluence",
+            family=DEALER_FLOW,
+            readiness=BLOCKED_DATA,
+            mechanism=(
+                "Repeated tests of a GEX wall without a break mark a dealer shelf; "
+                "fading the test into the wall harvests the hold."
+            ),
+            dataset="uw_gex",
+            trigger_column="net_gex",
+            trigger_op=">",
+            trigger_threshold=0.0,
+            structure="iron_condor",
+            confirmation="≥3 hits at the wall in the lookback",
+            stops="STOP -200% credit; force-close 5 DTE",
+        ),
+    )
+}
+
+
+def seed_edge_ids() -> list[str]:
+    """The canonical seed-backlog edge ids, in proposal order."""
+    return list(EDGE_SPECS.keys())
+
+
+def spec_for(edge_id: str) -> EdgeSpec | None:
+    """The structured :class:`EdgeSpec` for an edge id, or ``None`` if unknown."""
+    return EDGE_SPECS.get(edge_id)
+
+
+_HEADER_RE = re.compile(r"^#{2,3}\s+(EDGE-\d{2}-[a-z0-9-]+)\b", re.IGNORECASE)
+
+
+def load_edge_ids(path: Path | str, *, fallback: Sequence[str] | None = None) -> list[str]:
+    """Parse the ``EDGE-NN-...`` ids from the EDGE_BACKLOG.md headers.
+
+    The markdown doc is the operator-facing source of truth; this extracts the
+    machine list the loop passes as ``backlog``. Falls back to the in-code
+    :func:`seed_edge_ids` (or an explicit ``fallback``) when the file is absent
+    or carries no recognisable headers, so the loop is never left with an empty
+    backlog.
+    """
+    p = Path(path)
+    ids: list[str] = []
+    if p.is_file():
+        for raw in p.read_text(encoding="utf-8").splitlines():
+            m = _HEADER_RE.match(raw.strip())
+            if m:
+                ids.append(m.group(1))
+    if ids:
+        # De-duplicate, preserve first-seen order.
+        seen: set[str] = set()
+        ordered = [e for e in ids if not (e in seen or seen.add(e))]
+        return ordered
+    return list(fallback) if fallback is not None else seed_edge_ids()

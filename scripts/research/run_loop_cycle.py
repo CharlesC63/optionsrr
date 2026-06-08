@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""One autonomous research-loop cycle (LOCK-030 Task 4). SHIPS DISABLED.
+"""One autonomous research-loop cycle (PR-Autonomous-Team-Wiring). SHIPS DISABLED.
 
 This is the scheduler entry point (driven by the launchd plist template alongside
 it). It is **disabled by default**: the loop never self-arms. Arming is a
@@ -12,27 +12,78 @@ The kill file halts immediately at any time:
 
       touch optionsr_logs/research/KILL
 
-Safety: the loop self-promotes to ``current_paper`` ONLY (it passes
-``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``).
-Live paper *execution* (forward quote capture / paper orders) is a deferred
-post-broker follow-up; this entry runs the research -> gate -> Board ->
-self-promote-to-paper machinery only. Requires the ``anthropic`` SDK and
-``ANTHROPIC_API_KEY`` in ``~/.optionsrr/.env`` when armed.
+When armed, :func:`build_loop_config` wires the REAL autonomous team into
+``LoopConfig`` and one cycle runs:
 
-Not part of CI.
+  quant proposes an edge (``ClaudeHypothesisAgent``) -> the engine backtests it
+  over the lake (``EdgeCampaignRunner``) -> the deterministic four-metric gate
+  decides (``evaluate_gate``, binding) -> on a survivor the three-Opus Board
+  signs off (``ClaudeBoardReviewer`` x3) -> an edge report is written -> a
+  survivor self-promotes to ``current_paper`` (paper ONLY).
+
+Safety (unchanged): the loop self-promotes to ``current_paper`` ONLY (it passes
+``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
+no live-order / broker path is reachable from ``agents/research``. Requires the
+``anthropic`` SDK + ``ANTHROPIC_API_KEY`` in ``~/.optionsrr/.env`` when armed.
+
+Not part of CI (it needs the key + the network). The hermetic tests exercise the
+loop with stub agents; the operator smoke (``scripts/research/smoke_one_cycle.py``)
+exercises this real path once, supervised.
 """
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import importlib.util
 import os
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
+
+if TYPE_CHECKING:
+    from optionsr.agents.research.loop import LoopConfig
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RESEARCH_DIR = _REPO_ROOT / "optionsr_logs" / "research"
 _ENABLE_FLAG = _RESEARCH_DIR / "ENABLED"
 _KILL_FILE = _RESEARCH_DIR / "KILL"
 _CAP_STATE = _RESEARCH_DIR / "promotion_cap_state.json"
+
+_BACKLOG_PATH = _RESEARCH_DIR / "EDGE_BACKLOG.md"
+_CHARTER_PATH = _REPO_ROOT / "docs" / "zero_dte" / "EDGE_RESEARCH_CHARTER.md"
+_AGENT_PROMPT_DIR = _REPO_ROOT / ".claude" / "agents"
+_AUDITS_DIR = _REPO_ROOT / "optionsr_logs" / "audits"
+_REPORTS_DIR = _REPO_ROOT / "optionsr_logs" / "reports"
+_PREREG_DIR = _RESEARCH_DIR / "prereg"
+_AUTO_PROMO_DIR = _RESEARCH_DIR / "auto_promo"
+_NEEDS_REVIEW_DIR = _RESEARCH_DIR / "needs_human_review"
+_DISCOVERY_INBOX = _REPO_ROOT / "optionsr_logs" / "discovery_inbox.md"
+_CEMETERY_PATH = _REPO_ROOT / "data" / "cemetery.parquet"
+_ARTIFACT_DIR = _RESEARCH_DIR / "artifacts"
+_ACTIVITY_ROOT = _REPO_ROOT / "optionsr_logs" / "activity"
+
+
+def _date_env(name: str, default: dt.date) -> dt.date:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    return dt.date.fromisoformat(raw)
+
+
+# Discovery + disjoint-OOS windows over the lake (coverage 2023->2026; summaries
+# end 2025). Operator-tunable via env. Disjoint in both directions (#113).
+_DISCOVERY_WINDOW = (
+    _date_env("RESEARCH_DISCOVERY_START", dt.date(2023, 1, 1)),
+    _date_env("RESEARCH_DISCOVERY_END", dt.date(2024, 6, 30)),
+)
+_OOS_WINDOW = (
+    _date_env("RESEARCH_OOS_START", dt.date(2024, 7, 1)),
+    _date_env("RESEARCH_OOS_END", dt.date(2025, 6, 30)),
+)
 
 
 def _is_armed() -> bool:
@@ -42,32 +93,185 @@ def _is_armed() -> bool:
     return _ENABLE_FLAG.exists()
 
 
+def _load_script_module(path: Path, name: str) -> Any:
+    """Import a ``scripts/*.py`` file (scripts/ is not a package) by file path."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _artifact_sha256(artifact_uri: str) -> dict[str, str]:
+    """{basename: sha256hex} for a ``file://`` artifact (LOCK-002 paper-slot req)."""
+    parsed = urlparse(artifact_uri)
+    if parsed.scheme == "file":
+        p = Path(parsed.path)
+        if p.is_file():
+            digest = hashlib.sha256(p.read_bytes()).hexdigest()
+            return {p.name: digest}
+    # Non-file artifact: hash the URI string so the required-sha invariant holds.
+    return {
+        artifact_uri.rsplit("/", 1)[-1] or "artifact": hashlib.sha256(
+            artifact_uri.encode("utf-8")
+        ).hexdigest()
+    }
+
+
+def _make_promote_fn() -> Callable[..., None]:
+    """Adapter: the loop calls promote_fn(**kwargs); promote() needs force + sha256.
+
+    Loads ``scripts/promote.py`` in-process and calls its ``promote()`` (the sole
+    registry writer; it commits with its own ``promote.py`` git trailer). The loop
+    only ever passes ``slot='current_paper'`` + ``initiated_by='research_loop'``,
+    so ``current_live`` stays unreachable (fail-closed allowlist in promote.py).
+    """
+    promote_mod = _load_script_module(_REPO_ROOT / "scripts" / "promote.py", "_loop_promote_mod")
+
+    def _promote(
+        *,
+        slot: str,
+        key: str,
+        artifact_uri: str,
+        metrics: dict[str, float] | None,
+        lock_ref: str,
+        initiated_by: str | None,
+        promoted_by: str | None,
+    ) -> None:
+        promote_mod.promote(
+            slot=slot,
+            key=key,
+            artifact_uri=artifact_uri,
+            metrics=metrics,
+            lock_ref=lock_ref,
+            force=True,
+            artifact_sha256=_artifact_sha256(artifact_uri),
+            initiated_by=initiated_by,
+            promoted_by=promoted_by,
+        )
+
+    return _promote
+
+
+def _make_trial_increment_fn() -> Callable[[], int]:
+    """Increment the global trial manifest via the only legal writer (log_trial.py)."""
+
+    def _increment() -> int:
+        result = subprocess.run(
+            [sys.executable, str(_REPO_ROOT / "scripts" / "log_trial.py"), "--increment"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=str(_REPO_ROOT),
+        )
+        return int(result.stdout.strip().splitlines()[-1])
+
+    return _increment
+
+
+def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
+    """Best-effort prereg-first git commit (the audit-trail discipline)."""
+
+    def _commit(path: Path, message: str) -> None:
+        try:
+            subprocess.run(
+                ["git", "add", str(path)], cwd=str(_REPO_ROOT), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "commit", "-m", message, "--", str(path)],
+                cwd=str(_REPO_ROOT),
+                check=True,
+                capture_output=True,
+            )
+        except (subprocess.CalledProcessError, OSError):
+            # A failed commit must never crash a supervised cycle; the prereg
+            # markdown is written regardless (the loop wrote it before this hook).
+            pass
+
+    return _commit
+
+
+def build_loop_config(*, enabled: bool) -> LoopConfig:
+    """Construct the production ``LoopConfig`` (the real autonomous team).
+
+    ``enabled`` flows into ``SafetyControls``; with ``enabled=False`` the loop's
+    preflight halts before any work, so importing/constructing this can never run
+    a cycle. The operator smoke passes ``enabled=True`` explicitly.
+    """
+    import functools
+
+    from optionsr.agents.research.board import ClaudeBoardReviewer
+    from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
+    from optionsr.agents.research.controls import SafetyControls
+    from optionsr.agents.research.edge_backlog import load_edge_ids
+    from optionsr.agents.research.hypothesis import ClaudeHypothesisAgent
+    from optionsr.agents.research.loop import LoopConfig
+    from optionsr.agents.research.reports import write_edge_report
+
+    reviewers = {
+        role: ClaudeBoardReviewer(agent_prompt_dir=_AGENT_PROMPT_DIR, audits_dir=_AUDITS_DIR)
+        for role in ("auditor", "tester", "risk")
+    }
+    controls = SafetyControls(
+        enabled=enabled,
+        kill_file=_KILL_FILE,
+        promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
+        cap_state_file=_CAP_STATE,
+    )
+    return LoopConfig(
+        hypothesis_agent=ClaudeHypothesisAgent(
+            backlog_path=_BACKLOG_PATH, charter_path=_CHARTER_PATH
+        ),
+        campaign_runner=EdgeCampaignRunner(
+            discovery_window=_DISCOVERY_WINDOW,
+            oos_window=_OOS_WINDOW,
+            artifact_dir=_ARTIFACT_DIR,
+        ),
+        reviewers=reviewers,
+        promote_fn=_make_promote_fn(),
+        controls=controls,
+        backlog=load_edge_ids(_BACKLOG_PATH),
+        prereg_dir=_PREREG_DIR,
+        cemetery_path=_CEMETERY_PATH,
+        auto_promo_dir=_AUTO_PROMO_DIR,
+        needs_human_review_dir=_NEEDS_REVIEW_DIR,
+        activity_root=_ACTIVITY_ROOT,
+        report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
+        discovery_inbox_path=_DISCOVERY_INBOX,
+        trial_increment_fn=_make_trial_increment_fn(),
+        prereg_commit_fn=_make_prereg_commit_fn(),
+        # gate_fn defaults to evaluate_gate (lib/afml; no hand-rolled literals).
+    )
+
+
 def main() -> int:
     from optionsr.agents.research.controls import SafetyControls
 
     armed = _is_armed()
-    controls = SafetyControls(
+    # Cheap preflight FIRST so a disabled/killed/capped tick never builds the
+    # Claude clients or touches the network.
+    preflight = SafetyControls(
         enabled=armed,
         kill_file=_KILL_FILE,
         promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
         cap_state_file=_CAP_STATE,
     )
-
-    reason = controls.preflight_halt_reason()
+    reason = preflight.preflight_halt_reason()
     if reason is not None:
         print(f"research-loop: not running this tick -- {reason}")
         return 0
 
-    # Armed and clear to run. The production LoopConfig wiring (Claude agents +
-    # the real campaign runner over the existing sims/strategy engines) is the
-    # operator-armed, post-broker step; it is intentionally NOT wired into this
-    # shipped-disabled entry so that landing this PR can never run a live cycle.
-    print(
-        "research-loop: ARMED but no production campaign runner is wired in this build. "
-        "Wire LoopConfig (ClaudeHypothesisAgent + ClaudeBoardReviewer + a CampaignRunner "
-        "over the existing engines) before running live cycles. Refusing to proceed."
-    )
-    return 2
+    # Armed and clear. Wire the real team and run ONE cycle (the launchd pattern:
+    # one cycle per scheduled fire).
+    from optionsr.agents.research.loop import run_cycle
+
+    cfg = build_loop_config(enabled=True)
+    outcome = run_cycle(cfg)
+    print(f"research-loop: cycle complete -- stage={outcome.stage} cid={outcome.correlation_id}")
+    if outcome.hypothesis is not None:
+        print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
+    return 0
 
 
 if __name__ == "__main__":

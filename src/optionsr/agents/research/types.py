@@ -74,6 +74,13 @@ class CampaignResult:
     binom_p: float
     # per-cell grid for BH-FDR accounting
     cells: list[CampaignCell] = field(default_factory=list)
+    # Runner status. "ok" -> the gate disposes. A "blocked_on_data" /
+    # "blocked_on_engine" status means the edge's trigger data is not in the
+    # historical store (or no simulator is wired for the structure): the loop
+    # records it to discovery_inbox and does NOT cemetery it (no fabricated
+    # test). The runner NEVER computes an advancement verdict either way.
+    status: str = "ok"
+    blocked_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -134,8 +141,8 @@ class BoardOutcome:
 class CycleOutcome:
     """Result of one loop cycle."""
 
-    stage: str  # halted | skipped_no_mechanism | skipped_cemetery | gate_fail |
-    # gate_underpowered | board_blocked | promoted
+    stage: str  # halted | skipped_no_mechanism | skipped_cemetery | blocked |
+    # gate_fail | gate_underpowered | board_blocked | promoted
     correlation_id: str
     hypothesis: Hypothesis | None = None
     gate: GateOutcome | None = None

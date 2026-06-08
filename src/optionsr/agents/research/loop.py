@@ -29,6 +29,7 @@ from optionsr.agents.research.controls import SafetyControls
 from optionsr.agents.research.gate import evaluate_gate
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
 from optionsr.agents.research.types import (
+    BoardOutcome,
     CampaignResult,
     CycleOutcome,
     GateOutcome,
@@ -50,6 +51,12 @@ def _default_cid() -> str:
 # promote_fn signature: (*, slot, key, artifact_uri, metrics, lock_ref,
 #                         initiated_by, promoted_by) -> None
 PromoteFn = Callable[..., None]
+
+# report_fn signature: (*, hypothesis, campaign, gate, board, outcome,
+#                       correlation_id, now) -> Path. Writes the per-campaign
+# edge calibration report. The production default binds
+# reports.write_edge_report to a reports dir; tests inject a recorder.
+ReportFn = Callable[..., Path]
 
 
 @dataclass(kw_only=True)
@@ -82,6 +89,10 @@ class LoopConfig:
     # optional hooks
     trial_increment_fn: Callable[[], int] | None = None
     prereg_commit_fn: Callable[[Path, str], None] | None = None
+    # EVERY campaign writes an edge report (pass / fail / blocked); a
+    # blocked-on-data campaign is logged to discovery_inbox (NOT cemeteried).
+    report_fn: ReportFn | None = None
+    discovery_inbox_path: Path | None = None
     cid_factory: Callable[[], str] = _default_cid
     now_fn: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
@@ -140,6 +151,54 @@ def _route_needs_human_review(
         f"but the Board did not unanimously PASS.\nDissent: {dissent}\n",
         encoding="utf-8",
     )
+
+
+def _route_discovery_inbox(
+    cfg: LoopConfig, hypothesis: Hypothesis, campaign: CampaignResult, cid: str
+) -> None:
+    """Append a blocked-on-data edge to the discovery inbox (NOT the cemetery)."""
+    if cfg.discovery_inbox_path is None:
+        return
+    cfg.discovery_inbox_path.parent.mkdir(parents=True, exist_ok=True)
+    if not cfg.discovery_inbox_path.exists():
+        cfg.discovery_inbox_path.write_text(
+            "# Discovery inbox — edges blocked on data/engine capture\n\n"
+            "Edges whose trigger data is not in the historical store (or whose "
+            "structure has no simulator wired). NOT cemeteried — eligible again "
+            "once the data/engine lands.\n\n",
+            encoding="utf-8",
+        )
+    entry = (
+        f"- [{cfg.now_fn().date().isoformat()}] {hypothesis.edge_id} "
+        f"(sleeve {hypothesis.sleeve_id}, cid {cid}): {campaign.status} — "
+        f"{campaign.blocked_reason}\n"
+    )
+    with cfg.discovery_inbox_path.open("a", encoding="utf-8") as fh:
+        fh.write(entry)
+
+
+def _write_report(
+    cfg: LoopConfig,
+    hypothesis: Hypothesis,
+    campaign: CampaignResult,
+    gate: GateOutcome | None,
+    board: BoardOutcome | None,
+    outcome: str,
+    cid: str,
+) -> None:
+    """Write the per-campaign edge report (every campaign, pass / fail / blocked)."""
+    if cfg.report_fn is None:
+        return
+    path = cfg.report_fn(
+        hypothesis=hypothesis,
+        campaign=campaign,
+        gate=gate,
+        board=board,
+        outcome=outcome,
+        correlation_id=cid,
+        now=cfg.now_fn(),
+    )
+    _log(cfg, "research.edge_report_written", cid, report_path=str(path), outcome=outcome)
 
 
 def run_cycle(cfg: LoopConfig) -> CycleOutcome:
@@ -203,6 +262,16 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         regime_conditioning=regime_on,
     )
 
+    # 5b. blocked-on-data / -engine: the trigger data is not in the historical
+    #     store (or no simulator is wired for the structure). Log to
+    #     discovery_inbox and return WITHOUT cemeterying (no fabricated test);
+    #     still write the edge report. The gate never runs on a non-"ok" result.
+    if campaign.status != "ok":
+        _route_discovery_inbox(cfg, hypothesis, campaign, cid)
+        _write_report(cfg, hypothesis, campaign, None, None, "blocked", cid)
+        _log(cfg, "research.blocked", cid, status=campaign.status, reason=campaign.blocked_reason)
+        return CycleOutcome(stage="blocked", correlation_id=cid, hypothesis=hypothesis)
+
     # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
     gate = cfg.gate_fn(campaign)
     _log(
@@ -223,10 +292,12 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     if gate.verdict == "FAIL":
         buried = write_failed_cells(cfg.cemetery_path, campaign.cells, now=cfg.now_fn())
         _log(cfg, "research.cemetery_write", cid, buried=buried)
+        _write_report(cfg, hypothesis, campaign, gate, None, "gate_fail", cid)
         return CycleOutcome(stage="gate_fail", correlation_id=cid, hypothesis=hypothesis, gate=gate)
 
     if gate.verdict == "UNDERPOWERED":
         _log(cfg, "research.gate_underpowered", cid)  # no FAIL, no cemetery (LOCK-027)
+        _write_report(cfg, hypothesis, campaign, gate, None, "gate_underpowered", cid)
         return CycleOutcome(
             stage="gate_underpowered", correlation_id=cid, hypothesis=hypothesis, gate=gate
         )
@@ -253,6 +324,7 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         errored = any(v.errored for v in board.dissent)
         cfg.controls.anomaly.record("board_dissent", dissent, critical=errored)
         _route_needs_human_review(cfg, hypothesis, gate, cid, dissent)
+        _write_report(cfg, hypothesis, campaign, gate, board, "board_blocked", cid)
         _log(cfg, "research.board_blocked", cid, dissent=dissent, errored=errored)
         return CycleOutcome(
             stage="board_blocked", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
@@ -283,6 +355,7 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         promoted_by=f"AUTO-PROMO-{cid}",
     )
     cfg.controls.anomaly.record("promotion", hypothesis.sleeve_id)
+    _write_report(cfg, hypothesis, campaign, gate, board, "promoted", cid)
     _log(
         cfg,
         "research.promotion",

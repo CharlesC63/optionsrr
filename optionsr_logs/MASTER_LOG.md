@@ -1165,3 +1165,47 @@ record carries the three signatures and is hash-logged.
 **Still pending:** operator merges the build PR, wires a production `CampaignRunner`, then
 arms the scheduler (a separate explicit action). Live paper execution + any `current_live`
 path await a future live-risk LOCK.
+
+---
+
+## PR-Autonomous-Team-Wiring — switch the loop ON (autonomous team; paper-only) — 2026-06-08
+
+**What changed (code):** turned the merged-but-inert LOCK-030 loop into a running autonomous
+team. NEW `src/optionsr/agents/research/`: `campaign_runner.py` (`EdgeCampaignRunner` — reuses
+`iron_condor_sim` / `debit_vertical_sim` over the ORATS lake + Massive bars via injectable
+seams; builds a discovery + DISJOINT-OOS series, #113 asserted both directions; routes
+`binom_p` through a standard drift-null binomial on the **OOS** sample; NEVER computes a
+verdict; returns `blocked_on_data` / `blocked_on_engine` when trigger data/engine is absent),
+`edge_backlog.py` (the 12-edge `EdgeSpec` framework + `load_edge_ids`), `reports.py`
+(`write_edge_report` — one calibration report per campaign, pass/fail/blocked). ENHANCED:
+`hypothesis.py` (`ClaudeHypothesisAgent` draws from EDGE_BACKLOG, skips cemeteried edges,
+fills the full edge spec), `board.py` (`ClaudeBoardReviewer` parses PASS/CONCERNS/FAIL, writes
+audit reports), `loop.py` + `types.py` (additive `report_fn` / `discovery_inbox_path` seams +
+a `CampaignResult.status` for blocked routing — backward-compatible). WIRED:
+`scripts/research/run_loop_cycle.py` now assembles the real `LoopConfig` via `build_loop_config`
+(with a `promote.py` adapter supplying `force` + `artifact_sha256`) — **still disabled by
+default**. NEW `scripts/research/smoke_one_cycle.py` (operator-run) + updated
+`docs/architecture/autonomous_loop.md`.
+
+**Governance / safety:** no new LOCK (machinery only; `contracts.py` / registry / infra /
+Quants files untouched; `config/costs.yaml` LOCK-005 + `ORATS_BASE_URL` untouched). Under
+LOCK-030: `current_paper` ONLY (loop hardcodes `initiated_by="research_loop"`; `promote.py`
+fail-closes `current_live`); deterministic gate via `lib/afml` binding; Board veto-only on
+ADVANCE; scheduler ships DISABLED; no live-order/broker path reachable. No Claude trailers.
+
+**feature_registry:** unchanged. **discovery_inbox:** blocked edges route to
+`optionsr_logs/discovery_inbox.md` (per the handoff; dealer-flow/calendar/event-calendar
+edges blocked-on-data/-engine). **registry.yaml / weights:** untouched.
+
+**Tests:** +48 hermetic tests (no anthropic/network/key). Full suite **2660 passed**, 0
+failed; import-linter 6/0; LOCK-027 §7 tripwire green; secret-scan clean. The Group-C Board
+reviewed adversarially: **auditor PASS, tester PASS, risk-reviewer PASS** (0 blocking each).
+Two non-blocking fixes applied from review (binom_p on OOS not discovery + a configurable
+drift-null; correct `load_massive_panel` import) and four tester-recommended coverage tests
+added (mid-cycle kill, zero-hit -> UNDERPOWERED, reversed-overlap, inbox-None).
+
+**Still pending:** operator merges the PR, then arms the loop (rotate `ANTHROPIC_API_KEY` into
+`~/.optionsrr/.env`, run `scripts/research/smoke_one_cycle.py`, then the enable flag + launchd).
+Dealer-flow edges unblock once UW GEX history is captured; calendars once a calendar engine
+lands. Cross-campaign trial deflation + a tape-drift-aware null are documented refinements
+before any future `current_paper -> current_live` step.
