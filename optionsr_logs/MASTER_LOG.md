@@ -1063,3 +1063,14 @@ check raised NonChainTickerError; load_bars lacked the optionsrr profile). Repor
 dailies flat). Raw Massive shows XOP 8.03→32.01 (4×) — real 1:4 reverse. Re-instated; split scan
 moved to raw bars over full history; documented the three lake conventions (RAW/ADJUSTED/AS-TRADED)
 + moneyness landmine. N unchanged; no LOCK/registry/contracts writes.
+
+## 2026-06-08 · PR-Regime-Validation-Audit — regime_v0_1_0 look-ahead audit (AMBER)
+
+**Code:** new `src/optionsr/sleeves/_regime/causal_decode.py` (forward-filter + single-obs HMM
+decoders, hermetic-tested) + `scripts/regime_validation/causal_audit.py` (causal-decode CPCV re-run).
+**Finding:** look-ahead concern REFUTED (per-fold causal labels; forward-filter agrees 98.3% with
+Viterbi; recorded AUC 0.724 provenance-exact + reproducible). Train/serve mismatch CONFIRMED: served
+single-obs decoder flickers 19% and renders trend_up unreachable (0.5% vs 14%). **Verdict AMBER** →
+corrective handoff `PR-Regime-Serve-Decoder-Fix` (switch server to causal forward-filtering, Runtime
+lane, no re-fit). **registry/LOCK/weights:** untouched (read-only audit); regime stays current_paper.
+**Hypothesis queue:** loop may condition on regime coarsely until the serve-decoder fix lands.
