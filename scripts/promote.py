@@ -404,6 +404,20 @@ def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[
 # ---------------------------------------------------------------------------
 
 
+class LoopLivePromotionRejected(RuntimeError):
+    """Raised when a loop-initiated promotion targets ``current_live`` (LOCK-030).
+
+    The autonomous research loop self-promotes to ``current_paper`` ONLY. Advancing
+    to ``current_live`` (real capital) is human-gated: it requires a future
+    live-risk LOCK + human Opus signatures + operator merge. There is no
+    config/flag that lets the loop reach ``current_live``.
+    """
+
+
+# Initiators whose promotions are ceiling-capped at current_paper (LOCK-030).
+_PAPER_CAPPED_INITIATORS = frozenset({"research_loop"})
+
+
 def promote(
     slot: str,
     key: str,
@@ -413,6 +427,8 @@ def promote(
     force: bool,
     artifact_sha256: dict[str, str] | None = None,
     per_fold_metrics: dict[str, list[float]] | None = None,
+    initiated_by: str | None = None,
+    promoted_by: str | None = None,
 ) -> None:
     """Perform a full (create or force-overwrite) promotion end-to-end."""
 
@@ -422,6 +438,16 @@ def promote(
             f"ABORT: unknown slot {slot!r}. Must be one of {sorted(VALID_SLOTS)}.", file=sys.stderr
         )
         sys.exit(1)
+
+    # 1b. Loop-initiated promotions are ceiling-capped at current_paper (LOCK-030).
+    #     A loop-initiated current_live is rejected with a named exception — no
+    #     human live-risk grant exists (that needs a future LOCK).
+    if initiated_by in _PAPER_CAPPED_INITIATORS and slot == "current_live":
+        raise LoopLivePromotionRejected(
+            f"initiator {initiated_by!r} may promote to current_paper only; "
+            "current_live is human-gated (future live-risk LOCK + human Opus "
+            "signatures + operator merge). LOCK-030."
+        )
 
     # 2. Validate artifact URI scheme
     if not (artifact_uri.startswith("s3://") or artifact_uri.startswith("file://")):
@@ -468,6 +494,10 @@ def promote(
         entry["artifact_sha256"] = artifact_sha256
     if per_fold_metrics:
         entry["per_fold_metrics"] = per_fold_metrics
+    if initiated_by:
+        entry["initiated_by"] = initiated_by
+    if promoted_by:
+        entry["promoted_by"] = promoted_by
 
     # 8. Write atomically
     slot_data[key] = entry
@@ -721,6 +751,22 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "default to absent (the field is optional, not required)."
         ),
     )
+    parser.add_argument(
+        "--initiated-by",
+        dest="initiated_by",
+        default=None,
+        help=(
+            "Caller identity for provenance (LOCK-030). A loop initiator "
+            "('research_loop') is ceiling-capped at current_paper; a "
+            "loop-initiated current_live is rejected."
+        ),
+    )
+    parser.add_argument(
+        "--promoted-by",
+        dest="promoted_by",
+        default=None,
+        help="Provenance reference recorded in the registry entry (e.g. an auto-promotion record id).",
+    )
     return parser.parse_args(argv)
 
 
@@ -836,16 +882,22 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         lock_ref: str = args.lock_ref or "LOCK-002"
-        promote(
-            slot=args.slot,
-            key=args.key,
-            artifact_uri=artifact_uri,
-            metrics=metrics,
-            lock_ref=lock_ref,
-            force=args.force,
-            artifact_sha256=artifact_sha256,
-            per_fold_metrics=per_fold_metrics,
-        )
+        try:
+            promote(
+                slot=args.slot,
+                key=args.key,
+                artifact_uri=artifact_uri,
+                metrics=metrics,
+                lock_ref=lock_ref,
+                force=args.force,
+                artifact_sha256=artifact_sha256,
+                per_fold_metrics=per_fold_metrics,
+                initiated_by=args.initiated_by,
+                promoted_by=args.promoted_by,
+            )
+        except LoopLivePromotionRejected as exc:
+            print(f"ABORT: {exc}", file=sys.stderr)
+            return 1
     return 0
 
 

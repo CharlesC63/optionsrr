@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  launchd template for the autonomous research loop (LOCK-030). SHIPPED DISABLED.
+
+  This file has a ".disabled" suffix and the <Disabled>true</Disabled> key so it
+  is NOT loaded by launchd as-is. The loop never self-arms (LOCK-030 D4). To arm
+  (a separate, explicit operator action):
+
+    1. touch optionsr_logs/research/ENABLED
+    2. cp scripts/research/com.optionsrr.research-loop.plist.disabled \
+         ~/Library/LaunchAgents/com.optionsrr.research-loop.plist
+    3. edit it: set <Disabled>false</Disabled> and fix the absolute paths below
+    4. launchctl load ~/Library/LaunchAgents/com.optionsrr.research-loop.plist
+
+  Halt at any time:  touch optionsr_logs/research/KILL   (and launchctl unload)
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optionsrr.research-loop</string>
+    <key>Disabled</key>
+    <true/>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/ABSOLUTE/PATH/TO/.venv/bin/python</string>
+        <string>/ABSOLUTE/PATH/TO/optionsrr/scripts/research/run_loop_cycle.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>/ABSOLUTE/PATH/TO/optionsrr/src</string>
+    </dict>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>18</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>/ABSOLUTE/PATH/TO/optionsrr/optionsr_logs/research/launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/ABSOLUTE/PATH/TO/optionsrr/optionsr_logs/research/launchd.err.log</string>
+</dict>
+</plist>

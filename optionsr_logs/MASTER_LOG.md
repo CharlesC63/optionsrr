@@ -1119,7 +1119,7 @@ retired from `pyproject.toml` + `uv.lock`. `docs/architecture/broker.md` added.
 **Governance:** `LOCK-028.md` committed first (manifest re-pinned), tagline "LOCK-023 charter amendment
 per decision record". Records broker=tastytrade, SDK pin `tastytrade>=12.4,<13` (not a resolved dep —
 httpx<0.28 conflict; lazy-imported, verify-env only), ORATS unchanged, commissions deferred to a future
-cost LOCK (`config/costs.yaml` untouched), live-order path PROHIBITED until a future LOCK-029.
+cost LOCK (`config/costs.yaml` untouched), live-order path PROHIBITED until a future LOCK-030.
 
 **feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypothesis queue:** unchanged (N
 unchanged — platform/runtime PR, no trials). **registry.yaml / spec.yaml / weights:** untouched.
@@ -1129,4 +1129,39 @@ symbology goldens (SPX/SPXW/SPY/XSP OCC + DXLink), credential redaction, OrderSp
 git-ignore assertion, activity-log redaction/append-only/replay.
 
 **Still pending:** operator merges the build PR, then runs the cert + prod verify scripts. Live paper
-execution and any live-order path await a future LOCK-029 live-risk charter.
+execution and any live-order path await a future LOCK-030 live-risk charter.
+
+---
+
+## 2026-06-08 · PR-4 autonomous research loop (LOCK-030)
+
+**Code:** New `src/optionsr/agents/research/` package — the loop orchestrator (`loop.py`),
+deterministic gate routing through `lib/afml/gates.py` (`gate.py`; four-metric Stage-B +
+disjoint-OOS delta-1; no hand-rolled literals), unanimous three-Opus Board sign-off +
+hash-logged auto-promotion record (`board.py`), the standing safety controls
+(`controls.py`: enable flag / kill file / per-period promotion cap / halt-on-anomaly),
+the mechanism-required Hypothesis agent (`hypothesis.py`), cemetery integration
+(`cemetery.py`), Anthropic auth from `~/.optionsrr/.env` (`auth.py`), and injectable seams
+(`protocols.py`, `types.py`). `scripts/promote.py` rejects a loop-initiated `current_live`
+(`LoopLivePromotionRejected`) and records `initiated_by`/`promoted_by`. `scripts/research/`
+ships the DISABLED scheduler entry + launchd template. `scripts/secret_scan.py` catches
+`sk-ant-` keys. `docs/architecture/autonomous_loop.md` added.
+
+**Governance:** `LOCK-030.md` committed first (manifest re-pinned). Amends manual §16 for
+the `current_paper` tier ONLY — the loop's Board agents may produce the three Opus
+signatures (unanimity); the deterministic gate stays binding; `current_live` keeps human
+signatures + operator merge + a future live-risk LOCK. No live-order path.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypothesis queue:**
+unchanged at runtime (the loop drafts hypotheses only when armed; scheduler ships disabled).
+**registry.yaml / weights:** untouched (the loop writes only via `promote.py`, only when
+armed and only `current_paper`).
+
+**Tests:** 45 new hermetic tests (no anthropic, no network). The binding safety properties
+are proven: an LLM verdict can never override a deterministic FAIL; the loop only ever
+requests `current_paper`; the kill switch / cap / anomaly halt the loop; the auto-promotion
+record carries the three signatures and is hash-logged.
+
+**Still pending:** operator merges the build PR, wires a production `CampaignRunner`, then
+arms the scheduler (a separate explicit action). Live paper execution + any `current_live`
+path await a future live-risk LOCK.
