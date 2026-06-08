@@ -1,0 +1,140 @@
+# ============================================================
+# INTRADAY / 78-MIN FLAG
+# This strategy operates on 78-min bars. Labels generated per
+# I78 activation at pin-proximity condition. Standard daily
+# labeling is NOT applicable. Positions closed at end of
+# 78-min bar OR when price deviates > 1% from pin strike S*.
+# OPEX-adjacent filter: pin effects are strongest near OPEX;
+# monitor max-OI strike from UW gex_strike endpoint in real time.
+# ============================================================
+strategy_id: strategy_013_i78_gamm_pin_ifly
+name: "I78-GammPin-IFly"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L1, L3, L2]   # L3-primary; primary question is dealer positioning (gamma pin)
+sleeve: I78
+priority: null   # not in Top-10 table; lower build priority than 012 (memo p. 65 omits 013)
+capacity_usd: 1000000   # $200k–1M per I78 activation; SPY/QQQ/IWM primary
+status: paper
+maximum_promotion: current_paper
+universe: [SPY, QQQ, IWM]
+
+economic_rationale: |
+  Gamma pin iron fly strategy on 78-min bars exploiting dealer delta-hedging stabilization near
+  the max-OI strike S*. The max-OI strike is identified via the UW gex_strike endpoint:
+    G_total(S*) = Σ_K Γ(K) · OI(K) · S*² · 𝟙[|K − S*| < ε]
+  Positive GEX (net_gamma_sign > 0) at the I78 timeframe confirms dealers are net long gamma —
+  they stabilize price by buying dips and selling rallies near S*. Price proximity to S* (within
+  0.5%) is the primary L3 signal. VWAP proximity (|VWAP_78min − S*| / S* < 0.003) provides L1
+  price confirmation that the pin is in force on the current bar's timeframe. IV gate (ivRank1y >
+  0.25) ensures sufficient premium to sell (L2).
+  Iron fly P&L centered at S*:
+    E[π_fly] = Θ_fly · DTE − ½ · Γ_fly · σ²_R_pin · S*² · DTE
+  Under pin conditions σ²_R_pin < σ²_R_normal (dealer stabilization). Empirical σ²_R_pin /
+  σ²_R_normal ≈ 0.60–0.80 (20–40% realized variance reduction near pin strike; CI [0.50, 0.90];
+  source: Ni-Pearson-Poteshman 2005 JFE, Pearson-Poteshman-White 2008 JFQA). κ_shrinkage = 0.55.
+  GEX-weighted pin probability for the 78-min period:
+    P(|S_T − S*| < w/2) ≈ 1 − 2·Φ(−w / (2·σ_R_pin · S* · √τ₇₈))
+  where τ₇₈ = 78/(6.5×60 × 252) and w = iron fly wing width. Charm ∂Δ/∂t at S* is maximized,
+  reinforcing the pin via dealer delta-adjustments on each 78-min bar. Wing width determined by
+  quant_pivots.ave_up × period_open. Exit: end of 78-min bar or price deviation > 1% from S*.
+
+data_signature:
+  orats:
+    - ivRank1y    # raw camelCase: 1-year IV rank (> 0.25 gate, L2)
+  uw:
+    - dealer_gamma    # net_gamma_sign, max_oi_strike (s_gex from UW gex_strike endpoint)
+    - uw_vwap         # intraday VWAP (78-min VWAP proximity check, L1)
+  other:
+    - quant_pivots.ave_up      # trailing-N mean upside move for wing width
+    - quant_pivots.period_open # period open price for wing width calculation
+    - s_gex.max_oi_strike      # UW gex_strike: max open-interest strike (= S*)
+    - s_gex.net_gamma_sign     # sign of net GEX at I78 timeframe
+    - uw_vwap.vwap             # 78-min VWAP endpoint
+    - uw_vwap.current_price    # current price (for proximity check)
+
+entry_filters:
+  price_proximity_to_max_oi_pct_max: 0.005   # |current_price − S*| / S* < 0.005 (0.5%) (L3, primary)
+  gex_net_sign_gt: 0                          # s_gex.net_gamma_sign > 0 — stabilizing (L3)
+  vwap_proximity_to_max_oi_pct_max: 0.003    # |vwap_78min − S*| / S* < 0.003 (L1)
+  ivRank1y_min: 0.25                          # ivRank1y > 0.25 — premium worth selling (L2)
+
+primary_features:
+  - s_gex.max_oi_strike          # max-OI strike = S* (pin center)
+  - s_gex.net_gamma_sign         # dealer gamma sign (positive = pin regime)
+  - price_distance_to_pin        # derived: |current_price − S*| / S*
+  - vwap_distance_to_pin         # derived: |vwap_78min − S*| / S*
+  - orats.ivRank1y               # IV rank gate
+  - quant_pivots.ave_up          # wing width driver
+slot_count: 1   # single iron fly per I78 activation per underlying
+at_cap: false
+
+meta_label_features:
+  - s_gex.max_oi_strike          # pin strike = S* — L3
+  - s_gex.net_gamma_sign         # dealer gamma sign — L3
+  - price_distance_to_pin        # |price − S*| / S* — L3
+  - vwap_distance_to_pin         # |VWAP − S*| / S* — L1
+  - s_iv.ivRank1y                # IV rank — L2
+  - quant_pivots.ave_up          # expected move (wing width) — L1
+
+expected_post_cost_sharpe:
+  range_low: 0.9
+  range_high: 1.5
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.35, L2: 0.25, L3: 0.40}   # L3-primary pin
+  net_gamma_cap_pct_nav: 0.0004         # I78 sleeve: net gamma <= 0.04% NAV
+  vega_budget: "near-zero (iron fly is vega-neutral at center)"
+  wing_width_formula: "quant_pivots.ave_up × period_open"
+  exit_rule: "end of 78-min bar OR price deviation > 1% from S*"
+  use_meta_labeler: true
+  confluence_grade: binary
+
+risk_filters:
+  max_price_deviation_exit_pct: 0.01   # close if |price − S*| > 1% (hard stop)
+  session_close_required: false        # closes on bar end or deviation, not session end
+
+exit_rules:
+  close_at_bar_end: true               # position closed at end of 78-min bar (default)
+  close_on_deviation_gt_pct: 0.01      # exit if price > 1% from S* (stop)
+  triple_barrier:
+    pt: 0.75
+    sl: 0.90
+    vert: 78   # minutes (1 × 78-min bar)
+
+labeling:
+  bar_timeframe: 78min
+  barrier_type: triple_barrier
+  label_source: "iron fly P&L per I78 activation at pin-proximity condition"
+  sample_weights: "per AFML Ch. 3 and Ch. 7 (López de Prado)"
+  binding_constraint: "AUC >= 0.55"
+
+lock_deps: []
+
+notes: |
+  UW dependency: s_gex.max_oi_strike (from UW gex_strike endpoint) and uw_vwap (intraday VWAP
+  endpoint) — both require UW infrastructure (not on main). Strategy is BLOCKED until UW
+  gex_strike endpoint is merged.
+  OPEX-related filter: pin effects are strongest near OPEX (SPX/SPY monthly + quarterly options
+  expiration). Memo notes that pin effects are "more diffuse but still present at major strikes
+  near OPEX" for index underlyings (κ_shrinkage = 0.55, pp. 87). Consider OPEX-proximity
+  weighting in meta-labeler.
+  σ²_R_pin coefficient: uncalibrated for SPX/SPY index (original literature covers single-stock
+  options 1996–2005). Proposed procedure: (a) collect SPY/QQQ/IWM 78-min bar data, (b) for each
+  bar record proximity to max-OI strike, GEX sign, and subsequent 78-min realized variance,
+  (c) estimate σ²_R_pin/σ²_R_normal separately for positive/negative GEX and OPEX/non-OPEX days.
+  κ_shrinkage = 0.55 (pending calibration, memo p. 87).
+  Trade structure: iron fly centered at S* (max-OI strike). Short ATM straddle at S*; long OTM
+  wings at ±(quant_pivots.ave_up × period_open). Net credit entry.
+  Binding ship-rule constraint: AUC >= 0.55.
+  Path-IC >= 0.04 via triple-barrier (pt=0.75, sl=0.90, vert=78) on 78-min bars.
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 013 · pp. 31–32"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
+  empirical_refs:
+    - "Ni-Pearson-Poteshman 2005 JFE — option price effects on stock returns near expiration"
+    - "Pearson-Poteshman-White 2008 JFQA — option manipulation near expiration"

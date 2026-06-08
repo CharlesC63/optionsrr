@@ -115,9 +115,7 @@ def test_x1_uses_close_not_proxy(tmp_path: Path) -> None:
     spy_cores = pd.read_parquet(uris["spy_cores"])
     spy_cores["trade_date"] = pd.to_datetime(spy_cores["trade_date"])
     spy_cores = spy_cores.sort_values("trade_date").reset_index(drop=True)
-    expected_x1 = np.log(
-        spy_cores["close"] / spy_cores["close"].shift(1)
-    ).shift(1)
+    expected_x1 = np.log(spy_cores["close"] / spy_cores["close"].shift(1)).shift(1)
     expected_x1.index = spy_cores["trade_date"]
 
     common = fm.df.index.intersection(expected_x1.index)
@@ -145,8 +143,7 @@ def test_x1_no_lookahead(tmp_path: Path) -> None:
     expected = np.log(
         spy_cores.loc[spy_cores["trade_date"] == probe_date, "close"].iloc[0]
         / spy_cores.loc[
-            spy_cores["trade_date"]
-            == fm.df.index[4],
+            spy_cores["trade_date"] == fm.df.index[4],
             "close",
         ].iloc[0]
     )

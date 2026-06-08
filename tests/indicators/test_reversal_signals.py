@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+
 from optionsr.indicators import ReversalSignals
 from optionsr.indicators.reversal_signals import ReversalSignalsParams
 

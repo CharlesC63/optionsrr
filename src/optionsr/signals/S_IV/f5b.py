@@ -54,10 +54,7 @@ def compute(
     sometimes as 0-1; we detect the former (max > 1) and normalise.
     """
     if cores_payload is None and ivrank_payload is None:
-        raise ValueError(
-            "f5b.compute requires at least one of cores_payload or "
-            "ivrank_payload"
-        )
+        raise ValueError("f5b.compute requires at least one of cores_payload or " "ivrank_payload")
 
     candidates: list[float] = []
     if cores_payload is not None:

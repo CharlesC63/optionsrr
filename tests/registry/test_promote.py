@@ -763,9 +763,15 @@ def test_amend_preserves_promoted_at(tmp_path):
         capture_output=True,
     )
     subprocess.run(
-        ["git", "-C", str(tmp_path), "commit",
-         "--trailer=X-Promoted-By: promote.py",
-         "-m", "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)"],
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "commit",
+            "--trailer=X-Promoted-By: promote.py",
+            "-m",
+            "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)",
+        ],
         check=True,
         capture_output=True,
     )
@@ -807,9 +813,15 @@ def test_amend_overwrites_only_supplied_fields(tmp_path):
         capture_output=True,
     )
     subprocess.run(
-        ["git", "-C", str(tmp_path), "commit",
-         "--trailer=X-Promoted-By: promote.py",
-         "-m", "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)"],
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "commit",
+            "--trailer=X-Promoted-By: promote.py",
+            "-m",
+            "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)",
+        ],
         check=True,
         capture_output=True,
     )
@@ -852,9 +864,15 @@ def test_amend_sha256_merge_semantics(tmp_path):
         capture_output=True,
     )
     subprocess.run(
-        ["git", "-C", str(tmp_path), "commit",
-         "--trailer=X-Promoted-By: promote.py",
-         "-m", "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)"],
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "commit",
+            "--trailer=X-Promoted-By: promote.py",
+            "-m",
+            "promote(registry): current_paper.regime_v0_1_0 via scripts/promote.py (LOCK-002)",
+        ],
         check=True,
         capture_output=True,
     )
@@ -869,9 +887,9 @@ def test_amend_sha256_merge_semantics(tmp_path):
 
     after = _read_registry(tmp_path)["current_paper"]["regime_v0_1_0"]
     sha = after["artifact_sha256"]
-    assert sha["a.pkl"] == _H3      # updated
-    assert sha["b.pkl"] == _H2      # preserved (not mentioned)
-    assert sha["c.pkl"] == _H3      # new
+    assert sha["a.pkl"] == _H3  # updated
+    assert sha["b.pkl"] == _H2  # preserved (not mentioned)
+    assert sha["c.pkl"] == _H3  # new
 
 
 # Test 18 — amend aborts when entry missing --------------------------------
@@ -917,9 +935,7 @@ def test_amend_aborts_when_no_field_flags(tmp_path):
     buf = io.StringIO()
     try:
         with redirect_stderr(buf):
-            rc = promote_mod.main(
-                ["--slot", "current_paper", "--key", "regime_v0_1_0", "--amend"]
-            )
+            rc = promote_mod.main(["--slot", "current_paper", "--key", "regime_v0_1_0", "--amend"])
     finally:
         promote_mod.REPO_ROOT = orig_root
         promote_mod.REGISTRY_PATH = orig_reg
@@ -949,14 +965,20 @@ def test_amend_and_force_mutually_exclusive(tmp_path):
     buf = io.StringIO()
     try:
         with redirect_stderr(buf):
-            rc = promote_mod.main([
-                "--slot", "current_paper",
-                "--key", "regime_v0_1_0",
-                "--artifact-uri", "file:///tmp/fake/model.joblib",
-                "--artifact-sha256", f"model.joblib={_FAKE_SHA256}",
-                "--force",
-                "--amend",
-            ])
+            rc = promote_mod.main(
+                [
+                    "--slot",
+                    "current_paper",
+                    "--key",
+                    "regime_v0_1_0",
+                    "--artifact-uri",
+                    "file:///tmp/fake/model.joblib",
+                    "--artifact-sha256",
+                    f"model.joblib={_FAKE_SHA256}",
+                    "--force",
+                    "--amend",
+                ]
+            )
     finally:
         promote_mod.REPO_ROOT = orig_root
         promote_mod.REGISTRY_PATH = orig_reg
@@ -979,9 +1001,17 @@ def test_amend_writes_amend_promotion_log(tmp_path):
         key="regime_v0_1_0",
         lock_ref="LOCK-007",
         artifact_sha256={"extra.pkl": _H3},
-        cli_args=["--slot", "current_paper", "--key", "regime_v0_1_0",
-                  "--amend", "--lock-ref", "LOCK-007",
-                  "--artifact-sha256", f"extra.pkl={_H3}"],
+        cli_args=[
+            "--slot",
+            "current_paper",
+            "--key",
+            "regime_v0_1_0",
+            "--amend",
+            "--lock-ref",
+            "LOCK-007",
+            "--artifact-sha256",
+            f"extra.pkl={_H3}",
+        ],
     )
 
     log_dir = tmp_path / "optionsr_logs" / "promotions"
@@ -1118,11 +1148,16 @@ def test_per_fold_metrics_create_mode_writes_correctly(tmp_path):
     try:
         rc = promote_mod.main(
             [
-                "--slot", "cemetery",
-                "--key", "regime_test",
-                "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
-                "--lock-ref", "LOCK-006",
-                "--per-fold-metrics", "agreement_pct_by_fold=[0.7,0.8,0.6]",
+                "--slot",
+                "cemetery",
+                "--key",
+                "regime_test",
+                "--artifact-uri",
+                "s3://optionsrr-models/_regime/vtest/model.joblib",
+                "--lock-ref",
+                "LOCK-006",
+                "--per-fold-metrics",
+                "agreement_pct_by_fold=[0.7,0.8,0.6]",
             ]
         )
     finally:
@@ -1230,10 +1265,14 @@ def test_per_fold_metrics_unknown_key_aborts(tmp_path):
         with redirect_stderr(buf):
             rc = promote_mod.main(
                 [
-                    "--slot", "cemetery",
-                    "--key", "regime_test",
-                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
-                    "--per-fold-metrics", "unknown_key=[1,2,3]",
+                    "--slot",
+                    "cemetery",
+                    "--key",
+                    "regime_test",
+                    "--artifact-uri",
+                    "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics",
+                    "unknown_key=[1,2,3]",
                 ]
             )
     finally:
@@ -1268,10 +1307,14 @@ def test_per_fold_metrics_invalid_json_aborts(tmp_path):
         with redirect_stderr(buf):
             rc = promote_mod.main(
                 [
-                    "--slot", "cemetery",
-                    "--key", "regime_test",
-                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
-                    "--per-fold-metrics", "agreement_pct_by_fold=not-a-list",
+                    "--slot",
+                    "cemetery",
+                    "--key",
+                    "regime_test",
+                    "--artifact-uri",
+                    "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics",
+                    "agreement_pct_by_fold=not-a-list",
                 ]
             )
     finally:
@@ -1305,10 +1348,14 @@ def test_per_fold_metrics_non_numeric_list_aborts(tmp_path):
         with redirect_stderr(buf):
             rc = promote_mod.main(
                 [
-                    "--slot", "cemetery",
-                    "--key", "regime_test",
-                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
-                    "--per-fold-metrics", 'agreement_pct_by_fold=["a","b"]',
+                    "--slot",
+                    "cemetery",
+                    "--key",
+                    "regime_test",
+                    "--artifact-uri",
+                    "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics",
+                    'agreement_pct_by_fold=["a","b"]',
                 ]
             )
     finally:
@@ -1342,10 +1389,14 @@ def test_per_fold_metrics_empty_list_aborts(tmp_path):
         with redirect_stderr(buf):
             rc = promote_mod.main(
                 [
-                    "--slot", "cemetery",
-                    "--key", "regime_test",
-                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
-                    "--per-fold-metrics", "agreement_pct_by_fold=[]",
+                    "--slot",
+                    "cemetery",
+                    "--key",
+                    "regime_test",
+                    "--artifact-uri",
+                    "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics",
+                    "agreement_pct_by_fold=[]",
                 ]
             )
     finally:
@@ -1379,10 +1430,13 @@ def test_per_fold_metrics_alone_satisfies_amend_field_requirement(tmp_path):
         with redirect_stderr(buf_err):
             rc = promote_mod.main(
                 [
-                    "--slot", "current_paper",
-                    "--key", "regime_v0_1_0",
+                    "--slot",
+                    "current_paper",
+                    "--key",
+                    "regime_v0_1_0",
                     "--amend",
-                    "--per-fold-metrics", "agreement_pct_by_fold=[0.7,0.8,0.6]",
+                    "--per-fold-metrics",
+                    "agreement_pct_by_fold=[0.7,0.8,0.6]",
                 ]
             )
     finally:
@@ -1419,10 +1473,14 @@ def test_per_fold_metrics_missing_equals_aborts(tmp_path):
         with redirect_stderr(buf):
             rc = promote_mod.main(
                 [
-                    "--slot", "cemetery",
-                    "--key", "regime_test",
-                    "--artifact-uri", "s3://optionsrr-models/_regime/vtest/model.joblib",
-                    "--per-fold-metrics", "agreement_pct_by_fold",
+                    "--slot",
+                    "cemetery",
+                    "--key",
+                    "regime_test",
+                    "--artifact-uri",
+                    "s3://optionsrr-models/_regime/vtest/model.joblib",
+                    "--per-fold-metrics",
+                    "agreement_pct_by_fold",
                 ]
             )
     finally:
@@ -1455,7 +1513,7 @@ def test_amend_log_json_includes_per_fold_metrics_keys_updated(tmp_path):
     with amend_logs[0].open() as fh:
         log = json.load(fh)
 
-    assert "per_fold_metrics_keys_updated" in log, (
-        f"per_fold_metrics_keys_updated not found in log keys: {list(log.keys())}"
-    )
+    assert (
+        "per_fold_metrics_keys_updated" in log
+    ), f"per_fold_metrics_keys_updated not found in log keys: {list(log.keys())}"
     assert log["per_fold_metrics_keys_updated"] == ["agreement_pct_by_fold"]

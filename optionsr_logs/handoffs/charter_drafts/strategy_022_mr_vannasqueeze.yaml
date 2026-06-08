@@ -1,0 +1,89 @@
+strategy_id: strategy_022_mr_vannasqueeze
+name: "MR-VannaSqueeze"
+version: 0.1.0
+bucket: C
+tier: 3
+confluence_grade: double_stack
+layers: [L2, L3]
+sleeve: MR
+priority: null
+capacity_usd: null  # memo specifies $20–60k per activation; no single integer
+status: paper
+maximum_promotion: current_paper  # Tier 3 research-only — HARD CAP: current_paper only; no live promotion until AUC validated
+
+# ⚠ UW-DEPENDENT: requires UW /stock/{ticker}/spot-exposures/strike for vanna concentration map
+# (S-GEX dealer_gamma / gex_strike vanna map). Will BLOCK until UW infra is on main.
+#
+# RESEARCH-ONLY (Tier 3): Insufficient sample to validate (rare event type).
+# Requires 252-event sample before promotion consideration. No L1 confirmation yet specified.
+
+universe:
+  # General universe; activation is rare (large vanna concentration events) — not individually enumerated
+
+economic_rationale: |
+  Vanna (∂²V/∂S∂σ or equivalently ∂Δ/∂σ) at strike K is
+  Vanna(K) = −φ(d₁) · d₂ / σ    where d₂ = d₁ − σ√τ
+  The vanna exposure at the portfolio level (from UW /stock/{ticker}/spot-exposures/strike):
+  Vanna_portfolio = Σ_K OI(K) · Vanna(K) · contract_size
+  Signal fires on rapid IV drop: ivRank1y drops > 10 percentile in 2 days (L2). Large vanna concentration at a
+  nearby strike from UW dealer_gamma (L3 — gex_strike vanna map). The mechanical direction of the vanna
+  unwind: when IV drops, dealers with net short vanna must buy the underlying (if strikes are near ATM below
+  spot) creating predictable upward pressure.
+
+data_signature:
+  orats:
+    - ivRank1y              # camelCase raw: IV rank (L2 — rapid drop detection)
+    - iv_rank_change_2d     # snake_case derived: 2-day change in ivRank1y (drop > 10 pct threshold)
+  uw:
+    - s_iv.ivRank1y                            # L2 primary: rapid IV rank drop > 10 pct in 2 days
+    - s_gex.vanna_portfolio                    # L3: aggregate vanna exposure (UW spot-exposures/strike)
+    - s_gex.dealer_gamma                       # L3: dealer gamma aggregate (gex_strike vanna map)
+    - s_gex.gamma_flip_level                   # L3: contextual GEX flip level
+  other: []
+
+entry_filters:
+  iv_rank_drop_2d_min: -0.10                  # ivRank1y drops > 10 percentile in 2 days (rapid IV drop)
+  vanna_concentration_nearby_strike: true     # large vanna concentration at nearby strike from UW endpoint
+
+primary_features:
+  - s_iv.ivRank1y                  # L2 — primary: rapid IV drop trigger
+  - iv_rank_change_2d              # L2 — derived: 2-day IV rank change (drop detection)
+  - s_gex.vanna_portfolio          # L3 — aggregate vanna exposure map
+  - s_gex.dealer_gamma             # L3 — dealer gamma (gex_strike vanna concentration)
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_iv.ivRank1y
+  - s_iv.ivRank1y_change_2d
+  - s_gex.vanna_portfolio
+  - s_gex.dealer_gamma
+  - s_gex.gamma_flip_level
+  - ema_fib_stack.state
+
+expected_post_cost_sharpe: "0.5–0.8"
+
+position_sizing:
+  # z = 0.50·z_L2 + 0.50·z_L3 (equal-weight double-stack)
+  # Bet size m = 2Φ(z) − 1; f = 0.25·m with double-stack cap f ≤ 0.09
+  # MR sleeve vega budget ≤ 0.25% NAV (research-only)
+  # Cap: $20–60k per activation
+  # Research-only — no live promotion until AUC validated and 252-event sample achieved
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # Tier 3: capped at current_paper; no live promotion permitted
+
+regime_overrides:
+  double_stack_kelly_max: 0.09     # per AFML Ch. 10 double-stack sizing table
+  vega_budget_pct_nav: 0.25       # MR sleeve research-only hard cap
+  hold_days: "2–3"                 # 2–3 day vanna-unwind window
+  research_sample_required: 252   # minimum event count before promotion review
+
+references:
+  memo_section: "Bucket C · Strategy 022 · pp. 43–44"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

@@ -7040,3 +7040,55 @@ cemetery rows (6→16); trial manifest N 3→4.
 No charter / `models/registry.yaml` / LOCK file / historical study record edited; ORATS +
 `ORATS_BASE_URL` untouched; `ib_async` only; no Claude trailers. Spec-correction budget unused.
 PR vs `main`; awaiting operator merge.
+
+## 2026-06-08 · Ops · Diag-ClaudeMem-Capture-Outage — 11-day observation gap (May 27 → Jun 7), root-caused — INFRA (no repo change)
+
+User flagged that claude-mem's most-recent memory was May 26 despite work continuing to today.
+Not a repo or clock issue: git shows ~19 PRs (#98–#116) merged May 29 → Jun 8 and 182 dirty
+working-tree files; the `claude-mem.db` is live (written today 01:30). The gap is in **observation
+generation**.
+
+**Diagnosis.** Observation creation-date histogram: May 24 = 338, May 25 = 264, May 26 = 640,
+**May 27 → Jun 7 = 0**, Jun 8 = 86. The summarization worker spawns the `claude` binary per
+transcript; the instance spanning the gap logged **19,590× `Claude executable not found`** (its
+launch env lacked `~/.local/bin` on PATH) and crash-looped on the restart guard, which **CLEARS
+pending messages** (`rowsDeleted`). Restarted today 00:29 in a correct-PATH env (`which claude` →
+`/Users/charleslyding/.local/bin/claude`) → drained the tail (86 obs re-summarising the #116 merge
++ a #97 recap). Backfill is **partial**: PRs #100–#115 were not reconstructed (safe in git +
+MASTER_LOG + decision records; thin in claude-mem). claude-mem's own 01:30 session summary already
+flagged the stall.
+
+**Fix (recommended, not yet applied).** Pin the binary in `~/.claude-mem/settings.json`:
+`"CLAUDE_CODE_PATH": "/Users/charleslyding/.local/bin/claude"` so the worker no longer depends on
+inherited PATH — the only thing that failed. Awaiting user go-ahead.
+
+**Hygiene.** Read-only diagnostic; no repo source / charter / `models/registry.yaml` / LOCK file
+edited. PROGRESS.md updated to satisfy the Stop hook.
+
+## 2026-06-08 · Ops · PR-Worktree-Cleanup — surgical cleanup of ~182 uncommitted working-tree entries (branch chore/worktree-cleanup)
+
+Executed `optionsr_logs/handoffs/PR-Worktree-Cleanup_Lead_prompt.md` end-to-end after #116.
+**No thesis, no source-behavior change beyond committing edits that already existed on disk.**
+
+**Bucket 1 — JUNK (delete, identical-only).** 47 cloud-sync `" N.ext"` collision copies. For each,
+located the canonical sibling (path minus ` N`) and `cmp -s`; **all 47 byte-identical → deleted**.
+**REVIEW list empty** — zero divergent or sibling-less ` N` files. (Operator approved the deletion
+after the auto-mode gate flagged it.)
+
+**Bucket 4 — gitignore.** Added `v72_workflow/` (personal scratch) + `.claude/settings.local.json`
+to `.gitignore`. Operator elected to **commit** `memory/` and `.claude/skills/` (→ Bucket 2).
+
+**Bucket 2 — keep + commit (124 untracked).** Four logical commits: handoff corpus + charter
+drafts (101 files); session strategy docs (audit/roadmap/data-lake/meta-label catalog/0DTE
+playbooks/originals); indicator-verification scripts + sleeve-A prewarm status; shared
+massive-api skill + claude-mem project memory. Verified each staged set free of
+`feature_registry/strategy_charter/`, `registry.yaml`, `trial_manifest.json`, `lock_manifest`.
+
+**Bucket 3 — review + commit (55 modified tracked).** Full suite FIRST: **2427 passed / 13
+skipped / 2 xfailed** (131s). Diff is mechanical — ruff line-length reflow (incl. strategy_005
+pilot frozenset expanded, 23 members unchanged) + `from datetime import UTC` / `datetime.now(UTC)`
+modernization + matching test updates. No verdict/model/guarded-data change. Committed.
+
+**Hygiene.** No LOCK file / charter / `models/registry.yaml` / `trial_manifest.json` / `frac_diff:`
+write touched; `ib_async` only; no Claude trailers; advancement-gate terminology. PR vs `main`;
+awaiting operator merge.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+
 from optionsr.indicators import (
     B3_DEFAULT_LOOKBACKS,
     DEFAULT_ENSEMBLE_THRESHOLD,

@@ -646,7 +646,9 @@ class TestBuildLgbFeatures:
 # T9 — Registry-driven sha256 (PR-P.2.2)
 # ---------------------------------------------------------------------------
 # Helpers for building fixture registry YAML content used by T9 tests.
-def _build_fixture_registry(artifact_sha256_value: object = None, include_sha256: bool = True) -> str:
+def _build_fixture_registry(
+    artifact_sha256_value: object = None, include_sha256: bool = True
+) -> str:
     """Return a minimal registry.yaml string for fixture patching.
 
     Parameters
@@ -681,8 +683,7 @@ def _build_fixture_registry(artifact_sha256_value: object = None, include_sha256
         "current_paper:\n"
         "  regime_v0_1_0:\n"
         "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
-        "    lock_ref: LOCK-006\n"
-        + sha_block
+        "    lock_ref: LOCK-006\n" + sha_block
     )
 
 
@@ -781,6 +782,7 @@ class TestRegistryDrivenSha256:
 # ---------------------------------------------------------------------------
 # T10 — MarketState v1.1.0 feature-vector wiring (PR-P.2.3, LOCK-010)
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def null_market_state() -> MarketState:

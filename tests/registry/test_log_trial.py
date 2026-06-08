@@ -215,9 +215,16 @@ def test_monotonic_n(tmp_manifest: Path, capsys: pytest.CaptureFixture):
 def test_read_existing_manifest(tmp_manifest: Path, capsys: pytest.CaptureFixture):
     tmp_manifest.parent.mkdir(parents=True, exist_ok=True)
     tmp_manifest.write_text(
-        json.dumps({"n": 3, "history": [{"n": 1, "ts": "t", "git_commit": "abc", "caller": "x"},
-                                         {"n": 2, "ts": "t", "git_commit": "abc", "caller": "x"},
-                                         {"n": 3, "ts": "t", "git_commit": "abc", "caller": "x"}]}),
+        json.dumps(
+            {
+                "n": 3,
+                "history": [
+                    {"n": 1, "ts": "t", "git_commit": "abc", "caller": "x"},
+                    {"n": 2, "ts": "t", "git_commit": "abc", "caller": "x"},
+                    {"n": 3, "ts": "t", "git_commit": "abc", "caller": "x"},
+                ],
+            }
+        ),
         encoding="utf-8",
     )
     rc = log_trial_mod.cmd_read()

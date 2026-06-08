@@ -141,8 +141,7 @@ def resolve_uw_token(
         return dot_value
 
     raise UwAuthError(
-        f"No UW token found (tried AWS SM {secret_id!r}, env {env_var!r}, "
-        f"dotfile {dotfile})"
+        f"No UW token found (tried AWS SM {secret_id!r}, env {env_var!r}, " f"dotfile {dotfile})"
     )
 
 
@@ -191,9 +190,7 @@ class _SnapshotterProtocol(Protocol):
 class NullSnapshotter:
     """Default snapshotter.  Discards everything.  Used by tests."""
 
-    def write(
-        self, *, sleeve: str, ticker: str, endpoint: str, payload: bytes
-    ) -> None:
+    def write(self, *, sleeve: str, ticker: str, endpoint: str, payload: bytes) -> None:
         return None
 
 

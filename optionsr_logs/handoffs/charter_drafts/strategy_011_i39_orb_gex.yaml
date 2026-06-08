@@ -1,0 +1,93 @@
+strategy_id: strategy_011_i39_orb_gex
+name: "I39-ORB-GEX"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: I39
+priority: 7
+capacity_usd: 1000000   # $200k–1M intraday
+status: paper
+maximum_promotion: current_paper
+universe: [SPY, QQQ, IWM]   # + top 20 liquid single names
+
+economic_rationale: |
+  Intraday breakout strategy on 39-min bars exploiting Opening Range Breakout (ORB) dynamics
+  combined with negative-GEX dealer amplification. The 39-min ORB establishes quant_pivots.h1
+  and quant_pivots.l1 as the period range boundaries (per Toby Crabel ORB methodology).
+  A confirmed breakout requires S_t > h1 AND S_t > VWAP_t (UW intraday VWAP endpoint)
+  AND squeeze_ultra_39min.values == +1 (IDEAL_LONG). Negative GEX (net_gamma_sign < 0)
+  amplifies the breakout via dealer hedging cascades (1.2–1.5× expected drift multiplier).
+  The Quant Pivots H2 target = period_open + (ave_up + up_sd) / 100 × period_open provides
+  the profit target. Expected drift: μ_ORB ≈ 0.3–0.8% (instrument-specific from quant_pivots
+  .ave_up). Position is closed at H2 target or end of 39-min bar session.
+
+data_signature:
+  orats:
+    - ivRank1y    # raw camelCase: 1-year IV rank (< 0.80 gate)
+  uw:
+    - dealer_gamma  # net_gamma_sign (s_gex)
+    - uw_vwap       # intraday VWAP endpoint
+  other:
+    - quant_pivots.h1               # 39-min ORB high
+    - quant_pivots.l1               # 39-min ORB low
+    - quant_pivots.ave_up           # trailing mean upside move
+    - quant_pivots.h2               # H2 profit target
+    - squeeze_ultra_39min.values    # squeeze state on 39-min bars (+1 = IDEAL_LONG)
+    - uw_vwap.vwap                  # intraday VWAP
+    - uw_vwap.current_price         # current price vs VWAP
+
+entry_filters:
+  above_vwap: true                           # current_price > vwap (L1)
+  orb_break_up: true                         # current_price > quant_pivots.h1 (L1)
+  squeeze_ultra_39min_values: 1             # IDEAL_LONG on 39-min (L1)
+  ivRank1y_max: 0.80                         # IV not extreme (L2)
+  gex_net_sign_lt: 0                         # net_gamma_sign < 0 = amplifying (L3)
+
+primary_features:
+  - quant_pivots.h1
+  - quant_pivots.ave_up
+  - squeeze_ultra_39min.values
+  - ivRank1y
+  - s_gex.net_gamma_sign
+  - uw_vwap.vwap
+slot_count: 2
+at_cap: false
+
+meta_label_features:
+  - quant_pivots.h1               # ORB high — L1
+  - quant_pivots.l1               # ORB low — L1
+  - squeeze_ultra_39min.values    # 39-min squeeze fire — L1
+  - uw_vwap.vwap                  # intraday VWAP — L1
+  - s_iv.ivRank1y                 # IV rank — L2
+  - s_gex.net_gamma_sign          # dealer gamma sign — L3
+  - quant_pivots.ave_up           # expected ORB drift — L1
+
+expected_post_cost_sharpe: "0.8–1.2"
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.45, L2: 0.20, L3: 0.35}
+  intraday_gamma_budget_pct_nav: 0.0004   # <= 0.04% NAV
+  exit_target: "H2 or end of 39-min bar session"
+  sizing_formula: "(H2 - H1) / breakeven_move"
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies: []
+
+regime_overrides:
+  bar_timeframe: 39min
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 011 · pp. 27-28"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
+
+# UW dependency: dealer_gamma (net_gamma_sign) and uw_vwap (intraday VWAP endpoint)
+#   — requires UW infrastructure (not on main).
+# Trade structure: short-DTE call debit spread.
+# Binding ship-rule constraint: AUC >= 0.55.
+# Path-IC >= 0.04 via triple-barrier (pt=1.00, sl=0.80, vert=195) on 39-min bars
+#   (vert = 5 bars × 39 min). Labels per ORB breakout event.
+# Purged CPCV with 39-min purge window per AFML Ch. 3 and Ch. 7 (López de Prado).

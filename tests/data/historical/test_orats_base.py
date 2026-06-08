@@ -135,9 +135,9 @@ class TestWriteParquetS3Failure:
         error_messages = [r.message for r in caplog.records if r.levelno == logging.ERROR]
         assert error_messages, "Expected at least one ERROR log record"
         combined = " ".join(error_messages)
-        assert "python -m optionsr.data.historical upload" in combined, (
-            f"Recovery command not found in ERROR log: {combined}"
-        )
+        assert (
+            "python -m optionsr.data.historical upload" in combined
+        ), f"Recovery command not found in ERROR log: {combined}"
 
     def test_does_not_raise_on_s3_failure(self, tmp_path, monkeypatch):
         """Function must return (not raise) when all S3 upload attempts fail."""
@@ -193,9 +193,9 @@ class TestWriteParquetS3Failure:
         df = _make_df()
         base._write_parquet_s3(df, "my-bucket", "historical/SPY/test.parquet")
 
-        assert mock_s3.put_object.call_count == 3, (
-            f"Expected 3 upload attempts, got {mock_s3.put_object.call_count}"
-        )
+        assert (
+            mock_s3.put_object.call_count == 3
+        ), f"Expected 3 upload attempts, got {mock_s3.put_object.call_count}"
 
 
 # ---------------------------------------------------------------------------

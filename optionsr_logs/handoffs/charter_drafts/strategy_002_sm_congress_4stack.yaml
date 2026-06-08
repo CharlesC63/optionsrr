@@ -1,0 +1,90 @@
+strategy_id: strategy_002_sm_congress_4stack
+name: "SM-Congress-4Stack"
+version: 0.1.0
+bucket: A
+tier: 1
+confluence_grade: four_stack
+layers: [L1, L2, L3, L4]
+sleeve: "B3 / B1 (L4-triggered)"
+priority: null  # not specified in memo
+capacity_usd: null  # specified as range $20–80k per name; no single integer
+status: paper
+maximum_promotion: current_paper
+universe: []  # not individually enumerated in memo
+
+economic_rationale: |
+  The SM-Congress-4Stack strategy is triggered by the coincidence of a congressional purchase and an
+  insider buy within the same 30-day window, exploiting the documented informational edge of both
+  signals (Ziobrowski et al. 2004; Lakonishok & Lee 2001). A Bayesian update framework estimates
+  P(H | both) ≥ 0.70, where H = outperformance ≥ 5% in 60 days; the combined likelihood ratio from
+  congress buy (2.0–3.5×, scaled by member seniority) and insider buy (1.8–2.5×) clears this
+  threshold. L1 price context (EMA-Fibonacci uptrend or oversold at support) and L2 IV filter (ivRank1y
+  < 0.65) avoid entering expensive or directionally unfavorable setups. L3 dealer/flow confirmation
+  (net bullish premium flow or dark-pool block at support) further reduces false positives. The expected
+  L4 alpha of ≈12%/yr (Senate portfolio abnormal return) is partially discounted by a 25% filing-lag
+  haircut to reflect the 2-business-day Form 4 reporting delay.
+
+data_signature:
+  orats:
+    - ivRank1y
+  uw:
+    - ema_fib_stack.state
+    - hi_lo_pro.values
+    - hi_lo_pro.stoch_full_14
+    - s_flow.premium_weighted_side
+    - s_dp.block_at_level
+    - s_dp.block_size_usd
+    - s_sm.congress_buy_30d
+    - s_sm.insider_buy_count_30d
+    - s_sm.congress_member_seniority_score
+  other: []
+
+entry_filters:
+  ema_fib_state: ["bull", "mixed"]              # l1_bull: state in ['bull', 'mixed']
+  hi_lo_pro_values_not_overbought: ["-1", "0", "-2"]  # not overbought
+  ivRank1y_max: 0.65                            # l2_ok: ivRank1y < 0.65
+  flow_premium_weighted_side_min: 0.10          # net bullish flow (OR condition with dp block)
+  dp_block_at_level: true                       # dark pool block at support (OR with flow)
+  congress_buy_30d_min: 1                       # congress purchase within 30 days (required)
+  insider_buy_count_30d_min: 1                  # insider buy within 30 days (required)
+  posterior_threshold: 0.70                     # P(H | both) >= 0.70
+
+primary_features:
+  - ema_fib_stack.state                         # L1 — price regime gate
+  - ivRank1y                                    # L2 — IV filter
+  - s_flow.premium_weighted_side                # L3 — flow direction
+  - s_sm.congress_buy_30d                       # L4 — congress purchase signal
+  - s_sm.insider_buy_count_30d                  # L4 — insider buy signal
+
+slot_count: null  # not specified in memo
+at_cap: false     # not specified in memo
+
+meta_label_features:
+  - ema_fib_stack.state                         # L1
+  - hi_lo_pro.stoch_full_14                     # L1
+  - s_iv.ivRank1y                               # L2
+  - s_flow.premium_weighted_side                # L3
+  - s_dp.block_size_usd                         # L3
+  - s_sm.congress_buy_30d                       # L4
+  - s_sm.insider_buy_count_30d                  # L4
+  - s_sm.congress_member_seniority_score        # L4 (committee chair = higher weight)
+
+expected_post_cost_sharpe: "1.5–2.5"
+
+position_sizing:
+  # L4-primary weighting: z = 0.15·z_L1 + 0.20·z_L2 + 0.25·z_L3 + 0.40·z_L4
+  # Bet size: m = 2Φ(z) − 1; f = 0.25·m
+  # Cap per name: $20–80k
+  # Four-stack requirement: congress_buy_30d > 0 AND insider_buy_count_30d > 0 — both mandatory
+  kelly_fraction: 0.25   # f = 0.25·m (fractional)
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-015   # minimum 504-day CPCV history; AUC ≥ 0.55 binding constraint; current_paper ceiling
+
+regime_overrides: {}  # no explicit regime overrides specified in memo for strategy 002
+
+references:
+  memo_section: "Bucket A · Strategy 002 · pp. 11–12"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

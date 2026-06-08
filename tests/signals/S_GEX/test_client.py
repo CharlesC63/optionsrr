@@ -35,17 +35,13 @@ from optionsr.signals.S_GEX.client import ENDPOINTS, SGexClient
 # ---------------------------------------------------------------------------
 
 
-def test_resolve_uw_token_prefers_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_prefers_env(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setenv("UW_API_KEY", "env-token-gex")
     token = resolve_uw_token(secret_id="optionsr/test/nope")
     assert token == "env-token-gex"
 
 
-def test_resolve_uw_token_falls_back_to_dotfile(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_falls_back_to_dotfile(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.delenv("UW_API_KEY", raising=False)
     dotfile = tmp_path / ".env"
     dotfile.write_text("UW_API_KEY=dotfile-token-gex\n")
@@ -53,9 +49,7 @@ def test_resolve_uw_token_falls_back_to_dotfile(
     assert token == "dotfile-token-gex"
 
 
-def test_resolve_uw_token_raises_when_no_source(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_raises_when_no_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.delenv("UW_API_KEY", raising=False)
     nowhere = tmp_path / "no_dotfile"
     with pytest.raises(UwAuthError, match="No UW token"):
@@ -103,9 +97,7 @@ def test_fetch_returns_json_payload() -> None:
         return httpx.Response(200, json={"data": [{"strike": "580.00"}]})
 
     client = _mock_client(handler)
-    payload = client.fetch(
-        "/api/stock/{ticker}/spot-exposures/strike", ticker="SPY"
-    )
+    payload = client.fetch("/api/stock/{ticker}/spot-exposures/strike", ticker="SPY")
     assert payload == {"data": [{"strike": "580.00"}]}
 
 
@@ -131,12 +123,8 @@ def test_cache_hit_avoids_second_transport_call() -> None:
         return httpx.Response(200, json={"data": [{"i": calls["n"]}]})
 
     client = _mock_client(handler)
-    p1 = client.fetch(
-        "/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=60
-    )
-    p2 = client.fetch(
-        "/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=60
-    )
+    p1 = client.fetch("/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=60)
+    p2 = client.fetch("/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=60)
     assert calls["n"] == 1
     assert p1 == p2
 
@@ -149,12 +137,8 @@ def test_cache_ttl_zero_disables_cache() -> None:
         return httpx.Response(200, json={"data": [{"i": calls["n"]}]})
 
     client = _mock_client(handler)
-    client.fetch(
-        "/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=0
-    )
-    client.fetch(
-        "/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=0
-    )
+    client.fetch("/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=0)
+    client.fetch("/api/stock/{ticker}/spot-exposures/strike", ticker="SPY", cache_ttl=0)
     assert calls["n"] == 2
 
 
@@ -195,9 +179,7 @@ def test_snapshotter_failure_is_silent() -> None:
 
     client = _mock_client(lambda req: httpx.Response(200, json={"data": [{"ok": 1}]}))
     client.snapshotter = BoomSnapshotter()  # type: ignore[assignment]
-    payload = client.fetch(
-        "/api/stock/{ticker}/spot-exposures/strike", ticker="SPY"
-    )
+    payload = client.fetch("/api/stock/{ticker}/spot-exposures/strike", ticker="SPY")
     assert payload == {"data": [{"ok": 1}]}
 
 

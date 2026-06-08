@@ -23,7 +23,7 @@ Both are pure on the ``per_ticker_dir`` argument, so unit tests can pass
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -138,7 +138,7 @@ def write_frac_diff_d(
     # the full schema (extra='forbid', ADF passes, d-bounds, etc.).
     frac_diff[feature_id] = dict(entry)
 
-    data["last_updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    data["last_updated"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     with path.open("w", encoding="utf-8") as fh:
         yaml.safe_dump(data, fh, sort_keys=False, default_flow_style=False)

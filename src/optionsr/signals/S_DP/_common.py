@@ -69,14 +69,10 @@ F_SIDE = "side"
 def extract_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Return the list under ``payload['data']`` or raise ValueError."""
     if "data" not in payload:
-        raise ValueError(
-            f"UW payload missing 'data' key; got keys={sorted(payload)}"
-        )
+        raise ValueError(f"UW payload missing 'data' key; got keys={sorted(payload)}")
     rows = payload["data"]
     if not isinstance(rows, list):
-        raise ValueError(
-            f"UW payload['data'] must be a list, got {type(rows).__name__}"
-        )
+        raise ValueError(f"UW payload['data'] must be a list, got {type(rows).__name__}")
     return rows
 
 

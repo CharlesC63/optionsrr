@@ -1,0 +1,118 @@
+strategy_id: strategy_029_m_regimepause_d
+name: "M-RegimePause-D"
+version: 0.1.0
+bucket: E
+tier: 2
+confluence_grade: overlay  # macro-overlay grade — path-IC exempt per ship_rule.yaml
+
+# ⚠️  GATE NOTE: Bucket E overlay strategies do NOT use the standard AFML four-metric gate
+# (LOCK-018: DSR > 0.95, AUC ≥ 0.55, path-IC ≥ 0.04 standalone, max-DD / √252 ≤ threshold).
+# This strategy is a RISK GOVERNANCE GATE, not an alpha signal. IC is assessed at the
+# D-sleeve level: IC_pause = Corr(pause_signal, −D_sleeve_drawdown_5d); target IC_pause ≤ −0.10.
+# A separate governance decision record (distinct from LOCK-018) is required.
+# Regime Agent (LOCK-006) validation is mandatory. Promotion to current_live requires
+# governance review per DSR constraint (is_governance_required: true).
+
+layers: [L2, L3]  # portfolio-level: L2 = HMM high-vol posterior, L3 = market tide
+sleeve: M         # M sleeve controls D sleeve (and MR sleeve) entries
+priority: 29
+capacity_usd: null  # not an alpha strategy — no dollar capacity; closes D/MR positions at market
+status: paper
+maximum_promotion: current_live  # Bucket E overlays: governance may allow current_live
+
+universe:
+  # This overlay governs the D and MR sleeves — its "universe" is the set of active
+  # D-sleeve and MR-sleeve positions. No independent ticker universe.
+  - "D_sleeve_active_positions"   # governed sleeve: all active D-sleeve entries
+  - "MR_sleeve_active_positions"  # governed sleeve: all active MR-sleeve entries
+
+# ── Bucket E special flags ────────────────────────────────────────────────────
+purpose: "Portfolio risk overlay"
+is_alpha_strategy: false          # NOT an alpha strategy — risk governance gate per memo
+is_governance_required: true      # required by DSR constraint (LOCK-006 Regime Agent mandatory)
+benchmark_only: false
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Bucket E overlays are path-IC exempt (IC assessed at D-sleeve level, not standalone)
+path_ic_exempt: true
+
+economic_rationale: |
+  Portfolio risk governance: not an alpha strategy per se. Required by DSR constraint.
+
+  The regime pause condition uses a composite of L2 and L3 signals at the portfolio level:
+    pause_signal = 𝟙[P_HMM(high_vol) > 0.65] OR 𝟙[net_prem_ticks_5d < −0.30 for ≥5 sessions]
+  where P_HMM is the HMM Regime Agent posterior for the high-vol state, and the market tide
+  condition uses s_netp.net_prem_ticks_5d (L3). The VRP ratio during pause trigger:
+    VRP(τ) = iv30d² − orFcst20d²   (monitored but not traded during pause)
+  Resume condition: P_HMM(calm) > 0.70 AND net_prem_ticks_5d > −0.10 for ≥3 sessions.
+
+  Expected cost of the regime pause (opportunity cost of not entering new condors):
+    E[cost_pause] = SR_D · σ_D · pause_duration / √252
+  Expected benefit (avoiding vol-spike condor losses):
+    E[benefit_pause] = P(vol_spike | high_vol_regime) · E[condor_loss | vol_spike]
+  Net benefit positive when P(vol_spike | high_vol_regime) > E[cost_pause] / E[condor_loss | vol_spike]
+  ≈ 0.15–0.25 (empirically exceeded in most high-vol regimes). The protective interaction
+  with D-sleeve directly improves D-sleeve DSR from ≈0.80 to ≈0.95 in vol-spike years.
+
+  Not an alpha strategy: when pause_signal fires, immediately close all D and MR sleeve
+  entries at market on open. No new positions opened until resume condition met.
+  The w* for VIX hedge during pause is inherited from Strategy 028 (tail hedge activation).
+
+data_signature:
+  orats:
+    - "iv30d"       # monitored during pause (VRP identity): iv30d² − orFcst20d²
+    - "orFcst20d"   # monitored during pause (VRP identity)
+  uw:
+    - "s_netp.net_prem_ticks_5d"   # L3: market tide 5-day net premium ticks
+                                    # Source endpoint: UW S-NETP market-tide endpoint
+  other:
+    - "HMM_Regime_Agent_posterior_high_vol"  # HMM high-vol state probability (LOCK-006)
+    - "HMM_Regime_Agent_posterior_calm"      # HMM calm state probability (resume condition)
+
+entry_filters:
+  # PAUSE trigger (OR logic):
+  hmm_high_vol_probability_min: 0.65            # P_HMM(high_vol) > 0.65 (L2)
+  net_prem_ticks_5d_max: -0.30                  # market tide strongly negative (L3)
+  min_consecutive_sessions_tide_for_pause: 5    # ≥5 consecutive sessions of strong negative tide
+  # RESUME conditions (both required):
+  hmm_calm_probability_resume_min: 0.70         # P_HMM(calm) > 0.70
+  net_prem_ticks_5d_resume_min: -0.10           # net_prem_ticks_5d > −0.10
+  min_consecutive_sessions_tide_for_resume: 3   # ≥3 sessions meeting resume tide condition
+
+primary_features:
+  - "HMM_Regime_Agent_posterior_high_vol"   # L2 — primary pause trigger
+  - "s_netp.net_prem_ticks_5d"              # L3 — secondary pause trigger / resume condition
+
+slot_count: null    # governance overlay; no slot concept — fires portfolio-wide pause/resume
+at_cap: false
+
+# Governance signal; labels generated per regime episode
+meta_label_features:
+  - "HMM_Regime_Agent_posterior_high_vol"   # regime classification
+  - "s_netp.net_prem_ticks_5d"              # tide confirmation
+
+# Risk governance gate — not evaluated on standalone return basis
+expected_post_cost_sharpe: "N/A (governance gate — benefit measured as D-sleeve DSR improvement from ≈0.80 to ≈0.95 in vol-spike years)"
+
+position_sizing:
+  # Not an alpha strategy — no independent position sizing.
+  # When pause_signal fires: immediately close all D and MR sleeve entries at market on open.
+  # VIX hedge during pause inherited from Strategy 028 (M-TailHedge-VIX).
+  kelly_fraction: null       # not applicable — governance action, not sized position
+  use_meta_labeler: false    # governance overlay; meta-labeler does not control activation
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-006   # Regime Agent (HMM) — mandatory for M-sleeve governance activation
+
+regime_overrides:
+  activated_by_regime_agent: true       # M-sleeve governance activated by Regime Agent
+  high_vol_pause_threshold: 0.65        # P_HMM(high_vol) > 0.65 triggers pause
+  calm_resume_threshold: 0.70           # P_HMM(calm) > 0.70 required for resume
+  tide_pause_threshold: -0.30           # net_prem_ticks_5d < −0.30 for ≥5 sessions
+  tide_resume_threshold: -0.10          # net_prem_ticks_5d > −0.10 for ≥3 sessions
+  vix_hedge_inherited_from: "strategy_028"  # w* inherited from M-TailHedge-VIX during pause
+
+references:
+  memo_section: "Bucket E · Strategy 029 · pp. 52–53"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

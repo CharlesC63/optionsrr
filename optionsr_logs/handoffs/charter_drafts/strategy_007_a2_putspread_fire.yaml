@@ -1,0 +1,101 @@
+strategy_id: strategy_007_a2_putspread_fire
+name: "A2-PutSpread-Fire"
+version: 0.1.0
+bucket: B
+tier: 1
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: A2
+priority: 3
+capacity_usd: 120000   # $40–120k per name
+status: paper
+maximum_promotion: current_paper
+universe: []   # top 150 liquid names (mirror of 006)
+
+economic_rationale: |
+  Bearish mirror of Strategy 006 entering long put spreads when the EMA Fibonacci stack is in
+  full bear alignment (close < EMA_8 < EMA_13 < EMA_21 < EMA_34 < EMA_55 < EMA_89,
+  ema_fib_stack.all_falling == True) and RAF fires FIRE_SHORT (values == -3). The put spread
+  faces an asymmetric VIX headwind: in bear regimes IV tends to spike, imposing a net-vega
+  penalty on the position (ν_net penalty ~0.05–0.10 Sharpe units in high-VIX regimes).
+  Bearish sweep persistence (repeat_sweep_count_5d >= 2 with negative premium_weighted_side)
+  is required for L3 confirmation. HMM regime gate pauses A2 entries when Regime Agent
+  classifies crisis (VIX >= 30).
+
+data_signature:
+  orats:
+    - ivRank1y    # raw camelCase: 1-year IV rank
+  uw:
+    - s_flow      # premium_weighted_side, repeat_sweep_count_5d
+  other:
+    - ema_fib_stack.state            # EMA Fibonacci stack state (bear)
+    - ema_fib_stack.all_falling      # inverted slope coherence check
+    - ready_aim_fire.values          # RAF signal value (-3 = FIRE_SHORT)
+    - ready_aim_fire.sc              # stochastic accumulator depth (< 0)
+    - ready_aim_fire.tema_state      # TEMA state (-1)
+    - ready_aim_fire.fisher          # Fisher transform (negative threshold)
+    - squeeze_ultra.values           # squeeze state (-1 = ideal short)
+    - squeeze_ultra.squeeze_type     # squeeze type
+    - ten_x_bars.minus_di            # DMI negative (> plus_di)
+    - ten_x_bars.plus_di             # DMI positive
+    - ten_x_bars.adx                 # ADX > 20
+    - momentum_continuation.macd_hist # MACD histogram (bearish)
+
+entry_filters:
+  ema_fib_stack_state: bear                         # bear alignment (L1)
+  ready_aim_fire_values: -3                         # FIRE_SHORT (L1)
+  squeeze_ultra_values: -1                          # ideal short (L1)
+  ivRank1y_max: 0.70                                # s_iv.ivRank1y < 0.70 (L2)
+  flow_premium_weighted_side_max: -0.20             # s_flow.premium_weighted_side < -0.20 (L3)
+  repeat_sweep_count_5d_min: 2                      # bearish sweeps >= 2 (L3)
+  adx_min: 20                                       # ten_x_bars.adx > 20 (L1)
+
+primary_features:
+  - ema_fib_stack.state
+  - ready_aim_fire.fisher
+  - ready_aim_fire.sc
+  - squeeze_ultra.squeeze_type
+  - ivRank1y
+  - s_flow.premium_weighted_side
+  - s_flow.repeat_sweep_count_5d
+slot_count: 5
+at_cap: false
+
+meta_label_features:
+  - ema_fib_stack.state               # EMA bear alignment — L1 (reversed signs)
+  - ready_aim_fire.fisher             # Fisher transform — L1 (negative threshold)
+  - ready_aim_fire.sc                 # accumulator depth — L1 (< 0)
+  - squeeze_ultra.squeeze_type        # squeeze type — L1
+  - squeeze_ultra.stack_long          # stack long (inverted) — L1
+  - s_iv.ivRank1y                     # IV rank — L2
+  - s_flow.premium_weighted_side      # net put premium — L3 (reversed)
+  - s_flow.repeat_sweep_count_5d      # bearish repeat sweeps — L3
+  - ten_x_bars.minus_di_minus_plus_di # DMI spread (reversed) — L1
+  - momentum_continuation.macd_hist   # MACD histogram (bearish) — L1
+
+expected_post_cost_sharpe: "0.9–1.4"
+
+position_sizing:
+  kelly_fraction: 0.25
+  confluence_weights: {L1: 0.50, L2: 0.20, L3: 0.30}
+  vega_budget_per_name_pct_nav: 0.0040   # <= 0.40% NAV (lower than A due to VIX asymmetry)
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies: []
+
+regime_overrides:
+  pause_when: "HMM Regime Agent classifies crisis (VIX >= 30); A2 entries paused"
+  hmm_gate: crisis_pause
+  vix_asymmetry_penalty: "0.05–0.10 Sharpe units in high-VIX regimes"
+
+references:
+  memo_section: "Bucket B Tier 1 · Strategy 007 · pp. 21-22"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
+
+# Trade structure: 30–45 DTE OTM put spread. Long ATM put, short 5% OTM put.
+# Net debit: 40–50% of width. Mirror of 006 with inverted labels.
+# Binding ship-rule constraint: AUC >= 0.55 (harder to train due to right-skew of short puts).
+# Path-IC >= 0.04 via triple-barrier (pt=1.50, sl=1.0, vert=15) on daily bars.
+# Sample weights per AFML Ch. 3 and Ch. 7 (López de Prado).
+# Note: slightly lower expected Sharpe than 006 due to asymmetric VIX behavior.

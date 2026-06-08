@@ -386,10 +386,7 @@ def _verify_s3_prefix(
                     for col in STRICT_NON_NAN_COLUMNS[source]:
                         if col in df.columns and df[col].isna().all():
                             uri = f"s3://{bucket}/{key}"
-                            msg = (
-                                f"strict-non-nan FAIL: column '{col}' is 100% NaN "
-                                f"in {uri}"
-                            )
+                            msg = f"strict-non-nan FAIL: column '{col}' is 100% NaN " f"in {uri}"
                             print(msg, file=sys.stderr)
                             status["error"] = (status["error"] or "") + (
                                 f"; strict-non-nan: '{col}' 100% NaN"
@@ -447,16 +444,11 @@ def _verify_local_prefix(
                         missing = sorted(expected_cols - actual_cols)
                         status["error"] = f"Missing columns: {missing}"
                     # --strict-non-nan check
-                    if (
-                        strict_non_nan
-                        and status["columns_ok"]
-                        and source in STRICT_NON_NAN_COLUMNS
-                    ):
+                    if strict_non_nan and status["columns_ok"] and source in STRICT_NON_NAN_COLUMNS:
                         for col in STRICT_NON_NAN_COLUMNS[source]:
                             if col in df.columns and df[col].isna().all():
                                 msg = (
-                                    f"strict-non-nan FAIL: column '{col}' is 100% NaN "
-                                    f"in {path}"
+                                    f"strict-non-nan FAIL: column '{col}' is 100% NaN " f"in {path}"
                                 )
                                 print(msg, file=sys.stderr)
                                 status["error"] = (status["error"] or "") + (

@@ -36,12 +36,7 @@ END_STR = END.isoformat()
 
 def _write_orats_good(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
     """Write a good orats parquet with all required columns non-NaN."""
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"orats_cores_summaries_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"orats_cores_summaries_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(
         {
@@ -59,18 +54,13 @@ def _write_orats_good(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
 
 def _write_orats_all_nan_close(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
     """Write an orats parquet where close is 100% NaN (simulates old bug)."""
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"orats_cores_summaries_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"orats_cores_summaries_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(
         {
             "trade_date": [f"2023-01-0{i + 3}" for i in range(rows)],
             "ticker": [ticker] * rows,
-            "close": [np.nan] * rows,      # all NaN — the old bug
+            "close": [np.nan] * rows,  # all NaN — the old bug
             "iv30d": [np.nan] * rows,
             "iv90d": [np.nan] * rows,
             "iv_pctile1y": [np.nan] * rows,
@@ -82,12 +72,7 @@ def _write_orats_all_nan_close(base: Path, ticker: str = "SPY", rows: int = 4) -
 
 def _write_orats_partial_nan(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
     """Write an orats parquet where close is partially NaN (only first row)."""
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"orats_cores_summaries_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"orats_cores_summaries_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     closes = [np.nan] + [380.0 + i for i in range(rows - 1)]
     df = pd.DataFrame(
@@ -105,12 +90,7 @@ def _write_orats_partial_nan(base: Path, ticker: str = "SPY", rows: int = 4) -> 
 
 
 def _write_gex_good(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"orats_gex_real_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"orats_gex_real_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(
         {
@@ -127,12 +107,7 @@ def _write_gex_good(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
 
 
 def _write_gex_all_nan_gex_total(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"orats_gex_real_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"orats_gex_real_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(
         {
@@ -149,12 +124,7 @@ def _write_gex_all_nan_gex_total(base: Path, ticker: str = "SPY", rows: int = 4)
 
 
 def _write_vix_slope_good(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"vix_slope_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"vix_slope_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(
         {
@@ -170,12 +140,7 @@ def _write_vix_slope_good(base: Path, ticker: str = "SPY", rows: int = 4) -> Pat
 
 
 def _write_vix_slope_all_nan(base: Path, ticker: str = "SPY", rows: int = 4) -> Path:
-    path = (
-        base
-        / "historical"
-        / ticker
-        / f"vix_slope_{START_STR}_{END_STR}.parquet"
-    )
+    path = base / "historical" / ticker / f"vix_slope_{START_STR}_{END_STR}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(
         {
@@ -307,9 +272,9 @@ class TestVixSlopeRegression:
 
         assert list(result.columns) == ["trade_date", "ticker", "vix_slope", "vx1", "vx2"]
         assert len(result) == 3
-        assert result["vix_slope"].notna().all(), (
-            "vix_slope must be non-NaN when iv30d / iv90d are populated"
-        )
+        assert (
+            result["vix_slope"].notna().all()
+        ), "vix_slope must be non-NaN when iv30d / iv90d are populated"
         # Sanity: slope = (iv90d - iv30d) / iv30d (ratio form)
         expected_slope_row0 = (0.2341 - 0.2105) / 0.2105
         assert result["vix_slope"].iloc[0] == pytest.approx(expected_slope_row0, rel=1e-4)

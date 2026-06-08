@@ -49,9 +49,7 @@ def load_universe(path: Path | None = None) -> list[str]:
             raise ValueError(f"{yaml_path}: tier {tier_name!r} must be a mapping")
         tickers = tier.get("tickers")
         if not isinstance(tickers, list) or not tickers:
-            raise ValueError(
-                f"{yaml_path}: tier {tier_name!r} has no 'tickers' list"
-            )
+            raise ValueError(f"{yaml_path}: tier {tier_name!r} has no 'tickers' list")
         for t in tickers:
             tk = str(t).strip().upper()
             if not tk or tk in seen:

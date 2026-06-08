@@ -57,21 +57,17 @@ __all__ = [
 # response (per Appendix E + the unusual-whales-api skill Example 5).
 F_STRIKE = "strike"
 F_CALL_OI = "call_gamma_oi"  # dealer call gamma from OI
-F_PUT_OI = "put_gamma_oi"    # dealer put gamma from OI (UW pre-signs to negative)
-F_PRICE = "price"            # current spot price (UW packs this on each row)
+F_PUT_OI = "put_gamma_oi"  # dealer put gamma from OI (UW pre-signs to negative)
+F_PRICE = "price"  # current spot price (UW packs this on each row)
 
 
 def extract_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Return the list under ``payload['data']`` or raise ValueError."""
     if "data" not in payload:
-        raise ValueError(
-            f"UW payload missing 'data' key; got keys={sorted(payload)}"
-        )
+        raise ValueError(f"UW payload missing 'data' key; got keys={sorted(payload)}")
     rows = payload["data"]
     if not isinstance(rows, list):
-        raise ValueError(
-            f"UW payload['data'] must be a list, got {type(rows).__name__}"
-        )
+        raise ValueError(f"UW payload['data'] must be a list, got {type(rows).__name__}")
     return rows
 
 

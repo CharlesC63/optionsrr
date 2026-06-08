@@ -110,7 +110,9 @@ class TestDeflatedSharpe:
         sr = arr.mean() / arr.std(ddof=1)
         g3 = float(skew(arr, bias=False))
         g4 = float(kurtosis(arr, fisher=False, bias=False))
-        psr = float(norm.cdf(sr * np.sqrt(T - 1) / np.sqrt(1.0 - g3 * sr + ((g4 - 1.0) / 4.0) * sr**2)))
+        psr = float(
+            norm.cdf(sr * np.sqrt(T - 1) / np.sqrt(1.0 - g3 * sr + ((g4 - 1.0) / 4.0) * sr**2))
+        )
         assert deflated_sharpe(r, trial_count=1) == pytest.approx(psr, abs=1e-9)
 
     def test_trial_sharpes_dispersion_controls_hurdle(self) -> None:

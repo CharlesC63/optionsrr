@@ -45,9 +45,7 @@ def load_entry(slot: str, key: str, path: Path | None = None) -> dict[str, Any]:
     try:
         entry = registry[slot][key]
     except (KeyError, TypeError) as exc:
-        raise RuntimeError(
-            f"models/registry.yaml missing {slot}.{key}"
-        ) from exc
+        raise RuntimeError(f"models/registry.yaml missing {slot}.{key}") from exc
     if not isinstance(entry, dict):
         raise RuntimeError(
             f"models/registry.yaml entry {slot}.{key} not a dict; got {type(entry).__name__}"

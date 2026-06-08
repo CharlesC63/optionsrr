@@ -39,10 +39,7 @@ class MonthPartition:
 
     def relative_dir(self) -> str:
         """Path segment under the bucket prefix root (no leading slash)."""
-        return (
-            f"{self.ticker}/{self.source}/"
-            f"yyyy={self.year:04d}/mm={self.month:02d}"
-        )
+        return f"{self.ticker}/{self.source}/" f"yyyy={self.year:04d}/mm={self.month:02d}"
 
     def s3_key(self, prefix_base: str, *, manifest: bool = False) -> str:
         """Full S3 key under ``{prefix_base}/<relative_dir>/<filename>``."""
@@ -51,9 +48,15 @@ class MonthPartition:
 
     def local_path(self, base: Path, *, manifest: bool = False) -> Path:
         filename = self.manifest_filename() if manifest else self.parquet_filename()
-        return base / "historical" / self.ticker / self.source / (
-            f"yyyy={self.year:04d}"
-        ) / f"mm={self.month:02d}" / filename
+        return (
+            base
+            / "historical"
+            / self.ticker
+            / self.source
+            / (f"yyyy={self.year:04d}")
+            / f"mm={self.month:02d}"
+            / filename
+        )
 
 
 def iter_months(start: date, end: date) -> list[tuple[int, int]]:

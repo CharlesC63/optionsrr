@@ -1,0 +1,89 @@
+strategy_id: strategy_015_ern_calendar_crush
+name: "ERN-Calendar-Crush"
+version: 0.1.0
+bucket: B
+tier: 2
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: B1
+priority: null
+capacity_usd: null  # memo specifies $200–500k per large-cap event; no single integer
+status: paper
+maximum_promotion: current_live  # Tier 2; eligible for live if ship-rule passed
+
+# ⚡ EVENT-DRIVEN: activates 1–2 weeks before earnings announcement.
+# MANDATORY close 1 day before announcement to avoid binary earnings risk.
+
+universe:
+  # Large-cap names (not individually enumerated in memo)
+
+economic_rationale: |
+  The implied earnings move is extracted from the straddle price:
+  E[|S_T − S₀|] ≈ (Straddle_price_front) / S₀
+  where Straddle_price = ATM call + ATM put for the front (earnings) expiry from ORATS impliedEarningsMove.
+  The richness ratio vs. historical earnings move:
+  ern_ratio = impliedEarningsMove / earnEffect > 1.10
+  indicates the market is pricing a larger-than-typical earnings move. Calendar entry: 1 ≤ wksNextErn ≤ 2 (1–2
+  weeks before earnings). Pre-earnings IV build is captured in the front-month; post-earnings vega crush is
+  captured by the short front leg.
+
+data_signature:
+  orats:
+    - impliedEarningsMove   # camelCase raw: implied earnings move from front straddle
+    - earnEffect            # camelCase raw: historical earnings move effect
+    - wksNextErn            # camelCase raw: weeks until next earnings
+    - ivRank1y              # camelCase raw: IV rank (contextual gate)
+  uw:
+    - s_flow.hottest_chain_volume_zscore   # L3: elevated pre-earnings chain activity
+    - squeeze_ultra.squeeze_type           # L1: compression state (not blown out)
+    - ema_fib_stack.state                  # L1: contextual regime
+  other: []
+
+entry_filters:
+  ern_ratio_min: 1.10                      # impliedEarningsMove / earnEffect > 1.10
+  wks_next_ern_range: [0.5, 2.0]          # 1–2 weeks before earnings
+  hottest_chain_volume_zscore_min: 1.5     # s_flow.hottest_chain_volume_zscore > 1.5
+  squeeze_type_min: 1                      # squeeze_ultra.squeeze_type >= 1 (some compression)
+
+primary_features:
+  - impliedEarningsMove           # L2 — primary: earnings richness ratio
+  - earnEffect                    # L2 — historical move baseline
+  - wksNextErn                    # L2 — timing gate (1–2 weeks to earnings)
+  - s_flow.hottest_chain_volume_zscore  # L3 — institutional pre-earnings positioning
+  - squeeze_ultra.squeeze_type    # L1 — price compression (not blown out)
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_iv.impliedEarningsMove
+  - s_iv.earnEffect
+  - s_iv.wksNextErn
+  - s_flow.hottest_chain_volume_zscore
+  - squeeze_ultra.squeeze_type
+  - s_iv.ivRank1y
+  - ema_fib_stack.state
+
+expected_post_cost_sharpe: "0.9–1.4"
+
+position_sizing:
+  # z = 0.15·z_L1 + 0.55·z_L2 + 0.30·z_L3 (L2-primary: earnings richness)
+  # Bet size m = 2Φ(ern_ratio − 1.0 normalized) − 1; f = 0.25·m
+  # B1-earnings sub-mode vega budget ≤ 0.50% NAV per event
+  # MANDATORY close 1 day before earnings announcement
+  # Cap: $200–500k per large-cap event
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04; very low sample overlap
+  - LOCK-015   # minimum CPCV history; promotion ceiling rules
+
+regime_overrides:
+  mandatory_close_before_earnings: true   # close 1 day before announcement — eliminates binary risk
+  vega_budget_pct_nav_per_event: 0.50     # B1 earnings sub-mode hard cap
+
+references:
+  memo_section: "Bucket B · Strategy 015 · pp. 33–34"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
