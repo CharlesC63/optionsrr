@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from optionsr.agents.research.edge_backlog import EdgeSpec, spec_for
+from optionsr.agents.research.edge_backlog import RUNNABLE, EdgeSpec, spec_for
 from optionsr.agents.research.types import Hypothesis
 
 __all__ = ["HYPOTHESIS_MODEL", "ClaudeHypothesisAgent", "next_candidate_edge", "spec_to_params"]
@@ -35,11 +35,22 @@ HYPOTHESIS_MODEL = "claude-opus-4-8"
 
 
 def next_candidate_edge(backlog: Sequence[str], cemetery_signal_ids: Sequence[str]) -> str | None:
-    """First backlog edge id not under a cemetery moratorium (deterministic order)."""
+    """First RUNNABLE, non-cemeteried backlog edge id (deterministic order).
+
+    Skips, in backlog order: any edge under a cemetery moratorium, any unknown
+    id (``spec_for`` -> ``None``), and any edge whose ``readiness`` is not
+    ``RUNNABLE`` (blocked-on-data / blocked-on-engine). Returns ``None`` when
+    none qualify, so the loop takes its no-hypothesis skip instead of proposing
+    an edge that can only block at runtime -- a wasted Claude call.
+    """
     dead = set(cemetery_signal_ids)
     for edge_id in backlog:
-        if edge_id not in dead:
-            return edge_id
+        if edge_id in dead:
+            continue
+        spec = spec_for(edge_id)
+        if spec is None or spec.readiness != RUNNABLE:
+            continue
+        return edge_id
     return None
 
 
