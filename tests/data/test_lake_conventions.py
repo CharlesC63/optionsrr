@@ -38,7 +38,25 @@ class TestMoneynessLandmineHermetic:
         assert m_adj_pre != pytest.approx(m_adj_post)  # the error the landmine warns about
 
 
+def _optionsrr_profile_available() -> bool:
+    """True iff the boto3 'optionsrr' profile is configured (so live S3 reads work).
+
+    The pyproject ``s3`` marker documents auto-skip-in-CI, but no conftest implements it
+    and this is the first ``s3`` test — so guard explicitly. CI has no profile -> skip.
+    """
+    try:
+        import boto3  # type: ignore[import-untyped]
+
+        return "optionsrr" in boto3.Session().available_profiles
+    except Exception:
+        return False
+
+
 @pytest.mark.s3
+@pytest.mark.skipif(
+    not _optionsrr_profile_available(),
+    reason="optionsrr AWS profile not configured (live S3 test)",
+)
 class TestConventionsLive:
     """Live two-source reconciliation against SMH's known 2:1 split (2023-05-05)."""
 
