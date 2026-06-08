@@ -32,6 +32,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Audit the ORATS research lake.")
     parser.add_argument("--start", type=date.fromisoformat, default=date(2016, 1, 1))
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 5, 31))
+    parser.add_argument(
+        "--split-scan-start",
+        type=date.fromisoformat,
+        default=date(2016, 1, 1),
+        help="full-history start for the raw-bars split-jump scan (independent of coverage)",
+    )
+    parser.add_argument(
+        "--split-scan-end",
+        type=date.fromisoformat,
+        default=date(2026, 5, 31),
+        help="full-history end for the raw-bars split-jump scan (independent of coverage)",
+    )
     parser.add_argument("--as-of", default=date.today().isoformat())
     parser.add_argument("--out-dir", type=Path, default=Path("optionsr_logs/audits"))
     args = parser.parse_args()
@@ -67,6 +79,10 @@ def main() -> int:
         load_bars=load_bars,
         actions=load_corporate_actions(),
         as_of=args.as_of,
+        # Split detection runs on the RAW bars over FULL history (cheap; bars are one
+        # row/day) regardless of the coverage window — splits predate any bounded window.
+        split_scan_start=args.split_scan_start,
+        split_scan_end=args.split_scan_end,
     )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)

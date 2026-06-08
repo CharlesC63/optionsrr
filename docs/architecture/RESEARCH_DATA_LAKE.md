@@ -54,6 +54,23 @@ lake. (The local `data/cache/intraday_massive/` SPY-1m carve-out used by the pau
 4. SPX options unavailable EOD ⇒ any SPX thesis is expressed through SPY (10×
    notional) or stays a signal-only input from `^SPX` bars.
 
+## ⚠ Adjustment conventions (verified live 2026-06-08)
+
+The lake carries price in **three different split conventions** — mixing them across a
+split is a 2-4x error. Full table + the moneyness landmine in
+`docs/architecture/data_dictionary.md` ("Adjustment conventions").
+
+| Surface | Convention |
+|---|---|
+| Massive bars (`optionsrr-data`) | **RAW** — shows splits; source of truth for split detection + back-adjustment |
+| ORATS `dailies` | **ADJUSTED** — continuous; blind to splits (do NOT use for split detection or re-adjust) |
+| ORATS `strikes` | **AS-TRADED / RAW** — tracks the raw underlying; pair moneyness with a RAW underlying only |
+
+Control: SMH's known 2:1 split (2023-05-05) reads 243.61 -> 124.38 in Massive (raw,
+halves) but a flat 120.54 -> 123.09 in `dailies` (adjusted). Split detection
+(`detect_unregistered_splits`, the audit's split scan) MUST run on the raw Massive bars
+over full history — this is what briefly de-registered the real XOP 1:4 reverse split.
+
 *Access: IAM user `MacOptionsRR`. Operator uploaded static access keys to wire this
 in — treat as ROTATE-AFTER-USE. Long-term, the loaders should use an instance/role
 profile (infra lane), never committed keys.*

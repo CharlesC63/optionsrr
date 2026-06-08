@@ -115,9 +115,15 @@ class TestAuditLake:
         assert result.verdict == "RED"
         assert any(f.category == "unregistered_split" for f in result.findings)
 
-    def test_registered_split_is_not_flagged(self) -> None:
+    def test_registered_split_is_not_flagged_but_counted(self) -> None:
         bars = _bars([("2023-05-04", "SMH", 240.0), ("2023-05-05", "SMH", 120.0)])
         actions = {"SMH": [Split("SMH", date(2023, 5, 5), 2.0)]}
+        captured: dict[str, object] = {}
+
+        def load_bars(tickers, *, start, end):  # type: ignore[no-untyped-def]
+            captured["start"] = start
+            return bars
+
         result = audit_lake(
             chain_tickers=["SMH"],
             single_names=[],
@@ -126,11 +132,17 @@ class TestAuditLake:
             start=date(2023, 5, 1),
             end=date(2023, 5, 31),
             load_iv=lambda t, d, *, start, end: _iv_frame(t),
-            load_bars=lambda tickers, *, start, end: bars,
+            load_bars=load_bars,
             actions=actions,
             as_of="2026-06-08",
+            split_scan_start=date(2016, 1, 1),  # full-history scan window
         )
+        # The split-band jump IS detected but registered → not a finding, and the
+        # summary records it as registered.
         assert not any(f.category == "unregistered_split" for f in result.findings)
+        assert result.split_scan == {"jumps_total": 1, "registered": 1, "unregistered": 0}
+        # The scan uses the full-history window, not the coverage start.
+        assert captured["start"] == date(2016, 1, 1)
 
     def test_render_and_manifest(self) -> None:
         result = audit_lake(

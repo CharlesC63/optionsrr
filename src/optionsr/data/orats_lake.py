@@ -27,6 +27,18 @@ Two entry points:
 (``iv_30d_smv`` ≈ 0.107, ``mid_iv`` ≈ 0.21). :func:`load_iv` normalises ``cores``
 to decimals by default so every IV in the system is on one scale.
 
+**Split convention (CRITICAL — see data_dictionary.md "Adjustment conventions").**
+The three price surfaces carry DIFFERENT split conventions:
+
+* ``dailies`` returned here are **split-ADJUSTED** (back-adjusted, continuous). Do NOT
+  apply ``corporate_actions`` / :func:`optionsr.data.adjusted.load_adjusted_ohlcv` to
+  them (double-adjust), and NEVER use them for split detection — they are structurally
+  blind to splits (SMH's known 2:1 reads flat in ``dailies``).
+* ``strikes`` are **as-traded / RAW** — they track the raw underlying. For moneyness,
+  pair them with a RAW underlying (the Massive raw bars), never with adjusted ``dailies``.
+* The Massive bars (``optionsr.data.adjusted`` / ``massive_loader``) are **RAW**; that is
+  the source of truth for split detection and the input to back-adjustment.
+
 **Schema caveat.** The dataset column sets and the ``cores`` percent-IV column list
 below are transcribed from the 2026-06-08 audit doc; they are *confirmed* against
 the live parquets by the integrity audit (``scripts/audit_research_lake.py``). If the

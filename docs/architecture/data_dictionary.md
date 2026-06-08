@@ -23,6 +23,33 @@ which `orats_lake.py` reuses for both S3 keys and the local cache mirror.
 
 ---
 
+## ⚠ Adjustment conventions — the three price surfaces are NOT the same scale
+
+The lake carries price in **three different split conventions**. Mixing them across a split
+is a 2–4× error. Verified against the live lake 2026-06-08 (SMH's known 2:1 split is the
+control; XOP's 1:4 reverse confirms the reverse case).
+
+| Surface | Convention | Use it for | Never |
+|---|---|---|---|
+| `optionsrr-data` Massive bars | **RAW** (unadjusted — shows splits) | back-adjusted returns/vol/indicators via `load_adjusted_ohlcv`; **split detection** | feeding raw across a split into a time-series feature |
+| ORATS `dailies` | **ADJUSTED** (back-adjusted — continuous) | a ready-made continuous daily close | **split detection** (structurally blind); **moneyness vs raw strikes** |
+| ORATS `strikes` | **AS-TRADED / RAW** (tracks the raw underlying) | the chain; per-row moneyness against a **raw** underlying | pairing with `dailies` (adjusted) for moneyness |
+
+Proof (2023-05-05, SMH 2:1): Massive 243.61→**124.38** (halves, raw) · `dailies`
+120.54→123.09 (**flat**, adjusted) · `strikes` range 95–475→47.5–237.5 (halves, as-traded).
+
+> **MONEYNESS LANDMINE.** Computing strike-relative / moneyness features by joining ORATS
+> `dailies` (adjusted) close to `strikes` (raw) gives a **2–4× error across every split**.
+> Moneyness MUST pair `strikes` with a **raw** underlying — the Massive RAW bars or the
+> strikes' own as-of underlying — **never** adjusted `dailies` and **never** back-adjusted
+> bars. Back-adjusted series are for time-series/returns/vol features only.
+>
+> **SPLIT DETECTION** (`detect_unregistered_splits`, the audit's split-jump scan) MUST run
+> on the **raw** Massive bars over **full history** — `dailies` are adjusted and will report
+> a clean series across a real split (the bug that briefly de-registered XOP).
+
+---
+
 ## Underlying bars — `optionsrr-data-…/historical/massive/`
 
 Read via `optionsr.data.adjusted.load_adjusted_ohlcv` (back-adjusted) for anything that
@@ -124,18 +151,20 @@ per-ticker first/last chain date that settles the exact count. `load_iv("strikes
 
 ## Split surface (back-adjustment) — `config/corporate_actions.yaml`
 
-The whole adjustment surface for the chain universe is **6 events** in 10y, all
-vendor-verified 2026-06-03 and re-confirmed against the live lake 2026-06-08:
+The whole adjustment surface for the chain universe is **7 events** in 10y, verified
+against the **raw** lake surfaces (Massive bars / ORATS strikes) 2026-06-03 / 2026-06-08:
 
 | Ticker | Ex-date | Ratio | Kind |
 |---|---|---|---|
 | SMH | 2023-05-05 | 2.0 | 2:1 forward |
 | XLB XLE XLK XLU XLY | 2025-12-05 | 2.0 | 2:1 forward |
+| XOP | 2020-03-30 | 0.25 | 1:4 reverse |
 
-The handoff additionally claimed an **XOP 1:4 reverse (2020-03-30)**; the 2026-06-08
-live-lake audit **refuted** it — XOP's full 2016-2026 `dailies` history shows **zero**
-split-band jumps (close 27.99 → 27.89 across 2020-03-27 → 03-30). XOP is therefore **not
-registered**; registering it would inject a phantom 4x discontinuity into a clean series.
+> **XOP correction (2026-06-08):** an earlier pass *removed* XOP after checking ORATS
+> `dailies` (flat 27.99 → 27.89) and calling it "phantom." That check was **structurally
+> invalid** — ORATS `dailies` are split-**adjusted** and can never show a split (SMH's
+> known 2:1 also reads flat in dailies). The **raw** Massive bars show XOP **8.03 → 32.01
+> (4×)** — a real reverse split. XOP is re-instated; split checks must use a raw source.
 
 Single-name splits (AAPL/TSLA/NVDA) are **moot for options work** — those names have no
 chains. Equity bars are back-adjusted at read by `load_adjusted_ohlcv`, whose

@@ -63,6 +63,7 @@ class AuditResult:
     as_of: str
     coverage: list[CoverageRow]
     findings: list[AuditFinding]
+    split_scan: dict[str, int] = dataclasses.field(default_factory=dict)
 
     @property
     def verdict(self) -> str:
@@ -119,12 +120,19 @@ def audit_lake(
     load_bars: BarLoader,
     actions: dict[str, list[Split]],
     as_of: str,
+    split_scan_start: date | None = None,
+    split_scan_end: date | None = None,
 ) -> AuditResult:
     """Run every integrity check and return a structured :class:`AuditResult`.
 
     All data access is via the injected ``load_iv`` / ``load_bars`` callables, so this is
     hermetic under test. ``as_of`` is passed in (callers stamp the run date) to keep the
     function deterministic.
+
+    The split-jump scan runs on the RAW Massive bars over ``[split_scan_start,
+    split_scan_end]`` (defaulting to the coverage window). It MUST cover full history —
+    ORATS ``dailies`` are split-ADJUSTED and structurally blind to splits, so split
+    detection only works on the raw bars and only over a window that spans the split dates.
     """
     coverage: list[CoverageRow] = []
     findings: list[AuditFinding] = []
@@ -176,11 +184,23 @@ def audit_lake(
                 )
             )
 
-    # --- split-jump scan on the (raw) chain-universe equity bars -------------
-    equity_bars = load_bars(list(chain_tickers), start=start, end=end)
-    findings.extend(split_jump_scan(equity_bars, actions))
+    # --- split-jump scan on the RAW chain-universe equity bars, FULL history -
+    #     (dailies are adjusted -> blind to splits; massive bars are raw). The scan
+    #     should surface exactly the registered splits and no unregistered jumps.
+    scan_start = split_scan_start or start
+    scan_end = split_scan_end or end
+    equity_bars = load_bars(list(chain_tickers), start=scan_start, end=scan_end)
+    all_jumps = detect_unregistered_splits(equity_bars, {})
+    unregistered = detect_unregistered_splits(equity_bars, actions)
+    for hit in unregistered:
+        findings.append(AuditFinding("RED", "unregistered_split", str(hit)))
+    split_scan = {
+        "jumps_total": len(all_jumps),
+        "registered": len(all_jumps) - len(unregistered),
+        "unregistered": len(unregistered),
+    }
 
-    return AuditResult(as_of=as_of, coverage=coverage, findings=findings)
+    return AuditResult(as_of=as_of, coverage=coverage, findings=findings, split_scan=split_scan)
 
 
 def coverage_manifest(result: AuditResult) -> dict[str, Any]:
@@ -188,6 +208,7 @@ def coverage_manifest(result: AuditResult) -> dict[str, Any]:
     return {
         "as_of": result.as_of,
         "verdict": result.verdict,
+        "split_scan": result.split_scan,
         "coverage": [dataclasses.asdict(c) for c in result.coverage],
         "findings": [dataclasses.asdict(f) for f in result.findings],
     }
@@ -211,6 +232,16 @@ def render_markdown(result: AuditResult) -> str:
         lines.append("|---|---|---|")
         for f in result.findings:
             lines.append(f"| {f.severity} | {f.category} | {f.detail} |")
+    if result.split_scan:
+        ss = result.split_scan
+        lines += [
+            "",
+            "## Split scan (raw Massive bars, full history)",
+            "",
+            f"- split-band jumps found: **{ss.get('jumps_total', 0)}** "
+            f"(registered: {ss.get('registered', 0)}, unregistered: {ss.get('unregistered', 0)})",
+            "- raw bars are the source of truth; ORATS `dailies` are adjusted (blind to splits).",
+        ]
     lines += [
         "",
         "## Coverage",
