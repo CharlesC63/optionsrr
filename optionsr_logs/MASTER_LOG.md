@@ -1074,3 +1074,31 @@ single-obs decoder flickers 19% and renders trend_up unreachable (0.5% vs 14%). 
 corrective handoff `PR-Regime-Serve-Decoder-Fix` (switch server to causal forward-filtering, Runtime
 lane, no re-fit). **registry/LOCK/weights:** untouched (read-only audit); regime stays current_paper.
 **Hypothesis queue:** loop may condition on regime coarsely until the serve-decoder fix lands.
+
+---
+
+## 2026-06-08 · PR-Regime-Serve-Decoder-Fix — serve the causal forward filter (regime_v0_1_0)
+
+**Code:** `agents/regime.py` — the served regime decode switched from a memoryless single-observation
+argmax to a **stateful online causal forward filter** (`_RegimeFilter` carried across bars by
+`RegimeNode`; argmax of the filtered posterior `P(state_t | obs_0..obs_t)`). Causal (no look-ahead) and
+98.3% faithful to the validated Viterbi; cold start is numerically identical to the old decode (day-one
+unchanged), so 46/47 existing decode tests passed untouched. The per-step recursion is factored into
+shared `sleeves/_regime/causal_decode.py` primitives (`filter_init`/`filter_step`/`log_startprob`/
+`log_transmat`/`emission_logprob`) used by both the batch `forward_filter_states` and the streaming
+server. New in-lane `agents/REGIME_SERVE_DECODE_NOTES.md`. Hardened per an adversarial 5-lens review
+(0 high/0 FAIL): node lock for the per-bar filter race; non-finite-posterior fail-loud guard; stable
+registry-URI model fingerprint; documented session/gap reset. Resolves the train/serve mismatch from
+`REGIME_VALIDATION_AUDIT_2026-06-08` (AMBER) — 19% flicker and `trend_up` unreachable (0.5% vs 14%).
+
+**Gates:** PR #120 vs `main` — 10/10 CI green (pytest 2477 passed / 13 skipped / 2 xfailed; import-linter
+6/6; mypy `contracts.py` clean; ruff clean), mergeState CLEAN; **operator merges** (not self-merged).
+Two commits, no Claude trailers.
+
+**registry.yaml / spec.yaml / LOCK / weights / `RegimeState` v1.0.0:** untouched — decode-rule fix, no
+re-fit; regime stays `current_paper`. The S3 `model_card.md` is sha256-pinned, so its runtime-note
+update is deferred to the next regime promote.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypothesis queue:** unchanged (N
+unchanged) — runtime decode fix, no new hypotheses/trials. Once #120 merges, the regime verdict can be
+revisited GREEN and the loop may condition on the full 4-state regime (not just `high_vol`-vs-not).

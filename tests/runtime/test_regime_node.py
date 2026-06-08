@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import itertools
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -76,7 +77,18 @@ _HMM_MEANS = np.array(
 
 
 def _make_synthetic_hmm() -> GaussianHMM:
-    """4-state GaussianHMM with well-separated means trained on synthetic data."""
+    """4-state GaussianHMM with well-separated means trained on synthetic data.
+
+    NOTE: this fit converges to a degenerate ``startprob_ == [0, 0, 1, 0]`` (all four
+    training clusters are concatenated, so EM puts the initial mass on a single state).
+    Consequently the *natural* (un-patched) cold-start / single-obs decode resolves to
+    the constant state 2 ('trend_up') for every input — see
+    ``TestStreamingForwardFilter.test_cold_start_equals_single_obs_argmax`` (which uses
+    the non-degenerate sticky bundle instead to retain discriminating power) and
+    ``TestDeterminism.test_all_four_labels_reachable_via_state_map`` (which forces the
+    emission to reach each state). The streaming/batch forward-filter tests are
+    unaffected: they exercise transitions, not the startprob argmax.
+    """
     rng = np.random.default_rng(42)
     n_per = 80
     # Generate 4 clusters, 80 observations each.
@@ -439,21 +451,23 @@ class TestDeterminism:
         """All 4 non-crisis labels must be reachable via the state_map.
 
         Tests that each HMM state index 0-3 maps to a different non-crisis label
-        by directly stubbing `hmm_model.predict` to return each state index.
-        This tests the contract layer (state_map + _run_inference) independently
-        of whether the synthetic HMM's Viterbi happens to exercise all 4 states
-        on single-observation inputs (it may not, due to HMM initialization).
+        by forcing the per-state emission log-probs (the forward-filter decode
+        seam, ``_emission_logprob``) to spike at each state index in turn.  On a
+        cold start ``argmax(log startprob + log emission)`` then selects that
+        state regardless of which states the synthetic HMM's filter naturally
+        exercises — isolating the contract layer (state_map + _run_inference)
+        from the decoder's data-dependent behavior.
         """
+        import optionsr.agents.regime as regime_mod
+
         as_of = fake_market_state.as_of
         x = np.zeros((1, _N_FEATURES), dtype="float64")
         labels_seen: set[str] = set()
         for state_idx in range(_N_STATES):
-            # Stub predict() to return this specific state index.
-            with patch.object(
-                synthetic_artifacts.hmm_model,
-                "predict",
-                return_value=np.array([state_idx]),
-            ):
+            # Spike emission at state_idx so cold-start argmax selects it.
+            forced = np.full((1, _N_STATES), -1.0e6, dtype="float64")
+            forced[0, state_idx] = 0.0
+            with patch.object(regime_mod, "_emission_logprob", return_value=forced):
                 result = _run_inference(x, synthetic_artifacts, as_of)
             labels_seen.add(result.regime_label)
         assert labels_seen == {
@@ -931,3 +945,336 @@ class TestMarketStateV110FeatureWiring:
             f"\n  null:      label={r_null.regime_label!r}"
             f"  probs={r_null.probabilities}"
         )
+
+
+# ---------------------------------------------------------------------------
+# T11 — Streaming causal forward-filter decode (PR-Regime-Serve-Decoder-Fix)
+# ---------------------------------------------------------------------------
+def _passthrough_standardizer():
+    """Identity standardizer for any feature dimension (transform is a no-op)."""
+
+    class _Pass:
+        def transform(self, x: np.ndarray) -> np.ndarray:
+            return np.asarray(x, dtype="float64")
+
+    return _Pass()
+
+
+def _make_sticky_artifacts() -> _RegimeArtifacts:
+    """A sticky 2-state GaussianHMM bundle for the flicker-regression test.
+
+    One feature; states 0/1 emit around means -1/+1 (std 0.5); 0.97 self-transition.
+    Near-boundary bars (e.g. -0.3) flip the memoryless single-observation argmax to
+    state 0, while the forward filter — anchored by the prior and the sticky
+    transition matrix — holds the dominant state.  This reproduces (in miniature)
+    the 19%-flicker serve defect the fix removes.
+    """
+    model = GaussianHMM(n_components=2, covariance_type="full")
+    model.startprob_ = np.array([0.5, 0.5])
+    model.transmat_ = np.array([[0.97, 0.03], [0.03, 0.97]])
+    model.means_ = np.array([[-1.0], [1.0]])
+    model.covars_ = np.array([[[0.25]], [[0.25]]])
+
+    # LightGBM booster over the 3 expanded features (base + roll_mean + roll_std).
+    rng = np.random.default_rng(11)
+    x_lgb = rng.standard_normal((200, 3))
+    y = rng.integers(0, 2, size=200).astype("float64")
+    booster = lgb.train(
+        {
+            "objective": "binary",
+            "metric": "auc",
+            "num_leaves": 4,
+            "verbose": -1,
+            "min_data_in_leaf": 5,
+            "seed": 0,
+        },
+        lgb.Dataset(x_lgb, label=y),
+        num_boost_round=5,
+    )
+    return _RegimeArtifacts(
+        hmm_model=model,
+        booster=booster,
+        standardizer=_passthrough_standardizer(),
+        spec={},
+        feature_names=["x"],
+        state_map={0: "chop", 1: "high_vol"},
+        crisis_rule=dict(_CRISIS_RULE),
+        lgbm_auc=float("nan"),
+    )
+
+
+class TestStreamingForwardFilter:
+    """The served decode is a stateful causal forward filter, not single-obs argmax.
+
+    Mandated by PR-Regime-Serve-Decoder-Fix: the streaming server decode must equal
+    the validated batch ``forward_filter_states``, fall back to the single-obs argmax
+    on cold start (day-one back-compat), and hold state through the flicker the old
+    memoryless decode produced — all while leaving the RegimeState contract untouched.
+    """
+
+    def test_streaming_equals_batch_forward_filter(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """Feeding bars one at a time must reproduce the batch forward-filter path.
+
+        The streaming decode (``_run_inference`` with a shared ``_RegimeFilter``)
+        must yield the identical state sequence as the validated batch decoder
+        ``forward_filter_states`` over the same observations — proving the server
+        now serves the validated causal decode bar-for-bar.
+        """
+        from optionsr.agents.regime import _RegimeFilter
+        from optionsr.sleeves._regime.causal_decode import forward_filter_states
+
+        # A sequence that wanders across the 4 cluster centres so transitions matter.
+        rng = np.random.default_rng(2024)
+        n = 60
+        idx_path: list[int] = []
+        cur = 0
+        for _ in range(n):
+            if rng.random() < 0.25:
+                cur = int(rng.integers(0, _N_STATES))
+            idx_path.append(cur)
+        seq = (
+            np.array([_HMM_MEANS[i] for i in idx_path])
+            + 0.2 * rng.standard_normal((n, _N_FEATURES))
+        ).astype("float64")
+
+        from optionsr.sleeves._regime.causal_decode import single_obs_states
+
+        x_std = synthetic_artifacts.standardizer.transform(seq)  # identity scaler
+        batch_states = forward_filter_states(synthetic_artifacts.hmm_model, x_std)
+        batch_labels = [synthetic_artifacts.state_map[int(s)] for s in batch_states]
+
+        # Power guard: the chosen sequence must be one where the forward filter and the
+        # OLD single-obs decode genuinely disagree, so a silent revert to single-obs
+        # would fail this test rather than pass trivially.
+        single_obs = single_obs_states(synthetic_artifacts.hmm_model, x_std)
+        n_diff = int((batch_states != single_obs).sum())
+        assert n_diff >= 5, (
+            f"Test sequence is too easy — forward filter and single-obs agree on all "
+            f"but {n_diff} bars; it would not catch a single-obs regression."
+        )
+
+        filt = _RegimeFilter()
+        stream_labels: list[str] = []
+        for t in range(n):
+            r = _run_inference(
+                seq[t : t + 1].copy(),
+                synthetic_artifacts,
+                fake_market_state.as_of,
+                filter_state=filt,
+            )
+            stream_labels.append(r.regime_label)
+
+        assert stream_labels == batch_labels, (
+            "Streaming forward-filter decode diverged from the batch "
+            "forward_filter_states reference."
+        )
+
+    def test_cold_start_equals_single_obs_argmax(self, fake_market_state) -> None:
+        """A fresh (cold-start) decode must equal the served single-obs argmax.
+
+        Day-one back-compat: with no prior bar the filter uses startprob only, so its
+        argmax equals ``single_obs_states`` — what the old server emitted.
+
+        Uses the sticky 2-state bundle (non-degenerate startprob ``[0.5, 0.5]``) rather
+        than the shared synthetic 4-state HMM, whose fitted ``startprob_`` collapses to
+        ``[0, 0, 1, 0]`` and would make every cold-start decode the constant ``trend_up``
+        — an equality that holds trivially and cannot catch a wrong mapping. Here two
+        clearly-separated bars must map to two *different* states, so the test discriminates.
+        """
+        from optionsr.sleeves._regime.causal_decode import single_obs_states
+
+        artifacts = _make_sticky_artifacts()  # startprob [0.5, 0.5], means -1 / +1
+        seen: set[str] = set()
+        for bar in ([[-1.5]], [[1.5]]):
+            x = np.array(bar, dtype="float64")
+            so_state = int(single_obs_states(artifacts.hmm_model, x)[0])
+            r = _run_inference(x, artifacts, fake_market_state.as_of)  # cold start
+            assert r.regime_label == artifacts.state_map[so_state]
+            seen.add(r.regime_label)
+        # The two well-separated bars must resolve to DIFFERENT labels (discrimination).
+        assert seen == {"chop", "high_vol"}
+
+    def test_first_streaming_bar_equals_single_obs(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """Bar 0 of a stream (empty filter) must also match the single-obs argmax."""
+        from optionsr.agents.regime import _RegimeFilter
+        from optionsr.sleeves._regime.causal_decode import single_obs_states
+
+        x = _snap_near_cluster(2)
+        x_std = synthetic_artifacts.standardizer.transform(x)
+        so_state = int(single_obs_states(synthetic_artifacts.hmm_model, x_std)[0])
+
+        filt = _RegimeFilter()
+        r = _run_inference(x, synthetic_artifacts, fake_market_state.as_of, filter_state=filt)
+        assert r.regime_label == synthetic_artifacts.state_map[so_state]
+        # And the filter now carries state for the next bar.
+        assert filt.log_alpha is not None
+        assert filt.model_fingerprint == id(synthetic_artifacts)
+
+    def test_filter_holds_state_while_single_obs_flickers(self, fake_market_state) -> None:
+        """Regression guard for the 19%-flicker serve defect.
+
+        On a sticky HMM with near-boundary excursions, the memoryless single-obs
+        decode flickers to the other state while the streaming forward filter holds
+        the dominant state across every bar.
+        """
+        from optionsr.agents.regime import _RegimeFilter
+        from optionsr.sleeves._regime.causal_decode import single_obs_states
+
+        artifacts = _make_sticky_artifacts()
+        # Lock into state 1 (mean +1), then intersperse state-0-looking excursions.
+        seq = np.array(
+            [
+                [1.6],
+                [1.6],
+                [1.6],
+                [1.6],
+                [-0.3],
+                [1.6],
+                [-0.3],
+                [1.6],
+                [1.6],
+                [-0.3],
+                [1.6],
+                [-0.3],
+                [1.6],
+            ],
+            dtype="float64",
+        )
+
+        single_obs = single_obs_states(artifacts.hmm_model, seq)
+        single_obs_labels = [artifacts.state_map[int(s)] for s in single_obs]
+
+        filt = _RegimeFilter()
+        stream_labels: list[str] = []
+        for t in range(len(seq)):
+            r = _run_inference(
+                seq[t : t + 1].copy(),
+                artifacts,
+                fake_market_state.as_of,
+                filter_state=filt,
+            )
+            stream_labels.append(r.regime_label)
+
+        def _flicker(labels: list[str]) -> int:
+            return sum(a != b for a, b in itertools.pairwise(labels))
+
+        # The memoryless decode flickers to "chop" on the excursion bars...
+        assert single_obs_labels.count("chop") >= 3
+        assert _flicker(single_obs_labels) >= 4
+        # ...while the streaming filter holds "high_vol" the whole way (zero flicker).
+        assert stream_labels == ["high_vol"] * len(
+            seq
+        ), f"Streaming filter should hold state; got {stream_labels!r}"
+        assert _flicker(stream_labels) == 0
+
+    def test_streaming_contract_and_crisis_invariant(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """Every streamed bar must satisfy the RegimeState contract and never emit crisis.
+
+        Beyond the contract/crisis smoke checks, this also asserts the streamed label
+        sequence matches the validated batch ``forward_filter_states`` and that the
+        filter accumulated state — so the test has power to catch a single-obs revert
+        rather than passing for any valid RegimeState.
+        """
+        from optionsr.agents.regime import _RegimeFilter
+        from optionsr.sleeves._regime.causal_decode import forward_filter_states
+
+        rng = np.random.default_rng(99)
+        n = 40
+        seq = np.vstack(
+            [_HMM_MEANS[int(rng.integers(0, _N_STATES))] for _ in range(n)]
+        ) + 0.3 * rng.standard_normal((n, _N_FEATURES))
+        seq = seq.astype("float64")
+
+        batch_states = forward_filter_states(
+            synthetic_artifacts.hmm_model, synthetic_artifacts.standardizer.transform(seq)
+        )
+        batch_labels = [synthetic_artifacts.state_map[int(s)] for s in batch_states]
+
+        filt = _RegimeFilter()
+        stream_labels: list[str] = []
+        for t in range(n):
+            r = _run_inference(
+                seq[t : t + 1].copy(),
+                synthetic_artifacts,
+                fake_market_state.as_of,
+                filter_state=filt,
+            )
+            assert isinstance(r, RegimeState)
+            # Full Pydantic round-trip proves the v1.0.0 contract is intact.
+            RegimeState.model_validate(r.model_dump())
+            assert r.regime_label != "crisis"
+            assert r.regime_label in {"trend_up", "trend_down", "chop", "high_vol"}
+            assert abs(sum(r.probabilities.values()) - 1.0) < 1e-5
+            assert 0.0 <= r.agreement <= 1.0
+            stream_labels.append(r.regime_label)
+
+        # Behavioral power: streamed decode == validated batch decode, and state carried.
+        assert stream_labels == batch_labels
+        assert filt.log_alpha is not None
+
+    def test_reset_filter_returns_to_cold_start(self, synthetic_artifacts) -> None:
+        """RegimeNode.reset_filter() drops carried state → next bar is a cold start."""
+        from optionsr.agents import regime as _reg_mod
+
+        _reg_mod._get_artifacts.cache_clear()
+        with patch.object(_reg_mod, "_get_artifacts", return_value=synthetic_artifacts):
+            with patch.object(
+                _reg_mod,
+                "_registry_artifact_uri",
+                return_value="s3://b/_regime/v0.1.0/hmm.pkl",
+            ):
+                node = RegimeNode(aws_profile=None)
+                ms = MarketState(
+                    as_of=datetime(2026, 5, 20, 14, 30, tzinfo=UTC),
+                    session="rth",
+                    spx_last=Decimal("5100.00"),
+                    vix_last=Decimal("18.50"),
+                    realized_vol_5d=0.012,
+                    is_holiday=False,
+                )
+                node._predict_sync(ms)
+                assert node._filter.log_alpha is not None
+                node.reset_filter()
+                assert node._filter.log_alpha is None
+                assert node._filter.model_fingerprint is None
+        _reg_mod._get_artifacts.cache_clear()
+
+    def test_degenerate_emission_raises_and_leaves_filter_unchanged(
+        self, synthetic_artifacts, fake_market_state
+    ) -> None:
+        """A non-finite (all-state -inf) emission must fail loud and never poison the stream.
+
+        Guards the runtime against a corrupt feed / pathological standardiser: the
+        filtered posterior would be NaN, so _run_inference raises ValueError and leaves
+        the carried filter state untouched (no NaN persisted for later bars).
+        """
+        import optionsr.agents.regime as regime_mod
+        from optionsr.agents.regime import _RegimeFilter
+
+        # Seed the filter with a valid prior bar so we can prove it is left intact.
+        filt = _RegimeFilter()
+        good = _snap_near_cluster(0)
+        _run_inference(good, synthetic_artifacts, fake_market_state.as_of, filter_state=filt)
+        prior_alpha = filt.log_alpha
+        assert prior_alpha is not None
+
+        # Now feed a bar whose emission overflowed to -inf for every state.  The -inf
+        # arithmetic produces an expected, harmless numpy RuntimeWarning before the
+        # guard converts it to a clean ValueError; silence it for this intentional case.
+        all_neg_inf = np.full((1, _N_STATES), -np.inf, dtype="float64")
+        with patch.object(regime_mod, "_emission_logprob", return_value=all_neg_inf):
+            with np.errstate(invalid="ignore"):
+                with pytest.raises(ValueError, match="non-finite posterior"):
+                    _run_inference(
+                        good, synthetic_artifacts, fake_market_state.as_of, filter_state=filt
+                    )
+
+        # The carried state must be exactly the prior bar's — not a NaN.
+        assert filt.log_alpha is prior_alpha
+        assert np.isfinite(filt.log_alpha).all()

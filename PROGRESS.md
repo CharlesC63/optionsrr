@@ -7203,3 +7203,46 @@ decoders agree (high_vol vs not), and not on served `trend_up`, until the serve-
 **Hygiene:** read-only on `models/registry.yaml` / `agents/` / LOCK / weights; no promotion; regime
 stays current_paper. New code in Quants-allowed `sleeves/_regime/**` + scripts; hermetic tests; no
 Claude trailers.
+
+---
+
+## 2026-06-08 · Devs-Runtime · PR-Regime-Serve-Decoder-Fix — serve the causal forward filter (regime_v0_1_0)
+
+Branch `feat/regime-serve-decoder-fix` (worktree `worktrees/regime-serve-decoder-fix/`); **PR #120 vs
+`main`, operator merges** (not self-merged). Corrective fix for the `REGIME_VALIDATION_AUDIT_2026-06-08`
+AMBER verdict — the train/serve mismatch, **not** a re-fit.
+
+**Change.** The served decode (`agents/regime.py::_run_inference`) classified each bar as a 1-obs
+sequence, so `hmm.predict`/`predict_proba` reduced to a memoryless single-observation argmax (19%
+flicker vs the validated Viterbi; `trend_up` served on 0.5% of bars vs 14%). It now carries the
+filtered log-posterior `log_alpha = log P(state_t | obs_0..obs_t)` across bars (`RegimeNode` owns a
+`_RegimeFilter`) and serves its argmax — causal (no look-ahead) and 98.3% faithful to the validated
+decode. **Cold start uses `startprob` only → numerically identical to the old single-obs result**, so
+day-one behavior is unchanged and 46/47 existing decode tests passed untouched (the one that patched
+`hmm.predict` was rewired to a new emission seam).
+- `sleeves/_regime/causal_decode.py` — factored `filter_init`/`filter_step`/`log_startprob`/
+  `log_transmat`/`emission_logprob`; `forward_filter_states` refactored onto them (byte-identical →
+  its tests unchanged). Shared by the batch decoder and the streaming server.
+- `agents/regime.py` — stateful causal filter in `_run_inference` (`filter_state`/`model_key` kwargs);
+  `RegimeNode` carries `self._filter` + `reset_filter()`; `probabilities` is now the filtered posterior.
+- `agents/REGIME_SERVE_DECODE_NOTES.md` — new in-lane runtime note (the S3 `model_card.md` is
+  sha256-pinned, so the card's runtime-note update is **deferred to the next promote**).
+- `tests/runtime/test_regime_node.py` — `TestStreamingForwardFilter`: streaming == batch, cold-start
+  == single-obs, sticky-HMM flicker regression, contract+crisis under streaming, degenerate-emission
+  guard, reset.
+
+**Adversarial review (5 lenses; 0 high / 0 FAIL).** Core math verified causal + exact to machine
+epsilon. Addressed all 5 mediums: node lock for the per-bar filter read-modify-write; fail-loud guard
+so a non-finite posterior never poisons a stream; stable registry-URI model fingerprint (not `id()`);
+documented session/gap reset; strengthened three low-power tests.
+
+**Gates (CI, PR #120 — 10/10 green, mergeState CLEAN).** pytest 2477 passed / 13 skipped / 2 xfailed;
+import-linter 6/6; mypy `contracts.py` clean; ruff clean; contract-compat no-op (`contracts.py`
+untouched). Two commits, no Claude trailers.
+
+**Hygiene.** No re-fit: weights / `models/registry.yaml` / `spec.yaml` / LOCK / `RegimeState` v1.0.0
+all unchanged; regime stays `current_paper`. Runtime lane + the mandated `causal_decode` factoring only.
+
+Next: operator merges #120 → the regime verdict can move **AMBER→GREEN** (served == validated decode)
+and the research loop may condition on the full 4-state regime instead of the coarse `high_vol`-vs-not
+split; fold the runtime note into `model_card.md` at the next regime promote.

@@ -32,27 +32,81 @@ def _framelogprob(model: Any, X: np.ndarray) -> np.ndarray:
     return np.asarray(model._compute_log_likelihood(np.asarray(X, dtype="float64")))
 
 
+# ---------------------------------------------------------------------------
+# Shared forward-filter primitives.
+#
+# These are the per-step pieces of the online forward filter, factored out so a
+# *streaming* caller (e.g. ``agents/regime.py``, which classifies one bar at a
+# time and must carry ``alpha_{t-1}`` across bars) and the *batch* decoder below
+# share one implementation — no second copy of the recursion to drift.
+# ---------------------------------------------------------------------------
+def log_startprob(model: Any) -> np.ndarray:
+    """Log of the HMM initial-state distribution (floored at ``_EPS``)."""
+    return np.log(np.asarray(model.startprob_) + _EPS)
+
+
+def log_transmat(model: Any) -> np.ndarray:
+    """Log of the HMM transition matrix (floored at ``_EPS``)."""
+    return np.log(np.asarray(model.transmat_) + _EPS)
+
+
+def emission_logprob(model: Any, X: np.ndarray) -> np.ndarray:
+    """Per-bar per-state emission log-probabilities, shape (T, n_components).
+
+    Public alias of the framewise emission log-likelihood so streaming callers
+    obtain emission numerics identical to the batch decoder.
+    """
+    return _framelogprob(model, X)
+
+
+def filter_init(log_start: np.ndarray, emission_t: np.ndarray) -> np.ndarray:
+    """Cold-start filtered log-posterior at ``t=0``: ``normalize(log π + log b(o_0))``.
+
+    There is no transition term yet, so ``argmax`` of this equals the served
+    single-observation argmax (``single_obs_states``) — day-one behavior is
+    unchanged; temporal smoothing accrues from bar 1 onward via :func:`filter_step`.
+    """
+    log_alpha = log_start + emission_t
+    log_alpha -= logsumexp(log_alpha)
+    return log_alpha
+
+
+def filter_step(
+    log_alpha_prev: np.ndarray, log_trans: np.ndarray, emission_t: np.ndarray
+) -> np.ndarray:
+    """One causal forward-filter step ``alpha_{t-1} → alpha_t`` (normalized log-posterior).
+
+    ``predicted = logsumexp_i(alpha_{t-1}[i] + A[i, j])`` then
+    ``alpha_t = normalize(predicted + log b(o_t))``. Uses only past+present
+    observations — the state at ``t`` never depends on bars ``> t``.
+    """
+    predicted = logsumexp(log_alpha_prev[:, None] + log_trans, axis=0)
+    log_alpha = predicted + emission_t
+    log_alpha -= logsumexp(log_alpha)
+    return log_alpha
+
+
 def forward_filter_states(model: Any, X: np.ndarray) -> np.ndarray:
     """Causal online filtering: argmax of ``P(state_t | obs_0..obs_t)`` per bar.
 
     Uses the HMM transition matrix but **only past and present** observations — the
     state at bar ``t`` never depends on bars ``> t`` (unlike Viterbi smoothing). This
     is the proper real-time decode an online classifier could serve.
+
+    The recursion is expressed via the shared :func:`filter_init` / :func:`filter_step`
+    primitives so the streaming server decode (``agents/regime.py``) stays bit-for-bit
+    consistent with this batch reference.
     """
-    framelogprob = _framelogprob(model, X)
-    log_startprob = np.log(np.asarray(model.startprob_) + _EPS)
-    log_transmat = np.log(np.asarray(model.transmat_) + _EPS)
-    n_obs, n_states = framelogprob.shape
+    framelogprob = emission_logprob(model, X)
+    log_start = log_startprob(model)
+    log_trans = log_transmat(model)
+    n_obs = framelogprob.shape[0]
     states = np.empty(n_obs, dtype="int64")
 
-    log_alpha = log_startprob + framelogprob[0]
-    log_alpha -= logsumexp(log_alpha)
+    log_alpha = filter_init(log_start, framelogprob[0])
     states[0] = int(np.argmax(log_alpha))
     for t in range(1, n_obs):
-        # predicted prior for t: logsumexp over previous state of alpha[i] + A[i, j]
-        predicted = logsumexp(log_alpha[:, None] + log_transmat, axis=0)
-        log_alpha = predicted + framelogprob[t]
-        log_alpha -= logsumexp(log_alpha)
+        log_alpha = filter_step(log_alpha, log_trans, framelogprob[t])
         states[t] = int(np.argmax(log_alpha))
     return states
 
