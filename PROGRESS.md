@@ -7003,3 +7003,40 @@ Wilson kill rule (supersedes the 2026-06-06 rule per LOCK-027); this PROGRESS en
 No charter/registry mutated; no historical results/prereg/decision records edited; ORATS +
 `ORATS_BASE_URL` untouched; `ib_async` only; no Claude trailers. PR vs `main`; awaiting operator
 merge. **No study verdict changes — machinery only.**
+
+---
+
+## PR-NearMiss-OOS-Readjudication — OOS re-adjudication of the IC-screen near-miss backlog (campaign #4) — 2026-06-08
+
+**Prereg-first (git-order):** `ZERO_DTE_NEARMISS_OOS_PREREG_2026-06-08.md` committed (`2141e1e`)
+before the runner (`14122b6`); results last. Run-order gate satisfied (after LOCK-027 / #115).
+
+### Task 0 — frozen backlog (N_trial4 = 10)
+Mechanical rule on the saved discovery CSVs: `binom_p`(vs 0.5) `< 0.05/grid` (840 stage_a / 320
+confluence) AND `path_ic < 0.04` AND family ≠ CLOSED (excl. MomentumContinuation) AND
+window ≠ POWER → 8 single-indicator (EmaFibStack×2, KdeSupportResistance, GannSwing,
+ChandeAdaptiveDonchian×3, MaLines) + 2 confluence (C1_confluence@3m, C2_mtf@3m). Recomputed
+vs-0.5 binomial reproduces the recorded CSV exactly; the drift-null reference shows 3/10 already
+weaken on discovery.
+
+### Task 3 — runner + tests
+`src/optionsr/sims/zero_dte_study/nearmiss_oos.py` reuses the #113 engine; reconstructs each
+cell's signal on OOS SPY (5m single-indicator via family `I`; 3m confluence + 15m HTF), pure
+delta-1 (SPY passed as I:SPX); verdict composes `gates.delta1_oos_verdict` + `newey_west_tstat`
++ grid-level `benjamini_hochberg` across the 10; 4-category taxonomy
+(SURVIVE/FAIL/UNDERPOWERED/STAGE-A-CONFIRMED-UFA). No hand-rolled gate literals (§7 tripwire
+green). Driver `scripts/zero_dte/run_nearmiss_oos.py`. 13 hermetic tests.
+
+### Task 4 — run + verdict
+OOS SPY 1m **724,770 bars (2017-01-03 → 2024-05-31)**, strictly disjoint from the quarantined
+discovery window. **0 SURVIVE / 0 STAGE-A-CONFIRMED / 10 FAIL.** 9/10 fail even the drift-null
+binomial (several with negative OOS t-stat); the one that clears it (KdeSR/OPEN/h30, p=0.041) is
+economically trivial (t=0.78, DSR=0.33) and dies on BH / economic / advancement. Powered FAILs
+(`delta1_n` 670–8670 ≫ minBTL). **The IC-screen false-negative hypothesis is REFUTED for this
+backlog; the systematic screens are vindicated.** Results CSV + decision record written; 10
+cemetery rows (6→16); trial manifest N 3→4.
+
+### Hygiene (campaign #4)
+No charter / `models/registry.yaml` / LOCK file / historical study record edited; ORATS +
+`ORATS_BASE_URL` untouched; `ib_async` only; no Claude trailers. Spec-correction budget unused.
+PR vs `main`; awaiting operator merge.
