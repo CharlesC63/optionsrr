@@ -993,3 +993,32 @@ and updated the 4 study test files. Full suite 2763 passed / 13 skipped / 2 xfai
 **discovery_inbox:** unchanged. **Hypothesis queue:** the 12-cell familywise-significant
 near-miss backlog remains queued for `PR-NearMiss-OOS-Readjudication` (separate, after this
 merges). No new hypotheses introduced; the old studies' numbers stand as recorded.
+
+---
+
+## 2026-06-08 — PR-NearMiss-OOS-Readjudication (campaign #4 of the 0DTE track)
+
+**Code:** NEW `src/optionsr/sims/zero_dte_study/nearmiss_oos.py` (OOS re-adjudication engine —
+reuses the #113 confluence/stage_a engine + LOCK-027 `lib/afml/gates`; no hand-rolled gate
+literals, §7 tripwire green), NEW driver `scripts/zero_dte/run_nearmiss_oos.py`, NEW
+`tests/sims/zero_dte_study/test_nearmiss_oos.py` (13 hermetic tests). No existing module modified.
+
+**feature_registry:** unchanged (no charter, no registry, no feature edits).
+
+**Decisions/locks:** NEW `ZERO_DTE_NEARMISS_OOS_PREREG_2026-06-08.md` (committed FIRST — git-order
+proof), NEW `ZERO_DTE_NEARMISS_OOS_RESULTS_2026-06-08.md`. No LOCK file; no `lock_manifest.txt`
+re-pin (preregs/results are not LOCK-* files). Trial manifest N 3 -> 4 (`X-Trial-Logged-By:
+log_trial.py`).
+
+**Result:** the 10-cell IC-screen near-miss backlog (audit Finding 2) re-tested OOS on SPY 1m
+2017-01-03 -> 2024-05-31 (724,770 bars; disjoint from the quarantined discovery window) as a
+delta-1 SPY expression. **0 SURVIVE / 0 STAGE-A-CONFIRMED / 10 FAIL** — 9/10 fail even the
+drift-null binomial; the IC-screen false-negative hypothesis is REFUTED for this backlog and the
+systematic screens are vindicated. 10 cemetery rows appended (`data/cemetery.parquet` 6 -> 16).
+Results CSV `optionsr_logs/zero_dte_study/nearmiss_oos_results.csv`.
+
+**Data:** SPY 1m Massive store (read-only); no ingest, no ORATS, no I:SPX pre-2024 (unavailable).
+
+**discovery_inbox:** unchanged. **Hypothesis queue:** the near-miss backlog is now CLOSED with
+OOS evidence (it was queued in the LOCK-027 entry). No new hypotheses introduced; #110/#112/#113
+numbers stand as recorded.
