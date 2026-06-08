@@ -104,3 +104,9 @@ data/capture/
 
 # 0DTE thinkorswim levels (regenerated each morning by generate_tos_levels.py)
 data/tos/
+
+# === Machine-local (per-clone, not for git) ===
+# Per-clone Claude Code local settings (also covered by global ~/.config/git/ignore)
+.claude/settings.local.json
+# Personal v7.2 workflow scratch (weekly briefs, intraday scans, draft specs)
+v72_workflow/
