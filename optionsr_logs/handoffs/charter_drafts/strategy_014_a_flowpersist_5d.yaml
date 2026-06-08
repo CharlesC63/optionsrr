@@ -1,0 +1,84 @@
+strategy_id: strategy_014_a_flowpersist_5d
+name: "A-FlowPersist-5D"
+version: 0.1.0
+bucket: B
+tier: 2
+confluence_grade: triple_stack
+layers: [L1, L2, L3]
+sleeve: A
+priority: null
+capacity_usd: null  # memo specifies $30–100k per name; no single integer
+status: paper
+maximum_promotion: current_live  # Tier 2; eligible for live if ship-rule passed
+
+# ⚠ UW-DEPENDENT: requires UW flow endpoints (repeat_sweep_count_5d, premium_weighted_side).
+# Will BLOCK until UW infra is merged to main.
+
+universe:
+  # Top 150 liquid names (not individually enumerated in memo)
+
+economic_rationale: |
+  Repeat-flow persistence alpha (per LOCK-011 empirical basis):
+  α_persist = E[r_{t+1:t+5} | sweep_count_5d ≥ 3] − E[r_{t+1:t+5}]
+  Estimated α_persist ≈ 0.3–0.8% per 5-day period in strong-sweep cohort. Call spread P&L:
+  E[π_A_flow] ≈ Δ · α_persist · S − ν · ΔIV − c_spread
+  Sharpe attenuation: SR_net = SR_gross − c · √(N/σ); the 5-day holding cap limits N and preserves net SR.
+
+data_signature:
+  orats:
+    - ivRank1y          # camelCase raw field — L2 IV gate
+  uw:
+    - s_flow.repeat_sweep_count_5d   # L3 primary: persistent sweep count (5-day window)
+    - s_flow.premium_weighted_side   # L3: net call premium direction
+    - ema_fib_stack.state            # L1: EMA stack regime (bull/mixed/bear)
+    - ten_x_bars.adx                 # L1: directional bias filter
+  other: []
+
+entry_filters:
+  sweep_count_5d_min: 3                    # s_flow.repeat_sweep_count_5d >= 3 (z_persist ≥ 2.0 in most regimes)
+  premium_weighted_side_min: 0.30          # s_flow.premium_weighted_side > 0.30
+  ivRank1y_max: 0.70                       # s_iv.ivRank1y < 0.70 (IV not extreme)
+  ema_fib_state_allowed: [bull, mixed]     # no bear trend opposing flow direction
+  adx_min: 15                             # ten_x_bars.adx > 15 (some directional bias)
+
+primary_features:
+  - s_flow.repeat_sweep_count_5d    # L3 — primary edge: persistent sweep z-score
+  - s_flow.premium_weighted_side    # L3 — net call premium direction
+  - ivRank1y                        # L2 — IV gate (not extreme)
+  - ema_fib_stack.state             # L1 — EMA stack no contradiction
+  - ten_x_bars.adx                  # L1 — directional bias
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - s_flow.repeat_sweep_count_5d
+  - s_flow.premium_weighted_side
+  - s_flow.sweep_prem_total_5d
+  - s_iv.ivRank1y
+  - ema_fib_stack.state
+  - ten_x_bars.adx
+  - momentum_continuation.macd_hist
+
+expected_post_cost_sharpe: "0.8–1.3"
+
+position_sizing:
+  # z = 0.25·z_L1 + 0.20·z_L2 + 0.55·z_L3 (L3-dominant: flow persistence is primary edge)
+  # Bet size m = 2Φ(z_persist) − 1; f = 0.25·m
+  # A-sleeve vega budget ≤ 0.40% NAV; hard 5-day holding cap
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-011   # S-FLOW-PERSIST: repeat_sweep_count_5d feature; empirical basis for alpha decay
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # minimum CPCV history; promotion ceiling rules
+
+regime_overrides:
+  hold_cap_days: 5                  # exit at 5 days regardless of P&L (alpha decays rapidly per LOCK-011)
+  vega_budget_pct_nav: 0.40        # A-sleeve hard cap
+
+references:
+  memo_section: "Bucket B · Strategy 014 · pp. 32–33"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

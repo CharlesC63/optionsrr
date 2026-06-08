@@ -1,0 +1,98 @@
+strategy_id: strategy_004_disp_shortcorr_4stack
+name: "DISP-ShortCorr-4Stack"
+version: 0.1.0
+bucket: A
+tier: 1
+confluence_grade: four_stack
+layers: [L1, L2, L3, L4]
+sleeve: DISP   # new sleeve — LOCK-009
+priority: null  # not specified in memo
+capacity_usd: null  # specified as range $2–5M (vega-balanced, top-30 components); no single integer
+status: paper
+maximum_promotion: current_paper
+universe:
+  - SPX   # index leg; component basket = top-30 SPX components by cap weight (not individually enumerated)
+
+economic_rationale: |
+  The DISP-ShortCorr-4Stack strategy harvests the correlation risk premium (CRP) — the persistent
+  spread between implied pairwise correlation (proxied via index vs. component IV) and realized
+  correlation. Historically CRP ≈ 10 pts (Driessen, Maenhout & Vilkov 2009), well above the breakeven
+  of ≈ 2–4 pts given 30-leg execution costs of 3–5 bps/leg. Entry requires the index to be in a
+  rangebound or compressed regime (ema_fib_index.state in ['mixed', 'none']; squeeze_type ≥ 1),
+  which avoids entering during macro shocks that spike realized correlation and would defeat the trade.
+  The L2 filters — implied correlation proxy > 0.45 and DSPX > 60th percentile — confirm that the
+  premium is rich enough to trade. L3 (heavy index put premium flow) confirms that market participants
+  are paying up for index protection, widening the dispersion opportunity. L4 (universe net insider
+  buying not broadly negative) guards against entering during broad market deterioration.
+
+data_signature:
+  orats:
+    - atmIv30d           # used for both SPX (s_iv_spx.atmIv30d) and component basket (cap_weighted_avg_atmIv30d)
+    - dspx_percentile    # derived: CBOE DSPX percentile rank (s_iv.dspx_percentile)
+    - cap_weighted_avg_atmIv30d  # derived: cap-weighted average ATM IV of component basket
+  uw:
+    - ema_fib_stack.state         # index-level
+    - squeeze_ultra.squeeze_type  # SPX
+    - ten_x_bars.adx              # SPX (confirms rangebound)
+    - s_flow.index_put_prem_ratio
+    - s_netp.single_name_net_prem_avg
+    - s_sm.universe_net_insider_buy_30d
+  other:
+    - CBOE DSPX index             # s_iv.dspx_percentile source
+
+entry_filters:
+  ema_fib_index_state: ["mixed", "none"]           # index not in strong directional trend
+  squeeze_type_min: 1                               # some vol compression on index
+  impl_corr_proxy_min: 0.45                         # (SPX_IV / avg_component_IV)^2 > historical median
+  dspx_percentile_min: 0.60                         # CBOE DSPX above 60th percentile
+  crp_min: 0.06                                     # realized correlation risk premium > 6 pts
+  index_put_prem_ratio_min: 0.55                    # heavy index put premium flow
+  single_name_net_prem_avg_min: -0.10               # single names not in freefall
+  universe_net_insider_buy_30d_min: -5              # not broadly selling (> −5)
+
+primary_features:
+  - s_iv.impl_corr_proxy              # L2 — implied correlation proxy (primary edge signal)
+  - s_iv.dspx_percentile             # L2 — CBOE DSPX richness gauge
+  - ema_fib_stack.state              # L1 — index regime filter
+  - s_flow.index_put_prem_ratio      # L3 — index protection demand
+  - squeeze_ultra.squeeze_type       # L1 — compression gate
+
+slot_count: null  # not specified in memo
+at_cap: false     # not specified in memo
+
+meta_label_features:
+  - ema_fib_stack.state                  # L1 (index-level)
+  - squeeze_ultra.squeeze_type           # L1 (SPX)
+  - s_iv.impl_corr_proxy                # L2
+  - s_iv.dspx_percentile                # L2 (CBOE DSPX)
+  - s_iv.cap_weighted_avg_atmIv30d      # L2
+  - s_iv.atmIv30d                       # L2 (SPX)
+  - s_flow.index_put_prem_ratio         # L3
+  - s_netp.single_name_net_prem_avg     # L3
+  - s_sm.universe_net_insider_buy_30d   # L4
+  - ten_x_bars.adx                      # L1 (SPX — confirms rangebound)
+
+expected_post_cost_sharpe: "0.8–1.5"
+# Base dispersion Sharpe 0.34–0.40 (Schneider & Stübinger); materially improved with L3 flow timing and L1 regime filter.
+
+position_sizing:
+  # Vega-balanced sizing: Vegaᵢ = wᵢ_SPX · V_SPX · (σ_SPX / σᵢ) where V_SPX = target SPX vega ≤ 0.80% NAV
+  # z drawn from DISP-sleeve confluence (L1 rangebound gate, L2 CRP magnitude, L3 index-put flow)
+  # f = 0.25·m; net gamma is long (diversification); keep net gamma < 0.10% NAV
+  kelly_fraction: 0.25
+  vega_budget_pct_nav: 0.80        # total DISP sleeve vega budget ≤ 0.80% NAV
+  net_gamma_budget_pct_nav: 0.10   # net gamma < 0.10% NAV
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-009   # DISP sleeve formalization (new sleeve)
+  - LOCK-015   # minimum 504-day CPCV history; current_paper ceiling
+
+regime_overrides: {}  # no explicit VIX-pause or regime override specified in memo for strategy 004
+# Note: L1 rangebound filter (ema_fib_index.state in ['mixed','none']) serves as implicit regime gate.
+# Memo recommends 18-month paper-trading period before live promotion.
+
+references:
+  memo_section: "Bucket A · Strategy 004 · pp. 15–16"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"

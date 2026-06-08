@@ -1,0 +1,90 @@
+strategy_id: strategy_023_m_breadthdiv
+name: "M-BreadthDiv"
+version: 0.1.0
+bucket: C
+tier: 2
+confluence_grade: double_stack
+layers: [L1, L3]
+sleeve: M
+priority: null
+capacity_usd: null  # memo specifies max 0.25% NAV (protection sizing); no single integer
+status: paper
+maximum_promotion: current_paper  # double-stack; cannot reach current_live per LOCK-015
+
+# NOTE: Negative standalone carry — value is measured as portfolio-level Sharpe improvement,
+# not as a standalone alpha strategy. Activated as portfolio hedge.
+
+universe:
+  - SPY
+  - SPX
+  - VIX
+  # Also references 11 sector ETFs (XLB, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY + one more)
+
+economic_rationale: |
+  Sector breadth divergence is measured by the z-score spread between sector A/D ratio
+  and index return:
+  z_breadth = (AD_ratio_t − μ_AD,20) / σ_AD,20
+  z_SPX = (r_SPX_t − μ_SPX,20) / σ_SPX,20
+  divergence = z_SPX − z_breadth
+  where AD_ratio_t = (sectors with RSI > 40) / 11. Divergence signal fires when divergence > 2.0 (index
+  outperforming breadth by > 2σ). RSI sourced from UW technical-indicators endpoint (UW /stock/
+  {sector_etf}/technicals). Market tide turning negative: s_netp.net_prem_ticks_session < −0.10 for the
+  index (L3).
+
+data_signature:
+  orats: []   # no ORATS field required — this is a price/flow double-stack
+  uw:
+    - uw_technicals.rsi_sector_etfs          # L1: RSI for 11 sector ETFs (UW /stock/{sector_etf}/technicals)
+    - s_netp.net_prem_ticks_session          # L3: market tide turning negative (< -0.10 for index)
+  other:
+    - spx_return                             # L1: SPX return for divergence z-score computation
+    - breadth_divergence_z                   # L1 derived: z_SPX − z_breadth
+
+entry_filters:
+  breadth_divergence_min: 2.0              # divergence > 2.0 (index outperforming breadth by > 2σ)
+  sectors_below_rsi_40_min: 7             # ≥ 7 of 11 sector ETFs with RSI < 40
+  spx_within_pct_of_high: 0.03            # SPX within 3% of recent high
+  tide_negative_threshold: -0.10          # s_netp.net_prem_ticks_session < -0.10 for index
+  consecutive_days_min: 2                 # divergence > 2.0 for ≥ 2 consecutive days
+
+primary_features:
+  - breadth_divergence_z                   # L1 — primary: z_SPX − z_breadth divergence score
+  - sectors_below_rsi40_count              # L1 — sector breadth weakness count
+  - spx_distance_from_high_pct            # L1 — index proximity to high (divergence condition)
+  - s_netp.net_prem_ticks_session         # L3 — market tide turning negative
+
+slot_count: null
+at_cap: false
+
+meta_label_features:
+  - breadth_divergence_z
+  - sectors_below_rsi40_count
+  - spx_distance_from_high_pct
+  - s_netp.net_prem_ticks_session
+  - ema_fib_stack.state_spx
+  - ten_x_bars.adx_spx
+
+expected_post_cost_sharpe: "0.5–0.8"  # portfolio-level protection; negative standalone carry
+
+position_sizing:
+  # z = 0.60·z_L1_breadth + 0.40·z_L3_tide
+  # Bet size m = 2Φ(divergence / 3.0) − 1 (using divergence as signal z-score)
+  # f = 0.25·m with M-sleeve macro cap ≤ 0.25% NAV (protection sizing, not alpha sizing)
+  # Activated as portfolio hedge when divergence > 2.0 for ≥ 2 consecutive days
+  # Portfolio-level IC assessed on portfolio return, not standalone P&L
+  kelly_fraction: 0.25
+  use_meta_labeler: true
+  confluence_grade: binary
+
+lock_dependencies:
+  - LOCK-014   # triple-barrier labeling; CPCV path-IC ≥ 0.04
+  - LOCK-015   # double-stack: capped at current_paper; cannot promote to current_live
+
+regime_overrides:
+  double_stack_kelly_max: 0.09             # per AFML Ch. 10 double-stack sizing table
+  m_sleeve_macro_cap_pct_nav: 0.25        # protection sizing cap (not alpha sizing)
+  activation_condition: "divergence > 2.0 for ≥2 consecutive days"
+
+references:
+  memo_section: "Bucket C · Strategy 023 · pp. 44–45"
+  memo_path: "/home/user/workspace/OptionsRR_Strategy_Research_v2.0-2-1.pdf"
