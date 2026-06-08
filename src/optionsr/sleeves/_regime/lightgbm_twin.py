@@ -244,9 +244,7 @@ def fit_and_evaluate_fold(
     )
 
     proba_test = np.asarray(booster.predict(X_test, num_iteration=booster.best_iteration))
-    proba_train = np.asarray(
-        booster.predict(X_train, num_iteration=booster.best_iteration)
-    )
+    proba_train = np.asarray(booster.predict(X_train, num_iteration=booster.best_iteration))
     auc = _roc_auc(y_test, proba_test)
     # Tune the F1 threshold on the TRAIN fold (no test-set leakage in
     # threshold selection — the previous PR-P.1 first-pass tuned on

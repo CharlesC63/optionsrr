@@ -10,7 +10,6 @@ All tests use ``tmp_path`` — no real per_ticker files are touched.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
@@ -125,11 +124,16 @@ def test_ticker_mismatch_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="does not match"):
         # First seed an AAPL file with mismatched internal ticker.
         bad = d / "AAPL.yaml"
-        bad.write_text(yaml.safe_dump({
-            "ticker": "SPY",   # mismatch with filename
-            "universe_version": "v1-test",
-            "last_updated": "2026-05-17",
-        }, sort_keys=False))
+        bad.write_text(
+            yaml.safe_dump(
+                {
+                    "ticker": "SPY",  # mismatch with filename
+                    "universe_version": "v1-test",
+                    "last_updated": "2026-05-17",
+                },
+                sort_keys=False,
+            )
+        )
         write_frac_diff_d(d, "AAPL", "f8", _entry())
 
 
@@ -143,5 +147,11 @@ def test_round_trip_preserves_yaml_structure(tmp_path: Path) -> None:
     d = _seed(tmp_path)
     write_frac_diff_d(d, "SPY", "f8", _entry())
     raw = yaml.safe_load((d / "SPY.yaml").read_text())
-    assert set(raw.keys()) >= {"ticker", "universe_version", "last_updated",
-                               "frac_diff", "calibration", "regime_tags"}
+    assert set(raw.keys()) >= {
+        "ticker",
+        "universe_version",
+        "last_updated",
+        "frac_diff",
+        "calibration",
+        "regime_tags",
+    }

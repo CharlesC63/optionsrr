@@ -95,8 +95,9 @@ def test_f10_zero_std_returns_nan() -> None:
         "call_volume": 1,
         "put_volume": 1,
     }
-    payload = {"data": [dict(row, tape_time=f"2026-05-16T13:30:{i:02d}.000000Z")
-                          for i in range(40)]}
+    payload = {
+        "data": [dict(row, tape_time=f"2026-05-16T13:30:{i:02d}.000000Z") for i in range(40)]
+    }
     assert math.isnan(f10_compute(payload, window=30))
 
 
@@ -106,16 +107,18 @@ def test_f10_last_above_mean_yields_positive_z() -> None:
     for i in range(40):
         cp = 100.0 + i  # rising series
         pp = 50.0
-        rows.append({
-            "tape_time": f"2026-05-16T13:30:{i:02d}.000000Z",
-            "date": "2026-05-16",
-            "net_call_premium": f"{cp:.4f}",
-            "net_put_premium": f"{pp:.4f}",
-            "net_call_volume": 10,
-            "net_put_volume": 5,
-            "call_volume": 10,
-            "put_volume": 5,
-        })
+        rows.append(
+            {
+                "tape_time": f"2026-05-16T13:30:{i:02d}.000000Z",
+                "date": "2026-05-16",
+                "net_call_premium": f"{cp:.4f}",
+                "net_put_premium": f"{pp:.4f}",
+                "net_call_volume": 10,
+                "net_put_volume": 5,
+                "call_volume": 10,
+                "put_volume": 5,
+            }
+        )
     # Spike the last tick.
     rows[-1]["net_call_premium"] = "1000.0000"
     z = f10_compute({"data": rows}, window=30)
@@ -127,17 +130,13 @@ def test_f10_last_above_mean_yields_positive_z() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_f11_returns_finite(
-    netp_ticks_spy: dict, netp_ticks_spy_prior: dict
-) -> None:
+def test_f11_returns_finite(netp_ticks_spy: dict, netp_ticks_spy_prior: dict) -> None:
     delta = f11_compute(netp_ticks_spy, netp_ticks_spy_prior)
     assert isinstance(delta, float)
     assert not math.isnan(delta)
 
 
-def test_f11_sign_matches_intent(
-    netp_ticks_spy: dict, netp_ticks_spy_prior: dict
-) -> None:
+def test_f11_sign_matches_intent(netp_ticks_spy: dict, netp_ticks_spy_prior: dict) -> None:
     """A directional sanity check: f11 = pcr(today) - pcr(prior).
 
     From the fixtures, prior session has lower base_call and higher

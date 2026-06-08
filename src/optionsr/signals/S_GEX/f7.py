@@ -60,8 +60,7 @@ def _first_row(summaries_payload: dict[str, Any]) -> dict[str, Any]:
     """Return the first row of an ORATS ``/summaries`` payload."""
     if "data" not in summaries_payload:
         raise ValueError(
-            "ORATS summaries payload missing 'data' key; got keys="
-            f"{sorted(summaries_payload)}"
+            "ORATS summaries payload missing 'data' key; got keys=" f"{sorted(summaries_payload)}"
         )
     rows = summaries_payload["data"]
     if not isinstance(rows, list) or not rows:
@@ -69,8 +68,7 @@ def _first_row(summaries_payload: dict[str, Any]) -> dict[str, Any]:
     first = rows[0]
     if not isinstance(first, dict):
         raise ValueError(
-            "ORATS summaries payload['data'][0] must be a dict, got "
-            f"{type(first).__name__}"
+            "ORATS summaries payload['data'][0] must be a dict, got " f"{type(first).__name__}"
         )
     return first
 

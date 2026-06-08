@@ -19,7 +19,6 @@ from typing import Any
 
 import pytest
 import yaml
-from pydantic import ValidationError
 
 # Module-under-test imported lazily inside fixtures so monkey-patch is safe.
 
@@ -87,7 +86,8 @@ def tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     )
 
     # Import and rebind paths.
-    import scripts.per_ticker_lint as lint  # noqa: WPS433  (imported inside fixture)
+    import scripts.per_ticker_lint as lint
+
     importlib.reload(lint)
     monkeypatch.setattr(lint, "PER_TICKER_DIR", per_ticker)
     monkeypatch.setattr(lint, "CARDS_DIR", cards)
@@ -278,15 +278,22 @@ def test_extra_key_in_frac_diff_entry_fails(tree: dict[str, Any]) -> None:
     assert tree["lint"].main() == 1
 
 
-def test_missing_per_ticker_dir_exits_2(tree: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_per_ticker_dir_exits_2(
+    tree: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(tree["lint"], "PER_TICKER_DIR", tree["per_ticker"].parent / "nope")
     assert tree["lint"].main() == 2
 
 
 def test_missing_universe_exits_2(tree: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
-    _write_yaml(tree["per_ticker"] / "SPY.yaml", {
-        "ticker": "SPY", "universe_version": "v1-test", "last_updated": "2026-05-17",
-    })
+    _write_yaml(
+        tree["per_ticker"] / "SPY.yaml",
+        {
+            "ticker": "SPY",
+            "universe_version": "v1-test",
+            "last_updated": "2026-05-17",
+        },
+    )
     monkeypatch.setattr(tree["lint"], "UNIVERSE_PATH", tree["universe"].parent / "nope.yaml")
     assert tree["lint"].main() == 2
 

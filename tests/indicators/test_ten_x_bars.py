@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+
 from optionsr.indicators import TenXBars
 from optionsr.indicators.ten_x_bars import TenXBarsParams, compute_dmi_adx
 

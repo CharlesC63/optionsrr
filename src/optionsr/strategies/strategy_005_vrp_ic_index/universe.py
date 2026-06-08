@@ -54,9 +54,29 @@ EXPECTED_PILOT_COUNT: Final[int] = 23
 # an import-time error too.
 _EXPECTED_PILOT_SET: Final[frozenset[str]] = frozenset(
     {
-        "SPY", "QQQ", "IWM", "DIA",
-        "XLK", "XLF", "XLE", "XLV", "XLI", "XLC", "XLU", "XLY", "XLP", "XLRE", "XLB",
-        "SMH", "XBI", "KRE", "ITB", "IYR", "XOP", "GDX", "ARKK",
+        "SPY",
+        "QQQ",
+        "IWM",
+        "DIA",
+        "XLK",
+        "XLF",
+        "XLE",
+        "XLV",
+        "XLI",
+        "XLC",
+        "XLU",
+        "XLY",
+        "XLP",
+        "XLRE",
+        "XLB",
+        "SMH",
+        "XBI",
+        "KRE",
+        "ITB",
+        "IYR",
+        "XOP",
+        "GDX",
+        "ARKK",
     }
 )
 _PILOT_TIERS: Final[tuple[str, str, str]] = (

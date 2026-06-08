@@ -54,14 +54,10 @@ def extract_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
         ValueError: if ``payload`` lacks a ``data`` key.
     """
     if "data" not in payload:
-        raise ValueError(
-            f"ORATS payload missing 'data' key; got keys={sorted(payload)}"
-        )
+        raise ValueError(f"ORATS payload missing 'data' key; got keys={sorted(payload)}")
     rows = payload["data"]
     if not isinstance(rows, list):
-        raise ValueError(
-            f"ORATS payload['data'] must be a list, got {type(rows).__name__}"
-        )
+        raise ValueError(f"ORATS payload['data'] must be a list, got {type(rows).__name__}")
     return rows
 
 
@@ -72,9 +68,7 @@ def first_row(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("ORATS payload['data'] is empty — no row to read")
     row = rows[0]
     if not isinstance(row, dict):
-        raise ValueError(
-            f"ORATS row must be a mapping, got {type(row).__name__}"
-        )
+        raise ValueError(f"ORATS row must be a mapping, got {type(row).__name__}")
     return row
 
 
@@ -94,9 +88,7 @@ def field_or_raise(row: dict[str, Any], field: str) -> float:
         )
     value = row[field]
     if value is None:
-        raise ValueError(
-            f"ORATS row field {field!r} is None — not safe to coerce"
-        )
+        raise ValueError(f"ORATS row field {field!r} is None — not safe to coerce")
     return float(value)
 
 

@@ -234,8 +234,7 @@ def _compute_features(
     spot_col: str | None = next((c for c in spot_col_candidates if c in df.columns), None)
     if spot_col is None:
         raise ValueError(
-            "No spot column found in merged frame; expected one of "
-            f"{spot_col_candidates}."
+            "No spot column found in merged frame; expected one of " f"{spot_col_candidates}."
         )
     df["x1_spy_logret_lag1"] = _compute_x1_lagged_logret(df[spot_col].astype("float64"))
 

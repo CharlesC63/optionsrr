@@ -49,7 +49,7 @@ import argparse
 import io
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,10 +64,10 @@ logger = logging.getLogger(__name__)
 # LOCK-013 LOCKED PARAMETERS — do not change without authoring a successor LOCK
 # ---------------------------------------------------------------------------
 
-ADF_THRESHOLD: float = 0.01          # ADF p-value cutoff
-FFD_THRESH: float = 1e-5             # mlfinpy fixed-window kernel drop threshold
+ADF_THRESHOLD: float = 0.01  # ADF p-value cutoff
+FFD_THRESH: float = 1e-5  # mlfinpy fixed-window kernel drop threshold
 SEARCH_GRID: np.ndarray = np.round(np.linspace(0.0, 1.0, 41), 6)  # 41 points, 0.025 step
-MIN_OBS: int = 20                     # ADF floor; matches per_ticker_lint.py
+MIN_OBS: int = 20  # ADF floor; matches per_ticker_lint.py
 
 # ---------------------------------------------------------------------------
 # Repository layout
@@ -156,7 +156,9 @@ def _load_close_series(s3: Any, ticker: str) -> pd.Series | None:
     """
     keys = _list_ticker_parquets(s3, ticker)
     if not keys:
-        logger.warning("%s: no parquet files found in s3://%s/%s/", ticker, ORATS_BUCKET, ORATS_PREFIX)
+        logger.warning(
+            "%s: no parquet files found in s3://%s/%s/", ticker, ORATS_BUCKET, ORATS_PREFIX
+        )
         return None
 
     frames: list[pd.DataFrame] = []
@@ -194,6 +196,7 @@ def _load_close_series(s3: Any, ticker: str) -> pd.Series | None:
 def _frac_diff_ffd_series(series: pd.Series, d: float, thresh: float = FFD_THRESH) -> pd.Series:
     """Fixed-window fractional differencing via mlfinpy."""
     from mlfinpy.util import frac_diff_ffd as _ffd  # type: ignore[import-untyped]
+
     frame = _ffd(series.to_frame(), diff_amt=d, thresh=thresh)
     if isinstance(frame, pd.DataFrame):
         out = frame.iloc[:, 0]
@@ -253,7 +256,7 @@ def _fit_ticker(
     fit_start = str(log_close.index.min().date())
     fit_end = str(log_close.index.max().date())
     n_obs = len(log_close)
-    fit_timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    fit_timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     new_frac_diff: dict[str, Any] = dict(existing_frac_diff)  # copy
     fitted_count = 0
@@ -272,7 +275,9 @@ def _fit_ticker(
         if result is None:
             logger.warning(
                 "%s/%s: no d in grid achieves ADF p-value <= %.3f — skipping",
-                ticker, feature_id, ADF_THRESHOLD,
+                ticker,
+                feature_id,
+                ADF_THRESHOLD,
             )
             continue
 
@@ -299,7 +304,10 @@ def _fit_ticker(
 
     logger.info(
         "%s: fitted %d features, skipped %d (already populated), %d eligible total",
-        ticker, fitted_count, skipped_count, len(eligible_features),
+        ticker,
+        fitted_count,
+        skipped_count,
+        len(eligible_features),
     )
     return new_frac_diff
 
@@ -309,7 +317,7 @@ def _write_ticker_yaml(ticker: str, frac_diff: dict[str, Any]) -> None:
     per_ticker_path = PER_TICKER_DIR / f"{ticker}.yaml"
     existing = _load_yaml(per_ticker_path)
     existing["frac_diff"] = frac_diff
-    existing["last_updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    existing["last_updated"] = datetime.now(UTC).strftime("%Y-%m-%d")
     with per_ticker_path.open("w", encoding="utf-8") as fh:
         yaml.dump(existing, fh, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
@@ -394,11 +402,14 @@ def main(argv: list[str] | None = None) -> int:
 
     logger.info(
         "fit_per_ticker_d: universe_version=%s, tickers=%d, eligible_features=%d",
-        universe_version, len(tickers), len(eligible_features),
+        universe_version,
+        len(tickers),
+        len(eligible_features),
     )
     logger.info(
         "LOCK-013 parameters: ADF_THRESHOLD=%.3f, FFD_THRESH=%.0e, grid=linspace(0,1,41)",
-        ADF_THRESHOLD, FFD_THRESH,
+        ADF_THRESHOLD,
+        FFD_THRESH,
     )
     logger.info("Source bucket: s3://%s/%s/ (LOCK-012)", ORATS_BUCKET, ORATS_PREFIX)
 

@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+
 from optionsr.indicators import HiLoPro
 from optionsr.indicators.hi_lo_pro import HiLoProParams, stochastic_full
 

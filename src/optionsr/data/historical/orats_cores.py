@@ -131,11 +131,11 @@ CORES_WORKERS = 8
 # ---------------------------------------------------------------------------
 
 OUTPUT_SCHEMA: dict[str, str] = {
-    "trade_date": "object",    # stored as string YYYY-MM-DD
+    "trade_date": "object",  # stored as string YYYY-MM-DD
     "ticker": "object",
-    "close": "float64",        # from dailies.clsPx  — SPY spot proxy for x1
-    "iv30d": "float64",        # from cores.iv30d/100 (decimal, 0..1)
-    "iv90d": "float64",        # from cores.iv90d/100 (decimal, 0..1)
+    "close": "float64",  # from dailies.clsPx  — SPY spot proxy for x1
+    "iv30d": "float64",  # from cores.iv30d/100 (decimal, 0..1)
+    "iv90d": "float64",  # from cores.iv90d/100 (decimal, 0..1)
     "iv_pctile1y": "float64",  # from cores.ivPctile1y (0-100 percentile score)
 }
 
@@ -196,9 +196,7 @@ def _parse_cores_rows(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
             {
                 "trade_date": str(row.get("tradeDate", "")),
                 "ticker": str(row.get("ticker", ticker)),
-                "iv_pctile1y": (
-                    float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")
-                ),
+                "iv_pctile1y": (float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")),
                 "iv30d": float(iv30d_raw) / 100.0 if iv30d_raw is not None else float("nan"),
                 "iv90d": float(iv90d_raw) / 100.0 if iv90d_raw is not None else float("nan"),
             }
@@ -261,9 +259,7 @@ def _parse_rows(rows: list[dict[str, Any]], ticker: str) -> pd.DataFrame:
             {
                 "trade_date": str(row.get("tradeDate", "")),
                 "ticker": str(row.get("ticker", ticker)),
-                "iv_pctile1y": (
-                    float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")
-                ),
+                "iv_pctile1y": (float(row["ivPctile1y"]) if "ivPctile1y" in row else float("nan")),
                 "iv90d": float(row["iv90d"]) if "iv90d" in row else float("nan"),
                 "iv30d": float(row["iv30d"]) if "iv30d" in row else float("nan"),
             }
@@ -334,14 +330,10 @@ def _fetch_cores_one_date(
         rows: list[dict[str, Any]] = payload.get("data", [])
         if not rows:
             logger.debug("ORATS /hist/cores: no data for %s %s", ticker, trade_date_str)
-            return pd.DataFrame(
-                columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"]
-            )
+            return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"])
         return _parse_cores_rows(rows, ticker)
     except Exception as exc:
-        logger.warning(
-            "ORATS /hist/cores fetch failed for %s %s: %s", ticker, trade_date_str, exc
-        )
+        logger.warning("ORATS /hist/cores fetch failed for %s %s: %s", ticker, trade_date_str, exc)
         return pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"])
 
 
@@ -450,9 +442,7 @@ def fetch_orats_cores_summaries(
                 )
 
     if not dailies_frames:
-        logger.warning(
-            "ORATS /hist/dailies returned no data for %s %s..%s", ticker, start, end
-        )
+        logger.warning("ORATS /hist/dailies returned no data for %s %s..%s", ticker, start, end)
         result = pd.DataFrame(columns=list(OUTPUT_SCHEMA.keys()))
         _write_result(result, is_s3, cache_bucket, prefix_base, local_base, ticker, start, end)
         return result
@@ -476,8 +466,7 @@ def fetch_orats_cores_summaries(
 
     with ThreadPoolExecutor(max_workers=CORES_WORKERS) as pool:
         futures = {
-            pool.submit(_fetch_cores_one_date, td, ticker, resolved_token): td
-            for td in trade_dates
+            pool.submit(_fetch_cores_one_date, td, ticker, resolved_token): td for td in trade_dates
         }
         completed = 0
         for future in as_completed(futures):
@@ -505,9 +494,7 @@ def fetch_orats_cores_summaries(
             subset=["trade_date", "ticker"]
         )
     else:
-        df_cores = pd.DataFrame(
-            columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"]
-        )
+        df_cores = pd.DataFrame(columns=["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"])
 
     # ------------------------------------------------------------------
     # Step 3: Left-join cores onto dailies (dailies is the base frame)
@@ -525,11 +512,7 @@ def fetch_orats_cores_summaries(
         if dtype == "float64":
             merged[col] = pd.to_numeric(merged[col], errors="coerce")
 
-    result = (
-        merged[list(OUTPUT_SCHEMA.keys())]
-        .sort_values("trade_date")
-        .reset_index(drop=True)
-    )
+    result = merged[list(OUTPUT_SCHEMA.keys())].sort_values("trade_date").reset_index(drop=True)
 
     _write_result(result, is_s3, cache_bucket, prefix_base, local_base, ticker, start, end)
     return result

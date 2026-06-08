@@ -124,7 +124,7 @@ class _AdvisoryLock:
         self._lock_path = lock_path
         self._fh = None
 
-    def __enter__(self) -> "_AdvisoryLock":
+    def __enter__(self) -> _AdvisoryLock:
         # Layer 1: intra-process (thread-safe).
         _THREAD_LOCK.acquire()
         # Layer 2: inter-process (advisory, POSIX only).

@@ -41,9 +41,7 @@ def test_resolve_uw_token_prefers_env(monkeypatch: pytest.MonkeyPatch, tmp_path)
     assert token == "env-token-xyz"
 
 
-def test_resolve_uw_token_falls_back_to_dotfile(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_falls_back_to_dotfile(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.delenv("UW_API_KEY", raising=False)
     dotfile = tmp_path / ".env"
     dotfile.write_text("UW_API_KEY=dotfile-token-abc\n")
@@ -51,9 +49,7 @@ def test_resolve_uw_token_falls_back_to_dotfile(
     assert token == "dotfile-token-abc"
 
 
-def test_resolve_uw_token_raises_when_no_source(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_raises_when_no_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.delenv("UW_API_KEY", raising=False)
     nowhere = tmp_path / "no_dotfile"
     with pytest.raises(UwAuthError, match="No UW token"):
@@ -156,12 +152,8 @@ def test_cache_key_includes_query_params() -> None:
         return httpx.Response(200, json={"data": [{"i": calls["n"]}]})
 
     client = _mock_client(handler)
-    client.fetch(
-        "/api/stock/{ticker}/net-prem-ticks", ticker="SPY", params={"limit": 10}
-    )
-    client.fetch(
-        "/api/stock/{ticker}/net-prem-ticks", ticker="SPY", params={"limit": 20}
-    )
+    client.fetch("/api/stock/{ticker}/net-prem-ticks", ticker="SPY", params={"limit": 10})
+    client.fetch("/api/stock/{ticker}/net-prem-ticks", ticker="SPY", params={"limit": 20})
     assert calls["n"] == 2  # different params → different cache keys
 
 

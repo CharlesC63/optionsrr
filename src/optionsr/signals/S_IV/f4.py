@@ -39,8 +39,7 @@ def compute(volspread_history: pd.Series) -> float:
     """Return Δ(volspread) over a 5-day lookback."""
     if not isinstance(volspread_history, pd.Series):
         raise TypeError(
-            f"volspread_history must be a pandas Series, got "
-            f"{type(volspread_history).__name__}"
+            f"volspread_history must be a pandas Series, got " f"{type(volspread_history).__name__}"
         )
     if len(volspread_history) < LOOKBACK_DAYS + 1:
         return math.nan

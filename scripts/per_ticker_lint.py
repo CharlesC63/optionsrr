@@ -32,7 +32,7 @@ from __future__ import annotations
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -60,9 +60,9 @@ class FitWindow(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    start: str = Field(..., min_length=1)   # ISO-8601 date or datetime
+    start: str = Field(..., min_length=1)  # ISO-8601 date or datetime
     end: str = Field(..., min_length=1)
-    n_obs: int = Field(..., ge=20)          # find_min_d's floor
+    n_obs: int = Field(..., ge=20)  # find_min_d's floor
 
     @field_validator("start", "end")
     @classmethod
@@ -99,7 +99,7 @@ class FracDiffEntry(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _adf_passes(self) -> "FracDiffEntry":
+    def _adf_passes(self) -> FracDiffEntry:
         if self.adf_pvalue > self.adf_threshold:
             raise ValueError(
                 f"adf_pvalue ({self.adf_pvalue}) must be <= "
@@ -199,8 +199,7 @@ def lint_file(
     expected = path.stem
     if card.ticker != expected:
         errors.append(
-            f"{path.name}: ticker ({card.ticker!r}) must match filename stem "
-            f"({expected!r})"
+            f"{path.name}: ticker ({card.ticker!r}) must match filename stem " f"({expected!r})"
         )
 
     # Invariant 2: universe membership
@@ -261,9 +260,7 @@ def main() -> int:
 
     all_errors: list[str] = []
     for path in files:
-        all_errors.extend(
-            lint_file(path, universe, universe_version, card_stationarity)
-        )
+        all_errors.extend(lint_file(path, universe, universe_version, card_stationarity))
 
     if all_errors:
         print(f"FAIL: {len(all_errors)} error(s) across {len(files)} file(s)")

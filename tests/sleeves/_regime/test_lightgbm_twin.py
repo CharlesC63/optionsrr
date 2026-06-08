@@ -143,16 +143,16 @@ def test_f1_threshold_floor_keeps_sensible_threshold() -> None:
     # Class prior 30%.  Build proba s.t. y=1 rows have mean 0.7, y=0
     # rows have mean 0.3 (separable but noisy).
     y_true = rng.choice([0, 1], size=n, p=[0.7, 0.3])
-    proba = np.where(
-        y_true == 1, rng.normal(0.7, 0.1, n), rng.normal(0.3, 0.1, n)
-    ).clip(0.001, 0.999)
+    proba = np.where(y_true == 1, rng.normal(0.7, 0.1, n), rng.normal(0.3, 0.1, n)).clip(
+        0.001, 0.999
+    )
     th = lightgbm_twin._best_f1_threshold(y_true, proba)
     pred_rate = float((proba >= th).mean())
     # Predicted positive rate should be within the relative band of the
     # empirical class prior (0.5 * 0.30 .. 1.5 * 0.30 = 0.15 .. 0.45).
-    assert 0.15 <= pred_rate <= 0.45, (
-        f"threshold {th:.3f} gave pred_rate {pred_rate:.3f} outside relative band"
-    )
+    assert (
+        0.15 <= pred_rate <= 0.45
+    ), f"threshold {th:.3f} gave pred_rate {pred_rate:.3f} outside relative band"
 
 
 def test_f1_threshold_fallback_class_prior_match() -> None:

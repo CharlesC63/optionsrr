@@ -48,9 +48,7 @@ def _build_history(*, today: float, mean: float, std: float, n: int = 80) -> pd.
     window_body = mean + z * std
     # Filler ahead of the window — never read by the 60d slice.
     filler = pd.Series([mean] * (n - 60), dtype=float)
-    return pd.concat(
-        [filler, window_body, pd.Series([today], dtype=float)], ignore_index=True
-    )
+    return pd.concat([filler, window_body, pd.Series([today], dtype=float)], ignore_index=True)
 
 
 def test_f1_zero_when_today_equals_mean() -> None:
@@ -221,9 +219,7 @@ def test_f5b_raises_when_both_payloads_none() -> None:
 
 def test_f5c_vrp(summaries_payload: dict, hist_hv_payload: dict) -> None:
     expected = 0.1623 - 0.1551
-    assert f5c_compute(summaries_payload, hist_hv_payload) == pytest.approx(
-        expected, abs=1e-9
-    )
+    assert f5c_compute(summaries_payload, hist_hv_payload) == pytest.approx(expected, abs=1e-9)
 
 
 # ---------------------------------------------------------------------------

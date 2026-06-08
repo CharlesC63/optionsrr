@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+
 from optionsr.indicators import ReadyAimFire
 from optionsr.indicators.ready_aim_fire import (
     STATE_AIM_LONG,

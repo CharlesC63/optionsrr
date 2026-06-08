@@ -33,35 +33,24 @@ class MassivePartition:
     month: int
 
     def parquet_filename(self) -> str:
-        return (
-            f"{self.ticker}_{self.asset_class}_"
-            f"{self.year:04d}-{self.month:02d}.parquet"
-        )
+        return f"{self.ticker}_{self.asset_class}_" f"{self.year:04d}-{self.month:02d}.parquet"
 
     def manifest_filename(self) -> str:
         return (
-            f"{self.ticker}_{self.asset_class}_"
-            f"{self.year:04d}-{self.month:02d}.manifest.json"
+            f"{self.ticker}_{self.asset_class}_" f"{self.year:04d}-{self.month:02d}.manifest.json"
         )
 
     def relative_dir(self) -> str:
         """Path under ``{prefix_base}/`` — no leading slash, no scheme."""
-        return (
-            f"{self.asset_class}/{self.ticker}/"
-            f"yyyy={self.year:04d}/mm={self.month:02d}"
-        )
+        return f"{self.asset_class}/{self.ticker}/" f"yyyy={self.year:04d}/mm={self.month:02d}"
 
     def s3_key(self, prefix_base: str, *, manifest: bool = False) -> str:
         """Full S3 key under ``{prefix_base}/<relative_dir>/<filename>``."""
-        filename = (
-            self.manifest_filename() if manifest else self.parquet_filename()
-        )
+        filename = self.manifest_filename() if manifest else self.parquet_filename()
         return f"{prefix_base.rstrip('/')}/{self.relative_dir()}/{filename}"
 
     def local_path(self, base: Path, *, manifest: bool = False) -> Path:
-        filename = (
-            self.manifest_filename() if manifest else self.parquet_filename()
-        )
+        filename = self.manifest_filename() if manifest else self.parquet_filename()
         return (
             base
             / "historical"

@@ -481,7 +481,9 @@ def _market_state_to_feature_vector(
     iv_avail = 1.0 if vix_val > 0 else 0.0
 
     feature_value_map: dict[str, float] = {
-        "x1_spy_logret_lag1": float(state.spy_logret_lag1) if state.spy_logret_lag1 is not None else 0.0,
+        "x1_spy_logret_lag1": float(state.spy_logret_lag1)
+        if state.spy_logret_lag1 is not None
+        else 0.0,
         "x2_spy_atm30iv": atm30iv,
         "x3_spy_vix_slope": float(state.vix_slope) if state.vix_slope is not None else 0.0,
         "x4_spy_gex_total": float(state.gex_total) if state.gex_total is not None else 0.0,

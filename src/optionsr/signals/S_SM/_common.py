@@ -68,9 +68,9 @@ F_TXN_DATE = "transaction_date"
 F_REPORTED_DATE = "reported_date"
 F_TICKER = "ticker"
 F_TXN_TYPE = "transaction_type"
-F_AMOUNT = "amount"           # raw string from UW
+F_AMOUNT = "amount"  # raw string from UW
 F_MEMBER = "member_name"
-F_SIGN = "txn_sign"           # derived: +1 for purchase, -1 for sale, 0 for exchange/unknown
+F_SIGN = "txn_sign"  # derived: +1 for purchase, -1 for sale, 0 for exchange/unknown
 F_DOLLARS = "amount_dollars"  # derived: midpoint dollar value of the range
 
 # Aliases UW has used for the same logical field across schema versions.
@@ -85,14 +85,10 @@ _MEMBER_ALIASES = ("member_name", "politician", "member", "name")
 def extract_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Return the list under ``payload['data']`` or raise ValueError."""
     if "data" not in payload:
-        raise ValueError(
-            f"UW payload missing 'data' key; got keys={sorted(payload)}"
-        )
+        raise ValueError(f"UW payload missing 'data' key; got keys={sorted(payload)}")
     rows = payload["data"]
     if not isinstance(rows, list):
-        raise ValueError(
-            f"UW payload['data'] must be a list, got {type(rows).__name__}"
-        )
+        raise ValueError(f"UW payload['data'] must be a list, got {type(rows).__name__}")
     return rows
 
 
@@ -131,9 +127,7 @@ def parse_amount_dollars(amount: Any) -> float:
     """
     if amount is None:
         return math.nan
-    if isinstance(amount, int | float) and not (
-        isinstance(amount, float) and math.isnan(amount)
-    ):
+    if isinstance(amount, int | float) and not (isinstance(amount, float) and math.isnan(amount)):
         return float(amount)
     if not isinstance(amount, str) or not amount.strip():
         return math.nan
@@ -207,12 +201,9 @@ def rows_to_frame(payload: dict[str, Any]) -> pd.DataFrame:
     # column of all-``NaT`` does not remain ``datetime64[ns]`` (which would
     # then refuse comparison against a plain ``datetime.date`` cutoff in
     # ``apply_stock_act_lag``).
-    frame[F_TXN_DATE] = (
-        pd.to_datetime(frame[F_TXN_DATE], errors="coerce").dt.date.astype(object)
-    )
-    frame[F_REPORTED_DATE] = (
-        pd.to_datetime(frame[F_REPORTED_DATE], errors="coerce")
-        .dt.date.astype(object)
+    frame[F_TXN_DATE] = pd.to_datetime(frame[F_TXN_DATE], errors="coerce").dt.date.astype(object)
+    frame[F_REPORTED_DATE] = pd.to_datetime(frame[F_REPORTED_DATE], errors="coerce").dt.date.astype(
+        object
     )
 
     frame[F_SIGN] = frame[F_TXN_TYPE].map(sign_from_txn_type).astype(int)
@@ -240,9 +231,7 @@ def apply_stock_act_lag(
     return frame.loc[mask].reset_index(drop=True)
 
 
-def select_top_leaders(
-    frame: pd.DataFrame, *, top_n: int = 10
-) -> pd.DataFrame:
+def select_top_leaders(frame: pd.DataFrame, *, top_n: int = 10) -> pd.DataFrame:
     """Filter ``frame`` to trades by the top-``top_n`` most-active members.
 
     "Most active" is measured by raw trade count over the window in

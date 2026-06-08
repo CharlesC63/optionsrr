@@ -323,12 +323,8 @@ def test_f13_accepts_string_as_of(congress_payload: dict) -> None:
 
 
 def test_f13_ticker_is_case_insensitive(congress_payload: dict) -> None:
-    val_upper = f13_compute(
-        congress_payload, ticker="SPY", as_of=dt.date(2026, 5, 16)
-    )
-    val_lower = f13_compute(
-        congress_payload, ticker="spy", as_of=dt.date(2026, 5, 16)
-    )
+    val_upper = f13_compute(congress_payload, ticker="SPY", as_of=dt.date(2026, 5, 16))
+    val_lower = f13_compute(congress_payload, ticker="spy", as_of=dt.date(2026, 5, 16))
     assert val_upper == val_lower
 
 
@@ -364,15 +360,9 @@ def test_f13_pitfall_3_is_hard_guarded(congress_payload: dict) -> None:
     sleeve emits whatever they ask for, but the strategy layer is
     where confirmation-only discipline lives.
     """
-    val_default = f13_compute(
-        congress_payload, ticker="SPY", as_of=dt.date(2026, 5, 16)
-    )
-    val_no_lag = f13_compute(
-        congress_payload, ticker="SPY", as_of=dt.date(2026, 5, 16), lag_days=0
-    )
+    val_default = f13_compute(congress_payload, ticker="SPY", as_of=dt.date(2026, 5, 16))
+    val_no_lag = f13_compute(congress_payload, ticker="SPY", as_of=dt.date(2026, 5, 16), lag_days=0)
     # Without lag, the two within-window trades (Pelosi Purchase $75k mid
     # and Tuberville Sale $32,500.5 mid) get added: +75,000.5 - 32,500.5
     # = +42,500.0 over the default value.
-    assert math.isclose(
-        val_no_lag - val_default, 42_500.0, abs_tol=1e-6
-    )
+    assert math.isclose(val_no_lag - val_default, 42_500.0, abs_tol=1e-6)

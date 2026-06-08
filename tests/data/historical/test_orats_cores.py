@@ -137,14 +137,19 @@ class TestParseCoresRows:
 
         # /hist/cores returns iv30d/iv90d in percent (0-100), ivPctile1y as 0-100 score.
         rows = [
-            {"ticker": "SPY", "tradeDate": "2023-01-03", "ivPctile1y": 72.0,
-             "iv30d": 21.05, "iv90d": 23.41},
+            {
+                "ticker": "SPY",
+                "tradeDate": "2023-01-03",
+                "ivPctile1y": 72.0,
+                "iv30d": 21.05,
+                "iv90d": 23.41,
+            },
         ]
         df = _parse_cores_rows(rows, "SPY")
         assert list(df.columns) == ["trade_date", "ticker", "iv_pctile1y", "iv30d", "iv90d"]
-        assert df["iv_pctile1y"].iloc[0] == pytest.approx(72.0)    # stored as 0-100 score
-        assert df["iv30d"].iloc[0] == pytest.approx(0.2105)        # 21.05 / 100
-        assert df["iv90d"].iloc[0] == pytest.approx(0.2341)        # 23.41 / 100
+        assert df["iv_pctile1y"].iloc[0] == pytest.approx(72.0)  # stored as 0-100 score
+        assert df["iv30d"].iloc[0] == pytest.approx(0.2105)  # 21.05 / 100
+        assert df["iv90d"].iloc[0] == pytest.approx(0.2341)  # 23.41 / 100
 
     def test_missing_field_becomes_nan(self):
         from optionsr.data.historical.orats_cores import _parse_cores_rows
@@ -319,8 +324,8 @@ class TestThreeEndpointJoin:
         # Spot-check values.  Cores fixture has percent form (21.05, 23.41) -> /100 = decimal.
         row0 = df[df["trade_date"] == "2023-01-03"].iloc[0]
         assert row0["close"] == pytest.approx(380.35)
-        assert row0["iv30d"] == pytest.approx(0.2105)   # 21.05 / 100
-        assert row0["iv90d"] == pytest.approx(0.2341)   # 23.41 / 100
+        assert row0["iv30d"] == pytest.approx(0.2105)  # 21.05 / 100
+        assert row0["iv90d"] == pytest.approx(0.2341)  # 23.41 / 100
         assert row0["iv_pctile1y"] == pytest.approx(72.0)  # stored as 0-100 score
 
     def test_dailies_only_missing_iv(self, tmp_path, monkeypatch):
@@ -379,9 +384,7 @@ class TestThreeEndpointJoin:
             )
 
         # Left join from dailies: 5 rows total
-        assert len(df) == 5, (
-            f"Expected 5 rows (left join from dailies), got {len(df)}"
-        )
+        assert len(df) == 5, f"Expected 5 rows (left join from dailies), got {len(df)}"
         # First 3 rows have IV data; last 2 rows have NaN IV
         rows_with_iv = df[df["iv30d"].notna()]
         rows_without_iv = df[df["iv30d"].isna()]
@@ -412,12 +415,12 @@ class TestThreeEndpointJoin:
                 token="test-token",
             )
 
-        assert (df["iv30d"] >= 0).all() and (df["iv30d"] <= 1).all(), (
-            f"iv30d out of [0,1] range: {df['iv30d'].tolist()}"
-        )
-        assert (df["iv90d"] >= 0).all() and (df["iv90d"] <= 1).all(), (
-            f"iv90d out of [0,1] range: {df['iv90d'].tolist()}"
-        )
+        assert (df["iv30d"] >= 0).all() and (
+            df["iv30d"] <= 1
+        ).all(), f"iv30d out of [0,1] range: {df['iv30d'].tolist()}"
+        assert (df["iv90d"] >= 0).all() and (
+            df["iv90d"] <= 1
+        ).all(), f"iv90d out of [0,1] range: {df['iv90d'].tolist()}"
 
     def test_close_column_populated_from_dailies(self, tmp_path, monkeypatch):
         """close column is sourced from dailies.clsPx, not from GEX proxy."""

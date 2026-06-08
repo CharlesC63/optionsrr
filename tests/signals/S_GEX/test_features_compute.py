@@ -223,9 +223,7 @@ def test_f6_raises_on_empty() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_f7_returns_expected_value(
-    spot_exposures_spy: dict, orats_summaries_spy: dict
-) -> None:
+def test_f7_returns_expected_value(spot_exposures_spy: dict, orats_summaries_spy: dict) -> None:
     val = f7_compute(spot_exposures_spy, orats_summaries_spy)
     # Spot 580, flip ~582.963, iv30d 0.18 -> sigma ~29.93 -> distance ~-0.099.
     assert math.isclose(val, -0.098995, abs_tol=1e-3)

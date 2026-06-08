@@ -35,17 +35,13 @@ from optionsr.signals.S_DP.client import ENDPOINTS, SDpClient
 # ---------------------------------------------------------------------------
 
 
-def test_resolve_uw_token_prefers_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_prefers_env(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setenv("UW_API_KEY", "env-token-dp")
     token = resolve_uw_token(secret_id="optionsr/test/nope")
     assert token == "env-token-dp"
 
 
-def test_resolve_uw_token_falls_back_to_dotfile(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_falls_back_to_dotfile(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.delenv("UW_API_KEY", raising=False)
     dotfile = tmp_path / ".env"
     dotfile.write_text("UW_API_KEY=dotfile-token-dp\n")
@@ -53,9 +49,7 @@ def test_resolve_uw_token_falls_back_to_dotfile(
     assert token == "dotfile-token-dp"
 
 
-def test_resolve_uw_token_raises_when_no_source(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
+def test_resolve_uw_token_raises_when_no_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.delenv("UW_API_KEY", raising=False)
     nowhere = tmp_path / "no_dotfile"
     with pytest.raises(UwAuthError, match="No UW token"):

@@ -42,9 +42,7 @@ def test_resolve_token_from_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
     assert token == "env-token-abc"
 
 
-def test_resolve_token_from_env_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_resolve_token_from_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env_path = tmp_path / "env"
     env_path.write_text("ORATS_TOKEN=file-token-xyz\nOTHER=ignored\n")
     monkeypatch.delenv("ORATS_TOKEN", raising=False)
@@ -52,9 +50,7 @@ def test_resolve_token_from_env_file(
     assert token == "file-token-xyz"
 
 
-def test_resolve_token_strips_quotes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_resolve_token_strips_quotes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env_path = tmp_path / "env"
     env_path.write_text('ORATS_TOKEN="quoted-token"\n')
     monkeypatch.delenv("ORATS_TOKEN", raising=False)
@@ -87,12 +83,7 @@ def test_default_env_file_path_is_home_optionsrr_env() -> None:
 
 def test_load_env_file_tolerates_comments_and_blanks(tmp_path: Path) -> None:
     env = tmp_path / ".env"
-    env.write_text(
-        "# comment\n"
-        "\n"
-        "ORATS_TOKEN=abc\n"
-        "  TRIMMED  =  def  \n"
-    )
+    env.write_text("# comment\n" "\n" "ORATS_TOKEN=abc\n" "  TRIMMED  =  def  \n")
     result = _load_env_file(env)
     assert result["ORATS_TOKEN"] == "abc"
     assert result["TRIMMED"] == "def"
@@ -253,9 +244,7 @@ class _RecordingSnapshotter:
         endpoint: str,
         payload: dict[str, Any],
     ) -> None:
-        self.calls.append(
-            {"ticker": ticker, "trade_date": trade_date, "endpoint": endpoint}
-        )
+        self.calls.append({"ticker": ticker, "trade_date": trade_date, "endpoint": endpoint})
 
 
 def test_snapshot_fires_for_strikes_summaries_cores() -> None:

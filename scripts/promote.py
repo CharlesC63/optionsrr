@@ -136,9 +136,11 @@ SHA256_REQUIRED_SLOTS = {"current_paper", "current_live"}
 
 # Per-fold metrics legally storable in registry entries.
 # New entries require explicit Lead-Infra review — no silent additions.
-ALLOWED_PER_FOLD_METRICS: frozenset[str] = frozenset({
-    "agreement_pct_by_fold",
-})
+ALLOWED_PER_FOLD_METRICS: frozenset[str] = frozenset(
+    {
+        "agreement_pct_by_fold",
+    }
+)
 
 # Exactly 64 lowercase hex characters.
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -391,9 +393,7 @@ def _write_amend_log(
 # ---------------------------------------------------------------------------
 
 
-def _load_existing_entry(
-    registry: dict[str, Any], slot: str, key: str
-) -> dict[str, Any] | None:
+def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[str, Any] | None:
     """Return the existing entry at ``registry[slot][key]``, or ``None`` if absent."""
     slot_data: dict[str, Any] = registry.get(slot, {})
     return slot_data.get(key, None)

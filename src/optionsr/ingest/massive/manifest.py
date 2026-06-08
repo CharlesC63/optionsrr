@@ -70,9 +70,7 @@ def row_key_hash(df: pd.DataFrame, asset_class: str) -> str:
     pk_cols = list(schema.primary_key)
     missing = [c for c in pk_cols if c not in df.columns]
     if missing:
-        raise ValueError(
-            f"{asset_class}: cannot hash row keys — missing PK columns {missing}"
-        )
+        raise ValueError(f"{asset_class}: cannot hash row keys — missing PK columns {missing}")
 
     sub = df[pk_cols].astype(str)
     sub = sub.sort_values(by=pk_cols, kind="mergesort").reset_index(drop=True)
