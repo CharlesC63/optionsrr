@@ -25,7 +25,11 @@ dependencies = [
     "mlfinpy>=0.1,<0.2",
 
     # === Broker / data IO ===
-    "ib-async>=1.0,<2.0",
+    # Broker SDK = tastytrade (tastyware), pinned tastytrade>=12.4,<13 per LOCK-028.
+    # NOT a resolved dependency here: tastytrade 12.x requires httpx>=0.28.1, which
+    # conflicts with the pinned data-stack httpx<0.28. It is installed in the
+    # execution/verify environment only (the adapter lazy-imports it); the httpx
+    # unification is deferred to a future LOCK. IBKR/ib_async retired (LOCK-028).
     "httpx>=0.27,<0.28",
     "vcrpy>=6.0,<7.0",
     "exchange-calendars>=4.5,<5.0",

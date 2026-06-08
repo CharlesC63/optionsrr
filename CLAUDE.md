@@ -18,7 +18,7 @@ You are working on OptionsRR. Before doing anything in this repo, do exactly thi
 - AFML pipeline per `OptionsRR_CLAUDE_MANUAL.md` §5. Locked params.
 - Three groups, three legal interfaces. No cross-talk except via `models/registry.yaml`,
   `LOCK-NN.md`, and `@stable_contract`.
-- `ib_async`. Never `ib_insync`.
+- Broker = tastytrade via the pinned `tastytrade` SDK (LOCK-028). `ib_async`/IBKR retired; never `ib_insync`.
 - `mypy --strict` runs only on `src/optionsr/contracts.py`.
 
 ## Guild allow/deny
