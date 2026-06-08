@@ -7175,3 +7175,31 @@ source. (3) Documented the **three conventions** (Massive=RAW, dailies=ADJUSTED,
 "refuted" text. (4) `orats_lake` docstring states the convention; new `test_lake_conventions.py`
 covers the moneyness landmine (hermetic) + a live SMH two-source check (`@pytest.mark.s3`).
 **Lesson:** never verify splits against an adjusted series; the raw Massive bars are source of truth.
+
+## 2026-06-08 · Quants · PR-Regime-Validation-Audit — regime_v0_1_0 look-ahead audit (AMBER; serve-decoder fix required)
+
+Independently validated the HMM regime classifier for look-ahead before the autonomous loop
+conditions on it. **Verdict AMBER.** Two independent passes (a causal-decode CPCV re-run +
+a from-scratch replication subagent) agree.
+
+**Concerns confirmed/corrected:** (1) Look-ahead/"global Viterbi labels" — **REFUTED + mis-stated**:
+the CPCV refits the HMM per-fold on train and decodes the test fold separately (train.py:205-207),
+not globally; replacing the test Viterbi with a causal online **forward filter** moves the AUC
+0.739→0.749 (filter agrees 98.3% with Viterbi); the subagent independently measured joint-vs-block
+Viterbi at 99.91% agreement (AUC Δ +0.0016). Recorded `lightgbm_auc=0.7240908` is provenance-exact
+(mean of the 24 stored per-fold `lgb_auc`) and reproducible from scratch (0.75-0.79). (2) **Train/serve
+mismatch — CONFIRMED, material**: the served decoder (agents/regime.py) is a memoryless single-obs
+argmax — 19% flicker vs Viterbi, and `trend_up` collapses to 0.5% served (vs 14% Viterbi). (3)
+Agreement circularity — CONFIRMED (structural).
+
+**Deliverables:** `REGIME_VALIDATION_AUDIT_2026-06-08.md` (+ results.json) verdict; new tested
+`sleeves/_regime/causal_decode.py` (forward-filter + single-obs decoders); `scripts/regime_validation/
+causal_audit.py`; corrective handoff `PR-Regime-Serve-Decoder-Fix` (switch the server to causal
+forward-filtering — causal AND 98% faithful to the validated decode; Runtime lane, no re-fit).
+
+**Loop guidance:** AMBER ⇒ may condition on regime, but only at coarse granularity where the
+decoders agree (high_vol vs not), and not on served `trend_up`, until the serve-decoder fix lands.
+
+**Hygiene:** read-only on `models/registry.yaml` / `agents/` / LOCK / weights; no promotion; regime
+stays current_paper. New code in Quants-allowed `sleeves/_regime/**` + scripts; hermetic tests; no
+Claude trailers.
