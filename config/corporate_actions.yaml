@@ -81,3 +81,24 @@ splits:
     ratio: 2.0            # 2:1 forward split (Consumer Discretionary Select Sector SPDR)
     # massive close   238.14 -> 119.73  (ratio 0.5028)
     # cores pxAtmIv   237.59 -> 119.66  (ratio 0.5036)
+
+  # --- 2026-06-08 audit addition (PR research-lake-wiring) ---------------------
+  # The six entries above are the vendor-verified 2026-06-03 set (forward 2:1
+  # splits, confirmed in both vendors). The 2026-06-08 live-lake audit
+  # (RESEARCH_DATA_LAKE.md) enumerated the FULL split surface for the 21-ETF
+  # options-research universe and found ONE additional event the 2020-2026
+  # forward-split scan above did not cover — it predates the SMH window AND is a
+  # REVERSE split: XOP 1:4 (2020-03-30). It is registered here so the whole 21-ETF
+  # universe is covered by read-time back-adjustment + the detect_unregistered_splits
+  # guard; WITHOUT it, any XOP series spanning 2020-03-30 raises
+  # UnregisteredSplitError (the reverse-1:4 band catches the ~4.0x close jump).
+  #
+  # UNVERIFIED — pending the integrity-audit step (needs S3 read). The vendor close
+  # ratios are intentionally left as placeholders; scripts/audit_research_lake.py's
+  # split-jump scan confirms the back-adjusted XOP series has no residual jump and
+  # these comments get filled once the audit runs with credentials.
+  - ticker: XOP
+    ex_date: 2020-03-30
+    ratio: 0.25          # 1:4 REVERSE split (SPDR S&P Oil & Gas Expl. & Prod. ETF)
+    # massive close   <pre> -> <post>  (ratio ~4.0)   [UNVERIFIED — fill at audit]
+    # cores pxAtmIv   <pre> -> <post>  (ratio ~4.0)   [UNVERIFIED — fill at audit]

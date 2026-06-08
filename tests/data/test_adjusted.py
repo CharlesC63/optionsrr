@@ -208,16 +208,20 @@ def test_load_adjusted_guard_can_be_disabled(monkeypatch: pytest.MonkeyPatch) ->
 # --- corporate-actions table -------------------------------------------------
 
 
-def test_real_corporate_actions_file_parses_six_2to1_splits() -> None:
+def test_real_corporate_actions_file_parses_the_etf_split_surface() -> None:
     actions = load_corporate_actions(DEFAULT_ACTIONS_PATH)
     flat = [sp for sps in actions.values() for sp in sps]
-    assert len(flat) == 6
-    assert all(sp.ratio == 2.0 for sp in flat)
-    assert {sp.ticker for sp in flat} == {"SMH", "XLB", "XLE", "XLK", "XLU", "XLY"}
+    # Six vendor-verified forward 2:1 splits + the 2026-06-08 XOP 1:4 reverse addition.
+    assert len(flat) == 7
+    forward = {sp.ticker for sp in flat if sp.ratio == 2.0}
+    assert forward == {"SMH", "XLB", "XLE", "XLK", "XLU", "XLY"}
     smh = actions["SMH"]
     assert smh[0].ex_date == dt.date(2023, 5, 5)
     for tk in ("XLB", "XLE", "XLK", "XLU", "XLY"):
         assert actions[tk][0].ex_date == dt.date(2025, 12, 5)
+    # XOP reverse split (1:4 → ratio 0.25), audit-added 2026-06-08.
+    assert actions["XOP"][0].ratio == 0.25
+    assert actions["XOP"][0].ex_date == dt.date(2020, 3, 30)
 
 
 def test_load_corporate_actions_missing_file_returns_empty(tmp_path) -> None:
