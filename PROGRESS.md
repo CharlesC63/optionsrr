@@ -7146,3 +7146,14 @@ vendor-verified forward splits; `test_adjusted` restored; `test_corporate_action
 now asserts XOP-not-registered + a synthetic reverse-split golden; data dictionary updated.
 Smoke-test also confirmed AWS access works and the live lake schema matches the loader
 exactly (cores percent→decimal normalisation correct; strikes mid_iv decimal ~0.12 ATM).
+
+### AUDIT RAN (2026-06-08, optionsrr profile) — GREEN, 2 audit-code bugs fixed
+Ran `scripts/audit_research_lake.py` over 2024-Q2 against the live lake: **verdict GREEN,
+176 (ticker,dataset) cells (22×8), 0 findings**; all 22 chain tickers have non-empty
+`strikes` (XLC = 79,238 rows → the "21 vs 22" is empirically **22**). The run surfaced and
+fixed two real audit-code bugs the hermetic tests missed: (1) the single-name check called
+`load_iv(strikes)` which correctly raises `NonChainTickerError` → changed to a positive
+`dailies` check; (2) `load_bars` used massive_loader's no-profile client → injected the
+`optionsrr` client_factory. Report + coverage manifest committed under
+`optionsr_logs/audits/` (bounded 2024-Q2 first run; the split-jump scan over the real split
+dates was verified manually — SMH/forward 2:1 confirmed, XOP refuted).

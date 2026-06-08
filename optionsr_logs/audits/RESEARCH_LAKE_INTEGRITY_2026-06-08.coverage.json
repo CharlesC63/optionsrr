@@ -1,0 +1,1415 @@
+{
+  "as_of": "2026-06-08",
+  "verdict": "GREEN",
+  "coverage": [
+    {
+      "ticker": "DIA",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "monies_forecast",
+      "rows": 24801,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "monies_implied",
+      "rows": 24801,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "strikes",
+      "rows": 224230,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "DIA",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "monies_forecast",
+      "rows": 25032,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "monies_implied",
+      "rows": 22302,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-18",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "strikes",
+      "rows": 92758,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "GDX",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "monies_forecast",
+      "rows": 14427,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "monies_implied",
+      "rows": 14427,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "strikes",
+      "rows": 74224,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "ITB",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "monies_forecast",
+      "rows": 40950,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "monies_implied",
+      "rows": 40950,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "strikes",
+      "rows": 283892,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IWM",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "monies_forecast",
+      "rows": 15120,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "monies_implied",
+      "rows": 15120,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "strikes",
+      "rows": 63644,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "IYR",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "monies_forecast",
+      "rows": 27804,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "monies_implied",
+      "rows": 32088,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "strikes",
+      "rows": 113268,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "KRE",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "monies_forecast",
+      "rows": 41790,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "monies_implied",
+      "rows": 41790,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "strikes",
+      "rows": 499462,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "QQQ",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "monies_forecast",
+      "rows": 20391,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "monies_implied",
+      "rows": 20391,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "strikes",
+      "rows": 161920,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SMH",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "monies_forecast",
+      "rows": 47082,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "monies_implied",
+      "rows": 47082,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "strikes",
+      "rows": 538576,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "SPY",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "monies_forecast",
+      "rows": 26964,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "monies_implied",
+      "rows": 26964,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "strikes",
+      "rows": 124308,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XBI",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "monies_forecast",
+      "rows": 11445,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "monies_implied",
+      "rows": 11445,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "strikes",
+      "rows": 49306,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLB",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "monies_forecast",
+      "rows": 16863,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "monies_implied",
+      "rows": 16863,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "strikes",
+      "rows": 79238,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLC",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "monies_forecast",
+      "rows": 28812,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "monies_implied",
+      "rows": 28812,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "strikes",
+      "rows": 123016,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLE",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "ivrank",
+      "rows": 56,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "monies_forecast",
+      "rows": 30975,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "monies_implied",
+      "rows": 30975,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "strikes",
+      "rows": 103070,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLF",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "hvs",
+      "rows": 59,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "monies_forecast",
+      "rows": 17598,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "monies_implied",
+      "rows": 17598,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "strikes",
+      "rows": 92398,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLI",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "monies_forecast",
+      "rows": 23814,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "monies_implied",
+      "rows": 23814,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "strikes",
+      "rows": 140820,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLK",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "ivrank",
+      "rows": 61,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "monies_forecast",
+      "rows": 18942,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "monies_implied",
+      "rows": 18942,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "strikes",
+      "rows": 74310,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLP",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "monies_forecast",
+      "rows": 9387,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "monies_implied",
+      "rows": 9387,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "strikes",
+      "rows": 22178,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLRE",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "monies_forecast",
+      "rows": 24906,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "monies_implied",
+      "rows": 24906,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "strikes",
+      "rows": 96686,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLU",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "monies_forecast",
+      "rows": 20706,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "monies_implied",
+      "rows": 20706,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "strikes",
+      "rows": 112364,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLV",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "monies_forecast",
+      "rows": 17976,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "monies_implied",
+      "rows": 17976,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "strikes",
+      "rows": 103702,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XLY",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "cores",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "dailies",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "hvs",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "ivrank",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "monies_forecast",
+      "rows": 19446,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "monies_implied",
+      "rows": 19446,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "strikes",
+      "rows": 110402,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    },
+    {
+      "ticker": "XOP",
+      "dataset": "summaries",
+      "rows": 63,
+      "first_date": "2024-04-01",
+      "last_date": "2024-06-28",
+      "null_rate_identity": 0.0
+    }
+  ],
+  "findings": []
+}

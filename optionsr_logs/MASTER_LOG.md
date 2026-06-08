@@ -1053,3 +1053,7 @@ plumbing, no new hypotheses or trials (N unchanged).
 (2020-03-30) was REFUTED by the live lake (0 split-band jumps in XOP 2016-2026) and REMOVED —
 it would have injected a phantom 4x discontinuity. Split surface is the 6 vendor-verified
 forward splits. Loader schema/IV-scale confirmed against real data.
+
+**AUDIT RAN (optionsrr profile, 2024-Q2):** GREEN, 176 cells, 0 findings; all 22 chain
+tickers have strikes (XLC confirmed → universe is 22). Fixed 2 audit-code bugs (single-name
+check raised NonChainTickerError; load_bars lacked the optionsrr profile). Report committed.

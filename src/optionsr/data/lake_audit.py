@@ -152,15 +152,17 @@ def audit_lake(
                     )
                 )
 
-    # --- single names: must have 'dailies', must NOT have 'strikes' ----------
+    # --- single names: must carry 'dailies' (they have NO chain by construction,
+    #     so we check the positive — bars present — not strikes, which the loader
+    #     refuses for non-chain tickers) -------------------------------------------
     for ticker in single_names:
-        chain = load_iv(ticker, "strikes", start=start, end=end)
-        if not chain.empty:
+        dailies = load_iv(ticker, "dailies", start=start, end=end)
+        if dailies.empty:
             findings.append(
                 AuditFinding(
                     "AMBER",
-                    "unexpected_chain",
-                    f"{ticker}: single name unexpectedly has chain rows",
+                    "single_name_no_dailies",
+                    f"{ticker}: single name missing expected 'dailies' bars",
                 )
             )
 

@@ -64,6 +64,23 @@ class TestAuditLake:
         # coverage: 2 chain tickers x 2 datasets
         assert len(result.coverage) == 4
 
+    def test_single_name_missing_dailies_flagged(self) -> None:
+        # Single name with empty 'dailies' → AMBER (the audit checks dailies, never
+        # strikes, for non-chain names — so it never trips NonChainTickerError).
+        result = audit_lake(
+            chain_tickers=[],
+            single_names=["AAPL"],
+            index_tickers=[],
+            datasets=["dailies"],
+            start=date(2024, 1, 1),
+            end=date(2024, 1, 31),
+            load_iv=lambda t, d, *, start, end: pd.DataFrame(),
+            load_bars=lambda tickers, *, start, end: _bars([("2024-01-02", "X", 1.0)]),
+            actions={},
+            as_of="2026-06-08",
+        )
+        assert any(f.category == "single_name_no_dailies" for f in result.findings)
+
     def test_red_when_chain_missing(self) -> None:
         result = audit_lake(
             chain_tickers=["SPY"],

@@ -39,13 +39,22 @@ def main() -> int:
     # Imported lazily so --help and unit tests never construct an S3 client.
     from optionsr.data import lake_audit, orats_lake
     from optionsr.data.adjusted import load_corporate_actions
+    from optionsr.data.historical._orats_base import _get_s3_client
     from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
         load_massive_panel,
     )
 
     def load_bars(tickers: list[str], *, start: date, end: date):
         asset_class = "indices" if any(t.startswith("^") for t in tickers) else "equities"
-        return load_massive_panel(tickers, start=start, end=end, asset_class=asset_class)
+        # massive_loader defaults to the no-profile credential chain; the lake lives
+        # under the boto3 'optionsrr' profile, so inject that client (same as orats_lake).
+        return load_massive_panel(
+            tickers,
+            start=start,
+            end=end,
+            asset_class=asset_class,
+            client_factory=_get_s3_client,
+        )
 
     result = lake_audit.audit_lake(
         chain_tickers=sorted(orats_lake.CHAIN_UNIVERSE),
