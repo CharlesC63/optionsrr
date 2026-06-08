@@ -1,0 +1,274 @@
+"""Hermetic tests for EdgeCampaignRunner (Task 2): orchestration only.
+
+The real simulators + lake loaders are injected as tiny fakes — these tests
+exercise the runner's trigger build, the disjoint discovery/OOS split (#113), the
+series extraction, the cemetery cell, and the blocked-on-data / -engine routing.
+The real lake/sim path is exercised only by the operator smoke (Task 7), never CI.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from optionsr.agents.research.campaign_runner import (
+    EdgeCampaignRunner,
+    _lake_long_to_wide_chain,
+)
+from optionsr.agents.research.edge_backlog import seed_edge_ids, spec_for
+from optionsr.agents.research.types import Hypothesis
+
+_DISC = (dt.date(2023, 1, 1), dt.date(2023, 6, 30))
+_OOS = (dt.date(2023, 7, 1), dt.date(2023, 12, 31))
+_NOW = datetime(2023, 1, 1, tzinfo=UTC)
+
+
+def _hyp(edge_id: str) -> Hypothesis:
+    return Hypothesis(
+        hypothesis_id="H1",
+        sleeve_id=edge_id,
+        edge_id=edge_id,
+        mechanism="a real mechanism statement for the test",
+        as_of=_NOW,
+    )
+
+
+def _runnable_edge_id() -> str:
+    # EDGE-02 (iv_pctile_1y > 95, iron_condor) — runnable with a known column.
+    return "EDGE-02-ivpctile-extreme-short"
+
+
+def _fake_iv_loader_factory(column: str = "iv_pctile_1y"):
+    """Return SPY data with the trigger column above threshold; empty otherwise."""
+
+    def _loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+        if ticker != "SPY":
+            return pd.DataFrame(columns=["trade_date", column])
+        rows = [
+            ("2023-02-01", 96.0),
+            ("2023-03-01", 97.0),
+            ("2023-04-01", 98.0),  # discovery (3)
+            ("2023-08-01", 99.0),
+            ("2023-09-01", 96.5),  # oos (2)
+        ]
+        return pd.DataFrame({"trade_date": [r[0] for r in rows], column: [r[1] for r in rows]})
+
+    return _loader
+
+
+def _fake_ic_sim(triggers: pd.DataFrame, **_kwargs: object) -> tuple[pd.DataFrame, pd.DataFrame]:
+    pnl = triggers[["ticker", "trade_date"]].copy()
+    pnl["net_pnl"] = [10.0 * (i + 1) if i % 2 == 0 else -5.0 for i in range(len(pnl))]
+    skips = pd.DataFrame(columns=["ticker", "trade_date", "reason", "detail"])
+    return pnl, skips
+
+
+def _make_runner(**overrides: object) -> EdgeCampaignRunner:
+    defaults: dict[str, object] = {
+        "discovery_window": _DISC,
+        "oos_window": _OOS,
+        "iv_loader": _fake_iv_loader_factory(),
+        "chain_loader": lambda _t, _d: None,
+        "underlying_loader": lambda _t, _d: None,
+        "ic_sim": _fake_ic_sim,
+        "dv_sim": _fake_ic_sim,
+        "binom_test": lambda _k, _n, _p: 0.04,
+    }
+    defaults.update(overrides)
+    return EdgeCampaignRunner(**defaults)  # type: ignore[arg-type]
+
+
+def test_runnable_edge_produces_disjoint_series(tmp_path: Path) -> None:
+    runner = _make_runner(artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+
+    assert result.status == "ok"
+    assert len(result.net_pnls) == 3  # discovery events
+    assert len(result.edges) == 3
+    assert len(result.event_times) == 3
+    assert len(result.oos_net_stopfill) == 2  # oos events
+    assert len(result.oos_event_times) == 2
+    # discovery / OOS event times fall in their windows (disjoint).
+    assert all(_DISC[0] <= e.date() <= _DISC[1] for e in result.event_times)
+    assert all(_OOS[0] <= e.date() <= _OOS[1] for e in result.oos_event_times)
+    assert result.binom_p == 0.04
+    assert result.n_study == 1
+    # one cemetery cell whose signal_id is the edge id (burial blocks re-proposal).
+    assert len(result.cells) == 1
+    assert result.cells[0].signal_id == _runnable_edge_id()
+    assert result.cells[0].verdict == "FAIL"
+    assert result.artifact_uri.startswith("file://")
+
+
+def test_overlapping_windows_rejected() -> None:
+    with pytest.raises(ValueError, match="disjoint"):
+        EdgeCampaignRunner(
+            discovery_window=(dt.date(2023, 1, 1), dt.date(2023, 7, 1)),
+            oos_window=(dt.date(2023, 6, 1), dt.date(2023, 12, 1)),
+        )
+
+
+def test_dealer_flow_edge_blocked_on_data(tmp_path: Path) -> None:
+    runner = _make_runner(artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp("EDGE-05-netgamma-flip"), regime_conditioning=False)
+    assert result.status == "blocked_on_data"
+    assert result.net_pnls == []
+    assert "blocked-on-data" in result.blocked_reason
+
+
+def test_calendar_edge_blocked_on_engine(tmp_path: Path) -> None:
+    runner = _make_runner(artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp("EDGE-03-termstructure-calendar"), regime_conditioning=False)
+    assert result.status == "blocked_on_engine"
+    assert result.net_pnls == []
+
+
+def test_missing_trigger_column_is_blocked_on_data(tmp_path: Path) -> None:
+    # The lake returns data but not the trigger column -> honest blocked-on-data.
+    runner = _make_runner(
+        iv_loader=_fake_iv_loader_factory(column="some_other_column"),
+        artifact_dir=tmp_path / "art",
+    )
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.status == "blocked_on_data"
+    assert "not in the lake" in result.blocked_reason
+
+
+def test_gex_available_unblocks_dealer_flow(tmp_path: Path) -> None:
+    # If GEX history is available, a dealer-flow edge is no longer blocked-on-data
+    # (it then runs the engine; with our fake iv_loader lacking gex columns it
+    # falls through to a missing-column block, proving the gate was passed).
+    runner = _make_runner(
+        gex_history_available=lambda _t: True,
+        artifact_dir=tmp_path / "art",
+    )
+    result = runner.run(_hyp("EDGE-06-putwall-hold"), regime_conditioning=False)
+    # EDGE-06 is iron_condor structure, dealer_flow family: gex available -> not
+    # blocked on family; its uw_gex column is absent from our fake -> missing col.
+    assert result.status == "blocked_on_data"
+    assert "not in the lake" in result.blocked_reason
+
+
+def test_lake_long_to_wide_chain_pivots() -> None:
+    long_df = pd.DataFrame(
+        {
+            "strike": [100.0, 100.0, 110.0, 110.0],
+            "option_type": ["C", "P", "C", "P"],
+            "bid": [5.0, 1.0, 1.5, 4.0],
+            "ask": [5.2, 1.1, 1.6, 4.2],
+            "delta": [0.55, -0.45, 0.30, -0.70],
+            "expir_date": ["2023-03-17"] * 4,
+        }
+    )
+    wide = _lake_long_to_wide_chain(long_df, dt.date(2023, 2, 1))
+    assert wide is not None
+    for col in (
+        "strike",
+        "delta",
+        "callBidPrice",
+        "callAskPrice",
+        "putBidPrice",
+        "putAskPrice",
+        "expirDate",
+        "dte",
+    ):
+        assert col in wide.columns
+    assert len(wide) == 2  # two strikes
+    assert (wide["dte"] > 0).all()
+
+
+def test_lake_long_to_wide_chain_none_on_bad_schema() -> None:
+    bad = pd.DataFrame({"strike": [1.0], "foo": [2.0]})
+    assert _lake_long_to_wide_chain(bad, dt.date(2023, 2, 1)) is None
+
+
+def test_runner_accepts_regime_conditioning_flag(tmp_path: Path) -> None:
+    runner = _make_runner(artifact_dir=tmp_path / "art")
+    # Both values are accepted without error (loop keeps it OFF until GREEN).
+    for flag in (True, False):
+        result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=flag)
+        assert result.status == "ok"
+
+
+def test_binom_p_computed_on_oos_with_configured_drift_null(tmp_path: Path) -> None:
+    # Auditor F2: binom_p feeds the disjoint-OOS delta-1 verdict, so it MUST be
+    # computed on the OOS series (2 events here), not discovery (3), with the
+    # configured drift null (not a hardcoded 0.5 buried in the function).
+    captured: dict[str, float] = {}
+
+    def _rec_binom(k: int, n: int, p: float) -> float:
+        captured["k"], captured["n"], captured["p"] = float(k), float(n), float(p)
+        return 0.03
+
+    runner = _make_runner(binom_test=_rec_binom, drift_null=0.5, artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.binom_p == 0.03
+    assert captured["n"] == len(result.oos_net_stopfill)  # OOS sample...
+    assert captured["n"] != len(result.net_pnls)  # ...not the discovery sample
+    assert captured["p"] == 0.5  # the injected/configured drift null
+
+
+def test_overlapping_windows_rejected_reversed_order() -> None:
+    # Tester F3: the #113 guard is bidirectional — OOS nested inside discovery
+    # must also be rejected, not just disc.end > oos.start.
+    with pytest.raises(ValueError, match="disjoint"):
+        EdgeCampaignRunner(
+            discovery_window=(dt.date(2023, 1, 1), dt.date(2023, 12, 31)),
+            oos_window=(dt.date(2023, 6, 1), dt.date(2023, 8, 1)),  # nested inside discovery
+        )
+
+
+def test_column_present_zero_hits_is_ok_with_empty_series(tmp_path: Path) -> None:
+    # Tester F2: the trigger column EXISTS but no row passes the threshold -> a
+    # data-coverage gap, NOT blocked-on-data. status stays "ok" with empty series
+    # (downstream the gate returns UNDERPOWERED, never a FAIL/cemetery).
+    def _below_threshold(
+        ticker: str, dataset: str, *, start: dt.date, end: dt.date
+    ) -> pd.DataFrame:
+        if ticker != "SPY":
+            return pd.DataFrame(columns=["trade_date", "iv_pctile_1y"])
+        return pd.DataFrame(
+            {"trade_date": ["2023-02-01", "2023-08-01"], "iv_pctile_1y": [50.0, 40.0]}
+        )
+
+    runner = _make_runner(iv_loader=_below_threshold, artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.status == "ok"  # data present, just no trigger hits -> not blocked
+    assert result.net_pnls == []
+    assert result.oos_net_stopfill == []
+    assert result.binom_p == 1.0  # empty OOS sample short-circuits to 1.0 (no edge)
+
+
+def test_zero_event_ok_campaign_gates_underpowered_not_fail() -> None:
+    # Tester F2 (loop side): the burial-vs-underpowered distinction is load-bearing
+    # — a zero-event "ok" campaign must gate UNDERPOWERED (no cemetery), not FAIL.
+    from optionsr.agents.research.gate import evaluate_gate
+    from optionsr.agents.research.types import CampaignResult
+
+    empty = CampaignResult(
+        hypothesis_id="H",
+        sleeve_id="S",
+        correlation_id="c",
+        artifact_uri="file://x",
+        n_study=1,
+        net_pnls=[],
+        edges=[],
+        event_times=[],
+        oos_net_stopfill=[],
+        oos_event_times=[],
+        binom_p=1.0,
+        status="ok",
+    )
+    gate = evaluate_gate(empty)
+    assert gate.verdict == "UNDERPOWERED"
+    assert gate.advanced is False
+
+
+def test_real_seed_edges_are_resolvable() -> None:
+    # Every seed edge id resolves to a spec the runner can classify.
+    for edge_id in seed_edge_ids():
+        assert spec_for(edge_id) is not None

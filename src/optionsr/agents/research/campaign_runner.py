@@ -1,0 +1,512 @@
+"""Deterministic edge-campaign engine (PR-Autonomous-Team-Wiring, Task 2).
+
+:class:`EdgeCampaignRunner` implements the loop's ``CampaignRunner`` protocol. For
+one edge hypothesis it builds the per-event trigger series over a **discovery
+window** + a disjoint **OOS window** (the #113 lesson, asserted both directions)
+and prices the edge's exact structure by REUSING the proven simulators:
+
+- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+- ``optionsr.sleeves.A.debit_vertical_sim`` (long premium) + its ``CostModel``
+
+...over the ORATS backtest lake (``optionsr.data.orats_lake``) + Massive
+underlying bars. The runner returns the raw per-event series the deterministic
+gate consumes (``net_pnls / edges / event_times / oos_net_stopfill /
+oos_event_times / binom_p / cells``). It **NEVER computes an advancement
+verdict** -- the loop routes the result through ``evaluate_gate`` (``lib/afml``).
+``binom_p`` is a standard drift-null binomial *input* statistic (not a gate).
+
+If the edge's trigger data is not in the historical store (UW dealer-flow / GEX
+history / an event calendar), or no simulator is wired for the structure
+(calendars), the runner returns a ``blocked_on_data`` / ``blocked_on_engine``
+result -- NO fabricated test -- so the loop records it to ``discovery_inbox``
+instead of cemeterying it.
+
+Every external dependency is an injectable seam (loaders, sims, cost model,
+windows) so the orchestration is exercised hermetically in CI with tiny
+fixtures; the real lake/UW path runs only in the operator smoke (Task 7).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import operator
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from optionsr.agents.research.edge_backlog import (
+    BLOCKED_DATA,
+    BLOCKED_ENGINE,
+    DEALER_FLOW,
+    EdgeSpec,
+    spec_for,
+)
+from optionsr.agents.research.types import CampaignCell, CampaignResult, Hypothesis
+
+__all__ = ["EdgeCampaignRunner"]
+
+# Operator-dispatch table: keeps the trigger comparison out of source as a code
+# literal (LOCK-027 §7 tripwire) AND keeps thresholds tunable as DATA.
+_OPS: dict[str, Callable[[Any, Any], Any]] = {
+    ">": operator.gt,
+    "<": operator.lt,
+    ">=": operator.ge,
+    "<=": operator.le,
+}
+
+# Default drift-null for the binomial input statistic (no directional edge).
+_DRIFT_NULL = 0.5
+
+
+class EdgeCampaignRunner:
+    """Run an edge campaign over the lake; return raw series (no verdict)."""
+
+    def __init__(
+        self,
+        *,
+        discovery_window: tuple[dt.date, dt.date],
+        oos_window: tuple[dt.date, dt.date],
+        iv_loader: Callable[..., Any] | None = None,
+        chain_loader: Callable[[str, dt.date], Any | None] | None = None,
+        underlying_loader: Callable[[str, dt.date], float | None] | None = None,
+        cost_model: Any | None = None,
+        ic_sim: Callable[..., Any] | None = None,
+        dv_sim: Callable[..., Any] | None = None,
+        gex_history_available: Callable[[str], bool] | None = None,
+        artifact_dir: Path | None = None,
+        binom_test: Callable[..., float] | None = None,
+        drift_null: float = _DRIFT_NULL,
+        cost_bps: float = 5.0,
+    ) -> None:
+        # Assert the two windows are disjoint in BOTH directions (#113): a single
+        # cross-contaminating overlap silently leaks discovery into OOS.
+        d0, d1 = discovery_window
+        o0, o1 = oos_window
+        if not (d1 < o0 or o1 < d0):
+            raise ValueError(
+                f"discovery {discovery_window} and OOS {oos_window} windows must be disjoint "
+                "in both directions (#113): no overlap permitted."
+            )
+        self._discovery = discovery_window
+        self._oos = oos_window
+        self._iv_loader = iv_loader
+        self._chain_loader = chain_loader
+        self._underlying_loader = underlying_loader
+        self._cost_model = cost_model
+        self._ic_sim = ic_sim
+        self._dv_sim = dv_sim
+        self._gex_available = gex_history_available or (lambda _ticker: False)
+        self._artifact_dir = artifact_dir or (Path("optionsr_logs") / "research" / "artifacts")
+        self._binom_test = binom_test
+        self._drift_null = drift_null
+        self._cost_bps = cost_bps
+
+    # -- public protocol ------------------------------------------------------
+    def run(self, hypothesis: Hypothesis, *, regime_conditioning: bool) -> CampaignResult:
+        """Run one campaign. Returns raw series; the loop's gate disposes.
+
+        ``regime_conditioning`` is honoured by the loop (OFF unless GREEN); the
+        engine is regime-agnostic for now (a documented future conditioner), so
+        the flag is accepted and recorded but does not branch the series build.
+        """
+        spec = self._resolve_spec(hypothesis)
+        cid = hypothesis.params.get("correlation_id")
+        correlation_id = str(cid) if cid else f"CAMP-{uuid.uuid4().hex[:16]}"
+
+        blocked = self._blocked_reason(spec)
+        if blocked is not None:
+            return self._blocked_result(hypothesis, correlation_id, *blocked)
+
+        # 1. build the trigger event series across the full [discovery, OOS] span.
+        start = min(self._discovery[0], self._oos[0])
+        end = max(self._discovery[1], self._oos[1])
+        triggers, missing_col = self._build_triggers(spec, start=start, end=end)
+        if missing_col:
+            return self._blocked_result(
+                hypothesis,
+                correlation_id,
+                BLOCKED_DATA,
+                f"trigger column {spec.dataset}.{spec.trigger_column} not in the lake "
+                f"for any ticker in {list(spec.universe)}: blocked-on-data",
+            )
+
+        # 2. split into discovery / disjoint-OOS by trade_date.
+        disc = self._slice(triggers, self._discovery)
+        oos = self._slice(triggers, self._oos)
+
+        # 3. price via the reused simulator (per structure).
+        disc_pnl = self._price(spec, disc)
+        oos_pnl = self._price(spec, oos)
+
+        net_pnls, edges, event_times = self._series(disc, disc_pnl)
+        oos_net, _oos_edges, oos_times = self._series(oos, oos_pnl)
+
+        # 4. binom_p: drift-null binomial input statistic on the OOS sample
+        #    (NOT a gate verdict). evaluate_gate feeds campaign.binom_p into the
+        #    DISJOINT-OOS delta-1 verdict, so it MUST be computed on the OOS
+        #    series (not discovery) — else an in-sample statistic leaks into the
+        #    OOS confirmation and partially defeats #113 (auditor F2).
+        binom_p = self._binom_p(oos_net)
+
+        # 5. one structural cell (the cemetery burial target on an overall gate
+        #    FAIL — the loop buries verdict=="FAIL" cells only when it FAILs).
+        n_study = 1  # single structure; grid sweeps would raise this (every cell counted)
+        cells = [
+            CampaignCell(
+                cell_id=f"{spec.edge_id}-primary",
+                signal_id=spec.edge_id,  # burial blocks re-proposal of this edge
+                sleeve_id=hypothesis.sleeve_id,
+                verdict="FAIL",  # bury-on-fail target; the runner computes NO advancement verdict
+                p_value=binom_p,
+                metrics={
+                    "n_events_discovery": float(len(net_pnls)),
+                    "n_events_oos": float(len(oos_net)),
+                },
+            )
+        ]
+
+        artifact_uri = self._write_artifact(
+            spec=spec,
+            hypothesis=hypothesis,
+            correlation_id=correlation_id,
+            net_pnls=net_pnls,
+            oos_net=oos_net,
+            regime_conditioning=regime_conditioning,
+        )
+
+        return CampaignResult(
+            hypothesis_id=hypothesis.hypothesis_id,
+            sleeve_id=hypothesis.sleeve_id,
+            correlation_id=correlation_id,
+            artifact_uri=artifact_uri,
+            n_study=n_study,
+            net_pnls=net_pnls,
+            edges=edges,
+            event_times=event_times,
+            oos_net_stopfill=oos_net,
+            oos_event_times=oos_times,
+            binom_p=binom_p,
+            cells=cells,
+            status="ok",
+        )
+
+    # -- spec / blocking ------------------------------------------------------
+    def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
+        spec = spec_for(hypothesis.edge_id)
+        if spec is not None:
+            return spec
+        # The agent may propose an edge not in the seed table; build a spec from
+        # its params (defaults to a blocked-on-engine structure if unparseable).
+        p = hypothesis.params
+        return EdgeSpec(
+            edge_id=hypothesis.edge_id,
+            title=str(p.get("title", hypothesis.edge_id)),
+            family=str(p.get("family", DEALER_FLOW)),
+            readiness=str(p.get("readiness", BLOCKED_DATA)),
+            mechanism=hypothesis.mechanism,
+            dataset=str(p.get("dataset", "")),
+            trigger_column=str(p.get("trigger_column", "")),
+            trigger_op=str(p.get("trigger_op", ">")),
+            trigger_threshold=float(p.get("trigger_threshold", 0.0)),
+            structure=str(p.get("structure", "")),
+            confirmation=str(p.get("confirmation", "")),
+            stops=str(p.get("stops", "")),
+            sample_target=int(p.get("sample_target", 25)),
+            universe=tuple(p.get("universe", ()) or ("SPY",)),
+        )
+
+    def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
+        """Return ``(status, reason)`` if the edge cannot be tested, else None.
+
+        No simulator for the structure -> blocked-on-engine (always). A
+        dealer-flow edge is blocked-on-data UNLESS GEX history is available (then
+        it runs the engine; a still-missing column blocks later, honestly). A
+        non-dealer-flow edge flagged BLOCKED_DATA in the seed table (e.g. an
+        event-calendar edge) has no availability override -> blocked-on-data.
+        """
+        if spec.readiness == BLOCKED_ENGINE or spec.structure not in (
+            "iron_condor",
+            "debit_vertical",
+        ):
+            return (BLOCKED_ENGINE, spec.blocked_reason or f"no engine for {spec.structure!r}")
+        if spec.family == DEALER_FLOW:
+            if not any(self._gex_available(t) for t in spec.universe):
+                return (
+                    BLOCKED_DATA,
+                    spec.blocked_reason
+                    or "UW dealer-flow / GEX history not in the historical store: blocked-on-data",
+                )
+            return None  # GEX available -> run the engine (a missing column blocks later)
+        if spec.readiness == BLOCKED_DATA:
+            return (BLOCKED_DATA, spec.blocked_reason or "blocked-on-data")
+        return None
+
+    def _blocked_result(
+        self, hypothesis: Hypothesis, correlation_id: str, status: str, reason: str
+    ) -> CampaignResult:
+        return CampaignResult(
+            hypothesis_id=hypothesis.hypothesis_id,
+            sleeve_id=hypothesis.sleeve_id,
+            correlation_id=correlation_id,
+            artifact_uri=f"blocked://{hypothesis.edge_id}",
+            n_study=0,
+            net_pnls=[],
+            edges=[],
+            event_times=[],
+            oos_net_stopfill=[],
+            oos_event_times=[],
+            binom_p=1.0,
+            cells=[],
+            status=status,
+            blocked_reason=reason,
+        )
+
+    # -- trigger build / slicing ---------------------------------------------
+    def _build_triggers(self, spec: EdgeSpec, *, start: dt.date, end: dt.date) -> tuple[Any, bool]:
+        """Return ``(triggers_df, missing_column)``.
+
+        ``triggers_df`` has columns ``ticker, trade_date, _edge`` where ``_edge``
+        is the signed distance past the threshold (the per-event signal
+        strength). ``missing_column`` is True when NO ticker carries the trigger
+        column (-> blocked-on-data).
+        """
+        import pandas as pd
+
+        load_iv = self._iv_loader or self._default_iv_loader()
+        cmp = _OPS.get(spec.trigger_op, operator.gt)
+        frames: list[Any] = []
+        any_column = False
+        for ticker in spec.universe:
+            df = load_iv(ticker, spec.dataset, start=start, end=end)
+            if df is None or len(df) == 0 or spec.trigger_column not in df.columns:
+                continue
+            any_column = True
+            col = df[spec.trigger_column]
+            mask = cmp(col, spec.trigger_threshold)
+            hit = df[mask].copy()
+            if len(hit) == 0:
+                continue
+            edge = (col[mask] - spec.trigger_threshold).abs()
+            out = pd.DataFrame(
+                {
+                    "ticker": ticker,
+                    "trade_date": pd.to_datetime(hit["trade_date"]).dt.date,
+                    "_edge": edge.to_numpy(dtype=float),
+                }
+            )
+            frames.append(out)
+        if not any_column:
+            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), True)
+        if not frames:
+            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), False)
+        return (pd.concat(frames, ignore_index=True), False)
+
+    def _slice(self, triggers: Any, window: tuple[dt.date, dt.date]) -> Any:
+        lo, hi = window
+        if len(triggers) == 0:
+            return triggers
+        td = triggers["trade_date"]
+        return triggers[(td >= lo) & (td <= hi)].reset_index(drop=True)
+
+    # -- pricing (reuse the proven simulators) -------------------------------
+    def _price(self, spec: EdgeSpec, triggers: Any) -> Any:
+        import pandas as pd
+
+        if len(triggers) == 0:
+            return pd.DataFrame(columns=["ticker", "trade_date", "net_pnl"])
+        chain_loader = self._chain_loader or self._default_chain_loader()
+        underlying_loader = self._underlying_loader or self._default_underlying_loader()
+        sim_triggers = triggers[["ticker", "trade_date"]].copy()
+        if spec.structure == "iron_condor":
+            sim = self._ic_sim or self._default_ic_sim()
+            pnl_df, _skips = sim(
+                sim_triggers,
+                orats_chain_loader=chain_loader,
+                underlying_loader=underlying_loader,
+                cost_bps=self._cost_bps,
+            )
+        else:  # debit_vertical
+            sim = self._dv_sim or self._default_dv_sim()
+            pnl_df, _skips = sim(
+                sim_triggers,
+                chain_loader=chain_loader,
+                underlying_loader=underlying_loader,
+                cost_model=self._cost_model or self._default_cost_model(),
+            )
+        return pnl_df
+
+    def _series(self, triggers: Any, pnl_df: Any) -> tuple[list[float], list[float], list[Any]]:
+        """Join priced events back to their edge magnitude; return aligned series."""
+        import pandas as pd
+
+        if pnl_df is None or len(pnl_df) == 0:
+            return ([], [], [])
+        priced = pnl_df.copy()
+        priced["trade_date"] = pd.to_datetime(priced["trade_date"]).dt.date
+        merged = priced.merge(triggers, on=["ticker", "trade_date"], how="left").sort_values(
+            "trade_date"
+        )
+        net_pnls = [float(x) for x in merged["net_pnl"].to_numpy()]
+        edges = [float(x) for x in merged["_edge"].fillna(0.0).to_numpy()]
+        event_times = [
+            dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC) for d in merged["trade_date"]
+        ]
+        return (net_pnls, edges, event_times)
+
+    # -- statistics -----------------------------------------------------------
+    def _binom_p(self, net_pnls: list[float]) -> float:
+        """One-sided drift-null binomial p (wins vs the drift null); 1.0 if empty.
+
+        The null is ``self._drift_null`` (default 0.5, the no-directional-edge
+        null) and is INJECTABLE: a tape-drift-aware null
+        (``lib.afml.gates.drift_null_prob`` over the unconditional underlying
+        forward-return population, per LOCK-027 §1) can be supplied once that
+        population is surfaced to the runner. This is an input statistic the OOS
+        delta-1 verdict consumes, never an advancement verdict.
+        """
+        if not net_pnls:
+            return 1.0
+        wins = sum(1 for p in net_pnls if p > 0)
+        n = len(net_pnls)
+        if self._binom_test is not None:
+            return float(self._binom_test(wins, n, self._drift_null))
+        from scipy import stats  # lazy; scipy is a first-party dependency
+
+        return float(stats.binomtest(wins, n, self._drift_null, alternative="greater").pvalue)
+
+    # -- artifact -------------------------------------------------------------
+    def _write_artifact(
+        self,
+        *,
+        spec: EdgeSpec,
+        hypothesis: Hypothesis,
+        correlation_id: str,
+        net_pnls: list[float],
+        oos_net: list[float],
+        regime_conditioning: bool,
+    ) -> str:
+        self._artifact_dir.mkdir(parents=True, exist_ok=True)
+        path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
+        payload = {
+            "correlation_id": correlation_id,
+            "edge_id": spec.edge_id,
+            "hypothesis_id": hypothesis.hypothesis_id,
+            "sleeve_id": hypothesis.sleeve_id,
+            "structure": spec.structure,
+            "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
+            f"{spec.trigger_threshold}",
+            "discovery_window": [self._discovery[0].isoformat(), self._discovery[1].isoformat()],
+            "oos_window": [self._oos[0].isoformat(), self._oos[1].isoformat()],
+            "n_events_discovery": len(net_pnls),
+            "n_events_oos": len(oos_net),
+            "regime_conditioning": regime_conditioning,
+        }
+        path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        return f"file://{path.resolve()}"
+
+    # -- production default seams (lazy; never touched in hermetic CI) --------
+    def _default_iv_loader(self) -> Callable[..., Any]:  # pragma: no cover - network/S3
+        from optionsr.data.orats_lake import load_iv
+
+        def _load(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+            try:
+                return load_iv(ticker, dataset, start=start, end=end)
+            except Exception:
+                return None
+
+        return _load
+
+    def _default_chain_loader(self) -> Callable[[str, dt.date], Any | None]:  # pragma: no cover
+        from optionsr.data.orats_lake import load_chain
+
+        def _loader(ticker: str, trade_date: dt.date) -> Any | None:
+            try:
+                long_df = load_chain(ticker, start=trade_date, end=trade_date)
+            except Exception:
+                return None
+            if long_df is None or len(long_df) == 0:
+                return None
+            return _lake_long_to_wide_chain(long_df, trade_date)
+
+        return _loader
+
+    def _default_underlying_loader(
+        self,
+    ) -> Callable[[str, dt.date], float | None]:  # pragma: no cover
+        # RAW (unadjusted) bars: option strikes are raw, so the settlement spot
+        # MUST be raw too (never the split-adjusted dailies). load_massive_panel
+        # lives in the strategy_005 loader, NOT optionsr.data.massive (risk 3.1).
+        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+            load_massive_panel,
+        )
+
+        def _loader(ticker: str, on_date: dt.date) -> float | None:
+            try:
+                panel = load_massive_panel([ticker], start=on_date, end=on_date)
+            except Exception:
+                return None
+            if panel is None or len(panel) == 0 or "close" not in panel.columns:
+                return None
+            return float(panel["close"].iloc[-1])
+
+        return _loader
+
+    def _default_ic_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+            simulate_iron_condor_pnl,
+        )
+
+        return simulate_iron_condor_pnl
+
+    def _default_dv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+
+        return simulate_debit_vertical_pnl
+
+    def _default_cost_model(self) -> Any:  # pragma: no cover - io
+        from optionsr.sleeves.A.debit_vertical_sim import CostModel
+
+        return CostModel.from_yaml()
+
+
+def _lake_long_to_wide_chain(long_df: Any, trade_date: dt.date) -> Any | None:
+    """Pivot the lake ``strikes`` long format into the wide format the sims expect.
+
+    Lake ``strikes`` is one row per (strike, expiry, option_type C/P) with
+    ``bid/ask/mid_iv/delta/expir_date``. The strategy_005 / sleeve-A simulators
+    expect one row per (strike, expiry) carrying BOTH the call and put quotes
+    plus the call delta: ``strike, delta, callBidPrice, callAskPrice,
+    putBidPrice, putAskPrice, expirDate, dte``. Returns None if the long frame
+    lacks the expected columns (-> the sim skips that event).
+    """
+    import pandas as pd
+
+    needed = {"strike", "option_type", "bid", "ask", "delta", "expir_date"}
+    if not needed <= set(long_df.columns):
+        return None
+    df = long_df.copy()
+    df["option_type"] = df["option_type"].astype(str).str.upper().str[0]
+    calls = df[df["option_type"] == "C"]
+    puts = df[df["option_type"] == "P"]
+    wide = calls.merge(
+        puts,
+        on=["expir_date", "strike"],
+        how="outer",
+        suffixes=("_c", "_p"),
+    )
+    expir = pd.to_datetime(wide["expir_date"]).dt.date
+    out = pd.DataFrame(
+        {
+            "strike": wide["strike"].astype(float),
+            "delta": wide["delta_c"].astype(float),  # call delta (put delta = call - 1)
+            "callBidPrice": wide["bid_c"].astype(float),
+            "callAskPrice": wide["ask_c"].astype(float),
+            "putBidPrice": wide["bid_p"].astype(float),
+            "putAskPrice": wide["ask_p"].astype(float),
+            "expirDate": expir,
+            "dte": [(e - trade_date).days for e in expir],
+        }
+    )
+    return out.dropna(subset=["strike", "delta"]).reset_index(drop=True)

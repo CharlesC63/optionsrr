@@ -1,14 +1,22 @@
-"""Production Hypothesis agent (LOCK-030 Task 1).
+"""Production Hypothesis agent (PR-Autonomous-Team-Wiring, Task 1).
 
-Picks the next hypothesis from the EDGE_RESEARCH_CHARTER backlog via Claude. A
-proposal with no mechanism statement is dropped (returns ``None`` -> skip), per
-the charter rule "No mechanism statement -> no campaign. Indicator nostalgia is
-not a mechanism." The agent has zero trading authority (manual Invariant 3): it
-proposes, the deterministic gate disposes.
+The quant agent draws the next edge from the EDGE_BACKLOG (the options
+EDGE-DESIGN framework), **skips any cemeteried edge**, fills the full
+operationalised edge spec (mechanism + trigger + confirmation + structure +
+stops + sample_target, plus the machine-readable fields the engine consumes),
+and returns a :class:`Hypothesis`. A proposal with no mechanism statement is
+dropped (returns ``None`` -> skip), per the EDGE_RESEARCH_CHARTER rule:
+"No mechanism statement -> no campaign. Indicator nostalgia is not a mechanism."
+
+The agent has **zero trading authority** (manual Invariant 3): it proposes, the
+deterministic four-metric advancement gate disposes. It is Claude-backed only for
+*sharpening the mechanism statement*; the structured trigger/structure fields
+come from the backlog so the engine is deterministic.
 
 Lazy-imports ``anthropic``; authenticates via ``ANTHROPIC_API_KEY`` from
-``~/.optionsrr/.env`` (never logged). Never exercised in hermetic CI -- a
-deterministic stub implements ``HypothesisAgent`` there.
+``~/.optionsrr/.env`` (never logged). The Claude call is never exercised in
+hermetic CI -- a deterministic stub implements ``HypothesisAgent`` there; the
+candidate-selection + param-build helpers below ARE unit-tested.
 """
 
 from __future__ import annotations
@@ -18,23 +26,55 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from optionsr.agents.research.edge_backlog import EdgeSpec, spec_for
 from optionsr.agents.research.types import Hypothesis
 
-__all__ = ["HYPOTHESIS_MODEL", "ClaudeHypothesisAgent"]
+__all__ = ["HYPOTHESIS_MODEL", "ClaudeHypothesisAgent", "next_candidate_edge", "spec_to_params"]
 
 HYPOTHESIS_MODEL = "claude-opus-4-8"
 
 
+def next_candidate_edge(backlog: Sequence[str], cemetery_signal_ids: Sequence[str]) -> str | None:
+    """First backlog edge id not under a cemetery moratorium (deterministic order)."""
+    dead = set(cemetery_signal_ids)
+    for edge_id in backlog:
+        if edge_id not in dead:
+            return edge_id
+    return None
+
+
+def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
+    """Flatten an :class:`EdgeSpec` into the ``Hypothesis.params`` the engine reads."""
+    return {
+        "edge_id": spec.edge_id,
+        "family": spec.family,
+        "readiness": spec.readiness,
+        "dataset": spec.dataset,
+        "trigger_column": spec.trigger_column,
+        "trigger_op": spec.trigger_op,
+        "trigger_threshold": spec.trigger_threshold,
+        "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
+        f"{spec.trigger_threshold}",
+        "structure": spec.structure,
+        "confirmation": spec.confirmation,
+        "stops": spec.stops,
+        "sample_target": spec.sample_target,
+        "universe": list(spec.universe),
+    }
+
+
 class ClaudeHypothesisAgent:
-    """Drafts a hypothesis (with a required mechanism) from the charter backlog."""
+    """Drafts a hypothesis (with a required, sharpened mechanism) from the backlog."""
 
     def __init__(
         self,
         *,
-        charter_path: Path,
+        backlog_path: Path | None = None,
+        charter_path: Path | None = None,
         client: object | None = None,
         model: str = HYPOTHESIS_MODEL,
     ) -> None:
+        self._backlog_path = backlog_path
         self._charter_path = charter_path
         self._model = model
         self._client = client
@@ -48,40 +88,60 @@ class ClaudeHypothesisAgent:
             self._client = anthropic.Anthropic(api_key=resolve_anthropic_key())
         return self._client
 
+    def _sharpen_mechanism(self, spec: EdgeSpec, context: str) -> str | None:  # pragma: no cover
+        """Ask Claude to sharpen the mechanism; ``None`` if it cannot state one."""
+        client = self._ensure_client()
+        prompt = (
+            f"Edge: {spec.title} ({spec.edge_id}).\n"
+            f"Seed mechanism: {spec.mechanism}\n"
+            f"Trigger: {spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
+            f"{spec.trigger_threshold}; structure: {spec.structure}.\n\n"
+            "Per the charter, OPEN with a MECHANISM statement: (1) the economic "
+            "mechanism, (2) WHO is on the losing side and why they transact anyway, "
+            "(3) why it persists rather than being arbitraged away, (4) the "
+            "falsifiable prediction. If you cannot state a real mechanism, reply "
+            f"exactly 'NO MECHANISM'.\n\nContext:\n{context[:8000]}"
+        )
+        resp = client.messages.create(  # type: ignore[attr-defined]
+            model=self._model,
+            max_tokens=1200,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        text = "".join(getattr(b, "text", "") for b in resp.content)  # type: ignore[attr-defined]
+        if "NO MECHANISM" in text.upper() or not text.strip():
+            return None
+        return text.strip()
+
+    def _context(self) -> str:  # pragma: no cover - io path
+        parts: list[str] = []
+        for p in (self._backlog_path, self._charter_path):
+            if p is not None and Path(p).is_file():
+                parts.append(Path(p).read_text(encoding="utf-8"))
+        return "\n\n---\n\n".join(parts)
+
     def propose(
         self,
         *,
         backlog: Sequence[str],
         cemetery_signal_ids: Sequence[str],
     ) -> Hypothesis | None:  # pragma: no cover - network path
-        client = self._ensure_client()
-        charter = self._charter_path.read_text(encoding="utf-8")
-        dead = ", ".join(cemetery_signal_ids) or "(none)"
-        prompt = (
-            f"From this charter backlog, pick the next testable edge NOT in the cemetery "
-            f"({dead}). Open with a MECHANISM statement (economic mechanism, who is on the "
-            f"losing side and why, why it persists, the falsifiable prediction). If you "
-            f"cannot state a real mechanism, reply exactly 'NO MECHANISM'.\n\nBacklog: "
-            f"{list(backlog)}\n\nCharter:\n{charter[:8000]}"
-        )
-        resp = client.messages.create(  # type: ignore[attr-defined]
-            model=self._model,
-            max_tokens=2000,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = "".join(getattr(b, "text", "") for b in resp.content)  # type: ignore[attr-defined]
-        if "NO MECHANISM" in text.upper() or not text.strip():
-            return None
-        # The agent must return a parseable edge id; absent a real mechanism the
-        # Hypothesis constructor itself raises, so we guard here.
-        edge_id = next((e for e in backlog if e in text), backlog[0] if backlog else "unknown")
+        edge_id = next_candidate_edge(backlog, cemetery_signal_ids)
+        if edge_id is None:
+            return None  # every backlog edge is under a moratorium
+        spec = spec_for(edge_id)
+        if spec is None:
+            return None  # unknown edge id -> skip rather than guess a structure
+        mechanism = self._sharpen_mechanism(spec, self._context())
+        if not mechanism:
+            return None  # no mechanism -> no campaign (charter rule)
         try:
             return Hypothesis(
                 hypothesis_id=f"H-{uuid.uuid4().hex[:8]}",
                 sleeve_id=edge_id,
                 edge_id=edge_id,
-                mechanism=text.strip(),
+                mechanism=mechanism,
                 as_of=datetime.now(UTC),
+                params=spec_to_params(spec),
             )
         except ValueError:
             return None

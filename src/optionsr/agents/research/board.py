@@ -14,6 +14,7 @@ result + the campaign correlation_id.
 from __future__ import annotations
 
 import hashlib
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,12 +31,29 @@ __all__ = [
     "BOARD_MODEL",
     "BOARD_ROLES",
     "ClaudeBoardReviewer",
+    "parse_board_verdict",
     "run_board",
     "write_auto_promotion_record",
 ]
 
 BOARD_ROLES: tuple[str, ...] = ("auditor", "tester", "risk")
 BOARD_MODEL = "claude-opus-4-8"
+
+
+def parse_board_verdict(text: str) -> str:
+    """Map a reviewer's free text to PASS | CONCERNS | FAIL.
+
+    An explicit ``VERDICT: FAIL`` outranks ``VERDICT: PASS`` (a reviewer that
+    states both is treated as the stricter); absent an explicit PASS the default
+    is CONCERNS (veto-only: silence never promotes). The Board can BLOCK but can
+    never turn a deterministic gate FAIL into a pass (LOCK-030 D3).
+    """
+    upper = text.upper()
+    if "VERDICT: FAIL" in upper:
+        return "FAIL"
+    if "VERDICT: PASS" in upper:
+        return "PASS"
+    return "CONCERNS"
 
 
 def run_board(reviewers: Mapping[str, BoardReviewer], *, context: str) -> BoardOutcome:
@@ -151,10 +169,12 @@ class ClaudeBoardReviewer:
         self,
         *,
         agent_prompt_dir: Path,
+        audits_dir: Path | None = None,
         client: object | None = None,
         model: str = BOARD_MODEL,
     ) -> None:
         self._agent_prompt_dir = agent_prompt_dir
+        self._audits_dir = audits_dir or (Path("optionsr_logs") / "audits")
         self._model = model
         self._client = client
 
@@ -175,6 +195,16 @@ class ClaudeBoardReviewer:
         }[role]
         return (self._agent_prompt_dir / prompt_file).read_text(encoding="utf-8")
 
+    def _write_report(self, role: str, verdict: str, text: str) -> str:  # pragma: no cover - io
+        """Write the reviewer's read-only report under ``optionsr_logs/audits/``."""
+        self._audits_dir.mkdir(parents=True, exist_ok=True)
+        path = self._audits_dir / f"BOARD-{role}-{uuid.uuid4().hex[:12]}.md"
+        path.write_text(
+            f"# Board review — {role}\n\n**Verdict:** {verdict}\n\n## Rationale\n\n{text}\n",
+            encoding="utf-8",
+        )
+        return f"file://{path.resolve()}"
+
     def review(self, *, role: str, context: str) -> BoardVerdict:  # pragma: no cover - network
         client = self._ensure_client()
         resp = client.messages.create(  # type: ignore[attr-defined]
@@ -184,5 +214,6 @@ class ClaudeBoardReviewer:
             messages=[{"role": "user", "content": context}],
         )
         text = "".join(getattr(b, "text", "") for b in resp.content)  # type: ignore[attr-defined]
-        verdict = "PASS" if "VERDICT: PASS" in text.upper() else "CONCERNS"
-        return BoardVerdict(role=role, verdict=verdict, report_uri="", rationale=text[:500])
+        verdict = parse_board_verdict(text)
+        report_uri = self._write_report(role, verdict, text)
+        return BoardVerdict(role=role, verdict=verdict, report_uri=report_uri, rationale=text[:500])
