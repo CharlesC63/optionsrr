@@ -18,8 +18,8 @@
 # CONVENTION
 # ----------
 #   ratio   = new_shares : old_shares.  A 2:1 forward split → ``2.0``.
-#             (A reverse 1:N split would be ``ratio: <1.0``, e.g. a 1:4 reverse
-#             split → ``0.25``; none exist in the current universe/window.)
+#             (A reverse 1:N split is ``ratio: <1.0``, e.g. a 1:4 reverse split
+#             → ``0.25``; XOP 2020-03-30 is the one such case in the universe.)
 #   ex_date = first trading day on which the *vendor* close is already quoted
 #             on the post-split (new-share) scale.
 #
@@ -44,6 +44,18 @@
 #   because the raw close-to-close ratio carries the day's market move, the
 #   split-detection bands MUST be wider than the clean ratio. SMH's 0.5106 sits
 #   OUTSIDE a naive 0.49-0.51 band — that band would have missed a real split.
+#
+# ADDENDUM (2026-06-08) — SEVENTH event: XOP 1:4 reverse, and a SOURCE lesson.
+# ------------------------------------------------------------------------------
+# The 2020-2026 scan above ran on the Massive RAW close series (and ORATS cores),
+# which is the CORRECT source: only RAW series show splits. A two-source
+# reconciliation against the live lake found a seventh event the forward-only
+# framing missed — XOP reverse-split 1:4 on 2020-03-30:
+#   massive RAW close   8.03 -> 32.01  (ratio 3.99 ~ 4.0x — the reverse split)
+# CRITICAL: ORATS `dailies` are split-ADJUSTED and therefore CANNOT show a split
+# (SMH's known 2:1 reads a flat 120.54 -> 123.09 in dailies). Any split check MUST
+# use the RAW massive bars (or ORATS `strikes`, which are as-traded/raw), NEVER the
+# adjusted dailies. See docs/architecture/data_dictionary.md "Adjustment conventions".
 
 splits:
   - ticker: SMH
@@ -81,3 +93,10 @@ splits:
     ratio: 2.0            # 2:1 forward split (Consumer Discretionary Select Sector SPDR)
     # massive close   238.14 -> 119.73  (ratio 0.5028)
     # cores pxAtmIv   237.59 -> 119.66  (ratio 0.5036)
+
+  - ticker: XOP
+    ex_date: 2020-03-30
+    ratio: 0.25          # 1:4 REVERSE split (SPDR S&P Oil & Gas Expl. & Prod. ETF)
+    # massive RAW close   8.03 -> 32.01  (ratio 3.99 ~ 4.0x — VERIFIED 2026-06-08)
+    # (ORATS dailies read 27.99 -> 27.89 because they are split-ADJUSTED; the raw
+    #  massive bars are the source of truth. Back-adjust: pre-split x(1/0.25)=x4.)

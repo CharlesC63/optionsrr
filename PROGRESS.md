@@ -7092,3 +7092,86 @@ modernization + matching test updates. No verdict/model/guarded-data change. Com
 **Hygiene.** No LOCK file / charter / `models/registry.yaml` / `trial_manifest.json` / `frac_diff:`
 write touched; `ib_async` only; no Claude trailers; advancement-gate terminology. PR vs `main`;
 awaiting operator merge.
+
+## 2026-06-08 · Devs · PR research-lake-wiring (ULTRACODE chain PR-1) — S3 research-data wiring + integrity-audit machinery (branch feat/research-lake-wiring)
+
+PR-1 of the ULTRACODE-Foundation-And-Autonomy-Chain. Executed under operator direction
+"open PRs (you merge), land PR-1 then checkpoint" — **self-merge declined; LOCK-030 autonomy
+grant NOT authored** (its sole purpose was the self-merge waiver the operator declined). Built
+in an isolated git worktree off `main` to avoid disturbing the live sibling-session checkout.
+
+**Built (creds-free, hermetically tested):**
+- `src/optionsr/data/orats_lake.py` — partition-aware reader of the materialised ORATS lake
+  (`{ticker}/{dataset}/yyyy=/mm=/…parquet`, reusing `ingest/orats/paths.MonthPartition`):
+  `load_iv` (8 datasets) + `load_chain` (strikes), 22-ticker chain-universe guard
+  (`NonChainTickerError` for single names), local cache mirror + skip-existing, cores
+  percent→decimal IV normalisation (the audited foot-gun).
+- `src/optionsr/data/lake_audit.py` + `scripts/audit_research_lake.py` — the integrity audit
+  (coverage, chain-completeness, index volume==0, split-jump scan via
+  `adjusted.detect_unregistered_splits`); dependency-injected logic, hermetically tested.
+- `scripts/secret_scan.py` + `.github/workflows/secret_scan.yml` — credential-grep CI backstop
+  (AKIA/ASIA/private-key/secret patterns); `…EXAMPLE` placeholders + one hash-allowlisted
+  already-rotated dead key skipped; tree currently clean.
+- `docs/architecture/data_dictionary.md` — every dataset/column/unit + IV-scale note.
+- `config/corporate_actions.yaml` — added **XOP 1:4 reverse (2020-03-30, ratio 0.25)**,
+  the only event missing from the otherwise-complete table (handoff premise was stale).
+  Flagged UNVERIFIED pending the audit run.
+- Tests: `test_orats_lake` (12), `test_lake_audit` (6), `test_secret_scan` (6),
+  `test_corporate_actions_universe` (7); updated `test_adjusted` (6→7 split surface). Full
+  suite green (2457 passed before this entry).
+
+**Corrections to the handoff's stale premises (built to real repo state):** `adjusted.py` is
+already a complete module (wiring = pointing the lake's bar path at `load_adjusted_ohlcv`);
+`corporate_actions.yaml` already had 6 splits, not 3 (only XOP missing); the chain universe
+doc says "21" but lists 22 (incl. `XLC*`) — encoded 22, audit settles the count.
+
+**DEFERRED / checkpoint items:** (1) the **live integrity-audit run** — AWS is gated to
+Devs-Infra/operator (the auto-mode classifier enforced it); the audit *code* is built + tested,
+only the *run* against live S3 is pending creds. (2) XOP vendor-ratio confirmation (same S3
+dependency). (3) **Security note surfaced:** a real IAM access-key ID `AKIA…CSF` is committed in
+`MASTER_LOG.md` / `LOCK-009-v2.md` — already documented as **rotated + disabled**; allowlisted
+by hash, flagged for operator awareness.
+
+**Hygiene.** Only `src/optionsr/data/**`, `scripts/**`, `config/corporate_actions.yaml`,
+`docs/**`, `.github/workflows/**`, `tests/**` touched. No LOCK/charter/`registry.yaml`/
+`trial_manifest`/`frac_diff` write; no Claude trailers; advancement-gate terminology; import-linter
+6/6, mypy contracts clean. PR vs `main`; **awaiting operator merge.**
+
+### CORRECTION (2026-06-08, post-audit) — XOP split refuted, removed
+Granted the `optionsrr` AWS profile, ran the live verification. **The handoff's "XOP 1:4
+reverse 2020-03-30" is FALSE** — XOP's full 2016-2026 `dailies` shows **0 split-band jumps**
+(close 27.99→27.89 across the claimed date). The provisional XOP entry would have injected a
+phantom 4x discontinuity, so it was **removed**: `corporate_actions.yaml` back to the 6
+vendor-verified forward splits; `test_adjusted` restored; `test_corporate_actions_universe`
+now asserts XOP-not-registered + a synthetic reverse-split golden; data dictionary updated.
+Smoke-test also confirmed AWS access works and the live lake schema matches the loader
+exactly (cores percent→decimal normalisation correct; strikes mid_iv decimal ~0.12 ATM).
+
+### AUDIT RAN (2026-06-08, optionsrr profile) — GREEN, 2 audit-code bugs fixed
+Ran `scripts/audit_research_lake.py` over 2024-Q2 against the live lake: **verdict GREEN,
+176 (ticker,dataset) cells (22×8), 0 findings**; all 22 chain tickers have non-empty
+`strikes` (XLC = 79,238 rows → the "21 vs 22" is empirically **22**). The run surfaced and
+fixed two real audit-code bugs the hermetic tests missed: (1) the single-name check called
+`load_iv(strikes)` which correctly raises `NonChainTickerError` → changed to a positive
+`dailies` check; (2) `load_bars` used massive_loader's no-profile client → injected the
+`optionsrr` client_factory. Report + coverage manifest committed under
+`optionsr_logs/audits/` (bounded 2024-Q2 first run; the split-jump scan over the real split
+dates was verified manually — SMH/forward 2:1 confirmed, XOP refuted).
+
+### CORRECTION #2 (2026-06-08) — XOP RE-INSTATED (my removal was wrong) + three lake conventions
+A two-source reconciliation (Cowork oversight) showed my XOP removal was an error caused by
+verifying against the **wrong source**. I checked ORATS `dailies` (flat 27.99→27.89) and called
+XOP "phantom" — but **ORATS `dailies` are split-ADJUSTED and structurally CANNOT show a split.**
+The control proves it: SMH (a known, registered 2:1 split) reads **243.61→124.38 (halves) in the
+RAW Massive bars** but a **flat 120.54→123.09 in `dailies`**. The RAW Massive bars show **XOP
+8.03→32.01 (4×)** — a genuine 1:4 reverse split. Verified live (optionsrr profile).
+
+**Fixes:** (1) XOP re-instated in `corporate_actions.yaml` (ratio 0.25, 2020-03-30, VERIFIED vs
+raw); `test_adjusted` + `test_corporate_actions_universe` back to the 7-event form. (2) The audit's
+split-jump scan now runs on **raw Massive bars over FULL history** (decoupled `--split-scan-start/
+-end`), reporting jumps_total/registered/unregistered — `dailies` must never be a split-detection
+source. (3) Documented the **three conventions** (Massive=RAW, dailies=ADJUSTED, strikes=AS-TRADED)
++ the moneyness landmine in `data_dictionary.md` and `RESEARCH_DATA_LAKE.md`; corrected the
+"refuted" text. (4) `orats_lake` docstring states the convention; new `test_lake_conventions.py`
+covers the moneyness landmine (hermetic) + a live SMH two-source check (`@pytest.mark.s3`).
+**Lesson:** never verify splits against an adjusted series; the raw Massive bars are source of truth.

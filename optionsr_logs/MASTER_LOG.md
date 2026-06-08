@@ -1022,3 +1022,44 @@ Results CSV `optionsr_logs/zero_dte_study/nearmiss_oos_results.csv`.
 **discovery_inbox:** unchanged. **Hypothesis queue:** the near-miss backlog is now CLOSED with
 OOS evidence (it was queued in the LOCK-027 entry). No new hypotheses introduced; #110/#112/#113
 numbers stand as recorded.
+
+---
+
+## 2026-06-08 · PR research-lake-wiring (ULTRACODE chain PR-1) — S3 research-data wiring
+
+**Code:** new `src/optionsr/data/orats_lake.py` (partition-aware ORATS lake reader: `load_iv`/
+`load_chain`, 22-ticker chain guard, cache skip-existing, cores IV percent→decimal) and
+`src/optionsr/data/lake_audit.py` + `scripts/audit_research_lake.py` (integrity audit:
+coverage/chain-completeness/index-volume/split-jump scan). New `scripts/secret_scan.py` +
+`.github/workflows/secret_scan.yml` (committed-credential CI backstop). New
+`docs/architecture/data_dictionary.md`. `config/corporate_actions.yaml` gained XOP 1:4 reverse
+(2020-03-30) — the only missing split (UNVERIFIED pending audit). Tests: +31 (orats_lake 12,
+lake_audit 6, secret_scan 6, corporate_actions_universe 7) and `test_adjusted` updated (split
+surface 6→7). Suite green; import-linter 6/6; mypy contracts clean; ruff clean; secret-scan clean.
+
+**feature_registry:** unchanged. **registry.yaml / trial_manifest / LOCK / charter:** untouched.
+
+**Self-merge:** declined by operator — PRs opened for operator merge; LOCK-030 autonomy grant NOT
+authored. Built in an isolated worktree off `main` (live sibling session in the primary checkout).
+
+**Deferred (checkpoint):** live integrity-audit run + XOP vendor confirmation both blocked on
+Devs-Infra/operator AWS access (auto-mode gate). Security note: rotated+disabled IAM key-ID
+`AKIA…CSF` present in MASTER_LOG/LOCK-009-v2 — allowlisted by hash, surfaced for awareness.
+
+**discovery_inbox:** unchanged. **Hypothesis queue:** unchanged — this is data-foundation
+plumbing, no new hypotheses or trials (N unchanged).
+
+**CORRECTION (post-audit, AWS optionsrr profile granted):** the handoff's XOP 1:4 reverse
+(2020-03-30) was REFUTED by the live lake (0 split-band jumps in XOP 2016-2026) and REMOVED —
+it would have injected a phantom 4x discontinuity. Split surface is the 6 vendor-verified
+forward splits. Loader schema/IV-scale confirmed against real data.
+
+**AUDIT RAN (optionsrr profile, 2024-Q2):** GREEN, 176 cells, 0 findings; all 22 chain
+tickers have strikes (XLC confirmed → universe is 22). Fixed 2 audit-code bugs (single-name
+check raised NonChainTickerError; load_bars lacked the optionsrr profile). Report committed.
+
+**CORRECTION #2 (XOP re-instated):** my earlier XOP removal was wrong — I verified against ORATS
+`dailies`, which are split-ADJUSTED and cannot show splits (SMH known-2:1 proves it: raw halves,
+dailies flat). Raw Massive shows XOP 8.03→32.01 (4×) — real 1:4 reverse. Re-instated; split scan
+moved to raw bars over full history; documented the three lake conventions (RAW/ADJUSTED/AS-TRADED)
++ moneyness landmine. N unchanged; no LOCK/registry/contracts writes.
