@@ -1,0 +1,49 @@
+{
+  "description": "Result of submitting (or dry-running) an order (LOCK-028).",
+  "properties": {
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Broker note / rejection reason; never carries credential material.",
+      "title": "Message"
+    },
+    "order_id": {
+      "description": "Broker order id, or 'dry_run' sentinel when status == 'dry_run'.",
+      "title": "Order Id",
+      "type": "string"
+    },
+    "status": {
+      "description": "Terminal or working status of the submission.",
+      "enum": [
+        "dry_run",
+        "received",
+        "live",
+        "filled",
+        "cancelled",
+        "rejected"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "submitted_at": {
+      "description": "Submission wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "Submitted At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id",
+    "status",
+    "submitted_at"
+  ],
+  "title": "OrderResult",
+  "type": "object"
+}

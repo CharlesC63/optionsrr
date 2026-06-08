@@ -1,0 +1,41 @@
+{
+  "description": "A streamed account-level event (balance/position/order/fill/status) (LOCK-028).",
+  "properties": {
+    "account": {
+      "description": "Account number the event belongs to.",
+      "title": "Account",
+      "type": "string"
+    },
+    "as_of": {
+      "description": "Event wall-clock time, UTC.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "event_type": {
+      "description": "Class of account event.",
+      "enum": [
+        "balance",
+        "position",
+        "order",
+        "fill",
+        "status"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "description": "Event-specific data (already secret-redacted by the adapter).",
+      "title": "Payload",
+      "type": "object"
+    }
+  },
+  "required": [
+    "account",
+    "event_type",
+    "as_of"
+  ],
+  "title": "AccountEvent",
+  "type": "object"
+}

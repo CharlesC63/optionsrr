@@ -1,0 +1,34 @@
+{
+  "description": "One leg of a broker order, keyed by OCC option symbol (LOCK-028).",
+  "properties": {
+    "action": {
+      "description": "Open/close direction for this leg.",
+      "enum": [
+        "BUY_TO_OPEN",
+        "SELL_TO_OPEN",
+        "BUY_TO_CLOSE",
+        "SELL_TO_CLOSE"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "occ_symbol": {
+      "description": "OCC-2010 21-char option symbol (root padded to 6, YYMMDD, C/P, strike*1000).",
+      "title": "Occ Symbol",
+      "type": "string"
+    },
+    "quantity": {
+      "description": "Contract count for this leg; strictly positive.",
+      "exclusiveMinimum": 0,
+      "title": "Quantity",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "occ_symbol",
+    "action",
+    "quantity"
+  ],
+  "title": "OrderLeg",
+  "type": "object"
+}

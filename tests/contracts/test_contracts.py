@@ -27,13 +27,28 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from optionsr.contracts import (
+    AccountEvent,
     AgentInput,
     AgentOutput,
+    BrokerAdapter,
     HypothesisSpec,
     MarketState,
+    OrderLeg,
+    OrderResult,
+    OrderSpec,
+    Quote,
     RegimeState,
     TradingState,
 )
+
+# LOCK-028 broker contract payloads (frozen Pydantic models).
+_LOCK_028_CONTRACTS: list[type[BaseModel]] = [
+    AccountEvent,
+    OrderLeg,
+    OrderResult,
+    OrderSpec,
+    Quote,
+]
 
 CONTRACTS: list[type[BaseModel]] = [
     AgentInput,
@@ -42,6 +57,7 @@ CONTRACTS: list[type[BaseModel]] = [
     MarketState,
     RegimeState,
     TradingState,
+    *_LOCK_028_CONTRACTS,
 ]
 
 # Contracts still at v1.0.0 / LOCK-003 (all except MarketState).
@@ -186,3 +202,114 @@ def test_market_state_frozen_after_extension() -> None:
     ms = MarketState(**_BASE_MARKET_STATE_KWARGS)
     with pytest.raises((ValidationError, TypeError)):
         ms.is_holiday = True  # type: ignore[misc]
+
+
+# ---------------------------------------------------------------------------
+# LOCK-028 broker contract tests
+# ---------------------------------------------------------------------------
+
+# BrokerAdapter is a Protocol (no model_json_schema), so it is attribute-tested
+# rather than golden-snapshotted.
+_LOCK_028_DECORATED: list[type] = [*_LOCK_028_CONTRACTS, BrokerAdapter]
+
+
+@pytest.mark.parametrize("model", _LOCK_028_DECORATED, ids=lambda m: m.__name__)
+def test_lock_028_contract_attributes(model: type) -> None:
+    """Every LOCK-028 contract carries v1.0.0 / LOCK-028 metadata."""
+    assert (
+        getattr(model, "__contract_version__", None) == "1.0.0"
+    ), f"{model.__name__} is missing __contract_version__ == '1.0.0'"
+    assert (
+        getattr(model, "__contract_lock__", None) == "LOCK-028"
+    ), f"{model.__name__} is missing __contract_lock__ == 'LOCK-028'"
+
+
+def _valid_leg() -> OrderLeg:
+    return OrderLeg(occ_symbol="SPXW  250620P05000000", action="SELL_TO_OPEN", quantity=1)
+
+
+def test_order_leg_quantity_must_be_positive() -> None:
+    """Leg quantity is strictly positive."""
+    with pytest.raises(ValidationError):
+        OrderLeg(occ_symbol="SPXW  250620P05000000", action="SELL_TO_OPEN", quantity=0)
+
+
+def test_order_spec_accepts_single_and_multi_leg() -> None:
+    """Single-leg and two-leg (vertical) orders both construct."""
+    single = OrderSpec(legs=[_valid_leg()], limit_price=Decimal("-0.05"))
+    assert len(single.legs) == 1
+    vertical = OrderSpec(
+        legs=[
+            OrderLeg(occ_symbol="SPXW  250620P05000000", action="SELL_TO_OPEN", quantity=1),
+            OrderLeg(occ_symbol="SPXW  250620P04900000", action="BUY_TO_OPEN", quantity=1),
+        ],
+        limit_price=Decimal("0.40"),
+    )
+    assert len(vertical.legs) == 2
+
+
+def test_order_spec_rejects_empty_legs() -> None:
+    """Leg sanity: an order must carry at least one leg."""
+    with pytest.raises(ValidationError):
+        OrderSpec(legs=[], limit_price=Decimal("0.10"))
+
+
+def test_order_spec_is_limit_day_only() -> None:
+    """order_type is LIMIT-only and time_in_force is DAY-only in this contract version."""
+    with pytest.raises(ValidationError):
+        OrderSpec(legs=[_valid_leg()], order_type="MARKET", limit_price=Decimal("0.10"))  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        OrderSpec(legs=[_valid_leg()], time_in_force="GTC", limit_price=Decimal("0.10"))  # type: ignore[arg-type]
+    spec = OrderSpec(legs=[_valid_leg()], limit_price=Decimal("0.10"))
+    assert spec.order_type == "LIMIT"
+    assert spec.time_in_force == "DAY"
+
+
+def test_order_spec_and_payloads_are_frozen() -> None:
+    """The LOCK-028 payload models are immutable."""
+    spec = OrderSpec(legs=[_valid_leg()], limit_price=Decimal("0.10"))
+    with pytest.raises((ValidationError, TypeError)):
+        spec.limit_price = Decimal("0.20")  # type: ignore[misc]
+    quote = Quote(
+        symbol=".SPXW250620P5000",
+        bid=Decimal("1.10"),
+        ask=Decimal("1.20"),
+        bid_size=Decimal("10"),
+        ask_size=Decimal("12"),
+        as_of=datetime(2026, 6, 8, 14, 30, tzinfo=UTC),
+    )
+    with pytest.raises((ValidationError, TypeError)):
+        quote.bid = Decimal("1.15")  # type: ignore[misc]
+
+
+def test_order_result_and_account_event_construct() -> None:
+    """OrderResult and AccountEvent round-trip through construction."""
+    res = OrderResult(
+        order_id="dry_run",
+        status="dry_run",
+        submitted_at=datetime(2026, 6, 8, 14, 30, tzinfo=UTC),
+    )
+    assert res.status == "dry_run"
+    assert res.message is None
+    evt = AccountEvent(
+        account="5WX01234",
+        event_type="fill",
+        as_of=datetime(2026, 6, 8, 14, 30, tzinfo=UTC),
+        payload={"order_id": "123", "fill_price": "1.15"},
+    )
+    assert evt.event_type == "fill"
+
+
+def test_broker_adapter_is_runtime_checkable_protocol() -> None:
+    """BrokerAdapter is a runtime-checkable Protocol with the full method surface."""
+    expected = {
+        "get_accounts",
+        "get_balances",
+        "get_positions",
+        "get_option_chain",
+        "place_order",
+        "cancel_order",
+        "stream_quotes",
+        "stream_account",
+    }
+    assert expected <= set(dir(BrokerAdapter))
