@@ -277,4 +277,14 @@ def spawn_lead(
     _install_guild_hook(worktree)
     # Isolated, empty gh config dir so `gh` cannot reach the operator keyring.
     Path(invocation.env["GH_CONFIG_DIR"]).mkdir(parents=True, exist_ok=True)
-    return subprocess.Popen(invocation.argv, cwd=str(worktree), env=invocation.env)
+    # Always-on session log for forensics (per-WO, append).
+    log_dir = Path("optionsr_logs/swarm")
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_fh = open(log_dir / f"{wo.id}.log", "ab", buffering=0)
+    return subprocess.Popen(
+        invocation.argv,
+        cwd=str(worktree),
+        env=invocation.env,
+        stdout=log_fh,
+        stderr=subprocess.STDOUT,
+    )

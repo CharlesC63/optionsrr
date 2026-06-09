@@ -74,3 +74,41 @@ def test_spawn_dry_run_plans_without_side_effects(tmp_path: Path) -> None:
     assert not root.exists()
     assert q.get(wo.id).status == "queued"
     assert "ACTIVE_GUILD=lead-platform" in res.command_preview()
+
+
+def test_spawn_lead_opens_per_wo_log_file(tmp_path, monkeypatch) -> None:
+    """spawn_lead always writes subprocess output to optionsr_logs/swarm/<wo_id>.log."""
+    import subprocess
+    from optionsr.agents.swarm import launcher as launcher_mod
+
+    q = WorkOrderQueue(tmp_path / "q")
+    wo = _wo()
+    q.enqueue(wo)
+    root = tmp_path / "worktrees"
+
+    # Run from a temp cwd so the log path is sandboxed.
+    monkeypatch.chdir(tmp_path)
+
+    # Stub the heavy side effects: lock, worktree, hook install, Popen.
+    monkeypatch.setattr(launcher_mod, "_acquire_guild_lock", lambda *a, **k: None)
+    monkeypatch.setattr(launcher_mod, "_ensure_worktree", lambda *a, **k: None)
+    monkeypatch.setattr(launcher_mod, "_install_guild_hook", lambda *a, **k: None)
+
+    captured: dict = {}
+
+    class _FakePopen:
+        def __init__(self, argv, cwd=None, env=None, stdout=None, stderr=None):
+            captured["stdout"] = stdout
+            captured["stderr"] = stderr
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+
+    spawn_lead(
+        "lead-platform", wo.id, worktree_root=root, queue=q,
+    )
+
+    log_path = tmp_path / "optionsr_logs" / "swarm" / f"{wo.id}.log"
+    assert log_path.exists(), f"log file not created: {log_path}"
+    assert captured["stdout"] is not None
+    # stderr should be redirected to STDOUT for unified capture
+    assert captured["stderr"] == subprocess.STDOUT
