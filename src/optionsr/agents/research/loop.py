@@ -61,7 +61,13 @@ ReportFn = Callable[..., Path]
 
 @dataclass(kw_only=True)
 class LoopConfig:
-    """Everything the loop needs, with injectable seams for hermetic tests."""
+    """Everything the loop needs, with injectable seams for hermetic tests.
+
+    ``board_on_every_cycle`` (default False) also consults the three-Opus Board on
+    FAIL / UNDERPOWERED / BLOCKED cycles, report-only (PR-REPORT-UPGRADE-036): the
+    verdicts enrich the edge report and the CycleOutcome but never feed promotion,
+    cemetery, anomaly, or halt logic — the deterministic gate stays binding.
+    """
 
     # injectable agents / engine
     hypothesis_agent: HypothesisAgent
@@ -80,6 +86,14 @@ class LoopConfig:
 
     # regime conditioning is OFF unless the verdict is GREEN (LOCK-030 D5)
     regime_verdict: str = "AMBER"
+
+    # When True, the three-Opus Board is also consulted on FAIL / UNDERPOWERED /
+    # BLOCKED cycles (not only on a gate ADVANCE), so the auditor / tester / risk
+    # lenses sharpen those reports too (PR-REPORT-UPGRADE-036). It is REPORT-ONLY:
+    # an every-cycle Board never feeds the promotion, cemetery, anomaly, or halt
+    # paths. Default False -> zero behaviour change for existing callers; the gate
+    # stays the binding pass/fail and an LLM can still never override a FAIL.
+    board_on_every_cycle: bool = False
 
     # The deterministic gate. Production default routes through lib/afml/gates.py
     # (no hand-rolled literals); tests inject a known GateOutcome to exercise the
@@ -138,6 +152,45 @@ def _board_context(hypothesis: Hypothesis, campaign: CampaignResult, gate: GateO
         "Return VERDICT: PASS only if AFML methodology, the recompute, and risk all clear. "
         "You may BLOCK but cannot override the deterministic gate."
     )
+
+
+def _every_cycle_board(
+    cfg: LoopConfig,
+    hypothesis: Hypothesis,
+    campaign: CampaignResult,
+    gate: GateOutcome | None,
+) -> BoardOutcome | None:
+    """Report-only Board on a non-advance cycle (``board_on_every_cycle``).
+
+    Returns None unless the flag is set. The verdicts enrich the report and the
+    CycleOutcome only -- they NEVER feed the promotion, cemetery, anomaly, or halt
+    logic (the gate stays binding; this cannot promote a FAIL).
+    """
+    if not cfg.board_on_every_cycle:
+        return None
+    if campaign.status != "ok":
+        detail = (
+            f"BLOCKED-ON-DATA: {campaign.blocked_reason or campaign.status}. "
+            "No historical test ran; review the mechanism and the data gap."
+        )
+    elif gate is not None:
+        metrics = ", ".join(f"{k}={v:.4f}" for k, v in sorted(gate.metrics.items()))
+        detail = (
+            f"Deterministic gate: {gate.verdict} (advanced={gate.advanced}); metrics: {metrics}. "
+            "The gate is BINDING; you cannot overturn it."
+        )
+    else:
+        detail = "No gate result available."
+    context = (
+        f"Read-only critique of sleeve {hypothesis.sleeve_id} (edge {hypothesis.edge_id}) on a "
+        f"NON-ADVANCE cycle.\n\nMechanism:\n{hypothesis.mechanism}\n\n{detail}\n\n"
+        "Sharpen the FAIL / UNDERPOWERED / BLOCKED read. You cannot promote anything here; "
+        "return VERDICT: PASS / CONCERNS / FAIL with a one-paragraph rationale."
+    )
+    board = run_board(cfg.reviewers, context=context)
+    for v in board.verdicts:
+        _log(cfg, "research.board_verdict", campaign.correlation_id, role=v.role, verdict=v.verdict)
+    return board
 
 
 def _route_needs_human_review(
@@ -268,9 +321,10 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     #     still write the edge report. The gate never runs on a non-"ok" result.
     if campaign.status != "ok":
         _route_discovery_inbox(cfg, hypothesis, campaign, cid)
-        _write_report(cfg, hypothesis, campaign, None, None, "blocked", cid)
+        board = _every_cycle_board(cfg, hypothesis, campaign, None)
+        _write_report(cfg, hypothesis, campaign, None, board, "blocked", cid)
         _log(cfg, "research.blocked", cid, status=campaign.status, reason=campaign.blocked_reason)
-        return CycleOutcome(stage="blocked", correlation_id=cid, hypothesis=hypothesis)
+        return CycleOutcome(stage="blocked", correlation_id=cid, hypothesis=hypothesis, board=board)
 
     # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
     gate = cfg.gate_fn(campaign)
@@ -292,14 +346,22 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     if gate.verdict == "FAIL":
         buried = write_failed_cells(cfg.cemetery_path, campaign.cells, now=cfg.now_fn())
         _log(cfg, "research.cemetery_write", cid, buried=buried)
-        _write_report(cfg, hypothesis, campaign, gate, None, "gate_fail", cid)
-        return CycleOutcome(stage="gate_fail", correlation_id=cid, hypothesis=hypothesis, gate=gate)
+        board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+        _write_report(cfg, hypothesis, campaign, gate, board, "gate_fail", cid)
+        return CycleOutcome(
+            stage="gate_fail", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
+        )
 
     if gate.verdict == "UNDERPOWERED":
         _log(cfg, "research.gate_underpowered", cid)  # no FAIL, no cemetery (LOCK-027)
-        _write_report(cfg, hypothesis, campaign, gate, None, "gate_underpowered", cid)
+        board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+        _write_report(cfg, hypothesis, campaign, gate, board, "gate_underpowered", cid)
         return CycleOutcome(
-            stage="gate_underpowered", correlation_id=cid, hypothesis=hypothesis, gate=gate
+            stage="gate_underpowered",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            gate=gate,
+            board=board,
         )
 
     # gate.verdict == "ADVANCE": a survivor. ONLY now is the Board consulted, so a
