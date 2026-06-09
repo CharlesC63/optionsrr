@@ -140,10 +140,11 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             edge_id="EDGE-01-ivfcst-revert-short",
             title="IV/Forecast mean-reversion (short premium when rich)",
             family=VOL_PRICING,
-            # BLOCKED_ENGINE, not RUNNABLE: the structure (iron_condor) IS wired,
-            # but the trigger is a derived cross-dataset ratio the single-raw-
-            # column runner cannot compute. Mechanism is sound -- see blocked_detail.
-            readiness=BLOCKED_ENGINE,
+            # RUNNABLE again as of PR-EDGE-01-derived-columns: `iv_fcst_ratio` is now
+            # materialised as a read-time derived column in orats_lake.load_iv
+            # (summaries.iv_30d_smv ÷ ATM-50 forecast interpolated to 20 DTE), so the
+            # single-raw-column runner can threshold it directly — no engine change.
+            readiness=RUNNABLE,
             mechanism=(
                 "When implied IV runs well above the ORATS forecast, the vol risk "
                 "premium is stretched; hedgers overpay for convexity and mean reversion "
@@ -157,12 +158,6 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             confirmation="iv_pctile_1y elevated (cores) agrees with the rich read",
             stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
             universe=_INDEX_ETFS,
-            blocked_detail=(
-                "trigger `iv_fcst_ratio` is a derived implied÷forecast ratio; the lake "
-                "serves raw `monies_forecast.iv_forecast` only, and the single-raw-column "
-                "runner cannot compute a cross-dataset ratio. Unblock via "
-                "PR-Edge-Ratio-Triggers (Path A)."
-            ),
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",

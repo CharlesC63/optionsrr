@@ -18,9 +18,11 @@ from optionsr.data.orats_lake import DATASETS
 _FAMILIES = {"vol_pricing", "dealer_flow", "confluence"}
 _READINESS = {RUNNABLE, BLOCKED_DATA, BLOCKED_ENGINE}
 
-# The audit outcome (PR-Edge-Readiness-Audit): exactly these edges are RUNNABLE
-# after EDGE-01 is reclassified blocked-on-engine for its derived-ratio trigger.
-_RUNNABLE_AFTER_AUDIT = {
+# The current RUNNABLE set. PR-Edge-Readiness-Audit blocked EDGE-01 (derived-ratio
+# trigger); PR-EDGE-01-derived-columns then re-enabled it by materialising
+# iv_fcst_ratio as a read-time derived column, so EDGE-01 is RUNNABLE again.
+_RUNNABLE_EDGES = {
+    "EDGE-01-ivfcst-revert-short",
     "EDGE-02-ivpctile-extreme-short",
     "EDGE-04-skew-credit-spread",
     "EDGE-09-triple-cheap-long",
@@ -81,29 +83,28 @@ def test_load_edge_ids_falls_back_when_file_missing(tmp_path: Path) -> None:
     assert load_edge_ids(missing, fallback=["EDGE-X"]) == ["EDGE-X"]
 
 
-# --- audit outcome (PR-Edge-Readiness-Audit) -----------------------------
-def test_runnable_set_is_pinned_after_audit() -> None:
+# --- readiness set (PR-Edge-Readiness-Audit + PR-EDGE-01-derived-columns) -
+def test_runnable_set_is_pinned() -> None:
     runnable = {e for e, s in EDGE_SPECS.items() if s.readiness == RUNNABLE}
-    assert runnable == _RUNNABLE_AFTER_AUDIT
+    assert runnable == _RUNNABLE_EDGES
 
 
-def test_edge01_reclassified_blocked_on_engine_for_derived_ratio() -> None:
+def test_edge01_runnable_now_that_derived_ratio_resolves() -> None:
+    # PR-EDGE-01-derived-columns materialised iv_fcst_ratio as a read-time derived
+    # column, so EDGE-01 is RUNNABLE again and carries no blocked_reason. Its trigger
+    # still names the (now-resolvable) derived column; mechanism/structure unchanged.
     spec = spec_for("EDGE-01-ivfcst-revert-short")
     assert spec is not None
-    assert spec.readiness == BLOCKED_ENGINE
-    assert spec.blocked
-    reason = spec.blocked_reason
-    # The reason names the derived-ratio gap precisely -- NOT the generic
-    # "no simulator for iron_condor" text (the structure is wired; the trigger is not).
-    assert "iv_fcst_ratio" in reason
-    assert "iv_forecast" in reason
-    assert "cross-dataset ratio" in reason
-    assert "PR-Edge-Ratio-Triggers" in reason
-    assert "iron_condor" not in reason  # not a structure-simulator gap
+    assert spec.readiness == RUNNABLE
+    assert not spec.blocked
+    assert spec.blocked_reason == ""
+    assert spec.dataset == "monies_forecast"
+    assert spec.trigger_column == "iv_fcst_ratio"
+    assert spec.structure == "iron_condor"
 
 
 def test_edge01_mechanism_kept_intact() -> None:
-    # The edge is sound, just not yet runnable -- mechanism text must survive.
+    # Mechanism text must survive the readiness round-trip (block then unblock).
     spec = spec_for("EDGE-01-ivfcst-revert-short")
     assert spec is not None
     assert "vol risk" in spec.mechanism

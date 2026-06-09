@@ -192,6 +192,12 @@ _MONIES_FORECAST = SourceSchema(
         "tenor_days": "int64",
         "moneyness": "float64",
         "iv_forecast": "float64",
+        # Read-time derived columns (orats_lake._derive_monies_forecast), NOT stored
+        # in the parquet on S3. Declared here only so a dtype check is honest if they
+        # are present; deliberately absent from required_columns so the integrity
+        # audit stays green for any partition written before PR-EDGE-01-derived-columns.
+        "iv_fcst_ratio": "float64",
+        "iv_fcst_ratio_pctile_1y": "float64",
     },
     primary_key=("trade_date", "ticker", "tenor_days", "moneyness"),
     query_mode="per_day",

@@ -119,6 +119,38 @@ Auxiliary EOD analytics (realised-vol history, IV-rank series, ORATS moneyness
 forecast/implied surfaces). Columns confirmed at audit; consumed as needed. `dailies` is
 the only ORATS dataset present for non-chain single names.
 
+`monies_forecast` is a forecast **surface** keyed `(trade_date, ticker, tenor_days,
+moneyness, iv_forecast)` where `moneyness` is a **0–100 delta grid** (steps of 5, so
+**ATM == 50**, NOT a strike ratio ≈ 1.0) and `tenor_days` is the **actual DTE to each
+listed expiry** (sparse, varies by date — an exact 20-DTE row is rarely present).
+
+#### Derived columns (read-time enrichment — NOT in the parquet on S3)
+
+`orats_lake.load_iv("…","monies_forecast",…)` attaches two columns at read time via
+`_derive_monies_forecast`. They are computed in memory on every read; the on-disk lake is
+**unchanged** (no backfill), so the integrity audit (`scripts/audit_research_lake.py`) is
+unaffected and they are intentionally **absent from `required_columns`** in
+`ingest/orats/schemas.py`.
+
+| column | scale | definition |
+|---|---|---|
+| `iv_fcst_ratio` | ratio (≈ 0.8–1.5) | `summaries.iv_30d_smv ÷ iv_forecast_ATM20`, per `(trade_date, ticker)`, broadcast to every row of that date |
+| `iv_fcst_ratio_pctile_1y` | 0–100 | trailing-252-trading-day percentile rank of `iv_fcst_ratio` (`min_periods=63`); shaped like `cores.iv_pctile_1y` |
+
+where `iv_forecast_ATM20` is the ATM (`moneyness == 50`) `iv_forecast` **linearly
+interpolated in DTE to exactly 20 days** (ORATS `orFcst20d` convention). Both inputs are
+decimal IV (`summaries`/forecast are decimals; no 100× normalisation), so the ratio is
+scale-consistent.
+
+- **Tenor mismatch is deliberate.** The numerator is the 30-day implied; the denominator is
+  the ~20-day forecast. The ~10-day stagger is the stretched-vs-expected gauge EDGE-01's
+  mechanism relies on, matching ORATS' published `orFcst20d` field.
+- **ATM / fallback rule.** Pick `moneyness == 50`; interpolate `iv_forecast` between the two
+  listed tenors bracketing 20 DTE; if 20 is outside the listed range, use the nearest listed
+  tenor within ±10 DTE; otherwise the day's ratio is `NaN` and a structured
+  `orats_lake.iv_fcst_ratio.no_atm` WARN is emitted. A missing/empty `summaries` window logs
+  `orats_lake.iv_fcst_ratio.no_implied` and yields `NaN`.
+
 ---
 
 ## ⚠ IV-scale foot-gun (audited)
