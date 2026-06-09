@@ -1,0 +1,114 @@
+"""Single long-put PnL simulator — Sleeve A (PR-SIM-01).
+
+Mirror of ``long_call_sim``: one long put per trigger event, held to the chosen
+expiry and settled at intrinsic against the underlying close
+(``max(K - S_exp, 0)``). Strike is selected by ``|put delta|`` (put delta =
+call delta - 1). Read-only.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from collections.abc import Callable
+from typing import Any
+
+import pandas as pd
+
+from optionsr.sleeves._common.sim_helpers import (
+    CONTRACT_MULTIPLIER,
+    PNL_COLUMNS,
+    SKIP_COLUMNS,
+    CostModel,
+    OptionSimSkip,
+    _require_quote,
+    load_entry_chain,
+    pick_put_by_abs_delta,
+    pnl_row,
+    run_event_panel,
+    settle_underlying_close,
+)
+
+__all__ = [
+    "PNL_COLUMNS",
+    "SKIP_COLUMNS",
+    "LongPutSimSkip",
+    "simulate_long_put_pnl",
+]
+
+LOGGER = logging.getLogger("sleeve_A.long_put_sim")
+
+DEFAULT_LONG_DELTA = 0.30  # |put delta| of the single long put (~30Δ)
+
+
+class LongPutSimSkip(OptionSimSkip):
+    """Raised internally to short-circuit a single long-put event."""
+
+
+def simulate_long_put_pnl(
+    triggers: pd.DataFrame,
+    *,
+    chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
+    underlying_loader: Callable[[str, dt.date], float | None],
+    cost_model: CostModel | None = None,
+    long_delta: float | None = None,
+    short_delta: float | None = None,  # accepted for uniform dispatch; unused (single leg)
+    target_dte_low: int = 25,
+    target_dte_high: int = 45,
+    target_dte: int = 35,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Simulate single long-put PnL on a ``ticker``/``trade_date`` trigger panel.
+
+    ``long_delta`` (|put delta|, default 0.30) selects the strike. Returns
+    ``(pnl_df, skips_df)`` with :data:`PNL_COLUMNS` / :data:`SKIP_COLUMNS`.
+    """
+    ld = DEFAULT_LONG_DELTA if long_delta is None else float(long_delta)
+
+    def price_one(
+        *,
+        ticker: str,
+        trade_date: dt.date,
+        chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
+        underlying_loader: Callable[[str, dt.date], float | None],
+        cost_model: CostModel,
+    ) -> dict[str, Any]:
+        exp_chain, expiry, dte = load_entry_chain(
+            chain_loader,
+            ticker=ticker,
+            trade_date=trade_date,
+            low=target_dte_low,
+            high=target_dte_high,
+            target=target_dte,
+        )
+        leg = pick_put_by_abs_delta(exp_chain, target_abs_delta=ld)
+        strike = float(leg["strike"])
+        debit = _require_quote(leg, "putAskPrice", "long_put")
+        if debit <= 0:
+            raise LongPutSimSkip("non_positive_debit", f"debit={debit:.4f}")
+        entry_cost = cost_model.leg_cost(ticker=ticker, price=debit, side="buy")
+        settlement = settle_underlying_close(underlying_loader, ticker, expiry.date())
+        value = max(strike - settlement, 0.0)
+        pnl_dollars = (value - debit) * CONTRACT_MULTIPLIER
+        return pnl_row(
+            ticker=ticker,
+            trade_date=trade_date,
+            expiry=expiry,
+            dte=dte,
+            structure="long_put",
+            entry_premium=debit,
+            is_credit=False,
+            settlement_underlying=settlement,
+            pnl_dollars=pnl_dollars,
+            cost_dollars=entry_cost,
+            legs=[{"type": "P", "side": "buy", "strike": strike, "price": debit}],
+        )
+
+    return run_event_panel(
+        triggers,
+        structure="long_put",
+        price_one=price_one,
+        chain_loader=chain_loader,
+        underlying_loader=underlying_loader,
+        cost_model=cost_model,
+        logger=LOGGER,
+    )

@@ -53,25 +53,38 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Final
 
 import numpy as np
 import pandas as pd
-import yaml
+
+from optionsr.sleeves._common.sim_helpers import (
+    CONTRACT_MULTIPLIER,
+    CostModel,
+    OptionSimSkip,
+    _leg_in_chain,
+    _pick_expiry,
+    _repo_config_path,
+    _require_quote,
+)
 
 __all__ = [
+    "CONTRACT_MULTIPLIER",
     "CostModel",
     "DebitVerticalSimSkip",
+    "OptionSimSkip",
     "PNL_COLUMNS",
     "SKIP_COLUMNS",
     "simulate_debit_vertical_pnl",
+    # Re-exported for back-compat — moved to sleeves/_common/sim_helpers.py
+    # (PR-SIM-01). Importers of these names from this module still resolve.
+    "_leg_in_chain",
+    "_pick_expiry",
+    "_repo_config_path",
+    "_require_quote",
 ]
 
 LOGGER = logging.getLogger("sleeve_A.debit_vertical_sim")
-
-CONTRACT_MULTIPLIER: Final[int] = 100  # shares per option contract
 
 PNL_COLUMNS: Final[tuple[str, ...]] = (
     "ticker",
@@ -100,137 +113,20 @@ SKIP_COLUMNS: Final[tuple[str, ...]] = (
 )
 
 
-class DebitVerticalSimSkip(RuntimeError):
-    """Raised internally to short-circuit a single event with a skip reason."""
+class DebitVerticalSimSkip(OptionSimSkip):
+    """Raised internally to short-circuit a single event with a skip reason.
 
-    def __init__(self, reason: str, detail: str = "") -> None:
-        super().__init__(f"{reason}: {detail}" if detail else reason)
-        self.reason = reason
-        self.detail = detail
-
-
-# --- Cost model (config/costs.yaml) ------------------------------------------
-
-
-def _repo_config_path() -> Path:
-    # src/optionsr/sleeves/A/debit_vertical_sim.py -> repo root is parents[4]
-    return Path(__file__).resolve().parents[4] / "config" / "costs.yaml"
-
-
-@dataclass(frozen=True, slots=True)
-class CostModel:
-    """Per-leg, per-side option transaction-cost model loaded from costs.yaml.
-
-    All dollar figures are *per contract*. ``half_spread_cents`` is the
-    per-share half-spread in cents; one contract is 100 shares, so the
-    dollar half-spread per contract equals the cents figure
-    (``cents/100 $/share · 100 shares``).
+    Subclasses the shared :class:`OptionSimSkip` (PR-SIM-01) so the moved
+    helpers (which raise the base) and this module's own raises are caught by a
+    single ``except OptionSimSkip`` in the event loop; the ``reason`` / ``detail``
+    contract is unchanged.
     """
-
-    commission_per_contract: float
-    exchange_fee_per_contract: float
-    clearing_fee_per_contract: float
-    min_commission_per_order: float
-    max_commission_pct_of_premium: float
-    sec_section_31_per_dollar_notional: float
-    orf_per_contract: float
-    taf_per_contract: float
-    mega_cap_tickers: frozenset[str]
-    mega_cap_half_spread_cents: float
-    large_cap_half_spread_cents: float
-    mid_cap_half_spread_cents: float
-
-    @classmethod
-    def from_yaml(cls, path: Path | None = None) -> CostModel:
-        if path is None:
-            path = _repo_config_path()
-        with Path(path).open() as fh:
-            raw = yaml.safe_load(fh)
-        broker = raw["broker"]
-        slip = raw["slippage"]["tiers"]
-        reg = raw["regulatory"]
-        return cls(
-            commission_per_contract=float(broker["commission_per_contract_usd"]),
-            exchange_fee_per_contract=float(broker["exchange_fee_per_contract_usd"]),
-            clearing_fee_per_contract=float(broker["clearing_fee_per_contract_usd"]),
-            min_commission_per_order=float(broker["min_commission_per_order_usd"]),
-            max_commission_pct_of_premium=float(broker["max_commission_pct_of_premium"]),
-            sec_section_31_per_dollar_notional=float(reg["sec_section_31_per_dollar_notional"]),
-            orf_per_contract=float(reg["orf_per_contract_usd"]),
-            taf_per_contract=float(reg["taf_per_contract_usd"]),
-            mega_cap_tickers=frozenset(str(t).upper() for t in slip["mega_cap"]["tickers"]),
-            mega_cap_half_spread_cents=float(slip["mega_cap"]["half_spread_cents_per_contract"]),
-            large_cap_half_spread_cents=float(slip["large_cap"]["half_spread_cents_per_contract"]),
-            mid_cap_half_spread_cents=float(slip["mid_cap"]["half_spread_cents_per_contract"]),
-        )
-
-    def half_spread_dollars(self, ticker: str, *, iv_rank_multiplier: float = 1.0) -> float:
-        """Per-contract half-spread in dollars for ``ticker``'s liquidity tier.
-
-        mega-cap (SPY/QQQ/…) → 1.0¢; everything else defaults to the
-        large-cap sector-ETF tier (2.5¢) — the conservative-for-this-universe
-        choice (most of the 23 pilot ETFs are broad sector ETFs).
-        """
-        if ticker.upper() in self.mega_cap_tickers:
-            cents = self.mega_cap_half_spread_cents
-        else:
-            cents = self.large_cap_half_spread_cents
-        return cents * iv_rank_multiplier
-
-    def leg_cost(
-        self,
-        *,
-        ticker: str,
-        price: float,
-        side: str,
-        iv_rank_multiplier: float = 1.0,
-    ) -> float:
-        """Total per-contract cost of trading one option leg.
-
-        ``side`` is ``"buy"`` or ``"sell"``. Sell legs additionally incur the
-        SEC §31 notional fee + ORF + TAF. The IBKR 1%-of-premium commission
-        cap is applied to the broker commission.
-        """
-        notional = abs(price) * CONTRACT_MULTIPLIER
-        commission = min(
-            self.commission_per_contract,
-            self.max_commission_pct_of_premium / 100.0 * notional,
-        )
-        cost = (
-            commission
-            + self.exchange_fee_per_contract
-            + self.clearing_fee_per_contract
-            + self.half_spread_dollars(ticker, iv_rank_multiplier=iv_rank_multiplier)
-        )
-        if side == "sell":
-            cost += (
-                self.orf_per_contract
-                + self.taf_per_contract
-                + self.sec_section_31_per_dollar_notional * notional
-            )
-        elif side != "buy":
-            raise ValueError(f"side must be 'buy' or 'sell' (got {side!r})")
-        return float(cost)
 
 
 # --- Strike / expiry selection helpers ---------------------------------------
-
-
-def _pick_expiry(chain: pd.DataFrame, *, low: int, high: int, target: int) -> pd.Timestamp:
-    """Pick the expiry whose DTE is closest to ``target`` within [low, high]."""
-    if "expirDate" not in chain.columns or "dte" not in chain.columns:
-        raise DebitVerticalSimSkip(
-            "chain_schema", f"missing expirDate/dte (got {list(chain.columns)})"
-        )
-    by_exp = chain.groupby("expirDate")["dte"].first()
-    eligible = by_exp[(by_exp >= low) & (by_exp <= high)]
-    if eligible.empty:
-        raise DebitVerticalSimSkip(
-            "no_eligible_expiry",
-            f"no expiry in dte [{low}, {high}]; available={sorted(by_exp.tolist())}",
-        )
-    chosen = (eligible - target).abs().idxmin()
-    return pd.Timestamp(chosen)
+# ``CostModel``, ``_repo_config_path``, ``_pick_expiry``, ``_require_quote`` and
+# ``_leg_in_chain`` were moved to ``sleeves/_common/sim_helpers.py`` (PR-SIM-01)
+# and are imported above; the call-specific strike pickers stay local.
 
 
 def _pick_long_call(exp_chain: pd.DataFrame, *, target_delta: float) -> pd.Series:
@@ -248,23 +144,6 @@ def _pick_short_call(
         raise DebitVerticalSimSkip("no_short_above_long", f"long_K={long_strike}")
     distance = (candidates["delta"] - target_delta).abs()
     return candidates.iloc[distance.argmin()]
-
-
-def _require_quote(leg: pd.Series, field: str, label: str) -> float:
-    v = leg.get(field)
-    if v is None or pd.isna(v) or float(v) < 0:
-        raise DebitVerticalSimSkip("missing_quote", f"{label}.{field}={v}")
-    return float(v)
-
-
-def _leg_in_chain(
-    exit_chain: pd.DataFrame, *, expiry: pd.Timestamp, strike: float
-) -> pd.Series | None:
-    """Locate the (expiry, strike) row in the exit-date chain, or None."""
-    rows = exit_chain[(exit_chain["expirDate"] == expiry) & (exit_chain["strike"] == strike)]
-    if rows.empty:
-        return None
-    return rows.iloc[0]
 
 
 # --- Public API --------------------------------------------------------------
@@ -350,7 +229,7 @@ def simulate_debit_vertical_pnl(
                     target_dte=target_dte,
                 )
             )
-        except DebitVerticalSimSkip as skip:
+        except OptionSimSkip as skip:
             skip_rows.append(
                 {
                     "ticker": ticker,

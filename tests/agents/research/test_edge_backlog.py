@@ -40,7 +40,17 @@ def test_twelve_seed_edges_unique_and_well_formed() -> None:
         assert spec.family in _FAMILIES
         assert spec.readiness in _READINESS
         assert spec.mechanism.strip()
-        assert spec.structure in {"iron_condor", "debit_vertical", "calendar"}
+        assert spec.structure in {
+            # PR-SIM-01: the seven wired structures + the blocked-on-engine calendar.
+            "iron_condor",
+            "debit_vertical",
+            "long_call",
+            "long_put",
+            "put_debit_vertical",
+            "call_credit_vertical",
+            "put_credit_vertical",
+            "calendar",
+        }
         assert spec.sample_target >= 25
 
 

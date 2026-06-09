@@ -59,6 +59,22 @@ _OPS: dict[str, Callable[[Any, Any], Any]] = {
 # Default drift-null for the binomial input statistic (no directional edge).
 _DRIFT_NULL = 0.5
 
+# PR-SIM-01 sim dispatch: structure -> (override-attr, default-factory-attr). The
+# override attr is an optional injected sim (hermetic CI seam); when None the
+# default factory lazy-imports the production sim. _STRUCTURES_WITH_ENGINE is the
+# set of structures with a wired engine — an edge whose structure is absent stays
+# blocked_on_engine (butterfly / calendar / diagonal until their PRs land).
+_SIM_DISPATCH: dict[str, tuple[str, str]] = {
+    "iron_condor": ("_ic_sim", "_default_ic_sim"),
+    "debit_vertical": ("_dv_sim", "_default_dv_sim"),
+    "long_call": ("_lc_sim", "_default_lc_sim"),
+    "long_put": ("_lp_sim", "_default_lp_sim"),
+    "put_debit_vertical": ("_pdv_sim", "_default_pdv_sim"),
+    "call_credit_vertical": ("_ccv_sim", "_default_ccv_sim"),
+    "put_credit_vertical": ("_pcv_sim", "_default_pcv_sim"),
+}
+_STRUCTURES_WITH_ENGINE: frozenset[str] = frozenset(_SIM_DISPATCH)
+
 
 class EdgeCampaignRunner:
     """Run an edge campaign over the lake; return raw series (no verdict)."""
@@ -74,6 +90,11 @@ class EdgeCampaignRunner:
         cost_model: Any | None = None,
         ic_sim: Callable[..., Any] | None = None,
         dv_sim: Callable[..., Any] | None = None,
+        lc_sim: Callable[..., Any] | None = None,
+        lp_sim: Callable[..., Any] | None = None,
+        pdv_sim: Callable[..., Any] | None = None,
+        ccv_sim: Callable[..., Any] | None = None,
+        pcv_sim: Callable[..., Any] | None = None,
         gex_history_available: Callable[[str], bool] | None = None,
         artifact_dir: Path | None = None,
         binom_test: Callable[..., float] | None = None,
@@ -97,6 +118,11 @@ class EdgeCampaignRunner:
         self._cost_model = cost_model
         self._ic_sim = ic_sim
         self._dv_sim = dv_sim
+        self._lc_sim = lc_sim
+        self._lp_sim = lp_sim
+        self._pdv_sim = pdv_sim
+        self._ccv_sim = ccv_sim
+        self._pcv_sim = pcv_sim
         self._gex_available = gex_history_available or (lambda _ticker: False)
         self._artifact_dir = artifact_dir or (Path("optionsr_logs") / "research" / "artifacts")
         self._binom_test = binom_test
@@ -215,6 +241,10 @@ class EdgeCampaignRunner:
             stops=str(p.get("stops", "")),
             sample_target=int(p.get("sample_target", 25)),
             universe=tuple(p.get("universe", ()) or ("SPY",)),
+            # PR-SIM-01: let an agent-proposed edge override strike deltas too (the
+            # seed-table path sets these directly); None -> the sim's own default.
+            long_delta=(None if p.get("long_delta") is None else float(p["long_delta"])),
+            short_delta=(None if p.get("short_delta") is None else float(p["short_delta"])),
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
@@ -226,10 +256,7 @@ class EdgeCampaignRunner:
         non-dealer-flow edge flagged BLOCKED_DATA in the seed table (e.g. an
         event-calendar edge) has no availability override -> blocked-on-data.
         """
-        if spec.readiness == BLOCKED_ENGINE or spec.structure not in (
-            "iron_condor",
-            "debit_vertical",
-        ):
+        if spec.readiness == BLOCKED_ENGINE or spec.structure not in _STRUCTURES_WITH_ENGINE:
             return (BLOCKED_ENGINE, spec.blocked_reason or f"no engine for {spec.structure!r}")
         if spec.family == DEALER_FLOW:
             if not any(self._gex_available(t) for t in spec.universe):
@@ -327,21 +354,39 @@ class EdgeCampaignRunner:
         chain_loader = self._chain_loader or self._default_chain_loader()
         underlying_loader = self._underlying_loader or self._default_underlying_loader()
         sim_triggers = triggers[["ticker", "trade_date"]].copy()
+
+        # Resolve the sim for the structure via the dispatch table (PR-SIM-01):
+        # an injected override (CI seam) else the lazy default factory.
+        override_attr, default_attr = _SIM_DISPATCH[spec.structure]
+        sim = getattr(self, override_attr, None) or getattr(self, default_attr)()
+
         if spec.structure == "iron_condor":
-            sim = self._ic_sim or self._default_ic_sim()
+            # Back-compat: the iron-condor sim keeps its ``orats_chain_loader`` /
+            # ``cost_bps`` signature (unchanged).
             pnl_df, _skips = sim(
                 sim_triggers,
                 orats_chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
                 cost_bps=self._cost_bps,
             )
-        else:  # debit_vertical
-            sim = self._dv_sim or self._default_dv_sim()
+        elif spec.structure == "debit_vertical":
+            # Existing debit-vertical call left exactly as before (no behaviour change).
             pnl_df, _skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
                 cost_model=self._cost_model or self._default_cost_model(),
+            )
+        else:
+            # The five PR-SIM-01 structures share one signature and accept the
+            # edge's configurable strike deltas (None -> the sim's own default).
+            pnl_df, _skips = sim(
+                sim_triggers,
+                chain_loader=chain_loader,
+                underlying_loader=underlying_loader,
+                cost_model=self._cost_model or self._default_cost_model(),
+                long_delta=spec.long_delta,
+                short_delta=spec.short_delta,
             )
         return pnl_df
 
@@ -472,6 +517,31 @@ class EdgeCampaignRunner:
         from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
 
         return simulate_debit_vertical_pnl
+
+    def _default_lc_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.sleeves.A.long_call_sim import simulate_long_call_pnl
+
+        return simulate_long_call_pnl
+
+    def _default_lp_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.sleeves.A.long_put_sim import simulate_long_put_pnl
+
+        return simulate_long_put_pnl
+
+    def _default_pdv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.sleeves.A.put_debit_vertical_sim import simulate_put_debit_vertical_pnl
+
+        return simulate_put_debit_vertical_pnl
+
+    def _default_ccv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.sleeves.A.call_credit_vertical_sim import simulate_call_credit_vertical_pnl
+
+        return simulate_call_credit_vertical_pnl
+
+    def _default_pcv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+        from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+
+        return simulate_put_credit_vertical_pnl
 
     def _default_cost_model(self) -> Any:  # pragma: no cover - io
         from optionsr.sleeves.A.debit_vertical_sim import CostModel
