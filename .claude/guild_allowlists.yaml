@@ -45,8 +45,10 @@ guilds:
       - ".claude/hooks/**"    # CLAUDE.md "hooks"
       - "tests/**"
     carveouts:
-      # Phase-A1 operator decision (2026-06-09): the swarm orchestration package
-      # is Platform-owned infra even though it lives under agents/.
+      # Lead-Platform design decision (Phase-A1, 2026-06-09), operator-approved
+      # at merge: the swarm orchestration package is Platform-owned infra
+      # even though it lives under agents/. Lead-Runtime carries the matching
+      # deny rule below.
       - "src/optionsr/agents/swarm/**"
       - "scripts/swarm/**"
       - "docs/architecture/**"
