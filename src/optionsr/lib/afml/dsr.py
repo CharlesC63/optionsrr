@@ -69,11 +69,15 @@ def deflated_sharpe(
     Returns:
         The DSR — the probability (in ``[0, 1]``) that the true Sharpe is
         positive, after deflating the observed Sharpe for skewness,
-        kurtosis, and selection bias.
+        kurtosis, and selection bias. Returns ``NaN`` when the input has zero
+        variance (degenerate — every observation identical): the question is
+        ill-posed, and upstream gates route a non-finite DSR to
+        UNDERPOWERED/FAIL via ``np.isfinite`` checks.
 
     Raises:
         ValueError: on too-short series, invalid ``trial_count``, or
-            unrecognised ``kurtosis_method``.
+            unrecognised ``kurtosis_method``. A zero-variance input is a data
+            degeneracy, not a contract violation — it returns ``NaN`` (above).
     """
     if trial_count < 1:
         raise ValueError(f"trial_count must be >= 1, got {trial_count!r}")
@@ -90,8 +94,18 @@ def deflated_sharpe(
 
     mean = float(np.mean(arr))
     std = float(np.std(arr, ddof=1))
-    if std == 0.0:
-        raise ValueError("returns have zero standard deviation")
+    # Degenerate: every observation is identical, so the variance is zero. Detect
+    # this with min == max rather than std == 0.0 — for an identical-but-not-exactly-
+    # representable value (e.g. 0.05) the two-pass mean carries ~1 ULP of error, so
+    # ``np.std`` returns a tiny non-zero (~1e-17) and an == 0.0 test would miss it.
+    if std == 0.0 or arr.min() == arr.max():
+        # The "is the true Sharpe positive" question is ill-posed (variance is zero,
+        # so any positive mean is infinitely Sharpe and any zero/negative mean is
+        # unscored). Return NaN so upstream gate logic routes to UNDERPOWERED / FAIL
+        # via ``np.isfinite`` checks (see gates.delta1_oos_verdict and
+        # gates.stage_b_verdict) rather than crashing the cycle — matching the
+        # sr_var<=0 branch below, which also degrades gracefully rather than raising.
+        return float("nan")
 
     observed_sr = mean / std
     gamma3 = float(skew(arr, bias=False))

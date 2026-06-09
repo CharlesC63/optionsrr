@@ -65,10 +65,17 @@ class TestDeflatedSharpe:
         with pytest.raises(ValueError, match="length must be"):
             deflated_sharpe(returns, trial_count=1)
 
-    def test_zero_std_raises(self) -> None:
-        returns = pd.Series([0.01] * 50)
-        with pytest.raises(ValueError, match="zero standard deviation"):
-            deflated_sharpe(returns, trial_count=1)
+    def test_zero_stdev_returns_nan_not_raises(self) -> None:
+        # Constant returns are a degenerate-but-not-illegal input. DSR returns
+        # NaN so gates route to UNDERPOWERED/FAIL via ``np.isfinite`` checks
+        # rather than crashing the cycle (smoke #3, CAMP-3da2033600d24256).
+        constant = pd.Series([0.05] * 60)
+        assert np.isnan(deflated_sharpe(constant, trial_count=10))
+
+    def test_zero_returns_returns_nan_not_raises(self) -> None:
+        # All-zero returns (no trade hit any threshold) also yield NaN.
+        zeros = pd.Series([0.0] * 60)
+        assert np.isnan(deflated_sharpe(zeros, trial_count=10))
 
     def test_returns_in_unit_interval(self) -> None:
         returns = _gaussian_returns(0.03, 0.10, T=300, seed=5)
