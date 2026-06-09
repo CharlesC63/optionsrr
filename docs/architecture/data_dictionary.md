@@ -150,6 +150,13 @@ scale-consistent.
   tenor within ±10 DTE; otherwise the day's ratio is `NaN` and a structured
   `orats_lake.iv_fcst_ratio.no_atm` WARN is emitted. A missing/empty `summaries` window logs
   `orats_lake.iv_fcst_ratio.no_implied` and yields `NaN`.
+- **Threshold convention.** `iv_fcst_ratio > 1.15` ⇒ implied vol rich vs the realized-vol
+  forecast (sell premium); `iv_fcst_ratio < 0.85` ⇒ cheap (buy premium). Source: ORATS
+  published signal threshold (see vendor skill / methodology). The empirical distribution on
+  `(SPY, QQQ, IWM, DIA)` over 2023-01 → 2025-06 puts the median at ≈ 1.0 with p95 ≈ 1.11–1.22
+  by ticker (max ≈ 1.23 in 2023-01→2024-06). Thresholds outside this band produce `n=0` and
+  break the advancement gate — EDGE-01's seed `trigger_threshold` is `1.15` accordingly
+  (PR-EDGE-01-threshold-tune).
 
 ---
 
