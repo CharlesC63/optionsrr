@@ -180,6 +180,127 @@ def _normalize_cores_iv(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+# --- monies_forecast derived columns (read-time enrichment) ------------------
+#
+# EDGE-01's trigger column ``iv_fcst_ratio`` is NOT a stored lake column; it is a
+# cross-dataset ratio (30-day ATM implied IV ÷ ~20-day ATM forecast IV). We attach
+# it here so the single-raw-column campaign runner can threshold it with no engine
+# change. The on-disk parquet is untouched — this is a read-time enrichment, never
+# a backfill, so the integrity audit is unaffected.
+#
+# Lake schema (audited 2026-06-08 against SPY/monies_forecast parquets):
+# ``monies_forecast`` is an ORATS forecast surface keyed
+# ``(trade_date, ticker, tenor_days, moneyness, iv_forecast)`` where
+#   * ``moneyness`` is a 0-100 DELTA grid in steps of 5 (ATM == 50, NOT ~ 1.0), and
+#   * ``tenor_days`` is the actual DTE to each LISTED expiry (sparse, date-varying),
+#     so an exact 20-DTE row is rarely present.
+# We therefore take the ATM (``moneyness == 50``) forecast term structure and
+# linearly interpolate ``iv_forecast`` in DTE to exactly 20 days (ORATS orFcst20d
+# convention; the ~10-day stagger vs the 30-day implied is the deliberate
+# stretched-vs-expected gauge the EDGE-01 mechanism relies on).
+_FCST_HORIZON_DTE = 20
+_ATM_DELTA = 50.0
+_TENOR_FALLBACK_DTE = 10  # accept the nearest listed tenor within ±this of 20 DTE
+
+
+def _interp_atm_forecast_to_20(group: pd.DataFrame) -> float:
+    """Linear-interpolate the ATM (``moneyness == 50``) ``iv_forecast`` to 20 DTE.
+
+    Exact 20-DTE hit → that value; else interpolate between the two listed tenors
+    bracketing 20; else the nearest listed tenor within ``±_TENOR_FALLBACK_DTE``;
+    else ``NaN`` (caller logs ``orats_lake.iv_fcst_ratio.no_atm``).
+    """
+    g = group.dropna(subset=["iv_forecast"]).sort_values("tenor_days")
+    if len(g) == 0:
+        return float("nan")
+    hit = g.loc[g["tenor_days"] == _FCST_HORIZON_DTE]
+    if len(hit):
+        return float(hit["iv_forecast"].iloc[0])
+    below = g.loc[g["tenor_days"] < _FCST_HORIZON_DTE]
+    above = g.loc[g["tenor_days"] > _FCST_HORIZON_DTE]
+    if len(below) and len(above):
+        lo, hi = below.iloc[-1], above.iloc[0]
+        # Linear in DTE — ORATS orFcst20d convention.
+        w = (_FCST_HORIZON_DTE - lo["tenor_days"]) / (hi["tenor_days"] - lo["tenor_days"])
+        return float(lo["iv_forecast"] + w * (hi["iv_forecast"] - lo["iv_forecast"]))
+    nearest = g.iloc[int((g["tenor_days"] - _FCST_HORIZON_DTE).abs().argmin())]
+    if abs(int(nearest["tenor_days"]) - _FCST_HORIZON_DTE) <= _TENOR_FALLBACK_DTE:
+        return float(nearest["iv_forecast"])
+    return float("nan")
+
+
+def _derive_monies_forecast(
+    df: pd.DataFrame,
+    ticker: str,
+    start: date,
+    end: date,
+    *,
+    out_uri: str,
+    cache_dir: Path | None,
+    client_factory: Callable[[], Any],
+) -> pd.DataFrame:
+    """Attach ``iv_fcst_ratio`` and ``iv_fcst_ratio_pctile_1y`` to a forecast frame.
+
+    ``iv_fcst_ratio = summaries.iv_30d_smv ÷ interp(iv_forecast @ moneyness==50,
+    DTE→20)``. The per-``(trade_date)`` scalar is broadcast to every row sharing
+    that date (the runner dedupes by ``(ticker, trade_date)``, so broadcasting does
+    not double-count). ``iv_fcst_ratio_pctile_1y`` is its trailing-252-day
+    percentile rank (0-100), shaped like ``cores.iv_pctile_1y``.
+    """
+    empty = {"iv_fcst_ratio": "float64", "iv_fcst_ratio_pctile_1y": "float64"}
+    if len(df) == 0:
+        return df.assign(**{c: pd.Series(dtype=t) for c, t in empty.items()})
+
+    # 1. ATM (delta==50) forecast surface, interpolated to exactly 20 DTE per date.
+    atm = df.loc[df["moneyness"] == _ATM_DELTA, ["trade_date", "tenor_days", "iv_forecast"]]
+    fcst20 = (
+        atm.groupby("trade_date", group_keys=False)[["tenor_days", "iv_forecast"]]
+        .apply(_interp_atm_forecast_to_20)
+        .rename("_fcst_atm20")
+        .reset_index()
+    )
+    fcst20["_jd"] = pd.to_datetime(fcst20["trade_date"]).dt.normalize()
+    n_dates = pd.to_datetime(df["trade_date"]).dt.normalize().nunique()
+    n_usable = int(fcst20.loc[fcst20["_fcst_atm20"].notna(), "_jd"].nunique())
+    if n_dates - n_usable > 0:
+        logger.warning(
+            "orats_lake.iv_fcst_ratio.no_atm: %s of %s %s dates lack an ATM(delta=50) "
+            "forecast within ±%sd of the 20-DTE horizon → iv_fcst_ratio=NaN there",
+            n_dates - n_usable, n_dates, ticker, _TENOR_FALLBACK_DTE,
+        )
+
+    # 2. 30-day ATM implied IV (already decimal) from summaries over the same window.
+    summaries = load_iv(
+        ticker, "summaries", start=start, end=end,
+        out_uri=out_uri, cache_dir=cache_dir, client_factory=client_factory,
+    )
+    if len(summaries) == 0 or "iv_30d_smv" not in summaries.columns:
+        logger.warning(
+            "orats_lake.iv_fcst_ratio.no_implied: summaries.iv_30d_smv unavailable for "
+            "%s over %s..%s → iv_fcst_ratio=NaN", ticker, start, end,
+        )
+        return df.assign(iv_fcst_ratio=float("nan"), iv_fcst_ratio_pctile_1y=float("nan"))
+
+    # 3. Ratio + trailing-252d percentile on a date-aligned, ascending series.
+    imp = summaries[["trade_date", "iv_30d_smv"]].copy()
+    imp["_jd"] = pd.to_datetime(imp["trade_date"]).dt.normalize()
+    joined = (
+        fcst20.merge(imp[["_jd", "iv_30d_smv"]], on="_jd", how="left")
+        .sort_values("_jd")
+        .reset_index(drop=True)
+    )
+    joined["iv_fcst_ratio"] = joined["iv_30d_smv"] / joined["_fcst_atm20"].replace(0.0, float("nan"))
+    joined["iv_fcst_ratio_pctile_1y"] = (
+        joined["iv_fcst_ratio"].rolling(window=252, min_periods=63).rank(pct=True) * 100.0
+    )
+
+    # 4. Broadcast the per-date scalars back onto every row of the source frame.
+    return df.merge(
+        joined[["trade_date", "iv_fcst_ratio", "iv_fcst_ratio_pctile_1y"]],
+        on="trade_date", how="left",
+    )
+
+
 def load_iv(
     ticker: str,
     dataset: str,
@@ -260,6 +381,11 @@ def load_iv(
 
     if normalize_iv and dataset == "cores":
         out = _normalize_cores_iv(out)
+    if dataset == "monies_forecast":
+        out = _derive_monies_forecast(
+            out, tk, start, end,
+            out_uri=out_uri, cache_dir=cache_dir, client_factory=client_factory,
+        )
     return out
 
 

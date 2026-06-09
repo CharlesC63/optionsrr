@@ -57,24 +57,24 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
 - **blocked-on-data** — UW dealer-flow / GEX history / event calendar not in the
   historical store → logged to `discovery_inbox`, never cemeteried.
 - **blocked-on-engine** — the raw data exists but the engine cannot build the
-  trigger or structure: either no simulator is wired for the structure
-  (calendars), or the trigger is a derived/cross-dataset ratio the single-raw-
-  column runner cannot compute (EDGE-01's `iv_fcst_ratio`) → logged to
-  `discovery_inbox` until the engine lands.
+  trigger or structure: no simulator is wired for the structure (calendars, e.g.
+  EDGE-03), or the trigger needs an enrichment the runner does not yet compute →
+  logged to `discovery_inbox` until the engine lands. (EDGE-01's derived
+  `iv_fcst_ratio` was unblocked this way by PR-EDGE-01-derived-columns.)
 
 ---
 
 ## EDGE-01-ivfcst-revert-short — IV/Forecast mean-reversion (short premium)
 
-- **family:** vol-pricing · **readiness:** blocked-on-engine (derived-ratio trigger)
+- **family:** vol-pricing · **readiness:** runnable
 - **mechanism:** implied IV well above the ORATS forecast → stretched vol risk
   premium; hedgers overpay for convexity and mean reversion pays the seller.
 - **trigger:** `monies_forecast.iv_fcst_ratio > 1.30` — `iv_fcst_ratio` is a
-  derived implied÷forecast ratio; the lake serves raw `monies_forecast.iv_forecast`
-  only, and the single-raw-column runner cannot compute a cross-dataset ratio.
+  **read-time derived column** (PR-EDGE-01-derived-columns):
+  `summaries.iv_30d_smv ÷ iv_forecast` at the ATM (`moneyness==50`) point,
+  interpolated to 20 DTE. Not stored in the lake; attached by `load_iv`.
 - **confirmation:** `iv_pctile_1y` elevated agrees with the rich read.
-- **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE) — the structure is
-  wired; the *trigger* is the gap. **Unblock via PR-Edge-Ratio-Triggers (Path A).**
+- **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE)
 - **stops:** STOP −200% credit; SCALE +50% credit; force-close 5 DTE · **sample_target:** 25
 
 ## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol
