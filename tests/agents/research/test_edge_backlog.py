@@ -122,3 +122,18 @@ def test_blocked_detail_only_overrides_when_blocked() -> None:
     for spec in EDGE_SPECS.values():
         if spec.readiness == RUNNABLE:
             assert spec.blocked_reason == ""
+
+
+def test_edge01_threshold_is_orats_canonical() -> None:
+    """EDGE-01's iv_fcst_ratio threshold must match the ORATS-canon rich signal
+    (1.15) documented in docs/architecture/data_dictionary.md. Regression guard
+    against re-tightening to a value that produces n_events=0 (smoke #4 at 1.30:
+    the discovery window's max iv_fcst_ratio was 1.230, so it never crossed)."""
+    spec = EDGE_SPECS["EDGE-01-ivfcst-revert-short"]
+    assert spec.trigger_column == "iv_fcst_ratio"
+    assert spec.trigger_op == ">"
+    assert spec.trigger_threshold == 1.15, (
+        f"EDGE-01 threshold drifted to {spec.trigger_threshold}; canonical is 1.15 "
+        f"(see ORATS methodology + data_dictionary.md). Smoke #4 produced n_events=0 "
+        f"at 1.30 because the discovery window never crossed it."
+    )
