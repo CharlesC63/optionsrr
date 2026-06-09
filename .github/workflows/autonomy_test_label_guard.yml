@@ -1,0 +1,45 @@
+name: autonomy_test_label_guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches: [main]
+
+# A1.5 — the `autonomy-test` label is gate-only: it authorises the dispatcher's
+# auto-merge fast path, so it must NEVER appear on a PR that touches non-test
+# paths. This job fails such a PR (closed-by-construction abuse guard).
+jobs:
+  autonomy_test_label_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Guard the autonomy-test label
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$BASE_REF" --depth=1 || true
+          CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
+          echo "Labels: $LABELS"
+          echo "Changed files:"; echo "$CHANGED"
+          export CHANGED
+          python3 <<'PY'
+          import json, os, sys
+          labels = json.loads(os.environ.get("LABELS", "") or "[]")
+          changed = [ln for ln in os.environ.get("CHANGED", "").splitlines() if ln.strip()]
+          # Inline mirror of optionsr.agents.swarm.dispatch.label_violates_test_only
+          # (kept dependency-free so this job needs no `uv sync`).
+          LABEL = "autonomy-test"
+          test_only = bool(changed) and all(p.startswith("tests/") for p in changed)
+          if LABEL in labels and not test_only:
+              non_test = [p for p in changed if not p.startswith("tests/")]
+              print(f"::error::PR carries the '{LABEL}' label but touches non-test paths: {non_test}")
+              print("::error::The autonomy-test label is gate-only — remove it or split out non-test changes.")
+              sys.exit(1)
+          print("OK: autonomy-test label is absent, or the PR is test-only.")
+          PY

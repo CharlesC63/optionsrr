@@ -1,0 +1,74 @@
+# Machine-readable mirror of CLAUDE.md §Guild allow/deny — the per-guild path
+# allow-lists the swarm hook (.claude/hooks/guild-check.sh) enforces.
+#
+# SOURCE OF TRUTH is CLAUDE.md. tests/swarm/test_allowlists_match_claude_md.py
+# asserts every CLAUDE.md-derived glob is present here (and flags drift).
+#
+# Mapping (CLAUDE.md has 4 path-allow-lists; the swarm has 6 lead identities):
+#   lead-a, lead-b, lead-c  -> Quants allow-list (they differ by *sleeve*
+#                              ownership, not by top-level path globs)
+#   lead-platform           -> Devs Platform (+ swarm-infra carve-out, below)
+#   lead-infra              -> Devs Infra
+#   lead-runtime            -> Devs Runtime
+#
+# `allow`/`deny` are glob patterns ( ** = any path segments, * = within a
+# segment ). A path is permitted iff it matches an allow-or-carveout glob AND no
+# deny glob. `carveouts` are intentional additions NOT in CLAUDE.md (audited
+# separately by the drift test); `tests/**` is a universal addition (every guild
+# tests its own code).
+
+guilds:
+  lead-a: &quants
+    role: Quants
+    allow:
+      - "src/optionsr/sleeves/**"
+      - "src/optionsr/signals/**"
+      - "src/optionsr/indicators/**"
+      - "feature_registry/**"
+      - "notebooks/research/**"
+      - "tests/**"
+    deny:
+      - "src/optionsr/agents/**"
+      - "infra/**"
+      - "models/registry.yaml"
+
+  lead-b: *quants
+
+  lead-c: *quants
+
+  lead-platform:
+    role: Devs Platform
+    allow:
+      - "src/optionsr/contracts.py"
+      - "src/optionsr/lib/**"
+      - ".github/**"          # CLAUDE.md "CI"
+      - ".claude/hooks/**"    # CLAUDE.md "hooks"
+      - "tests/**"
+    carveouts:
+      # Lead-Platform design decision (Phase-A1, 2026-06-09), operator-approved
+      # at merge: the swarm orchestration package is Platform-owned infra
+      # even though it lives under agents/. Lead-Runtime carries the matching
+      # deny rule below.
+      - "src/optionsr/agents/swarm/**"
+      - "scripts/swarm/**"
+      - "docs/architecture/**"
+    deny:
+      - "src/optionsr/agents/research/**"   # existing research agents = Lead-Runtime
+      - "models/registry.yaml"
+
+  lead-infra:
+    role: Devs Infra
+    allow:
+      - "infra/**"
+      - "terraform/**"
+      - "models/registry.yaml"   # CLAUDE.md: via promote.py only (policy, not path)
+      - "tests/**"
+
+  lead-runtime:
+    role: Devs Runtime
+    allow:
+      - "src/optionsr/agents/**"
+      - "src/optionsr/broker/**"
+      - "tests/**"
+    deny:
+      - "src/optionsr/agents/swarm/**"      # swarm infra = Lead-Platform (carve-out)

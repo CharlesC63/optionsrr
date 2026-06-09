@@ -1,0 +1,36 @@
+name: guild_hook
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A1.3 — the per-guild allow-list hook is the swarm firewall; bash-test it on
+# every PR so a regression can't let a Lead write outside its guild.
+jobs:
+  guild_hook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Pin Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies (PyYAML for the matcher)
+        run: uv sync --extra dev
+
+      - name: Run the guild-hook bash test
+        # The hook prefers $REPO_ROOT/.venv/bin/python (created by uv sync), so the
+        # embedded guild_check module + PyYAML resolve without activating the venv.
+        run: bash tests/hooks/test_guild_check.sh
+
+      - name: Pytest — swarm guild-check + allowlist drift
+        run: uv run pytest -q tests/swarm/test_guild_check.py tests/swarm/test_allowlists_match_claude_md.py
