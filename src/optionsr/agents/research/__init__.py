@@ -31,6 +31,16 @@ from optionsr.agents.research.hypothesis import (
     spec_to_params,
 )
 from optionsr.agents.research.loop import LoopConfig, run_cycle, run_loop
+from optionsr.agents.research.memo import (
+    CritiqueBundle,
+    EmpiricalSummary,
+    LiteratureAgent,
+    LiteratureNote,
+    compose_memo,
+    compute_empirics,
+    run_critique,
+    write_charts,
+)
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
 from optionsr.agents.research.reports import edge_report_path, write_edge_report
 from optionsr.agents.research.types import (
@@ -55,14 +65,20 @@ __all__ = [
     "CampaignRunner",
     "ClaudeBoardReviewer",
     "ClaudeHypothesisAgent",
+    "CritiqueBundle",
     "CycleOutcome",
     "EdgeCampaignRunner",
     "EdgeSpec",
+    "EmpiricalSummary",
     "GateOutcome",
     "Hypothesis",
     "HypothesisAgent",
+    "LiteratureAgent",
+    "LiteratureNote",
     "LoopConfig",
     "SafetyControls",
+    "compose_memo",
+    "compute_empirics",
     "edge_report_path",
     "evaluate_gate",
     "load_edge_ids",
@@ -70,11 +86,13 @@ __all__ = [
     "parse_board_verdict",
     "resolve_anthropic_key",
     "run_board",
+    "run_critique",
     "run_cycle",
     "run_loop",
     "seed_edge_ids",
     "spec_for",
     "spec_to_params",
     "write_auto_promotion_record",
+    "write_charts",
     "write_edge_report",
 ]
