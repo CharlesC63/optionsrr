@@ -271,6 +271,14 @@ class EdgeCampaignRunner:
         is the signed distance past the threshold (the per-event signal
         strength). ``missing_column`` is True when NO ticker carries the trigger
         column (-> blocked-on-data).
+
+        The returned frame carries AT MOST ONE row per ``(ticker, trade_date)``
+        (deduped via :func:`_one_trigger_per_trade_date`, LOCK-031): a trade-day
+        is a single iron-condor/debit-vertical entry, the structural unit the
+        simulator prices. The lake's per-(ticker,trade_date) datasets emit MANY
+        rows per day (e.g. ``monies_forecast`` ~725 (expiry, delta-bucket) rows),
+        and pricing/joining one event per row inflated ``n_events`` to millions
+        and Sharpe/DSR to non-physical values.
         """
         import pandas as pd
 
@@ -301,7 +309,7 @@ class EdgeCampaignRunner:
             return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), True)
         if not frames:
             return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), False)
-        return (pd.concat(frames, ignore_index=True), False)
+        return (_one_trigger_per_trade_date(pd.concat(frames, ignore_index=True)), False)
 
     def _slice(self, triggers: Any, window: tuple[dt.date, dt.date]) -> Any:
         lo, hi = window
@@ -469,6 +477,41 @@ class EdgeCampaignRunner:
         from optionsr.sleeves.A.debit_vertical_sim import CostModel
 
         return CostModel.from_yaml()
+
+
+def _one_trigger_per_trade_date(triggers: Any) -> Any:
+    """Collapse a trigger frame to ONE row per ``(ticker, trade_date)`` (LOCK-031).
+
+    A trade-day is at most one entry per (ticker, trade_date) — the structural
+    unit the iron-condor / debit-vertical simulator was designed for (it prices
+    ONE structure per ticker-date). Lake datasets keyed below the trade-day
+    (``monies_forecast`` has ~725 (expiry, delta-bucket) rows per ticker-date) emit
+    many threshold-crossing rows on the same day; left un-deduped the runner
+    (a) prices ~725 identical condors per day and (b) self-joins them in
+    :meth:`EdgeCampaignRunner._series` into a near-cartesian (~725x725/day)
+    blow-up. That is the exact leakage the three-Opus Board flagged on
+    ``CAMP-14b3bce9484748dc``: ``n_events`` 7.4M discovery / 34.6M OOS, net
+    Sharpe 101 / OOS 1287, DSR pegged at 1.0000 — all artifacts of counting one
+    "event" per option-chain row instead of per condor entry.
+
+    The kept row is the one with the **strongest edge magnitude** (max
+    ``|signal - threshold|``): the structure priced is identical for every row of
+    a given ticker-date, so the only thing the choice affects is the ``_edge``
+    value carried as the event's signal strength (AUC / path-IC inputs), and the
+    strongest-edge reading is the honest per-day signal. A stable sort makes the
+    tie-break deterministic. This is a pure transform (no I/O) so the regression
+    test (``test_campaign_runner_dedup.py``) drives it directly.
+    """
+    import pandas as pd
+
+    if triggers is None or len(triggers) == 0:
+        return triggers
+    return (
+        pd.DataFrame(triggers)
+        .sort_values("_edge", ascending=False, kind="stable")
+        .drop_duplicates(subset=["ticker", "trade_date"], keep="first")
+        .reset_index(drop=True)
+    )
 
 
 def _lake_long_to_wide_chain(long_df: Any, trade_date: dt.date) -> Any | None:
