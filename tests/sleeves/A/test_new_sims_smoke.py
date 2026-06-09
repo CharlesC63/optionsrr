@@ -1,0 +1,278 @@
+"""Smoke + payoff tests for the five PR-SIM-01 Sleeve-A structure sims.
+
+Each sim is priced on a hand-built ORATS chain (one in-band expiry, dte 41) so the
+selected strikes and intrinsic payoffs are predictable, plus a degenerate
+no-eligible-expiry chain that must route to a structured skip (the
+``<Structure>SimSkip`` path). All five share the ``sleeves/_common`` column
+contract and settle at intrinsic at the chosen expiry.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Callable
+
+import pandas as pd
+import pytest
+
+from optionsr.sleeves._common.sim_helpers import PNL_COLUMNS, CostModel, OptionSimSkip
+from optionsr.sleeves.A.call_credit_vertical_sim import (
+    CallCreditVerticalSimSkip,
+    simulate_call_credit_vertical_pnl,
+)
+from optionsr.sleeves.A.long_call_sim import LongCallSimSkip, simulate_long_call_pnl
+from optionsr.sleeves.A.long_put_sim import LongPutSimSkip, simulate_long_put_pnl
+from optionsr.sleeves.A.put_credit_vertical_sim import (
+    PutCreditVerticalSimSkip,
+    simulate_put_credit_vertical_pnl,
+)
+from optionsr.sleeves.A.put_debit_vertical_sim import (
+    PutDebitVerticalSimSkip,
+    simulate_put_debit_vertical_pnl,
+)
+
+TRADE_DATE = dt.date(2024, 1, 2)
+EXPIRY_STR = "2024-02-12"  # 41 calendar days -> dte 41 in the [25, 45] band
+
+# (name, simulate_fn, SkipClass, is_credit)
+SIMS = [
+    ("long_call", simulate_long_call_pnl, LongCallSimSkip, False),
+    ("long_put", simulate_long_put_pnl, LongPutSimSkip, False),
+    ("put_debit_vertical", simulate_put_debit_vertical_pnl, PutDebitVerticalSimSkip, False),
+    ("call_credit_vertical", simulate_call_credit_vertical_pnl, CallCreditVerticalSimSkip, True),
+    ("put_credit_vertical", simulate_put_credit_vertical_pnl, PutCreditVerticalSimSkip, True),
+]
+
+
+def _chain(dte: int = 41) -> Callable[[str, dt.date], pd.DataFrame]:
+    """Five-strike call+put chain at one expiry. Call deltas: 0.85/0.70/0.50/
+    0.30/0.15 at K 90/95/100/105/110 (|put delta| = 1 - call delta)."""
+
+    def _loader(_ticker: str, _date: dt.date) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "strike": [90, 95, 100, 105, 110],
+                "delta": [0.85, 0.70, 0.50, 0.30, 0.15],
+                "callBidPrice": [11.0, 7.5, 4.80, 2.80, 1.20],
+                "callAskPrice": [11.4, 7.8, 5.00, 3.00, 1.35],
+                "putBidPrice": [0.10, 0.30, 0.90, 2.00, 4.10],
+                "putAskPrice": [0.12, 0.34, 1.00, 2.20, 4.40],
+                "expirDate": [EXPIRY_STR] * 5,
+                "dte": [dte] * 5,
+            }
+        )
+
+    return _loader
+
+
+def _triggers() -> pd.DataFrame:
+    return pd.DataFrame({"ticker": ["SPY"], "trade_date": [TRADE_DATE]})
+
+
+def _underlying(price: float) -> Callable[[str, dt.date], float]:
+    return lambda _t, _d: price
+
+
+@pytest.mark.parametrize(("name", "fn", "_skip", "is_credit"), SIMS)
+def test_columns_finite_and_credit_sign(
+    name: str, fn: Callable[..., object], _skip: type, is_credit: bool
+) -> None:
+    pnl, skips = fn(
+        _triggers(),
+        chain_loader=_chain(),
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    assert list(pnl.columns) == list(PNL_COLUMNS)
+    assert len(pnl) == 1 and len(skips) == 0
+    row = pnl.iloc[0]
+    assert row["structure"] == name
+    assert bool(row["is_credit"]) is is_credit
+    assert row["entry_credit_or_debit"] > 0  # always a positive premium
+    assert pd.notna(row["net_pnl"]) and pd.notna(row["pnl_dollars"])
+
+
+def test_skip_class_subclasses_base() -> None:
+    for _name, _fn, skip_cls, _ic in SIMS:
+        assert issubclass(skip_cls, OptionSimSkip)
+
+
+@pytest.mark.parametrize(("name", "fn", "skip_cls", "_ic"), SIMS)
+def test_no_eligible_expiry_routes_to_skip(
+    name: str, fn: Callable[..., object], skip_cls: type, _ic: bool
+) -> None:
+    # dte=10 is outside the [25, 45] band -> the shared _pick_expiry raises and the
+    # event lands in skips (not priced), exercising the <Structure>SimSkip path.
+    pnl, skips = fn(
+        _triggers(),
+        chain_loader=_chain(dte=10),
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    assert len(pnl) == 0
+    assert len(skips) == 1
+    assert skips.iloc[0]["reason"] == "no_eligible_expiry"
+    assert issubclass(skip_cls, OptionSimSkip)  # the named skip type exists
+
+
+def test_long_call_intrinsic_payoff_itm() -> None:
+    # long call: target call delta 0.30 -> K=105, debit = callAsk(105) = 3.00.
+    # S=120 -> value max(120-105,0)=15 -> pnl_dollars = (15-3)*100 = 1200.
+    pnl, _ = simulate_long_call_pnl(
+        _triggers(),
+        chain_loader=_chain(),
+        underlying_loader=_underlying(120.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    row = pnl.iloc[0]
+    assert row["entry_credit_or_debit"] == pytest.approx(3.00)
+    assert row["pnl_dollars"] == pytest.approx(1200.0)
+    assert row["net_pnl"] == pytest.approx(1200.0 - row["cost_dollars"])
+
+
+def test_put_credit_vertical_max_loss_when_short_deep_itm() -> None:
+    # bull put: short |put delta| 0.30 -> K=95, long 0.15 -> K=90, width 5,
+    # credit = putBid(95) - putAsk(90) = 0.30 - 0.12 = 0.18. S=85 -> both puts ITM,
+    # liability clipped to width 5 -> pnl_dollars = (0.18 - 5)*100 = -482 (max loss).
+    pnl, _ = simulate_put_credit_vertical_pnl(
+        _triggers(),
+        chain_loader=_chain(),
+        underlying_loader=_underlying(85.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    row = pnl.iloc[0]
+    assert row["is_credit"]
+    assert row["entry_credit_or_debit"] == pytest.approx(0.18)
+    assert row["pnl_dollars"] == pytest.approx((0.18 - 5.0) * 100)
+
+
+def test_call_credit_vertical_keeps_credit_when_otm() -> None:
+    # bear call: short call delta 0.30 -> K=105, long 0.15 -> K=110, width 5,
+    # credit = callBid(105) - callAsk(110) = 2.80 - 1.35 = 1.45. S=100 -> both OTM
+    # -> liability 0 -> pnl_dollars = full credit 145.
+    pnl, _ = simulate_call_credit_vertical_pnl(
+        _triggers(),
+        chain_loader=_chain(),
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    row = pnl.iloc[0]
+    assert row["entry_credit_or_debit"] == pytest.approx(1.45)
+    assert row["pnl_dollars"] == pytest.approx(145.0)
+
+
+def test_missing_quote_routes_to_skip() -> None:
+    # A NaN ask on the long-call strike -> missing_quote skip.
+    def _bad_chain(_t: str, _d: dt.date) -> pd.DataFrame:
+        df = _chain()("SPY", TRADE_DATE)
+        df.loc[df["strike"] == 105, "callAskPrice"] = float("nan")
+        return df
+
+    pnl, skips = simulate_long_call_pnl(
+        _triggers(),
+        chain_loader=_bad_chain,
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    assert len(pnl) == 0 and len(skips) == 1
+    assert skips.iloc[0]["reason"] == "missing_quote"
+
+
+def _price_at(fn: Callable[..., object], spot: float, **kw: object) -> pd.Series:
+    pnl, skips = fn(
+        _triggers(),
+        chain_loader=_chain(),
+        underlying_loader=_underlying(spot),
+        cost_model=CostModel.from_yaml(),
+        **kw,
+    )
+    assert len(pnl) == 1 and len(skips) == 0
+    return pnl.iloc[0]
+
+
+def test_long_put_intrinsic_payoff() -> None:
+    # |put delta| 0.30 -> call delta 0.70 -> K=95, debit = putAsk(95) = 0.34.
+    itm = _price_at(simulate_long_put_pnl, 80.0)  # value max(95-80,0)=15
+    assert itm["entry_credit_or_debit"] == pytest.approx(0.34)
+    assert itm["pnl_dollars"] == pytest.approx((15.0 - 0.34) * 100)
+    otm = _price_at(simulate_long_put_pnl, 100.0)  # value 0
+    assert otm["pnl_dollars"] == pytest.approx(-34.0)
+
+
+def test_put_debit_vertical_max_gain_and_loss() -> None:
+    # bear put: long95 / short90, width 5, debit = putAsk(95)-putBid(90) = 0.24.
+    gain = _price_at(simulate_put_debit_vertical_pnl, 80.0)  # clip(15-10,0,5)=5
+    assert gain["entry_credit_or_debit"] == pytest.approx(0.24)
+    assert gain["pnl_dollars"] == pytest.approx((5.0 - 0.24) * 100)  # max gain
+    loss = _price_at(simulate_put_debit_vertical_pnl, 100.0)  # value 0
+    assert loss["pnl_dollars"] == pytest.approx(-0.24 * 100)  # max loss = -debit
+
+
+def test_call_credit_vertical_max_loss() -> None:
+    # bear call: short105 / long110, width 5, credit 1.45. S=120 -> liability clip 5.
+    loss = _price_at(simulate_call_credit_vertical_pnl, 120.0)
+    assert loss["pnl_dollars"] == pytest.approx((1.45 - 5.0) * 100)  # -(width-credit)*100
+
+
+def test_put_credit_vertical_max_gain() -> None:
+    # bull put: short95 / long90, credit 0.18. S=100 -> both OTM -> full credit.
+    gain = _price_at(simulate_put_credit_vertical_pnl, 100.0)
+    assert gain["is_credit"]
+    assert gain["pnl_dollars"] == pytest.approx(18.0)
+
+
+# (structure-owned non-positive-premium skip) -> chain that inverts the picked legs
+_NONPOS = {
+    # name: ((column, strike, value), ...), expected reason
+    "long_call": ([("callAskPrice", 105, 0.0)], "non_positive_debit"),
+    "long_put": ([("putAskPrice", 95, 0.0)], "non_positive_debit"),
+    "put_debit_vertical": (
+        [("putAskPrice", 95, 0.05), ("putBidPrice", 90, 0.10)],
+        "non_positive_debit",
+    ),
+    "call_credit_vertical": (
+        [("callBidPrice", 105, 1.00), ("callAskPrice", 110, 1.50)],
+        "non_positive_credit",
+    ),
+    "put_credit_vertical": (
+        [("putBidPrice", 95, 0.05), ("putAskPrice", 90, 0.10)],
+        "non_positive_credit",
+    ),
+}
+
+
+@pytest.mark.parametrize(("name", "fn", "_skip", "_ic"), SIMS)
+def test_non_positive_premium_routes_to_structure_skip(
+    name: str, fn: Callable[..., object], _skip: type, _ic: bool
+) -> None:
+    overrides, expected = _NONPOS[name]
+
+    def _bad(_t: str, _d: dt.date) -> pd.DataFrame:
+        df = _chain()("SPY", TRADE_DATE)
+        for col, strike, val in overrides:
+            df.loc[df["strike"] == strike, col] = val
+        return df
+
+    pnl, skips = fn(
+        _triggers(),
+        chain_loader=_bad,
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    assert len(pnl) == 0 and len(skips) == 1
+    assert skips.iloc[0]["reason"] == expected
+
+
+def test_configurable_deltas_change_selected_strikes() -> None:
+    import json
+
+    # Default bull put picks short |0.30|->K95 / long |0.15|->K90. Override to
+    # short |0.50|->call delta 0.50->K100 / long |0.30|->call delta 0.70->K95.
+    row = _price_at(simulate_put_credit_vertical_pnl, 100.0, long_delta=0.30, short_delta=0.50)
+    legs = {leg["side"]: leg["strike"] for leg in json.loads(row["legs_json"])}
+    assert legs["sell"] == 100.0  # short moved up from default 95
+    assert legs["buy"] == 95.0  # long moved up from default 90
+    # And the default path still picks 95/90 (regression guard on the override).
+    default = _price_at(simulate_put_credit_vertical_pnl, 100.0)
+    dlegs = {leg["side"]: leg["strike"] for leg in json.loads(default["legs_json"])}
+    assert dlegs["sell"] == 95.0 and dlegs["buy"] == 90.0

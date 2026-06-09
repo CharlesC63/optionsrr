@@ -1,0 +1,430 @@
+"""Shared option-structure sim primitives (PR-SIM-01).
+
+Extracted from ``sleeves/A/debit_vertical_sim.py`` so the Sleeve-A directional /
+vertical PnL simulators share ONE cost model, ONE expiry/strike-selection path,
+ONE quote-validation rule, ONE structured-skip convention, and ONE PnL column
+contract. ``debit_vertical_sim`` re-exports the moved names (``CostModel``,
+``_pick_expiry``, ``_require_quote``, ``_leg_in_chain``, ``_repo_config_path``)
+for back-compat; the five PR-SIM-01 sims import from here.
+
+ORATS chain convention (``hist-eod-strikes`` wide rows): ``strike``, ``delta``
+(the **call** delta), ``callBidPrice/callAskPrice``, ``putBidPrice/putAskPrice``,
+``expirDate``, ``dte``. The put delta is ``call_delta - 1``, so a put's absolute
+delta at a strike is ``1 - call_delta`` — :func:`pick_put_by_abs_delta` maps a
+target ``|put delta|`` onto the call-delta column accordingly.
+
+Settlement convention (the PR-SIM-01 sims): self-determined exit — pick the
+expiry nearest ``target_dte`` inside ``[low, high]`` and **mark to intrinsic at
+that expiry** against the underlying close (the campaign runner supplies only
+``ticker``/``trade_date``, so the sim owns the hold, exactly like the
+iron-condor sim). No exit transaction cost is charged on an intrinsic expiry
+settlement (OCC auto-exercise / worthless expiry).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+import pandas as pd
+import yaml
+
+__all__ = [
+    "CONTRACT_MULTIPLIER",
+    "PNL_COLUMNS",
+    "SKIP_COLUMNS",
+    "CostModel",
+    "OptionSimSkip",
+    "load_entry_chain",
+    "pick_call_by_delta",
+    "pick_put_by_abs_delta",
+    "pnl_row",
+    "run_event_panel",
+    "settle_underlying_close",
+]
+
+CONTRACT_MULTIPLIER: Final[int] = 100  # shares per option contract
+
+# Shared PnL / skip schema for every PR-SIM-01 structure. ``net_pnl`` is the
+# column the campaign runner's ``_series`` join consumes; the rest are
+# diagnostics. ``entry_credit_or_debit`` is always a positive premium (a debit
+# for long structures, a credit for short structures; ``is_credit`` disambiguates).
+PNL_COLUMNS: Final[tuple[str, ...]] = (
+    "ticker",
+    "trade_date",
+    "expiry",
+    "dte",
+    "structure",
+    "entry_credit_or_debit",
+    "is_credit",
+    "settlement_underlying",
+    "pnl_dollars",
+    "pnl_pct",
+    "cost_dollars",
+    "net_pnl",
+    "legs_json",
+)
+
+SKIP_COLUMNS: Final[tuple[str, ...]] = ("ticker", "trade_date", "reason", "detail")
+
+
+class OptionSimSkip(RuntimeError):
+    """Raised internally to short-circuit a single event with a skip reason.
+
+    Per-structure sims subclass this (``LongCallSimSkip`` etc.) so callers can
+    still catch a named type, while the shared :func:`run_event_panel` catches
+    the base and records ``reason``/``detail`` into the skips frame.
+    """
+
+    def __init__(self, reason: str, detail: str = "") -> None:
+        super().__init__(f"{reason}: {detail}" if detail else reason)
+        self.reason = reason
+        self.detail = detail
+
+
+# --- Cost model (config/costs.yaml) ------------------------------------------
+
+
+def _repo_config_path() -> Path:
+    # src/optionsr/sleeves/_common/sim_helpers.py -> repo root is parents[4]
+    return Path(__file__).resolve().parents[4] / "config" / "costs.yaml"
+
+
+@dataclass(frozen=True, slots=True)
+class CostModel:
+    """Per-leg, per-side option transaction-cost model loaded from costs.yaml.
+
+    All dollar figures are *per contract*. ``half_spread_cents`` is the
+    per-share half-spread in cents; one contract is 100 shares, so the dollar
+    half-spread per contract equals the cents figure (``cents/100 $/share · 100
+    shares``). Moved verbatim from ``debit_vertical_sim`` (PR-SIM-01).
+    """
+
+    commission_per_contract: float
+    exchange_fee_per_contract: float
+    clearing_fee_per_contract: float
+    min_commission_per_order: float
+    max_commission_pct_of_premium: float
+    sec_section_31_per_dollar_notional: float
+    orf_per_contract: float
+    taf_per_contract: float
+    mega_cap_tickers: frozenset[str]
+    mega_cap_half_spread_cents: float
+    large_cap_half_spread_cents: float
+    mid_cap_half_spread_cents: float
+
+    @classmethod
+    def from_yaml(cls, path: Path | None = None) -> CostModel:
+        if path is None:
+            path = _repo_config_path()
+        with Path(path).open() as fh:
+            raw = yaml.safe_load(fh)
+        broker = raw["broker"]
+        slip = raw["slippage"]["tiers"]
+        reg = raw["regulatory"]
+        return cls(
+            commission_per_contract=float(broker["commission_per_contract_usd"]),
+            exchange_fee_per_contract=float(broker["exchange_fee_per_contract_usd"]),
+            clearing_fee_per_contract=float(broker["clearing_fee_per_contract_usd"]),
+            min_commission_per_order=float(broker["min_commission_per_order_usd"]),
+            max_commission_pct_of_premium=float(broker["max_commission_pct_of_premium"]),
+            sec_section_31_per_dollar_notional=float(reg["sec_section_31_per_dollar_notional"]),
+            orf_per_contract=float(reg["orf_per_contract_usd"]),
+            taf_per_contract=float(reg["taf_per_contract_usd"]),
+            mega_cap_tickers=frozenset(str(t).upper() for t in slip["mega_cap"]["tickers"]),
+            mega_cap_half_spread_cents=float(slip["mega_cap"]["half_spread_cents_per_contract"]),
+            large_cap_half_spread_cents=float(slip["large_cap"]["half_spread_cents_per_contract"]),
+            mid_cap_half_spread_cents=float(slip["mid_cap"]["half_spread_cents_per_contract"]),
+        )
+
+    def half_spread_dollars(self, ticker: str, *, iv_rank_multiplier: float = 1.0) -> float:
+        """Per-contract half-spread in dollars for ``ticker``'s liquidity tier.
+
+        mega-cap (SPY/QQQ/…) -> 1.0c; everything else defaults to the large-cap
+        sector-ETF tier (2.5c) — the conservative-for-this-universe choice (most
+        of the pilot ETFs are broad sector ETFs).
+        """
+        if ticker.upper() in self.mega_cap_tickers:
+            cents = self.mega_cap_half_spread_cents
+        else:
+            cents = self.large_cap_half_spread_cents
+        return cents * iv_rank_multiplier
+
+    def leg_cost(
+        self,
+        *,
+        ticker: str,
+        price: float,
+        side: str,
+        iv_rank_multiplier: float = 1.0,
+    ) -> float:
+        """Total per-contract cost of trading one option leg.
+
+        ``side`` is ``"buy"`` or ``"sell"``. Sell legs additionally incur the
+        SEC §31 notional fee + ORF + TAF. The 1%-of-premium commission cap is
+        applied to the broker commission.
+        """
+        notional = abs(price) * CONTRACT_MULTIPLIER
+        commission = min(
+            self.commission_per_contract,
+            self.max_commission_pct_of_premium / 100.0 * notional,
+        )
+        cost = (
+            commission
+            + self.exchange_fee_per_contract
+            + self.clearing_fee_per_contract
+            + self.half_spread_dollars(ticker, iv_rank_multiplier=iv_rank_multiplier)
+        )
+        if side == "sell":
+            cost += (
+                self.orf_per_contract
+                + self.taf_per_contract
+                + self.sec_section_31_per_dollar_notional * notional
+            )
+        elif side != "buy":
+            raise ValueError(f"side must be 'buy' or 'sell' (got {side!r})")
+        return float(cost)
+
+
+# --- Expiry / strike / quote selection ---------------------------------------
+
+
+def _pick_expiry(chain: pd.DataFrame, *, low: int, high: int, target: int) -> pd.Timestamp:
+    """Pick the expiry whose DTE is closest to ``target`` within [low, high]."""
+    if "expirDate" not in chain.columns or "dte" not in chain.columns:
+        raise OptionSimSkip("chain_schema", f"missing expirDate/dte (got {list(chain.columns)})")
+    by_exp = chain.groupby("expirDate")["dte"].first()
+    eligible = by_exp[(by_exp >= low) & (by_exp <= high)]
+    if eligible.empty:
+        raise OptionSimSkip(
+            "no_eligible_expiry",
+            f"no expiry in dte [{low}, {high}]; available={sorted(by_exp.tolist())}",
+        )
+    chosen = (eligible - target).abs().idxmin()
+    return pd.Timestamp(chosen)
+
+
+def pick_call_by_delta(
+    exp_chain: pd.DataFrame,
+    *,
+    target_delta: float,
+    above: float | None = None,
+    below: float | None = None,
+) -> pd.Series:
+    """Row whose **call** delta is closest to ``target_delta``.
+
+    ``above`` / ``below`` constrain selection to strikes strictly above / below a
+    reference strike (used to enforce vertical leg ordering). Raises
+    :class:`OptionSimSkip` when no strike satisfies the constraint.
+    """
+    cands = exp_chain
+    if above is not None:
+        cands = cands[cands["strike"] > above]
+    if below is not None:
+        cands = cands[cands["strike"] < below]
+    if len(cands) == 0:
+        raise OptionSimSkip(
+            "no_strike_in_range",
+            f"no strike with above={above} below={below} (target call delta {target_delta})",
+        )
+    distance = (cands["delta"] - target_delta).abs()
+    return cands.iloc[int(distance.to_numpy().argmin())]
+
+
+def pick_put_by_abs_delta(
+    exp_chain: pd.DataFrame,
+    *,
+    target_abs_delta: float,
+    above: float | None = None,
+    below: float | None = None,
+) -> pd.Series:
+    """Row whose **|put delta|** is closest to ``target_abs_delta``.
+
+    Put delta = call delta - 1, so ``|put delta| = 1 - call_delta``; the target
+    maps onto the call-delta column as ``1 - target_abs_delta``.
+    """
+    return pick_call_by_delta(
+        exp_chain, target_delta=1.0 - target_abs_delta, above=above, below=below
+    )
+
+
+def _require_quote(leg: pd.Series, field: str, label: str) -> float:
+    v = leg.get(field)
+    if v is None or pd.isna(v) or float(v) < 0:
+        raise OptionSimSkip("missing_quote", f"{label}.{field}={v}")
+    return float(v)
+
+
+def _leg_in_chain(
+    exit_chain: pd.DataFrame, *, expiry: pd.Timestamp, strike: float
+) -> pd.Series | None:
+    """Locate the (expiry, strike) row in a chain, or None."""
+    rows = exit_chain[(exit_chain["expirDate"] == expiry) & (exit_chain["strike"] == strike)]
+    if rows.empty:
+        return None
+    return rows.iloc[0]
+
+
+def settle_underlying_close(
+    underlying_loader: Callable[[str, dt.date], float | None],
+    ticker: str,
+    on_date: dt.date,
+) -> float:
+    """Underlying close for intrinsic settlement; skip if missing/non-finite."""
+    s = underlying_loader(ticker, on_date)
+    if s is None or not np.isfinite(s):
+        raise OptionSimSkip("missing_settlement_underlying", f"{ticker}@{on_date}")
+    return float(s)
+
+
+# --- Output row + per-event panel runner -------------------------------------
+
+
+def pnl_row(
+    *,
+    ticker: str,
+    trade_date: dt.date,
+    expiry: pd.Timestamp,
+    dte: int,
+    structure: str,
+    entry_premium: float,
+    is_credit: bool,
+    settlement_underlying: float,
+    pnl_dollars: float,
+    cost_dollars: float,
+    legs: list[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Build one :data:`PNL_COLUMNS` row. ``entry_premium`` is the positive debit
+    (long) or credit (short); ``pnl_dollars`` excludes cost; ``net_pnl`` is
+    ``pnl_dollars - cost_dollars``; ``pnl_pct`` is net return on premium."""
+    net_pnl = pnl_dollars - cost_dollars
+    premium_notional = abs(entry_premium) * CONTRACT_MULTIPLIER
+    return {
+        "ticker": ticker,
+        "trade_date": pd.Timestamp(trade_date),
+        "expiry": expiry,
+        "dte": int(dte),
+        "structure": structure,
+        "entry_credit_or_debit": float(entry_premium),
+        "is_credit": bool(is_credit),
+        "settlement_underlying": float(settlement_underlying),
+        "pnl_dollars": float(pnl_dollars),
+        "pnl_pct": float(net_pnl / premium_notional) if premium_notional else float("nan"),
+        "cost_dollars": float(cost_dollars),
+        "net_pnl": float(net_pnl),
+        "legs_json": json.dumps(list(legs)),
+    }
+
+
+def run_event_panel(
+    triggers: pd.DataFrame,
+    *,
+    structure: str,
+    price_one: Callable[..., dict[str, Any]],
+    chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
+    underlying_loader: Callable[[str, dt.date], float | None],
+    cost_model: CostModel | None,
+    logger: logging.Logger,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Shared per-event loop for the PR-SIM-01 sims.
+
+    Resets a ``(trade_date, ticker)``-MultiIndex, validates the ``ticker`` /
+    ``trade_date`` columns, calls ``price_one(ticker=..., trade_date=...,
+    chain_loader=..., underlying_loader=..., cost_model=...)`` per event, and
+    collects priced rows + structured skips. ``price_one`` raises
+    :class:`OptionSimSkip` (or a subclass) to skip a single event.
+    """
+    if cost_model is None:
+        cost_model = CostModel.from_yaml()
+
+    if len(triggers) == 0:
+        return (
+            pd.DataFrame(columns=list(PNL_COLUMNS)),
+            pd.DataFrame(columns=list(SKIP_COLUMNS)),
+        )
+
+    if isinstance(triggers.index, pd.MultiIndex) and set(triggers.index.names) >= {
+        "trade_date",
+        "ticker",
+    }:
+        flat = triggers.reset_index()
+    else:
+        flat = triggers.copy()
+
+    missing = {"ticker", "trade_date"} - set(flat.columns)
+    if missing:
+        raise KeyError(f"triggers missing columns {sorted(missing)}")
+
+    pnl_rows: list[dict[str, Any]] = []
+    skip_rows: list[dict[str, Any]] = []
+
+    for _, row in flat.iterrows():
+        ticker = str(row["ticker"]).upper()
+        trade_date = pd.Timestamp(row["trade_date"]).date()
+        try:
+            pnl_rows.append(
+                price_one(
+                    ticker=ticker,
+                    trade_date=trade_date,
+                    chain_loader=chain_loader,
+                    underlying_loader=underlying_loader,
+                    cost_model=cost_model,
+                )
+            )
+        except OptionSimSkip as skip:
+            skip_rows.append(
+                {
+                    "ticker": ticker,
+                    "trade_date": pd.Timestamp(trade_date),
+                    "reason": skip.reason,
+                    "detail": skip.detail,
+                }
+            )
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("%s sim error %s@%s: %s", structure, ticker, trade_date, exc)
+            skip_rows.append(
+                {
+                    "ticker": ticker,
+                    "trade_date": pd.Timestamp(trade_date),
+                    "reason": "internal_error",
+                    "detail": str(exc)[:200],
+                }
+            )
+
+    pnl_df = pd.DataFrame(pnl_rows, columns=list(PNL_COLUMNS))
+    skips_df = pd.DataFrame(skip_rows, columns=list(SKIP_COLUMNS))
+    logger.info(
+        "%s sim: %d priced, %d skipped (%.1f%%)",
+        structure,
+        len(pnl_df),
+        len(skips_df),
+        100.0 * len(skips_df) / max(1, len(pnl_df) + len(skips_df)),
+    )
+    return pnl_df, skips_df
+
+
+def load_entry_chain(
+    chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
+    *,
+    ticker: str,
+    trade_date: dt.date,
+    low: int,
+    high: int,
+    target: int,
+) -> tuple[pd.DataFrame, pd.Timestamp, int]:
+    """Load + normalise the entry chain, pick the expiry, return the per-expiry
+    strike slice (sorted by strike), the chosen expiry, and its DTE."""
+    chain = chain_loader(ticker, trade_date)
+    if chain is None or len(chain) == 0:
+        raise OptionSimSkip("missing_chain", f"{ticker}@{trade_date}")
+    chain = chain.copy()
+    chain["expirDate"] = pd.to_datetime(chain["expirDate"])
+    expiry = _pick_expiry(chain, low=low, high=high, target=target)
+    exp_chain = chain[chain["expirDate"] == expiry].sort_values("strike").reset_index(drop=True)
+    return exp_chain, expiry, int(exp_chain["dte"].iloc[0])

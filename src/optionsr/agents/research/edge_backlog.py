@@ -106,6 +106,14 @@ class EdgeSpec:
     # inaccurate -- e.g. a blocked-on-engine edge whose structure IS wired but
     # whose trigger is a derived/cross-dataset ratio the runner cannot compute.
     blocked_detail: str = ""
+    # PR-SIM-01: optional per-edge strike-selection deltas for the structure's
+    # sim. Each is the |delta| target for that leg; ``None`` lets the sim use its
+    # own per-structure default (long-single ~0.30; debit verticals long 0.30 /
+    # short 0.15; credit verticals short 0.30 / long 0.15). Back-compat: omitting
+    # them leaves every existing edge unchanged. These are internal runner inputs
+    # (Devs-Runtime lane), not a cross-group @stable_contract payload.
+    long_delta: float | None = None
+    short_delta: float | None = None
 
     @property
     def blocked(self) -> bool:
@@ -250,7 +258,10 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             trigger_column="net_gex",
             trigger_op=">",
             trigger_threshold=0.0,
-            structure="iron_condor",
+            # PR-SIM-01: was iron_condor; the real mechanic is selling PUT premium
+            # into the dealer put-wall shelf (a bull put credit spread), not a
+            # delta-neutral condor. Still blocked_on_data until uw_gex history lands.
+            structure="put_credit_vertical",
             confirmation="repeated hits at the wall without break",
             stops="STOP -200% credit; force-close 5 DTE",
         ),
@@ -284,7 +295,10 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             trigger_column="net_gex",
             trigger_op=">",
             trigger_threshold=0.0,
-            structure="debit_vertical",
+            # PR-SIM-01: was debit_vertical (a call debit spread); the charm-into-
+            # expiry hedging this edge fades is a directional DOWNSIDE bet, so a put
+            # debit (bear put) spread expresses it. Still blocked_on_data (uw_gex).
+            structure="put_debit_vertical",
             confirmation="OPEX-week timing",
             stops="STOP -50% debit; force-close at expiry",
         ),
