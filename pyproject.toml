@@ -97,6 +97,7 @@ markers = [
     "live: hits real external services (e.g. ORATS API); auto-skipped unless credentials present",
     "s3: hits real AWS S3 (requires AWS creds); auto-skipped in CI",
     "requires_lake: reads the local ORATS lake cache; auto-skipped if the cache is absent",
+    "requires_gh_token: needs a scoped GitHub token (SWARM_TEST_GH_TOKEN); auto-skipped otherwise",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning:pytest_asyncio.*",
