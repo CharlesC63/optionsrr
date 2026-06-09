@@ -153,7 +153,13 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             dataset="monies_forecast",
             trigger_column="iv_fcst_ratio",
             trigger_op=">",
-            trigger_threshold=1.30,
+            # ORATS canon: iv30d/orFcst20d > 1.15 = rich (sell premium); see
+            # docs/architecture/data_dictionary.md. The prior 1.30 was an
+            # un-calibrated placeholder — unreachable in the discovery window
+            # (max iv_fcst_ratio = 1.230 across 869,736 SPY/QQQ/IWM/DIA rows),
+            # so campaigns reached the gate with n_events=0. At 1.15: 12,306 raw
+            # discovery hits / 53,865 raw OOS hits. See PR-EDGE-01-threshold-tune.
+            trigger_threshold=1.15,
             structure="iron_condor",
             confirmation="iv_pctile_1y elevated (cores) agrees with the rich read",
             stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",

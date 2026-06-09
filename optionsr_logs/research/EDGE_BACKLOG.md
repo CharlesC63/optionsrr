@@ -13,7 +13,7 @@ An **edge = a recurring options mispricing that pays after costs.** The quant
 agent proposes edge hypotheses across three mispricing sources. TOS indicators
 are ONE *confirmation-signal* family within this — not the whole substrate.
 
-1. **Vol-pricing edges (ORATS lake):** IV/Fcst mean-reversion (>1.30 short
+1. **Vol-pricing edges (ORATS lake):** IV/Fcst mean-reversion (>1.15 short
    premium / <0.85 long premium); `iv_pctile_1y` extremes (>95 short-vol);
    term-structure inversion → calendars (iv30 > iv60); skew/slope steepening vs
    positioning.
@@ -69,10 +69,11 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
 - **family:** vol-pricing · **readiness:** runnable
 - **mechanism:** implied IV well above the ORATS forecast → stretched vol risk
   premium; hedgers overpay for convexity and mean reversion pays the seller.
-- **trigger:** `monies_forecast.iv_fcst_ratio > 1.30` — `iv_fcst_ratio` is a
-  **read-time derived column** (PR-EDGE-01-derived-columns):
-  `summaries.iv_30d_smv ÷ iv_forecast` at the ATM (`moneyness==50`) point,
-  interpolated to 20 DTE. Not stored in the lake; attached by `load_iv`.
+- **trigger:** `monies_forecast.iv_fcst_ratio > 1.15` (ORATS-canonical rich level;
+  PR-EDGE-01-threshold-tune) — `iv_fcst_ratio` is a **read-time derived column**
+  (PR-EDGE-01-derived-columns): `summaries.iv_30d_smv ÷ iv_forecast` at the ATM
+  (`moneyness==50`) point, interpolated to 20 DTE. Not stored in the lake; attached
+  by `load_iv`.
 - **confirmation:** `iv_pctile_1y` elevated agrees with the rich read.
 - **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE)
 - **stops:** STOP −200% credit; SCALE +50% credit; force-close 5 DTE · **sample_target:** 25
