@@ -233,3 +233,15 @@ class TestDelta1Verdict:
             net_stopfill=net, binom_p=0.001, event_times=_times(20), n_trials=2
         )
         assert v.underpowered and v.verdict == "UNDERPOWERED"
+
+    def test_handles_constant_pnl(self):
+        # Smoke #3 regression (CAMP-3da2033600d24256): when the iron-condor sim
+        # produces identical PnL across all trades, std==0 -> DSR=NaN; the gate
+        # must produce a verdict rather than crash inside deflated_sharpe.
+        arr = np.full(60, 5.0)  # 60 identical wins -> zero variance
+        v = g.delta1_oos_verdict(
+            net_stopfill=arr, binom_p=0.5, event_times=None, n_trials=10
+        )
+        # DSR=NaN -> crit_delta1 False; n=60>=30 but min-BTL may still gate.
+        assert v.verdict in ("FAIL", "UNDERPOWERED")
+        assert math.isnan(v.dsr)
