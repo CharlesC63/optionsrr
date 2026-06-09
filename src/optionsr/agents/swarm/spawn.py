@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry-run", action="store_true", help="print the command; do not spawn")
     p.add_argument("--claude-bin", default="claude")
     p.add_argument("--model", default=None)
-    p.add_argument("--permission-mode", default="acceptEdits")
+    p.add_argument("--permission-mode", default="bypassPermissions")
     p.add_argument("--queue-root", default=None, help="override the queue dir (tests)")
     args = p.parse_args(argv)
 
