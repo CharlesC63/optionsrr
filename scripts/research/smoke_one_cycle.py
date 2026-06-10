@@ -82,7 +82,7 @@ def main() -> int:
             f"smoke: CYCLE ERROR -- cid={last_cid[0]} " f"{type(exc).__name__}: {exc}",
             file=sys.stderr,
         )
-        return 1
+        raise
 
     print("\n=== cycle outcome ===")
     print(f"stage:           {outcome.stage}")
