@@ -32,3 +32,17 @@ under the **same immutability discipline** (LOCK-034 D5).
 
 Nothing is etched by PR-SYS-CORE-042 itself: this skeleton exists so each
 system PR after it is pure Quants work (a score function + a spec + a prereg).
+
+## Threshold policy (v1 — pre-registered single threshold)
+
+Each system spec declares **ONE** pre-registered `trigger_threshold`, derived
+from the operator's deck, fixed before the campaign runs. The gridded,
+BH-FDR-controlled threshold sweep that LOCK-034 D2 ultimately envisions raises
+`n_study` per grid cell (every cell counts toward the multiplicity the gate
+charges for) and therefore requires campaign-runner support — it is a
+**separate future PR** against the runner.
+
+Until that PR lands, do **not** hand-roll a sweep by re-running campaigns at
+varied thresholds: re-runs at tuned thresholds without the matching `n_study`
+accounting are exactly the unrecorded multiplicity the deterministic gate
+exists to prevent. One spec, one threshold, one campaign.
