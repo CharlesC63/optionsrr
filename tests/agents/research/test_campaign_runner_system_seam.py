@@ -94,7 +94,16 @@ class _RecordingLoader:
 # -- routing ------------------------------------------------------------------
 
 
-def test_system_dataset_routes_to_system_loader_never_the_lake(tmp_path: Path) -> None:
+def _register_toy_sys(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Registration gates readiness (effective_readiness, item 4); an injected
+    # system_loader replaces only the LOADING seam, never the registry truth.
+    monkeypatch.setitem(SYSTEM_SCORES, "toy_sys", lambda _t, *, start, end: None)
+
+
+def test_system_dataset_routes_to_system_loader_never_the_lake(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _register_toy_sys(monkeypatch)
     system_loader = _RecordingLoader(
         _score_frame([("2023-02-01", 0.9), ("2023-08-01", 0.8)]), "system_score"
     )
@@ -160,12 +169,29 @@ def test_score_fn_failure_blocks_honestly_never_raises(
     assert result.net_pnls == []
 
 
+def test_unregistered_system_blocks_on_engine_with_registration_reason(tmp_path: Path) -> None:
+    # Fail-safe (PR-SYS-CORE-042 item 4): a stale "runnable" readiness cannot
+    # run an unregistered system — the registry is the truth, the campaign is
+    # blocked-on-engine with an explicit registration message, never a crash.
+    params = dict(_TOY_SYSTEM_PARAMS, dataset="system:no_such_system")
+    runner = _make_runner(artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp("SYS-TOY-02", params), regime_conditioning=False)
+
+    assert result.status == "blocked_on_engine"
+    assert "'no_such_system'" in (result.blocked_reason or "")
+    assert "SYSTEM_SCORES" in (result.blocked_reason or "")
+    assert result.net_pnls == []
+
+
 # -- LOCK-031 dedup invariant on the system path --------------------------------
 
 
-def test_system_path_dedupes_to_one_event_per_trade_date(tmp_path: Path) -> None:
+def test_system_path_dedupes_to_one_event_per_trade_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Three same-day rows above threshold (sub-daily emission would inflate
     # n_events, the exact LOCK-031 failure) -> ONE event, strongest edge kept.
+    _register_toy_sys(monkeypatch)
     system_loader = _RecordingLoader(
         _score_frame(
             [

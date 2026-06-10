@@ -32,14 +32,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# agents -> sleeves is the legal downward layer edge; registry.py is
+# import-light (no pandas at module scope), so the prefix import is eager.
+from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
+
 __all__ = [
     "BLOCKED_DATA",
     "BLOCKED_ENGINE",
     "DEALER_FLOW",
     "EDGE_SPECS",
     "RUNNABLE",
+    "SYSTEM_PRIMARY",
     "VOL_PRICING",
     "EdgeSpec",
+    "effective_readiness",
     "load_edge_ids",
     "seed_edge_ids",
     "spec_for",
@@ -49,6 +55,11 @@ __all__ = [
 VOL_PRICING = "vol_pricing"
 DEALER_FLOW = "dealer_flow"
 CONFLUENCE = "confluence"
+# LOCK-034 D2 deck-system primaries (PR-SYS-CORE-042): entries whose dataset
+# carries the system: prefix and whose trigger column is the registry's
+# continuous system_score. The system PRs add their own backlog entries; this
+# module defines only the family + the registry-resolved readiness rule.
+SYSTEM_PRIMARY = "system_primary"
 
 # --- runner readiness (drives blocked-on-data routing) -----------------------
 # RUNNABLE        -> the trigger data is in the ORATS backtest lake AND a
@@ -386,6 +397,31 @@ def seed_edge_ids() -> list[str]:
 def spec_for(edge_id: str) -> EdgeSpec | None:
     """The structured :class:`EdgeSpec` for an edge id, or ``None`` if unknown."""
     return EDGE_SPECS.get(edge_id)
+
+
+def effective_readiness(spec: EdgeSpec) -> str:
+    """The runtime readiness of a spec; the registry is the truth for systems.
+
+    Non-system specs return ``spec.readiness`` unchanged — the regression-
+    pinned lake behavior. A ``system:`` dataset (PR-SYS-CORE-042) is RUNNABLE
+    only while its system id is registered in
+    ``optionsr.sleeves.registry.SYSTEM_SCORES``; anything else — an unknown
+    id, a blank id, a registry fault — resolves ``blocked_on_engine``.
+    Fail-safe by construction: never a crash, never a fabricated test, and a
+    stale static ``readiness`` on a system entry can neither run an
+    unregistered system nor block a registered one.
+    """
+    if not spec.dataset.startswith(SYSTEM_DATASET_PREFIX):
+        return spec.readiness
+    try:
+        from optionsr.sleeves import registry
+
+        system_id = registry.system_id_for(spec.dataset)
+        if system_id is not None and system_id in registry.SYSTEM_SCORES:
+            return RUNNABLE
+    except Exception:  # registry fault -> conservative block, never a crash
+        pass
+    return BLOCKED_ENGINE
 
 
 _HEADER_RE = re.compile(r"^#{2,3}\s+(EDGE-\d{2}-[a-z0-9-]+)\b", re.IGNORECASE)

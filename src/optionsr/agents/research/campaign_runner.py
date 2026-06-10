@@ -41,13 +41,14 @@ from optionsr.agents.research.edge_backlog import (
     BLOCKED_ENGINE,
     DEALER_FLOW,
     EdgeSpec,
+    effective_readiness,
     spec_for,
 )
 from optionsr.agents.research.types import CampaignCell, CampaignResult, Hypothesis
 
 # agents -> sleeves is the legal downward edge of the three-groups layer chain;
 # registry.py is import-light (no pandas at module scope), so this is eager.
-from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
+from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX, system_id_for
 
 __all__ = ["EdgeCampaignRunner"]
 
@@ -266,8 +267,25 @@ class EdgeCampaignRunner:
         it runs the engine; a still-missing column blocks later, honestly). A
         non-dealer-flow edge flagged BLOCKED_DATA in the seed table (e.g. an
         event-calendar edge) has no availability override -> blocked-on-data.
+
+        Readiness is resolved via :func:`effective_readiness` (PR-SYS-CORE-042):
+        identical to ``spec.readiness`` for lake datasets, registry-resolved
+        for ``system:`` datasets (RUNNABLE only while the id is registered in
+        ``SYSTEM_SCORES``; an unregistered id is blocked-on-engine with an
+        explicit registration reason, never a crash).
         """
-        if spec.readiness == BLOCKED_ENGINE or spec.structure not in _STRUCTURES_WITH_ENGINE:
+        readiness = effective_readiness(spec)
+        if readiness == BLOCKED_ENGINE or spec.structure not in _STRUCTURES_WITH_ENGINE:
+            if spec.structure in _STRUCTURES_WITH_ENGINE and spec.dataset.startswith(
+                SYSTEM_DATASET_PREFIX
+            ):
+                # The structure IS wired; what is missing is the system's score
+                # function — say so instead of the misleading generic text.
+                return (
+                    BLOCKED_ENGINE,
+                    f"system id {system_id_for(spec.dataset)!r} (dataset {spec.dataset!r}) "
+                    "is not registered in SYSTEM_SCORES: blocked-on-engine",
+                )
             return (BLOCKED_ENGINE, spec.blocked_reason or f"no engine for {spec.structure!r}")
         if spec.family == DEALER_FLOW:
             if not any(self._gex_available(t) for t in spec.universe):
@@ -277,7 +295,7 @@ class EdgeCampaignRunner:
                     or "UW dealer-flow / GEX history not in the historical store: blocked-on-data",
                 )
             return None  # GEX available -> run the engine (a missing column blocks later)
-        if spec.readiness == BLOCKED_DATA:
+        if readiness == BLOCKED_DATA:
             return (BLOCKED_DATA, spec.blocked_reason or "blocked-on-data")
         return None
 
