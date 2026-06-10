@@ -25,6 +25,9 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _MANIFEST = _REPO_ROOT / "optionsr_logs" / "decisions" / "lock_manifest.txt"
 _CHARTER_DIR = _REPO_ROOT / "feature_registry" / "strategy_charter"
+# v2 etchings (LOCK-034 D5): same immutability discipline, extended to the
+# v2 directory by the first etching PR (PR-SYS-SQUEEZE-043) per the v2 README.
+_CHARTER_V2_DIR = _REPO_ROOT / "feature_registry" / "strategy_charter_v2"
 
 
 def _parse_manifest_abs() -> dict[Path, str]:
@@ -45,8 +48,10 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-_CHARTER_FILES = sorted(_CHARTER_DIR.glob("strategy_*.yaml")) + sorted(
-    _CHARTER_DIR.glob("bucket_*_summary.md")
+_CHARTER_FILES = (
+    sorted(_CHARTER_DIR.glob("strategy_*.yaml"))
+    + sorted(_CHARTER_DIR.glob("bucket_*_summary.md"))
+    + sorted(_CHARTER_V2_DIR.glob("H*/*.yaml"))
 )
 
 
