@@ -2,16 +2,6 @@
 **Date:** 2026-06-10  ·  **Status:** Gate fixed, autonomy loop closed, 6 PRs landed, universe widened to 134 tickers, data lake harvest in flight, broker + nightly host still pending
 
 > Refresh of `OptionsRR_MasterPlan_2026-06-09.md`. Phases A-C complete; Phase D promoted to active; Phase E added (data lake); Phase F added (live paper trading).
->
-> **Charter v2 update (2026-06-10, later same day):** `LOCK-034_charter_v2.md` (PROPOSED,
-> branch `pr/charter-v2-034`) re-charters the fund: 4 holding-period books replace the 12
-> chart-timeframe sleeves; deck systems become rule-based primaries; **Phase F's paper
-> venue is now ALPACA** (LOCK-034 D4 — tastytrade stays the live charter behind reserved
-> LOCK-029); discretionary-support branch + alpha mining chartered. The phased build for
-> all of that lives in `optionsr_logs/RESTRUCTURE_PLAN_2026-06-09.md` (Phase G below).
-> Correction: **PR-FABLE5-FULLAUDIT-037 is MERGED (#145, `ffe86b7`)**, not paused — the
-> audit report is at `optionsr_logs/audits/FABLE5_FULL_AUDIT_2026-06-09.md`; its Phase-0
-> hygiene PRs (PERSIST-034 etc.) gate unattended autonomy.
 
 ---
 
@@ -23,7 +13,7 @@
 - ✅ Governance proven — Board unanimous block on the per-row events bug; LOCK-031 enforces dedup.
 - ✅ Gate math believable — n_events in hundreds-to-thousands, Sharpe single digits, DSR no longer pegs, AUC + hit-rate honest at ~0.58.
 - ✅ Structural coverage 7 sims live (PR-SIM-01 shipped: long_call, long_put, put_debit_vertical, call_credit_vertical, put_credit_vertical + the original two).
-- ✅ Board-audit → Lead-prompt autorouter live (LOCK-032 routing, Fable 5 fallback, safeguard classifier).
+- ✅ Board-audit → Lead-prompt autorouter shipped (#143; drafts always, dispatch human-gated; daemon plist ships disabled). Claude model routing = LOCK-032 (Fable 5 behind flags, Opus 4.8 fallback, safeguard classifier).
 - ✅ Reports upgraded — memo writer + charts + Board-every-cycle + minBTL N/A fix shipped in PR #144.
 - ✅ **Massive flat-files lake materialized on Mac** — 134 tickers × 23 years × day_aggs, 122 MB at `data/cache/massive_lake/`, finished 2026-06-09 22:04 in 10.5 min.
 - 🟢 **ORATS S3 harvest running** — all 141 universe tickers × 11 sources × 10 years via `scripts/backfill_orats.py --max-rps 5`; 0 errors at last poll (23:36), ETA ~5-7 AM EDT.
@@ -45,9 +35,94 @@
 - **PR-GATE-FIX-031 (#141, `0327990`)** — dedup + AFML uniqueness + min_btl_events fix + regression test. LOCK-031 written.
 - Smoke #2 + #3 validated metric believability.
 
-### ✅ Phase B — Close the autonomy loop  [DONE]
+### ✅ Phase B — Close the autonomy loop  [DONE — this IS the self-repair system]
 
-- **PR-AUTOROUTE-032 (#143, `d031e52`)** — Board audit → Lead prompt auto-dispatch. LOCK-032 written for Fable 5 routing.
+- **PR-AUTOROUTE-032 (#143, `d031e52`)** — Board audit → Lead prompt auto-dispatch. (Attribution note: **PR number 032 ≠ LOCK-032.** LOCK-032 is the *Claude model routing*
+  record — `claude_models` block / Fable 5 flags. The autorouter has no LOCK of its own;
+  its human-gate discipline cites LOCK-030.)
+
+**This is the autonomous code-fix loop.** When a research cycle finds broken code, the system already detects, diagnoses, and drafts the fix without a human writing a single line. Full architecture:
+
+```
+  research/loop.py
+        │
+        ▼
+  campaign_runner.py  ──►  gate.py  ──►  board.py (3-Opus panel)
+                                                │
+                              ┌─────────────────┴─────────────────┐
+                              │                                   │
+                       Unanimous PASS                      FAIL or CONCERNS
+                              │                                   │
+                              ▼                                   ▼
+              Self-elevate to current_paper              autoroute.py (PR-AUTOROUTE-032)
+                  (LOCK-030, paper only)                  [daemon — NOT inside run_cycle]
+                                                                  │
+                                                  Parses BOARD-{auditor,tester,risk}-*.md
+                                                  Extracts: cited files, numbered fix prescriptions,
+                                                            severity, LOCK ID claim
+                                                                  │
+                                                                  ▼
+                                              Renders PR-AUTO-<id>_Lead_prompt.md to handoffs/
+                                                                  │
+                                                                  ▼
+                                                        Operator approval (you)
+                                                        [LOCK-030: human at dispatch]
+                                                                  │
+                                                                  ▼
+                                          swarm/queue.py → swarm/dispatch.py → swarm/launcher.py
+                                                                  │
+                                                  Boots `claude -p` headless in isolated git worktree
+                                                  Allow-list enforced via pre-commit hook
+                                                  Guild lock: ≤1 Lead per guild
+                                                                  │
+                                                                  ▼
+                                                    Claude Code Lead implements fix
+                                                                  │
+                                                                  ▼
+                                          swarm/guild_check.py validates → opens PR
+                                                                  │
+                                                                  ▼
+                                              Operator squash-merges → next research cycle
+```
+
+**Detection / repair / merge in numbers:**
+| Stage | Code | Lines | LOCK | Default mode |
+|---|---|---|---|---|
+| Bug detection (3-Opus board) | `agents/research/board.py` | — | LOCK-030 D3 | Binding Board fires on ADVANCE only; report-only every-cycle Board (#144) exists but `board_on_every_cycle` defaults False and is NOT set in `run_loop_cycle.py` — **dark switch #1** |
+| Audit → Lead prompt | `agents/research/autoroute.py` | 35,676 | PR-AUTOROUTE-032 (human gate per LOCK-030) | Always drafts, never auto-dispatches — runs as `autoroute_daemon`, plist ships disabled; did not fire on CAMP-14b3... (audit S2-V9) — **dark switch #2** |
+| Sentinel auto-dispatch | env `AUTOROUTE_AUTO_DISPATCH=1` | — | LOCK-030 forbids by default | OFF |
+| Lead spawn | `agents/swarm/launcher.py` | — | — | `claude -p` headless, isolated worktree |
+| Guild allow-list enforcement | `agents/swarm/guild_check.py` + pre-commit hook | — | guild policy | Hard-fail at commit time |
+| WorkOrder tracking | `agents/swarm/work_order.py` | — | — | Persistent, ≤1 Lead per guild |
+| PR merge | `gh pr merge --squash` | — | per-PR approval | Manual (Charles) |
+
+**What's still manual by design:**
+1. **Operator approval before dispatch** — autorouter drops the prompt; you read it and fire the standard "Read and execute ..." line. This preserves per-PR control. To go fully headless: `export AUTOROUTE_AUTO_DISPATCH=1`. LOCK-030 forbids enabling this by default.
+2. **PR squash-merge** — `gh pr merge --squash --delete-branch` runs only on your explicit `merge it` approval.
+
+**Track record this campaign:** 6 PRs landed through this loop (#141-#144 + 2 earlier). Smoke #2 merged 6/6 PRs autonomously, Board unanimously caught the per-row events bug that the deterministic gate missed, fix landed as #141 via autoroute → Lead → PR → human merge.
+
+**Failure modes covered:**
+- Lead Claude Code session crashes mid-run → **NOT covered today.** Guild locks have no
+  TTL (`dispatch.py:73-94` checks bare `.lock` existence) and `dispatch.py:91` hardcodes
+  the machine-global `_locks/` dir even with an injected queue. Reality check 2026-06-10:
+  **five stale zero-byte locks from Jun 9 06:44 still present** (lead-b/c/infra/platform/
+  runtime) → a dispatch fired now sees 5 of 6 guilds busy; `tests/swarm/test_dispatch.py`
+  fails locally for the same reason (FABLE5 audit lead addendum). Manual fix today:
+  `rm optionsr_logs/work_orders/_locks/*.lock`. Real fix: PR-SWARM-LOCK-TTL below.
+- PR fails CI → autorouter generates a follow-up audit-style prompt against the failing test output (queued enhancement, not yet shipped — see Phase E-bis below)
+- Multiple Boards flag the same root cause across cycles → `autoroute.group_campaigns` aggregates into one WorkOrder
+- Allow-list violation → pre-commit hook hard-fails BEFORE the commit lands, Lead exits with non-zero status, queue marks broken
+
+**Phase E-bis (small follow-ups, not blocking):**
+
+- **PR-SWARM-LOCK-TTL** (~1-2h): clear the 5 stale guild locks; add lock TTL/PID-liveness
+  expiry to `dispatch.py`; scope the lock dir to the injected queue so hermetic tests
+  stop reading machine-global state. Fixes the local `test_dispatch` failure.
+- **PR-REPAIR-LOOP-ARM** (~1h, operator decision): wire `board_on_every_cycle` into
+  `run_loop_cycle.py` behind an env flag (default off), and document arming the
+  `autoroute_daemon` plist — the two dark switches that make 'detection always-on' true.
+- **CI-failure → autoroute path** (~3-5h): Today autoroute reads Board audits; it does NOT read CI test failures from GitHub Actions. When a Lead opens a PR that fails CI, you read the failure and write a follow-up Lead prompt manually. ~3-5h task to extend autoroute with a `parse_ci_failure(gh_run_url)` mode.
 
 ### ✅ Phase C — Expand surface area (sims)  [DONE]
 
@@ -140,41 +215,24 @@ Tonight's pivot. New phase added to master plan. Decisions locked (Q1=c, Q2=a, Q
 - Verify Massive bars + ORATS IV tables join correctly
 - Gate + Board cycle must produce believable metrics at universe scale
 
-### 🟡 Phase F — Paper trading on ALPACA  [QUEUED — re-scoped by LOCK-034 D4]
+### 🟡 Phase F — Live paper trading  [QUEUED]
 
-#### PR-ALPACA-PAPER-040 — Alpaca paper venue behind the BrokerAdapter contract
-**Status:** Not drafted yet (replaces the tastytrade-cert paper plan; cert stays
-order-plumbing verification only per LOCK-028 D4)
+#### PR-BROKER-WIRE-040 — Tastytrade cert sandbox → bar feed
+**Status:** Not drafted yet
 **Effort:** ~6-10h
-**Depends on:** Phases D + E + LOCK-034 ratified
+**Depends on:** Phases D + E
 
 **Scope:**
-1. `agents/broker/alpaca_adapter.py` implementing the LOCK-028 `BrokerAdapter`
-   `@stable_contract` (second impl, no contract change); **paper keys + paper-endpoint
-   hard-assert only**, no flag/env bypass (mirror of the cert hard-assert pattern)
-2. Pre-build verification: multi-leg options (condors/verticals) on Alpaca paper at the
-   account's options level
-3. End-to-end paper trade lifecycle: signal → order → fill → P&L → activity log
-4. Risk gate before every order (position size, max loss, daily DD)
-5. Paper-protocol records (LOCK-027 §5 Wilson-kill counters) sourced ONLY from Alpaca
-   paper fills
+1. Wire Tastytrade cert API → `agents/monitor.py:on_paper_trade_bar`
+2. End-to-end paper trade lifecycle: signal → order → fill → P&L → activity log
+3. Risk gate before every order (position size, max loss, daily DD)
+4. LOCK-040 broker contract (tastytrade-only per LOCK-028; IB retired)
 
 #### PR-PAPER-RUN-041 — First live paper week
-- Run paper-only on mini for 5 trading days (Alpaca)
+- Run paper-only on mini for 5 trading days
 - All trades land in `optionsr_logs/paper_trades/`
 - Daily report + Board review
-- Live cutover stays behind LOCK-029 + human signatures + operator merge, only after
-  2 consecutive green paper weeks
-
-### 🟡 Phase G — Charter v2 build-out  [QUEUED — plan at `RESTRUCTURE_PLAN_2026-06-09.md`]
-
-Sequenced there in full: Phase-0 hygiene (PERSIST-034, AUDIT-DURABILITY, CEMETERY-CAL,
-LAKE-COVERAGE, CYCLE-TOMBSTONE — gates unattended autonomy) → LOCK-034 ratification →
-indicator gap closure (QuantPivots W/M/Q, channel-% indicator, MOMO source port,
-EmaFibStack presets) → system-primary sleeves (first wave: Weekly-Wires, Squeeze-Ultra,
-RAF) → options-conditioning research → trader agents (paper) → discretionary dashboard +
-scanner (SpotGamma/UW hybrid with trade cards) → alpha mining (needs
-`optionspro-tradestation` repo access).
+- Promote to real-money only after 2 consecutive green paper weeks
 
 ---
 
@@ -273,12 +331,10 @@ Week 5+
 - LOCK-009-v2 (universe yaml)
 - LOCK-012 (backfill_orats sole-writer)
 - LOCK-027 (validation thresholds)
-- LOCK-028 (tastytrade live-execution charter; cert = plumbing only)
+- LOCK-028 (tastytrade-only broker)
 - LOCK-031 (trigger-row dedup)
 - LOCK-032 (Fable 5 routing)
-- LOCK-033 (pending — universe expansion + Massive canonical bars; number RESERVED)
-- LOCK-034 (PROPOSED — Charter v2: 4 books, system primaries, Alpaca paper venue,
-  discretionary branch + alpha mining; branch `pr/charter-v2-034`, operator merge ratifies)
+- LOCK-033 (pending — universe expansion + Massive canonical bars)
 
 ---
 

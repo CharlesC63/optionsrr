@@ -1,6 +1,7 @@
 # PR-CHARTER-V2-034 — Push, open, verify, and merge the Charter v2 PR
 
-**Branch:** `pr/charter-v2-034` (exists locally, 1 commit: `702820f` on top of `main` @ `ffe86b7`)
+**Branch:** `pr/charter-v2-034` (exists locally, 3 commits on top of `main` @ `ffe86b7`:
+`702820f` Charter v2 docs · the merge-handoff commit · the self-repair-section patch commit)
 **Open as PR vs `main`. Squash-merge ONLY on the operator's explicit approval in this session.**
 **This PR is docs/governance only — it must contain NO code, NO `contracts.py`, NO
 `models/registry.yaml`, and NO edit to any previously pinned file.**
@@ -45,7 +46,7 @@ operator's squash-merge of this PR is what ratifies it**):
    ```
    git fetch origin
    git checkout pr/charter-v2-034
-   git log --oneline main..pr/charter-v2-034        # expect exactly: 702820f docs(charter): Charter v2 ...
+   git log --oneline main..pr/charter-v2-034        # expect 3 commits, oldest = 702820f docs(charter): Charter v2 ...
    git diff main..pr/charter-v2-034 --name-only
    ```
    The diff must contain ONLY: `CLAUDE.md`, `PROGRESS.md`, `docs/architecture/discretionary_support.md`,
@@ -55,7 +56,8 @@ operator's squash-merge of this PR is what ratifies it**):
    `optionsr_logs/RESTRUCTURE_PLAN_2026-06-09.md`,
    `optionsr_logs/audits/TOS_INDICATOR_IMPORT_AUDIT_AND_RESTRUCTURE_PROPOSAL_2026-06-09.md`,
    `optionsr_logs/decisions/LOCK-034_charter_v2.md`,
-   `optionsr_logs/decisions/lock_manifest.txt`.
+   `optionsr_logs/decisions/lock_manifest.txt`,
+   `optionsr_logs/handoffs/PR-CHARTER-V2-034_merge_prompt.md`.
    If ANY src/, tests/, models/, feature_registry/, or .github/ path appears: STOP and report.
 
 2. **Pre-flight the lock-integrity gate locally.**
