@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -138,3 +139,53 @@ def test_blocked_report_states_not_tested(tmp_path: Path) -> None:
     assert "BLOCKED" in text
     assert "not** tested" in text or "not tested" in text
     assert "UW GEX history not in store" in text
+
+
+def test_minbtl_renders_na_when_single_study(tmp_path: Path) -> None:
+    # n_study=1 -> false_strategy_min_backtest_length returns 0 (no penalty); the
+    # report must render N/A, never a bare 0.0 that reads as a real threshold.
+    gate = GateOutcome(
+        verdict="FAIL",
+        advanced=False,
+        underpowered=False,
+        stage_b_verdict="FAIL",
+        delta1_verdict="FAIL",
+        metrics={"auc": 0.5, "min_btl_events": 0.0},
+    )
+    path = write_edge_report(
+        tmp_path,
+        hypothesis=_hyp(),
+        campaign=_campaign(),  # n_study=1
+        gate=gate,
+        board=None,
+        outcome="gate_fail",
+        correlation_id="CAMP-x",
+        now=_NOW,
+    )
+    text = path.read_text(encoding="utf-8")
+    assert "minBTL events:** N/A (n_study=1)" in text
+    assert "minBTL events:** 0.0" not in text
+
+
+def test_minbtl_renders_numeric_when_multiple_study(tmp_path: Path) -> None:
+    gate = GateOutcome(
+        verdict="FAIL",
+        advanced=False,
+        underpowered=False,
+        stage_b_verdict="FAIL",
+        delta1_verdict="FAIL",
+        metrics={"auc": 0.5, "min_btl_events": 12.0},
+    )
+    path = write_edge_report(
+        tmp_path,
+        hypothesis=_hyp(),
+        campaign=replace(_campaign(), n_study=4),
+        gate=gate,
+        board=None,
+        outcome="gate_fail",
+        correlation_id="CAMP-x",
+        now=_NOW,
+    )
+    text = path.read_text(encoding="utf-8")
+    assert "minBTL events:** 12.0" in text
+    assert "N/A (n_study=1)" not in text
