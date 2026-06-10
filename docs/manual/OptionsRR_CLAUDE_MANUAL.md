@@ -9,6 +9,42 @@
 
 ---
 
+> ## ⚠️ CHARTER v2 AMENDMENT BANNER — LOCK-034 (2026-06-10)
+>
+> This manual is amended by `optionsr_logs/decisions/LOCK-034_charter_v2.md`. Where this
+> banner conflicts with the body text below, **LOCK-034 governs**. The body is preserved
+> for the §0 invariants, §5 AFML methodology (as amended by LOCK-027), §7 legal
+> interfaces, §13 UW pitfalls, and the build-phase history.
+>
+> **Superseded by LOCK-034:**
+> - **§1 (the 12 chart-timeframe sleeves)** → retired. Canon is now the **4 holding-period
+>   books** (H0 0DTE · H1 2–4 day · H2 weekly · H3 position) with fixed system rosters —
+>   `docs/sleeves/catalog.md`. System primaries are rule-based composite scores from the
+>   operator's verified discretionary systems (LOCK-034 D2); indicator sub-parts are
+>   meta-labeler confirmation features only.
+> - **§2/§12 signal-sleeve framing** → the 6 sleeves stand, re-chartered as the
+>   options-data conditioning layer (IF / HOW / HOW MUCH) over stock-action system
+>   primaries (WHERE/WHEN) — division-of-labor table in `docs/signals/catalog.md`.
+>   UW sleeves are capture-dependent (no historical API; forward capture mandatory on
+>   subscription resume).
+> - **§3 (the 9 OptionsR indicators)** → superseded by the clean-room layers
+>   `optionsr.indicators.tos` (13/225) + `.tsp` (8/112) — `docs/indicators/catalog.md`.
+>   The legacy 9-indicator layer is frozen for dead-campaign consumers only.
+> - **§6.1 guild sleeve ownership** → Leads own books (see `three_groups.md`).
+> - **§6.2 / §15 broker + infra rows naming `ib_async`/IBKR** → retired by LOCK-028.
+>   Live = tastytrade (LOCK-028, behind reserved LOCK-029). **Paper = Alpaca paper venue
+>   (LOCK-034 D4).** Host = Mac mini M4 before any AWS lift (master plan Phase D).
+> - **§16 (three-signature commitment)** → stands, as amended by LOCK-030 D2: for the
+>   `current_paper` tier only, the three signatures may be produced autonomously by the
+>   loop's Board agents; `current_live` keeps human signatures + operator merge.
+> - **New chartered products:** the discretionary-support branch (dashboard + scanner +
+>   trade cards, recommendations-only — `docs/architecture/discretionary_support.md`) and
+>   the alpha-mining system (LOCK-034 D7/D8). Trader agents (paper-only) per LOCK-034 D6.
+> - **LOCK-023's 30 v1 strategy charters** → CLOSED as historical (hash-pins untouched);
+>   v2 etchings in `feature_registry/strategy_charter_v2/`.
+
+---
+
 ## How to read this manual
 
 You (Claude) are reading this at the start of every OptionsRR session. This is not a report. This is your operating manual.

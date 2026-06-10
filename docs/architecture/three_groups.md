@@ -8,13 +8,13 @@ OptionsRR runs on three groups. Each group has a fixed scope, a fixed model clas
 
 ### Quants Guild — three Opus-backed leads
 
-| Lead | Owns strategy sleeves | Owns signal sleeves |
+| Lead | Owns books (LOCK-034) | Owns signal sleeves |
 |---|---|---|
-| **Lead-A** (Trend & continuation) | A, A-195, A2, B1 | S-IV, S-FLOW |
-| **Lead-B** (Mean reversion & quick fade) | B3, MR, QB, D | S-DP, S-SM |
-| **Lead-C** (Intraday & macro) | I39, I78, 0DTE, M | S-GEX, S-NETP |
+| **Lead-A** (Position & trend) | H3 (Squeeze-Ultra, True-Momentum, VRP-Condors, Trend-Continuation+Macro) | S-IV, S-SM |
+| **Lead-B** (Short swing) | H1 (Layups, Monster-MOMO, RAF-fast, Mean-Reversion) + H2 (Weekly-Wires, RAF-full, Dip-Buy) | S-FLOW, S-DP |
+| **Lead-C** (Intraday) | H0 (0DTE-Dir, 0DTE-PC, MOMO-intraday, TM-expert) | S-GEX, S-NETP |
 
-Each Lead spawns per-sleeve Opus quant subagents in parallel worktrees, one per active sleeve.
+Each Lead spawns per-system Opus quant subagents in parallel worktrees, one per active system.
 
 **Quants allow list:**
 `src/optionsr/sleeves/**`, `src/optionsr/signals/**`, `src/optionsr/indicators/**`, `feature_registry/**`, `notebooks/research/**`.
@@ -28,7 +28,7 @@ Each Lead spawns per-sleeve Opus quant subagents in parallel worktrees, one per 
 |---|---|
 | **Lead-Platform** | `src/optionsr/contracts.py`, `src/optionsr/lib/`, build system, CI, hooks |
 | **Lead-Infra** | `infra/` (Terraform), AWS, secrets, registry write path |
-| **Lead-Runtime** | `src/optionsr/agents/` (LangGraph runtime nodes), broker integration (`ib_async`) |
+| **Lead-Runtime** | `src/optionsr/agents/` (runtime nodes), broker integration (tastytrade live charter per LOCK-028; Alpaca paper venue per LOCK-034 D4; `ib_async`/IBKR retired) |
 
 ## §6.2 Group B — The Runtime Agents (continuous, LangGraph)
 
@@ -38,11 +38,12 @@ Six LangGraph nodes, deterministic orchestration. PostgresSaver for checkpoints.
 |---|---|---|
 | **Orchestrator** | deterministic Python | Routes events; no LLM |
 | **Regime Agent** | HMM (hmmlearn) + LightGBM twin | Classifies market state from 6-vector regime input |
-| **Hypothesis Agent** | Claude Opus | Generates strategy specs; **no trading authority** (LOCK-04) |
-| **Signal Research Agent** | XGBoost meta-labeller | Per-sleeve runtime meta-labeller inference |
-| **Risk Agent** | rules + fractional Kelly | Position sizing, per-sleeve and portfolio-level caps |
-| **Execution Agent** | rules + slippage model, `ib_async` | IBKR order routing; **never** `ib_insync` |
-| **Monitor Agent** | CUSUM / Page-Hinkley / SPRT via `river` | Drift detection; pauses sleeves on drift |
+| **Hypothesis Agent** | Claude (per `claude_models` registry block, LOCK-032) | Generates strategy specs; **no trading authority** (LOCK-04) |
+| **Signal Research Agent** | XGBoost meta-labeller | Per-system runtime meta-labeller inference |
+| **Risk Agent** | rules + fractional Kelly | Position sizing, per-system and portfolio-level caps |
+| **Execution Agent** | rules + slippage model | **Paper:** Alpaca paper venue (LOCK-034 D4, paper keys only). **Live:** tastytrade per LOCK-028, reachable only behind the reserved LOCK-029 live-risk charter. `ib_async`/IBKR retired; **never** `ib_insync` |
+| **Trader Agents** | rules (deck management playbooks) | LOCK-034 D6: GTC entry ladders, ATR scale-outs, credit buybacks, expiry-week exits — **Alpaca paper only**; build-deferred until pipeline autonomy + Phase-0 hygiene |
+| **Monitor Agent** | CUSUM / Page-Hinkley / SPRT via `river` | Drift detection; pauses systems on drift |
 
 ## §6.3 Group C — The Governance Board (event-scoped, read-only)
 

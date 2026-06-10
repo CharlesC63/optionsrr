@@ -1,47 +1,94 @@
-# Strategy Sleeve Catalog — The 12 Canonical Sleeves
+# Strategy Catalog v2 — The Four Holding-Period Books
 
-> Source: `OptionsRR_CLAUDE_MANUAL.md` §1. **RULE.** OptionsRR has exactly 12 strategy sleeves. You may not invent a thirteenth. You may not silently retire one. You may rename only via LOCK. The roster is locked from `OPTIONSR_PROJECT_ANCHOR.md` v1 (2026-05-10).
+> **Canonical reference. RULE.** Re-chartered by **LOCK-034** (2026-06-10), superseding the
+> v1 chart-timeframe roster. OptionsRR has exactly **four holding-period books**, each with
+> a **fixed system roster**. You may not silently add a book or a system. Roster changes
+> only via a decision record citing LOCK-034.
 >
-> All 12 **restart from scratch** in OptionsRR. Each sleeve is at status `RESEARCH-RESTART` until it produces a ship-rule-passing PR under the OptionsRR signal layer.
+> Books are keyed to **expected trade duration** — the variable that actually determines
+> structure choice, DTE, exit policy, and the gate's √(events/yr) annualization basis
+> (LOCK-027 §3). The old sleeves were keyed to chart-bar timeframes from the operator's
+> discretionary period; that taxonomy is retired (see the alias table at the bottom).
+>
+> All systems start at **RESEARCH** status. Nothing carries promotion status from v1.
 
-## The roster
+## The four books
 
-| ID | Timeframe | What it trades | Instrument | One-line thesis |
-|---|---|---|---|---|
-| **A** | daily / swing | Trend continuation long via aligned EMA stack + squeeze release + B3 trend ensemble | long calls, debit verticals 30–90 DTE | EMA stack 8/13/21/34/55/89 fully ascending = trend persistence at multiple horizons |
-| **A-195** | 195-min (2 bars/session) | Trend variant of A on AM/PM half-session bars | options | AM-bar momentum predicts PM-bar continuation; 195-min is canonical 2-bar/day frame |
-| **A2** | daily / swing | Bearish trend continuation via descending EMA stack | puts, debit put verticals 30–90 DTE | Does the EMA-stack edge hold symmetrically in downtrends, or is put skew / VRP a structural headwind |
-| **B1** | daily | Dip-buy in uptrend: A gate + RSI/BB pullback ensemble | ATM calls, tight debit verticals 21–45 DTE | Trend tailwind + mean-reversion bounce double edge; needs A as pre-condition |
-| **B3** | daily | Capitulation long at extreme fear; B3-Ensemble bottom 5th pct + categorical filters | options | Behavioural panic + short-cover bounce after VIX spike + breadth thrust |
-| **MR** | daily | Pure mean reversion; RSI + BB ensemble, regime-neutral via ADX<20 | ATM calls/puts 5–15 DTE; debit verticals if IV>50pct | RSI(2)<10 in flat regime; differentiator from B1 is no EMA-stack requirement |
-| **QB** | daily / 1–5 day hold | Quick bearish mean reversion; fade bounce inside descending EMA stack | put debit verticals 7–21 DTE | Exhaustion of short-covering during downtrends |
-| **I39** | 39-min (10 bars/session) | ORB + VWAP reversion + mid-session continuation | 0DTE / 1DTE SPX, QQQ, SPY ATM | First-bar opening-range breakout confirmed by 2nd-bar momentum |
-| **I78** | 78-min (5 bars/session) | Gamma pin plays + EOD positioning trades | 0DTE / 1DTE ATM | GEX concentration > 2× pins price near Call/Put walls 68–78% of sessions |
-| **0DTE** | intraday (5/15/30/60 min lookbacks) | Two variants: directional ATM long + premium-collection iron flies | SPX 0DTE options | 0DTE-Dir on negative-GEX momentum, 0DTE-PC on positive-GEX low-VIX VRP |
-| **D** | daily / 30–45 DTE | Premium collection via VRP; iron condors on index ETFs | iron condors SPY/QQQ/IWM | VRP positive across multi-lookback realized vol vs IV; chop-filter regime gate |
-| **M** | macro / index overlay | Regime-conditional macro overlay sleeve | options | Cross-sleeve regime gate + portfolio-level macro hedge |
+| Book | Expected hold | Typical structures | expected_events_per_year (declared per spec) |
+|---|---|---|---|
+| **H0 — 0DTE** | intraday | SPX 0DTE directional, iron flies, premium collection | high (per-session) |
+| **H1 — 2–4 day** | 1–4 days | short-dated verticals, long options 7–21 DTE | mid |
+| **H2 — weekly** | ~1–2 weeks | weekly credit spreads, 10–20 DTE debit spreads | mid |
+| **H3 — position** | 2–8 weeks | 30–45(–60) DTE condors, debit verticals, ITM calls | low |
 
-## Sleeve directory layout
+## System rosters (v2.0, fixed — LOCK-034 D1)
 
-One directory per sleeve, all created on day 1 as empty stubs:
+Each system is a **deterministic rule-based primary side model** (LOCK-034 D2): a composite
+`system_score` column derived from the operator's verified discretionary systems (lesson
+decks + clean-room TOS/TSP indicator layer), thresholded as a gridded, BH-FDR-controlled
+campaign parameter. The 225+112 indicator sub-parts are meta-labeler confirmation features
+only. Options data conditions every trigger (IF) and chooses the structure (HOW) per the
+division-of-labor table in `docs/signals/catalog.md`.
+
+### H0 — 0DTE *(data-blocked until intraday options data lands)*
+
+| System | One-line thesis | Source system | Status |
+|---|---|---|---|
+| `0DTE-Dir` | directional ATM on negative-GEX momentum | v1 0DTE charter work | blocked-on-data |
+| `0DTE-PC` | premium-collection iron flies on positive-GEX low-VIX VRP | v1 0DTE charter work | blocked-on-data |
+| `MOMO-intraday` | volume-momentum continuation, 30/60m persistence | Monster MOMO deck | blocked-on-source+data |
+| `TM-expert` | True Momentum on sub-15m frames ("expert mode") | TM Pro deck | blocked-on-data |
+
+### H1 — 2–4 day
+
+| System | One-line thesis | Source system | Status |
+|---|---|---|---|
+| `Layups` | mean-reversion inside 21d/252d channel bounds, squeeze-timed | layupSAT deck | RESEARCH (needs channel-% indicator) |
+| `Monster-MOMO` | volume-driven momentum continuation above rising EMA8 | Monster MOMO deck | blocked-on-source |
+| `RAF-fast` | exhaustion reversal (Ready+Aim+osc±1.2+arrow, no squeeze), short-hold variant | RAF Pro deck | RESEARCH |
+| `Mean-Reversion` | RSI/BB ensemble fade in flat regime | v1 MR charter work | RESEARCH |
+
+### H2 — weekly
+
+| System | One-line thesis | Source system | Status |
+|---|---|---|---|
+| `Weekly-Wires-L1L2` | above weekly 21 EMA → sell put credit spreads at first test of weekly/monthly Quant-Pivot L1/L2; 80%-max-profit exit, out by Wed of expiry week | JC Weekly Wires deck | RESEARCH (needs QuantPivots M/Q periods) |
+| `RAF-full` | exhaustion reversal, OTM debit spread Δ30/Δ10 10–30 DTE, ≥3:1 RR, 21-EMA reversion target | RAF Pro deck | RESEARCH |
+| `Dip-Buy` | pullback into the EMA entry zone inside an uptrend | v1 B1 charter work + Squeeze Ultra entry mechanics | RESEARCH |
+
+### H3 — position
+
+| System | One-line thesis | Source system | Status |
+|---|---|---|---|
+| `Squeeze-Ultra` | multi-TF squeeze compression → pullback entries into 8/13/21 EMA zone; exits 1.5/2.5 ATR | Squeeze Ultra deck (source-verified import) | RESEARCH |
+| `True-Momentum` | TotalScore ≥95/.33ATR@10EMA, 75–94/.45ATR@20EMA trend entries, one-TF-down confirmation | TM Pro deck | RESEARCH |
+| `VRP-Condors` | short VRP via iron condors when implied rich vs forecast (e.g. `iv_fcst_ratio`) | v1 D / EDGE-01 line | RESEARCH (EDGE-01 under cemetery moratorium until 2027-05-27) |
+| `Trend-Continuation` + `Macro-Overlay` | EMA-stack trend persistence; regime-conditional macro overlay | v1 A/A2/M charter work | RESEARCH |
+
+**Shared filter (not a sleeve):** `10x` breakout-quality state (green/red/yellow bars,
+DMI/ADX>20 + volume) ships as a feature available to every system's meta-labeler.
+
+## Directory layout
 
 ```
 src/optionsr/sleeves/
-  A/         A_195/     A2/        B1/        B3/        MR/
-  QB/        I39/       I78/       _0DTE/     D/         M/
-  _regime/   (Regime Agent — not a strategy sleeve)
+  H0/   0dte_dir/  0dte_pc/  momo_intraday/  tm_expert/
+  H1/   layups/    monster_momo/  raf_fast/   mean_reversion/
+  H2/   weekly_wires/  raf_full/  dip_buy/
+  H3/   squeeze_ultra/ true_momentum/ vrp_condors/ trend_continuation/
+  _regime/   (Regime Agent — not a strategy system)
 ```
 
-Every sleeve directory contains the same skeleton:
+Every system directory keeps the v1 skeleton: `spec.yaml` (book, expected_events_per_year
+band, structure menu, exit policy), `features.py`, `primary_model.py` (the system score),
+`meta_labeler.py`, `pipeline.py`, `bet_sizing.py`, `tests/`.
 
-```
-sleeves/<ID>/
-  __init__.py
-  spec.yaml          # frozen sleeve identity + ship-rule targets
-  features.py        # what features this sleeve consumes (signal-sleeve calls)
-  primary_model.py   # rule-based side model
-  meta_labeler.py    # XGBoost / LightGBM meta-labeler
-  pipeline.py        # AFML pipeline orchestration for this sleeve
-  bet_sizing.py      # Kelly-fractional sizing (Ch 10)
-  tests/
-```
+## Retired v1 roster (provenance alias table — LOCK-034 D1; no semantic mapping)
+
+| v1 sleeve | Disposition |
+|---|---|
+| A, A-195, A2, B1, B3, MR, QB, I39, I78, 0DTE, D, M | `RETIRED-BY-LOCK-034` |
+
+Cemetery moratoria attach to edge/signal ids and remain enforced regardless of taxonomy.
+The 30 LOCK-023 v1 strategy charters are closed as historical (LOCK-034 D5); v2 etchings
+live in `feature_registry/strategy_charter_v2/{H0,H1,H2,H3}/`.
