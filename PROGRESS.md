@@ -7472,3 +7472,27 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
 - LOCK-034 status flipped PROPOSED -> ACTIVE (ratified by squash-merge of PR #146);
   lock_manifest re-pinned in the same commit per the sanctioned status-flip procedure.
 - Restructure plan Phase 9 marked UNBLOCKED; charter-v2 merge handoff annotated (consumed).
+
+## 2026-06-10 — PR-PERSIST-034 (off-machine durability for research artifacts)
+
+- **New:** `src/optionsr/lib/persist.py` — incremental S3 mirror, sha256 state,
+  versioned cemetery + trial-manifest uploads with `.latest` pointers, `MirrorResult`,
+  `push_evidence_ref`. Never raises; dry-run mode constructs zero S3 clients.
+- **New:** `scripts/persist/mirror_research_artifacts.py` — operator CLI (`--dry-run`,
+  `--hostname`, `--state-path`); honors `RESEARCH_MIRROR_DISABLED` kill-switch.
+- **Extended:** `scripts/research/run_loop_cycle.py` — `_mirror_after_cycle()` hook
+  called post-cycle (best-effort, try/except in both the helper and main); `_push_evidence_ref()`
+  pushes HEAD to `refs/heads/research-evidence` after every successful prereg commit
+  (no force, failure logged as `persist.push_failed`); `_make_prereg_commit_fn` wired
+  to call `_push_evidence_ref` inside its existing try block.
+- **New tests:** `tests/lib/test_persist.py` (20 hermetic tests: skip-unchanged, re-upload
+  on change, versioned cemetery + latest pointer keys, dry-run zero-client, no-delete invariant,
+  error redaction, mirror-failed event, push argv shape + no-force, push failure swallowed,
+  state file not mirrored, tolerates missing dirs); `tests/scripts/test_run_loop_cycle.py`
+  extended with 6 PERSIST-034 tests (mirror called, raising mirror doesn't change outcome,
+  kill-switch, import-error swallowed + logged, push argv shape, push failure swallowed).
+- **New doc:** `docs/architecture/persistence.md` (what is mirrored, S3 layout, versioning
+  convention, evidence-branch convention, kill-switch, operator usage, observability table).
+- **`.gitignore`:** added `optionsr_logs/.persist_mirror_state.json` (machine-local state).
+- **Not durable yet:** HEAD-ancestry trial-increment guard follows in AUDIT-DURABILITY.
+  Launchd scheduling and Mac mini deployment are out of scope for this PR.

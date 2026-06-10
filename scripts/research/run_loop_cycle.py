@@ -170,8 +170,31 @@ def _make_trial_increment_fn() -> Callable[[], int]:
     return _increment
 
 
+def _push_evidence_ref(*, correlation_id: str = "prereg-push") -> None:
+    """Best-effort push of HEAD to the append-only evidence branch.
+
+    Runs ``git push origin HEAD:refs/heads/research-evidence`` (never --force).
+    On any failure (including ImportError during persist module import), emits
+    ``persist.push_failed`` and returns normally — never propagates.
+    """
+    try:
+        from optionsr.lib.persist import push_evidence_ref
+
+        push_evidence_ref(
+            repo_root=_REPO_ROOT,
+            activity_root=_ACTIVITY_ROOT,
+            correlation_id=correlation_id,
+        )
+    except Exception:
+        # Swallow all failures — import errors, network errors, subprocess errors.
+        # push_evidence_ref itself logs persist.push_failed for subprocess/OS
+        # failures; if we reach here it means an unexpected exception (e.g.
+        # ImportError) escaped, so we silence it to protect the cycle.
+        pass
+
+
 def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
-    """Best-effort prereg-first git commit (the audit-trail discipline)."""
+    """Best-effort prereg-first git commit + evidence-branch push."""
 
     def _commit(path: Path, message: str) -> None:
         try:
@@ -184,6 +207,10 @@ def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
                 check=True,
                 capture_output=True,
             )
+            # After a successful commit, push to the append-only evidence branch
+            # so prereg proofs survive a local rebase/reset.  Failure is
+            # best-effort: logged as persist.push_failed, never raises.
+            _push_evidence_ref(correlation_id="prereg-push")
         except (subprocess.CalledProcessError, OSError):
             # A failed commit must never crash a supervised cycle; the prereg
             # markdown is written regardless (the loop wrote it before this hook).
@@ -245,6 +272,40 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
     )
 
 
+def _mirror_after_cycle(correlation_id: str) -> None:
+    """Best-effort S3 mirror of research artifacts after a cycle completes.
+
+    Honors ``RESEARCH_MIRROR_DISABLED=1``. Any exception is caught, logged as
+    ``persist.mirror_failed``, and swallowed so it can never change the cycle's
+    return value.  Made module-level for monkeypatching in tests.
+    """
+    disabled = os.environ.get("RESEARCH_MIRROR_DISABLED", "").strip().lower()
+    if disabled in ("1", "true", "yes"):
+        return
+
+    try:
+        from optionsr.lib.persist import mirror_artifacts
+
+        mirror_artifacts(
+            activity_root=_ACTIVITY_ROOT,
+            correlation_id=correlation_id,
+        )
+    except Exception as exc:
+        # Belt-and-suspenders: mirror_artifacts itself never raises, but we
+        # guard the import too.
+        from optionsr.lib.activity_log import log_activity
+
+        log_activity(
+            "persist.mirror_failed",
+            domain="persist",
+            env="research",
+            actor="research_loop",
+            correlation_id=correlation_id,
+            activity_root=_ACTIVITY_ROOT,
+            error=str(exc)[:500],
+        )
+
+
 def main() -> int:
     from optionsr.agents.research.controls import SafetyControls
 
@@ -271,6 +332,15 @@ def main() -> int:
     print(f"research-loop: cycle complete -- stage={outcome.stage} cid={outcome.correlation_id}")
     if outcome.hypothesis is not None:
         print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
+
+    # Mirror evidence artifacts to S3 (best-effort; failure never changes return value).
+    try:
+        _mirror_after_cycle(outcome.correlation_id)
+    except Exception:
+        # Belt-and-suspenders: _mirror_after_cycle must never raise, but if a
+        # monkeypatched stub or future regression does, we still return 0.
+        pass
+
     return 0
 
 

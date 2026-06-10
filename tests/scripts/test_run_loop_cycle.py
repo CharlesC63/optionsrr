@@ -3,13 +3,19 @@
 The real cycle needs Claude + the network, so these only test the
 disabled-by-default safety, the promote adapter's sha256 helper, and that
 ``build_loop_config`` assembles the full team without running anything.
+
+PERSIST-034 additions: mirror-hook integration (kill-switch, raising mirror does
+not change outcome), push helper argv shape, and push failure swallowed.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -96,6 +102,168 @@ def test_disabled_default_cannot_run(monkeypatch) -> None:
 
     monkeypatch.setattr(mod, "build_loop_config", _boom)
     assert mod.main() == 0
+
+
+# ---------------------------------------------------------------------------
+# PERSIST-034: mirror hook integration tests
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class _FakeCycleOutcome:
+    """Minimal stand-in for CycleOutcome (no agents/research imports needed)."""
+
+    stage: str = "gate_fail"
+    correlation_id: str = "CAMP-test-cid"
+    hypothesis: Any = None
+    promoted: bool = False
+
+
+def _make_fake_run_cycle(outcome: _FakeCycleOutcome):
+    """Return a stub run_cycle that records its call and returns outcome."""
+
+    def _run_cycle(cfg: Any) -> _FakeCycleOutcome:
+        return outcome
+
+    return _run_cycle
+
+
+def test_mirror_called_after_cycle(monkeypatch) -> None:
+    """_mirror_after_cycle must be called once after a successful armed cycle."""
+    mod = _load()
+    outcome = _FakeCycleOutcome(stage="gate_fail", correlation_id="CAMP-mirror-test")
+    mirror_calls: list[str] = []
+
+    def _fake_mirror(correlation_id: str) -> None:
+        mirror_calls.append(correlation_id)
+
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: object())
+    monkeypatch.setattr(mod, "_mirror_after_cycle", _fake_mirror)
+
+    # Patch the local import of run_cycle inside main().
+    import optionsr.agents.research.loop as loop_mod
+
+    monkeypatch.setattr(loop_mod, "run_cycle", _make_fake_run_cycle(outcome))
+
+    rc = mod.main()
+    assert rc == 0
+    assert mirror_calls == ["CAMP-mirror-test"]
+
+
+def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
+    """A _mirror_after_cycle that raises must not change main()'s return value."""
+    mod = _load()
+    outcome = _FakeCycleOutcome(stage="gate_fail", correlation_id="CAMP-raise-mirror")
+
+    def _raising_mirror(correlation_id: str) -> None:
+        raise RuntimeError("S3 completely unreachable — should not propagate")
+
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: object())
+    monkeypatch.setattr(mod, "_mirror_after_cycle", _raising_mirror)
+
+    import optionsr.agents.research.loop as loop_mod
+
+    monkeypatch.setattr(loop_mod, "run_cycle", _make_fake_run_cycle(outcome))
+
+    # main() must still return 0 even though _mirror_after_cycle raised.
+    rc = mod.main()
+    assert rc == 0
+
+
+def test_mirror_kill_switch_skips_upload(monkeypatch, tmp_path: Path) -> None:
+    """RESEARCH_MIRROR_DISABLED=1 causes _mirror_after_cycle to skip everything."""
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_MIRROR_DISABLED", "1")
+
+    upload_calls: list[str] = []
+
+    # Patch mirror_artifacts at the lib level so we can detect calls.
+    import optionsr.lib.persist as persist_mod
+
+    original = persist_mod.mirror_artifacts
+
+    def _recording_mirror(**kwargs: Any):
+        upload_calls.append("called")
+        return original(**kwargs)
+
+    monkeypatch.setattr(persist_mod, "mirror_artifacts", _recording_mirror)
+
+    mod._mirror_after_cycle("CAMP-killswitch")
+    # With the kill-switch set, mirror_artifacts must never be called.
+    assert upload_calls == []
+
+
+def test_mirror_after_cycle_swallows_import_error(monkeypatch, tmp_path: Path) -> None:
+    """_mirror_after_cycle must swallow any exception (import or runtime) and log it."""
+    from datetime import UTC, datetime
+
+    from optionsr.lib.activity_log import read_activity
+
+    mod = _load()
+    monkeypatch.delenv("RESEARCH_MIRROR_DISABLED", raising=False)
+    activity_root = tmp_path / "activity"
+
+    # Override _ACTIVITY_ROOT in the loaded module so events land in tmp_path.
+    monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
+
+    # Patch mirror_artifacts to raise unconditionally.
+    import optionsr.lib.persist as persist_mod
+
+    monkeypatch.setattr(
+        persist_mod,
+        "mirror_artifacts",
+        lambda **_kw: (_ for _ in ()).throw(RuntimeError("injected S3 error")),
+    )
+
+    # Must not raise.
+    mod._mirror_after_cycle("CAMP-swallow")
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    records = read_activity("persist", today, activity_root=activity_root)
+    assert any(
+        r["event"] == "persist.mirror_failed" for r in records
+    ), f"persist.mirror_failed not found in {records}"
+
+
+def test_push_evidence_ref_argv_shape(monkeypatch) -> None:
+    """_push_evidence_ref must call git push with the exact evidence-branch ref."""
+    mod = _load()
+    captured: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], **kwargs: Any) -> Any:
+        captured.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    mod._push_evidence_ref(correlation_id="test-push")
+
+    assert len(captured) == 1
+    cmd = captured[0]
+    full = " ".join(cmd)
+    assert "refs/heads/research-evidence" in full
+    assert "--force" not in full
+    assert "-f" not in cmd
+
+
+def test_push_evidence_ref_failure_swallowed(monkeypatch, tmp_path: Path) -> None:
+    """A failing git push must not propagate; it is handled inside persist lib."""
+    mod = _load()
+
+    # Redirect activity writes to tmp_path so this test never mutates the real
+    # durable evidence ledger (optionsr_logs/activity/persist/YYYY-MM-DD.jsonl).
+    # _push_evidence_ref passes _ACTIVITY_ROOT as activity_root to push_evidence_ref,
+    # so monkeypatching _ACTIVITY_ROOT on the loaded module is sufficient.
+    monkeypatch.setattr(mod, "_ACTIVITY_ROOT", tmp_path / "activity")
+
+    def _failing_run(cmd: list[str], **kwargs: Any) -> Any:
+        raise subprocess.CalledProcessError(1, cmd, stderr=b"remote: access denied")
+
+    monkeypatch.setattr(subprocess, "run", _failing_run)
+
+    # Must not raise.
+    mod._push_evidence_ref(correlation_id="test-push-fail")
 
 
 if __name__ == "__main__":  # pragma: no cover

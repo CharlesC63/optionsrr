@@ -65,6 +65,11 @@ optionsr_logs/*.log
 # Audit/event parquet artifacts are research outputs, not source — keep them
 # out of git (existing tracked ones need `git rm --cached` once).
 optionsr_logs/**/*.parquet
+# PERSIST-034: machine-local S3 mirror state (sha256 manifest); never committed.
+optionsr_logs/.persist_mirror_state.json
+# PERSIST-034: activity JSONL ledger files are runtime outputs mirrored to S3;
+# they must not be committed to git (evidence lives in S3, not in the tree).
+optionsr_logs/activity/
 
 # === IDE ===
 .vscode/
