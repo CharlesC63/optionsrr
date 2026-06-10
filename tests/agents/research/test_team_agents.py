@@ -42,6 +42,7 @@ _EDGE_02 = "EDGE-02-ivpctile-extreme-short"
 _EDGE_03 = "EDGE-03-termstructure-calendar"
 _EDGE_04 = "EDGE-04-skew-credit-spread"
 _EDGE_05 = "EDGE-05-netgamma-flip"
+_EDGE_13 = "EDGE-13-squeeze-ultra-system"  # queued directly after EDGE-01 (SYS-043)
 
 
 def test_next_candidate_is_first_runnable_over_real_backlog() -> None:
@@ -51,10 +52,13 @@ def test_next_candidate_is_first_runnable_over_real_backlog() -> None:
 
 def test_next_candidate_skips_cemeteried_runnable_edges() -> None:
     backlog = seed_edge_ids()
-    # Cemetery the first RUNNABLE edge -> the next RUNNABLE one (EDGE-02) is proposed.
-    assert next_candidate_edge(backlog, [_EDGE_01]) == _EDGE_02
-    # Cemetery the first two RUNNABLE edges -> EDGE-03 is blocked, so EDGE-04 is next.
-    assert next_candidate_edge(backlog, [_EDGE_01, _EDGE_02]) == _EDGE_04
+    # Cemetery the first RUNNABLE edge -> the next RUNNABLE one is proposed:
+    # EDGE-13 (the Squeeze-Ultra system campaign) is queued directly after
+    # EDGE-01 by design (PR-SYS-SQUEEZE-043).
+    assert next_candidate_edge(backlog, [_EDGE_01]) == _EDGE_13
+    assert next_candidate_edge(backlog, [_EDGE_01, _EDGE_13]) == _EDGE_02
+    # Cemetery the leading RUNNABLE edges -> EDGE-03 is blocked, so EDGE-04 is next.
+    assert next_candidate_edge(backlog, [_EDGE_01, _EDGE_13, _EDGE_02]) == _EDGE_04
 
 
 def test_next_candidate_skips_unknown_and_non_runnable_ids() -> None:

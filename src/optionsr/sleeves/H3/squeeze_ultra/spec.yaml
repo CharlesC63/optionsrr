@@ -1,0 +1,92 @@
+# Squeeze-Ultra system spec — H3 position book (PR-SYS-SQUEEZE-043).
+#
+# PRE-REGISTERED before any campaign runs (LOCK-034 D2; v1 single-threshold
+# policy — one spec, one threshold, one campaign; no grids, no hand-rolled
+# sweeps). Validated by optionsr.sleeves._spec.load_system_spec; etched
+# byte-identical at feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
+# and SHA-256-pinned in optionsr_logs/decisions/lock_manifest.txt (LOCK-034 D5).
+# Source system: the operator's Squeeze Ultra (source-verified import; lesson
+# deck 2026-02-28 on file; deck rules in the 2026-06-09 import audit Part 2).
+# Long-side only in v1 — the deck's short mirror is a future system variant.
+
+system_id: squeeze_ultra
+book: H3
+
+# Declared band only (prereg expectation). The gate annualizes by the
+# REALIZED events/yr (LOCK-027 §3); the campaign measures the actual count.
+expected_events_per_year: [20, 80]
+
+# The 22-ETF chain universe — pinned equal to optionsr.data.orats_lake
+# .CHAIN_UNIVERSE by tests/sleeves/H3/test_squeeze_ultra_spec.py (single
+# names carry no chains in the lake).
+universe:
+  - SPY
+  - QQQ
+  - IWM
+  - DIA
+  - XLB
+  - XLC
+  - XLE
+  - XLF
+  - XLI
+  - XLK
+  - XLP
+  - XLRE
+  - XLU
+  - XLV
+  - XLY
+  - SMH
+  - GDX
+  - XBI
+  - KRE
+  - ITB
+  - IYR
+  - XOP
+
+dataset: system:squeeze_ultra
+trigger_column: system_score
+trigger_op: ">"
+# Pre-registered, NOT tuned: a fresh bullish release (squeeze_context = 1.0,
+# weight 0.40) plus full trend alignment (weight 0.30) sums to exactly 70,
+# which does NOT cross ">" — crossing requires meaningful credit on all
+# three components, including entry-zone proximity.
+trigger_threshold: 70
+
+# Structure menu, primary first (one structure per campaign, n_study = 1).
+# Deck intent for the primary: buy ~delta-40 / sell ~delta-20 call debit
+# vertical at ~30 DTE. HONEST NOTE: the wired campaign engine
+# (sleeves/A/debit_vertical_sim.py) prices FROZEN delta-50/delta-30 legs in
+# an 18-28 DTE band and the campaign runner passes no delta overrides on the
+# debit_vertical path; mapping the deck's delta-40/delta-20 30-DTE expression
+# is a future engine PR. Alternates are menu-only documentation of the deck's
+# secondary expressions — no campaign for them in this PR.
+structures:
+  - debit_vertical
+  - long_call
+  - put_credit_vertical
+
+exit_policy: |
+  Deck rules (Squeeze Ultra lesson deck 2026-02-28): GTC entry ladder in the
+  8/13/21 EMA zone; scale out 1/3 at +1.5x ATR(14) and 1/3 at +2.5x ATR(14);
+  the remainder rides with a conditions-stop ("is the squeeze thesis still
+  true?" — exit on a break of the 8/13/21 EMA stack). HONEST NOTE: the v1
+  campaign uses the wired sim's built-in hold/exit semantics
+  (settlement/stop-fill of the structure engine); the ATR scale-out ladder
+  and conditions-stop belong to the future trader-agent layer (LOCK-034 D6)
+  and are NOT simulated by the campaign.
+
+mechanism_required: true
+mechanism: |
+  Volatility compression (Bollinger contracting inside the Keltner envelope,
+  squeeze_type >= 2) marks positioning withdrawal; the subsequent expansion
+  is a persistent, direction-resolving move because re-leveraging by
+  systematic vol-target and momentum flows is auto-correlated, and the
+  8/13/21 pullback entry buys that flow at the zone where trend-following
+  funds re-accumulate. The score times the entry to the first ten sessions
+  after a bullish release (histogram > 0) while the stack is aligned and
+  rising. Losing side: late breakout-chasers paying expansion premium and
+  theta sellers caught at compression end — both transact for
+  mandate/structural reasons, so the edge is not self-extinguishing on
+  discovery. Falsifiable: across >= 30 triggered events, post-cost mean P&L
+  of the pre-registered structure <= 0, or returns indistinguishable from
+  unconditioned same-structure entries, falsifies the edge.

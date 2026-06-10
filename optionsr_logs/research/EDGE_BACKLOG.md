@@ -78,6 +78,26 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
 - **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE)
 - **stops:** STOP −200% credit; SCALE +50% credit; force-close 5 DTE · **sample_target:** 25
 
+## EDGE-13-squeeze-ultra-system — Squeeze-Ultra system primary (H3)
+
+- **family:** system-primary · **readiness:** runnable (registry-resolved:
+  `squeeze_ultra` ∈ `SYSTEM_SCORES`) · *queued here, ahead of the generic seeds:
+  the first LOCK-034 D2 system campaign (PR-SYS-SQUEEZE-043, 2026-06-10).*
+- **mechanism:** volatility compression (Bollinger inside Keltner) marks
+  positioning withdrawal; the release resolves directionally on auto-correlated
+  re-leveraging flows; the 8/13/21 pullback entry buys that flow. Full prereg:
+  `sleeves/H3/squeeze_ultra/spec.yaml` (etched + hash-pinned, LOCK-034 D5).
+- **trigger:** `system:squeeze_ultra.system_score > 70` (pre-registered single
+  threshold, v1 policy — release alone + full trend = exactly 70, no cross).
+- **confirmation:** the score already composes release + alignment + entry zone;
+  options-data conditioning (S-IV) is the meta-label phase, not this trigger.
+- **structure:** debit_vertical (deck: ~Δ40/Δ20 ~30 DTE; the wired engine prices
+  FROZEN Δ50/Δ30 at 18–28 DTE — honest note in spec.yaml) · menu alternates:
+  long_call, put_credit_vertical
+- **stops:** deck ATR ladder (1/3 @ +1.5×ATR, 1/3 @ +2.5×ATR, conditions-stop) —
+  documented only; the v1 campaign uses the sim's own hold/exit semantics ·
+  **sample_target:** 25 · **universe:** the 22-ETF chain universe
+
 ## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol
 
 - **family:** vol-pricing · **readiness:** runnable
