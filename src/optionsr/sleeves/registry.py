@@ -46,10 +46,24 @@ SYSTEM_DATASET_PREFIX = "system:"
 # runner side as an invariant, but score frames are already daily).
 ScoreFrameFn = Callable[..., Any]
 
+
+def _squeeze_ultra_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
+    """Lazy shim for the H3 Squeeze-Ultra score (PR-SYS-SQUEEZE-043).
+
+    The import happens per call so importing the registry stays light (the
+    score function pulls pandas + the indicator layer); the registration
+    itself remains the explicit literal entry below.
+    """
+    from optionsr.sleeves.H3.squeeze_ultra.primary_model import score_frame
+
+    return score_frame(ticker, start=start, end=end)
+
+
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
-# Empty until the first system PR lands; each system PR adds one entry:
-#     "squeeze_ultra": squeeze_ultra_score_frame,
-SYSTEM_SCORES: dict[str, ScoreFrameFn] = {}
+# Each system PR adds one entry pointing at its score function.
+SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
+    "squeeze_ultra": _squeeze_ultra_score_frame,  # H3 (PR-SYS-SQUEEZE-043)
+}
 
 
 def system_id_for(dataset: str) -> str | None:
