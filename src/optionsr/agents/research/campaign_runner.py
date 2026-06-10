@@ -45,6 +45,10 @@ from optionsr.agents.research.edge_backlog import (
 )
 from optionsr.agents.research.types import CampaignCell, CampaignResult, Hypothesis
 
+# agents -> sleeves is the legal downward edge of the three-groups layer chain;
+# registry.py is import-light (no pandas at module scope), so this is eager.
+from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
+
 __all__ = ["EdgeCampaignRunner"]
 
 # Operator-dispatch table: keeps the trigger comparison out of source as a code
@@ -85,6 +89,7 @@ class EdgeCampaignRunner:
         discovery_window: tuple[dt.date, dt.date],
         oos_window: tuple[dt.date, dt.date],
         iv_loader: Callable[..., Any] | None = None,
+        system_loader: Callable[..., Any] | None = None,
         chain_loader: Callable[[str, dt.date], Any | None] | None = None,
         underlying_loader: Callable[[str, dt.date], float | None] | None = None,
         cost_model: Any | None = None,
@@ -113,6 +118,7 @@ class EdgeCampaignRunner:
         self._discovery = discovery_window
         self._oos = oos_window
         self._iv_loader = iv_loader
+        self._system_loader = system_loader
         self._chain_loader = chain_loader
         self._underlying_loader = underlying_loader
         self._cost_model = cost_model
@@ -150,11 +156,16 @@ class EdgeCampaignRunner:
         end = max(self._discovery[1], self._oos[1])
         triggers, missing_col = self._build_triggers(spec, start=start, end=end)
         if missing_col:
+            source = (
+                "the system-score registry"
+                if spec.dataset.startswith(SYSTEM_DATASET_PREFIX)
+                else "the lake"
+            )
             return self._blocked_result(
                 hypothesis,
                 correlation_id,
                 BLOCKED_DATA,
-                f"trigger column {spec.dataset}.{spec.trigger_column} not in the lake "
+                f"trigger column {spec.dataset}.{spec.trigger_column} not in {source} "
                 f"for any ticker in {list(spec.universe)}: blocked-on-data",
             )
 
@@ -299,6 +310,12 @@ class EdgeCampaignRunner:
         strength). ``missing_column`` is True when NO ticker carries the trigger
         column (-> blocked-on-data).
 
+        Datasets prefixed ``system:`` (PR-SYS-CORE-042, LOCK-034 D2) resolve
+        through the system-score registry (``optionsr.sleeves.registry``)
+        instead of the ORATS lake; everything downstream of the loader call —
+        threshold mask, edge magnitude, LOCK-031 dedup — is identical for both
+        paths, so the seam supplies a column and nothing else changes.
+
         The returned frame carries AT MOST ONE row per ``(ticker, trade_date)``
         (deduped via :func:`_one_trigger_per_trade_date`, LOCK-031): a trade-day
         is a single iron-condor/debit-vertical entry, the structural unit the
@@ -309,12 +326,15 @@ class EdgeCampaignRunner:
         """
         import pandas as pd
 
-        load_iv = self._iv_loader or self._default_iv_loader()
+        if spec.dataset.startswith(SYSTEM_DATASET_PREFIX):
+            load_series = self._system_loader or self._default_system_loader()
+        else:
+            load_series = self._iv_loader or self._default_iv_loader()
         cmp = _OPS.get(spec.trigger_op, operator.gt)
         frames: list[Any] = []
         any_column = False
         for ticker in spec.universe:
-            df = load_iv(ticker, spec.dataset, start=start, end=end)
+            df = load_series(ticker, spec.dataset, start=start, end=end)
             if df is None or len(df) == 0 or spec.trigger_column not in df.columns:
                 continue
             any_column = True
@@ -466,6 +486,24 @@ class EdgeCampaignRunner:
         def _load(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
             try:
                 return load_iv(ticker, dataset, start=start, end=end)
+            except Exception:
+                return None
+
+        return _load
+
+    def _default_system_loader(self) -> Callable[..., Any]:
+        """Registry-backed loader for ``system:`` datasets (mirrors the lake seam).
+
+        Exceptions (unknown id, a score-fn bug) -> ``None`` -> the standard
+        missing-column block, exactly like the lake loader's failure shape. The
+        registry path is hermetic (lake-only score functions), so this default
+        IS exercised in CI via a monkeypatched ``SYSTEM_SCORES`` — no pragma.
+        """
+        from optionsr.sleeves.registry import load_system_scores
+
+        def _load(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+            try:
+                return load_system_scores(ticker, dataset, start=start, end=end)
             except Exception:
                 return None
 
