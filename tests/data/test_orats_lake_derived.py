@@ -38,8 +38,13 @@ def _patch_summaries(monkeypatch: pytest.MonkeyPatch, frame: pd.DataFrame) -> No
 
 def _derive(df: pd.DataFrame) -> pd.DataFrame:
     return _derive_monies_forecast(
-        df, "SPY", pd.Timestamp(_D).date(), pd.Timestamp(_D).date(),
-        out_uri=orats_lake.LAKE_OUT, cache_dir=None, client_factory=lambda: None,
+        df,
+        "SPY",
+        pd.Timestamp(_D).date(),
+        pd.Timestamp(_D).date(),
+        out_uri=orats_lake.LAKE_OUT,
+        cache_dir=None,
+        client_factory=lambda: None,
     )
 
 
@@ -70,10 +75,34 @@ def test_iv_fcst_ratio_basic(monkeypatch: pytest.MonkeyPatch) -> None:
     # that must be ignored for the forecast but still receive the broadcast scalar.
     df = pd.DataFrame(
         [
-            {"trade_date": _D, "ticker": "SPY", "tenor_days": 18, "moneyness": 50.0, "iv_forecast": 0.140},
-            {"trade_date": _D, "ticker": "SPY", "tenor_days": 25, "moneyness": 50.0, "iv_forecast": 0.160},
-            {"trade_date": _D, "ticker": "SPY", "tenor_days": 18, "moneyness": 0.0, "iv_forecast": 0.099},
-            {"trade_date": _D, "ticker": "SPY", "tenor_days": 18, "moneyness": 100.0, "iv_forecast": 0.299},
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 50.0,
+                "iv_forecast": 0.140,
+            },
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 25,
+                "moneyness": 50.0,
+                "iv_forecast": 0.160,
+            },
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 0.0,
+                "iv_forecast": 0.099,
+            },
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 100.0,
+                "iv_forecast": 0.299,
+            },
         ]
     )
     _patch_summaries(monkeypatch, _summaries([(_D, 0.20)]))
@@ -87,10 +116,20 @@ def test_iv_fcst_ratio_basic(monkeypatch: pytest.MonkeyPatch) -> None:
     assert out["iv_fcst_ratio"].to_numpy() == pytest.approx([expected] * 4, abs=1e-9)
 
 
-def test_iv_fcst_ratio_no_atm(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_iv_fcst_ratio_no_atm(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     # ATM rows exist but their only tenor (200) is >10d from 20 -> no usable forecast.
     df = pd.DataFrame(
-        [{"trade_date": _D, "ticker": "SPY", "tenor_days": 200, "moneyness": 50.0, "iv_forecast": 0.18}]
+        [
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 200,
+                "moneyness": 50.0,
+                "iv_forecast": 0.18,
+            }
+        ]
     )
     _patch_summaries(monkeypatch, _summaries([(_D, 0.20)]))
     with caplog.at_level(logging.WARNING):
@@ -99,12 +138,26 @@ def test_iv_fcst_ratio_no_atm(monkeypatch: pytest.MonkeyPatch, caplog: pytest.Lo
     assert "orats_lake.iv_fcst_ratio.no_atm" in caplog.text
 
 
-def test_iv_fcst_ratio_no_summaries(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_iv_fcst_ratio_no_summaries(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     # Valid ATM forecast but summaries window empty -> NaN + no_implied WARN.
     df = pd.DataFrame(
         [
-            {"trade_date": _D, "ticker": "SPY", "tenor_days": 18, "moneyness": 50.0, "iv_forecast": 0.140},
-            {"trade_date": _D, "ticker": "SPY", "tenor_days": 25, "moneyness": 50.0, "iv_forecast": 0.160},
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 50.0,
+                "iv_forecast": 0.140,
+            },
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 25,
+                "moneyness": 50.0,
+                "iv_forecast": 0.160,
+            },
         ]
     )
     _patch_summaries(monkeypatch, pd.DataFrame())
@@ -117,12 +170,125 @@ def test_iv_fcst_ratio_no_summaries(monkeypatch: pytest.MonkeyPatch, caplog: pyt
 def test_empty_frame_gets_typed_columns() -> None:
     out = _derive_monies_forecast(
         pd.DataFrame(columns=["trade_date", "ticker", "tenor_days", "moneyness", "iv_forecast"]),
-        "SPY", pd.Timestamp(_D).date(), pd.Timestamp(_D).date(),
-        out_uri=orats_lake.LAKE_OUT, cache_dir=None, client_factory=lambda: None,
+        "SPY",
+        pd.Timestamp(_D).date(),
+        pd.Timestamp(_D).date(),
+        out_uri=orats_lake.LAKE_OUT,
+        cache_dir=None,
+        client_factory=lambda: None,
     )
     assert "iv_fcst_ratio" in out.columns
     assert "iv_fcst_ratio_pctile_1y" in out.columns
     assert len(out) == 0
+
+
+# ---------------------------------------------------------------------------
+# LOOP-HARDEN-039 Item 4: coverage tripwire tests (S3-V5)
+# ---------------------------------------------------------------------------
+
+
+def _derive_window(df: pd.DataFrame, start_str: str, end_str: str) -> pd.DataFrame:
+    """Call _derive_monies_forecast with an explicit start/end window."""
+    return _derive_monies_forecast(
+        df,
+        "SPY",
+        pd.Timestamp(start_str).date(),
+        pd.Timestamp(end_str).date(),
+        out_uri=orats_lake.LAKE_OUT,
+        cache_dir=None,
+        client_factory=lambda: None,
+    )
+
+
+def test_summaries_lag_warning_and_attr(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """When summaries ends before requested end: warning fired, attr set to summaries max."""
+    # Forecast frame: two dates (2024-04-01 and 2024-05-01).
+    forecast_end = "2024-05-01"
+    summaries_end = "2024-04-01"  # summaries lags by one month
+
+    df = pd.DataFrame(
+        [
+            {
+                "trade_date": "2024-04-01",
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 50.0,
+                "iv_forecast": 0.14,
+            },
+            {
+                "trade_date": "2024-04-01",
+                "ticker": "SPY",
+                "tenor_days": 25,
+                "moneyness": 50.0,
+                "iv_forecast": 0.16,
+            },
+            {
+                "trade_date": "2024-05-01",
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 50.0,
+                "iv_forecast": 0.14,
+            },
+            {
+                "trade_date": "2024-05-01",
+                "ticker": "SPY",
+                "tenor_days": 25,
+                "moneyness": 50.0,
+                "iv_forecast": 0.16,
+            },
+        ]
+    )
+    # Summaries only covers 2024-04-01, not 2024-05-01.
+    _patch_summaries(monkeypatch, _summaries([("2024-04-01", 0.20)]))
+
+    with caplog.at_level(logging.WARNING):
+        out = _derive_window(df, "2024-04-01", forecast_end)
+
+    assert "orats_lake.iv_fcst_ratio.coverage_truncated" in caplog.text
+    # attr must be set to the summaries max date
+    assert "iv_fcst_ratio_coverage_end" in out.attrs
+    assert out.attrs["iv_fcst_ratio_coverage_end"] == summaries_end
+    # May row has NaN ratio (summaries lag); April row has a value
+    apr_rows = out[out["trade_date"] == "2024-04-01"]
+    may_rows = out[out["trade_date"] == "2024-05-01"]
+    assert apr_rows["iv_fcst_ratio"].notna().all()
+    assert may_rows["iv_fcst_ratio"].isna().all()
+
+
+def test_full_coverage_no_warning_attr_set(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """When summaries covers the full window: no summaries_lag warning; attr equals end."""
+    end_str = "2024-04-01"
+    df = pd.DataFrame(
+        [
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 50.0,
+                "iv_forecast": 0.14,
+            },
+            {
+                "trade_date": _D,
+                "ticker": "SPY",
+                "tenor_days": 25,
+                "moneyness": 50.0,
+                "iv_forecast": 0.16,
+            },
+        ]
+    )
+    # Summaries covers through end_str exactly.
+    _patch_summaries(monkeypatch, _summaries([(end_str, 0.20)]))
+
+    with caplog.at_level(logging.WARNING):
+        out = _derive_window(df, _D, end_str)
+
+    assert "orats_lake.iv_fcst_ratio.coverage_truncated" not in caplog.text
+    # attr is still set (to the summaries max = end)
+    assert out.attrs.get("iv_fcst_ratio_coverage_end") == end_str
 
 
 def test_iv_fcst_ratio_pctile_1y(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -135,14 +301,37 @@ def test_iv_fcst_ratio_pctile_1y(monkeypatch: pytest.MonkeyPatch) -> None:
     # so iv_fcst_ratio == iv_30d_smv / 0.10; set iv_30d_smv = ratio * 0.10 to hit the target.
     rows = []
     for d in dates:
-        rows.append({"trade_date": d, "ticker": "SPY", "tenor_days": 18, "moneyness": 50.0, "iv_forecast": 0.10})
-        rows.append({"trade_date": d, "ticker": "SPY", "tenor_days": 25, "moneyness": 50.0, "iv_forecast": 0.10})
+        rows.append(
+            {
+                "trade_date": d,
+                "ticker": "SPY",
+                "tenor_days": 18,
+                "moneyness": 50.0,
+                "iv_forecast": 0.10,
+            }
+        )
+        rows.append(
+            {
+                "trade_date": d,
+                "ticker": "SPY",
+                "tenor_days": 25,
+                "moneyness": 50.0,
+                "iv_forecast": 0.10,
+            }
+        )
     df = pd.DataFrame(rows)
-    _patch_summaries(monkeypatch, _summaries([(d, r * 0.10) for d, r in zip(dates, ratios, strict=True)]))
+    _patch_summaries(
+        monkeypatch, _summaries([(d, r * 0.10) for d, r in zip(dates, ratios, strict=True)])
+    )
 
     out = _derive_monies_forecast(
-        df, "SPY", pd.Timestamp(dates[0]).date(), pd.Timestamp(dates[-1]).date(),
-        out_uri=orats_lake.LAKE_OUT, cache_dir=None, client_factory=lambda: None,
+        df,
+        "SPY",
+        pd.Timestamp(dates[0]).date(),
+        pd.Timestamp(dates[-1]).date(),
+        out_uri=orats_lake.LAKE_OUT,
+        cache_dir=None,
+        client_factory=lambda: None,
     )
     pct = out.drop_duplicates("trade_date").sort_values("trade_date")["iv_fcst_ratio_pctile_1y"]
     nonnull = pct.dropna()

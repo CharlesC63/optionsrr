@@ -18,13 +18,15 @@ command + env.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from optionsr.agents.swarm.guild_check import load_allowlists
-from optionsr.agents.swarm.queue import DEFAULT_QUEUE_DIR, WorkOrderQueue
+from optionsr.agents.swarm.queue import WorkOrderQueue
 from optionsr.agents.swarm.work_order import GUILDS, WorkOrder
 
 __all__ = [
@@ -239,14 +241,24 @@ def _short(wo_id: str) -> str:
     return wo_id.replace("-", "")[:8]
 
 
-def _acquire_guild_lock(guild: str, lock_dir: Path) -> Path:
+def _acquire_guild_lock(guild: str, lock_dir: Path, work_order_id: str = "") -> Path:
     lock_dir.mkdir(parents=True, exist_ok=True)
     lock = lock_dir / f"{guild}.lock"
+    payload = json.dumps(
+        {
+            "pid": os.getpid(),
+            "started_at": datetime.now(UTC).isoformat(),
+            "work_order_id": work_order_id,
+        }
+    ).encode()
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError as exc:
         raise GuildBusyError(f"a {guild} Lead is already active ({lock})") from exc
-    os.close(fd)
+    try:
+        os.write(fd, payload)
+    finally:
+        os.close(fd)
     return lock
 
 
@@ -328,7 +340,7 @@ def spawn_lead(
     if dry_run:
         return invocation
 
-    _acquire_guild_lock(guild, DEFAULT_QUEUE_DIR / "_locks")
+    _acquire_guild_lock(guild, q.root / "_locks", wo.id)
     _ensure_worktree(worktree, branch, base)
     _install_guild_hook(worktree)
     # Isolated, empty gh config dir so `gh` cannot reach the operator keyring.

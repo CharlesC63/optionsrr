@@ -6,12 +6,16 @@ disabled-by-default safety, the promote adapter's sha256 helper, and that
 
 PERSIST-034 additions: mirror-hook integration (kill-switch, raising mirror does
 not change outcome), push helper argv shape, and push failure swallowed.
+
+LOOP-HARDEN-039 additions: cycle tombstone — research.cycle_error on unhandled
+cycle exceptions (S2-V10).
 """
 
 from __future__ import annotations
 
 import importlib.util
 import subprocess
+import types
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -128,6 +132,11 @@ def _make_fake_run_cycle(outcome: _FakeCycleOutcome):
     return _run_cycle
 
 
+def _make_stub_cfg(cid: str = "CAMP-stub") -> types.SimpleNamespace:
+    """Minimal cfg stub that satisfies main()'s cid_factory wrap."""
+    return types.SimpleNamespace(cid_factory=lambda: cid)
+
+
 def test_mirror_called_after_cycle(monkeypatch) -> None:
     """_mirror_after_cycle must be called once after a successful armed cycle."""
     mod = _load()
@@ -138,7 +147,7 @@ def test_mirror_called_after_cycle(monkeypatch) -> None:
         mirror_calls.append(correlation_id)
 
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
-    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: object())
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", _fake_mirror)
 
     # Patch the local import of run_cycle inside main().
@@ -160,7 +169,7 @@ def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
         raise RuntimeError("S3 completely unreachable — should not propagate")
 
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
-    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: object())
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", _raising_mirror)
 
     import optionsr.agents.research.loop as loop_mod
@@ -264,6 +273,144 @@ def test_push_evidence_ref_failure_swallowed(monkeypatch, tmp_path: Path) -> Non
 
     # Must not raise.
     mod._push_evidence_ref(correlation_id="test-push-fail")
+
+
+# ---------------------------------------------------------------------------
+# LOOP-HARDEN-039: cycle tombstone tests (S2-V10)
+# ---------------------------------------------------------------------------
+
+
+def test_cycle_error_tombstone_lands_in_ledger(monkeypatch, tmp_path: Path) -> None:
+    """An exception from run_cycle must land as research.cycle_error in the ledger
+    AND re-raise so the process still fails loudly."""
+    from datetime import UTC, datetime
+
+    from optionsr.lib.activity_log import read_activity
+
+    mod = _load()
+    activity_root = tmp_path / "activity"
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg("CAMP-stub"))
+    monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+
+    import optionsr.agents.research.loop as loop_mod
+
+    def _boom(cfg: Any) -> None:
+        raise RuntimeError("injected failure")
+
+    monkeypatch.setattr(loop_mod, "run_cycle", _boom)
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        mod.main()
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    records = read_activity("research", today, activity_root=activity_root)
+    assert any(
+        r["event"] == "research.cycle_error" for r in records
+    ), f"research.cycle_error not found in {records}"
+    err_record = next(r for r in records if r["event"] == "research.cycle_error")
+    assert err_record["error_type"] == "RuntimeError"
+
+
+def test_cycle_error_tombstone_captures_cid_when_factory_fired(monkeypatch, tmp_path: Path) -> None:
+    """When cid_factory fires before the exception, the ledger record must carry
+    the real CAMP- id rather than the CYCLE-ERR fallback."""
+    from datetime import UTC, datetime
+
+    from optionsr.lib.activity_log import read_activity
+
+    mod = _load()
+    activity_root = tmp_path / "activity"
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+
+    # cfg whose factory mints a known id, then run_cycle calls it and raises.
+    known_cid = "CAMP-known1234abcd"
+    cfg_stub = _make_stub_cfg(known_cid)
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: cfg_stub)
+
+    import optionsr.agents.research.loop as loop_mod
+
+    def _call_factory_then_raise(cfg: Any) -> None:
+        cfg.cid_factory()  # fires the capturing wrapper -> last_cid updated
+        raise ValueError("after cid mint")
+
+    monkeypatch.setattr(loop_mod, "run_cycle", _call_factory_then_raise)
+
+    with pytest.raises(ValueError):
+        mod.main()
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    records = read_activity("research", today, activity_root=activity_root)
+    err_records = [r for r in records if r["event"] == "research.cycle_error"]
+    assert err_records, "research.cycle_error not found"
+    assert err_records[0]["correlation_id"] == known_cid
+
+
+def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """When the exception fires before cid_factory, correlation_id must start
+    with 'CYCLE-ERR-' (the fallback)."""
+    from datetime import UTC, datetime
+
+    from optionsr.lib.activity_log import read_activity
+
+    mod = _load()
+    activity_root = tmp_path / "activity"
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
+
+    import optionsr.agents.research.loop as loop_mod
+
+    def _raise_without_calling_factory(cfg: Any) -> None:
+        raise OSError("before cid")
+
+    monkeypatch.setattr(loop_mod, "run_cycle", _raise_without_calling_factory)
+
+    with pytest.raises(OSError):
+        mod.main()
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    records = read_activity("research", today, activity_root=activity_root)
+    err_records = [r for r in records if r["event"] == "research.cycle_error"]
+    assert err_records, "research.cycle_error not found"
+    assert err_records[0]["correlation_id"].startswith("CYCLE-ERR-")
+
+
+# ---------------------------------------------------------------------------
+# LOOP-HARDEN-039 Item 3: RESEARCH_BOARD_EVERY_CYCLE env wiring
+# ---------------------------------------------------------------------------
+
+
+def test_board_on_every_cycle_wired_from_env(monkeypatch) -> None:
+    """RESEARCH_BOARD_EVERY_CYCLE=1 must set board_on_every_cycle=True in the config;
+    unset (default) must leave it False."""
+    mod = _load()
+
+    # Unset -> False
+    monkeypatch.delenv("RESEARCH_BOARD_EVERY_CYCLE", raising=False)
+    cfg_off = mod.build_loop_config(enabled=False)
+    assert cfg_off.board_on_every_cycle is False
+
+    # Set to "1" -> True
+    monkeypatch.setenv("RESEARCH_BOARD_EVERY_CYCLE", "1")
+    cfg_on = mod.build_loop_config(enabled=False)
+    assert cfg_on.board_on_every_cycle is True
+
+    # Set to "true" (case-insensitive) -> True
+    monkeypatch.setenv("RESEARCH_BOARD_EVERY_CYCLE", "true")
+    cfg_true = mod.build_loop_config(enabled=False)
+    assert cfg_true.board_on_every_cycle is True
+
+    # Non-truthy value -> False
+    monkeypatch.setenv("RESEARCH_BOARD_EVERY_CYCLE", "0")
+    cfg_zero = mod.build_loop_config(enabled=False)
+    assert cfg_zero.board_on_every_cycle is False
 
 
 if __name__ == "__main__":  # pragma: no cover

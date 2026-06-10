@@ -7637,6 +7637,49 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
 - **Out of scope (per handoff):** Monster MOMO (blocked on operator ThinkScript upload —
   no substitute spec'd), any system/sleeve code, score columns, mining, dashboard.
 
+## 2026-06-10 — PR-LOOP-HARDEN-039 (unattended-loop hardening)
+
+- **New (Item 1 — S2-V10):** Cycle tombstone in `scripts/research/run_loop_cycle.py` and
+  `scripts/research/smoke_one_cycle.py`: `run_cycle()` call sites wrapped in `try/except`;
+  on any unhandled exception emits `research.cycle_error` to the activity ledger (domain
+  `research`; fields: `error_type`, redacted `error`, `correlation_id` = real CAMP- id if
+  factory fired, else `CYCLE-ERR-<uuid12>` fallback) then re-raises so the process still
+  fails loudly. CID capture uses a wrapping closure around `cfg.cid_factory` (no loop.py
+  changes). Both call sites re-raise after logging so the process fails loud and
+  the full traceback is visible to the operator.
+- **New (Item 2 — swarm dispatch hardening):** `src/optionsr/agents/swarm/dispatch.py`:
+  `_guild_busy` gains TTL + dead-PID liveness (`SWARM_LOCK_TTL_HOURS`, default 12h); stale
+  locks are reaped and logged as `swarm.stale_lock_cleared`; `dispatch_once` scopes
+  `lock_dir` to `q.root / "_locks"` (injected queue root) instead of the hardcoded
+  `DEFAULT_QUEUE_DIR / "_locks"` — fixes the machine-local `tests/swarm/test_dispatch.py`
+  failure caused by 5 stale 0-byte locks in the main repo. Legacy empty/non-JSON lock files
+  fall back to mtime-only staleness check. `scripts/swarm/clear_stale_locks.py`: operator
+  utility (dry-run default, `--apply` to delete) for the 5 stale main-repo locks.
+- **New (Item 3 — S2-V9 arming switch):** `RESEARCH_BOARD_EVERY_CYCLE` env wired into
+  `build_loop_config` in `scripts/research/run_loop_cycle.py` (case-insensitive
+  `1`/`true`/`yes`; default off). New test verifies env set/unset.
+- **New doc (Item 3):** `docs/architecture/autonomous_loop.md` — new section "Unattended
+  operation (Mac mini) — arming checklist" covering ENABLED flag, KILL file,
+  `RESEARCH_LOOP_ENABLED` (case-sensitive gotcha), `RESEARCH_LOOP_PROMOTION_CAP`,
+  `RESEARCH_BOARD_EVERY_CYCLE` (~3 Opus/cycle cost note), `RESEARCH_MIRROR_DISABLED`,
+  `OPTIONSRR_ACTIVITY_ROOT`, `AUTOROUTE_AUTO_DISPATCH`, launchd plist arming procedure,
+  autoroute daemon semantics, durability kill-switches, and stale-lock cleanup.
+- **New (Item 4 — S3-V5):** ORATS summaries coverage tripwire in
+  `src/optionsr/data/orats_lake.py:_derive_monies_forecast`: when summaries implied leg
+  ends before requested `end`, emits `logger.warning("orats_lake.iv_fcst_ratio.coverage_truncated:
+  ...")` with requested end, actual coverage end, and count of trigger-blind trading days;
+  sets `df.attrs['iv_fcst_ratio_coverage_end']` on the returned frame. Attrs survive the
+  `merge` by being set on the merge result (pandas 2.x: merge destroys attrs, so assignment
+  is post-merge). Current local cache: SPY/QQQ/IWM/DIA summaries max trade_date =
+  2025-04-30; monies_forecast extends to 2025-06-30 — a 2-month lag; this tripwire now
+  surfaces it on every cache-only run over May–June 2025.
+- **New tests:** `tests/scripts/test_run_loop_cycle.py` +3 tombstone tests (ledger lands,
+  CID captured, fallback CID); `tests/swarm/test_dispatch.py` +7 TTL/liveness/scoping
+  tests; `tests/scripts/test_run_loop_cycle.py` +1 `RESEARCH_BOARD_EVERY_CYCLE` env test;
+  `tests/data/test_orats_lake_derived.py` +2 coverage tripwire tests.
+- **Out of scope:** FABLE5 knob wiring/cost guard, cemetery calendar, mining/dashboard,
+  mini deployment.
+
 ## 2026-06-10 · Quants (Lead-A) · PR-SYS-SQUEEZE-043 — Squeeze-Ultra system sleeve (H3, first system primary)
 
 - **The first LOCK-034 D2 system primary**, and the template for SYS-WIRES-044 /
