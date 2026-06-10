@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-10
 **Lock ID:** LOCK-034
-**Status:** PROPOSED (operator merge ratifies)
+**Status:** ACTIVE (ratified by operator squash-merge of PR #146, 2026-06-10)
 **Scope:** the constitutional layer — `docs/manual/OptionsRR_CLAUDE_MANUAL.md` (amendment
 banner), `CLAUDE.md`, `docs/sleeves/catalog.md`, `docs/signals/catalog.md`,
 `docs/architecture/three_groups.md`, new `docs/architecture/discretionary_support.md`.
