@@ -45,6 +45,16 @@ dependencies = [
     "scipy>=1.13,<2.0",
     "pyarrow>=17.0,<18.0",
     "pyyaml>=6.0,<7.0",
+
+    # === Discretionary dashboard (LOCK-034 D7, PR-DASH-01) ===
+    # fastapi/uvicorn were already in uv.lock transitively via mlflow-skinny;
+    # declared here so the dashboard does not depend on mlflow's dep tree.
+    # websockets is required for uvicorn to serve the WS diff push (the locked
+    # uvicorn is the plain build). Pins chosen to keep the resolved lock
+    # unchanged and to stay inside the data-stack httpx>=0.27,<0.28 cap.
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.30,<1.0",
+    "websockets>=13,<16",
 ]
 
 [project.optional-dependencies]
@@ -256,5 +266,27 @@ source_modules = [
     "optionsr.indicators",
 ]
 forbidden_modules = [
+    "optionsr.io.labels_writer",
+]
+
+# Contract 7: the discretionary dashboard is read-only (LOCK-034 D7,
+# PR-DASH-01). The dashboard renders recommendations from the lakes and the
+# clean-room indicator layer; it may NEVER reach the runtime agents (broker,
+# research loop, swarm), the registry write path (promotion), or the labels
+# writer. Structural enforcement of the D7 boundary over the static import
+# graph. Known residual: at runtime the canonical bar-loader chain
+# (data.adjusted -> strategy_005 massive_loader) executes the strategy_005
+# package __init__, which module-imports pipeline.labels -> io.labels_writer
+# as an interpreter side effect grimp cannot see; the dashboard never
+# references it (tests/dashboard/test_import_boundary.py covers both layers).
+[[tool.importlinter.contracts]]
+name = "Dashboard is read-only (no agents / no write paths)"
+type = "forbidden"
+source_modules = [
+    "optionsr.dashboard",
+]
+forbidden_modules = [
+    "optionsr.agents",
+    "optionsr.promotion",
     "optionsr.io.labels_writer",
 ]
