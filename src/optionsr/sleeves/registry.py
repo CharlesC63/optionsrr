@@ -1,0 +1,91 @@
+"""System-score registry: the ``system:`` dataset seam (PR-SYS-CORE-042).
+
+LOCK-034 D2 makes the operator's deck systems the primary side models. Each
+system is a deterministic rule-based composite encoded as a continuous
+``system_score`` column that the campaign runner thresholds like any other
+trigger series. Lake datasets resolve through ``orats_lake.load_iv``; system
+scores are computed from the indicator layer on Massive bars, so they need
+their own first-class dataset path. The convention:
+
+    EdgeSpec.dataset = "system:<system_id>"   (e.g. "system:squeeze_ultra")
+
+routes :meth:`EdgeCampaignRunner._build_triggers` here instead of the lake.
+
+Registration is EXPLICIT — a literal dict, no auto-discovery — because the
+H-book system rosters are FIXED (LOCK-034 D1; roster changes only via LOCK).
+Each system PR (SYS-043+) adds exactly one literal entry pointing at its score
+function under the system's H-book package (``sleeves/H0..H3/<system>/``).
+
+Score functions are CAUSAL (the indicator layer is truncation-invariant by CI
+and the composition must not break that) and lake-only: no network, a bars
+cache miss yields an EMPTY frame (see ``sleeves/_bars.py``), never a fetch.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Callable
+from typing import Any
+
+__all__ = [
+    "SYSTEM_DATASET_PREFIX",
+    "SYSTEM_SCORES",
+    "ScoreFrameFn",
+    "load_system_scores",
+    "system_id_for",
+]
+
+# EdgeSpec.dataset values carrying this prefix resolve through SYSTEM_SCORES
+# instead of the ORATS lake. The id after the prefix is the snake_case system
+# id from docs/sleeves/catalog.md (e.g. "squeeze_ultra").
+SYSTEM_DATASET_PREFIX = "system:"
+
+# ScoreFrameFn(ticker, *, start, end) -> pd.DataFrame with columns
+# [trade_date, system_score, ...named sub-components]. One row per trade_date
+# (the LOCK-031 one-row-per-(ticker, trade_date) dedup still applies on the
+# runner side as an invariant, but score frames are already daily).
+ScoreFrameFn = Callable[..., Any]
+
+# EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
+# Empty until the first system PR lands; each system PR adds one entry:
+#     "squeeze_ultra": squeeze_ultra_score_frame,
+SYSTEM_SCORES: dict[str, ScoreFrameFn] = {}
+
+
+def system_id_for(dataset: str) -> str | None:
+    """The system id from a ``system:<id>`` dataset value, else ``None``.
+
+    ``None`` for lake datasets (no prefix) and for a bare/blank ``system:``
+    value — callers treat both as "not a resolvable system dataset".
+    """
+    if not dataset.startswith(SYSTEM_DATASET_PREFIX):
+        return None
+    system_id = dataset[len(SYSTEM_DATASET_PREFIX) :].strip()
+    return system_id or None
+
+
+def load_system_scores(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+    """``load_iv``-shaped adapter: route a ``system:`` dataset to its score fn.
+
+    Mirrors the ``orats_lake.load_iv(ticker, dataset, *, start, end)`` calling
+    convention so the runner's loader seam stays uniform. Raises ``KeyError``
+    on an unknown or unparseable system id — the runner's default seam wraps
+    this (exception -> ``None`` -> honest blocked routing), and the edge
+    backlog marks unregistered ids ``blocked_on_engine`` before a campaign
+    ever loads, so the raise is a defense-in-depth tripwire, not a hot path.
+    """
+    system_id = system_id_for(dataset)
+    if system_id is None:
+        raise KeyError(
+            f"not a system dataset: {dataset!r} "
+            f"(expected {SYSTEM_DATASET_PREFIX!r} + a registered system id)"
+        )
+    score_fn = SYSTEM_SCORES.get(system_id)
+    if score_fn is None:
+        registered = sorted(SYSTEM_SCORES) or ["<none yet>"]
+        raise KeyError(
+            f"system id {system_id!r} is not registered in SYSTEM_SCORES "
+            f"(registered: {registered}); each system PR registers its score "
+            "function explicitly — no auto-discovery (LOCK-034 D1)"
+        )
+    return score_fn(ticker, start=start, end=end)

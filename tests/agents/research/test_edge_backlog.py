@@ -9,6 +9,8 @@ from optionsr.agents.research.edge_backlog import (
     BLOCKED_ENGINE,
     EDGE_SPECS,
     RUNNABLE,
+    SYSTEM_PRIMARY,
+    EdgeSpec,
     load_edge_ids,
     seed_edge_ids,
     spec_for,
@@ -132,6 +134,70 @@ def test_blocked_detail_only_overrides_when_blocked() -> None:
     for spec in EDGE_SPECS.values():
         if spec.readiness == RUNNABLE:
             assert spec.blocked_reason == ""
+
+
+# --- system_primary readiness (PR-SYS-CORE-042) ----------------------------
+def _system_spec(dataset: str, readiness: str = RUNNABLE) -> EdgeSpec:
+    return EdgeSpec(
+        edge_id="SYS-TOY-01",
+        title="toy system primary",
+        family=SYSTEM_PRIMARY,
+        readiness=readiness,
+        mechanism="deck-derived composite score thresholded as the side model",
+        dataset=dataset,
+        trigger_column="system_score",
+        trigger_op=">",
+        trigger_threshold=0.5,
+        structure="iron_condor",
+        confirmation="",
+        stops="",
+        universe=("SPY",),
+    )
+
+
+def test_effective_readiness_is_identity_for_every_seed_edge() -> None:
+    # Regression pin: the lake-dataset backlog is untouched by the system seam.
+    from optionsr.agents.research.edge_backlog import effective_readiness
+
+    for spec in EDGE_SPECS.values():
+        assert effective_readiness(spec) == spec.readiness
+
+
+def test_registered_system_is_runnable(monkeypatch) -> None:
+    from optionsr.agents.research.edge_backlog import effective_readiness
+    from optionsr.sleeves.registry import SYSTEM_SCORES
+
+    monkeypatch.setitem(SYSTEM_SCORES, "toy_sys", lambda t, *, start, end: None)
+    assert effective_readiness(_system_spec("system:toy_sys")) == RUNNABLE
+
+
+def test_unregistered_system_is_blocked_on_engine_even_if_marked_runnable() -> None:
+    # Fail-safe: a stale static readiness cannot run an unregistered system.
+    from optionsr.agents.research.edge_backlog import effective_readiness
+
+    assert effective_readiness(_system_spec("system:no_such_system")) == BLOCKED_ENGINE
+    assert effective_readiness(_system_spec("system:")) == BLOCKED_ENGINE
+
+
+def test_registered_system_overrides_stale_blocked_readiness(monkeypatch) -> None:
+    # The registry is the truth in BOTH directions: a registered system marked
+    # blocked in static params still resolves RUNNABLE.
+    from optionsr.agents.research.edge_backlog import effective_readiness
+    from optionsr.sleeves.registry import SYSTEM_SCORES
+
+    monkeypatch.setitem(SYSTEM_SCORES, "toy_sys", lambda t, *, start, end: None)
+    assert effective_readiness(_system_spec("system:toy_sys", readiness=BLOCKED_DATA)) == RUNNABLE
+
+
+def test_registry_fault_blocks_never_crashes(monkeypatch) -> None:
+    from optionsr.agents.research import edge_backlog
+    from optionsr.sleeves import registry
+
+    def _boom(_dataset: str) -> str:
+        raise RuntimeError("synthetic registry fault")
+
+    monkeypatch.setattr(registry, "system_id_for", _boom)
+    assert edge_backlog.effective_readiness(_system_spec("system:toy_sys")) == BLOCKED_ENGINE
 
 
 def test_edge01_threshold_is_orats_canonical() -> None:
