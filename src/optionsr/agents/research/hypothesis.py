@@ -29,9 +29,16 @@ from pathlib import Path
 from optionsr.agents.research.edge_backlog import RUNNABLE, EdgeSpec, spec_for
 from optionsr.agents.research.types import Hypothesis
 
-__all__ = ["HYPOTHESIS_MODEL", "ClaudeHypothesisAgent", "next_candidate_edge", "spec_to_params"]
+__all__ = [
+    "HYPOTHESIS_MODEL",
+    "HYPOTHESIS_ROLE",
+    "ClaudeHypothesisAgent",
+    "next_candidate_edge",
+    "spec_to_params",
+]
 
 HYPOTHESIS_MODEL = "claude-opus-4-8"
+HYPOTHESIS_ROLE = "hypothesis_agent"
 
 
 def next_candidate_edge(backlog: Sequence[str], cemetery_signal_ids: Sequence[str]) -> str | None:
@@ -83,12 +90,29 @@ class ClaudeHypothesisAgent:
         backlog_path: Path | None = None,
         charter_path: Path | None = None,
         client: object | None = None,
-        model: str = HYPOTHESIS_MODEL,
+        model: str | None = None,
     ) -> None:
         self._backlog_path = backlog_path
         self._charter_path = charter_path
         self._model = model
         self._client = client
+
+    def _resolve_models(self) -> tuple[str, str]:  # pragma: no cover - config path
+        """(active, fallback) per the registry claude_models block + feature flag.
+
+        An explicit ``model=`` ctor arg pins both (operator override). If the
+        registry block is absent (e.g. hermetic fixtures), fall back to the
+        legacy constant -- behaviour identical to pre-FABLE5 wiring.
+        """
+        if self._model is not None:
+            return self._model, self._model
+        from optionsr.agents.research.auth import ModelConfigError, active_model, resolve_model
+
+        try:
+            _, fallback = resolve_model(HYPOTHESIS_ROLE)
+            return active_model(HYPOTHESIS_ROLE), fallback
+        except ModelConfigError:
+            return HYPOTHESIS_MODEL, HYPOTHESIS_MODEL
 
     def _ensure_client(self) -> object:  # pragma: no cover - network path
         if self._client is None:
@@ -101,6 +125,8 @@ class ClaudeHypothesisAgent:
 
     def _sharpen_mechanism(self, spec: EdgeSpec, context: str) -> str | None:  # pragma: no cover
         """Ask Claude to sharpen the mechanism; ``None`` if it cannot state one."""
+        from optionsr.agents.research.auth import messages_create_with_fallback
+
         client = self._ensure_client()
         prompt = (
             f"Edge: {spec.title} ({spec.edge_id}).\n"
@@ -113,8 +139,13 @@ class ClaudeHypothesisAgent:
             "falsifiable prediction. If you cannot state a real mechanism, reply "
             f"exactly 'NO MECHANISM'.\n\nContext:\n{context[:8000]}"
         )
-        resp = client.messages.create(  # type: ignore[attr-defined]
-            model=self._model,
+        active, fallback = self._resolve_models()
+        resp, _used = messages_create_with_fallback(
+            client,
+            role=HYPOTHESIS_ROLE,
+            primary=active,
+            fallback=fallback,
+            correlation_id=f"HYP-{uuid.uuid4().hex[:12]}",
             max_tokens=1200,
             messages=[{"role": "user", "content": prompt}],
         )

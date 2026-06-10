@@ -29,6 +29,7 @@ from optionsr.agents.research.types import (
 
 __all__ = [
     "BOARD_MODEL",
+    "BOARD_ROLE",
     "BOARD_ROLES",
     "ClaudeBoardReviewer",
     "parse_board_verdict",
@@ -38,6 +39,7 @@ __all__ = [
 
 BOARD_ROLES: tuple[str, ...] = ("auditor", "tester", "risk")
 BOARD_MODEL = "claude-opus-4-8"
+BOARD_ROLE = "board_reviewer"
 
 
 def parse_board_verdict(text: str) -> str:
@@ -171,12 +173,29 @@ class ClaudeBoardReviewer:
         agent_prompt_dir: Path,
         audits_dir: Path | None = None,
         client: object | None = None,
-        model: str = BOARD_MODEL,
+        model: str | None = None,
     ) -> None:
         self._agent_prompt_dir = agent_prompt_dir
         self._audits_dir = audits_dir or (Path("optionsr_logs") / "audits")
         self._model = model
         self._client = client
+
+    def _resolve_models(self) -> tuple[str, str]:  # pragma: no cover - config path
+        """(active, fallback) per the registry claude_models block + feature flag.
+
+        An explicit ``model=`` ctor arg pins both (operator override). If the
+        registry block is absent (hermetic fixtures), fall back to the legacy
+        constant -- behaviour identical to pre-FABLE5 wiring.
+        """
+        if self._model is not None:
+            return self._model, self._model
+        from optionsr.agents.research.auth import ModelConfigError, active_model, resolve_model
+
+        try:
+            _, fallback = resolve_model(BOARD_ROLE)
+            return active_model(BOARD_ROLE), fallback
+        except ModelConfigError:
+            return BOARD_MODEL, BOARD_MODEL
 
     def _ensure_client(self) -> object:  # pragma: no cover - network path
         if self._client is None:
@@ -206,9 +225,16 @@ class ClaudeBoardReviewer:
         return f"file://{path.resolve()}"
 
     def review(self, *, role: str, context: str) -> BoardVerdict:  # pragma: no cover - network
+        from optionsr.agents.research.auth import messages_create_with_fallback
+
         client = self._ensure_client()
-        resp = client.messages.create(  # type: ignore[attr-defined]
-            model=self._model,
+        active, fallback = self._resolve_models()
+        resp, _used = messages_create_with_fallback(
+            client,
+            role=BOARD_ROLE,
+            primary=active,
+            fallback=fallback,
+            correlation_id=f"BOARD-{role}-{uuid.uuid4().hex[:12]}",
             max_tokens=4000,
             system=self._system_prompt(role),
             messages=[{"role": "user", "content": context}],

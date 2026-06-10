@@ -7317,3 +7317,107 @@ ships DISABLED.**
 Next: operator merges the build PR, then arms the scheduler (separate explicit action) once
 a production `CampaignRunner` is wired. Live paper execution + a `current_live` path remain
 gated on a future live-risk LOCK.
+
+---
+
+## 2026-06-09 · Operator · SMOKE-FUND-LOOP supervised one-cycle run (no code change)
+
+Ran `optionsr_logs/handoffs/SMOKE-FUND-LOOP_Operator_prompt.md` end-to-end on `main`
+(HEAD pre-run `d031e52`). One real cycle on the live substrate (Anthropic API + lake),
+paper-only, no broker reach. **No code/plist/flag changes; no PR.**
+
+- **Preconditions:** PASS (env + 3 keys, no KILL file, `sdk+path ok`).
+- **Outcome:** stage `gate_fail`, cid `CAMP-1787a8f15e3d40d7`, edge
+  `EDGE-01-ivfcst-revert-short` (H-57ffe7e7). Deterministic gate **FAIL** (advanced=False):
+  discovery DSR `nan` + discovery net-Sharpe 0.216 on 21 events (minBTL 0); OOS respectable
+  (Sharpe 1.27 / hit 0.55 / 86 events) but doesn't rescue a binding FAIL. Board **did not
+  run** (consulted only on ADVANCE — the LLM-can't-override-FAIL invariant held).
+- **Disposition:** cemetery 16→17 (252-day moratorium to 2027-05-27); no promotion;
+  `auto_promo/` + `current_paper/` empty; `discovery_inbox` unchanged. Paper-only boundary
+  intact, live unreachable.
+- **Artifacts:** `optionsr_logs/smokes/smoke_20260609_180202.log`,
+  `…/summary_20260609_180322.md`, `…/baseline_20260609_180148.txt`,
+  `optionsr_logs/reports/EDGE-01-ivfcst-revert-short_2026-06-09.md`.
+- **⚠️ Branch deviation surfaced (not remediated):** the production loop's prereg-first
+  discipline (`_make_prereg_commit_fn`, `run_loop_cycle.py:243`) auto-committed the prereg
+  → HEAD `16dc924`, branch `[ahead 1]`. Conflicts with the runbook's "branch stays clean —
+  no commits." No robot signature / no `Co-Authored-By` anywhere. Left for Charles to decide
+  (disable `prereg_commit_fn` in the smoke, or update the runbook expectation).
+
+Next: Charles decides whether to reset the prereg commit and how to reconcile the
+prereg-first commit discipline with the smoke's clean-branch requirement. Note the recurring
+`nan`-DSR-on-thin-discovery failure mode (cf. `PR-Gate-DSR-zero-stdev-guard` handoff).
+
+---
+
+## 2026-06-09 · Lead · PR-REPORT-UPGRADE-036 quant-grade memo writer (PR #144 open)
+
+Executed `optionsr_logs/handoffs/PR-REPORT-UPGRADE-036_Lead_prompt.md` end-to-end in a clean
+worktree (`worktrees/pr-report-upgrade-036`, branch `pr/report-upgrade-036` off `d031e52`).
+**PR #144 open vs main, awaiting operator merge — not self-merged.**
+
+- **New `agents/research/memo/`** (6 modules, ~1.3k LOC): empirics (seeded stationary-block
+  Sharpe bootstrap, drawdown, IS/OOS coherence, cost sweep, capacity sketch, cemetery analog),
+  charts (5 Agg PNGs), literature (Sonnet, never-fabricate fallback), critique (framed wrapper
+  reusing `board.run_board` verbatim), composer (deterministic 9-section memo).
+- **`reports.py`**: signature unchanged; 5 optional kwargs switch to the memo renderer; legacy
+  thin output byte-compatible. minBTL renders `N/A (n_study=1)` (smoke #3 audit fix), both paths.
+- **`loop.py`**: `board_on_every_cycle` (default False). True → Board also on
+  FAIL/UNDERPOWERED/BLOCKED, **report-only** (never feeds cemetery/anomaly/halt/registry);
+  gate stays binding.
+- **Verification**: research suite 160 passed/2 skipped; full suite 2836 passed/15 skipped/
+  2 xfailed; ruff check clean; ruff format clean on all 19 PR files; import-linter 6/6 kept.
+  Visual smoke: 5 PNGs (17–45 KB) + 9-section memo. Adversarial 4-lens review pre-commit;
+  both substantive findings fixed (cemetery-analog stopwords+floor≥2, zero-variance skew/kurt
+  NaN guard) with regression tests.
+- **Notes**: handoff's `importlinter.toml` path is stale (config in `pyproject.toml`, matches
+  CI). `test_edge01_unblocked.py` ruff-format drift is pre-existing on main (byte-identical
+  here; no CI workflow runs ruff format). Repo-wide ruff-after-edit hook pollution (110 files)
+  reverted before commit; diff is exactly the 19 allow-listed files (+2822/−24).
+
+Next: Charles reviews/merges PR #144, then the smoke harness can opt in with
+`LoopConfig(board_on_every_cycle=True)` to get full memos on every supervised cycle.
+
+---
+
+## 2026-06-09 · Lead · PR-FABLE5-FULLAUDIT-037 — Onboard Claude Fable 5 + full-project audit
+
+Executed `optionsr_logs/handoffs/PR-FABLE5-FULLAUDIT-037_Lead_prompt.md` end-to-end on branch
+`pr/fable5-fullaudit-037` (base `main` @ 16dc924, includes d031e52). **PR open vs main,
+awaiting operator merge — not self-merged.**
+**Audit report:** `optionsr_logs/audits/FABLE5_FULL_AUDIT_2026-06-09.md` (10 sections,
+64 graded checks, every claim cited file:line; produced by 36 read-only agents +
+adversarial verification of every non-PASS finding; zero network calls).
+
+Audit findings (one line per top-level finding):
+
+1. **0 BLOCKERs** — LOCK-027 gate constants bit-exact (`gates.py:78-82`); live capital
+   unreachable from research (closure of 35 modules, no broker hop); SDK 0.107.1 can call
+   `claude-fable-5`.
+2. **FAIL S2-V6** — audit trail mutable in practice: orphaned prereg commit, lost trial-manifest
+   increment, and a ledger gap all observed within 24h on an unmirrored single machine.
+3. **FAIL S5-V1** — cemetery moratorium calendar is holiday-naive (`cemetery.py:138` counts
+   weekdays): 2027-05-27 spans 243 real NYSE trading days, expiring ~9 trading days early.
+4. **26 WARNs** — top 5 before flipping `FABLE5_HYPOTHESIS=true`: unwired `claude_models`
+   knobs (S9-V3); worst-case cycle cost exactly $10.00 with unbounded input (S9-V5);
+   single-machine blast radius incl. unpushed prereg commit (S6-V5); lake `summaries`
+   coverage ends 2025-04-30 leaving 41 OOS days trigger-blind (S3-V5); crashed cycles leave
+   no ledger tombstone (S2-V10).
+
+Job A shipped behind flags: `claude_models` registry block (85befc6 via
+`scripts/promote.py --set-claude-models`), `auth.py` model resolution + one-retry safeguard
+fallback + `cost_usd_estimate` ledger field, Hypothesis/Board wiring, 26 unit tests.
+**LOCK-032** ratifies the registry schema extension (closes audit S8-V9); manifest re-pinned,
+local integrity check 135/135 PASS. The audit's own ledger record:
+`activity/research/2026-06-10.jsonl` `AUDIT-FABLE5-20260609`, `cost_usd_estimate=20.9233`.
+Verification: ruff clean on PR py files; mypy-strict contracts clean; import-linter 6/6;
+research+registry+afml suites 351/351; full suite 2692 passed (1 env-only fail:
+`test_dispatch_once_fans_out_to_free_guilds`, stale guild locks at
+`optionsr_logs/work_orders/_locks/` from the 06-08 autonomy smoke — pre-existing, passes in CI;
+flagged in the audit addendum). Hook-pollution reflows on 13 out-of-scope files reverted;
+smoke artifacts (`cemetery.parquet`, `trial_manifest.json`, ledger, reports) left uncommitted
+for the operator per scope.
+
+Next: Charles reads the audit end-to-end, decides which FAIL/WARN items to address, then
+flips `FABLE5_HYPOTHESIS=true` and re-runs `smoke_one_cycle.py` (smoke #4, first Fable 5
+cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
