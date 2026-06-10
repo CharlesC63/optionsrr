@@ -1,0 +1,19 @@
+{
+  "correlation_id": "CAMP-fbe9558642064cc4",
+  "discovery_window": [
+    "2023-01-01",
+    "2024-06-30"
+  ],
+  "edge_id": "EDGE-13-squeeze-ultra-system",
+  "hypothesis_id": "H-SMOKE-SQUEEZE-043",
+  "n_events_discovery": 0,
+  "n_events_oos": 0,
+  "oos_window": [
+    "2024-07-01",
+    "2025-06-30"
+  ],
+  "regime_conditioning": false,
+  "sleeve_id": "squeeze_ultra",
+  "structure": "debit_vertical",
+  "trigger": "system:squeeze_ultra.system_score > 70.0"
+}

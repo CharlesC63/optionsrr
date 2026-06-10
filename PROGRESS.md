@@ -7636,3 +7636,38 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
   flag, new PriceChannels section with sub-part count); this PROGRESS section.
 - **Out of scope (per handoff):** Monster MOMO (blocked on operator ThinkScript upload —
   no substitute spec'd), any system/sleeve code, score columns, mining, dashboard.
+
+## 2026-06-10 · Quants (Lead-A) · PR-SYS-SQUEEZE-043 — Squeeze-Ultra system sleeve (H3, first system primary)
+
+- **The first LOCK-034 D2 system primary**, and the template for SYS-WIRES-044 /
+  SYS-RAF-045: `src/optionsr/sleeves/H3/squeeze_ultra/` (spec.yaml + features.py +
+  primary_model.py), one literal `SYSTEM_SCORES` registry entry (lazy shim),
+  backlog entry `EDGE-13-squeeze-ultra-system` (family `system_primary`, RUNNABLE
+  registry-resolved, queued directly after cemeteried EDGE-01), charter v2 etching
+  `feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml` hash-pinned in
+  `lock_manifest.txt`, and the LOCK-023 drift gate extended to the v2 directory.
+- **Pre-registered score, implemented plainly, NOT tuned:** `system_score =
+  100·(0.40·squeeze_context + 0.30·trend_alignment + 0.30·entry_zone)` from
+  SqueezeUltra DAILY sub-parts, EmaFibStack `zone_8_13_21`, Wilder ATR(14) on
+  `_bars.py` split-adjusted dailies. Threshold 70 pre-registered (release alone +
+  full trend = exactly 70 — no cross; entry-zone credit is structurally required).
+- **Tests (21 new, suite 3084 green):** hand-computed component vectors; composed-
+  score truncation invariance with the planted-look-ahead self-test (the new
+  convention for system PRs); spec/etch/manifest/wiring pins; hermetic E2E through
+  the runner's `system:` path with deliberate row-doubling proving the LOCK-031
+  dedup, gate disposes UNDERPOWERED.
+- **Supervised SPY smoke (real lake, configured windows, verbatim):** status ok,
+  `n_events: discovery=0 oos=0`, **gate verdict: UNDERPOWERED (advanced=False)**,
+  CAMP-fbe9558642064cc4; trial manifest **n=6** (guard-trailered commit). Honest
+  finding: the strict pre-registered release definition (`squeeze_type` drops
+  ≥2 → 0 with histogram > 0) never fired on SPY dailies 2023-01..2025-06 — the
+  ladder steps down through 1 — so SPY contributed zero events; the 22-ETF
+  campaign will measure the rest of the universe.
+- **Pre-existing defect flagged (NOT fixed here; runner/sims out of Quants scope):**
+  the runner's `debit_vertical` path passes `[ticker, trade_date]` but
+  `sleeves/A/debit_vertical_sim.py` hard-requires `exit_date` → any non-empty
+  debit-vertical campaign (incl. seed EDGE-09) raises KeyError in `_price`.
+  Latent in this smoke (0 events). Devs-Platform/Runtime follow-up needed.
+- **Out of scope (per handoff):** threshold gridding, short-side variant,
+  meta-labeler training, options conditioning (Phase 4), Weekly-Wires/RAF PRs,
+  mining, dashboard.
