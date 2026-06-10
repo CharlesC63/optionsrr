@@ -1,0 +1,254 @@
+<!doctype html>
+<!-- OptionsRR discretionary radar (PR-DASH-01, LOCK-034 D7).
+     Vanilla JS, no build step, no external resources. Recommendations only. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OptionsRR — Discretionary Radar</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --border: #2d333b; --fg: #c9d1d9;
+    --dim: #8b949e; --accent: #58a6ff; --green: #3fb950; --red: #f85149;
+    --yellow: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 13px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 10px 16px;
+           border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0; }
+  #status { color: var(--dim); font-size: 12px; }
+  #status .ok { color: var(--green); } #status .error { color: var(--red); }
+  #status .warming { color: var(--yellow); }
+  #filter { margin-left: auto; background: var(--bg); color: var(--fg);
+            border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+  main { display: flex; gap: 0; height: calc(100vh - 45px); }
+  #table-wrap { flex: 1 1 auto; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 4px 10px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { position: sticky; top: 0; background: var(--panel); cursor: pointer;
+             border-bottom: 1px solid var(--border); user-select: none; color: var(--dim); }
+  thead th.sorted { color: var(--accent); }
+  tbody tr { border-bottom: 1px solid #1c2128; cursor: pointer; }
+  tbody tr:hover { background: #1c2128; }
+  tbody tr.selected { background: #20304a; }
+  tr.nodata td { color: #555c66; font-style: italic; }
+  .sq-0 { color: var(--dim); } .sq-1 { color: #9e6a03; }
+  .sq-2 { color: var(--yellow); font-weight: 600; } .sq-3 { color: var(--red); font-weight: 700; }
+  .ideal { color: var(--green); font-weight: 700; }
+  .bull { color: var(--green); } .bear { color: var(--red); } .mixed, .unknown { color: var(--dim); }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+  #detail { flex: 0 0 320px; border-left: 1px solid var(--border); background: var(--panel);
+            overflow: auto; padding: 12px 16px; display: none; }
+  #detail.open { display: block; }
+  #detail h2 { margin: 0 0 4px; font-size: 16px; }
+  #detail .src { color: var(--dim); font-size: 11px; margin-bottom: 10px; }
+  #detail dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; }
+  #detail dt { color: var(--dim); } #detail dd { margin: 0; text-align: right; }
+  #detail .sect { margin: 12px 0 4px; font-size: 11px; letter-spacing: .08em;
+                  text-transform: uppercase; color: var(--accent); }
+  footer { position: fixed; bottom: 0; right: 0; padding: 2px 8px; font-size: 10px;
+           color: var(--dim); background: var(--bg); }
+</style>
+</head>
+<body>
+<header>
+  <h1>OptionsRR Radar</h1>
+  <span id="status">connecting…</span>
+  <input id="filter" type="search" placeholder="filter tickers…" autocomplete="off">
+</header>
+<main>
+  <div id="table-wrap">
+    <table id="radar">
+      <thead><tr id="head-row"></tr></thead>
+      <tbody id="body"></tbody>
+    </table>
+  </div>
+  <aside id="detail"></aside>
+</main>
+<footer>recommendations only — discretionary branch (LOCK-034 D7) · localhost</footer>
+<script>
+"use strict";
+
+const COLS = [
+  { key: "ticker",        label: "Ticker",  fmt: v => v },
+  { key: "close",         label: "Close",   fmt: num2 },
+  { key: "last_bar",      label: "Last Bar", fmt: v => v ?? "—" },
+  { key: "squeeze_type",  label: "Sqz",     fmt: sqz },
+  { key: "ideal_squeeze", label: "Ideal",   fmt: v => v ? "▲" : "" },
+  { key: "tm_score",      label: "TM",      fmt: signed1 },
+  { key: "tm_label",      label: "TM Label", fmt: v => v ?? "—" },
+  { key: "rs_pctile",     label: "RS%",     fmt: num1 },
+  { key: "range_52w_pct", label: "52W%",    fmt: num1 },
+  { key: "iv_rank_1y",    label: "IV Rank", fmt: num1 },
+  { key: "iv_pctile_1y",  label: "IV %ile", fmt: num1 },
+  { key: "regime",        label: "Regime",  fmt: v => v ?? "—" },
+  { key: "source",        label: "Source",  fmt: v => v ?? "—" },
+];
+const SQZ_LABELS = { 0: "—", 1: "low", 2: "MID", 3: "HIGH" };
+
+let rows = new Map();      // ticker -> row object
+let sortKey = "ticker", sortDir = 1, filterText = "", selected = null;
+let lastCycle = -1;        // guards against out-of-order snapshot/diff application
+
+function num1(v) { return v == null ? "—" : Number(v).toFixed(1); }
+function num2(v) { return v == null ? "—" : Number(v).toFixed(2); }
+function signed1(v) {
+  if (v == null) return "—";
+  const n = Number(v);
+  return (n > 0 ? "+" : "") + n.toFixed(1);
+}
+function sqz(v) { return v == null ? "—" : (SQZ_LABELS[v] ?? v); }
+
+function cellClass(key, row) {
+  const v = row[key];
+  if (key === "squeeze_type" && v != null) return "sq-" + v;
+  if (key === "ideal_squeeze" && v) return "ideal";
+  if (key === "regime" && v) return v;
+  if ((key === "tm_score") && v != null) return v > 0 ? "pos" : v < 0 ? "neg" : "";
+  return "";
+}
+
+function renderHead() {
+  const tr = document.getElementById("head-row");
+  tr.innerHTML = "";
+  for (const col of COLS) {
+    const th = document.createElement("th");
+    th.textContent = col.label + (sortKey === col.key ? (sortDir > 0 ? " ↑" : " ↓") : "");
+    if (sortKey === col.key) th.classList.add("sorted");
+    th.onclick = () => {
+      sortDir = sortKey === col.key ? -sortDir : 1;
+      sortKey = col.key;
+      render();
+    };
+    tr.appendChild(th);
+  }
+}
+
+function render() {
+  renderHead();
+  const body = document.getElementById("body");
+  let list = [...rows.values()];
+  if (filterText) list = list.filter(r => r.ticker.includes(filterText));
+  list.sort((a, b) => {
+    const av = a[sortKey], bv = b[sortKey];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;            // nulls last regardless of direction
+    if (bv == null) return -1;
+    return (av < bv ? -1 : av > bv ? 1 : 0) * sortDir;
+  });
+  body.innerHTML = "";
+  for (const row of list) {
+    const tr = document.createElement("tr");
+    if (row.no_data) tr.classList.add("nodata");
+    if (row.ticker === selected) tr.classList.add("selected");
+    for (const col of COLS) {
+      const td = document.createElement("td");
+      td.textContent = row.no_data && col.key !== "ticker"
+        ? (col.key === "close" ? "no data" : "")
+        : col.fmt(row[col.key]);
+      const cls = cellClass(col.key, row);
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+    }
+    tr.onclick = () => openDetail(row.ticker);
+    body.appendChild(tr);
+  }
+}
+
+async function openDetail(ticker) {
+  const switching = selected !== ticker;
+  selected = ticker;
+  render();
+  const pane = document.getElementById("detail");
+  pane.classList.add("open");
+  if (switching) pane.innerHTML = "<h2>" + ticker + "</h2><div class='src'>loading…</div>";
+  try {
+    const res = await fetch("/api/ticker/" + ticker);
+    if (selected !== ticker) return;  // a newer selection superseded this fetch
+    if (!res.ok) { pane.innerHTML = "<h2>" + ticker + "</h2><div class='src'>no detail</div>"; return; }
+    const d = await res.json();
+    if (selected !== ticker) return;
+    const t = d.technical ?? {}, iv = d.iv ?? {}, r = d.row ?? {};
+    pane.innerHTML = `
+      <h2>${ticker}</h2>
+      <div class="src">${r.source ?? "no data"} · last bar ${r.last_bar ?? "—"}</div>
+      <div class="sect">Squeeze</div>
+      <dl><dt>Tier</dt><dd>${sqz(t.squeeze_type)} ${t.ideal_squeeze ? "▲ ideal" : ""}</dd>
+          <dt>Histogram</dt><dd>${num2(t.squeeze_histogram)}</dd></dl>
+      <div class="sect">True Momentum</div>
+      <dl><dt>TotalScore</dt><dd>${signed1(t.tm_score)}</dd>
+          <dt>Label</dt><dd>${t.tm_label ?? "—"}</dd></dl>
+      <div class="sect">Ready · Aim · Fire</div>
+      <dl><dt>Stage</dt><dd>${t.raf_stage ?? "—"}</dd>
+          <dt>Fire</dt><dd>${t.raf_fire ?? "—"}</dd>
+          <dt>Setup counter</dt><dd>${num2(t.raf_sc)}</dd>
+          <dt>Major signal</dt><dd>${t.raf_major_buy ? "BUY" : t.raf_major_sell ? "SELL" : "—"}</dd></dl>
+      <div class="sect">TenX / HiLo</div>
+      <dl><dt>TenX state</dt><dd class="${t.tenx_state === "green" ? "bull" : t.tenx_state === "red" ? "bear" : ""}">${t.tenx_state ?? "—"}</dd>
+          <dt>ADX</dt><dd>${num1(t.tenx_adx)}</dd>
+          <dt>HiLo band</dt><dd>${num1(t.hilo_band)} / 15</dd>
+          <dt>Thrust</dt><dd>${t.hilo_thrust ?? "—"}</dd></dl>
+      <div class="sect">TSP</div>
+      <dl><dt>MAEC efficiency</dt><dd>${num2(t.maec_efficiency_ratio)}</dd>
+          <dt>MA stack</dt><dd>${t.ma_stack_state ?? "—"}</dd></dl>
+      <div class="sect">Volatility (ORATS)</div>
+      <dl><dt>IV 30d</dt><dd>${num1(iv.iv30d)}</dd>
+          <dt>IV rank 1y</dt><dd>${num1(iv.iv_rank_1y)}</dd>
+          <dt>IV %ile 1y</dt><dd>${num1(iv.iv_pctile_1y)}</dd>
+          <dt>As of</dt><dd>${iv.asof ?? "—"}</dd></dl>`;
+  } catch {
+    pane.innerHTML = "<h2>" + ticker + "</h2><div class='src'>detail unavailable</div>";
+  }
+}
+
+function setStatus(snapshotLike) {
+  const el = document.getElementById("status");
+  const cls = snapshotLike.status ?? "warming";
+  const at = snapshotLike.generated_at
+    ? new Date(snapshotLike.generated_at).toLocaleTimeString() : "—";
+  el.innerHTML = `<span class="${cls}">●</span> ${cls} · cycle ${snapshotLike.cycle ?? 0} · ${at}`;
+}
+
+function applySnapshot(snap) {
+  if ((snap.cycle ?? 0) < lastCycle) return;  // stale REST response after a WS update
+  lastCycle = snap.cycle ?? 0;
+  rows = new Map(snap.rows.map(r => [r.ticker, r]));
+  setStatus(snap);
+  render();
+  if (selected && rows.has(selected)) openDetail(selected);  // resync after reconnect
+}
+
+function applyDiff(diff) {
+  lastCycle = Math.max(lastCycle, diff.cycle ?? 0);
+  for (const row of diff.changed) rows.set(row.ticker, row);
+  for (const ticker of diff.removed) rows.delete(ticker);
+  setStatus(diff);
+  render();
+  if (selected && diff.changed.some(r => r.ticker === selected)) openDetail(selected);
+}
+
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "snapshot") applySnapshot(msg.data);
+    else if (msg.type === "diff") applyDiff(msg);
+  };
+  ws.onclose = () => {
+    document.getElementById("status").innerHTML = '<span class="error">●</span> disconnected — retrying…';
+    setTimeout(connect, 3000);
+  };
+}
+
+document.getElementById("filter").addEventListener("input", ev => {
+  filterText = ev.target.value.trim().toUpperCase();
+  render();
+});
+
+fetch("/api/snapshot").then(r => r.json()).then(applySnapshot).catch(() => {});
+connect();
+</script>
+</body>
+</html>

@@ -48,12 +48,14 @@ import pandas as pd
 import yaml
 
 from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+    MassiveLoadError,
     load_massive_panel,
 )
 
 __all__ = [
     "DEFAULT_ACTIONS_PATH",
     "SPLIT_RATIO_BANDS",
+    "MassiveLoadError",
     "Split",
     "SplitBand",
     "UnregisteredSplit",
@@ -62,6 +64,7 @@ __all__ = [
     "detect_unregistered_splits",
     "load_adjusted_ohlcv",
     "load_corporate_actions",
+    "load_massive_panel",
 ]
 
 LOGGER = logging.getLogger("optionsr.data.adjusted")

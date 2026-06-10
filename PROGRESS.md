@@ -7472,3 +7472,42 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
 - LOCK-034 status flipped PROPOSED -> ACTIVE (ratified by squash-merge of PR #146);
   lock_manifest re-pinned in the same commit per the sanctioned status-flip procedure.
 - Restructure plan Phase 9 marked UNBLOCKED; charter-v2 merge handoff annotated (consumed).
+
+## 2026-06-10 — PR-DASH-01 (discretionary dashboard/scanner skeleton, LOCK-034 D7)
+
+- **New package `src/optionsr/dashboard/`** (discretionary-support branch, Phase 8,
+  design-doc §3): FastAPI backend (`backend/main.py` — REST snapshot, WS diff push,
+  orchestrator loop @ configurable cadence, default 60s) + three read-only agents:
+  `market_data` (Massive canonical bars via `load_adjusted_ohlcv` with a no-network
+  NoSuchKey stub client; ORATS IV-rank/percentile read directly from the local
+  `hist-eod-cores` parquets — never `load_orats_panel`, which can shell out), `technical`
+  (batch of SqueezeUltra / TrueMomentumScore / ReadyAimFire / TenXBars / HiLoElite +
+  cheap TSP Maec/MaLines, sub-parts exposed at last bar), `radar` (squeeze tier,
+  ideal-squeeze, TM score/label, RS percentile vs SPY, 52-week range position, regime
+  tag). Pydantic contract in `models/cards.py`; vanilla-JS frontend (sort/filter +
+  detail pane over the WS stream); `scripts/dashboard/run_dashboard.sh` binds
+  127.0.0.1:8765.
+- **Universe** = `orats_lake.CHAIN_UNIVERSE` (22 ETFs) + operator-editable
+  `config/dashboard_watchlist.yaml` (seed: ARKK + 7 mega-caps via the local
+  massive_lake staging parquets, raw bars). Cache-only everywhere: misses render
+  "no data", never a vendor call.
+- **D7 boundary shipped structurally**: import-linter Contract 7 (forbidden:
+  `optionsr.dashboard` → `optionsr.agents` / `optionsr.promotion` /
+  `optionsr.io.labels_writer`) + AST/static + fresh-interpreter runtime boundary tests.
+  Known note: the canonical loader chain transitively imports `labels_writer` at
+  Python import time via the eager `strategy_005` package `__init__` — dashboard never
+  references it; lint-imports contract KEPT.
+- **Deps (LOCK-001 protocol)**: `fastapi>=0.115,<1.0`, `uvicorn>=0.30,<1.0` (both were
+  already in uv.lock transitively via mlflow; now first-class), `websockets>=13,<16`
+  (new — required for uvicorn to actually serve WS; absent from the lock before).
+  `uv lock` regenerated (+26 lines); httpx pin untouched.
+- **Tests**: 36 new hermetic tests in `tests/dashboard/` (agents, cards round-trip,
+  config, import boundary, WS smoke via injected scan runner). Full suite green:
+  2886 passed / 16 skipped / 2 xfailed. lint-imports: 7 contracts KEPT.
+- **Live verification on the real lake**: scan of 30 tickers in ~23-27s; server booted
+  at 127.0.0.1:8765, /healthz + /api/snapshot + /api/ticker/XLRE + WS snapshot-on-connect
+  all verified (XLRE showing a live ideal-squeeze ▲, mid tier). 2026-06 partitions
+  missing from the local monthly cache degrade to logged warnings + stale-dated rows.
+- Out of scope (deferred per handoff): trade cards + structure policy, positioning/GEX,
+  macro (DASH-02); UW flow, mining_reader, frontend polish (DASH-03); incremental
+  indicator engine; auth; deployment.

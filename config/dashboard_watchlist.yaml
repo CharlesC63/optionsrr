@@ -1,0 +1,24 @@
+# OptionsRR — Discretionary dashboard watchlist (PR-DASH-01)
+# Owner: operator (this file is operator-editable — edit freely, no PR needed)
+# Authority: LOCK-034 D7 (discretionary-support branch, recommendations only)
+#
+# Read by src/optionsr/dashboard/backend/config.py. The radar universe is the
+# 22-ETF chain universe (optionsr.data.orats_lake.CHAIN_UNIVERSE — single
+# source of truth, never duplicated here) PLUS the tickers below.
+#
+# The dashboard is cache-only (no vendor calls, ever): a ticker without local
+# lake coverage renders as "no data". Current local coverage:
+#   - 23-ticker monthly cache (22 chain ETFs + ARKK): split-adjusted bars
+#   - 134-ticker massive_lake staging (pending LOCK-033): raw day_aggs bars
+schema_version: "1.0"
+last_updated: "2026-06-10"
+owner: operator
+tickers:
+  - ARKK   # in the 23-ticker pilot cache alongside the 22 chain ETFs
+  - AAPL   # massive_lake staging coverage (raw bars)
+  - MSFT
+  - NVDA
+  - AMZN
+  - GOOGL
+  - META
+  - TSLA
