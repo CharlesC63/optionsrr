@@ -312,6 +312,8 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         prereg_commit_fn=_make_prereg_commit_fn(),
         cid_factory=_cid_factory,
         # gate_fn defaults to evaluate_gate (lib/afml; no hand-rolled literals).
+        board_on_every_cycle=os.environ.get("RESEARCH_BOARD_EVERY_CYCLE", "").strip().lower()
+        in ("1", "true", "yes"),
     )
 
 

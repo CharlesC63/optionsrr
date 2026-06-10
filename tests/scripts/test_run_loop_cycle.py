@@ -382,5 +382,36 @@ def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
     assert err_records[0]["correlation_id"].startswith("CYCLE-ERR-")
 
 
+# ---------------------------------------------------------------------------
+# LOOP-HARDEN-039 Item 3: RESEARCH_BOARD_EVERY_CYCLE env wiring
+# ---------------------------------------------------------------------------
+
+
+def test_board_on_every_cycle_wired_from_env(monkeypatch) -> None:
+    """RESEARCH_BOARD_EVERY_CYCLE=1 must set board_on_every_cycle=True in the config;
+    unset (default) must leave it False."""
+    mod = _load()
+
+    # Unset -> False
+    monkeypatch.delenv("RESEARCH_BOARD_EVERY_CYCLE", raising=False)
+    cfg_off = mod.build_loop_config(enabled=False)
+    assert cfg_off.board_on_every_cycle is False
+
+    # Set to "1" -> True
+    monkeypatch.setenv("RESEARCH_BOARD_EVERY_CYCLE", "1")
+    cfg_on = mod.build_loop_config(enabled=False)
+    assert cfg_on.board_on_every_cycle is True
+
+    # Set to "true" (case-insensitive) -> True
+    monkeypatch.setenv("RESEARCH_BOARD_EVERY_CYCLE", "true")
+    cfg_true = mod.build_loop_config(enabled=False)
+    assert cfg_true.board_on_every_cycle is True
+
+    # Non-truthy value -> False
+    monkeypatch.setenv("RESEARCH_BOARD_EVERY_CYCLE", "0")
+    cfg_zero = mod.build_loop_config(enabled=False)
+    assert cfg_zero.board_on_every_cycle is False
+
+
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__, "-q"]))
