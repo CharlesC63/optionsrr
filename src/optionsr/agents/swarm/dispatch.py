@@ -97,18 +97,22 @@ def _is_stale_lock(lock: Path, ttl_hours: float) -> bool:
         raw = lock.read_text(encoding="utf-8").strip()
         if raw:
             data = json.loads(raw)
-            pid = int(data.get("pid", 0))
-            if pid > 0:
-                try:
-                    os.kill(pid, 0)
-                    # Process exists — not stale by PID.
-                    return False
-                except ProcessLookupError:
-                    # PID is dead: stale.
-                    return True
-                except PermissionError:
-                    # Process alive but owned by another user.
-                    return False
+            if isinstance(data, dict):
+                pid_val = data.get("pid")
+                pid = int(pid_val) if pid_val is not None else 0
+                if pid > 0:
+                    try:
+                        os.kill(pid, 0)
+                        # Process exists — not stale by PID.
+                        return False
+                    except ProcessLookupError:
+                        # PID is dead: stale.
+                        return True
+                    except PermissionError:
+                        # Process alive but owned by another user.
+                        return False
+            # Non-dict valid JSON (bare number, list, etc.) — fall through to
+            # age-only result below (legacy / foreign lock format).
     except (ValueError, KeyError, OSError, json.JSONDecodeError):
         # Empty file, non-JSON content, or read error — age-only check already done.
         pass

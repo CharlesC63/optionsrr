@@ -56,15 +56,18 @@ def _check_stale(lock: Path, ttl_hours: float) -> tuple[bool, str]:
         raw = lock.read_text(encoding="utf-8").strip()
         if raw:
             data = json.loads(raw)
-            pid = int(data.get("pid", 0))
-            if pid > 0:
-                try:
-                    os.kill(pid, 0)
-                    return False, f"PID {pid} alive, age {age_hours:.2f}h"
-                except ProcessLookupError:
-                    return True, f"PID {pid} dead"
-                except PermissionError:
-                    return False, f"PID {pid} alive (permission denied), age {age_hours:.2f}h"
+            if isinstance(data, dict):
+                pid_val = data.get("pid")
+                pid = int(pid_val) if pid_val is not None else 0
+                if pid > 0:
+                    try:
+                        os.kill(pid, 0)
+                        return False, f"PID {pid} alive, age {age_hours:.2f}h"
+                    except ProcessLookupError:
+                        return True, f"PID {pid} dead"
+                    except PermissionError:
+                        return False, f"PID {pid} alive (permission denied), age {age_hours:.2f}h"
+            # Non-dict valid JSON — fall through to age-only result below.
     except (ValueError, KeyError, OSError, json.JSONDecodeError):
         pass  # legacy empty / non-JSON — age-only already checked above
 
