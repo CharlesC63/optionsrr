@@ -17,25 +17,28 @@ from optionsr.agents.research.edge_backlog import (
 )
 from optionsr.data.orats_lake import DATASETS
 
-_FAMILIES = {"vol_pricing", "dealer_flow", "confluence"}
+_FAMILIES = {"vol_pricing", "dealer_flow", "confluence", SYSTEM_PRIMARY}
 _READINESS = {RUNNABLE, BLOCKED_DATA, BLOCKED_ENGINE}
 
 # The current RUNNABLE set. PR-Edge-Readiness-Audit blocked EDGE-01 (derived-ratio
 # trigger); PR-EDGE-01-derived-columns then re-enabled it by materialising
 # iv_fcst_ratio as a read-time derived column, so EDGE-01 is RUNNABLE again.
+# PR-SYS-SQUEEZE-043 added EDGE-13 (the first system_primary entry; its
+# registry-resolved readiness is pinned separately below).
 _RUNNABLE_EDGES = {
     "EDGE-01-ivfcst-revert-short",
     "EDGE-02-ivpctile-extreme-short",
     "EDGE-04-skew-credit-spread",
     "EDGE-09-triple-cheap-long",
     "EDGE-10-triple-rich-ic",
+    "EDGE-13-squeeze-ultra-system",
 }
 
 
-def test_twelve_seed_edges_unique_and_well_formed() -> None:
+def test_thirteen_seed_edges_unique_and_well_formed() -> None:
     ids = seed_edge_ids()
-    assert len(ids) == 12
-    assert len(set(ids)) == 12  # no duplicates
+    assert len(ids) == 13
+    assert len(set(ids)) == 13  # no duplicates
     for edge_id in ids:
         spec = EDGE_SPECS[edge_id]
         assert spec.edge_id == edge_id
@@ -124,8 +127,11 @@ def test_edge01_mechanism_kept_intact() -> None:
 
 
 def test_runnable_specs_target_datasets_in_the_lake() -> None:
+    # system: datasets resolve via the sleeves registry, not the ORATS lake;
+    # their RUNNABLE claim is held to the registry by effective_readiness
+    # (pinned in test_edge13_system_entry below).
     for spec in EDGE_SPECS.values():
-        if spec.readiness == RUNNABLE:
+        if spec.readiness == RUNNABLE and not spec.dataset.startswith("system:"):
             assert spec.dataset in DATASETS, f"{spec.edge_id} dataset {spec.dataset!r} not in lake"
 
 
@@ -198,6 +204,40 @@ def test_registry_fault_blocks_never_crashes(monkeypatch) -> None:
 
     monkeypatch.setattr(registry, "system_id_for", _boom)
     assert edge_backlog.effective_readiness(_system_spec("system:toy_sys")) == BLOCKED_ENGINE
+
+
+# --- EDGE-13 system entry (PR-SYS-SQUEEZE-043) ------------------------------
+def test_edge13_system_entry() -> None:
+    """The first system_primary backlog entry mirrors its pre-registered spec.
+
+    The production registration (no monkeypatch) must resolve EDGE-13 to
+    RUNNABLE through effective_readiness, and the entry's trigger contract
+    must match sleeves/H3/squeeze_ultra/spec.yaml (threshold 70, op '>',
+    system_score, primary debit_vertical, the 22-ETF chain universe).
+    """
+    from optionsr.agents.research.edge_backlog import _CHAIN_ETFS, effective_readiness
+    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    assert spec is not None
+    assert spec.family == SYSTEM_PRIMARY
+    assert spec.dataset == "system:squeeze_ultra"
+    assert spec.trigger_column == "system_score"
+    assert spec.trigger_op == ">"
+    assert spec.trigger_threshold == 70.0
+    assert spec.structure == "debit_vertical"
+    assert set(spec.universe) == set(CHAIN_UNIVERSE)
+    assert len(spec.universe) == 22
+    assert set(_CHAIN_ETFS) == set(CHAIN_UNIVERSE)
+    # registry-resolved readiness: the literal SYSTEM_SCORES entry is live.
+    assert effective_readiness(spec) == RUNNABLE
+
+
+def test_edge13_queued_directly_after_edge01() -> None:
+    # The proposal order is the priority queue: the first system campaign runs
+    # next (EDGE-01 itself is under cemetery moratorium until 2027-05-27).
+    ids = seed_edge_ids()
+    assert ids.index("EDGE-13-squeeze-ultra-system") == ids.index("EDGE-01-ivfcst-revert-short") + 1
 
 
 def test_edge01_threshold_is_orats_canonical() -> None:

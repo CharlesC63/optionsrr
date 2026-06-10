@@ -86,6 +86,22 @@ _SECTOR_ETFS: tuple[str, ...] = (
     "XLV",
     "XLY",
 )
+# The FULL 22-ETF chain universe for system-primary campaigns (pinned equal to
+# orats_lake.CHAIN_UNIVERSE by tests/agents/research/test_edge_backlog.py —
+# duplicated literally here because this module keeps its imports light).
+_CHAIN_ETFS: tuple[str, ...] = (
+    *_INDEX_ETFS,
+    *_SECTOR_ETFS,
+    "XLC",
+    "XLRE",
+    "SMH",
+    "GDX",
+    "XBI",
+    "KRE",
+    "ITB",
+    "IYR",
+    "XOP",
+)
 
 
 @dataclass(frozen=True)
@@ -183,6 +199,47 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             confirmation="iv_pctile_1y elevated (cores) agrees with the rich read",
             stops="STOP -200% credit; SCALE +50% credit; force-close 5 DTE",
             universe=_INDEX_ETFS,
+        ),
+        # Queued directly after EDGE-01 (cemeteried until 2027-05-27), ahead of
+        # the generic seeds: the first LOCK-034 D2 system campaign. Position in
+        # this dict is the md-fallback proposal order and is pinned equal to the
+        # committed EDGE_BACKLOG.md header order by test_edge_backlog.py.
+        EdgeSpec(
+            edge_id="EDGE-13-squeeze-ultra-system",
+            title="Squeeze-Ultra system primary (H3 position book)",
+            family=SYSTEM_PRIMARY,
+            readiness=RUNNABLE,
+            mechanism=(
+                "Volatility compression (Bollinger inside the Keltner envelope) marks "
+                "positioning withdrawal; the release resolves directionally because "
+                "re-leveraging by systematic vol-target and momentum flows is "
+                "auto-correlated, and the 8/13/21 pullback entry buys that flow where "
+                "trend-following funds re-accumulate. Full prereg: "
+                "sleeves/H3/squeeze_ultra/spec.yaml (etched, hash-pinned)."
+            ),
+            dataset="system:squeeze_ultra",
+            trigger_column="system_score",
+            trigger_op=">",
+            trigger_threshold=70.0,
+            structure="debit_vertical",
+            confirmation=(
+                "score > 70 already composes squeeze release + EMA-stack alignment + "
+                "entry-zone proximity; options-data conditioning (S-IV) is the "
+                "meta-label phase, not this trigger"
+            ),
+            stops=(
+                "deck: 1/3 off at +1.5x ATR(14), 1/3 at +2.5x ATR(14), conditions-stop "
+                "on EMA-stack break — DOCUMENTED ONLY; the v1 campaign prices the "
+                "wired sim's own hold/exit semantics (spec.yaml exit_policy)"
+            ),
+            universe=_CHAIN_ETFS,
+            # Deck intent for the debit vertical: buy ~delta-40 / sell ~delta-20 at
+            # ~30 DTE. The wired debit_vertical engine prices FROZEN 0.50/0.30 legs
+            # at 18-28 DTE and the runner passes no deltas on that path — these two
+            # fields record the deck's numbers for the future engine PR that maps
+            # them; they are inert today.
+            long_delta=0.40,
+            short_delta=0.20,
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",
