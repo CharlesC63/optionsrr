@@ -7421,3 +7421,24 @@ for the operator per scope.
 Next: Charles reads the audit end-to-end, decides which FAIL/WARN items to address, then
 flips `FABLE5_HYPOTHESIS=true` and re-runs `smoke_one_cycle.py` (smoke #4, first Fable 5
 cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
+
+## 2026-06-10 — PR-CHARTER-V2-034 (Charter v2: books, system primaries, Alpaca paper, discretionary branch)
+
+- **LOCK-034 (PROPOSED)** at `optionsr_logs/decisions/LOCK-034_charter_v2.md`; sha256
+  appended to `lock_manifest.txt`. Operator merge ratifies. LOCK-033 stays reserved for
+  universe expansion.
+- Charter docs updated to v2: `CLAUDE.md` (mission + v2 hard rules), `docs/sleeves/catalog.md`
+  (4 holding-period books H0–H3 with fixed system rosters; 12 chart-timeframe sleeves RETIRED
+  with provenance alias table), `docs/signals/catalog.md` (division-of-labor role; UW
+  forward-capture mandate), `docs/architecture/three_groups.md` (guild book ownership;
+  Alpaca-paper/tastytrade-live execution rows; trader agents), new
+  `docs/architecture/discretionary_support.md` (dashboard + scanner + trade cards,
+  recommendations-only boundary), manual amendment banner in
+  `docs/manual/OptionsRR_CLAUDE_MANUAL.md`, indicator catalog count fix 224→225.
+- Master plan `OptionsRR_MasterPlan_2026-06-10.md` reconciled: FABLE5-FULLAUDIT-037 marked
+  merged (#145); Phase F re-scoped to Alpaca paper (PR-ALPACA-PAPER-040); Phase G added
+  pointing at `RESTRUCTURE_PLAN_2026-06-09.md`.
+- Background docs this session: TOS indicator import audit (all 448 tests pass; Squeeze
+  Ultra verified against operator-supplied source; 4 gaps chartered for closure) at
+  `optionsr_logs/audits/TOS_INDICATOR_IMPORT_AUDIT_AND_RESTRUCTURE_PROPOSAL_2026-06-09.md`.
+- No code, gate constants, contracts, registry slots, or pinned v1 charter files touched.

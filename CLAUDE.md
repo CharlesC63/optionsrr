@@ -1,24 +1,42 @@
-# OptionsRR — Session Start Brief
+# OptionsRR — Session Start Brief (Charter v2, LOCK-034)
+
+**Mission:** an autonomous quantitative options hedge fund — research → hypothesis →
+prereg → backtest → deterministic gate → Board → paper trading (Alpaca) → live trading
+(tastytrade, human-gated behind reserved LOCK-029) — plus a chartered
+**discretionary-support branch** (dashboard + scanner + alpha mining,
+`docs/architecture/discretionary_support.md`).
 
 You are working on OptionsRR. Before doing anything in this repo, do exactly this:
 
 1. Read `docs/architecture/three_groups.md`.
-2. Read `docs/sleeves/catalog.md` (the 12 strategy sleeves).
-3. Read `docs/signals/catalog.md` (the 6 signal sleeves).
-4. Read `docs/indicators/catalog.md` (the 9 indicators / 73 sub-parts).
+2. Read `docs/sleeves/catalog.md` (the 4 holding-period books + system rosters).
+3. Read `docs/signals/catalog.md` (the 6 signal sleeves + division-of-labor table).
+4. Read `docs/indicators/catalog.md` (13 TOS + 8 TSP clean-room indicators).
 5. Read the three most recent `optionsr_logs/decisions/LOCK-*.md` files.
-6. Read `OptionsRR_CLAUDE_MANUAL.md` if you have not already in this session.
-7. Summarise in 3 sentences: which sleeves are currently `current_live`,
-   which are `current_paper`, which are RESEARCH-RESTART, and what the
-   most recent LOCK changed.
+6. Read `docs/manual/OptionsRR_CLAUDE_MANUAL.md` if you have not already in this session
+   (note its Charter v2 amendment banner — LOCK-034 supersedes parts of §1/§2/§6/§15).
+7. Summarise in 3 sentences: which systems are currently `current_live`,
+   which are `current_paper`, which are RESEARCH, and what the most recent LOCK changed.
 
 ## Hard rules (do not relitigate)
-- 12 strategy sleeves, 6 signal sleeves, 9+ indicators. No silent additions.
-- Four-metric ship rule: AUC ≥ 0.55, path-IC ≥ 0.04, DSR > 0.95, Sharpe > 1.0.
-- AFML pipeline per `OptionsRR_CLAUDE_MANUAL.md` §5. Locked params.
+- 4 holding-period books (H0/H1/H2/H3) with FIXED system rosters (LOCK-034 D1),
+  6 signal sleeves, 21 clean-room indicators (13 TOS / 225 sub-parts + 8 TSP / 112).
+  No silent additions; roster changes only via LOCK.
+- Four-metric ship rule: AUC ≥ 0.55, path-IC ≥ 0.04, DSR > 0.95, Sharpe > 1.0,
+  as operationalized by LOCK-027 (constants live ONLY in `lib/afml/gates.py`).
+- System primaries are rule-based composite scores from the operator's verified systems
+  (LOCK-034 D2); indicator sub-parts are meta-labeler confirmation features only.
+- AFML pipeline per `OptionsRR_CLAUDE_MANUAL.md` §5 (as amended by LOCK-027). Locked params.
 - Three groups, three legal interfaces. No cross-talk except via `models/registry.yaml`,
   `LOCK-NN.md`, and `@stable_contract`.
-- Broker = tastytrade via the pinned `tastytrade` SDK (LOCK-028). `ib_async`/IBKR retired; never `ib_insync`.
+- Broker: **live = tastytrade** via the pinned `tastytrade` SDK (LOCK-028; cert
+  hard-assert; no live path without LOCK-029). **Paper = Alpaca paper venue**
+  (LOCK-034 D4; paper keys + paper-endpoint hard-assert only). `ib_async`/IBKR retired;
+  never `ib_insync`.
+- ORATS = options/IV-surface data; Massive = canonical bars (per pending LOCK-033 universe
+  expansion). Never introduce Polygon/ThetaData. UW is capture-dependent (no historical API).
+- The discretionary-support branch is recommendations-only: read-only data access, no
+  broker credentials, no write path into registry/loop/cemetery (LOCK-034 D7).
 - `mypy --strict` runs only on `src/optionsr/contracts.py`.
 
 ## Guild allow/deny
@@ -31,17 +49,22 @@ Devs Platform allow: `src/optionsr/contracts.py`, `src/optionsr/lib/**`, CI, hoo
 Devs Infra allow:    `infra/**`, AWS, secrets, `models/registry.yaml` (via promote.py only).
 Devs Runtime allow:  `src/optionsr/agents/**`, broker integration.
 
-## Carry-forward (preserved verbatim from OptionsR)
-- The 9 indicators / 73 sub-parts in `src/optionsr/indicators/` and `tests/indicators/`.
+## Carry-forward (preserved)
+- The clean-room indicator layers `optionsr.indicators.tos` (13/225) and `.tsp` (8/112),
+  look-ahead-free by CI. The legacy OptionsR 9-indicator layer is frozen for dead-campaign
+  consumers only.
 - `config/costs.yaml` (LOCK-005).
-- `data/cemetery.parquet` (dead hypotheses; check it before proposing experiments).
-- AFML locked methodology from M-A3.6 (triple-barrier params, CPCV split, weights, DSR formula).
+- `data/cemetery.parquet` (dead hypotheses; moratoria attach to edge/signal ids and are
+  enforced regardless of taxonomy — check it before proposing experiments).
+- AFML locked methodology (triple-barrier params, CPCV split, weights, DSR formula) as
+  amended by LOCK-027.
 
-## Restart from scratch (NOT carried over)
-- All model weights.
-- All SHAP-survivor locks. Re-run MDA / SFI per sleeve from scratch.
-- The OptionsR trial-manifest count. OptionsRR starts at N=0.
-- Promotion status of any sleeve. All 12 begin at RESEARCH-RESTART.
+## Retired by Charter v2 (LOCK-034)
+- The 12 chart-timeframe sleeves (A, A-195, A2, B1, B3, MR, QB, I39, I78, 0DTE, D, M) —
+  provenance alias table in `docs/sleeves/catalog.md`.
+- The 30 LOCK-023 v1 strategy charters: CLOSED as historical (still hash-pinned,
+  untouched); v2 etchings live in `feature_registry/strategy_charter_v2/`.
+- All promotion status: every v2 system begins at RESEARCH.
 
 ## Session checkpoint protocol
 - Session end: run `claude-mem checkpoint`. Then append to

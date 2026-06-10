@@ -1,4 +1,4 @@
-# Indicator Catalog — clean-room layer `optionsr.indicators.tos` (13 indicators, 224 sub-parts)
+# Indicator Catalog — clean-room layer `optionsr.indicators.tos` (13 indicators, 225 sub-parts)
 
 > **Rebuilt 2026-06-03 (PR-Indicator-Fresh-Rebuild).** This catalog is written
 > **FROM the verbatim ThinkScript originals** in
@@ -28,12 +28,13 @@
 | 8 | `SamCloud` | Sam Cloud (473–483) | 6 | `signal` (EMA20 vs SMA50 cloud) |
 | 9 | `TrueMomentum` | True Momentum (485–791) | 31 | `tm` (momentum line) |
 | 10 | `SwingLevels` | Swing Levels (793–814) | 9 | `swing_high` (causal — see below) |
-| 11 | `TrueMomentumScore` | True Momentum Score (816–1418) | 37 | `score` |
+| 11 | `TrueMomentumScore` | True Momentum Score (816–1418) | 38 | `score` |
 | 12 | `HiLoElite` | HiLo Elite (1419–2142) | 16 | `slow_d` band state |
 | 13 | `EmaFibStack` | StackedEMAs (NOT uploaded — canonical spec) | 14 | `state` ∈ {−1, 0, +1} |
 
-**Total: 224 numeric sub-parts** (every meaningful internal state is exposed as
-a named numeric metadata series — the new feature surface). Run
+**Total: 225 numeric sub-parts** (every meaningful internal state is exposed as
+a named numeric metadata series — the new feature surface; count corrected
+224→225 by the 2026-06-09 import audit, `TrueMomentumScore` 37→38). Run
 `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.tos import ALL_INDICATORS"`.
 
 ## TOS primitives (`optionsr.indicators.tos._primitives`)
