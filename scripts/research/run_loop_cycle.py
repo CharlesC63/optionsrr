@@ -64,7 +64,10 @@ _NEEDS_REVIEW_DIR = _RESEARCH_DIR / "needs_human_review"
 _DISCOVERY_INBOX = _REPO_ROOT / "optionsr_logs" / "discovery_inbox.md"
 _CEMETERY_PATH = _REPO_ROOT / "data" / "cemetery.parquet"
 _ARTIFACT_DIR = _RESEARCH_DIR / "artifacts"
-_ACTIVITY_ROOT = _REPO_ROOT / "optionsr_logs" / "activity"
+_ACTIVITY_ROOT = Path(
+    os.environ.get("OPTIONSRR_ACTIVITY_ROOT", "").strip()
+    or str(_REPO_ROOT / "optionsr_logs" / "activity")
+)
 
 
 def _date_env(name: str, default: dt.date) -> dt.date:
@@ -154,12 +157,31 @@ def _make_promote_fn() -> Callable[..., None]:
     return _promote
 
 
-def _make_trial_increment_fn() -> Callable[[], int]:
-    """Increment the global trial manifest via the only legal writer (log_trial.py)."""
+def _make_trial_increment_fn(cid_holder: list[str] | None = None) -> Callable[[], int]:
+    """Increment the global trial manifest via the only legal writer (log_trial.py).
+
+    ``cid_holder`` is an optional one-element mutable list that is written by the
+    injectable ``cid_factory`` (injected into ``LoopConfig`` via
+    :func:`build_loop_config`) immediately before each cycle's step-7 hook.
+    When present and non-empty, its first element is passed as ``--cid`` so the
+    commit message and ledger events share the same CAMP- correlation id as every
+    other research event for that cycle.
+
+    The call uses ``check=True`` so a non-zero exit (e.g. from the HEAD-ancestry
+    refusal guard in log_trial.py) raises ``subprocess.CalledProcessError`` and
+    surfaces as a cycle error — that hard failure is required by the spec.
+    """
 
     def _increment() -> int:
+        cid = cid_holder[0] if cid_holder else "cycle"
         result = subprocess.run(
-            [sys.executable, str(_REPO_ROOT / "scripts" / "log_trial.py"), "--increment"],
+            [
+                sys.executable,
+                str(_REPO_ROOT / "scripts" / "log_trial.py"),
+                "--increment",
+                "--cid",
+                cid,
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -225,8 +247,19 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
     ``enabled`` flows into ``SafetyControls``; with ``enabled=False`` the loop's
     preflight halts before any work, so importing/constructing this can never run
     a cycle. The operator smoke passes ``enabled=True`` explicitly.
+
+    CID seam
+    --------
+    A shared one-element mutable list ``_cid_holder`` is wired between the
+    injected ``cid_factory`` and ``_make_trial_increment_fn``.  The factory
+    (called at step 0 of each ``run_cycle``) mints a ``CAMP-<hex>`` id and
+    stores it in the holder; the trial increment fn (step 7) reads it and
+    passes it as ``--cid`` to ``log_trial.py``.  This gives the manifest
+    commit message and ledger events the same CAMP- id as every other research
+    event for that cycle, without touching ``agents/research/loop.py``.
     """
     import functools
+    import uuid
 
     from optionsr.agents.research.board import ClaudeBoardReviewer
     from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
@@ -235,6 +268,15 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
     from optionsr.agents.research.hypothesis import ClaudeHypothesisAgent
     from optionsr.agents.research.loop import LoopConfig
     from optionsr.agents.research.reports import write_edge_report
+
+    # Shared cell written by cid_factory (step 0), read by trial_increment_fn
+    # (step 7) — both within the same run_cycle call.
+    _cid_holder: list[str] = ["cycle"]
+
+    def _cid_factory() -> str:
+        cid = f"CAMP-{uuid.uuid4().hex[:16]}"
+        _cid_holder[0] = cid
+        return cid
 
     reviewers = {
         role: ClaudeBoardReviewer(agent_prompt_dir=_AGENT_PROMPT_DIR, audits_dir=_AUDITS_DIR)
@@ -266,8 +308,9 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         activity_root=_ACTIVITY_ROOT,
         report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
         discovery_inbox_path=_DISCOVERY_INBOX,
-        trial_increment_fn=_make_trial_increment_fn(),
+        trial_increment_fn=_make_trial_increment_fn(_cid_holder),
         prereg_commit_fn=_make_prereg_commit_fn(),
+        cid_factory=_cid_factory,
         # gate_fn defaults to evaluate_gate (lib/afml; no hand-rolled literals).
     )
 

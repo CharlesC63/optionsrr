@@ -4,6 +4,69 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+## 2026-06-10 · Lead-Infra · PR-AUDIT-DURABILITY
+
+Branch: `pr/audit-durability` (worktree `worktrees/pr-audit-durability`).
+
+Implements the second LOCK-034 Phase-0 gate: anchors the evidence chain against
+working-tree resets (FABLE5 audit S2-V6 closure).
+
+### Changes
+
+- **`scripts/log_trial.py`** — extended `--increment` with:
+  - `--cid` arg for correlation id (defaults to `"manual"`).
+  - HEAD-ancestry guard: checks `git merge-base --is-ancestor` against last
+    history entry's `git_commit` before any write; refuses non-zero on rewind.
+  - Regression belt: refuses if `git show HEAD:<manifest>` has `n` greater than
+    working-tree `n` (S2-V6 revert signature).
+  - Post-increment commit (`trial: n=<N> (<cid>)` + `X-Trial-Logged-By` trailer)
+    + push to `refs/heads/research-evidence` (best-effort; failures ledgered as
+    `persist.trial_commit_failed`, exit still 0).
+
+- **`src/optionsr/lib/activity_log.py`** — added `_resolve_activity_root()` +
+  `OPTIONSRR_ACTIVITY_ROOT` env-var override resolved at write/read time;
+  updated module docstring with canonical-root convention.
+
+- **`scripts/research/run_loop_cycle.py`** — `_ACTIVITY_ROOT` honours
+  `OPTIONSRR_ACTIVITY_ROOT`; `_make_trial_increment_fn` accepts a CID holder;
+  `build_loop_config` injects stateful `_cid_factory` + shared `_cid_holder` so
+  trial commits carry the cycle's CAMP- id.
+
+- **`src/optionsr/agents/swarm/launcher.py`** — added `_resolve_main_repo_root()`
+  (via `git rev-parse --path-format=absolute --git-common-dir`) and
+  `_MAIN_REPO_ROOT`; `build_lead_invocation` sets
+  `OPTIONSRR_ACTIVITY_ROOT=<main_repo>/optionsr_logs/activity/` via `setdefault`.
+
+- **`scripts/verify_evidence_chain.py`** — new. Loud stdlib+pandas verifier:
+  checks (a) manifest N vs `trial_logged` events + duplicate-N detection,
+  (b) prereg-commit reachability from evidence/main refs,
+  (c) cemetery row count vs `cemetery_write` event sum. Exit 0 clean, 1 divergence.
+
+- **`.github/workflows/evidence_chain.yml`** — new report-only CI job.
+
+- **`docs/architecture/persistence.md`** — added trial/ledger durability section
+  (ancestry guard, reconciliation procedure, canonical activity root, verifier).
+
+- **`tests/registry/test_log_trial.py`** — `tmp_manifest` fixture also patches
+  `REPO_ROOT` so ancestry guard is gracefully tolerant in pre-existing tests.
+
+- **New test files**: `tests/registry/test_log_trial_durability.py` (7 tests),
+  `tests/scripts/test_verify_evidence_chain.py` (9 tests),
+  `tests/lib/test_activity_log_env_override.py` (4 tests),
+  `tests/swarm/test_launcher_activity_root.py` (4 tests).
+
+### Verification
+
+- Full pytest: 2935 passed, 5 known pre-existing failures
+  (`test_compute_ship_metrics.py`), 0 new failures.
+- ruff format + check: all clean.
+- mypy --strict contracts.py: clean.
+- lint-imports: 7 kept, 0 broken.
+- `verify_evidence_chain.py --repo-root <main>`: 5 expected findings
+  (duplicate n=5, lost increments, 3 pre-evidence-branch prereg paths absent).
+
+---
+
 ## 2026-05-17 · Phase 4 bootstrap — pre-Claude-Code prep
 
 - `.claude/settings.json` extended with `SessionStart` hook so `progress-required.sh` works correctly.

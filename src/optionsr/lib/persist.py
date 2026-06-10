@@ -513,9 +513,12 @@ def push_evidence_ref(
             cwd=str(_root),
             check=True,
             capture_output=True,
+            # A hanging remote must never block an increment or a cycle
+            # (the never-block posture); a timeout is a normal push failure.
+            timeout=30,
         )
         return True
-    except (subprocess.CalledProcessError, OSError) as exc:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         error_raw = str(exc)
         error_safe = _redact_error(error_raw)
         log_activity(

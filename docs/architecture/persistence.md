@@ -92,8 +92,110 @@ All mirror events land in `optionsr_logs/activity/persist/<YYYY-MM-DD>.jsonl`
 | `persist.mirror_failed` | Any error during the mirror run; `error` field is fully redacted. |
 | `persist.push_failed` | `git push` to the evidence branch failed; `error` field is redacted. |
 
-## What is NOT covered by this PR
+## Trial / ledger durability (AUDIT-DURABILITY)
 
-The HEAD-ancestry trial-increment guard (ensuring `trial_manifest.json`
-increments live on a reachable commit) follows in **AUDIT-DURABILITY**.
-Launchd scheduling and Mac mini deployment are out of scope here.
+PR-AUDIT-DURABILITY closes two durability holes identified in the FABLE5 audit
+(S2-V6):
+
+1. **Lost trial-manifest increments** — a `git checkout` or `reset --hard` could
+   revert the manifest to an older `n`, so a subsequent increment re-uses the
+   same `N` and the DSR deflation count becomes wrong.
+2. **Worktree ledger gap** — activity JSONL written inside a git worktree is
+   deleted with it; the main repo's durable ledger never sees it.
+
+### HEAD-ancestry guard
+
+`scripts/log_trial.py --increment` now performs two checks **inside the
+advisory lock, before any write**:
+
+- **Ancestry check**: the last history entry's `git_commit` must be an ancestor
+  of current `HEAD` (`git merge-base --is-ancestor`).  If `HEAD` has been reset
+  past a counted trial the increment is refused with a clear message and a
+  non-zero exit.
+- **Regression belt**: the maximum committed `n` across three durable refs —
+  `HEAD`, the local `refs/heads/research-evidence` (kept fresh by a local
+  `git update-ref` after every trial commit), and `origin/research-evidence`
+  (remote-tracking, no fetch) — is compared against the working-tree manifest's
+  `n`. If any durable ref holds a higher `n`, the increment is refused.
+  This catches both the literal S2-V6 signature (the manifest file silently
+  reverted while HEAD stayed put) **and** the canonical `git reset --hard`,
+  where HEAD and the working tree rewind together but the local evidence ref
+  still points at the most recent trial commit.
+
+Graceful tolerances (guard always proceeds): empty history, `git_commit ==
+'unknown'`, git unavailable, no committed copy of the manifest.
+
+### Reconciliation procedure
+
+When the ancestry guard or regression belt fires:
+
+```bash
+# 1. Fetch the evidence branch (no --force, append-only):
+git fetch origin refs/heads/research-evidence:refs/heads/research-evidence
+
+# 2. Inspect the manifest's history on the evidence branch:
+git log research-evidence -- optionsr_logs/trial_manifest.json
+
+# 3. Recover the latest correct manifest:
+git show research-evidence:optionsr_logs/trial_manifest.json \
+  > optionsr_logs/trial_manifest.json
+
+# 4. Verify the working-tree manifest is consistent, then re-run the increment.
+python scripts/log_trial.py --read
+```
+
+### Increment commits
+
+After every successful manifest write, `log_trial.py` commits just the manifest
+path with the message:
+
+```
+trial: n=<N> (<cid>)
+
+X-Trial-Logged-By: log_trial.py
+```
+
+The `X-Trial-Logged-By: log_trial.py` trailer satisfies `trial_manifest_guard.yml`.
+After a successful commit, `persist.push_evidence_ref` pushes `HEAD` to
+`refs/heads/research-evidence` (best-effort; failure is ledgered as
+`persist.trial_commit_failed` and the increment exits 0).
+
+### Canonical activity root convention
+
+`optionsr.lib.activity_log.ACTIVITY_ROOT` is derived from `__file__`.  When a
+process runs inside a git worktree, `__file__` resolves into the disposable
+worktree tree — so activity writes land there and are lost on worktree deletion.
+
+The env var `OPTIONSRR_ACTIVITY_ROOT` overrides the root at **write/read time**
+(not import time) so subprocess env-injection and `monkeypatch.setenv` both work.
+The swarm launcher (`optionsr.agents.swarm.launcher`) sets this var to the main
+repo's `optionsr_logs/activity/` in every Lead subprocess's env (resolved via
+`git rev-parse --path-format=absolute --git-common-dir`).
+
+### Evidence-chain verifier
+
+`scripts/verify_evidence_chain.py` is the loud, operator/CI-runnable audit tool:
+
+```bash
+# Point at the main checkout:
+python scripts/verify_evidence_chain.py \
+  --repo-root /path/to/optionsrr
+
+# Default (uses the repo containing the script):
+python scripts/verify_evidence_chain.py
+```
+
+Checks:
+
+| Check | What it flags |
+|---|---|
+| (a) Manifest N vs `trial_logged` events | Duplicate-N events (S2-V6), lost increments, stale manifest |
+| (b) Prereg-commit reachability | Prereg paths not reachable from `research-evidence` or `main` |
+| (c) Cemetery row count vs `cemetery_write` events | Event sum > parquet rows (accounting error) |
+
+Pre-ledger cemetery rows (written before the activity log existed) are reported
+as `INFO`, not `FINDING`.  Exit 0 = clean; exit 1 = one or more divergences.
+
+A CI job (`.github/workflows/evidence_chain.yml`) runs the verifier on every
+push and PR in **report-only mode** (`continue-on-error: true`); flipping to
+blocking is a later operator decision.

@@ -37,6 +37,44 @@ __all__ = [
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _GUILD_HOOK = _REPO_ROOT / ".claude" / "hooks" / "guild-check.sh"
+
+
+def _resolve_main_repo_root(start: Path = _REPO_ROOT) -> Path:
+    """Return the root of the *main* repository checkout.
+
+    When this module is imported from a git worktree, ``_REPO_ROOT`` (derived
+    from ``__file__``) resolves to the worktree root, not the main checkout.
+    Using ``git rev-parse --git-common-dir`` obtains the shared ``.git``
+    directory path — its parent is always the main repository root regardless
+    of which worktree the calling process lives in.
+
+    Falls back to ``start`` on any error (git unavailable, not a git repo).
+    ``--path-format=absolute`` (git ≥ 2.31) ensures an absolute path is
+    returned in both the main checkout and worktree cases; the
+    ``(start / out).resolve()`` branch handles older gits that return a
+    relative path.
+    """
+    try:
+        out = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(start),
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-common-dir",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        git_common_dir = Path(out) if Path(out).is_absolute() else (start / out).resolve()
+        return git_common_dir.parent
+    except (subprocess.CalledProcessError, OSError):
+        return start  # fail-open: use the module-file-relative root
+
+
+_MAIN_REPO_ROOT = _resolve_main_repo_root()
 _DEFAULT_CLAUDE_BIN = "claude"
 # bypassPermissions is required for headless `-p` Leads: `acceptEdits` only
 # auto-approves file edits and blocks all Bash (git/gh/uv/pytest), which has
@@ -178,6 +216,13 @@ def build_lead_invocation(
         argv += ["--model", model]
     env = dict(base_env if base_env is not None else os.environ)
     env["ACTIVE_GUILD"] = guild  # the hook reads this
+    # Route the Lead's activity-log writes to the main repository's durable
+    # ledger (not the disposable worktree copy).  setdefault so an operator-
+    # exported override wins, mirroring how SWARM_GH_TOKEN is operator-supplied.
+    env.setdefault(
+        "OPTIONSRR_ACTIVITY_ROOT",
+        str(_MAIN_REPO_ROOT / "optionsr_logs" / "activity"),
+    )
     _harden_github_credentials(env, worktree)
     return LeadInvocation(
         guild=guild,
@@ -229,17 +274,19 @@ def _install_guild_hook(worktree: Path) -> None:
     for event in ("pre-commit", "pre-push"):
         hook = hooks_dir / event
         mode = "--staged" if event == "pre-commit" else "--push"
-        hook.write_text(
-            f'#!/usr/bin/env bash\nexec "{_GUILD_HOOK}" {mode}\n', encoding="utf-8"
-        )
+        hook.write_text(f'#!/usr/bin/env bash\nexec "{_GUILD_HOOK}" {mode}\n', encoding="utf-8")
         hook.chmod(0o755)
     subprocess.run(
         ["git", "-C", str(worktree), "config", "extensions.worktreeConfig", "true"],
-        check=False, capture_output=True, text=True,
+        check=False,
+        capture_output=True,
+        text=True,
     )
     subprocess.run(
         ["git", "-C", str(worktree), "config", "--worktree", "core.hooksPath", str(hooks_dir)],
-        check=False, capture_output=True, text=True,
+        check=False,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -270,8 +317,13 @@ def spawn_lead(
     branch = f"lead/{guild}/{short}"
 
     invocation = build_lead_invocation(
-        guild, wo, worktree, branch,
-        claude_bin=claude_bin, permission_mode=permission_mode, model=model,
+        guild,
+        wo,
+        worktree,
+        branch,
+        claude_bin=claude_bin,
+        permission_mode=permission_mode,
+        model=model,
     )
     if dry_run:
         return invocation
