@@ -266,39 +266,83 @@ def _derive_monies_forecast(
         logger.warning(
             "orats_lake.iv_fcst_ratio.no_atm: %s of %s %s dates lack an ATM(delta=50) "
             "forecast within ±%sd of the 20-DTE horizon → iv_fcst_ratio=NaN there",
-            n_dates - n_usable, n_dates, ticker, _TENOR_FALLBACK_DTE,
+            n_dates - n_usable,
+            n_dates,
+            ticker,
+            _TENOR_FALLBACK_DTE,
         )
 
     # 2. 30-day ATM implied IV (already decimal) from summaries over the same window.
     summaries = load_iv(
-        ticker, "summaries", start=start, end=end,
-        out_uri=out_uri, cache_dir=cache_dir, client_factory=client_factory,
+        ticker,
+        "summaries",
+        start=start,
+        end=end,
+        out_uri=out_uri,
+        cache_dir=cache_dir,
+        client_factory=client_factory,
     )
     if len(summaries) == 0 or "iv_30d_smv" not in summaries.columns:
         logger.warning(
             "orats_lake.iv_fcst_ratio.no_implied: summaries.iv_30d_smv unavailable for "
-            "%s over %s..%s → iv_fcst_ratio=NaN", ticker, start, end,
+            "%s over %s..%s → iv_fcst_ratio=NaN",
+            ticker,
+            start,
+            end,
         )
         return df.assign(iv_fcst_ratio=float("nan"), iv_fcst_ratio_pctile_1y=float("nan"))
 
     # 3. Ratio + trailing-252d percentile on a date-aligned, ascending series.
     imp = summaries[["trade_date", "iv_30d_smv"]].copy()
     imp["_jd"] = pd.to_datetime(imp["trade_date"]).dt.normalize()
+
+    # Coverage tripwire (S3-V5): warn when summaries implied leg ends before the
+    # requested window end, producing a silent NaN iv_fcst_ratio tail.
+    summaries_max_ts = pd.to_datetime(imp["trade_date"]).max()
+    summaries_max_ts = summaries_max_ts.normalize()
+    summaries_max_date = summaries_max_ts.date()
+    if summaries_max_date < end:
+        # Count forecast dates that fall beyond summaries coverage — these are the
+        # trigger-blind trading days for which iv_fcst_ratio will be NaN.
+        fcst_max_jd = fcst20["_jd"].max()
+        blind_days = (
+            int(fcst20.loc[fcst20["_jd"] > summaries_max_ts, "_jd"].nunique())
+            if fcst_max_jd > summaries_max_ts
+            else 0
+        )
+        logger.warning(
+            "orats_lake.iv_fcst_ratio.coverage_truncated: summaries implied leg for %s ends %s "
+            "but %s requested through %s -> iv_fcst_ratio=NaN for %s trigger-blind trading day(s)",
+            ticker,
+            summaries_max_date,
+            ticker,
+            end,
+            blind_days,
+        )
+
     joined = (
         fcst20.merge(imp[["_jd", "iv_30d_smv"]], on="_jd", how="left")
         .sort_values("_jd")
         .reset_index(drop=True)
     )
-    joined["iv_fcst_ratio"] = joined["iv_30d_smv"] / joined["_fcst_atm20"].replace(0.0, float("nan"))
+    joined["iv_fcst_ratio"] = joined["iv_30d_smv"] / joined["_fcst_atm20"].replace(
+        0.0, float("nan")
+    )
     joined["iv_fcst_ratio_pctile_1y"] = (
         joined["iv_fcst_ratio"].rolling(window=252, min_periods=63).rank(pct=True) * 100.0
     )
 
     # 4. Broadcast the per-date scalars back onto every row of the source frame.
-    return df.merge(
+    # attrs are destroyed by merge (pandas 2.x), so capture the result and set them
+    # after the merge so downstream callers (campaign runner, reports) can surface
+    # the coverage end.
+    out = df.merge(
         joined[["trade_date", "iv_fcst_ratio", "iv_fcst_ratio_pctile_1y"]],
-        on="trade_date", how="left",
+        on="trade_date",
+        how="left",
     )
+    out.attrs["iv_fcst_ratio_coverage_end"] = summaries_max_date.isoformat()
+    return out
 
 
 def load_iv(
@@ -383,8 +427,13 @@ def load_iv(
         out = _normalize_cores_iv(out)
     if dataset == "monies_forecast":
         out = _derive_monies_forecast(
-            out, tk, start, end,
-            out_uri=out_uri, cache_dir=cache_dir, client_factory=client_factory,
+            out,
+            tk,
+            start,
+            end,
+            out_uri=out_uri,
+            cache_dir=cache_dir,
+            client_factory=client_factory,
         )
     return out
 
