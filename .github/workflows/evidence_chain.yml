@@ -1,0 +1,42 @@
+name: evidence_chain
+
+# Report-only verifier for the research evidence chain (AUDIT-DURABILITY).
+# Source: docs/architecture/persistence.md §trial/ledger-durability.
+#
+# Runs verify_evidence_chain.py and prints findings; the job ALWAYS succeeds
+# (continue-on-error: true) so it never blocks a required CI check.
+# Flipping to blocking is a deliberate later operator decision.
+#
+# Requires git history for the prereg-reachability check (fetch-depth: 0),
+# matching the trial_manifest_guard pattern.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  evidence_chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (with full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pandas + pyarrow (verifier deps)
+        run: pip install pandas pyarrow --quiet
+
+      - name: Run evidence-chain verifier (report-only)
+        continue-on-error: true
+        run: |
+          echo "evidence_chain: report-only mode — findings printed but job always succeeds"
+          python scripts/verify_evidence_chain.py || true
+          echo "evidence_chain: verifier complete (non-zero exit above is expected until chain is clean)"

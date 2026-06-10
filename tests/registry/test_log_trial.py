@@ -50,11 +50,28 @@ log_trial_mod = _load_log_trial()
 
 @pytest.fixture()
 def tmp_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Redirect MANIFEST_PATH and LOCK_PATH to a temp directory."""
+    """Redirect MANIFEST_PATH, LOCK_PATH, and REPO_ROOT to a temp directory.
+
+    REPO_ROOT is also redirected so the HEAD-ancestry guard's git calls operate
+    on an empty non-git directory — they return non-zero / OSError, which the
+    guard treats as "tolerate, proceed", keeping these pre-existing tests green.
+
+    OPTIONSRR_ACTIVITY_ROOT is set to a temp subdirectory so any activity-log
+    writes from _try_activity_log / _push_after_commit (e.g. persist.trial_commit_failed
+    emitted when the commit fails because REPO_ROOT is not a git dir) land in the
+    isolated tmp dir rather than polluting the real optionsr_logs/activity/ ledger.
+    """
     manifest = tmp_path / "trial_manifest.json"
     lock = Path(str(manifest) + ".lock")
     monkeypatch.setattr(log_trial_mod, "MANIFEST_PATH", manifest)
     monkeypatch.setattr(log_trial_mod, "LOCK_PATH", lock)
+    # Point git operations at a non-git directory so the ancestry/regression-belt
+    # guards fail gracefully (tolerate mode) rather than comparing against the
+    # real committed manifest.
+    monkeypatch.setattr(log_trial_mod, "REPO_ROOT", tmp_path)
+    # Isolate all activity-log writes to the tmp directory.
+    activity_root = tmp_path / "activity"
+    monkeypatch.setenv("OPTIONSRR_ACTIVITY_ROOT", str(activity_root))
     return manifest
 
 

@@ -15,6 +15,27 @@ password / bearer shapes, plus account-number masking to the last 4). A logging
 failure is itself logged and surfaced to the structured stream but **never crashes
 the caller** -- observability must not take down an execution path.
 
+Canonical activity root convention
+-----------------------------------
+The module-level constant ``ACTIVITY_ROOT`` is derived from ``__file__`` (the
+repository root four parents up from ``src/optionsr/lib/activity_log.py``).
+When a process runs inside a **git worktree** (e.g. a swarm Lead spawned by
+``launcher.py``), ``__file__`` resolves into the *worktree* tree, so the
+default ``ACTIVITY_ROOT`` points at the *disposable* worktree's
+``optionsr_logs/activity/`` — which is deleted with it.
+
+To route ledger writes to the **main repository** instead, set the environment
+variable ``OPTIONSRR_ACTIVITY_ROOT`` to an absolute path *before* spawning any
+process that calls :func:`log_activity`.  The override is resolved at
+**write/read time** (not at import time), so ``monkeypatch.setenv`` and
+subprocess env-injection both work correctly.  When the variable is unset the
+default ``ACTIVITY_ROOT`` is used unchanged.
+
+The swarm launcher (``optionsr.agents.swarm.launcher``) sets
+``OPTIONSRR_ACTIVITY_ROOT`` in every Lead subprocess's environment, pointing at
+the main repository's ``optionsr_logs/activity/`` (resolved via
+``git rev-parse --git-common-dir``).
+
 Built only on ``optionsr.lib.structured_log.emit_event`` (no new dependencies).
 Import hygiene (LOCK-007): standard library plus ``optionsr.lib.structured_log`` only;
 this module must not import any higher layer.
@@ -40,6 +61,32 @@ _logger = logging.getLogger("optionsr.activity")
 # Repo root: this file is src/optionsr/lib/activity_log.py
 #   parents[0]=lib  parents[1]=optionsr  parents[2]=src  parents[3]=repo root
 ACTIVITY_ROOT = Path(__file__).resolve().parents[3] / "optionsr_logs" / "activity"
+
+# Environment-variable name for the canonical-root override (see module docstring).
+_ACTIVITY_ROOT_ENV = "OPTIONSRR_ACTIVITY_ROOT"
+
+
+def _resolve_activity_root(override: Path | None = None) -> Path:
+    """Return the effective activity root.
+
+    Priority (highest to lowest):
+    1. The *override* argument passed by the caller (e.g. from a module-level
+       ``_ACTIVITY_ROOT`` constant or a test fixture).
+    2. The ``OPTIONSRR_ACTIVITY_ROOT`` environment variable (set by the swarm
+       launcher so worktree Leads write into the main repo's ledger).
+    3. The module-level ``ACTIVITY_ROOT`` constant (default, derived from
+       ``__file__``).
+
+    Resolved at call time so ``monkeypatch.setenv`` and subprocess
+    env-injection both take effect without an import reload.
+    """
+    if override is not None:
+        return override
+    env_val = os.environ.get(_ACTIVITY_ROOT_ENV, "").strip()
+    if env_val:
+        return Path(env_val)
+    return ACTIVITY_ROOT
+
 
 # Keys whose *values* are secrets and must be fully redacted, matched
 # case-insensitively as a substring of the field name.
@@ -121,7 +168,7 @@ def redact(value: Any, *, _key: str | None = None) -> Any:
     if (
         _key is not None
         and _is_account_key(_key)
-        and isinstance(value, (str, int))
+        and isinstance(value, str | int)
         and not isinstance(value, bool)
     ):
         return _mask_account(value)
@@ -161,8 +208,12 @@ def log_activity(
 
     Never raises: a write failure is logged to the structured stream and
     swallowed so the calling execution path is never taken down by logging.
+
+    The effective activity root is resolved at call time via
+    :func:`_resolve_activity_root` so the ``OPTIONSRR_ACTIVITY_ROOT``
+    environment variable is honoured even when it was set after import.
     """
-    root = activity_root if activity_root is not None else ACTIVITY_ROOT
+    root = _resolve_activity_root(activity_root)
     ts = _utc_now_iso_ms()
     redacted = redact(dict(fields))
     safe_fields: dict[str, Any] = redacted if isinstance(redacted, dict) else {}
@@ -211,8 +262,12 @@ def read_activity(
     *,
     activity_root: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Read back the JSONL records for one ``domain``/``day`` (for replay/tests)."""
-    root = activity_root if activity_root is not None else ACTIVITY_ROOT
+    """Read back the JSONL records for one ``domain``/``day`` (for replay/tests).
+
+    The effective activity root is resolved at call time via
+    :func:`_resolve_activity_root` so ``OPTIONSRR_ACTIVITY_ROOT`` is honoured.
+    """
+    root = _resolve_activity_root(activity_root)
     path = _day_file(root, domain, day)
     if not path.is_file():
         return []
