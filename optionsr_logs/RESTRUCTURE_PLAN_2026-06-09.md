@@ -157,9 +157,9 @@ Three panels:
 Systematized candidate generation feeding the existing prereg→campaign→gate loop: grids over
 (system × threshold × structure × book), BH-FDR family-wise control (already in `gates.py`),
 cemetery-aware, trial-manifest-honest. **Reference: `github.com/CharlesC63/optionspro-tradestation`
-(private)** plus the Options Ultra Scanner / ADS mining systems it contains — unreachable from
-this session; unblock by connecting the GitHub connector or cloning the repo into the
-workspace folder. Design doc follows access.
+(private)** plus the Options Ultra Scanner / ADS mining systems it contains — UNBLOCKED 2026-06-10: operator uploaded the repo. Design doc:
+`docs/design/ADS_ALPHA_MINING_AND_SCANNER_DESIGN_2026-06-10.md` (6-PR build split
+MINE-01..03 + DASH-01..03, mechanism-rule + single-gate + no-Polygon adaptations).
 
 ## Sequencing
 
