@@ -57,7 +57,7 @@ hand-computed unit test (`tests/indicators/tos/test_primitives.py`):
 
 - **Squeeze Ultra:** `Length=21`, `nBB=2.0`, Keltner mults 1.0/1.5/2.0, EMA stack 8/13/21.
 - **Ready Aim Fire:** `ProLength=28`, `OverboughtOversold=1.2`; StochasticFull K=5/8/17 slowing 3/5/5 EXPONENTIAL; `TEMA(close,28)`; `savg = GetValue(TEMA, 14)` (a 14-bar **lag**, causal); `matr = 0.5·ATR(10)`; `ADX(14)`. **FIRE** = MajorBuy (Fisher turn-up) with `f3 ≤ −1.2` **and** `SC > 1` (`+3`); mirror for sell (`−3`).
-- **Quant Pivots:** weekly pivots from daily bars, `averagingPeriod=30`, `H2L2_SD=1.0`; rolling stats use **only completed prior weeks** (leak-free).
+- **Quant Pivots:** weekly pivots from daily bars, `averagingPeriod=30`, `H2L2_SD=1.0`; rolling stats use **only completed prior weeks** (leak-free). `analysis_period` is chartered `WEEK | MONTH | QUARTER` (PR-IND-GAPS-040 — Weekly Wires trades monthly/quarterly L1/L2 levels too): `WEEK` is the canonical default, **regression-pinned byte-identical at generation** (bit-for-bit vs `main` @ d23f6e3; the CI comparison allows 1e-12 for cross-platform 1-ULP float-kernel variance); MONTH/QUARTER apply the same completed-prior-periods leak-free statistics to calendar-month/quarter grouping (truncation-invariance enforced for all three).
 - **Momentum Continuation:** `signalWindow=5`, BB(20,2), MACD(12,26,9), `VA=SMA(volume,50)`.
 - **10x Bar:** `DMIlength=14`, `ADXThreshold=20`, `volumeAvg=20`, `volumePct=50`.
 - **HOLB LOHB V2 / Momentum Reversal:** `lookback=21`, `signalWindow=5`.
@@ -92,10 +92,18 @@ hand-computed unit test (`tests/indicators/tos/test_primitives.py`):
 
 ## Status flags
 
-- **`EmaFibStack` is a CANONICAL SPEC awaiting operator confirmation.** Its TOS
-  original ("StackedEMAs") was not uploaded; the implemented spec is the
-  unambiguous fib-EMA stack (EMA 8/13/21/34/55/89, alignment/slope/onset states).
-  If the operator supplies the StackedEMAs source, rebuild from it.
+- **`EmaFibStack` is a CANONICAL SPEC — ribbon presets per the recorded operator
+  decision 2026-06-09** (`optionsr_logs/RESTRUCTURE_PLAN_2026-06-09.md`, "Operator
+  decisions recorded" item 3; LOCK-034 D9; shipped by PR-IND-GAPS-040). Its TOS
+  original ("StackedEMAs") was not uploaded; the implemented spec is the unambiguous
+  fib-EMA stack (alignment/slope/onset states over the ribbon). The ribbon is
+  parameterized with named presets: `EmaFibStackParams.fib_full()`
+  (8/13/21/34/55/89 — the DEFAULT, regression-pinned **byte-identical at generation** — bit-for-bit vs `main` @ d23f6e3, 1e-12 CI tolerance for cross-platform float kernels — to the
+  pre-preset implementation) and `EmaFibStackParams.zone_8_13_21()` (the Squeeze
+  Ultra entry-zone ribbon, EMA 8/13/21). `RAF_8_21_34_55_89` (the RAF Pro deck's
+  stack — no 13) is recorded as a defined-but-INACTIVE candidate constant, awaiting
+  operator confirmation that it matters. If the operator supplies the StackedEMAs
+  source, rebuild from it.
 - **`B3Ensemble` is excluded** from this layer by operator directive; the legacy
   module remains only for the dead Strategy-005 consumer.
 - **No thesis/backtest/strategy work** is implied by this catalog — it documents
@@ -223,3 +231,37 @@ formula changes". `tests/indicators/tos/test_intraday_branches.py` proves all 13
 run + stay truncation-invariant on 5-min/15-min `DatetimeIndex` frames and that
 `iso_week_id` / True-Momentum weekly cadence / Quant-Pivots completed-week stats
 behave correctly on intraday timestamps.
+
+---
+
+# Plainly-named indicator `optionsr.indicators.price_channels` (operator-authorized addition, 2026-06-10)
+
+> **PR-IND-GAPS-040 item 2.** The layupSAT channel toolkit — **canonical spec from the
+> operator deck, plainly-named equivalent, NOT a TOS port** (no script was uploaded with
+> the deck; never claimed as a clone — the TrendSpider Group-B discipline). Decision
+> record `optionsr_logs/decisions/PRICE_CHANNELS_INDICATOR_2026-06-10.md` (LOCK-034 D9;
+> closes import-audit Gap 4; LOCK-008 intake budget 1/5 for 2026-W24). It is **NOT**
+> added to `ALL_INDICATORS` (13/225) or `ALL_TSP_INDICATORS` (8/112) — those rosters
+> are RULE and unchanged; this module lives separately at the indicators root.
+
+| Class | Original | Sub-parts | Primary `values` |
+|---|---|---:|---|
+| `PriceChannels` | layupSAT deck (spec only, no script) | 9 | `pct_21` (channel-%) |
+
+Per window `N ∈ windows` (default `(21, 252)`, parameterized, in **bars** — trading
+days on the canonical DAILY branch):
+
+- `upper_N` — rolling `N`-bar max of `high`; `lower_N` — rolling `N`-bar min of `low`.
+- `mid_N` — `(upper_N + lower_N) / 2` (the layup mean-reversion target).
+- `pct_N` — **channel-%**: `100·(close − lower_N)/(upper_N − lower_N)` ∈ [0, 100]
+  (current bar inside its own trailing window; a flat zero-width channel publishes 50.0).
+
+**9 sub-parts on defaults** (8 metadata + `values` aliasing `pct_21`). Warm-up (< `N`
+bars) is NaN. Causality is BLOCKING: every sub-part passes the same
+truncation-invariance probe as the `tos`/`tsp` suites
+(`tests/indicators/test_price_channels.py`, 25 tests incl. hand-computed goldens).
+Feature-registry cards: `feature_registry/cards/price_channels__*.yaml` (8, seeded
+`trial_count: 0`). Feeds the **Layups (H1)** system; channel-% is also a chartered
+scanner column (LOCK-034 D7).
+
+Run `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.price_channels import PriceChannels"`.

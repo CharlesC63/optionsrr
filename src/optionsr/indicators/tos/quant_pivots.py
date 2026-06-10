@@ -5,6 +5,18 @@ Implemented strictly from the ThinkScript original
 aggregation branch is canonical: the chart is drawn on DAILY bars while the
 pivots are projected from WEEKLY (``analysisPeriod = WEEK``) aggregation.
 
+``analysis_period`` is chartered as ``WEEK | MONTH | QUARTER``
+(PR-IND-GAPS-040 item 1, LOCK-034 D9): the Weekly Wires system trades monthly
+and quarterly L1/L2 levels too ("monthly levels -> weekly chart + weekly
+21 EMA; quarterly -> monthly chart"). ``WEEK`` remains the canonical default —
+its output is regression-pinned byte-identical at generation (with a 1e-12 CI
+tolerance for cross-platform float kernels) in
+``tests/indicators/tos/test_quant_pivots.py``. MONTH and QUARTER apply the
+SAME completed-prior-periods leak-free statistics below to calendar-month /
+calendar-quarter grouping (no formula change; the grouping key is the only
+thing that varies). ``YEAR`` exists in the grouping helper for engineering
+completeness but is not a chartered period.
+
 What the study does
 -------------------
 For each analysis period (a *week*, here) it projects horizontal pivot levels
@@ -78,8 +90,12 @@ class QuantPivotsParams:
     """Canonical DAILY-bar / WEEKLY-pivot parameters.
 
     Attributes:
-        analysis_period: Aggregation period for the pivots. ``"WEEK"`` is the
-            canonical DAILY branch (daily bars, weekly pivots).
+        analysis_period: Aggregation period for the pivots — ``"WEEK"`` |
+            ``"MONTH"`` | ``"QUARTER"`` (chartered set, PR-IND-GAPS-040).
+            ``"WEEK"`` is the canonical DAILY branch (daily bars, weekly
+            pivots; regression-pinned default). MONTH / QUARTER serve the
+            Weekly Wires monthly/quarterly L1/L2 levels with the same
+            leak-free completed-prior-periods statistics.
         averaging_period: Rolling window (in *periods*) for the up/down stats.
             TOS ``averagingPeriod`` = 30 for sub-quarter periods.
         h2l2_standard_deviations: Multiplier ``k`` on the StDev term for the
@@ -95,10 +111,13 @@ def _period_key(index: pd.DatetimeIndex, analysis_period: str) -> pd.Index:
     """Causal grouping key mapping each daily bar to its analysis period.
 
     WEEK uses ISO (year, week) so that the week boundary is fixed and known in
-    advance — no look-ahead. MONTH/QUARTER/YEAR are supported for completeness.
-    The key is *monotonic-compatible*: equal-and-adjacent for bars in the same
-    period, and strictly later for a later period, so a plain ``factorize`` of
-    the contiguous runs yields the correct period ordinal.
+    advance — no look-ahead. MONTH and QUARTER use calendar-month /
+    calendar-quarter keys (boundaries equally fixed and known in advance —
+    chartered periods, PR-IND-GAPS-040); YEAR is retained for engineering
+    completeness only. The key is *monotonic-compatible*: equal-and-adjacent
+    for bars in the same period, and strictly later for a later period, so a
+    plain ``factorize`` of the contiguous runs yields the correct period
+    ordinal.
     """
     ap = analysis_period.upper()
     if ap == "WEEK":

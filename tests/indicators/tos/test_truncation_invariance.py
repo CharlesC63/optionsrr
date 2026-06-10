@@ -20,6 +20,12 @@ import pytest
 
 from optionsr.indicators._base import IndicatorResult
 from optionsr.indicators.tos import ALL_INDICATORS
+from optionsr.indicators.tos.ema_fib_stack import (
+    RAF_8_21_34_55_89,
+    EmaFibStack,
+    EmaFibStackParams,
+)
+from optionsr.indicators.tos.quant_pivots import QuantPivots, QuantPivotsParams
 
 # Past every indicator's warmup (HiLo P1=99, SwingLevels lookForward=100,
 # TM/TMS HTF weeks, b3-free): cut well into a long mixed-regime series.
@@ -106,6 +112,74 @@ def test_every_subpart_is_truncation_invariant(ind_cls) -> None:
         "A causal indicator's value at bar t must not change when future bars "
         "are appended."
     )
+
+
+# Chartered non-default parameterizations (PR-IND-GAPS-040): the QuantPivots
+# MONTH/QUARTER analysis periods and the EmaFibStack ribbon presets must be
+# exactly as causal as the defaults. Reduced averaging windows are included so
+# the MONTH/QUARTER pivot LEVELS are defined (non-NaN) at the cut points —
+# with the default 30-period window a 900-bar frame leaves QUARTER levels in
+# warm-up and the comparison would be vacuously NaN-vs-NaN.
+PARAM_VARIANTS = (
+    ("QuantPivots-MONTH", lambda: QuantPivots(QuantPivotsParams(analysis_period="MONTH"))),
+    (
+        "QuantPivots-MONTH-avg6",
+        lambda: QuantPivots(QuantPivotsParams(analysis_period="MONTH", averaging_period=6)),
+    ),
+    (
+        "QuantPivots-QUARTER-avg4",
+        lambda: QuantPivots(QuantPivotsParams(analysis_period="QUARTER", averaging_period=4)),
+    ),
+    ("EmaFibStack-zone_8_13_21", lambda: EmaFibStack(EmaFibStackParams.zone_8_13_21())),
+    ("EmaFibStack-fib_full", lambda: EmaFibStack(EmaFibStackParams.fib_full())),
+    (
+        "EmaFibStack-raf-candidate",
+        lambda: EmaFibStack(EmaFibStackParams(lookbacks=RAF_8_21_34_55_89)),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    "factory", [v[1] for v in PARAM_VARIANTS], ids=[v[0] for v in PARAM_VARIANTS]
+)
+def test_chartered_param_variants_are_truncation_invariant(factory) -> None:
+    """Non-default chartered params are held to the same no-look-ahead bar."""
+    full = _numeric_subparts(factory().compute(_DF))
+    assert full, "variant exposed no numeric sub-parts"
+    offenders: list[str] = []
+    for name, series in full.items():
+        max_abs, n_cmp = _max_truncation_delta(factory, name, series)
+        if n_cmp and max_abs > TOL:
+            offenders.append(f"{name} (maxΔ={max_abs:.3e})")
+    assert not offenders, (
+        f"chartered variant has LOOK-AHEAD sub-part(s): {offenders}. "
+        "A causal indicator's value at bar t must not change when future bars "
+        "are appended."
+    )
+
+
+def test_reduced_window_variants_have_defined_levels_at_cuts() -> None:
+    """Guard against vacuous NaN-vs-NaN passes for the QuantPivots variants.
+
+    The guard must anchor at NON-trivial cuts: CUTS[-1] = N-1 truncates
+    nothing (compute(full) vs compute(full) passes for any indicator), so a
+    warm-up that silently crept past the interior cuts would otherwise turn
+    the pivot-level comparisons into NaN-vs-NaN everywhere it matters. The
+    reduced-window variants must be live from the FIRST cut; the
+    default-window MONTH variant warms up later and must be live by the
+    second-to-last cut.
+    """
+    for label, factory in PARAM_VARIANTS:
+        if not label.startswith("QuantPivots"):
+            continue
+        res = factory().compute(_DF)
+        h1 = res.metadata["h1"]
+        anchor = CUTS[0] if "avg" in label else CUTS[-2]
+        assert h1.iloc[anchor] == h1.iloc[anchor], (
+            f"{label}: h1 still NaN at cut {anchor} — the truncation "
+            "comparison for pivot levels would be vacuous at the cuts that "
+            "can actually detect a leak"
+        )
 
 
 def test_probe_detects_planted_lookahead() -> None:

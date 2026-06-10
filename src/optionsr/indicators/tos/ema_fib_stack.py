@@ -1,12 +1,27 @@
-"""EMA Fib Stack — CANONICAL SPEC (no TOS original; awaiting operator confirmation).
+"""EMA Fib Stack — CANONICAL SPEC (no TOS original; presets per operator decision 2026-06-09).
 
 There is **no ThinkScript original** for this indicator in
 ``docs/indicators/originals/ORIGINALS_thinkscript.md`` (lines 10-11 explicitly
 note ``ema_fib_stack``'s source ``StackedEMAs`` is NOT among the 12 uploaded
 scripts and was flagged to the operator). This module therefore implements the
-**canonical, unambiguous Fibonacci-EMA stack** described in the build brief, and
-``special_handling`` flags it as a CANONICAL SPEC awaiting operator confirmation
-of the real ``StackedEMAs`` source. Do not treat this as a verbatim port.
+**canonical, unambiguous Fibonacci-EMA stack** described in the build brief.
+Do not treat this as a verbatim port.
+
+The open "awaiting operator confirmation" flag was resolved by the operator on
+2026-06-09 (recorded in ``optionsr_logs/RESTRUCTURE_PLAN_2026-06-09.md``,
+"Operator decisions recorded" item 3; chartered by LOCK-034 D9; shipped by
+PR-IND-GAPS-040): the ribbon is **parameterized**, with two named presets —
+
+* ``EmaFibStackParams.fib_full()`` — 8/13/21/34/55/89, the **DEFAULT**,
+  regression-pinned byte-identical at generation (1e-12 CI tolerance) to the
+  pre-preset implementation (``tests/indicators/tos/test_ema_fib_stack.py``).
+* ``EmaFibStackParams.zone_8_13_21()`` — the Squeeze Ultra **entry-zone
+  ribbon** (EMA 8/13/21), with the same alignment/slope/onset states computed
+  over those three EMAs.
+
+plus the defined-but-INACTIVE candidate constant ``RAF_8_21_34_55_89`` (see
+its comment). If the operator ever supplies the real ``StackedEMAs`` source,
+rebuild from it.
 
 Canonical specification (DAILY branch, EXPONENTIAL averaging)
 -------------------------------------------------------------
@@ -52,19 +67,50 @@ import pandas as pd
 from optionsr.indicators._base import Indicator, IndicatorResult
 from optionsr.indicators.tos import _primitives as P
 
+# Defined-but-INACTIVE candidate preset (operator decision 2026-06-09): the RAF
+# Pro deck (slide ~p.585 of the extract) states John's stack as 8/21/34/55/89 —
+# no 13. Recorded so the ribbon is on file, but NOT exposed as a preset
+# constructor and not used by any default until the operator confirms it
+# matters. Activation = a new preset classmethod + tests + catalog row.
+RAF_8_21_34_55_89: tuple[int, ...] = (8, 21, 34, 55, 89)
+
 
 @dataclass(frozen=True)
 class EmaFibStackParams:
-    """Canonical DAILY parameters: Fibonacci EMA lookbacks, EXPONENTIAL."""
+    """Canonical DAILY parameters: Fibonacci EMA lookbacks, EXPONENTIAL.
+
+    Named presets (operator decision 2026-06-09, PR-IND-GAPS-040):
+    ``fib_full()`` (the default ribbon, unchanged) and ``zone_8_13_21()``
+    (the Squeeze Ultra entry-zone ribbon).
+    """
 
     lookbacks: tuple[int, ...] = (8, 13, 21, 34, 55, 89)
+
+    @classmethod
+    def fib_full(cls) -> EmaFibStackParams:
+        """The full Fibonacci ribbon 8/13/21/34/55/89 — the DEFAULT.
+
+        Identical to ``EmaFibStackParams()``; regression-pinned byte-identical
+        to the pre-preset implementation.
+        """
+        return cls()
+
+    @classmethod
+    def zone_8_13_21(cls) -> EmaFibStackParams:
+        """The Squeeze Ultra entry-zone ribbon: EMA 8/13/21.
+
+        Alignment / slope / onset states are computed over those three EMAs
+        (same formulas, shorter ladder — additive parameterization, no
+        formula change).
+        """
+        return cls(lookbacks=(8, 13, 21))
 
 
 class EmaFibStack(Indicator):
     """Fibonacci-EMA stack: alignment, ladder-slope, regime onset/state.
 
-    CANONICAL SPEC — no TOS original; see module docstring and
-    ``special_handling`` in the structured summary.
+    CANONICAL SPEC — no TOS original; see module docstring (presets per the
+    recorded operator decision 2026-06-09).
     """
 
     name = "EMA Fib Stack"
