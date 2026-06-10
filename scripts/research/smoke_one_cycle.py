@@ -30,6 +30,7 @@ No live-order / broker path is reachable. The kill file
 from __future__ import annotations
 
 import sys
+import uuid
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -38,10 +39,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 def main() -> int:
     # Reuse the exact production wiring, armed in-process for one cycle only.
     sys.path.insert(0, str(_REPO_ROOT / "scripts" / "research"))
-    from run_loop_cycle import build_loop_config  # type: ignore[import-not-found]
+    from run_loop_cycle import _ACTIVITY_ROOT, build_loop_config  # type: ignore[import-not-found]
 
     from optionsr.agents.research.auth import AnthropicAuthError, resolve_anthropic_key
     from optionsr.agents.research.loop import run_cycle
+    from optionsr.lib.activity_log import log_activity
 
     try:
         resolve_anthropic_key()
@@ -51,7 +53,36 @@ def main() -> int:
 
     print("smoke: arming ONE supervised cycle (paper-only; live is unreachable)...")
     cfg = build_loop_config(enabled=True)
-    outcome = run_cycle(cfg)
+
+    # Capture the cycle's correlation id so the error tombstone can reference it.
+    last_cid: list[str] = [f"CYCLE-ERR-{uuid.uuid4().hex[:12]}"]
+    _inner_factory = cfg.cid_factory
+
+    def _capturing_factory() -> str:
+        cid = _inner_factory()
+        last_cid[0] = cid
+        return cid
+
+    cfg.cid_factory = _capturing_factory
+
+    try:
+        outcome = run_cycle(cfg)
+    except Exception as exc:
+        log_activity(
+            "research.cycle_error",
+            domain="research",
+            env="research",
+            actor="research_loop",
+            correlation_id=last_cid[0],
+            activity_root=_ACTIVITY_ROOT,
+            error_type=type(exc).__name__,
+            error=str(exc)[:500],
+        )
+        print(
+            f"smoke: CYCLE ERROR -- cid={last_cid[0]} " f"{type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
 
     print("\n=== cycle outcome ===")
     print(f"stage:           {outcome.stage}")

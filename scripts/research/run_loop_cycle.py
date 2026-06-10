@@ -371,7 +371,44 @@ def main() -> int:
     from optionsr.agents.research.loop import run_cycle
 
     cfg = build_loop_config(enabled=True)
-    outcome = run_cycle(cfg)
+
+    # Wrap the cid_factory so we can recover the cycle's correlation id in the
+    # except handler even if the exception escapes before run_cycle returns a
+    # CycleOutcome.  Falls back to "CYCLE-ERR-<uuid>" only if the factory itself
+    # never fired (e.g. exception thrown before run_cycle entered).
+    import uuid as _uuid
+
+    last_cid: list[str] = [f"CYCLE-ERR-{_uuid.uuid4().hex[:12]}"]
+    _inner_factory = cfg.cid_factory
+
+    def _capturing_factory() -> str:
+        cid = _inner_factory()
+        last_cid[0] = cid
+        return cid
+
+    cfg.cid_factory = _capturing_factory
+
+    try:
+        outcome = run_cycle(cfg)
+    except Exception as exc:
+        from optionsr.lib.activity_log import log_activity
+
+        log_activity(
+            "research.cycle_error",
+            domain="research",
+            env="research",
+            actor="research_loop",
+            correlation_id=last_cid[0],
+            activity_root=_ACTIVITY_ROOT,
+            error_type=type(exc).__name__,
+            error=str(exc)[:500],
+        )
+        print(
+            f"research-loop: CYCLE ERROR -- cid={last_cid[0]} " f"{type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        raise
+
     print(f"research-loop: cycle complete -- stage={outcome.stage} cid={outcome.correlation_id}")
     if outcome.hypothesis is not None:
         print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
