@@ -286,3 +286,270 @@ def test_missing_columns_raise():
     df = _build_df(WEEK_SPECS).drop(columns=["volume"])
     with pytest.raises(ValueError, match="missing required OHLCV"):
         QuantPivots().compute(df)
+
+
+# --- analysis_period = MONTH / QUARTER (PR-IND-GAPS-040 item 1) ----------------
+# The Weekly Wires system trades monthly and quarterly L1/L2 levels too
+# ("monthly levels -> weekly chart + weekly 21 EMA; quarterly -> monthly chart").
+# Same completed-prior-periods statistics, calendar-month / calendar-quarter
+# grouping. WEEK stays the canonical default (regression-pinned below).
+
+
+def _calendar_blocks(periods: list[tuple[int, int]], freq: str) -> list[pd.DatetimeIndex]:
+    """Business-day blocks for calendar periods given as (year, month) starts."""
+    blocks = []
+    for year, month in periods:
+        start = pd.Timestamp(year=year, month=month, day=1)
+        if freq == "MONTH":
+            end = start + pd.offsets.MonthEnd(0)
+        elif freq == "QUARTER":
+            end = start + pd.offsets.QuarterEnd(startingMonth=3)
+        else:  # pragma: no cover - test helper guard
+            raise ValueError(freq)
+        blocks.append(pd.bdate_range(start, end))
+    return blocks
+
+
+def _build_calendar_df(specs, day_blocks) -> pd.DataFrame:
+    """Daily OHLCV frame where calendar block i aggregates to specs[i] (O,H,L,C).
+
+    Mirrors ``_build_df``: bar0.open = O, the period high/low sit on interior
+    bars, the last bar closes at C, and every bar's hi/lo is clamped coherent.
+    """
+    o_col, h_col, l_col, c_col, v_col = [], [], [], [], []
+    idx_parts = []
+    for (po, ph, pl, pc), days in zip(specs, day_blocks, strict=True):
+        nb = len(days)
+        assert nb >= 3, "calendar period too short for the builder layout"
+        opens = [po] + [pc] * (nb - 1)
+        highs = [po, ph] + [pc] * (nb - 2)
+        lows = [po, pc, pl] + [pc] * (nb - 3)
+        closes = [pc] * nb
+        for i in range(nb):
+            hi = max(highs[i], opens[i], closes[i])
+            lo = min(lows[i], opens[i], closes[i])
+            o_col.append(opens[i])
+            h_col.append(hi)
+            l_col.append(lo)
+            c_col.append(closes[i])
+            v_col.append(1000.0)
+        idx_parts.append(days)
+    idx = pd.DatetimeIndex(np.concatenate([b.values for b in idx_parts]))
+    return pd.DataFrame(
+        {"open": o_col, "high": h_col, "low": l_col, "close": c_col, "volume": v_col},
+        index=idx,
+    )
+
+
+MONTH_STARTS = [(2021, 1), (2021, 2), (2021, 3), (2021, 4)]
+QUARTER_STARTS = [(2021, 1), (2021, 4), (2021, 7), (2021, 10)]
+
+
+def test_month_open_broadcast_uses_calendar_months():
+    blocks = _calendar_blocks(MONTH_STARTS, "MONTH")
+    df = _build_calendar_df(WEEK_SPECS, blocks)
+    res = QuantPivots(QuantPivotsParams(analysis_period="MONTH")).compute(df)
+    po = res.metadata["period_open"]
+    pc = res.metadata["period_count"]
+    pos = 0
+    for m, (spec, block) in enumerate(zip(WEEK_SPECS, blocks, strict=True)):
+        seg = po.iloc[pos : pos + len(block)]
+        assert (seg == spec[0]).all(), f"month {m} open not broadcast"
+        assert (pc.iloc[pos : pos + len(block)] == float(m + 1)).all()
+        pos += len(block)
+
+
+def test_month_pivot_levels_hand_computed():
+    """Golden MONTH case: averaging_period=2, hand-rolled stats off prior months."""
+    blocks = _calendar_blocks(MONTH_STARTS, "MONTH")
+    df = _build_calendar_df(WEEK_SPECS, blocks)
+    res = QuantPivots(QuantPivotsParams(analysis_period="MONTH", averaging_period=2)).compute(df)
+    up, down = _hand_up_down(WEEK_SPECS)
+
+    # month 2: O = 110; stats = SMA/pop-SD of (up[1], up[2]) i.e. months 0 and 1.
+    t = len(blocks[0]) + len(blocks[1])  # first daily bar of month 2
+    o = WEEK_SPECS[2][0]
+    ave_up = (up[1] + up[2]) / 2.0
+    up_sd = np.std([up[1], up[2]], ddof=0)
+    ave_down = (down[1] + down[2]) / 2.0
+    down_sd = np.std([down[1], down[2]], ddof=0)
+
+    h1 = o + (ave_up / 100.0) * o
+    h2 = o + ((ave_up + up_sd) / 100.0) * o
+    l1 = o - (ave_down / 100.0) * o
+    l2 = o - ((ave_down + down_sd) / 100.0) * o
+
+    assert res.metadata["ave_up"].iloc[t] == pytest.approx(ave_up)
+    assert res.metadata["up_sd"].iloc[t] == pytest.approx(up_sd)
+    assert res.metadata["h1"].iloc[t] == pytest.approx(h1)
+    assert res.metadata["h2"].iloc[t] == pytest.approx(h2)
+    assert res.metadata["l1"].iloc[t] == pytest.approx(l1)
+    assert res.metadata["l2"].iloc[t] == pytest.approx(l2)
+    assert h2 >= h1 >= o >= l1 >= l2
+    # constant across every daily bar of month 2 (levels are per-period)
+    assert (res.metadata["h2"].iloc[t : t + len(blocks[2])] == res.metadata["h2"].iloc[t]).all()
+    # months 0..1 are warm-up -> NaN
+    assert res.metadata["h1"].iloc[:t].isna().all()
+
+
+def test_quarter_pivot_levels_hand_computed():
+    blocks = _calendar_blocks(QUARTER_STARTS, "QUARTER")
+    df = _build_calendar_df(WEEK_SPECS, blocks)
+    res = QuantPivots(QuantPivotsParams(analysis_period="QUARTER", averaging_period=2)).compute(df)
+    up, down = _hand_up_down(WEEK_SPECS)
+
+    t = len(blocks[0]) + len(blocks[1])  # first daily bar of quarter 2
+    o = WEEK_SPECS[2][0]
+    ave_up = (up[1] + up[2]) / 2.0
+    up_sd = np.std([up[1], up[2]], ddof=0)
+    h2 = o + ((ave_up + up_sd) / 100.0) * o
+    assert res.metadata["h2"].iloc[t] == pytest.approx(h2)
+    ave_down = (down[1] + down[2]) / 2.0
+    down_sd = np.std([down[1], down[2]], ddof=0)
+    l2 = o - ((ave_down + down_sd) / 100.0) * o
+    assert res.metadata["l2"].iloc[t] == pytest.approx(l2)
+
+
+def test_quarter_grouping_spans_year_boundary():
+    """Nov+Dec 2021 share Q4-2021; Jan+Feb 2022 open a NEW quarter (Q1-2022)."""
+    days = pd.bdate_range("2021-11-01", "2022-02-28")
+    n = len(days)
+    close = np.linspace(100.0, 120.0, n)
+    df = pd.DataFrame(
+        {
+            "open": close,
+            "high": close + 1.0,
+            "low": close - 1.0,
+            "close": close,
+            "volume": np.full(n, 1000.0),
+        },
+        index=days,
+    )
+    res = QuantPivots(QuantPivotsParams(analysis_period="QUARTER")).compute(df)
+    pc = res.metadata["period_count"]
+    q4_mask = days < pd.Timestamp("2022-01-01")
+    assert (pc[q4_mask] == 1.0).all()
+    assert (pc[~q4_mask] == 2.0).all()
+    # the new quarter's period_open is the first January bar's open
+    jan_first = int(np.argmax(~q4_mask))
+    assert (res.metadata["period_open"][~q4_mask] == df["open"].iloc[jan_first]).all()
+
+
+def test_month_in_progress_uses_only_completed_prior_months():
+    """Perturbing the LAST month's H/L/C leaves that month's levels unchanged."""
+    blocks = _calendar_blocks(MONTH_STARTS, "MONTH")
+    params = QuantPivotsParams(analysis_period="MONTH", averaging_period=2)
+    base = QuantPivots(params).compute(_build_calendar_df(WEEK_SPECS, blocks))
+
+    specs_last = list(WEEK_SPECS)
+    o3 = specs_last[3][0]
+    specs_last[3] = (o3, 999.0, 1.0, 555.0)
+    mutated = QuantPivots(params).compute(_build_calendar_df(specs_last, blocks))
+
+    t = sum(len(b) for b in blocks[:3])  # first bar of month 3
+    for name in ("h1", "h2", "l1", "l2"):
+        pd.testing.assert_series_equal(
+            base.metadata[name].iloc[t:],
+            mutated.metadata[name].iloc[t:],
+            check_names=False,
+        )
+
+    # but mutating an EARLIER month must move month-3 levels
+    specs_early = list(WEEK_SPECS)
+    o1 = specs_early[1][0]
+    specs_early[1] = (o1, 200.0, 50.0, 130.0)
+    moved = QuantPivots(params).compute(_build_calendar_df(specs_early, blocks))
+    assert not np.allclose(
+        base.metadata["h2"].iloc[t:].to_numpy(),
+        moved.metadata["h2"].iloc[t:].to_numpy(),
+    )
+
+
+def test_month_truncation_does_not_change_past_values():
+    blocks = _calendar_blocks(MONTH_STARTS, "MONTH")
+    df = _build_calendar_df(WEEK_SPECS, blocks)
+    params = QuantPivotsParams(analysis_period="MONTH", averaging_period=2)
+    res_full = QuantPivots(params).compute(df)
+    cut = len(blocks[0]) + len(blocks[1]) + 5  # mid-month-2
+    res_trunc = QuantPivots(params).compute(df.iloc[:cut])
+    for name in ("period_open", "ave_up", "up_sd", "h1", "h2", "l1", "l2"):
+        pd.testing.assert_series_equal(
+            res_full.metadata[name].iloc[:cut],
+            res_trunc.metadata[name],
+            check_names=False,
+        )
+
+
+def test_analysis_period_recorded_in_params():
+    blocks = _calendar_blocks(MONTH_STARTS, "MONTH")
+    df = _build_calendar_df(WEEK_SPECS, blocks)
+    res = QuantPivots(QuantPivotsParams(analysis_period="MONTH")).compute(df)
+    assert res.params["analysis_period"] == "MONTH"
+    assert QuantPivots().params.analysis_period == "WEEK"  # default unchanged
+
+
+def test_unsupported_analysis_period_raises():
+    df = _build_df(WEEK_SPECS)
+    with pytest.raises(ValueError, match="Unsupported analysis_period"):
+        QuantPivots(QuantPivotsParams(analysis_period="FORTNIGHT")).compute(df)
+
+
+# --- WEEK regression pin: byte-identical to the pre-PR implementation ---------
+# PR-IND-GAPS-040 acceptance criterion 1: the DAILY/WEEK default branch must be
+# byte-identical to the pre-PR behaviour. The fixture below was generated by
+# running the UNMODIFIED implementation (main @ d23f6e3, before this PR's
+# edits) on the deterministic frame from `_regression_frame()`, and was
+# independently re-verified BIT-FOR-BIT against a clean checkout of d23f6e3 on
+# the generating platform (macOS arm64). The CI comparison allows a 1e-12
+# tolerance because pandas/libm rolling+ewm kernels differ by up to 1 ULP
+# (~2e-16) across platforms (linux x86_64 vs macOS arm64) — four orders of
+# magnitude below any real formula or parameter change, which this pin exists
+# to catch. NaN positions must still match exactly.
+
+_FIXTURE_DIR = __import__("pathlib").Path(__file__).parent / "fixtures"
+_WEEK_REGRESSION_CSV = _FIXTURE_DIR / "regression_quant_pivots_week.csv"
+
+
+def _regression_frame(n: int = 900) -> pd.DataFrame:
+    """Deterministic mixed-regime daily OHLCV frame (seeded) for output pinning."""
+    rng = np.random.default_rng(20260610)
+    seg = n // 3
+    base = np.concatenate(
+        [
+            np.linspace(100.0, 160.0, seg),
+            np.linspace(160.0, 120.0, seg),
+            120.0 + np.cumsum(rng.normal(0.0, 0.6, n - 2 * seg)) * 0.3,
+        ]
+    )
+    close = base + rng.normal(0.0, 0.5, n)
+    high = close + rng.uniform(0.2, 1.2, n)
+    low = close - rng.uniform(0.2, 1.2, n)
+    open_ = close + rng.normal(0.0, 0.3, n)
+    high = np.maximum(high, np.maximum(open_, close))
+    low = np.minimum(low, np.minimum(open_, close))
+    volume = rng.integers(1_000_000, 3_000_000, n).astype(float)
+    idx = pd.date_range("2021-01-04", periods=n, freq="B")
+    return pd.DataFrame(
+        {"open": open_, "high": high, "low": low, "close": close, "volume": volume},
+        index=idx,
+    )
+
+
+def _subpart_frame(res) -> pd.DataFrame:
+    """values + every metadata sub-part as float64 columns, in stable order."""
+    cols = {"values": res.values.astype(float)}
+    for k, s in res.metadata.items():
+        cols[k] = s.astype(float)
+    return pd.DataFrame(cols).reset_index(drop=True)
+
+
+def test_week_default_output_pinned_byte_identical_to_pre_pr():
+    res = QuantPivots().compute(_regression_frame())
+    got = _subpart_frame(res)
+    want = pd.read_csv(_WEEK_REGRESSION_CSV, float_precision="round_trip")
+    assert list(got.columns) == list(want.columns)
+    for c in got.columns:
+        g = got[c].to_numpy()
+        w = want[c].to_numpy()
+        np.testing.assert_array_equal(np.isnan(g), np.isnan(w), err_msg=f"{c} NaN mask drifted")
+        np.testing.assert_allclose(g, w, rtol=1e-12, atol=1e-12, err_msg=f"sub-part {c} drifted")

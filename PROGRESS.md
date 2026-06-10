@@ -7599,6 +7599,44 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
 - **Not durable yet:** HEAD-ancestry trial-increment guard follows in AUDIT-DURABILITY.
   Launchd scheduling and Mac mini deployment are out of scope for this PR.
 
+## 2026-06-10 — PR-IND-GAPS-040 (indicator prerequisites for the first-wave system sleeves, LOCK-034 D9)
+
+- Executed `optionsr_logs/handoffs/PR-IND-GAPS-040_Lead_prompt.md`: closed import-audit
+  (2026-06-09) Part-1 gaps 1/2/4. Instruments only — no formula changes to existing
+  indicator math, no backtest/thesis work, no roster mutation (13/225 tos + 8/112 tsp
+  unchanged).
+- **QuantPivots `analysis_period` chartered `WEEK | MONTH | QUARTER`** (gap 2 →
+  unblocks Weekly-Wires H2): the grouping parameter already existed in the clean-room
+  build; this PR charters and PINS it — WEEK default regression-pinned **byte-identical at generation**
+  (fixture generated from the unmodified pre-PR implementation, re-verified bit-for-bit against a clean d23f6e3 checkout; CI compares at 1e-12 to absorb cross-platform 1-ULP float-kernel variance;
+  `tests/indicators/tos/fixtures/regression_quant_pivots_week.csv`), hand-computed MONTH
+  golden + QUARTER golden, calendar-boundary tests (incl. Q4→Q1 year boundary),
+  completed-prior-periods leak tests for MONTH, truncation-invariance for all three
+  periods (`PARAM_VARIANTS` in `tests/indicators/tos/test_truncation_invariance.py`,
+  with reduced-window variants + a non-vacuity guard so levels are defined at the cuts).
+  Code change: docstrings only.
+- **New plainly-named `PriceChannels`** (`src/optionsr/indicators/price_channels.py`,
+  gap 4 → unblocks Layups H1): rolling N-bar high/low channels for N ∈ {21, 252}
+  (parameterized), channel mid, channel-% (0–100; flat channel → 50.0). **9 sub-parts**
+  (8 metadata + `values` = `pct_21`). NOT a TOS port (no source exists; canonical spec
+  from the layupSAT deck, never claimed as a clone). 25 tests in
+  `tests/indicators/test_price_channels.py` (hand-computed goldens, structural
+  invariants, warm-up/degenerate cases, validation, truncation invariance — BLOCKING).
+  Decision record `optionsr_logs/decisions/PRICE_CHANNELS_INDICATOR_2026-06-10.md`
+  (TrendSpider-precedent, non-LOCK; LOCK-008 intake 1/5 for 2026-W24). 8 feature cards
+  seeded (`price_channels__*`), `feature_card_lint` green (100 cards).
+- **EmaFibStack ribbon parameterized with named presets** (gap 1 → unblocks the
+  Squeeze-Ultra entry zone): `EmaFibStackParams.fib_full()` (8/13/21/34/55/89 — DEFAULT,
+  regression-pinned **byte-identical at generation** (same d23f6e3 verification, 1e-12 CI tolerance), fixture
+  `regression_ema_fib_stack_fib_full.csv`) + `EmaFibStackParams.zone_8_13_21()`;
+  `RAF_8_21_34_55_89` recorded as a defined-but-INACTIVE candidate constant citing the
+  RAF deck. The catalog's "awaiting operator confirmation" flag replaced by a pointer to
+  the recorded operator decision 2026-06-09 (`RESTRUCTURE_PLAN_2026-06-09.md` item 3).
+- **Docs:** catalog updated (QuantPivots chartered periods, EmaFibStack presets status
+  flag, new PriceChannels section with sub-part count); this PROGRESS section.
+- **Out of scope (per handoff):** Monster MOMO (blocked on operator ThinkScript upload —
+  no substitute spec'd), any system/sleeve code, score columns, mining, dashboard.
+
 ## 2026-06-10 — PR-LOOP-HARDEN-039 (unattended-loop hardening)
 
 - **New (Item 1 — S2-V10):** Cycle tombstone in `scripts/research/run_loop_cycle.py` and

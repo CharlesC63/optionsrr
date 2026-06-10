@@ -1,0 +1,17 @@
+feature_id: price_channels__mid_252
+indicator: price_channels
+sub_part: mid_252
+description: Midpoint of the 252-bar price channel, (upper_252 + lower_252) / 2 - the Layups
+  mean-reversion target.
+lineage: layupSAT lesson deck (operator upload, no script) - plainly-named equivalent, NOT
+  a TOS port; decision record PRICE_CHANNELS_INDICATOR_2026-06-10.md
+implementation_uri: src/optionsr/indicators/price_channels.py::compute
+ticker_scope:
+- ALL_40_UNIVERSE
+timeframe: 1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: 'Derived: exactly (upper_252 + lower_252) / 2.'
