@@ -7442,3 +7442,33 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
   Ultra verified against operator-supplied source; 4 gaps chartered for closure) at
   `optionsr_logs/audits/TOS_INDICATOR_IMPORT_AUDIT_AND_RESTRUCTURE_PROPOSAL_2026-06-09.md`.
 - No code, gate constants, contracts, registry slots, or pinned v1 charter files touched.
+
+## 2026-06-10 — PR-CHARTER-V2-034 merged: Charter v2 ratified (PR #146 → main @ d5cf9c5)
+
+- Executed `optionsr_logs/handoffs/PR-CHARTER-V2-034_merge_prompt.md` end-to-end.
+- Pre-flight: 3 commits on `main` (oldest `702820f`); diff exactly the 14 chartered
+  docs/governance files; LOCK-034 sha256 `9dd931e9…` matched `lock_manifest.txt`; manifest
+  change append-only (1 added line, 0 removals); 0 pinned v1 charter files touched.
+- Local checks: `tests/agents/research` 176/176 pass; ruff lint/format flags confined to
+  Python files untouched by this docs-only diff (pre-existing on `main`) — report-only.
+- **PR #146** opened and squash-merged on explicit operator approval; merge SHA `d5cf9c5`;
+  branch deleted. Squash title carries no banned strings.
+- CI 12/12 PASS: lock_integrity 6s · ship-rule 6s · registry_guard 8s · contract-compat 8s ·
+  import_linter 22s · pytest 3m1s · guild_hook 38s · secret_scan 7s · universe_lock 5s ·
+  trial_manifest_guard 9s · per_ticker_guard 6s · autonomy_test_label_guard 6s.
+- Post-merge on `main`: LOCK-034 hash still matches manifest; CLAUDE.md Charter v2 header
+  confirmed. **LOCK-034 is ratified by the operator merge.**
+- Status-flip decision (handoff step 9): operator chose to DEFER the textual
+  PROPOSED → ACTIVE flip in `LOCK-034_charter_v2.md` to the next governance PR (must update
+  the manifest hash in the same commit when done). Until then the file reads PROPOSED but
+  ratification is effective per the merge of PR #146.
+
+## 2026-06-10 — PR-ADS-DESIGN-035 (mining + scanner design; LOCK-034 status flip)
+
+- `docs/design/ADS_ALPHA_MINING_AND_SCANNER_DESIGN_2026-06-10.md`: design from the
+  operator's uploaded `optionspro-tradestation` reference (ADS GP miner + 6-gate validator;
+  7-agent web scanner incl. SqueezeUltra radar). 6-PR build split MINE-01..03 / DASH-01..03
+  with mechanism-rule, single-gate (lib/afml), and no-Polygon adaptations per LOCK-034 D7/D8.
+- LOCK-034 status flipped PROPOSED -> ACTIVE (ratified by squash-merge of PR #146);
+  lock_manifest re-pinned in the same commit per the sanctioned status-flip procedure.
+- Restructure plan Phase 9 marked UNBLOCKED; charter-v2 merge handoff annotated (consumed).
