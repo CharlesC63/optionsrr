@@ -667,6 +667,94 @@ def amend(
 
 
 # ---------------------------------------------------------------------------
+# claude_models config block (PR-FABLE5-FULLAUDIT-037)
+# ---------------------------------------------------------------------------
+
+# Required keys for every role entry in the claude_models block.
+_CLAUDE_MODEL_ROLE_KEYS = frozenset({"primary", "fallback", "feature_flag", "feature_flag_default"})
+
+
+def _validate_claude_models_block(block: Any) -> dict[str, Any]:
+    """Validate the claude_models block shape; sys.exit(1) on the first failure."""
+    if not isinstance(block, dict) or not block:
+        print("ABORT: claude_models config must be a non-empty mapping.", file=sys.stderr)
+        sys.exit(1)
+    for name, entry in block.items():
+        if name == "pricing":
+            if not isinstance(entry, dict):
+                print("ABORT: claude_models.pricing must be a mapping.", file=sys.stderr)
+                sys.exit(1)
+            for model, rates in entry.items():
+                if not isinstance(rates, dict) or not {
+                    "input_usd_per_mtok",
+                    "output_usd_per_mtok",
+                } <= set(rates):
+                    print(
+                        f"ABORT: pricing entry {model!r} must declare "
+                        "input_usd_per_mtok and output_usd_per_mtok.",
+                        file=sys.stderr,
+                    )
+                    sys.exit(1)
+            continue
+        if not isinstance(entry, dict) or not _CLAUDE_MODEL_ROLE_KEYS <= set(entry):
+            print(
+                f"ABORT: claude_models role {name!r} must declare keys "
+                f"{sorted(_CLAUDE_MODEL_ROLE_KEYS)}.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    return block
+
+
+def set_claude_models(config_path: Path) -> None:
+    """Write the ``claude_models`` block into the registry (sole-writer path).
+
+    Reads the block from *config_path* (YAML), validates its shape, writes the
+    registry atomically, and commits with the ``X-Promoted-By: promote.py``
+    trailer required by ``registry_guard.yml`` (LOCK-002). Model-routing config
+    only -- never touches the current_paper / current_live / cemetery slots.
+    """
+    if not config_path.is_file():
+        print(f"ABORT: --set-claude-models path does not exist: {config_path}", file=sys.stderr)
+        sys.exit(1)
+    with config_path.open("r", encoding="utf-8") as fh:
+        block = yaml.safe_load(fh)
+    block = _validate_claude_models_block(block)
+
+    _check_registry_ownership()
+    registry = _load_registry()
+    registry["claude_models"] = block
+    _write_registry_atomic(registry)
+    print("Wrote claude_models block to models/registry.yaml.")
+
+    _git("add", str(REGISTRY_PATH.relative_to(REPO_ROOT)))
+    msg = "promote(registry): claude_models routing config via scripts/promote.py (LOCK-002)"
+    _git(
+        "commit",
+        "--trailer=X-Promoted-By: promote.py",
+        "--trailer=X-Promote-Mode: claude-models",
+        "-m",
+        msg,
+    )
+    sha = _git("rev-parse", "HEAD").stdout.strip()
+    print(f"Committed registry update: {sha[:12]}")
+
+    log_path = _write_promotion_log(
+        {
+            "mode": "claude-models",
+            "slot": "claude_models",
+            "key": "claude_models",
+            "roles": sorted(k for k in block if k != "pricing"),
+            "promoted_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "commit_sha": sha,
+            "source_config": str(config_path),
+        }
+    )
+    print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
+    print("Done. claude_models recorded (LOCK-002).")
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -680,14 +768,28 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--slot",
-        required=True,
+        required=False,
+        default=None,
         choices=sorted(VALID_SLOTS),
-        help="Registry slot to promote into.",
+        help="Registry slot to promote into. Required unless --set-claude-models.",
     )
     parser.add_argument(
         "--key",
-        required=True,
-        help="Registry key, e.g. 'regime_v0_1_0'.",
+        required=False,
+        default=None,
+        help="Registry key, e.g. 'regime_v0_1_0'. Required unless --set-claude-models.",
+    )
+    parser.add_argument(
+        "--set-claude-models",
+        dest="set_claude_models",
+        default=None,
+        metavar="YAML_PATH",
+        help=(
+            "Write the claude_models routing block (roles -> primary/fallback/"
+            "feature_flag + pricing) into models/registry.yaml from a YAML config "
+            "file. Mutually exclusive with the slot/key promotion flow. The write "
+            "carries the same X-Promoted-By trailer (LOCK-002)."
+        ),
     )
     parser.add_argument(
         "--artifact-uri",
@@ -781,6 +883,22 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+
+    # --set-claude-models: standalone config-block mode (PR-FABLE5-FULLAUDIT-037)
+    if args.set_claude_models is not None:
+        if args.slot or args.key or args.force or args.amend:
+            print(
+                "error: --set-claude-models is mutually exclusive with "
+                "--slot/--key/--force/--amend",
+                file=sys.stderr,
+            )
+            return 1
+        set_claude_models(Path(args.set_claude_models))
+        return 0
+
+    if not args.slot or not args.key:
+        print("error: --slot and --key are required (unless --set-claude-models)", file=sys.stderr)
+        return 1
 
     # --force / --amend mutual exclusion
     if args.force and args.amend:
