@@ -7768,3 +7768,88 @@ skips, all expiries in [25, 35] — the KeyError is gone against the lake.
   "~30 DTE") — un-etched parameter.
 - ATR scale-out / conditions-stop exits remain trader-agent layer (LOCK-034
   D6), not simulated (pre-existing, documented).
+
+## 2026-06-12 · Devs (runtime, campaign runner) · PR-GATE-GRID-045
+
+Branch: `pr/gate-grid-045` (worktree `worktrees/pr-gate-grid-045`, off main
+7cad5a6 + `origin/pr/sim-dv-fix` merged — #155 is a stated prerequisite).
+Handoff: `optionsr_logs/handoffs/PR-GATE-GRID-045_Lead_prompt.md`. Chartered
+basis (declared behavior, not new doctrine): LOCK-030 D3 ("BH-FDR across the
+campaign's cells"), LOCK-031 D2 ("grid sweeps would raise it [n_study]"),
+operator decision #2 (RESTRUCTURE_PLAN 2026-06-09: "threshold gridded under
+BH-FDR", ratified by LOCK-034 D2).
+
+### Changes
+
+- **`src/optionsr/agents/research/campaign_runner.py`** — `_run_grid`: a
+  pre-registered `trigger_threshold_grid` runs every cell through the exact
+  single-threshold pipeline (LOCK-031 dedup per cell), counts every cell
+  (`n_study = len(grid)` -> DSR/minBTL deflate in BOTH gate helpers), applies
+  the canonical `lib.afml.gates.benjamini_hochberg` at `BH_FDR_Q` across the
+  family's DISCOVERY legs only, and selects the BH-surviving cell with the
+  LARGEST threshold (pre-declared; no metric shopping). The selected cell's
+  series + OOS binom_p feed `evaluate_gate` exactly as today. No survivor:
+  the family's BEST-SAMPLED cell (max discovery n_events, larger threshold
+  on ties — power-based, never performance-based) is the gate representative
+  with `binom_p = 1.0`, so the campaign resolves UNDERPOWERED (best cell
+  below minBTL) or FAIL (powered null family) — never ADVANCE. `gates.py`
+  CONSUMED, never modified (LOCK-027 §7). Bare-threshold campaigns are
+  byte-identical (golden-pinned: result AND artifact bytes).
+- **`src/optionsr/agents/research/edge_backlog.py`** — `EdgeSpec` gains
+  `trigger_threshold_grid` (XOR with the scalar, strictly ascending, finite;
+  `__post_init__`-enforced). EDGE-13 seed entry mirrors the etch amendment.
+- **`src/optionsr/sleeves/_spec.py`** — SystemSpec schema: grid XOR scalar +
+  same shape rules; the v1 "no grids" threshold-policy text superseded.
+- **`src/optionsr/agents/research/types.py`** — `CampaignCell` documents the
+  grid family convention: the WHOLE family is reported
+  (`<edge>-thr<value>`), exactly ONE cell is the bury-on-fail target
+  (signal_id = edge id, the full grid in its metrics) — an overall gate FAIL
+  buries the EDGE once, never per-threshold rows.
+- **Etch amendment** (single commit: record + both yaml copies + re-pin) —
+  `optionsr_logs/decisions/SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12.md`
+  (LOCK-034 D5 machinery) discloses the CAMP-fe4072a48b4842b5 finding
+  (threshold 70 unreachable by construction; pilot maxima 65.83/65.83/
+  69.42/65.11), THE PEEK (the score distribution was observed before the
+  amendment) and its mitigations (grid spans the construction range 50..70
+  with the original kept; n_study = 5; BH-FDR on discovery legs;
+  largest-surviving-threshold selection; untouched disjoint-OOS leg).
+  `squeeze_ultra.yaml`: `trigger_threshold: 70` ->
+  `trigger_threshold_grid: [50, 55, 60, 65, 70]`, byte-identical twins,
+  sha256 re-pinned in `lock_manifest.txt` (line replaced).
+- **Tests** — `tests/agents/research/test_campaign_runner_grid.py` (15):
+  byte-identical bare-threshold golden pin (result + artifact), n_study
+  deflation asserted strictly in both helpers, largest-surviving-threshold
+  selection, the BH mutation guard (a raw-alpha replacement of the BH step
+  fails it), no-survivor UNDERPOWERED vs FAIL routing, full-family cell
+  reporting, single grid-bearing cemetery row, per-cell LOCK-031 dedup,
+  EdgeSpec/SystemSpec validator shape rules. Full suite: 3137 passed (5
+  pre-existing local-env failures in `tests/scripts/test_compute_ship_metrics.py`
+  reproduce identically on unmodified main).
+
+### Disclosed mid-PR refinement (after the first smoke)
+
+The first grid smoke (`CAMP-2d3982a941e54bc5`, manifest n=9) exposed that the
+initial no-survivor representative (largest threshold) routed a 127-event
+decisively-null family through the EMPTY thr-70 cell -> UNDERPOWERED ("not
+enough data"), which is dishonest about family power. Commit 53ada33 changed
+the representative to the family's best-sampled cell (sample-size-based,
+nothing can advance on that branch either way) and is disclosed in the PR.
+
+### Supervised smoke (4-ETF pilot, real lake, amended grid spec)
+
+`CAMP-538f35fab7cb44d6` (manifest n=10): per-cell discovery/OOS events
+127/93, 59/35, 26/10, 6/2, 0/0 at thresholds 50/55/60/65/70; discovery
+binom_p 0.98/0.97/0.84/0.89/1.00 -> NO BH survivor; representative thr-50
+(powered: minBTL 124.95 <= 127) -> gate verdict **FAIL** (an answer: the
+loop would bury EDGE-13 once, grid in the retirement reason). Deflation
+visible in the open: net Sharpe 1.197 > 1.0 yet DSR 0.612 < 0.95 under
+n_study = 5; AUC 0.527; OOS hit rate 0.495. Trial manifest: n=8 (the
+amendment itself), n=9 (first run, disclosed), n=10 (this run) — the grid's
+five cells are counted via n_study, not via five manifest increments
+(LOCK-027 §6 two-level scheme).
+
+### Out of scope (future work)
+
+Grids over deltas/DTE (and any non-threshold parameter), score-formula
+changes, Weekly-Wires/RAF (queued next), `gates.py` changes, mining,
+dashboard.
