@@ -7714,3 +7714,57 @@ cycle). Top recommended PRs are in audit §10 (PR-PERSIST-034 durability first).
 - **Out of scope (per handoff):** threshold gridding, short-side variant,
   meta-labeler training, options conditioning (Phase 4), Weekly-Wires/RAF PRs,
   mining, dashboard.
+
+---
+
+## 2026-06-11 · Devs (runtime/sim seam) · PR-SIM-DV-FIX
+
+Branch: `pr/sim-dv-fix` (worktree `worktrees/pr-sim-dv-fix`, off main 7cad5a6).
+Handoff: `optionsr_logs/handoffs/PR-SIM-DV-FIX_Lead_prompt.md` (the
+SYS-SQUEEZE-043 flagged defect — Devs scope).
+
+### Changes
+
+- **`src/optionsr/sleeves/A/debit_vertical_sim.py`** — `exit_date` is now an
+  OPTIONAL trigger column (and optional per row: NaT coalesces): when absent
+  the sim self-determines the hold to the chosen expiry, settled at intrinsic
+  (the iron-condor convention). Fixes `KeyError: "triggers missing columns
+  ['exit_date']"` on every non-empty debit-vertical campaign (the runner's
+  LOCK-031 one-row-per-(ticker, trade_date) frame carries no exit dates).
+  Signature joins the PR-SIM-01 None-defaulting convention:
+  `long_delta`/`short_delta` + `target_dte`/`target_dte_low`/`target_dte_high`
+  (None -> the frozen 0.50/0.30, 18-28/23 — regression-pinned byte-identical).
+- **`src/optionsr/agents/research/campaign_runner.py`** — the `_price`
+  debit_vertical branch forwards the EdgeSpec's deltas + DTE policy;
+  `_resolve_spec` surfaces the three DTE params from `hypothesis.params`;
+  campaign artifacts now record `structure_params` (audit seam). The five
+  PR-SIM-01 sims keep their own typed DTE defaults (documented; follow-up).
+- **`src/optionsr/agents/research/edge_backlog.py`** — `EdgeSpec` gains the
+  three DTE fields; EDGE-13 activates the etched deck intent (Δ40/Δ20,
+  30 DTE, band 25-35) that PR-SYS-SQUEEZE-043 recorded inert.
+  `EDGE_BACKLOG.md` mirror updated.
+- **Tests** (3 files, 100 affected tests green; full suite 3120 passed) —
+  KeyError reproduced-at-HEAD-then-fixed at sim AND runner level; Δ40/Δ20 +
+  30-DTE fixture-chain selection proof; frame-equality default regressions;
+  NaT-row self-determined hold; dispatch-table integrity; a spy-sim mutation
+  guard pinning the five kwargs the dv branch must forward (adversarial
+  review found dropping the delta kwargs left all tests green); EDGE-13
+  delta/DTE seed pins.
+
+### Supervised smoke (4-ETF pilot, real lake)
+
+`CAMP-fe4072a48b4842b5`: 0 triggers on SPY/QQQ/IWM/DIA (both windows), gate
+UNDERPOWERED — threshold-70-by-construction (max scores 65.11-69.42, zero
+strict releases fire; same finding as PR #154's SPY smoke, now confirmed
+across the pilot). Trial manifest n=7. Engineering diagnostic (NOT a
+campaign): top-3 score days/ticker -> 12/12 real-lake events priced, 0
+skips, all expiries in [25, 35] — the KeyError is gone against the lake.
+
+### Operator decision items (spec <-> engine residuals)
+
+- The hash-pinned etch + sleeve `spec.yaml` HONEST NOTE ("future engine PR")
+  is now stale — amendment by decision record, never a silent edit.
+- The 25-35 DTE eligibility band is this PR's construction (etch says only
+  "~30 DTE") — un-etched parameter.
+- ATR scale-out / conditions-stop exits remain trader-agent layer (LOCK-034
+  D6), not simulated (pre-existing, documented).
