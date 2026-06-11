@@ -282,11 +282,12 @@ def test_bh_selection_picks_largest_surviving_threshold(tmp_path: Path) -> None:
 def test_dropping_bh_for_naive_alpha_would_fail(tmp_path: Path) -> None:
     # Mutation guard: cell thr-10's discovery p = 0.049 clears a naive
     # per-cell 0.05 level but NOT the BH step-up (0.049 > q*1/m = 0.02 with
-    # every other cell at 0.9). BH must yield NO survivor: nothing selected,
-    # no discovery significance forwarded (binom_p = 1.0), the most
-    # conservative cell (thr 50) is the gate representative. Replacing the
-    # benjamini_hochberg step with a raw alpha comparison selects thr 10 and
-    # forwards 0.123 — this test fails.
+    # every other cell at 0.9). BH must yield NO survivor: nothing SELECTED,
+    # no discovery significance forwarded (binom_p = 1.0), and the gate
+    # representative is the best-sampled cell (thr 10, 8 events) chosen on
+    # POWER, never on its p-value. Replacing the benjamini_hochberg step with
+    # a raw alpha comparison selects thr 10 as a SURVIVOR and forwards its
+    # OOS p (0.123) — this test fails.
     queue = [0.049, 0.123, 0.9, 0.5, 0.9, 0.6, 0.9, 0.7, 0.9, 0.8]
     runner = _make_runner(tmp_path, binom_test=_queue_binom(queue))
     result = runner.run(_grid_hyp(), regime_conditioning=False)
@@ -295,10 +296,10 @@ def test_dropping_bh_for_naive_alpha_would_fail(tmp_path: Path) -> None:
     assert all(c.metrics["bh_fdr_pass"] == 0.0 for c in result.cells)
     assert result.binom_p == 1.0
     fails = [c for c in result.cells if c.verdict == "FAIL"]
-    assert [c.metrics["threshold"] for c in fails] == [50.0]
-    # Gate series = thr-50 cell (4 discovery / 4 OOS events).
-    assert len(result.net_pnls) == 4
-    assert len(result.oos_net_stopfill) == 4
+    assert [c.metrics["threshold"] for c in fails] == [10.0]
+    # Gate series = the best-sampled thr-10 cell (8 discovery / 9 OOS events).
+    assert len(result.net_pnls) == 8
+    assert len(result.oos_net_stopfill) == 9
 
 
 # --- no-survivor routing through the existing gate semantics ------------------
@@ -312,9 +313,11 @@ def test_no_survivor_starved_family_routes_underpowered(tmp_path: Path) -> None:
 
 def test_no_survivor_powered_family_routes_fail(tmp_path: Path) -> None:
     # A well-sampled family with no BH survivor is an ANSWER, not a power
-    # problem: the representative cell carries n >= max(30, minBTL) events
-    # spanning multiple years, binom_p = 1.0 forces the delta-1 confirmatory
-    # leg to FAIL, and the loop buries the edge once.
+    # problem: every cell fires on all 40 dates (so the best-sampled rule
+    # tie-breaks to the LARGEST threshold, 50), the representative carries
+    # n >= max(30, minBTL) events spanning multiple years, binom_p = 1.0
+    # forces the delta-1 confirmatory leg to FAIL, and the loop buries the
+    # edge once.
     disc = (dt.date(2020, 1, 1), dt.date(2022, 12, 31))
     oos = (dt.date(2023, 1, 1), dt.date(2025, 12, 31))
 

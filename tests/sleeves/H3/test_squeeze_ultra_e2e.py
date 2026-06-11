@@ -8,10 +8,10 @@ dataset path: every grid cell builds its own trigger series, the LOCK-031
 dedup collapses deliberately-duplicated score rows to one event per
 (ticker, trade_date) in every cell, a stub debit-vertical sim prices them,
 BH-FDR runs across the family's discovery legs (the stub binomial p of 0.5
-yields NO survivor, so the most conservative cell — the original threshold
-70 — is the gate-series representative with binom_p = 1.0), and the raw
-series feed ``evaluate_gate`` — which disposes (4 events are honestly
-UNDERPOWERED; the runner computes no advancement verdict).
+yields NO survivor, so the family's BEST-SAMPLED cell — thr 50, the loosest
+— is the gate-series representative with binom_p = 1.0), and the raw series
+feed ``evaluate_gate`` — which disposes (the short fixture windows are
+honestly UNDERPOWERED; the runner computes no advancement verdict).
 """
 
 from __future__ import annotations
@@ -199,35 +199,46 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     ]
     assert [c.verdict for c in result.cells].count("FAIL") == 1
 
-    # The stub binomial p (0.5) survives BH nowhere -> no selected cell; the
-    # most conservative cell (the ORIGINAL pre-registered 70) is the gate
-    # representative and no discovery significance is forwarded.
+    # The stub binomial p (0.5) survives BH nowhere -> no selected cell; no
+    # discovery significance is forwarded, and the gate representative is the
+    # family's BEST-SAMPLED cell — thr 50 (trigger sets are nested under ">",
+    # so the loosest threshold carries the most events).
     assert all(c.metrics["bh_fdr_pass"] == 0.0 for c in result.cells)
     assert all(c.metrics["selected"] == 0.0 for c in result.cells)
     assert result.binom_p == 1.0
-    assert result.cells[-1].verdict == "FAIL"
+    assert result.cells[0].verdict == "FAIL"
+    assert result.cells[0].metrics["threshold"] == 50.0
 
-    # LOCK-031 dedup, per cell: the doubled score rows collapse to ONE event
-    # per (ticker, trade_date) — the thr-70 gate series is exactly the pinned
-    # release-ride crossings.
-    assert len(result.net_pnls) == len(_EXPECTED_DISC)
-    assert len(result.oos_net_stopfill) == len(_EXPECTED_OOS)
-    assert [t.date() for t in result.event_times] == _EXPECTED_DISC
-    assert [t.date() for t in result.oos_event_times] == _EXPECTED_OOS
+    # The thr-70 cell still pins the original release anatomy: exactly the
+    # four ride-the-zone crossings per window, dedup'd (LOCK-031) from the
+    # doubled score rows.
+    thr70 = result.cells[-1]
+    assert thr70.metrics["threshold"] == 70.0
+    assert thr70.metrics["n_events_discovery"] == float(len(_EXPECTED_DISC))
+    assert thr70.metrics["n_events_oos"] == float(len(_EXPECTED_OOS))
 
-    # Edge magnitudes are |score - 70| of the crossing days, in date order.
-    scores = score_frame("SPY", start=_DISC[0], end=_DISC[1], bars_loader=_fixture_bars_loader)
-    expected_edges = (
-        scores.loc[scores["system_score"] > 70.0]
-        .sort_values("trade_date")["system_score"]
-        .sub(70.0)
-        .tolist()
-    )
+    # The gate series is the thr-50 cell's: every fixture day whose REAL score
+    # crosses 50, one event per (ticker, trade_date) despite the doubled rows.
+    disc_scores = score_frame("SPY", start=_DISC[0], end=_DISC[1], bars_loader=_fixture_bars_loader)
+    oos_scores = score_frame("SPY", start=_OOS[0], end=_OOS[1], bars_loader=_fixture_bars_loader)
+    exp_disc = disc_scores.loc[disc_scores["system_score"] > 50.0].sort_values("trade_date")
+    exp_oos = oos_scores.loc[oos_scores["system_score"] > 50.0].sort_values("trade_date")
+    assert len(result.net_pnls) == len(exp_disc)
+    assert len(result.oos_net_stopfill) == len(exp_oos)
+    assert [t.date() for t in result.event_times] == list(exp_disc["trade_date"])
+    assert [t.date() for t in result.oos_event_times] == list(exp_oos["trade_date"])
+    # ...and the pinned 70-crossings are a subset of the gate series dates.
+    assert set(_EXPECTED_DISC) <= {t.date() for t in result.event_times}
+    assert set(_EXPECTED_OOS) <= {t.date() for t in result.oos_event_times}
+
+    # Edge magnitudes are |score - 50| of the crossing days, in date order.
+    expected_edges = exp_disc["system_score"].sub(50.0).tolist()
     assert np.allclose(result.edges, expected_edges, atol=1e-12)
 
-    # The deterministic gate disposes: 4 discovery events are honestly
-    # UNDERPOWERED (n < 30); the runner computed no advancement verdict.
+    # The deterministic gate disposes: the short fixture windows can never
+    # span minBTL years, so the family is honestly UNDERPOWERED; the runner
+    # computed no advancement verdict.
     gate = evaluate_gate(result)
     assert gate.verdict == "UNDERPOWERED"
     assert gate.advanced is False
-    assert gate.metrics["n_events"] == 4.0
+    assert gate.metrics["n_events"] == float(len(exp_disc))

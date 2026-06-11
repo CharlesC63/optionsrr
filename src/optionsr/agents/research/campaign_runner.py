@@ -272,11 +272,13 @@ class EdgeCampaignRunner:
           ``delta1_oos_verdict(n_trials=...)``);
         - no BH survivor -> nothing was selected, so no discovery significance
           may be forwarded to the confirmatory leg: the result carries the
-          most conservative (largest-threshold) cell's series with
+          family's BEST-SAMPLED cell (max discovery n_events, larger threshold
+          on ties -- power-based, never performance-based) with
           ``binom_p = 1.0`` (the established no-significance input value, not
           a verdict), and the existing gate semantics route the campaign to
-          UNDERPOWERED (cell starved below minBTL) or FAIL (cell powered, no
-          significance) -- never ADVANCE;
+          UNDERPOWERED (even the best-sampled cell below minBTL) or FAIL (the
+          family was powered and showed no BH-surviving significance) --
+          never ADVANCE;
         - ``cells`` carries the WHOLE family (id ``<edge>-thr<value>``) so the
           Board and the report see every cell, not just the winner. Exactly
           ONE cell -- the gate-series cell -- is the bury-on-fail target
@@ -344,10 +346,22 @@ class EdgeCampaignRunner:
         selected_idx = (
             max(survivors, key=lambda i: cell_rows[i]["threshold"]) if survivors else None
         )
-        # The gate-series cell: the BH survivor with the largest threshold, or
-        # -- with no survivor -- the most conservative (largest-threshold) cell
-        # as the pre-declared power representative for UNDERPOWERED-vs-FAIL.
-        gate_idx = selected_idx if selected_idx is not None else len(cell_rows) - 1
+        if selected_idx is not None:
+            gate_idx = selected_idx
+        else:
+            # No BH survivor: the family still owes the gate an answer, and the
+            # honest UNDERPOWERED-vs-FAIL representative is the family's
+            # BEST-SAMPLED cell (max discovery n_events, larger threshold on
+            # ties) -- selection on SAMPLE SIZE, never on performance. A
+            # well-sampled null family resolves FAIL (an answer); only a family
+            # whose best cell is below minBTL is honestly UNDERPOWERED. Routing
+            # through the emptiest cell instead would read a 100+-event null
+            # family as "not enough data". Nothing can advance on this branch:
+            # binom_p = 1.0 below forwards no discovery significance.
+            gate_idx = max(
+                range(len(cell_rows)),
+                key=lambda i: (len(cell_rows[i]["net_pnls"]), cell_rows[i]["threshold"]),
+            )
         gate_row = cell_rows[gate_idx]
         binom_p = gate_row["binom_p_oos"] if selected_idx is not None else 1.0
 
