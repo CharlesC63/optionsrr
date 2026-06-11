@@ -32,7 +32,11 @@ def test_spec_validates_and_pins_the_preregistration() -> None:
     assert spec.dataset == "system:squeeze_ultra"
     assert spec.trigger_column == "system_score"
     assert spec.trigger_op == ">"
-    assert spec.trigger_threshold == 70.0  # pre-registered single threshold (v1 policy)
+    # SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 (PR-GATE-GRID-045): the v1
+    # single threshold 70 was unreachable by construction; the pre-registered
+    # BH-FDR grid spans the construction range and keeps the original 70.
+    assert spec.trigger_threshold is None
+    assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
     assert spec.expected_events_per_year == (20.0, 80.0)
     assert spec.primary_structure == "debit_vertical"
     assert spec.structures == ("debit_vertical", "long_call", "put_credit_vertical")

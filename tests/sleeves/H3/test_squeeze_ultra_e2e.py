@@ -1,12 +1,16 @@
 """Hermetic end-to-end Squeeze-Ultra campaign on fixture bars (PR-SYS-SQUEEZE-043).
 
-The REAL pre-registered spec (sleeves/H3/squeeze_ultra/spec.yaml, threshold
-70) drives the REAL score function over deterministic compression->release
-fixture bars through the campaign runner's ``system:`` dataset path: triggers
-cross the pre-registered threshold on genuine release days, the LOCK-031
+The REAL pre-registered spec (sleeves/H3/squeeze_ultra/spec.yaml — since
+SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 a threshold GRID [50..70],
+PR-GATE-GRID-045) drives the REAL score function over deterministic
+compression->release fixture bars through the campaign runner's ``system:``
+dataset path: every grid cell builds its own trigger series, the LOCK-031
 dedup collapses deliberately-duplicated score rows to one event per
-(ticker, trade_date), a stub debit-vertical sim prices them, and the raw
-series feed ``evaluate_gate`` — which disposes (8 events are honestly
+(ticker, trade_date) in every cell, a stub debit-vertical sim prices them,
+BH-FDR runs across the family's discovery legs (the stub binomial p of 0.5
+yields NO survivor, so the most conservative cell — the original threshold
+70 — is the gate-series representative with binom_p = 1.0), and the raw
+series feed ``evaluate_gate`` — which disposes (4 events are honestly
 UNDERPOWERED; the runner computes no advancement verdict).
 """
 
@@ -132,8 +136,12 @@ def _duplicating_system_loader(ticker: str, dataset: str, *, start: dt.date, end
 
 
 def _stub_dv_sim(triggers: pd.DataFrame, **_kwargs: object) -> tuple[pd.DataFrame, pd.DataFrame]:
+    # Length-agnostic (grid cells at low thresholds price many more events
+    # than the original four 70-crossings): cycle a fixed pattern so the
+    # thr-70 cell still prices exactly [30, -12, 18, -5].
+    pattern = [30.0, -12.0, 18.0, -5.0]
     pnl = triggers[["ticker", "trade_date"]].copy()
-    pnl["net_pnl"] = [30.0, -12.0, 18.0, -5.0][: len(pnl)]
+    pnl["net_pnl"] = [pattern[i % len(pattern)] for i in range(len(pnl))]
     skips = pd.DataFrame(columns=["ticker", "trade_date", "reason", "detail"])
     return pnl, skips
 
@@ -143,7 +151,9 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     backlog = spec_for("EDGE-13-squeeze-ultra-system")
     assert backlog is not None
     # The backlog entry IS the spec's contract (one prereg, two mirrors).
-    assert backlog.trigger_threshold == spec.trigger_threshold
+    assert backlog.trigger_threshold is None and spec.trigger_threshold is None
+    assert backlog.trigger_threshold_grid == spec.trigger_threshold_grid
+    assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
     assert backlog.dataset == spec.dataset
     assert backlog.structure == spec.primary_structure
     assert set(backlog.universe) == set(spec.universe)
@@ -162,6 +172,7 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
             "trigger_column": spec.trigger_column,
             "trigger_op": spec.trigger_op,
             "trigger_threshold": spec.trigger_threshold,
+            "trigger_threshold_grid": spec.trigger_threshold_grid,
             "structure": spec.primary_structure,
             "universe": spec.universe,
         },
@@ -180,8 +191,25 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     result = runner.run(hypothesis, regime_conditioning=False)
 
     assert result.status == "ok"
-    # LOCK-031 dedup: the doubled score rows collapse to ONE event per
-    # (ticker, trade_date) — exactly the pinned release-ride crossings.
+    # Every grid cell counted (LOCK-031 D2): n_study = 5, the whole family
+    # reported, exactly ONE bury-on-fail target (the gate-series cell).
+    assert result.n_study == 5
+    assert [c.cell_id for c in result.cells] == [
+        f"EDGE-13-squeeze-ultra-system-thr{t:g}" for t in (50, 55, 60, 65, 70)
+    ]
+    assert [c.verdict for c in result.cells].count("FAIL") == 1
+
+    # The stub binomial p (0.5) survives BH nowhere -> no selected cell; the
+    # most conservative cell (the ORIGINAL pre-registered 70) is the gate
+    # representative and no discovery significance is forwarded.
+    assert all(c.metrics["bh_fdr_pass"] == 0.0 for c in result.cells)
+    assert all(c.metrics["selected"] == 0.0 for c in result.cells)
+    assert result.binom_p == 1.0
+    assert result.cells[-1].verdict == "FAIL"
+
+    # LOCK-031 dedup, per cell: the doubled score rows collapse to ONE event
+    # per (ticker, trade_date) — the thr-70 gate series is exactly the pinned
+    # release-ride crossings.
     assert len(result.net_pnls) == len(_EXPECTED_DISC)
     assert len(result.oos_net_stopfill) == len(_EXPECTED_OOS)
     assert [t.date() for t in result.event_times] == _EXPECTED_DISC

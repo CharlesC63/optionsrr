@@ -272,12 +272,20 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             dataset="system:squeeze_ultra",
             trigger_column="system_score",
             trigger_op=">",
-            trigger_threshold=70.0,
+            # SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 (PR-GATE-GRID-045): the
+            # etched single threshold 70 was unreachable by construction
+            # (CAMP-fe4072a48b4842b5: pilot-wide max system_score 69.42 -> zero
+            # triggers). Amended to the pre-declared grid spanning the score's
+            # construction range, original threshold included; n_study = 5 and
+            # BH-FDR family control account for the multiplicity.
+            trigger_threshold=None,
+            trigger_threshold_grid=(50.0, 55.0, 60.0, 65.0, 70.0),
             structure="debit_vertical",
             confirmation=(
-                "score > 70 already composes squeeze release + EMA-stack alignment + "
-                "entry-zone proximity; options-data conditioning (S-IV) is the "
-                "meta-label phase, not this trigger"
+                "the score itself composes squeeze release + EMA-stack alignment + "
+                "entry-zone proximity (70 = release + full alignment exactly; 50 = "
+                "half-credit on all components); options-data conditioning (S-IV) is "
+                "the meta-label phase, not this trigger"
             ),
             stops=(
                 "deck: 1/3 off at +1.5x ATR(14), 1/3 at +2.5x ATR(14), conditions-stop "
