@@ -27,6 +27,8 @@ half-tested or cemeteried.
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -112,6 +114,13 @@ class EdgeSpec:
     literals -- the runner builds the entry mask via an operator-dispatch table,
     so no gate/screen literal ever appears in a comparison (LOCK-027 §7 tripwire
     stays green and edge thresholds stay tunable).
+
+    PR-GATE-GRID-045: an edge declares EITHER a single pre-registered
+    ``trigger_threshold`` OR a pre-registered ``trigger_threshold_grid``
+    (mutually exclusive, enforced in ``__post_init__``). A grid is the
+    LOCK-030 D3 / LOCK-031 D2 / operator-decision-#2 chartered form: every
+    cell counts (``n_study = len(grid)``) and cell selection is BH-FDR across
+    the family inside the campaign runner -- never a hand-rolled re-run sweep.
     """
 
     edge_id: str
@@ -122,7 +131,7 @@ class EdgeSpec:
     dataset: str  # ORATS lake dataset for the trigger series
     trigger_column: str  # column to threshold
     trigger_op: str  # ">" | "<" | ">=" | "<="
-    trigger_threshold: float
+    trigger_threshold: float | None
     structure: str  # "iron_condor" | "debit_vertical" | "calendar"
     confirmation: str
     stops: str
@@ -153,6 +162,37 @@ class EdgeSpec:
     target_dte: int | None = None
     target_dte_low: int | None = None
     target_dte_high: int | None = None
+    # PR-GATE-GRID-045: optional pre-registered threshold grid (the LOCK-031 D2
+    # "grid sweeps would raise it [n_study]" path). Mutually exclusive with a
+    # bare ``trigger_threshold``; strictly ascending so the runner's
+    # most-conservative-survivor selection rule (largest threshold) is
+    # well-defined. The grid is declared at prereg time (etch / seed table) --
+    # the runner never invents, extends, or reorders it.
+    trigger_threshold_grid: tuple[float, ...] | None = None
+
+    def __post_init__(self) -> None:
+        has_scalar = self.trigger_threshold is not None
+        has_grid = self.trigger_threshold_grid is not None
+        if has_scalar == has_grid:
+            raise ValueError(
+                f"{self.edge_id}: exactly one of trigger_threshold / "
+                "trigger_threshold_grid must be set (pre-registered scalar XOR "
+                "pre-registered grid; PR-GATE-GRID-045)"
+            )
+        if has_grid:
+            grid = self.trigger_threshold_grid or ()
+            if len(grid) == 0:
+                raise ValueError(f"{self.edge_id}: trigger_threshold_grid must be non-empty")
+            if not all(isinstance(t, int | float) and math.isfinite(t) for t in grid):
+                raise ValueError(
+                    f"{self.edge_id}: trigger_threshold_grid must be finite numbers, got {grid!r}"
+                )
+            if any(b <= a for a, b in itertools.pairwise(grid)):
+                raise ValueError(
+                    f"{self.edge_id}: trigger_threshold_grid must be strictly "
+                    f"ascending (the pre-declared selection rule keeps the largest "
+                    f"surviving threshold), got {grid!r}"
+                )
 
     @property
     def blocked(self) -> bool:

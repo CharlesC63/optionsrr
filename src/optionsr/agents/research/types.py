@@ -38,12 +38,20 @@ class Hypothesis:
 
 @dataclass(frozen=True)
 class CampaignCell:
-    """One cell of a campaign grid (for BH-FDR accounting)."""
+    """One cell of a campaign grid (for BH-FDR accounting).
+
+    ``verdict == "FAIL"`` marks the bury-on-fail target the cemetery writer
+    consumes when the OVERALL gate FAILs. A threshold-grid campaign
+    (PR-GATE-GRID-045) reports its whole family but marks exactly ONE cell
+    "FAIL" (signal_id = the edge id, the grid in its metrics) -- the others
+    carry "REPORTED" so a gate FAIL buries the edge once, never one row per
+    threshold (a threshold value is not a signal).
+    """
 
     cell_id: str
     signal_id: str
     sleeve_id: str
-    verdict: str  # ADVANCE | FAIL | UNDERPOWERED
+    verdict: str  # ADVANCE | FAIL | UNDERPOWERED | REPORTED (grid family, non-burial)
     p_value: float
     metrics: dict[str, float] = field(default_factory=dict)
 
