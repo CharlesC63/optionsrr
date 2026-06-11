@@ -7853,3 +7853,27 @@ five cells are counted via n_study, not via five manifest increments
 Grids over deltas/DTE (and any non-threshold parameter), score-formula
 changes, Weekly-Wires/RAF (queued next), `gates.py` changes, mining,
 dashboard.
+
+### Adversarial-review fixes (pre-push, same PR)
+
+A 20-agent adversarial review (4 lenses, every finding independently
+re-verified against the tree) confirmed 8 findings; all are fixed in-PR:
+(1) `spec_to_params` now carries `trigger_threshold_grid` and renders the
+trigger via `EdgeSpec.trigger_display` — the committed prereg for a grid
+edge records its family instead of "`> None`" (report + memo fallbacks
+fixed identically); (2) grids now REQUIRE `trigger_op` `>`/`>=` in both
+validators (the largest-survivor rule is only conservative for greater-than
+triggers; a descending grid needs its own pre-declared rule via amendment);
+(3) `_resolve_spec` fails loudly when params declare BOTH scalar and grid
+(never silently reinterpreted); (4) the grid artifact records
+`gate_threshold` + `gate_basis` (`bh_selected`/`best_sampled`) so the
+gate representative is auditable from the artifact alone; (5) the freshly
+re-pinned etch's stale HONEST NOTE (pre-#155 "no delta overrides" claim,
+contradicted by this PR's own smoke artifact) corrected in both copies +
+re-pinned, disclosed in the amendment record; (6) the amendment record
+gained an addendum covering the second peek (the 53ada33 no-survivor rule
+change), the note correction, and the n=9 provenance nuance (its artifact
+was produced by pre-53ada33 code; the recorded commit is HEAD-at-increment
+per the log_trial.py convention). Family rendering in reports/memos stays
+future work (the family is in `CampaignResult.cells`, the artifact, and the
+cemetery reason today).

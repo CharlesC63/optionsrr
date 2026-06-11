@@ -93,3 +93,39 @@ campaign, DSR deflated at the study-internal pre-registered cell count).
 - No structure, universe, window, or exit-policy change.
 - No gate-constant or `lib/afml/gates.py` change (LOCK-027 §7).
 - No grids over deltas/DTE — future work, separately chartered.
+
+## Addendum (2026-06-12, same PR, pre-merge; operator merge ratifies)
+
+Three further disclosures from the supervised smoke and the Board-style
+adversarial review of this PR:
+
+1. **No-survivor gate representative (a second data-conditioned choice).**
+   The first grid smoke under this amendment (`CAMP-2d3982a941e54bc5`;
+   discovery events 127/59/26/6/0 across the grid, no BH survivor) exposed
+   that routing the no-survivor case through the most conservative
+   (largest-threshold) cell read a 127-event, decisively-null family as
+   UNDERPOWERED ("not enough data"). Commit `53ada33` changed the
+   representative to the family's BEST-SAMPLED cell (max discovery
+   n_events, larger threshold on ties). This choice was made AFTER
+   observing that family — disclosed here as a second peek. Mitigations:
+   the key is SAMPLE SIZE, never performance; nothing can advance on the
+   no-survivor branch (`binom_p = 1.0` forwards no discovery significance,
+   so the delta-1 confirmatory leg can never SURVIVE); the change moved the
+   realized disposition strictly toward the harsher outcome (UNDERPOWERED →
+   FAIL with burial); BH-survivor selection is unchanged. Both campaign
+   runs are trial-manifest-counted (n=9, n=10) and both artifacts are
+   committed.
+2. **Stale HONEST NOTE corrected (comment-only).** The original etch
+   deferred the deck's delta-40/delta-20 ~30 DTE mapping to "a future
+   engine PR"; that PR shipped as #155 (PR-SIM-DV-FIX), and this PR's smoke
+   prices the overrides (artifact `structure_params`: long_delta 0.4 /
+   short_delta 0.2 / target_dte 30, band 25-35). Re-pinning the etch while
+   it asserted the pre-#155 behavior would have attested a false claim, so
+   the note now states the post-#155 reality. No spec FIELD changed; the
+   `lock_manifest.txt` re-pin covers the corrected bytes.
+3. **Manifest provenance note (n=9).** The n=9 history entry records
+   `git_commit 53ada33` (HEAD at increment time, the `log_trial.py`
+   convention), but the `CAMP-2d3982a941e54bc5` artifact was produced by
+   the PRE-`53ada33` representative rule (its top-level n_events 0/0 are
+   the empty thr-70 gate row). Replaying at the recorded commit yields
+   127/93. The trial COUNT is honest — both runs counted once each.

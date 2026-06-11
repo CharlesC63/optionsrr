@@ -277,6 +277,9 @@ def test_bh_selection_picks_largest_surviving_threshold(tmp_path: Path) -> None:
     # The gate series is the selected cell's (7 discovery events at thr 20).
     assert len(result.net_pnls) == 7
     assert selected[0].verdict == "FAIL"  # the single bury-on-fail target
+    artifact = json.loads(Path(result.artifact_uri.removeprefix("file://")).read_text())
+    assert artifact["grid"]["gate_threshold"] == 20.0
+    assert artifact["grid"]["gate_basis"] == "bh_selected"
 
 
 def test_dropping_bh_for_naive_alpha_would_fail(tmp_path: Path) -> None:
@@ -370,6 +373,10 @@ def test_cells_carry_every_threshold_with_metrics(tmp_path: Path) -> None:
     assert artifact["grid"]["n_study"] == 5
     assert len(artifact["grid"]["cells"]) == 5
     assert artifact["grid"]["selected_threshold"] is None
+    # The gate representative is auditable from the artifact alone: with no
+    # survivor it is the best-sampled cell (thr 10, 8 discovery events).
+    assert artifact["grid"]["gate_threshold"] == 10.0
+    assert artifact["grid"]["gate_basis"] == "best_sampled"
 
 
 def test_gate_fail_buries_the_edge_once_with_the_grid_in_the_reason(tmp_path: Path) -> None:
@@ -443,3 +450,40 @@ def test_edge_spec_grid_xor_scalar() -> None:
 def test_edge_spec_bad_grids_rejected(grid: tuple[float, ...], match: str) -> None:
     with pytest.raises(ValueError, match=match):
         _edge_spec(trigger_threshold=None, trigger_threshold_grid=grid)
+
+
+def test_params_declaring_both_scalar_and_grid_fail_loudly(tmp_path: Path) -> None:
+    # A prereg that declares two incompatible trigger contracts must never be
+    # silently reinterpreted (the prereg document is written from params
+    # verbatim) -- the runner raises before building a spec.
+    hyp = _grid_hyp()
+    params = dict(hyp.params)
+    params["trigger_threshold"] = 60.0  # conflict: grid also declared
+    bad = Hypothesis(
+        hypothesis_id=hyp.hypothesis_id,
+        sleeve_id=hyp.sleeve_id,
+        edge_id=hyp.edge_id,
+        mechanism=hyp.mechanism,
+        as_of=hyp.as_of,
+        params=params,
+    )
+    runner = _make_runner(tmp_path)
+    with pytest.raises(ValueError, match="both trigger_threshold and"):
+        runner.run(bad, regime_conditioning=False)
+
+
+def test_edge_spec_grid_requires_greater_than_op() -> None:
+    # The pre-declared largest-survivor rule is conservative only for
+    # greater-than triggers; a '<' grid would silently invert it.
+    with pytest.raises(ValueError, match="requires trigger_op"):
+        _edge_spec(
+            trigger_threshold=None,
+            trigger_threshold_grid=(10.0, 20.0),
+            trigger_op="<",
+        )
+    spec = _edge_spec(
+        trigger_threshold=None,
+        trigger_threshold_grid=(10.0, 20.0),
+        trigger_op=">=",
+    )
+    assert spec.trigger_op == ">="

@@ -67,12 +67,15 @@ trigger_threshold_grid: [50, 55, 60, 65, 70]
 # Structure menu, primary first (one structure per campaign; the trigger
 # grid above sets n_study = 5 — every threshold cell counted, LOCK-031 D2).
 # Deck intent for the primary: buy ~delta-40 / sell ~delta-20 call debit
-# vertical at ~30 DTE. HONEST NOTE: the wired campaign engine
-# (sleeves/A/debit_vertical_sim.py) prices FROZEN delta-50/delta-30 legs in
-# an 18-28 DTE band and the campaign runner passes no delta overrides on the
-# debit_vertical path; mapping the deck's delta-40/delta-20 30-DTE expression
-# is a future engine PR. Alternates are menu-only documentation of the deck's
-# secondary expressions — no campaign for them in this PR.
+# vertical at ~30 DTE. HONEST NOTE (corrected 2026-06-12, disclosed in the
+# same amendment record): the original etch deferred this mapping to "a
+# future engine PR" — that PR shipped as PR-SIM-DV-FIX (#155). The campaign
+# runner now FORWARDS the seed-table overrides (long_delta 0.40 /
+# short_delta 0.20, target DTE 30 in a 25-35 band) to
+# sleeves/A/debit_vertical_sim.py; the sim's frozen 0.50/0.30, 18-28 DTE
+# convention applies only when no overrides are passed. Alternates are
+# menu-only documentation of the deck's secondary expressions — no campaign
+# for them in this PR.
 structures:
   - debit_vertical
   - long_call

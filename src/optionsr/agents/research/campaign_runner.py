@@ -470,6 +470,11 @@ class EdgeCampaignRunner:
                 "selected_threshold": (
                     None if selected_idx is None else cell_rows[selected_idx]["threshold"]
                 ),
+                # Which cell's series fed the gate, and why -- so the
+                # UNDERPOWERED-vs-FAIL representative is auditable from the
+                # artifact alone (review finding, PR-GATE-GRID-045).
+                "gate_threshold": gate_row["threshold"],
+                "gate_basis": ("bh_selected" if selected_idx is not None else "best_sampled"),
                 "cells": [
                     {
                         "threshold": row["threshold"],
@@ -496,6 +501,15 @@ class EdgeCampaignRunner:
         # The agent may propose an edge not in the seed table; build a spec from
         # its params (defaults to a blocked-on-engine structure if unparseable).
         p = hypothesis.params
+        if p.get("trigger_threshold") is not None and p.get("trigger_threshold_grid") is not None:
+            # A prereg that declares two incompatible trigger contracts must
+            # fail loudly, never be silently reinterpreted (the prereg document
+            # is written from these params verbatim).
+            raise ValueError(
+                f"{hypothesis.edge_id}: params declare both trigger_threshold and "
+                "trigger_threshold_grid (pre-registered scalar XOR pre-registered "
+                "grid; PR-GATE-GRID-045)"
+            )
         return EdgeSpec(
             edge_id=hypothesis.edge_id,
             title=str(p.get("title", hypothesis.edge_id)),

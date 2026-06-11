@@ -193,6 +193,26 @@ class EdgeSpec:
                     f"ascending (the pre-declared selection rule keeps the largest "
                     f"surviving threshold), got {grid!r}"
                 )
+            if self.trigger_op not in (">", ">="):
+                raise ValueError(
+                    f"{self.edge_id}: trigger_threshold_grid requires trigger_op "
+                    f"'>' or '>=' (the pre-declared largest-survivor rule is "
+                    f"conservative only for greater-than triggers; a "
+                    f"descending-direction grid needs its own pre-declared rule "
+                    f"via amendment), got {self.trigger_op!r}"
+                )
+
+    @property
+    def trigger_display(self) -> str:
+        """Threshold (or grid) display text for prereg/report/prompt rendering.
+
+        Matches the campaign artifact's trigger-string style, so the prereg
+        document, the edge report, and the artifact all describe the same
+        pre-registration (never ``"> None"`` for a grid spec).
+        """
+        if self.trigger_threshold_grid is not None:
+            return f"grid{[float(t) for t in self.trigger_threshold_grid]}"
+        return str(self.trigger_threshold)
 
     @property
     def blocked(self) -> bool:

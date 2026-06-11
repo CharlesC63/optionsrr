@@ -131,6 +131,20 @@ def test_bad_grids_rejected(grid: Any, match: str) -> None:
         validate_system_spec(raw)
 
 
+def test_grid_requires_greater_than_op() -> None:
+    # The pre-declared largest-survivor selection rule is conservative only
+    # for greater-than triggers; a descending-direction grid needs its own
+    # pre-declared rule via amendment.
+    raw = dict(_GOOD)
+    del raw["trigger_threshold"]
+    raw["trigger_threshold_grid"] = [50, 70]
+    raw["trigger_op"] = "<"
+    with pytest.raises(ValueError, match="requires trigger_op"):
+        validate_system_spec(raw)
+    raw["trigger_op"] = ">="
+    assert validate_system_spec(raw).trigger_op == ">="
+
+
 @pytest.mark.parametrize(
     ("overrides", "match"),
     [

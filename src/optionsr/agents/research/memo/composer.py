@@ -63,8 +63,10 @@ def _spec_field(hypothesis: Hypothesis, key: str, default: str = "(unspecified)"
     spec = spec_for(hypothesis.edge_id)
     if spec is not None:
         mapped = {
+            # PR-GATE-GRID-045: trigger_display renders a grid spec's family,
+            # never "> None".
             "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
-            f"{spec.trigger_threshold}".strip(),
+            f"{spec.trigger_display}".strip(),
             "confirmation": spec.confirmation,
             "structure": spec.structure,
             "stops": spec.stops,

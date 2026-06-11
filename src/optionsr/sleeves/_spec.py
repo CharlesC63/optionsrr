@@ -190,6 +190,13 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
                 f"trigger_threshold_grid must be strictly ascending (the pre-declared "
                 f"selection rule keeps the largest BH-surviving threshold), got {grid!r}"
             )
+        if trigger_op not in (">", ">="):
+            raise ValueError(
+                f"trigger_threshold_grid requires trigger_op '>' or '>=' (the "
+                f"pre-declared largest-survivor rule is conservative only for "
+                f"greater-than triggers; a descending-direction grid needs its own "
+                f"pre-declared rule via amendment), got {trigger_op!r}"
+            )
 
     structures = _require(raw, "structures")
     if not isinstance(structures, list | tuple) or not structures:
