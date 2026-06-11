@@ -248,9 +248,10 @@ def test_empty_triggers_returns_typed_empty_frames() -> None:
 
 
 def test_missing_required_column_raises() -> None:
-    with pytest.raises(KeyError):
+    # PR-SIM-DV-FIX: exit_date is no longer required — only ticker/trade_date are.
+    with pytest.raises(KeyError, match="trade_date"):
         simulate_debit_vertical_pnl(
-            pd.DataFrame({"ticker": ["SPY"], "trade_date": [TRADE_DATE]}),  # no exit_date
+            pd.DataFrame({"ticker": ["SPY"]}),  # no trade_date
             chain_loader=lambda tk, d: None,
             underlying_loader=lambda tk, d: None,
             cost_model=_cost_model(),
@@ -260,3 +261,165 @@ def test_missing_required_column_raises() -> None:
 def test_pnl_schema_columns_stable() -> None:
     pnl, _ = _run_one(EXPIRY, underlying=108.0)
     assert list(pnl.columns) == list(PNL_COLUMNS)
+
+
+# --- PR-SIM-DV-FIX: runner-shape frames (no exit_date) ------------------------
+# The campaign runner's trigger frame is one row per (ticker, trade_date) — the
+# LOCK-031 structural unit — with NO exit_date column. At main HEAD 7cad5a6 this
+# exact frame raised ``KeyError: "triggers missing columns ['exit_date']"``
+# inside ``_price`` (the SYS-SQUEEZE-043 flag): ANY non-empty debit-vertical
+# campaign crashed. These tests pin the fix: the sim self-determines the hold
+# (to the chosen expiry, intrinsic settlement — the iron-condor convention).
+
+
+def _runner_shape_run(
+    *, underlying: float, ticker: str = "SPY"
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    entry = _entry_chain()
+    triggers = pd.DataFrame({"ticker": [ticker], "trade_date": [TRADE_DATE]})  # no exit_date
+    return simulate_debit_vertical_pnl(
+        triggers,
+        chain_loader=lambda tk, d: entry if d == TRADE_DATE else None,
+        underlying_loader=lambda tk, d: underlying,
+        cost_model=_cost_model(),
+    )
+
+
+def test_runner_shape_frame_without_exit_date_prices_end_to_end() -> None:
+    # The reproduced-then-fixed KeyError regression (SYS-SQUEEZE-043 flag).
+    pnl, skips = _runner_shape_run(underlying=108.0)
+    assert len(skips) == 0 and len(pnl) == 1
+    r = pnl.iloc[0]
+    assert r["settle_mode"] == "intrinsic_expiry"
+    assert r["exit_date"] == pd.Timestamp(EXPIRY)  # self-determined: the chosen expiry
+    assert r["exit_value"] == pytest.approx(5.0)  # clip(108-100, 0, 5)
+
+
+def test_no_exit_date_equals_explicit_hold_to_expiry() -> None:
+    # Self-determined hold ≡ a legacy caller passing exit_date == expiry: the
+    # two paths must produce byte-identical PnL rows (regression pin for the
+    # exit-at-expiry semantics this fix routes runner frames onto).
+    legacy, _ = _run_one(EXPIRY, underlying=108.0)
+    fixed, _ = _runner_shape_run(underlying=108.0)
+    pd.testing.assert_frame_equal(legacy, fixed)
+
+
+def test_exit_date_nat_rows_self_determine_the_hold() -> None:
+    # Per-row optionality (review finding): in a mixed triple-barrier frame a
+    # NaT exit_date must behave like the absent column — self-determined hold
+    # to expiry — not leak NaT into _settle and degrade to an internal_error
+    # skip that distorts the skip histogram.
+    entry = _entry_chain()
+    triggers = pd.DataFrame(
+        {
+            "ticker": ["SPY", "SPY"],
+            "trade_date": [TRADE_DATE, TRADE_DATE],
+            "exit_date": [pd.Timestamp(EXPIRY), pd.NaT],
+        }
+    )
+    pnl, skips = simulate_debit_vertical_pnl(
+        triggers,
+        chain_loader=lambda tk, d: entry if d == TRADE_DATE else None,
+        underlying_loader=lambda tk, d: 108.0,
+        cost_model=_cost_model(),
+    )
+    assert len(skips) == 0 and len(pnl) == 2
+    assert (pnl["settle_mode"] == "intrinsic_expiry").all()
+    assert pnl.iloc[1]["exit_date"] == pd.Timestamp(EXPIRY)  # NaT -> chosen expiry
+    pd.testing.assert_series_equal(
+        pnl.iloc[0], pnl.iloc[1], check_names=False
+    )  # both rows price identically
+
+
+def test_explicit_frozen_defaults_equal_none_defaults() -> None:
+    # PR-SIM-01 None-defaulting convention: passing the frozen values
+    # explicitly is identical to passing nothing (default-args regression for
+    # legacy callers and for the runner's None pass-through).
+    entry = _entry_chain()
+    triggers = pd.DataFrame({"ticker": ["SPY"], "trade_date": [TRADE_DATE], "exit_date": [EXPIRY]})
+    kwargs = {
+        "chain_loader": lambda tk, d: entry if d == TRADE_DATE else None,
+        "underlying_loader": lambda tk, d: 108.0,
+        "cost_model": _cost_model(),
+    }
+    implicit, _ = simulate_debit_vertical_pnl(triggers, **kwargs)
+    explicit, _ = simulate_debit_vertical_pnl(
+        triggers,
+        long_delta=0.50,
+        short_delta=0.30,
+        target_dte_low=18,
+        target_dte_high=28,
+        target_dte=23,
+        **kwargs,
+    )
+    pd.testing.assert_frame_equal(implicit, explicit)
+
+
+# --- PR-SIM-DV-FIX: spec-faithful deltas / DTE pass-through --------------------
+
+EXPIRY_30 = dt.date(2024, 2, 1)  # 30 calendar days from TRADE_DATE
+EXPIRY_30_STR = "2024-02-01"
+
+
+def _two_expiry_chain() -> pd.DataFrame:
+    """The 18-28-band expiry (dte=21) plus a dte=30 expiry with a Δ-ladder
+    that discriminates 0.40/0.20 strikes from the frozen 0.50/0.30 ones."""
+    near = _entry_chain()
+    far = pd.DataFrame(
+        {
+            "strike": [100, 105, 110, 115, 120],
+            "delta": [0.55, 0.40, 0.30, 0.20, 0.10],
+            "callBidPrice": [6.20, 3.80, 2.30, 1.40, 0.70],
+            "callAskPrice": [6.40, 4.00, 2.50, 1.50, 0.80],
+            "putBidPrice": [0.40, 0.90, 1.90, 3.60, 6.10],
+            "putAskPrice": [0.45, 1.00, 2.10, 3.90, 6.50],
+            "expirDate": [EXPIRY_30_STR] * 5,
+            "dte": [30] * 5,
+        }
+    )
+    return pd.concat([near, far], ignore_index=True)
+
+
+def _spec_faithful_run(**overrides) -> tuple[pd.DataFrame, pd.DataFrame]:
+    chain = _two_expiry_chain()
+    triggers = pd.DataFrame({"ticker": ["SPY"], "trade_date": [TRADE_DATE]})
+    return simulate_debit_vertical_pnl(
+        triggers,
+        chain_loader=lambda tk, d: chain if d == TRADE_DATE else None,
+        underlying_loader=lambda tk, d: 118.0,
+        cost_model=_cost_model(),
+        **overrides,
+    )
+
+
+def test_etched_delta_dte_params_select_etched_strikes_and_expiry() -> None:
+    # The Squeeze-Ultra etch: Δ40/Δ20 at ~30 DTE (band 25-35). The fixture
+    # chain proves the selected expiry and strikes honor the params.
+    pnl, skips = _spec_faithful_run(
+        long_delta=0.40,
+        short_delta=0.20,
+        target_dte=30,
+        target_dte_low=25,
+        target_dte_high=35,
+    )
+    assert len(skips) == 0 and len(pnl) == 1
+    r = pnl.iloc[0]
+    assert r["expiry"] == pd.Timestamp(EXPIRY_30)
+    assert r["dte"] == 30
+    assert r["long_K"] == pytest.approx(105.0)  # Δ 0.40 leg
+    assert r["short_K"] == pytest.approx(115.0)  # Δ 0.20 leg, strictly above
+    assert r["entry_debit"] == pytest.approx(4.00 - 1.40)  # long ask - short bid
+    assert r["exit_value"] == pytest.approx(10.0)  # clip(118-105, 0, width 10)
+
+
+def test_default_band_still_selects_frozen_expiry_on_same_chain() -> None:
+    # On the same two-expiry chain, the no-override call must keep choosing
+    # the frozen 18-28-band expiry and Δ50/Δ30 strikes — the band/deltas are
+    # genuinely driving selection, and defaults are regression-pinned.
+    pnl, skips = _spec_faithful_run()
+    assert len(skips) == 0 and len(pnl) == 1
+    r = pnl.iloc[0]
+    assert r["expiry"] == pd.Timestamp(EXPIRY)
+    assert r["dte"] == 21
+    assert r["long_K"] == pytest.approx(100.0)  # Δ 0.50 leg
+    assert r["short_K"] == pytest.approx(105.0)  # Δ 0.30 leg
