@@ -233,6 +233,23 @@ def test_edge13_system_entry() -> None:
     assert effective_readiness(spec) == RUNNABLE
 
 
+def test_edge13_carries_the_etched_delta_dte_policy() -> None:
+    """PR-SIM-DV-FIX: EDGE-13's seed entry activates the etched deck intent.
+
+    sleeves/H3/squeeze_ultra/spec.yaml pre-registers buy ~Δ40 / sell ~Δ20 at
+    ~30 DTE for the primary debit vertical. The runner now forwards these
+    fields to the sim, so the campaign prices what was registered — pin them
+    against silent drift back to the engine's frozen Δ50/Δ30 18-28 defaults.
+    """
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    assert spec is not None
+    assert spec.long_delta == 0.40
+    assert spec.short_delta == 0.20
+    assert spec.target_dte == 30
+    assert spec.target_dte_low == 25
+    assert spec.target_dte_high == 35
+
+
 def test_edge13_queued_directly_after_edge01() -> None:
     # The proposal order is the priority queue: the first system campaign runs
     # next (EDGE-01 itself is under cemetery moratorium until 2027-05-27).

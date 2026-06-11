@@ -257,6 +257,13 @@ class EdgeCampaignRunner:
             # seed-table path sets these directly); None -> the sim's own default.
             long_delta=(None if p.get("long_delta") is None else float(p["long_delta"])),
             short_delta=(None if p.get("short_delta") is None else float(p["short_delta"])),
+            # PR-SIM-DV-FIX: same for the expiry-selection policy (target DTE +
+            # eligibility band); None -> the sim's own frozen default.
+            target_dte=(None if p.get("target_dte") is None else int(p["target_dte"])),
+            target_dte_low=(None if p.get("target_dte_low") is None else int(p["target_dte_low"])),
+            target_dte_high=(
+                None if p.get("target_dte_high") is None else int(p["target_dte_high"])
+            ),
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
@@ -408,16 +415,32 @@ class EdgeCampaignRunner:
                 cost_bps=self._cost_bps,
             )
         elif spec.structure == "debit_vertical":
-            # Existing debit-vertical call left exactly as before (no behaviour change).
+            # PR-SIM-DV-FIX: the debit-vertical sim joins the PR-SIM-01
+            # configurable convention (None -> the sim's frozen 0.50/0.30,
+            # 18-28/23 defaults) and additionally takes the edge's expiry
+            # policy, so a campaign prices the deltas/DTE its spec
+            # pre-registered (EDGE-13: 0.40/0.20 at ~30 DTE). The runner's
+            # [ticker, trade_date] frame (the LOCK-031 structural unit)
+            # carries no exit_date — the sim self-determines the hold
+            # (to the chosen expiry), like every other wired structure.
             pnl_df, _skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
                 cost_model=self._cost_model or self._default_cost_model(),
+                long_delta=spec.long_delta,
+                short_delta=spec.short_delta,
+                target_dte=spec.target_dte,
+                target_dte_low=spec.target_dte_low,
+                target_dte_high=spec.target_dte_high,
             )
         else:
             # The five PR-SIM-01 structures share one signature and accept the
             # edge's configurable strike deltas (None -> the sim's own default).
+            # Their DTE windows stay the sims' own typed defaults: the spec's
+            # target_dte* fields are forwarded only on the debit_vertical
+            # branch today (the five sims' DTE params are typed ints, not
+            # None-defaulting — extending the convention is a follow-up PR).
             pnl_df, _skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
@@ -493,6 +516,17 @@ class EdgeCampaignRunner:
             "n_events_discovery": len(net_pnls),
             "n_events_oos": len(oos_net),
             "regime_conditioning": regime_conditioning,
+            # PR-SIM-DV-FIX: record the priced structure policy so a campaign
+            # artifact is auditable against its pre-registration (EDGE-13 is
+            # the first seed to price non-default deltas/DTE; None -> the
+            # sim's own frozen default).
+            "structure_params": {
+                "long_delta": spec.long_delta,
+                "short_delta": spec.short_delta,
+                "target_dte": spec.target_dte,
+                "target_dte_low": spec.target_dte_low,
+                "target_dte_high": spec.target_dte_high,
+            },
         }
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return f"file://{path.resolve()}"

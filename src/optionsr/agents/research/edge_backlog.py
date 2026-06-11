@@ -141,6 +141,18 @@ class EdgeSpec:
     # (Devs-Runtime lane), not a cross-group @stable_contract payload.
     long_delta: float | None = None
     short_delta: float | None = None
+    # PR-SIM-DV-FIX: optional per-edge expiry-selection policy — target DTE and
+    # the [low, high] eligibility band (``None`` -> the sim's own frozen
+    # default; the debit-vertical default is band 18-28, target 23). Forwarded
+    # TODAY only on the debit_vertical branch of campaign_runner._price; the
+    # five PR-SIM-01 sims keep their own typed DTE defaults (extending the
+    # None-defaulting convention to their DTE params is a follow-up PR).
+    # SYS-CORE-042's SystemSpec defines no DTE field, so a system campaign's
+    # DTE policy rides here on its seed-table entry (e.g. EDGE-13's etched
+    # ~30 DTE).
+    target_dte: int | None = None
+    target_dte_low: int | None = None
+    target_dte_high: int | None = None
 
     @property
     def blocked(self) -> bool:
@@ -234,12 +246,16 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             ),
             universe=_CHAIN_ETFS,
             # Deck intent for the debit vertical: buy ~delta-40 / sell ~delta-20 at
-            # ~30 DTE. The wired debit_vertical engine prices FROZEN 0.50/0.30 legs
-            # at 18-28 DTE and the runner passes no deltas on that path — these two
-            # fields record the deck's numbers for the future engine PR that maps
-            # them; they are inert today.
+            # ~30 DTE. LIVE since PR-SIM-DV-FIX (the etch's "future engine PR"):
+            # the runner passes these through to the debit_vertical sim, so the
+            # campaign prices what was pre-registered. The 25-35 eligibility band
+            # around the 30-DTE target mirrors the engine's frozen +/-5 convention
+            # (18-28 around 23).
             long_delta=0.40,
             short_delta=0.20,
+            target_dte=30,
+            target_dte_low=25,
+            target_dte_high=35,
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",
