@@ -59,10 +59,23 @@ def _squeeze_ultra_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> 
     return score_frame(ticker, start=start, end=end)
 
 
+def _raf_full_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
+    """Lazy shim for the H2 RAF-full score (PR-SYS-RAF-047).
+
+    The import happens per call so importing the registry stays light (the
+    score function pulls pandas + the indicator layer); the registration
+    itself remains the explicit literal entry below.
+    """
+    from optionsr.sleeves.H2.raf_full.primary_model import score_frame
+
+    return score_frame(ticker, start=start, end=end)
+
+
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
 # Each system PR adds one entry pointing at its score function.
 SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
     "squeeze_ultra": _squeeze_ultra_score_frame,  # H3 (PR-SYS-SQUEEZE-043)
+    "raf_full": _raf_full_score_frame,  # H2 (PR-SYS-RAF-047)
 }
 
 
