@@ -174,5 +174,29 @@ def test_window_covered_tracks_registry_state(tmp_path: Path) -> None:
     assert window_covered(["monies_forecast", "summaries"], _U4, _OOS, registry_path=reg) is False
     reg2 = _registry(tmp_path, _SEEDED.replace("status: open", "status: closed"))
     assert window_covered(["monies_forecast", "summaries"], _U4, _OOS, registry_path=reg2) is True
-    # unknown datasets are covered (no known gap can hold them back)
-    assert window_covered(["system:x"], _U4, _OOS, registry_path=reg) is True
+
+
+def test_window_covered_fails_closed_for_registry_unknown_datasets(tmp_path: Path) -> None:
+    """Re-arm/lift direction: a dataset the registry has never described is NOT
+    covered — an edge parked on a runtime-tripwire-only gap (or against a
+    missing registry) stays parked; nothing re-arms by silence."""
+    reg = _registry(tmp_path, _SEEDED)
+    assert window_covered(["system:x"], _U4, _OOS, registry_path=reg) is False
+    assert window_covered(["cores"], _U4, _OOS, registry_path=tmp_path / "absent.yaml") is False
+    # a malformed registry is treated like a missing one (fail-closed here too)
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("gaps: [: nope", encoding="utf-8")
+    assert window_covered(["summaries"], _U4, _OOS, registry_path=bad) is False
+
+
+def test_wildcard_tickers_as_list_matches_everything(tmp_path: Path) -> None:
+    reg = _registry(
+        tmp_path,
+        """
+gaps:
+  - {id: g, dataset: summaries, tickers: ["*"],
+     gap_start: "2025-05-01", gap_end: "2025-06-30", status: open}
+""",
+    )
+    out = windows_fully_covered("summaries", ("XOP",), _DISC, _OOS, registry_path=reg)
+    assert out.covered is False  # ["*"] is the wildcard, same as "*"

@@ -20,7 +20,7 @@ owner: "operator"
 lifts:
   - signal_id: EDGE-01-ivfcst-revert-short
     lifted_by: DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md
-    burials_on_or_before: "2026-06-12"
+    burials_on_or_before: "2026-06-09"
     reason: >-
       Buried 2026-06-09 (moratorium to 2027-05-27) on a campaign whose declared
       OOS window ran to 2025-06-30, but the 039 tripwire and

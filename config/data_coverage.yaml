@@ -6,6 +6,9 @@
 # Maintained by HARVEST PRs: when a top-up harvest closes a gap, the harvest PR
 #   flips its `status` to "closed" (or narrows gap_end) in the same PR that lands
 #   the data — the retest queue re-arms automatically on the next loop cycle.
+#   NEVER delete entries: re-arm/lift conditions are fail-CLOSED (a dataset this
+#   registry has never described is NOT covered for re-arm purposes), so a
+#   runtime-tripwire-detected gap must be RECORDED here before it can re-arm.
 # Consumed READ-ONLY by src/optionsr/agents/research/data_coverage.py. The loop
 #   never writes this file.
 #

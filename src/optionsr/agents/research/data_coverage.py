@@ -102,8 +102,16 @@ def load_known_gaps(registry_path: Path | None = None) -> list[dict[str, object]
         return []
     import yaml
 
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError:
+        return []  # malformed registry == no known gaps (bury fail-safe holds;
+        # the re-arm/lift direction fails CLOSED in window_covered below)
+    if not isinstance(raw, dict):
+        return []
     gaps = raw.get("gaps") or []
+    if not isinstance(gaps, list):
+        return []
     return [g for g in gaps if isinstance(g, dict)]
 
 
@@ -130,7 +138,8 @@ def _gap_applies(gap: Mapping[str, object], dataset: str, universe: Sequence[str
         return True
     if isinstance(tickers, str):
         return tickers in set(universe)
-    return bool({str(t) for t in tickers} & set(universe))
+    tset = {str(t) for t in tickers}
+    return "*" in tset or bool(tset & set(universe))  # ["*"] is the wildcard too
 
 
 def _overlap(gap_start: date | None, gap_end: date | None, window: Window) -> Window | None:
@@ -266,14 +275,25 @@ def window_covered(
     *,
     registry_path: Path | None = None,
 ) -> bool:
-    """True when NO registry gap overlaps ``window`` for ANY of ``datasets``.
+    """True when the registry POSITIVELY covers ``window`` for ALL ``datasets``.
 
-    This is the retest-condition check ("coverage_end >= oos_end"): a retest
-    queue entry / cemetery lift re-arms exactly when the gaps that parked it
-    are closed in the CURRENT registry (harvest PRs close them).
+    This is the retest-condition / lift check ("coverage_end >= oos_end"): a
+    retest-queue entry or cemetery lift re-arms exactly when the gaps that
+    parked it are closed in the CURRENT registry (harvest PRs close them).
+
+    Unlike :func:`windows_fully_covered` (whose UNKNOWN fails safe toward
+    BURY), this direction fails CLOSED: a dataset the registry has never
+    described — including every entry parked on a runtime-tripwire-only gap,
+    and the missing/malformed-registry case — is NOT covered, so the edge
+    stays parked and a lift stays inert until a harvest/operator PR records
+    the dataset in the registry. The registry is the re-arm instrument;
+    nothing re-arms by silence.
     """
     gaps = load_known_gaps(registry_path)
+    known_datasets = {str(g.get("dataset", "")) for g in gaps}
     for dataset in datasets:
+        if dataset not in known_datasets:
+            return False  # fail-closed: re-arm requires the registry to know it
         for gap in gaps:
             if not _gap_applies(gap, dataset, universe):
                 continue

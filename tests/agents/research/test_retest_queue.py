@@ -101,9 +101,39 @@ def test_unparseable_yaml_block_is_surfaced_not_crashed(tmp_path: Path) -> None:
     queue.write_text("```yaml\n[: not yaml :\n```\n", encoding="utf-8")
     entries = load_retest_entries(queue)
     assert len(entries) == 1
-    assert entries[0]["edge_id"] is None
+    assert entries[0]["edge_id"] is None  # headingless block: no id to recover
     assert "parse_error" in entries[0]
     assert pending_retest_edge_ids(queue, registry_path=None) == []
+
+
+def test_corrupted_entry_with_heading_stays_pending_via_heading_id(tmp_path: Path) -> None:
+    """Fail-safe: a corrupted block still pends its edge — the id is recovered
+    from the entry's heading line, so corruption never un-skips an edge."""
+    queue = tmp_path / "retest_queue.md"
+    _append(queue, "EDGE-01-x")
+    text = queue.read_text(encoding="utf-8")
+    queue.write_text(text.replace("verdict: FAIL", "\tverdict: [broken"), encoding="utf-8")
+    entries = load_retest_entries(queue)
+    assert entries[0]["edge_id"] == "EDGE-01-x"
+    assert "parse_error" in entries[0]
+    # pending regardless of registry state: unknown coverage state stays parked
+    assert pending_retest_edge_ids(queue, registry_path=None) == ["EDGE-01-x"]
+
+
+def test_runtime_only_park_stays_pending_until_registry_records_the_dataset(
+    tmp_path: Path,
+) -> None:
+    """The review-confirmed churn case: an entry parked solely on a runtime
+    tripwire gap (dataset unknown to the registry) must NOT be born re-armed."""
+    queue = tmp_path / "retest_queue.md"
+    _append(queue, "EDGE-07-runtime")  # condition datasets: [monies_forecast]
+    # empty/missing registry -> dataset unknown -> fail-closed -> pending
+    assert pending_retest_edge_ids(queue, registry_path=tmp_path / "absent.yaml") == [
+        "EDGE-07-runtime"
+    ]
+    # the harvest PR RECORDS the dataset (closed) -> condition met -> re-armed
+    reg = _registry(tmp_path, _GAPPED_REGISTRY.replace("status: open", "status: closed"))
+    assert pending_retest_edge_ids(queue, registry_path=reg) == []
 
 
 def test_committed_seed_queue_parses_and_is_pending_today() -> None:

@@ -14,7 +14,10 @@ same mechanism as the cemetery skip). When a harvest PR closes the recorded
 gaps in ``config/data_coverage.yaml``, the condition evaluates met and the edge
 re-arms automatically on the next cycle — no operator action beyond merging the
 harvest. An unparseable entry stays PENDING (fail-safe: never re-run an edge on
-unknown coverage state).
+unknown coverage state) — its id is recovered from the ``## <edge_id>`` heading
+line. Re-arm is fail-CLOSED via ``data_coverage.window_covered``: a condition
+dataset the registry has never described (runtime-tripwire-only parks, a
+missing registry) is NOT covered, so nothing re-arms by silence.
 """
 
 from __future__ import annotations
@@ -93,8 +96,11 @@ def append_retest_entry(
 
 
 def load_retest_entries(queue_path: Path) -> list[dict[str, object]]:
-    """Every parseable entry, in file order. Unparseable blocks become
-    ``{"edge_id": None, "parse_error": ...}`` markers (callers fail safe)."""
+    """Every entry, in file order. An unparseable block becomes a
+    ``{"edge_id": <heading id or None>, "parse_error": ...}`` marker — the id
+    is recovered from the entry's ``## <edge_id> — ...`` heading line so the
+    fail-safe skip (:func:`pending_retest_edge_ids`) survives a corrupted
+    block; a block with no heading has no id to skip."""
     if not Path(queue_path).is_file():
         return []
     import yaml
@@ -102,16 +108,26 @@ def load_retest_entries(queue_path: Path) -> list[dict[str, object]]:
     text = Path(queue_path).read_text(encoding="utf-8")
     entries: list[dict[str, object]] = []
     for match in _YAML_BLOCK.finditer(text):
+        heading_id = _preceding_heading_id(text, match.start())
         try:
             payload = yaml.safe_load(match.group(1))
         except yaml.YAMLError as exc:
-            entries.append({"edge_id": None, "parse_error": str(exc)})
+            entries.append({"edge_id": heading_id, "parse_error": str(exc)})
             continue
         if isinstance(payload, dict):
             entries.append(payload)
         else:
-            entries.append({"edge_id": None, "parse_error": "non-mapping yaml block"})
+            entries.append({"edge_id": heading_id, "parse_error": "non-mapping yaml block"})
     return entries
+
+
+def _preceding_heading_id(text: str, block_start: int) -> str | None:
+    """The edge id from the closest ``## <edge_id> — ...`` heading above."""
+    for line in reversed(text[:block_start].splitlines()):
+        if line.startswith("## "):
+            head = line[3:].split("—", 1)[0].split("--", 1)[0].strip()
+            return head or None
+    return None
 
 
 def pending_retest_edge_ids(
@@ -134,9 +150,9 @@ def pending_retest_edge_ids(
         edge_id = entry.get("edge_id")
         cond = entry.get("retest_condition")
         if not isinstance(edge_id, str) or not edge_id:
-            continue  # unparseable block: no id to skip; surfaced by the parse marker
-        if not isinstance(cond, dict):
-            pending.add(edge_id)
+            continue  # headingless unparseable block: no id to skip at all
+        if "parse_error" in entry or not isinstance(cond, dict):
+            pending.add(edge_id)  # unknown coverage state -> stays parked
             continue
         datasets = cond.get("datasets")
         universe = cond.get("universe")

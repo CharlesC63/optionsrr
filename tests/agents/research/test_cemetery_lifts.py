@@ -308,3 +308,88 @@ def test_no_static_write_path_to_the_lifts_file() -> None:
             assert not any(m in line for m in write_markers), f"{py.name}: {line.strip()}"
     cemetery_src = (pkg_dir / "cemetery.py").read_text(encoding="utf-8")
     assert "yaml.dump" not in cemetery_src and "safe_dump" not in cemetery_src
+
+
+def test_undatable_burial_row_poisons_the_lift_date_bound(tmp_path: Path) -> None:
+    """A second burial row with a blank retirement_date must NOT be masked by
+    an older in-bound row: an undatable burial makes the signal unliftable."""
+    import pandas as pd
+
+    cem = _cemetery(tmp_path)  # dated 2026-06-09, in-bound
+    df = pd.read_parquet(cem)
+    blank = df.iloc[[0]].copy()
+    blank["trace_id"] = "t1"
+    blank["retirement_date"] = ""
+    blank["moratorium_until_date"] = ""
+    pd.concat([df, blank], ignore_index=True).to_parquet(cem, index=False)
+    lifts = _lifts(tmp_path)
+    reg = _registry(tmp_path, status="closed")
+    queue = _queue(tmp_path)
+    assert dead_signal_ids(
+        cem, as_of=_AS_OF, lifts_path=lifts, coverage_registry_path=reg, retest_queue_path=queue
+    ) == [_SIG]
+
+
+def test_multiple_lift_entries_apply_independently(tmp_path: Path) -> None:
+    import pandas as pd
+
+    cem = _cemetery(tmp_path)
+    df = pd.read_parquet(cem)
+    other = df.iloc[[0]].copy()
+    other["trace_id"] = "t2"
+    other["signal_id"] = "EDGE-02-y"
+    other["sleeve_id"] = "EDGE-02-y"
+    pd.concat([df, other], ignore_index=True).to_parquet(cem, index=False)
+    lifts = tmp_path / "cemetery_lifts.yaml"
+    lifts.write_text(
+        f"""
+lifts:
+  - signal_id: {_SIG}
+    burials_on_or_before: "2026-06-12"
+    retest_condition:
+      datasets: [monies_forecast]
+      universe: [SPY]
+      window: ["2024-07-01", "2025-06-30"]
+  - signal_id: EDGE-02-y
+    burials_on_or_before: "2026-06-12"
+    retest_condition:
+      datasets: [an_unknown_dataset]
+      universe: [SPY]
+      window: ["2024-07-01", "2025-06-30"]
+""",
+        encoding="utf-8",
+    )
+    reg = _registry(tmp_path, status="closed")
+    queue = _queue(tmp_path)  # only _SIG has a queue entry
+    # _SIG lifts (condition met + queued); EDGE-02-y stays dead twice over
+    # (no queue entry AND its condition dataset is registry-unknown -> fail-closed).
+    assert dead_signal_ids(
+        cem, as_of=_AS_OF, lifts_path=lifts, coverage_registry_path=reg, retest_queue_path=queue
+    ) == ["EDGE-02-y"]
+
+
+def test_malformed_lifts_file_is_inert_never_a_crash(tmp_path: Path) -> None:
+    cem = _cemetery(tmp_path)
+    lifts = tmp_path / "cemetery_lifts.yaml"
+    lifts.write_text("lifts: [: nope", encoding="utf-8")
+    reg = _registry(tmp_path, status="closed")
+    queue = _queue(tmp_path)
+    assert dead_signal_ids(
+        cem, as_of=_AS_OF, lifts_path=lifts, coverage_registry_path=reg, retest_queue_path=queue
+    ) == [_SIG]
+
+
+def test_committed_operator_files_integration_pin() -> None:
+    """The committed lifts + registry + queue + cemetery are mutually
+    consistent: EDGE-01's lift entry exists and is queued, but both seeded
+    gaps are open today, so the moratorium HOLDS until the harvest closes
+    them in the registry."""
+    repo = Path(__file__).resolve().parents[3]
+    dead = dead_signal_ids(
+        repo / "data" / "cemetery.parquet",
+        as_of=_AS_OF,
+        lifts_path=repo / "data" / "cemetery_lifts.yaml",
+        coverage_registry_path=repo / "config" / "data_coverage.yaml",
+        retest_queue_path=repo / "optionsr_logs" / "research" / "retest_queue.md",
+    )
+    assert "EDGE-01-ivfcst-revert-short" in dead

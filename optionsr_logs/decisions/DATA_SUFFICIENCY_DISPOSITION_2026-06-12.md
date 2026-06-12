@@ -32,7 +32,10 @@ stamped `FAIL-PROVISIONAL (data coverage)`, ledger event
 4. **Provisional is not free-to-re-propose.** Retest-queue edges are folded into the
    Hypothesis agent's skip set (the cemetery-skip mechanism) until their recorded gaps
    close in the registry; then they re-arm automatically on the next cycle and the FULL
-   campaign re-runs on completed data.
+   campaign re-runs on completed data. The re-arm/lift direction fails CLOSED: a
+   condition dataset the registry has never described (e.g. an edge parked solely on a
+   runtime-tripwire gap, or a missing/malformed registry) is NOT covered — nothing
+   re-arms by silence; the registry entry is the re-arm instrument.
 5. **The loop may NEVER lift a moratorium.** Lifts exist only in the operator-merged
    `data/cemetery_lifts.yaml` (this record is the ratifying instrument for its first
    entry). A lift takes effect only when (a) the entry exists, (b) its retest condition
@@ -90,6 +93,11 @@ convention, what the predicate computes) and measured NYSE sessions (the audit's
   cycle would have buried it on blind-tailed windows — RESTRUCTURE_PLAN_2026-06-09).
   No lift entry is needed unless a burial row appears; if one does, the operator adds
   the lift via a decision record amendment.
+- **Mechanism note (honest scope):** the predicate resolves `system:*` trigger datasets
+  UNKNOWN (no registry entry, no lake tripwire attr), so EDGE-13's protection is this
+  record's **seeded queue entry**, not a predicate output — the queue skip is the
+  mechanical instrument here. A future registry entry describing the system's ORATS
+  pricing legs would make the routing predicate-driven for system edges too.
 
 ## Re-arm path (the ORATS-resume checklist, amended in this PR)
 
@@ -97,8 +105,8 @@ Top-up harvest (`monies_forecast` + `summaries` through present) → the harvest
 the two registry gaps to `status: closed` → both retest conditions evaluate met → the
 queued edges leave the skip set and the loop re-runs both FULL campaigns on completed
 data on its next cycles → the gate disposes fresh (a repeat FAIL on covered data buries
-permanently; the lift's `burials_on_or_before: 2026-06-12` bound guarantees the new
-burial stands).
+permanently; the lift's `burials_on_or_before: 2026-06-09` bound — the exact burial
+date it sanctions — guarantees the new burial stands).
 
 ## Enforcement (hermetic, in this PR)
 

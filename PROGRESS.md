@@ -7940,3 +7940,30 @@ FAIL routes changes, under a deterministic predicate.
 
 Out of scope, untouched: gate math, new harvests, hypothesis generation
 (049), mining. Trial manifest N unchanged (no campaign adjudicated).
+
+### Adversarial-review fixes (pre-push, same PR)
+
+A 22-agent adversarial review (4 lenses, every finding independently
+re-verified against the tree; 18 confirmed, 0 noise) drove these fixes
+in-PR: (1) the re-arm/lift check `window_covered` now fails CLOSED — a
+condition dataset the registry has never described (an edge parked solely
+on a runtime-tripwire gap, or a missing/malformed registry) is NOT covered,
+killing both confirmed majors (runtime-only parks were born re-armed and
+churned every cycle; a missing registry would have re-armed every queued
+edge AND activated the EDGE-01 lift with no harvest); (2) a corrupted queue
+entry now pends via its heading-line edge id (fail-safe made true, not just
+claimed); (3) malformed lifts/registry yaml is inert (no lift, no known
+gaps), never a run_cycle crash; (4) `tickers: ["*"]` is the wildcard, same
+as `"*"`; (5) an undatable burial row poisons the lift date-bound (a blank
+retirement_date can never be masked by an older in-bound row); (6) the
+EDGE-01 lift bound tightened to the exact burial date 2026-06-09; (7) a
+KNOWN-gapped FAIL with an unwired queue path still buries (pre-048) but now
+logs `research.coverage_route_unwired`; (8) runner-side coverage surfacing
+gained direct tests (runtime attrs single + grid, earliest-end-binds,
+blocked->None) plus committed-files integration pins (seeded queue pending
+today; EDGE-01 moratorium HOLDS against the committed registry until the
+harvest closes the gaps). Decision record, runbook, and registry comments
+state the fail-closed re-arm doctrine and the honest scope note that
+EDGE-13's protection is the seeded queue entry (system:* datasets resolve
+UNKNOWN). Suite 3188 passed; ruff clean on all changed files; import-linter
+7/7 KEPT.

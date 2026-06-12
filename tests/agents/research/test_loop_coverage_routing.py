@@ -264,3 +264,44 @@ def test_queued_edge_is_skipped_until_condition_met(tmp_path: Path) -> None:
     out3 = run_cycle(cfg3)
     assert out3.stage == "gate_fail"  # full campaign re-ran; covered FAIL now buries
     assert "EDGE-01-x" not in agent3.seen_skip[0]
+
+
+def test_runtime_only_park_is_still_skipped_with_an_empty_registry(tmp_path: Path) -> None:
+    """The review-confirmed churn case, end-to-end: an edge parked on a
+    runtime-tripwire-only gap (dataset unknown to the registry) must stay
+    skipped — fail-closed re-arm; no re-run on the same blind data, no
+    duplicate queue entries."""
+    runtime_cov = dict(_GAPPED_COVERAGE)
+    runtime_cov["gaps"] = [
+        {
+            "id": "runtime:iv_fcst_ratio_coverage_end",
+            "dataset": "monies_forecast",
+            "gap_start": "2025-05-01",
+            "gap_end": None,
+            "overlap": {"oos": ["2025-05-01", "2025-06-30"]},
+        }
+    ]
+    # cycle 1: gapped FAIL on the runtime-only gap -> queued (NO registry file)
+    cfg = _config(tmp_path, coverage=runtime_cov)
+    assert run_cycle(cfg).stage == "fail_provisional_data"
+    # cycle 2: the SAME edge stays skipped even though the registry is absent
+    agent = StubHypothesisAgent(_hypothesis("EDGE-01-x"))
+    cfg2 = _config(tmp_path, coverage=runtime_cov, hypothesis_agent=agent)
+    out2 = run_cycle(cfg2)
+    assert out2.stage == "skipped_retest_queue"
+    assert len(load_retest_entries(cfg2.retest_queue_path)) == 1  # no churn
+
+
+def test_unwired_queue_buries_but_logs_loudly(tmp_path: Path) -> None:
+    """covered=False with retest_queue_path=None takes the pre-048 burial path
+    but emits research.coverage_route_unwired (never a silent burial)."""
+    import pandas as pd
+
+    cfg = _config(tmp_path, coverage=_GAPPED_COVERAGE)
+    cfg.retest_queue_path = None  # type: ignore[assignment]
+    out = run_cycle(cfg)
+    assert out.stage == "gate_fail"
+    assert pd.read_parquet(cfg.cemetery_path)["signal_id"].tolist() == ["EDGE-01-x"]
+    events = _events(cfg)
+    assert "research.coverage_route_unwired" in events
+    assert "research.cemetery_write" in events

@@ -423,6 +423,10 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
                 gate=gate,
                 board=board,
             )
+        if coverage.get("covered") is False:
+            # A KNOWN-gapped FAIL with no queue wired (retest_queue_path=None)
+            # buries per the pre-048 path — but never silently.
+            _log(cfg, "research.coverage_route_unwired", cid, signal=hypothesis.edge_id)
         buried = write_failed_cells(cfg.cemetery_path, campaign.cells, now=cfg.now_fn())
         _log(cfg, "research.cemetery_write", cid, buried=buried)
         board = _every_cycle_board(cfg, hypothesis, campaign, gate)

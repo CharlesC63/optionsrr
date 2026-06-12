@@ -74,6 +74,7 @@ def dead_signal_ids(
     today = as_of or datetime.now(UTC).date()
     dead: set[str] = set()
     retired: dict[str, date | None] = {}
+    undatable: set[str] = set()
     has_moratorium = "moratorium_until_date" in df.columns
     for _, row in df.iterrows():
         sig = row.get("signal_id")
@@ -81,7 +82,12 @@ def dead_signal_ids(
             continue
         key = str(sig)
         rdate = _parse_date(row.get("retirement_date"))
-        if key not in retired or (rdate is not None and (retired[key] or date.min) < rdate):
+        if rdate is None:
+            # A burial whose date cannot be established can never be shown to
+            # predate a lift's date bound -> the signal is unliftable (fail
+            # safe), even if another row carries an in-bound date.
+            undatable.add(key)
+        elif key not in retired or (retired[key] or date.min) < rdate:
             retired[key] = rdate  # latest burial governs the lift date-bound
         if not has_moratorium:
             dead.add(key)
@@ -93,7 +99,7 @@ def dead_signal_ids(
     if lifts_path is not None and dead:
         lifted = _lifted_ids(
             lifts_path,
-            candidate_retirements={k: retired.get(k) for k in dead},
+            candidate_retirements={k: (None if k in undatable else retired.get(k)) for k in dead},
             coverage_registry_path=coverage_registry_path,
             retest_queue_path=retest_queue_path,
         )
@@ -116,14 +122,22 @@ def _lifted_ids(
     from optionsr.agents.research.data_coverage import window_covered
     from optionsr.agents.research.retest_queue import load_retest_entries
 
-    raw = yaml.safe_load(Path(lifts_path).read_text(encoding="utf-8")) or {}
+    try:
+        raw = yaml.safe_load(Path(lifts_path).read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError:
+        return set()  # malformed lifts file -> no lift takes effect (fail safe)
+    if not isinstance(raw, dict):
+        return set()
     queued_ids = (
         {e.get("edge_id") for e in load_retest_entries(retest_queue_path)}
         if retest_queue_path is not None
         else set()
     )
+    entries = raw.get("lifts") or []
+    if not isinstance(entries, list):
+        return set()
     lifted: set[str] = set()
-    for entry in raw.get("lifts") or []:
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
         sig = entry.get("signal_id")
