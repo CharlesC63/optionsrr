@@ -1,0 +1,116 @@
+{
+  "correlation_id": "CAMP-58364b4cc19c42c4",
+  "coverage": {
+    "blind_trading_days": {
+      "discovery": 0,
+      "oos": 0
+    },
+    "covered": true,
+    "dataset": "system:raf_full",
+    "discovery_window": [
+      "2023-01-01",
+      "2024-06-30"
+    ],
+    "gaps": [],
+    "oos_window": [
+      "2024-07-01",
+      "2025-06-30"
+    ],
+    "status": "unknown",
+    "universe": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ]
+  },
+  "discovery_window": [
+    "2023-01-01",
+    "2024-06-30"
+  ],
+  "edge_id": "EDGE-14-raf-full-system-pilot4",
+  "grid": {
+    "bh_fdr_q": 0.1,
+    "cells": [
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.9978375985694111,
+        "binom_p_oos": 0.999679615905826,
+        "n_events_discovery": 188,
+        "n_events_oos": 113,
+        "n_triggers_discovery": 189,
+        "n_triggers_oos": 118,
+        "threshold": 50.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.9941240859810836,
+        "binom_p_oos": 0.999679615905826,
+        "n_events_discovery": 183,
+        "n_events_oos": 113,
+        "n_triggers_discovery": 184,
+        "n_triggers_oos": 118,
+        "threshold": 55.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.9835262457521798,
+        "binom_p_oos": 0.992960009285235,
+        "n_events_discovery": 138,
+        "n_events_oos": 74,
+        "n_triggers_discovery": 139,
+        "n_triggers_oos": 77,
+        "threshold": 60.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.8705689999173422,
+        "binom_p_oos": 0.7994690044860313,
+        "n_events_discovery": 113,
+        "n_events_oos": 51,
+        "n_triggers_discovery": 114,
+        "n_triggers_oos": 51,
+        "threshold": 65.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.8221503804592564,
+        "binom_p_oos": 0.6611802577972412,
+        "n_events_discovery": 75,
+        "n_events_oos": 23,
+        "n_triggers_discovery": 75,
+        "n_triggers_oos": 23,
+        "threshold": 70.0
+      }
+    ],
+    "gate_basis": "best_sampled",
+    "gate_threshold": 50.0,
+    "n_study": 5,
+    "selected_threshold": null,
+    "thresholds": [
+      50.0,
+      55.0,
+      60.0,
+      65.0,
+      70.0
+    ]
+  },
+  "hypothesis_id": "H-SMOKE-RAF-047",
+  "n_events_discovery": 188,
+  "n_events_oos": 113,
+  "oos_window": [
+    "2024-07-01",
+    "2025-06-30"
+  ],
+  "regime_conditioning": false,
+  "sleeve_id": "raf_full",
+  "structure": "debit_vertical",
+  "structure_params": {
+    "long_delta": 0.3,
+    "short_delta": 0.1,
+    "target_dte": 15,
+    "target_dte_high": 20,
+    "target_dte_low": 10
+  },
+  "trigger": "system:raf_full.system_score > grid[50.0, 55.0, 60.0, 65.0, 70.0]"
+}
