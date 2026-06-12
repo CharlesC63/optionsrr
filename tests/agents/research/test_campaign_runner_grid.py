@@ -128,8 +128,33 @@ _BARE_THRESHOLD_PIN = (
     '"oos_net_stopfill": [-5.0, 30.0, 10.0, -5.0], "status": "ok"}'
 )
 
+# Amended once by PR-DATA-TRUST-048: the artifact gained the deterministic
+# "coverage" block (registry absent + no runtime tripwire attrs -> status
+# "unknown", covered=true — the fail-safe that keeps burial behaviour
+# identical). Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "correlation_id": "CAMP-GOLDENPIN045",
+  "coverage": {
+    "blind_trading_days": {
+      "discovery": 0,
+      "oos": 0
+    },
+    "covered": true,
+    "dataset": "cores",
+    "discovery_window": [
+      "2023-01-01",
+      "2023-06-30"
+    ],
+    "gaps": [],
+    "oos_window": [
+      "2023-07-01",
+      "2023-12-31"
+    ],
+    "status": "unknown",
+    "universe": [
+      "SPY"
+    ]
+  },
   "discovery_window": [
     "2023-01-01",
     "2023-06-30"
@@ -208,6 +233,9 @@ def test_bare_threshold_campaign_is_byte_identical_to_pre_grid_main(tmp_path: Pa
         ic_sim=_fake_sim,
         binom_test=lambda _k, _n, _p: 0.04,
         artifact_dir=tmp_path / "art",
+        # Hermetic: pin the coverage block to the registry-absent UNKNOWN case
+        # (PR-DATA-TRUST-048) so the golden never reads the repo registry.
+        coverage_registry_path=tmp_path / "absent_registry.yaml",
     )
     hyp = Hypothesis(
         hypothesis_id="H-GOLDEN-PIN",
