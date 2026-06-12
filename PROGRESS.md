@@ -7877,3 +7877,93 @@ was produced by pre-53ada33 code; the recorded commit is HEAD-at-increment
 per the log_trial.py convention). Family rendering in reports/memos stays
 future work (the family is in `CampaignResult.cells`, the artifact, and the
 cemetery reason today).
+
+## 2026-06-12 · Devs (runtime, loop dispositions) · PR-DATA-TRUST-048 — coverage-aware dispositions: no burial on blind data
+
+Executed `optionsr_logs/handoffs/PR-DATA-TRUST-048_Lead_prompt.md` end-to-end
+(operator decision 2026-06-12: "it's too early to bury some because I don't
+have enough clean data"). The ONE behavioral change: in `run_cycle`'s FAIL
+branch, a verdict measured on windows overlapping KNOWN data gaps routes to
+the RETEST QUEUE (`optionsr_logs/research/retest_queue.md`, stamped
+`FAIL-PROVISIONAL (data coverage)`, ledger `research.fail_provisional_data`)
+instead of `write_failed_cells`. The gate, its constants, and
+`lib/afml/gates.py` are untouched; no verdict is overturned — only WHERE a
+FAIL routes changes, under a deterministic predicate.
+
+### What landed
+
+- **Coverage predicate** `agents/research/data_coverage.py`:
+  `windows_fully_covered(spec_dataset, universe, discovery_window,
+  oos_window) -> CoverageReport` composed from (a) the 039 tripwire attrs
+  (`*_coverage_end`, now surfaced through `_build_triggers` into
+  `CampaignResult.coverage` + both artifact payloads) and (b) the versioned
+  known-gap registry `config/data_coverage.yaml` (seeded: summaries
+  2025-05..06 gap; iv_fcst_ratio blind tail — forecast leg cached through
+  2025-06-30 vs summaries implied leg ending 2025-04-30). Fail-safe:
+  UNKNOWN -> covered -> bury (pre-048 behaviour, regression-pinned).
+- **Retest queue** `agents/research/retest_queue.py`: append-only markdown +
+  fenced-YAML entries; `pending_retest_edge_ids` folds unmet-condition edges
+  into the Hypothesis agent's skip set (cemetery-skip mechanism; new stage
+  `skipped_retest_queue`); conditions re-evaluate against the CURRENT
+  registry, so a harvest PR closing the gaps re-arms queued edges
+  automatically next cycle.
+- **Sanctioned lift mechanism** `data/cemetery_lifts.yaml` (operator-merged;
+  the loop only READS it — hermetically asserted): `dead_signal_ids` excludes
+  a lifted id only when the entry exists AND its retest condition is met AND
+  the id has a retest-queue entry (never straight to runnable) AND the burial
+  predates `burials_on_or_before` (a future burial on completed data stands).
+- **Decision record** `optionsr_logs/decisions/DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md`
+  (non-LOCK; ratified by operator merge): policy + the two retroactive
+  reviews. EDGE-01 (buried 2026-06-09, moratorium 2027-05-27): OOS
+  2024-07-01..2025-06-30 blind for 43 weekdays / 41 NYSE sessions
+  (2025-05-01..2025-06-30; last observed trigger 2025-04-04) -> lift entry +
+  queue entry. EDGE-13/Squeeze-Ultra (#156 FAIL, not loop-buried): identical
+  OOS window, same blind tail -> queued with the same condition; the #156
+  numbers stand, the disposition changes. The EDGE-01 burial row (previously
+  only in the operator working tree) is committed append-only so the lift
+  references a durable row.
+- **LoopConfig** gains `cemetery_lifts_path` / `coverage_registry_path` /
+  `retest_queue_path`, all default None -> zero behavior change for existing
+  configs; `run_loop_cycle.build_loop_config` wires the repo-absolute paths.
+  Edge reports gain the coverage section + the `fail_provisional_data`
+  outcome stamp (legacy + memo renderers).
+- **Tests** (32 new, hermetic): predicate truth table (gapped / covered /
+  unknown->covered / runtime-attr tail / interval merge), FAIL routing both
+  ways + covered-burial regression pin, retest-queue append/parse/pending/
+  re-arm, lift mechanics incl. no-write-path (functional byte-compare +
+  static scan). Full suite 3173 passed; ruff clean; import-linter 7/7 KEPT.
+  The #156 bare-threshold artifact golden pin was amended once (the artifact
+  gained the `coverage` key) and made registry-hermetic.
+- **Runbook**: `docs/architecture/autonomous_loop.md` gains the retest-queue
+  section of the ORATS-resume checklist (top-up harvest -> close gaps in the
+  registry in the same PR -> queued edges re-arm next cycle).
+
+Out of scope, untouched: gate math, new harvests, hypothesis generation
+(049), mining. Trial manifest N unchanged (no campaign adjudicated).
+
+### Adversarial-review fixes (pre-push, same PR)
+
+A 22-agent adversarial review (4 lenses, every finding independently
+re-verified against the tree; 18 confirmed, 0 noise) drove these fixes
+in-PR: (1) the re-arm/lift check `window_covered` now fails CLOSED — a
+condition dataset the registry has never described (an edge parked solely
+on a runtime-tripwire gap, or a missing/malformed registry) is NOT covered,
+killing both confirmed majors (runtime-only parks were born re-armed and
+churned every cycle; a missing registry would have re-armed every queued
+edge AND activated the EDGE-01 lift with no harvest); (2) a corrupted queue
+entry now pends via its heading-line edge id (fail-safe made true, not just
+claimed); (3) malformed lifts/registry yaml is inert (no lift, no known
+gaps), never a run_cycle crash; (4) `tickers: ["*"]` is the wildcard, same
+as `"*"`; (5) an undatable burial row poisons the lift date-bound (a blank
+retirement_date can never be masked by an older in-bound row); (6) the
+EDGE-01 lift bound tightened to the exact burial date 2026-06-09; (7) a
+KNOWN-gapped FAIL with an unwired queue path still buries (pre-048) but now
+logs `research.coverage_route_unwired`; (8) runner-side coverage surfacing
+gained direct tests (runtime attrs single + grid, earliest-end-binds,
+blocked->None) plus committed-files integration pins (seeded queue pending
+today; EDGE-01 moratorium HOLDS against the committed registry until the
+harvest closes the gaps). Decision record, runbook, and registry comments
+state the fail-closed re-arm doctrine and the honest scope note that
+EDGE-13's protection is the seeded queue entry (system:* datasets resolve
+UNKNOWN). Suite 3188 passed; ruff clean on all changed files; import-linter
+7/7 KEPT.

@@ -37,6 +37,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from optionsr.agents.research.data_coverage import windows_fully_covered
 from optionsr.agents.research.edge_backlog import (
     BLOCKED_DATA,
     BLOCKED_ENGINE,
@@ -107,6 +108,7 @@ class EdgeCampaignRunner:
         binom_test: Callable[..., float] | None = None,
         drift_null: float = _DRIFT_NULL,
         cost_bps: float = 5.0,
+        coverage_registry_path: Path | None = None,
     ) -> None:
         # Assert the two windows are disjoint in BOTH directions (#113): a single
         # cross-contaminating overlap silently leaks discovery into OOS.
@@ -136,6 +138,10 @@ class EdgeCampaignRunner:
         self._binom_test = binom_test
         self._drift_null = drift_null
         self._cost_bps = cost_bps
+        # PR-DATA-TRUST-048: known-gap registry for the coverage report (None ->
+        # the module default config/data_coverage.yaml; a missing file means no
+        # known gaps -> coverage UNKNOWN -> covered, the pre-048 behaviour).
+        self._coverage_registry = coverage_registry_path
 
     # -- public protocol ------------------------------------------------------
     def run(self, hypothesis: Hypothesis, *, regime_conditioning: bool) -> CampaignResult:
@@ -165,7 +171,7 @@ class EdgeCampaignRunner:
         # 1. build the trigger event series across the full [discovery, OOS] span.
         start = min(self._discovery[0], self._oos[0])
         end = max(self._discovery[1], self._oos[1])
-        triggers, missing_col = self._build_triggers(spec, start=start, end=end)
+        triggers, missing_col, coverage_attrs = self._build_triggers(spec, start=start, end=end)
         if missing_col:
             source = (
                 "the system-score registry"
@@ -215,6 +221,7 @@ class EdgeCampaignRunner:
             )
         ]
 
+        coverage = self._coverage_report(spec, coverage_attrs)
         artifact_uri = self._write_artifact(
             spec=spec,
             hypothesis=hypothesis,
@@ -222,6 +229,7 @@ class EdgeCampaignRunner:
             net_pnls=net_pnls,
             oos_net=oos_net,
             regime_conditioning=regime_conditioning,
+            coverage=coverage,
         )
 
         return CampaignResult(
@@ -238,7 +246,25 @@ class EdgeCampaignRunner:
             binom_p=binom_p,
             cells=cells,
             status="ok",
+            coverage=coverage,
         )
+
+    def _coverage_report(self, spec: EdgeSpec, coverage_attrs: dict[str, str]) -> dict[str, object]:
+        """The PR-DATA-TRUST-048 coverage report for this campaign's windows.
+
+        Composes the known-gap registry with the 039 runtime tripwire attrs
+        collected from the loaded frames. Attached to the campaign artifact,
+        the :class:`CampaignResult`, and (via the loop) the edge report; the
+        loop's FAIL branch routes on ``covered``.
+        """
+        return windows_fully_covered(
+            spec.dataset,
+            spec.universe,
+            self._discovery,
+            self._oos,
+            registry_path=self._coverage_registry,
+            runtime_coverage_end=coverage_attrs,
+        ).as_dict()
 
     # -- pre-registered threshold grid (PR-GATE-GRID-045) ----------------------
     def _run_grid(
@@ -295,11 +321,18 @@ class EdgeCampaignRunner:
         end = max(self._discovery[1], self._oos[1])
 
         cell_rows: list[dict[str, Any]] = []
+        coverage_attrs: dict[str, str] = {}
         for threshold in grid:
             cell_spec = dataclasses.replace(
                 spec, trigger_threshold=float(threshold), trigger_threshold_grid=None
             )
-            triggers, missing_col = self._build_triggers(cell_spec, start=start, end=end)
+            triggers, missing_col, cell_attrs = self._build_triggers(
+                cell_spec, start=start, end=end
+            )
+            # Coverage attrs are threshold-independent (the same frames load for
+            # every cell); keep the first non-empty collection.
+            if cell_attrs and not coverage_attrs:
+                coverage_attrs = cell_attrs
             if missing_col:
                 # Column presence is threshold-independent: identical for every
                 # cell, so the whole campaign blocks exactly like today.
@@ -396,6 +429,7 @@ class EdgeCampaignRunner:
                 )
             )
 
+        coverage = self._coverage_report(spec, coverage_attrs)
         artifact_uri = self._write_grid_artifact(
             spec=spec,
             hypothesis=hypothesis,
@@ -406,6 +440,7 @@ class EdgeCampaignRunner:
             selected_idx=selected_idx,
             gate_row=gate_row,
             regime_conditioning=regime_conditioning,
+            coverage=coverage,
         )
 
         return CampaignResult(
@@ -422,6 +457,7 @@ class EdgeCampaignRunner:
             binom_p=binom_p,
             cells=cells,
             status="ok",
+            coverage=coverage,
         )
 
     def _write_grid_artifact(
@@ -436,6 +472,7 @@ class EdgeCampaignRunner:
         selected_idx: int | None,
         gate_row: dict[str, Any],
         regime_conditioning: bool,
+        coverage: dict[str, object] | None = None,
     ) -> str:
         """Grid-campaign artifact: the single-threshold payload + the family."""
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -454,6 +491,9 @@ class EdgeCampaignRunner:
             "n_events_discovery": len(gate_row["net_pnls"]),
             "n_events_oos": len(gate_row["oos_net"]),
             "regime_conditioning": regime_conditioning,
+            # PR-DATA-TRUST-048: the deterministic coverage report rides on the
+            # artifact so the disposition is auditable from the artifact alone.
+            "coverage": coverage,
             "structure_params": {
                 "long_delta": spec.long_delta,
                 "short_delta": spec.short_delta,
@@ -611,13 +651,19 @@ class EdgeCampaignRunner:
         )
 
     # -- trigger build / slicing ---------------------------------------------
-    def _build_triggers(self, spec: EdgeSpec, *, start: dt.date, end: dt.date) -> tuple[Any, bool]:
-        """Return ``(triggers_df, missing_column)``.
+    def _build_triggers(
+        self, spec: EdgeSpec, *, start: dt.date, end: dt.date
+    ) -> tuple[Any, bool, dict[str, str]]:
+        """Return ``(triggers_df, missing_column, coverage_attrs)``.
 
         ``triggers_df`` has columns ``ticker, trade_date, _edge`` where ``_edge``
         is the signed distance past the threshold (the per-event signal
         strength). ``missing_column`` is True when NO ticker carries the trigger
-        column (-> blocked-on-data).
+        column (-> blocked-on-data). ``coverage_attrs`` surfaces the 039 lake
+        tripwire (PR-DATA-TRUST-048): every ``*_coverage_end`` DataFrame attr the
+        loaders set (``orats_lake.iv_fcst_ratio_coverage_end``), keeping the
+        EARLIEST end across tickers per attr — the binding constraint the
+        coverage report evaluates against the requested windows.
 
         Datasets prefixed ``system:`` (PR-SYS-CORE-042, LOCK-034 D2) resolve
         through the system-score registry (``optionsr.sleeves.registry``)
@@ -642,9 +688,21 @@ class EdgeCampaignRunner:
         cmp = _OPS.get(spec.trigger_op, operator.gt)
         frames: list[Any] = []
         any_column = False
+        coverage_attrs: dict[str, str] = {}
         for ticker in spec.universe:
             df = load_series(ticker, spec.dataset, start=start, end=end)
-            if df is None or len(df) == 0 or spec.trigger_column not in df.columns:
+            if df is None or len(df) == 0:
+                continue
+            # Collect the 039 tripwire attrs BEFORE the column check: a frame
+            # that loaded but lacks the trigger column still reports coverage.
+            for attr, value in dict(getattr(df, "attrs", {}) or {}).items():
+                if not str(attr).endswith("_coverage_end"):
+                    continue
+                text = str(value)[:10]
+                prior = coverage_attrs.get(str(attr))
+                if prior is None or text < prior:  # ISO dates compare lexically
+                    coverage_attrs[str(attr)] = text
+            if spec.trigger_column not in df.columns:
                 continue
             any_column = True
             col = df[spec.trigger_column]
@@ -662,10 +720,14 @@ class EdgeCampaignRunner:
             )
             frames.append(out)
         if not any_column:
-            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), True)
+            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), True, coverage_attrs)
         if not frames:
-            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), False)
-        return (_one_trigger_per_trade_date(pd.concat(frames, ignore_index=True)), False)
+            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), False, coverage_attrs)
+        return (
+            _one_trigger_per_trade_date(pd.concat(frames, ignore_index=True)),
+            False,
+            coverage_attrs,
+        )
 
     def _slice(self, triggers: Any, window: tuple[dt.date, dt.date]) -> Any:
         lo, hi = window
@@ -784,6 +846,7 @@ class EdgeCampaignRunner:
         net_pnls: list[float],
         oos_net: list[float],
         regime_conditioning: bool,
+        coverage: dict[str, object] | None = None,
     ) -> str:
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
         path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
@@ -800,6 +863,9 @@ class EdgeCampaignRunner:
             "n_events_discovery": len(net_pnls),
             "n_events_oos": len(oos_net),
             "regime_conditioning": regime_conditioning,
+            # PR-DATA-TRUST-048: the deterministic coverage report rides on the
+            # artifact so the disposition is auditable from the artifact alone.
+            "coverage": coverage,
             # PR-SIM-DV-FIX: record the priced structure policy so a campaign
             # artifact is auditable against its pre-registration (EDGE-13 is
             # the first seed to price non-default deltas/DTE; None -> the

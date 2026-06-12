@@ -64,6 +64,12 @@ _NEEDS_REVIEW_DIR = _RESEARCH_DIR / "needs_human_review"
 _DISCOVERY_INBOX = _REPO_ROOT / "optionsr_logs" / "discovery_inbox.md"
 _CEMETERY_PATH = _REPO_ROOT / "data" / "cemetery.parquet"
 _ARTIFACT_DIR = _RESEARCH_DIR / "artifacts"
+# PR-DATA-TRUST-048 coverage-aware dispositions: the lifts file and the
+# coverage registry are operator/harvest-PR-merged (the loop only READS them);
+# the retest queue is the loop's append-only FAIL-PROVISIONAL parking.
+_CEMETERY_LIFTS_PATH = _REPO_ROOT / "data" / "cemetery_lifts.yaml"
+_COVERAGE_REGISTRY_PATH = _REPO_ROOT / "config" / "data_coverage.yaml"
+_RETEST_QUEUE_PATH = _RESEARCH_DIR / "retest_queue.md"
 _ACTIVITY_ROOT = Path(
     os.environ.get("OPTIONSRR_ACTIVITY_ROOT", "").strip()
     or str(_REPO_ROOT / "optionsr_logs" / "activity")
@@ -296,6 +302,7 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
             discovery_window=_DISCOVERY_WINDOW,
             oos_window=_OOS_WINDOW,
             artifact_dir=_ARTIFACT_DIR,
+            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
         ),
         reviewers=reviewers,
         promote_fn=_make_promote_fn(),
@@ -303,6 +310,9 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         backlog=load_edge_ids(_BACKLOG_PATH),
         prereg_dir=_PREREG_DIR,
         cemetery_path=_CEMETERY_PATH,
+        cemetery_lifts_path=_CEMETERY_LIFTS_PATH,
+        coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+        retest_queue_path=_RETEST_QUEUE_PATH,
         auto_promo_dir=_AUTO_PROMO_DIR,
         needs_human_review_dir=_NEEDS_REVIEW_DIR,
         activity_root=_ACTIVITY_ROOT,

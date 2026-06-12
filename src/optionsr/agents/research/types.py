@@ -89,6 +89,11 @@ class CampaignResult:
     # test). The runner NEVER computes an advancement verdict either way.
     status: str = "ok"
     blocked_reason: str = ""
+    # PR-DATA-TRUST-048: the deterministic data-coverage report
+    # (data_coverage.CoverageReport.as_dict()) the runner attaches when it
+    # loaded real series. None (hermetic stubs / blocked results) means
+    # coverage UNKNOWN -> the loop's FAIL branch buries exactly as pre-048.
+    coverage: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -149,8 +154,8 @@ class BoardOutcome:
 class CycleOutcome:
     """Result of one loop cycle."""
 
-    stage: str  # halted | skipped_no_mechanism | skipped_cemetery | blocked |
-    # gate_fail | gate_underpowered | board_blocked | promoted
+    stage: str  # halted | skipped_no_mechanism | skipped_cemetery | skipped_retest_queue |
+    # blocked | gate_fail | fail_provisional_data | gate_underpowered | board_blocked | promoted
     correlation_id: str
     hypothesis: Hypothesis | None = None
     gate: GateOutcome | None = None

@@ -1,0 +1,40 @@
+# OptionsRR — Sanctioned cemetery moratorium lifts (PR-DATA-TRUST-048)
+# Owner: operator. This file is merged ONLY by the operator via a decision
+#   record in optionsr_logs/decisions/ — the research loop READS it and has NO
+#   write path to it (hermetically asserted by
+#   tests/agents/research/test_cemetery_lifts.py).
+# Semantics (cemetery.dead_signal_ids): a lift takes effect ONLY when ALL hold —
+#   1. the entry exists here (lifted_by = the ratifying decision record);
+#   2. its retest_condition evaluates covered against config/data_coverage.yaml
+#      (harvest PRs close the gaps);
+#   3. the signal has a retest-queue entry in
+#      optionsr_logs/research/retest_queue.md (a lifted edge re-arms THROUGH
+#      the queue, never straight to runnable);
+#   4. the burial's retirement_date <= burials_on_or_before (a lift sanctions
+#      specific past blind-data burials; a future burial on completed data
+#      stands and is NOT lifted — no bury/lift churn).
+schema_version: "1.0"
+last_updated: "2026-06-12"
+owner: "operator"
+
+lifts:
+  - signal_id: EDGE-01-ivfcst-revert-short
+    lifted_by: DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md
+    burials_on_or_before: "2026-06-09"
+    reason: >-
+      Buried 2026-06-09 (moratorium to 2027-05-27) on a campaign whose declared
+      OOS window ran to 2025-06-30, but the 039 tripwire and
+      FABLE5_FULL_AUDIT_2026-06-09.md S3-V5/S4-V12 prove the iv_fcst_ratio
+      trigger was structurally blind for the final 41 NYSE sessions
+      (43 weekdays, 2025-05-01..2025-06-30): the summaries implied leg ends
+      2025-04-30, so NaN > 1.15 can never fire (last observed OOS trigger
+      2025-04-04). The FAIL was measured on partially-covered data — an
+      artifact, not a falsification.
+    retest_condition:
+      datasets: [monies_forecast, summaries]
+      universe: [SPY, QQQ, IWM, DIA]
+      window: ["2024-07-01", "2025-06-30"]
+      human: >-
+        forecast+summaries coverage >= 2025-06-30 -> re-run the FULL campaign
+        (discovery 2023-01-01..2024-06-30, OOS 2024-07-01..2025-06-30) on
+        completed data; the gate disposes fresh.

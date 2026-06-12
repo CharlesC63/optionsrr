@@ -28,6 +28,7 @@ from optionsr.agents.research.cemetery import dead_signal_ids, write_failed_cell
 from optionsr.agents.research.controls import SafetyControls
 from optionsr.agents.research.gate import evaluate_gate
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
+from optionsr.agents.research.retest_queue import append_retest_entry, pending_retest_edge_ids
 from optionsr.agents.research.types import (
     BoardOutcome,
     CampaignResult,
@@ -83,6 +84,17 @@ class LoopConfig:
     auto_promo_dir: Path
     needs_human_review_dir: Path
     activity_root: Path | None = None
+
+    # PR-DATA-TRUST-048 coverage-aware dispositions. The loop READS the lifts
+    # file and the coverage registry (operator/harvest-PR-merged; no write path
+    # exists here) and APPENDS to the retest queue on a FAIL whose windows
+    # overlap known gaps. All three default None -> ZERO behaviour change
+    # (pre-048 burial path, no skip-set change) so existing hermetic configs
+    # are untouched; the production wiring (run_loop_cycle.build_loop_config)
+    # passes the repo-absolute paths explicitly.
+    cemetery_lifts_path: Path | None = None
+    coverage_registry_path: Path | None = None
+    retest_queue_path: Path | None = None
 
     # regime conditioning is OFF unless the verdict is GREEN (LOCK-030 D5)
     regime_verdict: str = "AMBER"
@@ -264,9 +276,23 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         _log(cfg, "research.loop_halt", cid, reason=halt)
         return CycleOutcome(stage="halted", correlation_id=cid, halt_reason=halt)
 
-    # 2. hypothesis (mechanism required, else skip)
-    dead = dead_signal_ids(cfg.cemetery_path)
-    hypothesis = cfg.hypothesis_agent.propose(backlog=cfg.backlog, cemetery_signal_ids=dead)
+    # 2. hypothesis (mechanism required, else skip). The skip set is the
+    #    cemetery moratoria (lift-aware, PR-DATA-TRUST-048) UNION the pending
+    #    retest queue: provisional is NOT free-to-re-propose on the same blind
+    #    data — a queued edge re-arms only when its recorded gaps close.
+    dead = dead_signal_ids(
+        cfg.cemetery_path,
+        lifts_path=cfg.cemetery_lifts_path,
+        coverage_registry_path=cfg.coverage_registry_path,
+        retest_queue_path=cfg.retest_queue_path,
+    )
+    pending_retest = (
+        pending_retest_edge_ids(cfg.retest_queue_path, registry_path=cfg.coverage_registry_path)
+        if cfg.retest_queue_path is not None
+        else []
+    )
+    skip = sorted(set(dead) | set(pending_retest))
+    hypothesis = cfg.hypothesis_agent.propose(backlog=cfg.backlog, cemetery_signal_ids=skip)
     if hypothesis is None:
         _log(
             cfg,
@@ -284,7 +310,10 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         edge=hypothesis.edge_id,
     )
 
-    # 3. cemetery check (skip dead cells)
+    # 3. cemetery / retest-queue check (skip dead or queued cells)
+    if hypothesis.sleeve_id in pending_retest or hypothesis.edge_id in pending_retest:
+        _log(cfg, "research.retest_queue_skip", cid, signal=hypothesis.edge_id)
+        return CycleOutcome(stage="skipped_retest_queue", correlation_id=cid, hypothesis=hypothesis)
     if hypothesis.sleeve_id in dead or hypothesis.edge_id in dead:
         _log(cfg, "research.cemetery_skip", cid, signal=hypothesis.edge_id)
         return CycleOutcome(stage="skipped_cemetery", correlation_id=cid, hypothesis=hypothesis)
@@ -344,6 +373,60 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
 
     # 8. dispositions
     if gate.verdict == "FAIL":
+        # PR-DATA-TRUST-048: a FAIL measured on windows overlapping KNOWN data
+        # gaps is an artifact, not a falsification -> RETEST QUEUE, not the
+        # cemetery. The predicate is deterministic (data_coverage); the gate
+        # verdict itself STANDS as measured — only WHERE it routes changes.
+        # Fail-safe: coverage absent (hermetic stubs / UNKNOWN status) or an
+        # unwired queue path (cfg.retest_queue_path=None) keeps covered=True
+        # semantics and buries exactly as pre-048.
+        coverage = campaign.coverage or {}
+        if coverage.get("covered") is False and cfg.retest_queue_path is not None:
+            gaps = [g for g in coverage.get("gaps", []) if isinstance(g, dict)]
+            blind = coverage.get("blind_trading_days", {})
+            condition_datasets = sorted({str(g.get("dataset", "")) for g in gaps} - {""})
+            append_retest_entry(
+                cfg.retest_queue_path,
+                edge_id=hypothesis.edge_id,
+                sleeve_id=hypothesis.sleeve_id,
+                correlation_id=cid,
+                verdict=gate.verdict,
+                gaps=gaps,
+                condition_datasets=condition_datasets,
+                universe=[str(t) for t in coverage.get("universe", [])],
+                window=(
+                    str(coverage.get("discovery_window", ["", ""])[0]),
+                    str(coverage.get("oos_window", ["", ""])[1]),
+                ),
+                human_condition=(
+                    "coverage_end >= oos_end for the recorded gap datasets "
+                    "-> re-run the full campaign on completed data"
+                ),
+                queued_by=_ACTOR,
+                now=cfg.now_fn(),
+            )
+            _log(
+                cfg,
+                "research.fail_provisional_data",
+                cid,
+                signal=hypothesis.edge_id,
+                gap_ids=[str(g.get("id", "")) for g in gaps],
+                blind_discovery=blind.get("discovery", 0),
+                blind_oos=blind.get("oos", 0),
+            )
+            board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+            _write_report(cfg, hypothesis, campaign, gate, board, "fail_provisional_data", cid)
+            return CycleOutcome(
+                stage="fail_provisional_data",
+                correlation_id=cid,
+                hypothesis=hypothesis,
+                gate=gate,
+                board=board,
+            )
+        if coverage.get("covered") is False:
+            # A KNOWN-gapped FAIL with no queue wired (retest_queue_path=None)
+            # buries per the pre-048 path — but never silently.
+            _log(cfg, "research.coverage_route_unwired", cid, signal=hypothesis.edge_id)
         buried = write_failed_cells(cfg.cemetery_path, campaign.cells, now=cfg.now_fn())
         _log(cfg, "research.cemetery_write", cid, buried=buried)
         board = _every_cycle_board(cfg, hypothesis, campaign, gate)

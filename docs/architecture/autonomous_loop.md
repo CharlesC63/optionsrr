@@ -79,6 +79,36 @@ Halt at any time:
 touch optionsr_logs/research/KILL                    # checked at top of every cycle
 ```
 
+### The retest queue — part of the ORATS-resume checklist (PR-DATA-TRUST-048)
+
+A gate FAIL measured on windows overlapping KNOWN data gaps routes to
+`optionsr_logs/research/retest_queue.md` (`FAIL-PROVISIONAL (data coverage)`, ledger
+event `research.fail_provisional_data`) instead of the cemetery — the deterministic
+predicate is `agents/research/data_coverage.py` over `config/data_coverage.yaml` + the
+039 lake tripwire attrs. Queued edges are SKIPPED by the Hypothesis agent (the
+cemetery-skip mechanism) until their recorded gaps close. UNKNOWN coverage buries
+exactly as before (fail-safe); covered-data FAILs bury exactly as before. Policy record:
+`optionsr_logs/decisions/DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md`.
+
+**On ORATS resumption, the retest queue re-arms itself — the checklist is:**
+
+1. **Top-up harvest** — re-pull `monies_forecast` / `summaries` (and any other gapped
+   dataset) through present; re-verify with the coverage tripwire.
+2. **Close the gaps in the same harvest PR** — flip the matching entries in
+   `config/data_coverage.yaml` to `status: closed` (or narrow `gap_end`).
+3. **Conditions met → queued edges re-arm automatically next cycle** — no further
+   operator action: `pending_retest_edge_ids` drops every entry whose recorded
+   condition now evaluates covered, and the loop re-runs each FULL campaign on the
+   completed data. Sanctioned cemetery lifts (`data/cemetery_lifts.yaml`,
+   operator-merged only — the loop has no write path) activate on the same condition,
+   THROUGH the queue, never straight to runnable.
+
+Re-arm is fail-CLOSED: a condition dataset the registry has never described — e.g. an
+edge parked solely on a runtime-tripwire gap the registry doesn't know yet, or a
+missing registry file — is NOT covered, so the edge stays parked and lifts stay inert.
+Close the gap by RECORDING it (then flipping `status: closed`), never by deleting the
+entry: the registry entry is the re-arm instrument.
+
 **Team wired (PR-Autonomous-Team-Wiring).** The production `LoopConfig` is now assembled by
 `scripts/research/run_loop_cycle.py::build_loop_config` — the real `ClaudeHypothesisAgent`,
 `EdgeCampaignRunner`, three `ClaudeBoardReviewer`, the edge-report writer, and a `promote.py`

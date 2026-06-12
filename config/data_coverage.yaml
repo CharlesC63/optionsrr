@@ -1,0 +1,51 @@
+# OptionsRR — Known data-coverage gaps (PR-DATA-TRUST-048)
+# Owner: Lead-Runtime (Devs Guild)
+# Authority: operator decision 2026-06-12 ("it's too early to bury some because I
+#   don't have enough clean data") — recorded in
+#   optionsr_logs/decisions/DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md.
+# Maintained by HARVEST PRs: when a top-up harvest closes a gap, the harvest PR
+#   flips its `status` to "closed" (or narrows gap_end) in the same PR that lands
+#   the data — the retest queue re-arms automatically on the next loop cycle.
+#   NEVER delete entries: re-arm/lift conditions are fail-CLOSED (a dataset this
+#   registry has never described is NOT covered for re-arm purposes), so a
+#   runtime-tripwire-detected gap must be RECORDED here before it can re-arm.
+# Consumed READ-ONLY by src/optionsr/agents/research/data_coverage.py. The loop
+#   never writes this file.
+#
+# Day counts are holiday-naive weekdays (the cemetery moratorium convention);
+# the measured NYSE-session counts are recorded in each gap's note.
+schema_version: "1.0"
+last_updated: "2026-06-12"
+owner: "Lead-Runtime"
+
+gaps:
+  # The ORATS summaries partitions for 2025-05 and 2025-06 were never harvested
+  # (subscription pause): last cached trade_date is 2025-04-30 for SPY/QQQ/IWM/DIA
+  # (FABLE5_FULL_AUDIT_2026-06-09.md S3-V5; PR-Q.4.1 re-backfill ran 2015-01..2025-04).
+  - id: orats-summaries-2025-05-06
+    dataset: summaries
+    tickers: "*"
+    gap_start: "2025-05-01"
+    gap_end: "2025-06-30"
+    status: open
+    source: "FABLE5_FULL_AUDIT_2026-06-09.md S3-V5 / S4-V12"
+    note: >-
+      summaries last cached trade_date = 2025-04-30 across SPY/QQQ/IWM/DIA;
+      41 NYSE sessions (43 weekdays) absent through 2025-06-30.
+
+  # The monies_forecast leg is cached through 2025-06-30, but the DERIVED
+  # iv_fcst_ratio column requires the summaries implied leg (above), so every
+  # iv_fcst_ratio trigger is structurally blind 2025-05-01..2025-06-30:
+  # NaN > threshold is False — no trigger can fire (039 tripwire,
+  # orats_lake.iv_fcst_ratio.coverage_truncated).
+  - id: orats-iv-fcst-ratio-blind-tail
+    dataset: monies_forecast
+    tickers: ["SPY", "QQQ", "IWM", "DIA"]
+    gap_start: "2025-05-01"
+    gap_end: "2025-06-30"
+    status: open
+    source: "PR-LOOP-HARDEN-039 coverage tripwire; RESTRUCTURE_PLAN_2026-06-09.md ORATS-resume checklist"
+    note: >-
+      forecast leg cached through 2025-06-30; derived iv_fcst_ratio NaN for
+      41 NYSE sessions (43 weekdays) because the summaries implied leg ends
+      2025-04-30. EDGE-01's last observed OOS trigger: 2025-04-04.
