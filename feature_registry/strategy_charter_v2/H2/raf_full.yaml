@@ -1,0 +1,106 @@
+# RAF-full system spec — H2 weekly book (PR-SYS-RAF-047).
+#
+# PRE-REGISTERED before any campaign runs (LOCK-034 D2). The threshold GRID
+# is declared from day one (the #155/#156 lessons — never a bare threshold,
+# never a post-hoc amendment): every cell counts (n_study = 5), BH-FDR runs
+# across the family inside the campaign runner, and the pre-declared
+# selection rule keeps the largest surviving threshold. Reachability is
+# pinned by the mandatory reachability test
+# (tests/sleeves/H2/test_raf_full_components.py): the deck's own textbook
+# setup — fresh Ready+Aim+arrow at f3 = -2.0 with no squeeze — scores 95,
+# above the largest grid cell, so the threshold-70 bug (a score that cannot
+# reach its own grid) is impossible by CI. Validated by
+# optionsr.sleeves._spec.load_system_spec; etched byte-identical at
+# feature_registry/strategy_charter_v2/H2/raf_full.yaml
+# and SHA-256-pinned in optionsr_logs/decisions/lock_manifest.txt (LOCK-034 D5).
+# Source system: the operator's RAF Pro deck (2021-08-28 on file; deck rules
+# in the 2026-06-09 import audit Part 2) — the extreme-exhaustion BUY
+# checklist: Green Ready + Green Aim + oscillator oversold (<= -1.2) + buy
+# arrow, with NO squeeze present ("extreme exhaustion comes with extreme
+# volatility — there will be no squeeze, or a squeeze will just be ending").
+# Long-side only in v1 — the deck's sell-side mirror is a future variant;
+# RAF-fast (the H1 short-hold variant) is its own later PR.
+
+system_id: raf_full
+book: H2
+
+# Declared band only (prereg expectation). The gate annualizes by the
+# REALIZED events/yr (LOCK-027 §3); the campaign measures the actual count.
+expected_events_per_year: [15, 60]
+
+# The 22-ETF chain universe — pinned equal to optionsr.data.orats_lake
+# .CHAIN_UNIVERSE by tests/sleeves/H2/test_raf_full_spec.py (single
+# names carry no chains in the lake).
+universe:
+  - SPY
+  - QQQ
+  - IWM
+  - DIA
+  - XLB
+  - XLC
+  - XLE
+  - XLF
+  - XLI
+  - XLK
+  - XLP
+  - XLRE
+  - XLU
+  - XLV
+  - XLY
+  - SMH
+  - GDX
+  - XBI
+  - KRE
+  - ITB
+  - IYR
+  - XOP
+
+dataset: system:raf_full
+trigger_column: system_score
+trigger_op: ">"
+# Pre-registered from day one (PR-GATE-GRID-045 chartered form): 50 =
+# half-credit on all three components; 70 = Ready+Aim without the arrow at
+# an exactly-threshold oscillator with no squeeze (35 + 15 + 20 — does NOT
+# cross ">"); the full textbook setup (arrow + f3 = -2.0) scores 95. Every
+# cell counts: n_study = 5.
+trigger_threshold_grid: [50, 55, 60, 65, 70]
+
+# Structure menu, primary first (one structure per campaign; the trigger
+# grid above sets n_study = 5 — every threshold cell counted, LOCK-031 D2).
+# Deck intent for the primary: OTM call debit spread, buy ~delta-30 / sell
+# ~delta-10, DTE 10-20 band, with a >= 3:1 reward profile noted as
+# documentation (the sim prices what the chain offers; the 3:1 screen is a
+# deck-execution rule, not a campaign filter). The deltas/DTE ride the
+# EDGE-14 seed-table entry via the PR-SIM-DV-FIX (#155) configurable params
+# (long_delta 0.30 / short_delta 0.10, target DTE 15 in a 10-20 band) —
+# SystemSpec itself defines no delta/DTE fields, same convention as EDGE-13.
+# The alternate is menu-only documentation of the deck's simpler expression.
+structures:
+  - debit_vertical
+  - long_call
+
+exit_policy: |
+  Deck rules (RAF Pro lesson deck 2021-08-28): take half off at the
+  mean-reversion target — the 21 EMA (the re-accumulation zone the
+  exhaustion reverts to); let the remainder work toward +1 to +2 ATR.
+  HONEST NOTE: the v1 campaign uses the wired sim's built-in hold/exit
+  semantics (settlement/stop-fill of the structure engine); the half-off
+  ladder and ATR targets belong to the future trader-agent layer
+  (LOCK-034 D6) and are NOT simulated by the campaign.
+
+mechanism_required: true
+mechanism: |
+  Sequential exhaustion patterns at oscillator extremes mark forced-flow
+  depletion: capitulating longs and margin-driven sellers finish
+  transacting, and with no squeeze present (i.e., volatility already
+  expanded) the marginal seller is exhausted rather than coiling. The
+  Ready/Aim escalation counts the oversold thrusts; the buy arrow times the
+  Fisher turn at the depleted extreme; the reversion target is the
+  re-accumulation zone (the 21 EMA). Losing side: capitulators selling lows
+  under constraint (margin, mandate, stop-outs) and late momentum shorts
+  chasing an already-extended move — both transact for reasons other than
+  expectancy. Persists because forced selling recurs every cycle and
+  catching it requires acting exactly when it is most uncomfortable.
+  Falsifiable: across >= 30 triggered events, post-cost mean P&L of the
+  pre-registered structure <= 0, or returns indistinguishable from
+  random-day same-structure entries, falsifies the edge.
