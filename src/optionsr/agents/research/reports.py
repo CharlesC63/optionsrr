@@ -43,6 +43,12 @@ __all__ = ["edge_report_path", "write_edge_report"]
 _OUTCOME_LINES: dict[str, str] = {
     "promoted": "PROMOTED to `current_paper` for forward (paper) calibration.",
     "gate_fail": "CEMETERIED (deterministic gate FAIL; 252-trading-day moratorium).",
+    "fail_provisional_data": (
+        "FAIL-PROVISIONAL (data coverage): the gate FAIL was measured on windows "
+        "overlapping KNOWN data gaps — routed to the RETEST QUEUE "
+        "(`optionsr_logs/research/retest_queue.md`), NOT cemeteried; re-arms when "
+        "the recorded gaps close (PR-DATA-TRUST-048)."
+    ),
     "gate_underpowered": "UNDERPOWERED (n_events < minBTL; NOT cemeteried, no promotion).",
     "board_blocked": "BLOCKED by the Board (gate ADVANCE but not a unanimous PASS) — needs human review.",
     "blocked": "BLOCKED-ON-DATA (trigger data not in the historical store) — logged to discovery_inbox.",
@@ -311,6 +317,27 @@ def _legacy_report(
         f"n events (OOS): {len(campaign.oos_net_stopfill)}  ·  binom_p: {_fmt(campaign.binom_p)}",
         "",
     ]
+
+    # PR-DATA-TRUST-048: the deterministic coverage report, when the runner
+    # attached one (None for hermetic stubs -> section omitted, byte-compatible).
+    if campaign.coverage is not None:
+        cov = campaign.coverage
+        blind = cov.get("blind_trading_days") or {}
+        lines += [
+            "## Data coverage (deterministic; routes a FAIL, never flips one)",
+            "",
+            f"- **covered:** {cov.get('covered')}  ·  **status:** {cov.get('status')}  ·  "
+            f"blind weekdays — discovery: {blind.get('discovery', 0)}, "
+            f"oos: {blind.get('oos', 0)}",
+        ]
+        for gap in cov.get("gaps") or []:
+            if isinstance(gap, dict):
+                lines.append(
+                    f"- gap `{gap.get('id', '?')}` ({gap.get('dataset', '?')}): "
+                    f"{gap.get('gap_start', '?')} .. {gap.get('gap_end', 'open')} — "
+                    f"overlap {gap.get('overlap', {})}"
+                )
+        lines.append("")
 
     if board is not None:
         lines += ["## Three-Opus Board (consulted only on a gate-ADVANCE survivor)", ""]

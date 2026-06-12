@@ -29,6 +29,11 @@ __all__ = ["compose_memo"]
 _OUTCOME_LINES: dict[str, str] = {
     "promoted": "ADVANCED to `current_paper` for forward (paper) calibration.",
     "gate_fail": "CEMETERIED (deterministic gate FAIL; 252-trading-day moratorium).",
+    "fail_provisional_data": (
+        "FAIL-PROVISIONAL (data coverage): gate FAIL measured on windows overlapping "
+        "KNOWN data gaps — routed to the RETEST QUEUE, NOT cemeteried; re-arms when "
+        "the recorded gaps close (PR-DATA-TRUST-048)."
+    ),
     "gate_underpowered": "UNDERPOWERED (n_events below minBTL; NOT cemeteried, no advancement).",
     "board_blocked": "BLOCKED by the Board (gate cleared but not a unanimous PASS) — needs human review.",
     "blocked": "BLOCKED-ON-DATA (trigger data not in the historical store) — logged to discovery_inbox.",
@@ -39,6 +44,9 @@ _NEXT_STEP: dict[str, str] = {
     "EV-after-costs before any human-gated live consideration.",
     "gate_fail": "No re-proposal until the 252-trading-day moratorium lapses; revisit only "
     "with a materially different mechanism or data set.",
+    "fail_provisional_data": "No re-proposal until the recorded coverage gaps close "
+    "(harvest PRs update config/data_coverage.yaml); the re-run repeats the FULL "
+    "campaign on completed data.",
     "gate_underpowered": "Hold for more data; the sample is too thin for the gate to rule. "
     "Re-run once additional qualifying events accrue.",
     "board_blocked": "Route to human review; resolve the Board's dissent before reconsidering.",
