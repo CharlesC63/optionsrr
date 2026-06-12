@@ -31,7 +31,14 @@ _OPTIONAL_DEFAULTS: dict[str, object] = {
 }
 
 
-def dead_signal_ids(cemetery_path: Path, *, as_of: date | None = None) -> list[str]:
+def dead_signal_ids(
+    cemetery_path: Path,
+    *,
+    as_of: date | None = None,
+    lifts_path: Path | None = None,
+    coverage_registry_path: Path | None = None,
+    retest_queue_path: Path | None = None,
+) -> list[str]:
     """Signal ids currently UNDER moratorium (skip these).
 
     A buried signal is skipped only while ``as_of < moratorium_until_date``; once
@@ -39,6 +46,23 @@ def dead_signal_ids(cemetery_path: Path, *, as_of: date | None = None) -> list[s
     / missing moratorium date is treated as still-under-moratorium (the existing
     writers leave it blank), failing safe (over-conservative: never resurrects a
     bad signal early).
+
+    **Sanctioned lifts (PR-DATA-TRUST-048).** When ``lifts_path`` is supplied, a
+    signal is EXCLUDED from the dead set iff ALL of:
+
+    1. an operator-merged entry for it exists in ``data/cemetery_lifts.yaml``
+       (this module only READS that file — the loop has no write path to it);
+    2. the entry's ``retest_condition`` evaluates covered against the CURRENT
+       coverage registry (``data_coverage.window_covered`` — harvest PRs close
+       the gaps);
+    3. the signal has a retest-queue entry (``retest_queue_path``) — a lifted
+       edge re-arms THROUGH the queue, never straight to runnable; and
+    4. the burial's ``retirement_date`` is on/before the lift's
+       ``burials_on_or_before`` bound — a lift sanctions specific past
+       blind-data burials, never a future burial on completed data.
+
+    With ``lifts_path=None`` (the default) behaviour is byte-identical to
+    pre-048: moratoria expire by date only.
     """
     if not cemetery_path.is_file():
         return []
@@ -49,19 +73,92 @@ def dead_signal_ids(cemetery_path: Path, *, as_of: date | None = None) -> list[s
         return []
     today = as_of or datetime.now(UTC).date()
     dead: set[str] = set()
+    retired: dict[str, date | None] = {}
     has_moratorium = "moratorium_until_date" in df.columns
     for _, row in df.iterrows():
         sig = row.get("signal_id")
         if sig is None or (isinstance(sig, float) and pd.isna(sig)):
             continue
+        key = str(sig)
+        rdate = _parse_date(row.get("retirement_date"))
+        if key not in retired or (rdate is not None and (retired[key] or date.min) < rdate):
+            retired[key] = rdate  # latest burial governs the lift date-bound
         if not has_moratorium:
-            dead.add(str(sig))
+            dead.add(key)
             continue
         raw = row.get("moratorium_until_date")
         parsed = _parse_date(raw)
         if parsed is None or today < parsed:  # blank/unparseable -> still dead
-            dead.add(str(sig))
+            dead.add(key)
+    if lifts_path is not None and dead:
+        lifted = _lifted_ids(
+            lifts_path,
+            candidate_retirements={k: retired.get(k) for k in dead},
+            coverage_registry_path=coverage_registry_path,
+            retest_queue_path=retest_queue_path,
+        )
+        dead -= lifted
     return sorted(dead)
+
+
+def _lifted_ids(
+    lifts_path: Path,
+    *,
+    candidate_retirements: dict[str, date | None],
+    coverage_registry_path: Path | None,
+    retest_queue_path: Path | None,
+) -> set[str]:
+    """Ids whose operator-merged lift entry is fully in effect (read-only check)."""
+    if not Path(lifts_path).is_file():
+        return set()
+    import yaml
+
+    from optionsr.agents.research.data_coverage import window_covered
+    from optionsr.agents.research.retest_queue import load_retest_entries
+
+    raw = yaml.safe_load(Path(lifts_path).read_text(encoding="utf-8")) or {}
+    queued_ids = (
+        {e.get("edge_id") for e in load_retest_entries(retest_queue_path)}
+        if retest_queue_path is not None
+        else set()
+    )
+    lifted: set[str] = set()
+    for entry in raw.get("lifts") or []:
+        if not isinstance(entry, dict):
+            continue
+        sig = entry.get("signal_id")
+        if not isinstance(sig, str) or sig not in candidate_retirements:
+            continue
+        if sig not in queued_ids:
+            continue  # never straight to runnable: the lift requires a queue entry
+        bound = _parse_date(entry.get("burials_on_or_before"))
+        rdate = candidate_retirements.get(sig)
+        if bound is None or rdate is None or rdate > bound:
+            continue  # date-bound missing/unmet -> the burial stands
+        cond = entry.get("retest_condition")
+        if not isinstance(cond, dict):
+            continue
+        datasets = cond.get("datasets")
+        universe = cond.get("universe")
+        window = cond.get("window")
+        try:
+            assert isinstance(datasets, list) and datasets
+            assert isinstance(universe, list) and universe
+            assert isinstance(window, list) and len(window) == 2
+            w = (
+                date.fromisoformat(str(window[0])),
+                date.fromisoformat(str(window[1])),
+            )
+        except (AssertionError, ValueError):
+            continue  # unparseable condition -> the burial stands (fail safe)
+        if window_covered(
+            [str(d) for d in datasets],
+            [str(t) for t in universe],
+            w,
+            registry_path=coverage_registry_path,
+        ):
+            lifted.add(sig)
+    return lifted
 
 
 def write_failed_cells(
