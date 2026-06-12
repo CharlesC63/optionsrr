@@ -80,7 +80,10 @@ def _spec_trigger(spec: object) -> str:
     ds = getattr(spec, "dataset", "")
     col = getattr(spec, "trigger_column", "")
     op = getattr(spec, "trigger_op", "")
-    thr = getattr(spec, "trigger_threshold", "")
+    # PR-GATE-GRID-045: grid specs render their family, never "> None".
+    thr = getattr(spec, "trigger_display", None)
+    if thr is None:
+        thr = getattr(spec, "trigger_threshold", "")
     return f"{ds}.{col} {op} {thr}".strip()
 
 

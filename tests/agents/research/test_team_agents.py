@@ -97,3 +97,22 @@ def test_spec_to_params_carries_the_engine_fields() -> None:
     assert params["edge_id"] == spec.edge_id
     assert params["trigger_threshold"] == spec.trigger_threshold
     assert isinstance(params["universe"], list)
+
+
+def test_spec_to_params_carries_the_grid_and_never_renders_none() -> None:
+    # PR-GATE-GRID-045: the prereg document is written from these params
+    # verbatim, so a grid spec must carry its pre-registered family and the
+    # display trigger must render the grid -- never "> None".
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    assert spec is not None
+    assert spec.trigger_threshold_grid is not None
+    params = spec_to_params(spec)
+    assert params["trigger_threshold"] is None
+    assert params["trigger_threshold_grid"] == [50.0, 55.0, 60.0, 65.0, 70.0]
+    assert "None" not in str(params["trigger"])
+    assert "grid[50.0, 55.0, 60.0, 65.0, 70.0]" in str(params["trigger"])
+
+    # Bare-threshold specs stay byte-identical: no grid key appears.
+    bare = spec_for("EDGE-02-ivpctile-extreme-short")
+    assert bare is not None
+    assert "trigger_threshold_grid" not in spec_to_params(bare)

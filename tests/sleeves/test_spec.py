@@ -80,12 +80,69 @@ def test_empty_spec_file_rejected(tmp_path: Path) -> None:
         load_system_spec(path)
 
 
-@pytest.mark.parametrize("field", sorted(_GOOD))
+@pytest.mark.parametrize("field", sorted(set(_GOOD) - {"trigger_threshold"}))
 def test_every_field_is_required(field: str) -> None:
     raw = dict(_GOOD)
     del raw[field]
     with pytest.raises(ValueError, match=f"missing required field '{field}'"):
         validate_system_spec(raw)
+
+
+# --- threshold grid (PR-GATE-GRID-045) ---------------------------------------
+def test_threshold_is_scalar_xor_grid() -> None:
+    # Neither declared -> rejected (trigger_threshold left the required-field
+    # parametrization above when the grid alternative landed).
+    raw = dict(_GOOD)
+    del raw["trigger_threshold"]
+    with pytest.raises(ValueError, match="exactly one of"):
+        validate_system_spec(raw)
+    # Both declared -> rejected.
+    with pytest.raises(ValueError, match="exactly one of"):
+        validate_system_spec(_spec(trigger_threshold_grid=[0.4, 0.6]))
+
+
+def test_grid_spec_validates() -> None:
+    raw = dict(_GOOD)
+    del raw["trigger_threshold"]
+    raw["trigger_threshold_grid"] = [50, 55, 60, 65, 70]
+    spec = validate_system_spec(raw)
+    assert spec.trigger_threshold is None
+    assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
+
+
+@pytest.mark.parametrize(
+    ("grid", "match"),
+    [
+        ([], "non-empty list"),
+        ("50,70", "non-empty list"),
+        ([70, 60], "strictly ascending"),
+        ([50, 50, 70], "strictly ascending"),
+        ([50, float("nan")], "finite numbers"),
+        ([50, float("inf")], "finite numbers"),
+        ([50, True], "finite numbers"),
+        (["50", "70"], "finite numbers"),
+    ],
+)
+def test_bad_grids_rejected(grid: Any, match: str) -> None:
+    raw = dict(_GOOD)
+    del raw["trigger_threshold"]
+    raw["trigger_threshold_grid"] = grid
+    with pytest.raises(ValueError, match=match):
+        validate_system_spec(raw)
+
+
+def test_grid_requires_greater_than_op() -> None:
+    # The pre-declared largest-survivor selection rule is conservative only
+    # for greater-than triggers; a descending-direction grid needs its own
+    # pre-declared rule via amendment.
+    raw = dict(_GOOD)
+    del raw["trigger_threshold"]
+    raw["trigger_threshold_grid"] = [50, 70]
+    raw["trigger_op"] = "<"
+    with pytest.raises(ValueError, match="requires trigger_op"):
+        validate_system_spec(raw)
+    raw["trigger_op"] = ">="
+    assert validate_system_spec(raw).trigger_op == ">="
 
 
 @pytest.mark.parametrize(

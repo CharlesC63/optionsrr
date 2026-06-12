@@ -212,7 +212,8 @@ def test_edge13_system_entry() -> None:
 
     The production registration (no monkeypatch) must resolve EDGE-13 to
     RUNNABLE through effective_readiness, and the entry's trigger contract
-    must match sleeves/H3/squeeze_ultra/spec.yaml (threshold 70, op '>',
+    must match sleeves/H3/squeeze_ultra/spec.yaml (the amended grid
+    [50, 55, 60, 65, 70] per SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12, op '>',
     system_score, primary debit_vertical, the 22-ETF chain universe).
     """
     from optionsr.agents.research.edge_backlog import _CHAIN_ETFS, effective_readiness
@@ -224,13 +225,33 @@ def test_edge13_system_entry() -> None:
     assert spec.dataset == "system:squeeze_ultra"
     assert spec.trigger_column == "system_score"
     assert spec.trigger_op == ">"
-    assert spec.trigger_threshold == 70.0
+    # SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 (PR-GATE-GRID-045): scalar
+    # threshold replaced by the pre-registered BH-FDR grid (XOR enforced).
+    assert spec.trigger_threshold is None
+    assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
     assert spec.structure == "debit_vertical"
     assert set(spec.universe) == set(CHAIN_UNIVERSE)
     assert len(spec.universe) == 22
     assert set(_CHAIN_ETFS) == set(CHAIN_UNIVERSE)
     # registry-resolved readiness: the literal SYSTEM_SCORES entry is live.
     assert effective_readiness(spec) == RUNNABLE
+
+
+def test_edge13_carries_the_etched_delta_dte_policy() -> None:
+    """PR-SIM-DV-FIX: EDGE-13's seed entry activates the etched deck intent.
+
+    sleeves/H3/squeeze_ultra/spec.yaml pre-registers buy ~Δ40 / sell ~Δ20 at
+    ~30 DTE for the primary debit vertical. The runner now forwards these
+    fields to the sim, so the campaign prices what was registered — pin them
+    against silent drift back to the engine's frozen Δ50/Δ30 18-28 defaults.
+    """
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    assert spec is not None
+    assert spec.long_delta == 0.40
+    assert spec.short_delta == 0.20
+    assert spec.target_dte == 30
+    assert spec.target_dte_low == 25
+    assert spec.target_dte_high == 35
 
 
 def test_edge13_queued_directly_after_edge01() -> None:

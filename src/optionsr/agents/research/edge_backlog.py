@@ -27,6 +27,8 @@ half-tested or cemeteried.
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -112,6 +114,13 @@ class EdgeSpec:
     literals -- the runner builds the entry mask via an operator-dispatch table,
     so no gate/screen literal ever appears in a comparison (LOCK-027 §7 tripwire
     stays green and edge thresholds stay tunable).
+
+    PR-GATE-GRID-045: an edge declares EITHER a single pre-registered
+    ``trigger_threshold`` OR a pre-registered ``trigger_threshold_grid``
+    (mutually exclusive, enforced in ``__post_init__``). A grid is the
+    LOCK-030 D3 / LOCK-031 D2 / operator-decision-#2 chartered form: every
+    cell counts (``n_study = len(grid)``) and cell selection is BH-FDR across
+    the family inside the campaign runner -- never a hand-rolled re-run sweep.
     """
 
     edge_id: str
@@ -122,7 +131,7 @@ class EdgeSpec:
     dataset: str  # ORATS lake dataset for the trigger series
     trigger_column: str  # column to threshold
     trigger_op: str  # ">" | "<" | ">=" | "<="
-    trigger_threshold: float
+    trigger_threshold: float | None
     structure: str  # "iron_condor" | "debit_vertical" | "calendar"
     confirmation: str
     stops: str
@@ -141,6 +150,69 @@ class EdgeSpec:
     # (Devs-Runtime lane), not a cross-group @stable_contract payload.
     long_delta: float | None = None
     short_delta: float | None = None
+    # PR-SIM-DV-FIX: optional per-edge expiry-selection policy — target DTE and
+    # the [low, high] eligibility band (``None`` -> the sim's own frozen
+    # default; the debit-vertical default is band 18-28, target 23). Forwarded
+    # TODAY only on the debit_vertical branch of campaign_runner._price; the
+    # five PR-SIM-01 sims keep their own typed DTE defaults (extending the
+    # None-defaulting convention to their DTE params is a follow-up PR).
+    # SYS-CORE-042's SystemSpec defines no DTE field, so a system campaign's
+    # DTE policy rides here on its seed-table entry (e.g. EDGE-13's etched
+    # ~30 DTE).
+    target_dte: int | None = None
+    target_dte_low: int | None = None
+    target_dte_high: int | None = None
+    # PR-GATE-GRID-045: optional pre-registered threshold grid (the LOCK-031 D2
+    # "grid sweeps would raise it [n_study]" path). Mutually exclusive with a
+    # bare ``trigger_threshold``; strictly ascending so the runner's
+    # most-conservative-survivor selection rule (largest threshold) is
+    # well-defined. The grid is declared at prereg time (etch / seed table) --
+    # the runner never invents, extends, or reorders it.
+    trigger_threshold_grid: tuple[float, ...] | None = None
+
+    def __post_init__(self) -> None:
+        has_scalar = self.trigger_threshold is not None
+        has_grid = self.trigger_threshold_grid is not None
+        if has_scalar == has_grid:
+            raise ValueError(
+                f"{self.edge_id}: exactly one of trigger_threshold / "
+                "trigger_threshold_grid must be set (pre-registered scalar XOR "
+                "pre-registered grid; PR-GATE-GRID-045)"
+            )
+        if has_grid:
+            grid = self.trigger_threshold_grid or ()
+            if len(grid) == 0:
+                raise ValueError(f"{self.edge_id}: trigger_threshold_grid must be non-empty")
+            if not all(isinstance(t, int | float) and math.isfinite(t) for t in grid):
+                raise ValueError(
+                    f"{self.edge_id}: trigger_threshold_grid must be finite numbers, got {grid!r}"
+                )
+            if any(b <= a for a, b in itertools.pairwise(grid)):
+                raise ValueError(
+                    f"{self.edge_id}: trigger_threshold_grid must be strictly "
+                    f"ascending (the pre-declared selection rule keeps the largest "
+                    f"surviving threshold), got {grid!r}"
+                )
+            if self.trigger_op not in (">", ">="):
+                raise ValueError(
+                    f"{self.edge_id}: trigger_threshold_grid requires trigger_op "
+                    f"'>' or '>=' (the pre-declared largest-survivor rule is "
+                    f"conservative only for greater-than triggers; a "
+                    f"descending-direction grid needs its own pre-declared rule "
+                    f"via amendment), got {self.trigger_op!r}"
+                )
+
+    @property
+    def trigger_display(self) -> str:
+        """Threshold (or grid) display text for prereg/report/prompt rendering.
+
+        Matches the campaign artifact's trigger-string style, so the prereg
+        document, the edge report, and the artifact all describe the same
+        pre-registration (never ``"> None"`` for a grid spec).
+        """
+        if self.trigger_threshold_grid is not None:
+            return f"grid{[float(t) for t in self.trigger_threshold_grid]}"
+        return str(self.trigger_threshold)
 
     @property
     def blocked(self) -> bool:
@@ -220,12 +292,20 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             dataset="system:squeeze_ultra",
             trigger_column="system_score",
             trigger_op=">",
-            trigger_threshold=70.0,
+            # SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 (PR-GATE-GRID-045): the
+            # etched single threshold 70 was unreachable by construction
+            # (CAMP-fe4072a48b4842b5: pilot-wide max system_score 69.42 -> zero
+            # triggers). Amended to the pre-declared grid spanning the score's
+            # construction range, original threshold included; n_study = 5 and
+            # BH-FDR family control account for the multiplicity.
+            trigger_threshold=None,
+            trigger_threshold_grid=(50.0, 55.0, 60.0, 65.0, 70.0),
             structure="debit_vertical",
             confirmation=(
-                "score > 70 already composes squeeze release + EMA-stack alignment + "
-                "entry-zone proximity; options-data conditioning (S-IV) is the "
-                "meta-label phase, not this trigger"
+                "the score itself composes squeeze release + EMA-stack alignment + "
+                "entry-zone proximity (70 = release + full alignment exactly; 50 = "
+                "half-credit on all components); options-data conditioning (S-IV) is "
+                "the meta-label phase, not this trigger"
             ),
             stops=(
                 "deck: 1/3 off at +1.5x ATR(14), 1/3 at +2.5x ATR(14), conditions-stop "
@@ -234,12 +314,16 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             ),
             universe=_CHAIN_ETFS,
             # Deck intent for the debit vertical: buy ~delta-40 / sell ~delta-20 at
-            # ~30 DTE. The wired debit_vertical engine prices FROZEN 0.50/0.30 legs
-            # at 18-28 DTE and the runner passes no deltas on that path — these two
-            # fields record the deck's numbers for the future engine PR that maps
-            # them; they are inert today.
+            # ~30 DTE. LIVE since PR-SIM-DV-FIX (the etch's "future engine PR"):
+            # the runner passes these through to the debit_vertical sim, so the
+            # campaign prices what was pre-registered. The 25-35 eligibility band
+            # around the 30-DTE target mirrors the engine's frozen +/-5 convention
+            # (18-28 around 23).
             long_delta=0.40,
             short_delta=0.20,
+            target_dte=30,
+            target_dte_low=25,
+            target_dte_high=35,
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",

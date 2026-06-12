@@ -1,9 +1,13 @@
 # Squeeze-Ultra system spec — H3 position book (PR-SYS-SQUEEZE-043).
 #
-# PRE-REGISTERED before any campaign runs (LOCK-034 D2; v1 single-threshold
-# policy — one spec, one threshold, one campaign; no grids, no hand-rolled
-# sweeps). Validated by optionsr.sleeves._spec.load_system_spec; etched
-# byte-identical at feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
+# PRE-REGISTERED before any campaign runs (LOCK-034 D2). Originally etched
+# with the v1 single-threshold policy (one spec, one threshold, one campaign);
+# AMENDED by SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 (LOCK-034 D5
+# amendment-by-decision-record; PR-GATE-GRID-045) to the pre-registered
+# threshold grid below — the BH-FDR-gridded form LOCK-030 D3 / LOCK-031 D2 /
+# operator decision #2 chartered. Validated by
+# optionsr.sleeves._spec.load_system_spec; etched byte-identical at
+# feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
 # and SHA-256-pinned in optionsr_logs/decisions/lock_manifest.txt (LOCK-034 D5).
 # Source system: the operator's Squeeze Ultra (source-verified import; lesson
 # deck 2026-02-28 on file; deck rules in the 2026-06-09 import audit Part 2).
@@ -46,20 +50,32 @@ universe:
 dataset: system:squeeze_ultra
 trigger_column: system_score
 trigger_op: ">"
-# Pre-registered, NOT tuned: a fresh bullish release (squeeze_context = 1.0,
+# AMENDED 2026-06-12 (SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12): the original
+# single threshold 70 — a fresh bullish release (squeeze_context = 1.0,
 # weight 0.40) plus full trend alignment (weight 0.30) sums to exactly 70,
-# which does NOT cross ">" — crossing requires meaningful credit on all
-# three components, including entry-zone proximity.
-trigger_threshold: 70
+# which does NOT cross ">" — proved unreachable by construction
+# (CAMP-fe4072a48b4842b5: pilot-wide max system_score 69.42, zero triggers).
+# The pre-registered grid spans the score's construction range: 50 =
+# half-credit on all three components … 70 = the original threshold (kept in
+# the family). HONEST NOTE: the realized score distribution was observed
+# before this amendment (the peek) — mitigations (n_study = 5 deflation,
+# BH-FDR family control across the discovery legs, largest-surviving-
+# threshold selection, untouched disjoint-OOS confirmatory leg) are recorded
+# in the amendment decision record. Every cell counts: n_study = 5.
+trigger_threshold_grid: [50, 55, 60, 65, 70]
 
-# Structure menu, primary first (one structure per campaign, n_study = 1).
+# Structure menu, primary first (one structure per campaign; the trigger
+# grid above sets n_study = 5 — every threshold cell counted, LOCK-031 D2).
 # Deck intent for the primary: buy ~delta-40 / sell ~delta-20 call debit
-# vertical at ~30 DTE. HONEST NOTE: the wired campaign engine
-# (sleeves/A/debit_vertical_sim.py) prices FROZEN delta-50/delta-30 legs in
-# an 18-28 DTE band and the campaign runner passes no delta overrides on the
-# debit_vertical path; mapping the deck's delta-40/delta-20 30-DTE expression
-# is a future engine PR. Alternates are menu-only documentation of the deck's
-# secondary expressions — no campaign for them in this PR.
+# vertical at ~30 DTE. HONEST NOTE (corrected 2026-06-12, disclosed in the
+# same amendment record): the original etch deferred this mapping to "a
+# future engine PR" — that PR shipped as PR-SIM-DV-FIX (#155). The campaign
+# runner now FORWARDS the seed-table overrides (long_delta 0.40 /
+# short_delta 0.20, target DTE 30 in a 25-35 band) to
+# sleeves/A/debit_vertical_sim.py; the sim's frozen 0.50/0.30, 18-28 DTE
+# convention applies only when no overrides are passed. Alternates are
+# menu-only documentation of the deck's secondary expressions — no campaign
+# for them in this PR.
 structures:
   - debit_vertical
   - long_call

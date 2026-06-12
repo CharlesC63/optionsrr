@@ -91,9 +91,12 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
   threshold, v1 policy — release alone + full trend = exactly 70, no cross).
 - **confirmation:** the score already composes release + alignment + entry zone;
   options-data conditioning (S-IV) is the meta-label phase, not this trigger.
-- **structure:** debit_vertical (deck: ~Δ40/Δ20 ~30 DTE; the wired engine prices
-  FROZEN Δ50/Δ30 at 18–28 DTE — honest note in spec.yaml) · menu alternates:
-  long_call, put_credit_vertical
+- **structure:** debit_vertical (deck: ~Δ40/Δ20 ~30 DTE — LIVE since
+  PR-SIM-DV-FIX: the seed entry carries `long_delta=0.40 / short_delta=0.20 /
+  target_dte=30 [25, 35]` and the runner passes them through to the sim; the
+  etched spec.yaml's "future engine PR" honest note predates this fix and its
+  amendment is an operator decision) · menu alternates: long_call,
+  put_credit_vertical
 - **stops:** deck ATR ladder (1/3 @ +1.5×ATR, 1/3 @ +2.5×ATR, conditions-stop) —
   documented only; the v1 campaign uses the sim's own hold/exit semantics ·
   **sample_target:** 25 · **universe:** the 22-ETF chain universe

@@ -28,6 +28,7 @@ fixtures; the real lake/UW path runs only in the operator smoke (Task 7).
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import operator
@@ -152,6 +153,15 @@ class EdgeCampaignRunner:
         if blocked is not None:
             return self._blocked_result(hypothesis, correlation_id, *blocked)
 
+        # PR-GATE-GRID-045: a pre-registered threshold grid takes the grid path
+        # (BH-FDR across the cell family, n_study = grid size). A bare
+        # trigger_threshold continues below on the UNTOUCHED single-threshold
+        # path (regression-pinned byte-identical).
+        if spec.trigger_threshold_grid is not None:
+            return self._run_grid(
+                spec, hypothesis, correlation_id, regime_conditioning=regime_conditioning
+            )
+
         # 1. build the trigger event series across the full [discovery, OOS] span.
         start = min(self._discovery[0], self._oos[0])
         end = max(self._discovery[1], self._oos[1])
@@ -230,6 +240,259 @@ class EdgeCampaignRunner:
             status="ok",
         )
 
+    # -- pre-registered threshold grid (PR-GATE-GRID-045) ----------------------
+    def _run_grid(
+        self,
+        spec: EdgeSpec,
+        hypothesis: Hypothesis,
+        correlation_id: str,
+        *,
+        regime_conditioning: bool,
+    ) -> CampaignResult:
+        """Run one campaign over a pre-registered threshold grid.
+
+        Chartered behavior, not new doctrine: LOCK-030 D3 requires "BH-FDR
+        across the campaign's cells", LOCK-031 D2 pre-recorded that "grid
+        sweeps would raise it [n_study]" (every cell counted), and operator
+        decision #2 (RESTRUCTURE_PLAN 2026-06-09) declared the system-score
+        trigger "gridded under BH-FDR". Mechanics:
+
+        - every grid cell runs the EXACT single-threshold pipeline (trigger
+          build with LOCK-031 dedup per cell, slice, price, series) via
+          ``dataclasses.replace(spec, trigger_threshold=cell)``;
+        - cell selection is deterministic and pre-declared: Benjamini-Hochberg
+          (``lib.afml.gates.benjamini_hochberg``, q = ``BH_FDR_Q``) over the
+          DISCOVERY legs' drift-null binomial p-values, then the BH-surviving
+          cell with the LARGEST threshold (the most conservative pre-declared
+          rule -- no metric shopping). The disjoint-OOS leg stays out of the
+          selection entirely: the selected cell's OOS series + OOS binom_p
+          feed ``evaluate_gate`` exactly as the single-threshold path does;
+        - ``n_study = len(grid)`` so DSR / minBTL deflate honestly in BOTH
+          gate helpers (``stage_b_gate(n_study=...)`` /
+          ``delta1_oos_verdict(n_trials=...)``);
+        - no BH survivor -> nothing was selected, so no discovery significance
+          may be forwarded to the confirmatory leg: the result carries the
+          family's BEST-SAMPLED cell (max discovery n_events, larger threshold
+          on ties -- power-based, never performance-based) with
+          ``binom_p = 1.0`` (the established no-significance input value, not
+          a verdict), and the existing gate semantics route the campaign to
+          UNDERPOWERED (even the best-sampled cell below minBTL) or FAIL (the
+          family was powered and showed no BH-surviving significance) --
+          never ADVANCE;
+        - ``cells`` carries the WHOLE family (id ``<edge>-thr<value>``) so the
+          Board and the report see every cell, not just the winner. Exactly
+          ONE cell -- the gate-series cell -- is the bury-on-fail target
+          (verdict "FAIL", signal_id = edge id, the full grid recorded in its
+          metrics): an overall gate FAIL buries the EDGE once, never
+          per-threshold rows (a threshold value is not a signal).
+        """
+        # Canonical family-wise helper; lazy like the module's other heavy
+        # imports (gates.py pulls pandas/scipy at module scope).
+        from optionsr.lib.afml.gates import BH_FDR_Q, benjamini_hochberg
+
+        grid = spec.trigger_threshold_grid or ()
+        start = min(self._discovery[0], self._oos[0])
+        end = max(self._discovery[1], self._oos[1])
+
+        cell_rows: list[dict[str, Any]] = []
+        for threshold in grid:
+            cell_spec = dataclasses.replace(
+                spec, trigger_threshold=float(threshold), trigger_threshold_grid=None
+            )
+            triggers, missing_col = self._build_triggers(cell_spec, start=start, end=end)
+            if missing_col:
+                # Column presence is threshold-independent: identical for every
+                # cell, so the whole campaign blocks exactly like today.
+                source = (
+                    "the system-score registry"
+                    if spec.dataset.startswith(SYSTEM_DATASET_PREFIX)
+                    else "the lake"
+                )
+                return self._blocked_result(
+                    hypothesis,
+                    correlation_id,
+                    BLOCKED_DATA,
+                    f"trigger column {spec.dataset}.{spec.trigger_column} not in {source} "
+                    f"for any ticker in {list(spec.universe)}: blocked-on-data",
+                )
+            disc = self._slice(triggers, self._discovery)
+            oos = self._slice(triggers, self._oos)
+            disc_pnl = self._price(cell_spec, disc)
+            oos_pnl = self._price(cell_spec, oos)
+            net_pnls, edges, event_times = self._series(disc, disc_pnl)
+            oos_net, _oos_edges, oos_times = self._series(oos, oos_pnl)
+            cell_rows.append(
+                {
+                    "threshold": float(threshold),
+                    "n_triggers_discovery": len(disc),
+                    "n_triggers_oos": len(oos),
+                    "net_pnls": net_pnls,
+                    "edges": edges,
+                    "event_times": event_times,
+                    "oos_net": oos_net,
+                    "oos_times": oos_times,
+                    # Selection statistic: the DISCOVERY leg's drift-null
+                    # binomial p. The OOS p is computed per cell for the record
+                    # but only the SELECTED cell's OOS p feeds the gate.
+                    "binom_p_discovery": self._binom_p(net_pnls),
+                    "binom_p_oos": self._binom_p(oos_net),
+                }
+            )
+
+        bh_pass = benjamini_hochberg([row["binom_p_discovery"] for row in cell_rows], q=BH_FDR_Q)
+        survivors = [i for i, rejected_null in enumerate(bh_pass) if rejected_null]
+        # Grid is strictly ascending (EdgeSpec validation), so max-by-threshold
+        # is well-defined; keyed explicitly anyway (defense over index order).
+        selected_idx = (
+            max(survivors, key=lambda i: cell_rows[i]["threshold"]) if survivors else None
+        )
+        if selected_idx is not None:
+            gate_idx = selected_idx
+        else:
+            # No BH survivor: the family still owes the gate an answer, and the
+            # honest UNDERPOWERED-vs-FAIL representative is the family's
+            # BEST-SAMPLED cell (max discovery n_events, larger threshold on
+            # ties) -- selection on SAMPLE SIZE, never on performance. A
+            # well-sampled null family resolves FAIL (an answer); only a family
+            # whose best cell is below minBTL is honestly UNDERPOWERED. Routing
+            # through the emptiest cell instead would read a 100+-event null
+            # family as "not enough data". Nothing can advance on this branch:
+            # binom_p = 1.0 below forwards no discovery significance.
+            gate_idx = max(
+                range(len(cell_rows)),
+                key=lambda i: (len(cell_rows[i]["net_pnls"]), cell_rows[i]["threshold"]),
+            )
+        gate_row = cell_rows[gate_idx]
+        binom_p = gate_row["binom_p_oos"] if selected_idx is not None else 1.0
+
+        n_study = len(grid)  # every cell counted (LOCK-031 D2)
+        cells: list[CampaignCell] = []
+        for i, row in enumerate(cell_rows):
+            metrics: dict[str, float] = {
+                "threshold": row["threshold"],
+                "n_triggers_discovery": float(row["n_triggers_discovery"]),
+                "n_triggers_oos": float(row["n_triggers_oos"]),
+                "n_events_discovery": float(len(row["net_pnls"])),
+                "n_events_oos": float(len(row["oos_net"])),
+                "binom_p_discovery": float(row["binom_p_discovery"]),
+                "binom_p_oos": float(row["binom_p_oos"]),
+                "bh_fdr_pass": 1.0 if bool(bh_pass[i]) else 0.0,
+                "selected": 1.0 if i == selected_idx else 0.0,
+            }
+            if i == gate_idx:
+                # The single burial target carries the whole pre-registered
+                # grid (threshold -> discovery binom_p), so a cemetery
+                # retirement reason records the family it died with.
+                for other in cell_rows:
+                    metrics[f"grid_thr_{other['threshold']:g}"] = float(other["binom_p_discovery"])
+            cells.append(
+                CampaignCell(
+                    cell_id=f"{spec.edge_id}-thr{row['threshold']:g}",
+                    signal_id=spec.edge_id,  # burial blocks re-proposal of this edge
+                    verdict="FAIL" if i == gate_idx else "REPORTED",
+                    sleeve_id=hypothesis.sleeve_id,
+                    p_value=float(row["binom_p_discovery"]),
+                    metrics=metrics,
+                )
+            )
+
+        artifact_uri = self._write_grid_artifact(
+            spec=spec,
+            hypothesis=hypothesis,
+            correlation_id=correlation_id,
+            cell_rows=cell_rows,
+            bh_pass=[bool(b) for b in bh_pass],
+            bh_fdr_q=BH_FDR_Q,
+            selected_idx=selected_idx,
+            gate_row=gate_row,
+            regime_conditioning=regime_conditioning,
+        )
+
+        return CampaignResult(
+            hypothesis_id=hypothesis.hypothesis_id,
+            sleeve_id=hypothesis.sleeve_id,
+            correlation_id=correlation_id,
+            artifact_uri=artifact_uri,
+            n_study=n_study,
+            net_pnls=gate_row["net_pnls"],
+            edges=gate_row["edges"],
+            event_times=gate_row["event_times"],
+            oos_net_stopfill=gate_row["oos_net"],
+            oos_event_times=gate_row["oos_times"],
+            binom_p=binom_p,
+            cells=cells,
+            status="ok",
+        )
+
+    def _write_grid_artifact(
+        self,
+        *,
+        spec: EdgeSpec,
+        hypothesis: Hypothesis,
+        correlation_id: str,
+        cell_rows: list[dict[str, Any]],
+        bh_pass: list[bool],
+        bh_fdr_q: float,
+        selected_idx: int | None,
+        gate_row: dict[str, Any],
+        regime_conditioning: bool,
+    ) -> str:
+        """Grid-campaign artifact: the single-threshold payload + the family."""
+        self._artifact_dir.mkdir(parents=True, exist_ok=True)
+        path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
+        thresholds = [row["threshold"] for row in cell_rows]
+        payload = {
+            "correlation_id": correlation_id,
+            "edge_id": spec.edge_id,
+            "hypothesis_id": hypothesis.hypothesis_id,
+            "sleeve_id": hypothesis.sleeve_id,
+            "structure": spec.structure,
+            "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
+            f"grid{thresholds}",
+            "discovery_window": [self._discovery[0].isoformat(), self._discovery[1].isoformat()],
+            "oos_window": [self._oos[0].isoformat(), self._oos[1].isoformat()],
+            "n_events_discovery": len(gate_row["net_pnls"]),
+            "n_events_oos": len(gate_row["oos_net"]),
+            "regime_conditioning": regime_conditioning,
+            "structure_params": {
+                "long_delta": spec.long_delta,
+                "short_delta": spec.short_delta,
+                "target_dte": spec.target_dte,
+                "target_dte_low": spec.target_dte_low,
+                "target_dte_high": spec.target_dte_high,
+            },
+            # PR-GATE-GRID-045: the whole pre-registered family, auditable
+            # against the etch amendment.
+            "grid": {
+                "thresholds": thresholds,
+                "n_study": len(cell_rows),
+                "bh_fdr_q": bh_fdr_q,
+                "selected_threshold": (
+                    None if selected_idx is None else cell_rows[selected_idx]["threshold"]
+                ),
+                # Which cell's series fed the gate, and why -- so the
+                # UNDERPOWERED-vs-FAIL representative is auditable from the
+                # artifact alone (review finding, PR-GATE-GRID-045).
+                "gate_threshold": gate_row["threshold"],
+                "gate_basis": ("bh_selected" if selected_idx is not None else "best_sampled"),
+                "cells": [
+                    {
+                        "threshold": row["threshold"],
+                        "n_triggers_discovery": row["n_triggers_discovery"],
+                        "n_triggers_oos": row["n_triggers_oos"],
+                        "n_events_discovery": len(row["net_pnls"]),
+                        "n_events_oos": len(row["oos_net"]),
+                        "binom_p_discovery": row["binom_p_discovery"],
+                        "binom_p_oos": row["binom_p_oos"],
+                        "bh_fdr_pass": passed,
+                    }
+                    for row, passed in zip(cell_rows, bh_pass, strict=True)
+                ],
+            },
+        }
+        path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        return f"file://{path.resolve()}"
+
     # -- spec / blocking ------------------------------------------------------
     def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
         spec = spec_for(hypothesis.edge_id)
@@ -238,6 +501,15 @@ class EdgeCampaignRunner:
         # The agent may propose an edge not in the seed table; build a spec from
         # its params (defaults to a blocked-on-engine structure if unparseable).
         p = hypothesis.params
+        if p.get("trigger_threshold") is not None and p.get("trigger_threshold_grid") is not None:
+            # A prereg that declares two incompatible trigger contracts must
+            # fail loudly, never be silently reinterpreted (the prereg document
+            # is written from these params verbatim).
+            raise ValueError(
+                f"{hypothesis.edge_id}: params declare both trigger_threshold and "
+                "trigger_threshold_grid (pre-registered scalar XOR pre-registered "
+                "grid; PR-GATE-GRID-045)"
+            )
         return EdgeSpec(
             edge_id=hypothesis.edge_id,
             title=str(p.get("title", hypothesis.edge_id)),
@@ -247,7 +519,19 @@ class EdgeCampaignRunner:
             dataset=str(p.get("dataset", "")),
             trigger_column=str(p.get("trigger_column", "")),
             trigger_op=str(p.get("trigger_op", ">")),
-            trigger_threshold=float(p.get("trigger_threshold", 0.0)),
+            # PR-GATE-GRID-045: a params-declared grid takes precedence over the
+            # scalar default (EdgeSpec enforces the XOR; the scalar fallback 0.0
+            # applies only to gridless proposals, unchanged).
+            trigger_threshold=(
+                None
+                if p.get("trigger_threshold_grid") is not None
+                else float(p.get("trigger_threshold", 0.0))
+            ),
+            trigger_threshold_grid=(
+                None
+                if p.get("trigger_threshold_grid") is None
+                else tuple(float(t) for t in p["trigger_threshold_grid"])
+            ),
             structure=str(p.get("structure", "")),
             confirmation=str(p.get("confirmation", "")),
             stops=str(p.get("stops", "")),
@@ -257,6 +541,13 @@ class EdgeCampaignRunner:
             # seed-table path sets these directly); None -> the sim's own default.
             long_delta=(None if p.get("long_delta") is None else float(p["long_delta"])),
             short_delta=(None if p.get("short_delta") is None else float(p["short_delta"])),
+            # PR-SIM-DV-FIX: same for the expiry-selection policy (target DTE +
+            # eligibility band); None -> the sim's own frozen default.
+            target_dte=(None if p.get("target_dte") is None else int(p["target_dte"])),
+            target_dte_low=(None if p.get("target_dte_low") is None else int(p["target_dte_low"])),
+            target_dte_high=(
+                None if p.get("target_dte_high") is None else int(p["target_dte_high"])
+            ),
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
@@ -408,16 +699,32 @@ class EdgeCampaignRunner:
                 cost_bps=self._cost_bps,
             )
         elif spec.structure == "debit_vertical":
-            # Existing debit-vertical call left exactly as before (no behaviour change).
+            # PR-SIM-DV-FIX: the debit-vertical sim joins the PR-SIM-01
+            # configurable convention (None -> the sim's frozen 0.50/0.30,
+            # 18-28/23 defaults) and additionally takes the edge's expiry
+            # policy, so a campaign prices the deltas/DTE its spec
+            # pre-registered (EDGE-13: 0.40/0.20 at ~30 DTE). The runner's
+            # [ticker, trade_date] frame (the LOCK-031 structural unit)
+            # carries no exit_date — the sim self-determines the hold
+            # (to the chosen expiry), like every other wired structure.
             pnl_df, _skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
                 cost_model=self._cost_model or self._default_cost_model(),
+                long_delta=spec.long_delta,
+                short_delta=spec.short_delta,
+                target_dte=spec.target_dte,
+                target_dte_low=spec.target_dte_low,
+                target_dte_high=spec.target_dte_high,
             )
         else:
             # The five PR-SIM-01 structures share one signature and accept the
             # edge's configurable strike deltas (None -> the sim's own default).
+            # Their DTE windows stay the sims' own typed defaults: the spec's
+            # target_dte* fields are forwarded only on the debit_vertical
+            # branch today (the five sims' DTE params are typed ints, not
+            # None-defaulting — extending the convention is a follow-up PR).
             pnl_df, _skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
@@ -493,6 +800,17 @@ class EdgeCampaignRunner:
             "n_events_discovery": len(net_pnls),
             "n_events_oos": len(oos_net),
             "regime_conditioning": regime_conditioning,
+            # PR-SIM-DV-FIX: record the priced structure policy so a campaign
+            # artifact is auditable against its pre-registration (EDGE-13 is
+            # the first seed to price non-default deltas/DTE; None -> the
+            # sim's own frozen default).
+            "structure_params": {
+                "long_delta": spec.long_delta,
+                "short_delta": spec.short_delta,
+                "target_dte": spec.target_dte,
+                "target_dte_low": spec.target_dte_low,
+                "target_dte_high": spec.target_dte_high,
+            },
         }
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return f"file://{path.resolve()}"

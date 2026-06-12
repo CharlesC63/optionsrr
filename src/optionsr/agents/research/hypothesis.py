@@ -63,7 +63,7 @@ def next_candidate_edge(backlog: Sequence[str], cemetery_signal_ids: Sequence[st
 
 def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
     """Flatten an :class:`EdgeSpec` into the ``Hypothesis.params`` the engine reads."""
-    return {
+    params: dict[str, object] = {
         "edge_id": spec.edge_id,
         "family": spec.family,
         "readiness": spec.readiness,
@@ -72,13 +72,20 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
         "trigger_op": spec.trigger_op,
         "trigger_threshold": spec.trigger_threshold,
         "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
-        f"{spec.trigger_threshold}",
+        f"{spec.trigger_display}",
         "structure": spec.structure,
         "confirmation": spec.confirmation,
         "stops": spec.stops,
         "sample_target": spec.sample_target,
         "universe": list(spec.universe),
     }
+    # PR-GATE-GRID-045: the prereg document is written from these params
+    # verbatim (loop._write_prereg), so a grid spec MUST carry its grid here --
+    # else the committed pre-registration omits the family it registered.
+    # Conditional, so bare-threshold params stay byte-identical.
+    if spec.trigger_threshold_grid is not None:
+        params["trigger_threshold_grid"] = [float(t) for t in spec.trigger_threshold_grid]
+    return params
 
 
 class ClaudeHypothesisAgent:
@@ -132,7 +139,7 @@ class ClaudeHypothesisAgent:
             f"Edge: {spec.title} ({spec.edge_id}).\n"
             f"Seed mechanism: {spec.mechanism}\n"
             f"Trigger: {spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
-            f"{spec.trigger_threshold}; structure: {spec.structure}.\n\n"
+            f"{spec.trigger_display}; structure: {spec.structure}.\n\n"
             "Per the charter, OPEN with a MECHANISM statement: (1) the economic "
             "mechanism, (2) WHO is on the losing side and why they transact anyway, "
             "(3) why it persists rather than being arbitraged away, (4) the "

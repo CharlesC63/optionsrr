@@ -7,12 +7,16 @@ same document is etched immutably under
 (hash-pinned per LOCK-034 D5). This module is the single schema both copies
 must satisfy.
 
-**Threshold policy (v1 — pre-registered single threshold).** Each spec
-declares ONE deck-derived ``trigger_threshold``, pre-registered before the
-campaign runs. The BH-FDR-gridded threshold sweep that LOCK-034 D2 envisions
-raises ``n_study`` per grid cell and therefore needs runner support — it is a
-SEPARATE future PR against the campaign runner. Do NOT hand-roll a sweep by
-re-running campaigns at varied thresholds; that is unaccounted multiplicity.
+**Threshold policy (amended by PR-GATE-GRID-045).** Each spec pre-registers
+EITHER one deck-derived ``trigger_threshold`` OR a ``trigger_threshold_grid``
+(non-empty, strictly ascending) — mutually exclusive, both declared before
+the campaign runs. The grid form is the BH-FDR-gridded sweep LOCK-034 D2 /
+LOCK-030 D3 / operator decision #2 (RESTRUCTURE_PLAN 2026-06-09) chartered:
+the campaign runner counts every cell (``n_study = len(grid)``), applies
+Benjamini-Hochberg across the family's discovery legs, and selects the
+surviving cell with the largest threshold. Do NOT hand-roll a sweep by
+re-running campaigns at varied thresholds; that is unaccounted multiplicity —
+declare the grid in the spec instead.
 
 **Exit-policy honesty.** ``exit_policy`` is DOCUMENTATION of the deck's exit
 rules. The campaign sims execute exits via their own existing semantics
@@ -25,6 +29,7 @@ what the backtest prices.
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from collections.abc import Mapping
@@ -68,11 +73,12 @@ class SystemSpec:
 
     ``structures`` is the structure menu, primary first: the primary is what
     campaigns price (it must have a wired engine); the rest document the
-    deck's secondary expressions for future engine PRs. ``trigger_threshold``
-    is the single pre-registered v1 threshold (see the module docstring for
-    the sweep policy); ``expected_events_per_year`` is the declared (low,
-    high) band the gate's sqrt(events/yr) annualization sanity-checks against
-    (LOCK-027 section 3).
+    deck's secondary expressions for future engine PRs. Exactly one of
+    ``trigger_threshold`` (single pre-registered threshold) /
+    ``trigger_threshold_grid`` (pre-registered BH-FDR family,
+    PR-GATE-GRID-045) is set — see the module docstring for the sweep policy.
+    ``expected_events_per_year`` is the declared (low, high) band the gate's
+    sqrt(events/yr) annualization sanity-checks against (LOCK-027 section 3).
     """
 
     system_id: str
@@ -82,10 +88,11 @@ class SystemSpec:
     dataset: str
     trigger_column: str
     trigger_op: str
-    trigger_threshold: float
+    trigger_threshold: float | None
     structures: tuple[str, ...]
     exit_policy: str
     mechanism_required: bool
+    trigger_threshold_grid: tuple[float, ...] | None = None
 
     @property
     def primary_structure(self) -> str:
@@ -152,16 +159,44 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
     if trigger_op not in _TRIGGER_OPS:
         raise ValueError(f"trigger_op must be one of {sorted(_TRIGGER_OPS)}, got {trigger_op!r}")
 
-    threshold = _require(raw, "trigger_threshold")
-    if (
+    threshold = raw.get("trigger_threshold")
+    grid = raw.get("trigger_threshold_grid")
+    if (threshold is None) == (grid is None):
+        raise ValueError(
+            "exactly one of trigger_threshold / trigger_threshold_grid must be "
+            "declared (pre-registered scalar XOR pre-registered grid; "
+            "PR-GATE-GRID-045)"
+        )
+    if threshold is not None and (
         not isinstance(threshold, int | float)
         or isinstance(threshold, bool)
         or not math.isfinite(threshold)
     ):
         raise ValueError(
-            f"trigger_threshold must be a single pre-registered number (v1 threshold "
-            f"policy; no grids), got {threshold!r}"
+            f"trigger_threshold must be a single pre-registered number, got {threshold!r}"
         )
+    if grid is not None:
+        if not isinstance(grid, list | tuple) or not grid:
+            raise ValueError(
+                f"trigger_threshold_grid must be a non-empty list of thresholds, got {grid!r}"
+            )
+        if not all(
+            isinstance(t, int | float) and not isinstance(t, bool) and math.isfinite(t)
+            for t in grid
+        ):
+            raise ValueError(f"trigger_threshold_grid entries must be finite numbers, got {grid!r}")
+        if any(float(b) <= float(a) for a, b in itertools.pairwise(grid)):
+            raise ValueError(
+                f"trigger_threshold_grid must be strictly ascending (the pre-declared "
+                f"selection rule keeps the largest BH-surviving threshold), got {grid!r}"
+            )
+        if trigger_op not in (">", ">="):
+            raise ValueError(
+                f"trigger_threshold_grid requires trigger_op '>' or '>=' (the "
+                f"pre-declared largest-survivor rule is conservative only for "
+                f"greater-than triggers; a descending-direction grid needs its own "
+                f"pre-declared rule via amendment), got {trigger_op!r}"
+            )
 
     structures = _require(raw, "structures")
     if not isinstance(structures, list | tuple) or not structures:
@@ -198,10 +233,11 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
         dataset=dataset,
         trigger_column=trigger_column,
         trigger_op=trigger_op,
-        trigger_threshold=float(threshold),
+        trigger_threshold=(None if threshold is None else float(threshold)),
         structures=tuple(structures),
         exit_policy=exit_policy.strip(),
         mechanism_required=True,
+        trigger_threshold_grid=(None if grid is None else tuple(float(t) for t in grid)),
     )
 
 

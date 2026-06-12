@@ -139,3 +139,108 @@ def test_new_structure_campaign_runs_end_to_end(structure: str, tmp_path: Path) 
     assert len(result.net_pnls) == 2  # 2 discovery entry-days priced
     assert len(result.oos_net_stopfill) == 2  # 2 oos entry-days priced
     assert all(pd.notna(p) for p in result.net_pnls)
+
+
+# --- PR-SIM-DV-FIX: the debit_vertical runner<->sim contract -----------------
+
+
+def test_resolve_spec_reads_dte_policy_from_params() -> None:
+    # PR-SIM-DV-FIX: an agent-proposed edge can carry an expiry policy via
+    # params; _resolve_spec must surface it onto the EdgeSpec (None otherwise).
+    runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["target_dte"] = 30
+    hyp.params["target_dte_low"] = 25
+    hyp.params["target_dte_high"] = 35
+    spec = runner._resolve_spec(hyp)
+    assert spec.target_dte == 30
+    assert spec.target_dte_low == 25
+    assert spec.target_dte_high == 35
+    bare = runner._resolve_spec(_runnable_hypothesis("debit_vertical"))
+    assert bare.target_dte is None
+    assert bare.target_dte_low is None and bare.target_dte_high is None
+
+
+def test_debit_vertical_campaign_runs_end_to_end(tmp_path: Path) -> None:
+    """The SYS-SQUEEZE-043 flag, reproduced-then-fixed at the runner level.
+
+    The runner hands every sim ``triggers[["ticker", "trade_date"]]`` — the
+    LOCK-031 one-row-per-(ticker, trade_date) structural unit. At main HEAD
+    7cad5a6 the wired debit-vertical sim hard-required an ``exit_date`` column,
+    so this exact campaign raised ``KeyError: "triggers missing columns
+    ['exit_date']"`` inside ``_price``. Post-fix the sim self-determines the
+    hold and the campaign prices end-to-end. The DTE params route the edge's
+    expiry policy through ``_resolve_spec`` -> ``_price`` -> the sim (the
+    ``_fake_chain`` dte of 35 sits outside the sim's frozen 18-28 default
+    band, so pricing succeeds ONLY if the policy genuinely passes through).
+    """
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["target_dte"] = 35
+    hyp.params["target_dte_low"] = 25
+    hyp.params["target_dte_high"] = 45
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", f"debit_vertical -> {result.status}: {result.blocked_reason}"
+    assert len(result.net_pnls) == 2
+    assert len(result.oos_net_stopfill) == 2
+    assert all(pd.notna(p) for p in result.net_pnls)
+
+
+def test_debit_vertical_branch_forwards_spec_deltas_and_dte_to_the_sim(tmp_path: Path) -> None:
+    """Mutation guard for _price's debit_vertical branch (review finding).
+
+    The DTE pass-through is proven by the out-of-band-chain test above, but a
+    mutant that drops ``long_delta=spec.long_delta, short_delta=spec.short_delta``
+    from the branch would leave every other test green while EDGE-13 silently
+    reverts to the frozen 0.50/0.30 pricing. A spy sim wrapping the production
+    sim pins the exact five kwargs the branch must forward, and the campaign
+    artifact must record the same policy for the prereg audit trail.
+    """
+    import json
+
+    from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+
+    captured: dict[str, object] = {}
+
+    def spy_dv_sim(triggers: pd.DataFrame, **kwargs: object):
+        captured.update(kwargs)
+        return simulate_debit_vertical_pnl(triggers, **kwargs)  # type: ignore[arg-type]
+
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        dv_sim=spy_dv_sim,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["long_delta"] = 0.70  # unambiguous on _fake_chain's ladder -> K=95
+    hyp.params["short_delta"] = 0.15  # strictly above 95 -> K=110
+    hyp.params["target_dte"] = 35
+    hyp.params["target_dte_low"] = 25
+    hyp.params["target_dte_high"] = 45
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", f"debit_vertical -> {result.status}: {result.blocked_reason}"
+    assert captured.get("long_delta") == 0.70
+    assert captured.get("short_delta") == 0.15
+    assert captured.get("target_dte") == 35
+    assert captured.get("target_dte_low") == 25
+    assert captured.get("target_dte_high") == 45
+    # The artifact records the priced structure policy (audit-trail seam).
+    artifact = json.loads(Path(result.artifact_uri.removeprefix("file://")).read_text())
+    assert artifact["structure_params"] == {
+        "long_delta": 0.70,
+        "short_delta": 0.15,
+        "target_dte": 35,
+        "target_dte_low": 25,
+        "target_dte_high": 45,
+    }

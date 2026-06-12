@@ -1,0 +1,90 @@
+{
+  "correlation_id": "CAMP-538f35fab7cb44d6",
+  "discovery_window": [
+    "2023-01-01",
+    "2024-06-30"
+  ],
+  "edge_id": "EDGE-13-squeeze-ultra-system-pilot4",
+  "grid": {
+    "bh_fdr_q": 0.1,
+    "cells": [
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.9836052191534832,
+        "binom_p_oos": 0.582076932684257,
+        "n_events_discovery": 127,
+        "n_events_oos": 93,
+        "n_triggers_discovery": 127,
+        "n_triggers_oos": 93,
+        "threshold": 50.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.9662776940496055,
+        "binom_p_oos": 0.9795202042441815,
+        "n_events_discovery": 59,
+        "n_events_oos": 35,
+        "n_triggers_discovery": 59,
+        "n_triggers_oos": 35,
+        "threshold": 55.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.8365302085876465,
+        "binom_p_oos": 0.9453125,
+        "n_events_discovery": 26,
+        "n_events_oos": 10,
+        "n_triggers_discovery": 26,
+        "n_triggers_oos": 10,
+        "threshold": 60.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 0.890625,
+        "binom_p_oos": 0.75,
+        "n_events_discovery": 6,
+        "n_events_oos": 2,
+        "n_triggers_discovery": 6,
+        "n_triggers_oos": 2,
+        "threshold": 65.0
+      },
+      {
+        "bh_fdr_pass": false,
+        "binom_p_discovery": 1.0,
+        "binom_p_oos": 1.0,
+        "n_events_discovery": 0,
+        "n_events_oos": 0,
+        "n_triggers_discovery": 0,
+        "n_triggers_oos": 0,
+        "threshold": 70.0
+      }
+    ],
+    "n_study": 5,
+    "selected_threshold": null,
+    "thresholds": [
+      50.0,
+      55.0,
+      60.0,
+      65.0,
+      70.0
+    ]
+  },
+  "hypothesis_id": "H-SMOKE-GATE-GRID-045",
+  "n_events_discovery": 127,
+  "n_events_oos": 93,
+  "oos_window": [
+    "2024-07-01",
+    "2025-06-30"
+  ],
+  "regime_conditioning": false,
+  "sleeve_id": "squeeze_ultra",
+  "structure": "debit_vertical",
+  "structure_params": {
+    "long_delta": 0.4,
+    "short_delta": 0.2,
+    "target_dte": 30,
+    "target_dte_high": 35,
+    "target_dte_low": 25
+  },
+  "trigger": "system:squeeze_ultra.system_score > grid[50.0, 55.0, 60.0, 65.0, 70.0]"
+}

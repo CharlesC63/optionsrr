@@ -4,7 +4,8 @@ The genuinely-new build of the PR-Sleeve-A-Trend-MetaLabel campaign: the
 repo has an iron-condor sim (``strategies/strategy_005_vrp_ic_index/
 iron_condor_sim.py``) but **no directional option-expression sim**. This
 module prices a long debit **call vertical** per trend event, held to the
-**triple-barrier exit** (NOT necessarily to expiry), so the meta-labeler is
+**triple-barrier exit** when the caller supplies one (NOT necessarily to
+expiry) and to the chosen expiry otherwise, so the meta-labeler is
 judged on *modeled option P&L*, never on the underlying price move — the
 exact trap (theta / IV / spread) that flattered Strategy 005's +1.16.
 
@@ -18,17 +19,24 @@ Per-event flow
 
 1. **Entry date** ``T`` — load the ORATS ``hist-eod-strikes`` chain at ``T``.
 2. **Expiry** — pick the expiry whose calendar-DTE is closest to
-   ``target_dte`` within ``[target_dte_low, target_dte_high]`` (frozen band
-   18–28; the cached ``dte18-28`` slice). Skip if no eligible expiry.
+   ``target_dte`` within ``[target_dte_low, target_dte_high]`` (default band
+   18-28, target 23 — the original frozen behaviour; configurable per
+   campaign since PR-SIM-DV-FIX, e.g. the Squeeze-Ultra etch's ~30 DTE).
+   Skip if no eligible expiry.
 3. **Strike selection (ORATS call-delta column ``delta``):**
-   - long  call = strike with call delta closest to ``long_delta`` (0.50)
-   - short call = strike with call delta closest to ``short_delta`` (0.30),
-     **strictly above** the long strike → a debit (long lower / short
-     higher) call spread.
+   - long  call = strike with call delta closest to ``long_delta``
+     (default 0.50)
+   - short call = strike with call delta closest to ``short_delta``
+     (default 0.30), **strictly above** the long strike → a debit (long
+     lower / short higher) call spread.
 4. **Entry debit** = ``long_call_ask − short_call_bid`` (buy the long at the
    ask, sell the short at the bid). Skip if debit ≤ 0 or any crossed /
    missing quote. Spread width = ``short_K − long_K``; max value = width.
-5. **Hold to the triple-barrier exit** ``t1`` (supplied per event):
+5. **Hold to the triple-barrier exit** ``t1`` (optional per event; when the
+   ``exit_date`` column is absent — the campaign runner's LOCK-031
+   one-row-per-(ticker, trade_date) trigger frame — the sim self-determines
+   the hold: to the chosen expiry, settled at intrinsic, exactly like the
+   iron-condor and PR-SIM-01 sims):
    - ``t1`` on/after the chosen expiry → **settle at intrinsic at expiry**
      against the underlying close: ``clip(S_exp − long_K, 0, width)``.
    - ``t1`` before expiry → **mark-to-market off the exit-date chain** for
@@ -85,6 +93,15 @@ __all__ = [
 ]
 
 LOGGER = logging.getLogger("sleeve_A.debit_vertical_sim")
+
+# The original frozen parameters (PR-Sleeve-A-Trend-MetaLabel), now the
+# ``None`` -> default resolution targets of the configurable signature
+# (PR-SIM-DV-FIX): a call that passes no overrides prices exactly as before.
+DEFAULT_LONG_DELTA: Final[float] = 0.50
+DEFAULT_SHORT_DELTA: Final[float] = 0.30
+DEFAULT_TARGET_DTE_LOW: Final[int] = 18
+DEFAULT_TARGET_DTE_HIGH: Final[int] = 28
+DEFAULT_TARGET_DTE: Final[int] = 23
 
 PNL_COLUMNS: Final[tuple[str, ...]] = (
     "ticker",
@@ -155,18 +172,24 @@ def simulate_debit_vertical_pnl(
     chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
     underlying_loader: Callable[[str, dt.date], float | None],
     cost_model: CostModel | None = None,
-    long_delta: float = 0.50,
-    short_delta: float = 0.30,
-    target_dte_low: int = 18,
-    target_dte_high: int = 28,
-    target_dte: int = 23,
+    long_delta: float | None = None,
+    short_delta: float | None = None,
+    target_dte_low: int | None = None,
+    target_dte_high: int | None = None,
+    target_dte: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate long debit call-vertical PnL on a trend-event panel.
 
     Args:
         triggers: One row per entry event. Required columns ``ticker``,
-            ``trade_date`` (entry), ``exit_date`` (the triple-barrier ``t1``
-            close date). A ``(trade_date, ticker)``-MultiIndex is reset.
+            ``trade_date`` (entry). Optional column ``exit_date`` (the
+            triple-barrier ``t1`` close date); when absent — or NaT/None on a
+            given row — the sim self-determines that event's hold: to the
+            chosen expiry, settled at intrinsic (PR-SIM-DV-FIX; the
+            iron-condor convention) — so the campaign runner's
+            ``[ticker, trade_date]`` trigger frame (the LOCK-031 structural
+            unit) prices without knowing exit dates.
+            A ``(trade_date, ticker)``-MultiIndex is reset.
         chain_loader: ``(ticker, date) -> chain_df_or_None`` over ORATS
             ``hist-eod-strikes`` columns (``strike, delta, callBidPrice,
             callAskPrice, expirDate, dte``). Called for both entry and exit
@@ -176,9 +199,12 @@ def simulate_debit_vertical_pnl(
             settlement.
         cost_model: cost model; defaults to ``CostModel.from_yaml()``.
         long_delta / short_delta: |call-delta| targets for the long / short
-            legs (0.50 / 0.30 — FROZEN).
+            legs; ``None`` -> the original frozen defaults (0.50 / 0.30).
         target_dte_low / target_dte_high / target_dte: expiry-selection band
-            and target (18 / 28 / 23 — FROZEN).
+            and target; ``None`` -> the original frozen defaults (18 / 28 /
+            23). The PR-SIM-01 uniform-dispatch convention: the campaign
+            runner passes the EdgeSpec's values verbatim and ``None`` means
+            "the sim's own default".
 
     Returns:
         ``(pnl_df, skips_df)`` with columns :data:`PNL_COLUMNS` /
@@ -186,6 +212,12 @@ def simulate_debit_vertical_pnl(
     """
     if cost_model is None:
         cost_model = CostModel.from_yaml()
+
+    ld = DEFAULT_LONG_DELTA if long_delta is None else float(long_delta)
+    sd = DEFAULT_SHORT_DELTA if short_delta is None else float(short_delta)
+    dte_low = DEFAULT_TARGET_DTE_LOW if target_dte_low is None else int(target_dte_low)
+    dte_high = DEFAULT_TARGET_DTE_HIGH if target_dte_high is None else int(target_dte_high)
+    dte_target = DEFAULT_TARGET_DTE if target_dte is None else int(target_dte)
 
     if len(triggers) == 0:
         return (
@@ -201,10 +233,11 @@ def simulate_debit_vertical_pnl(
     else:
         flat = triggers.copy()
 
-    needed = {"ticker", "trade_date", "exit_date"}
+    needed = {"ticker", "trade_date"}
     missing = needed - set(flat.columns)
     if missing:
         raise KeyError(f"triggers missing columns {sorted(missing)}")
+    has_exit_date = "exit_date" in flat.columns
 
     pnl_rows: list[dict] = []
     skip_rows: list[dict] = []
@@ -212,7 +245,12 @@ def simulate_debit_vertical_pnl(
     for _, row in flat.iterrows():
         ticker = str(row["ticker"]).upper()
         trade_date = pd.Timestamp(row["trade_date"]).date()
-        exit_date = pd.Timestamp(row["exit_date"]).date()
+        # Per-row optionality matches the column-level contract: a NaT/None
+        # exit_date in a mixed triple-barrier frame self-determines the hold
+        # exactly like an absent column (it must not leak NaT into _settle's
+        # date comparison, which would degrade to an internal_error skip).
+        raw_exit = row["exit_date"] if has_exit_date else None
+        exit_date = None if raw_exit is None or pd.isna(raw_exit) else pd.Timestamp(raw_exit).date()
         try:
             pnl_rows.append(
                 _price_one_event(
@@ -222,11 +260,11 @@ def simulate_debit_vertical_pnl(
                     chain_loader=chain_loader,
                     underlying_loader=underlying_loader,
                     cost_model=cost_model,
-                    long_delta=long_delta,
-                    short_delta=short_delta,
-                    target_dte_low=target_dte_low,
-                    target_dte_high=target_dte_high,
-                    target_dte=target_dte,
+                    long_delta=ld,
+                    short_delta=sd,
+                    target_dte_low=dte_low,
+                    target_dte_high=dte_high,
+                    target_dte=dte_target,
                 )
             )
         except OptionSimSkip as skip:
@@ -264,7 +302,7 @@ def _price_one_event(
     *,
     ticker: str,
     trade_date: dt.date,
-    exit_date: dt.date,
+    exit_date: dt.date | None,
     chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
     underlying_loader: Callable[[str, dt.date], float | None],
     cost_model: CostModel,
@@ -274,7 +312,12 @@ def _price_one_event(
     target_dte_high: int,
     target_dte: int,
 ) -> dict:
-    """Price a single event; raise :class:`DebitVerticalSimSkip` to skip it."""
+    """Price a single event; raise :class:`DebitVerticalSimSkip` to skip it.
+
+    ``exit_date=None`` (no caller-supplied triple-barrier ``t1``) holds the
+    spread to the chosen expiry and settles at intrinsic — the same
+    self-determined hold as the iron-condor / PR-SIM-01 sims.
+    """
     chain = chain_loader(ticker, trade_date)
     if chain is None or len(chain) == 0:
         raise DebitVerticalSimSkip("missing_chain", f"{ticker}@{trade_date}")
@@ -282,6 +325,8 @@ def _price_one_event(
     chain["expirDate"] = pd.to_datetime(chain["expirDate"])
 
     expiry = _pick_expiry(chain, low=target_dte_low, high=target_dte_high, target=target_dte)
+    if exit_date is None:
+        exit_date = expiry.date()
     exp_chain = chain[chain["expirDate"] == expiry].sort_values("strike").reset_index(drop=True)
 
     long_call = _pick_long_call(exp_chain, target_delta=long_delta)
