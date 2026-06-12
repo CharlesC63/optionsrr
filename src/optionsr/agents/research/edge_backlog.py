@@ -325,6 +325,60 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             target_dte_low=25,
             target_dte_high=35,
         ),
+        # Queued directly after EDGE-13, ahead of the generic seeds (the
+        # system-campaign priority block): the H2 RAF-full system campaign.
+        # Position pinned equal to the committed EDGE_BACKLOG.md header order
+        # by test_edge_backlog.py.
+        EdgeSpec(
+            edge_id="EDGE-14-raf-full-system",
+            title="RAF-full exhaustion system primary (H2 weekly book)",
+            family=SYSTEM_PRIMARY,
+            readiness=RUNNABLE,
+            mechanism=(
+                "Sequential exhaustion patterns at oscillator extremes mark forced-flow "
+                "depletion: capitulating longs and margin-driven sellers finish "
+                "transacting, and with no squeeze present (volatility already expanded) "
+                "the marginal seller is exhausted rather than coiling; the buy arrow "
+                "times the Fisher turn at the depleted extreme and the reversion "
+                "target is the 21 EMA re-accumulation zone. Full prereg: "
+                "sleeves/H2/raf_full/spec.yaml (etched, hash-pinned)."
+            ),
+            dataset="system:raf_full",
+            trigger_column="system_score",
+            trigger_op=">",
+            # Grid from day one (the #155/#156 lessons — never a bare
+            # threshold): 50 = half-credit on all three components; 70 =
+            # Ready+Aim without the arrow at an exactly-threshold oscillator
+            # with no squeeze (does NOT cross ">"); the textbook deck setup
+            # (fresh Ready+Aim+arrow at f3 = -2.0, no squeeze) scores 95 —
+            # reachability pinned by the mandatory reachability test.
+            # n_study = 5 and BH-FDR family control account for the
+            # multiplicity.
+            trigger_threshold=None,
+            trigger_threshold_grid=(50.0, 55.0, 60.0, 65.0, 70.0),
+            structure="debit_vertical",
+            confirmation=(
+                "the score itself composes the deck's exhaustion checklist (Ready/Aim "
+                "escalation + oscillator depth + no-squeeze); options-data "
+                "conditioning (S-IV) is the meta-label phase, not this trigger"
+            ),
+            stops=(
+                "deck: half off at mean-reversion to the 21 EMA; remainder toward "
+                "+1 to +2 ATR — DOCUMENTED ONLY; the v1 campaign prices the wired "
+                "sim's own hold/exit semantics (spec.yaml exit_policy)"
+            ),
+            universe=_CHAIN_ETFS,
+            # Deck intent for the OTM call debit spread: buy ~delta-30 / sell
+            # ~delta-10 in a 10-20 DTE band (>= 3:1 reward profile noted as
+            # documentation). Forwarded to the debit_vertical sim via the
+            # PR-SIM-DV-FIX (#155) configurable params; target 15 is the band
+            # midpoint, mirroring the engine's +/-5 convention.
+            long_delta=0.30,
+            short_delta=0.10,
+            target_dte=15,
+            target_dte_low=10,
+            target_dte_high=20,
+        ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",
             title="iv_pctile_1y > 95 short-vol",

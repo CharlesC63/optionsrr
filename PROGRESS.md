@@ -4,6 +4,64 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+## 2026-06-12 · Quants (Lead-B) · PR-SYS-RAF-047 — RAF-full H2 system sleeve
+
+Branch: `pr/sys-raf-047` (worktree `worktrees/pr-sys-raf-047`, off `main` at
+`99e02ff` — includes the four required ancestors #151/#153/#155/#156, verified
+by ancestry).
+
+- **Template:** PR-SYS-SQUEEZE-043 (#154) conventions copied exactly — sleeve
+  module shape (`spec.yaml` + `features.py` + `primary_model.py`), lazy
+  `SYSTEM_SCORES` registry shim, backlog entry mirrored in
+  `edge_backlog.py` + `EDGE_BACKLOG.md` (EDGE-14, queued directly after
+  EDGE-13), byte-identical etch at
+  `feature_registry/strategy_charter_v2/H2/raf_full.yaml` SHA-256-pinned in
+  `lock_manifest.txt` (the #154 drift-gate glob already covers `H*/*.yaml`).
+- **Pre-registered score (implemented, not optimized):** `system_score =
+  100·(0.50·exhaustion_sequence + 0.30·oscillator_depth + 0.20·no_squeeze)`
+  from the RAF Pro deck's extreme-exhaustion BUY checklist (2021-08-28 deck).
+  Sub-part mapping read from `ready_aim_fire.py` + the ThinkScript original,
+  never guessed: Ready = `sc == 1`, Aim = `sc > 1`, buy arrow = `major_buy`
+  (or `fire == +3`), oscillator = `f3` (what `OverboughtOversold = 1.2`
+  governs); `SqueezeUltra.squeeze_type == 0` for no-squeeze. States latch 5
+  sessions (the deck's "Aim will repeat while the pattern is intact" — and
+  mechanically necessary: a strong arrow-day bounce pops `k2v` positive and
+  resets `sc` to 0 on exactly the trigger day). Grid `[50, 55, 60, 65, 70]`
+  from day one — never a bare threshold (#155/#156 lessons).
+- **Mandatory reachability test (the #156 lesson, made law):** the
+  constructive textbook fixture — fresh Ready+Aim+arrow at `f3 = -2.0` with
+  `squeeze_type 0` — scores exactly 95 ≥ 75 (> max grid cell), with all three
+  components simultaneously satisfied on the SAME bar (asserted; the squeeze
+  anti-correlation failure mode is structurally absent: the deck's own
+  checklist co-occurs by construction). Bar-level reachability also proven
+  through the REAL indicator pipeline (engineered capitulation fixture: 6
+  crossings of 70, every crossing carries ≥ Ready+Aim — without the ladder
+  the other two components top out at exactly 70).
+- **Tests (39 new + 4 updated pins; full affected suites 718 passed):**
+  hand-computed component vectors, composed-score truncation invariance with
+  the planted-look-ahead self-test, spec/etch/manifest/registry wiring pins,
+  hermetic e2e through the runner's `system:` grid path (LOCK-031 dedup on
+  doubled rows, n_study = 5, exactly one bury-on-fail cell — the
+  best-sampled/largest-threshold representative — gate honestly
+  UNDERPOWERED on short fixture windows); `test_edge_backlog.py` 13→14
+  seeds + EDGE-14 contract/order/delta-DTE pins,
+  `test_team_agents.py` proposal order (EDGE-13 → EDGE-14 → EDGE-02),
+  `test_run_loop_cycle.py` backlog count 14.
+- **Supervised smoke (4-ETF pilot over the real lake, #156 per-cell table
+  verbatim in the PR body):** `CAMP-58364b4cc19c42c4` — real triggers in
+  every cell (thr-70: 75 discovery / 23 OOS events; live reachability), no
+  BH survivor (binomial p 0.66–1.0 vs the drift null), gate
+  **UNDERPOWERED** (n = 188 < minBTL 201.8 at n_study = 5) → no cemetery
+  row, no promotion. Honest and acceptable per the handoff. Trial manifest
+  n = 11 (`scripts/log_trial.py`, guard-trailered commit). Artifact
+  committed: `optionsr_logs/research/artifacts/CAMPAIGN-CAMP-58364b4cc19c42c4.json`.
+- **Out of scope (per handoff):** RAF-fast (H1 variant), sell-side mirror,
+  formula tuning, meta-labeler, mining, dashboard. Note for SYS-WIRES-046
+  (parallel, not yet open): EDGE-14 is now taken; weekly_wires takes EDGE-15
+  (trivial renumber at rebase if built from the same base).
+
+---
+
 ## 2026-06-10 · Lead-Infra · PR-AUDIT-DURABILITY
 
 Branch: `pr/audit-durability` (worktree `worktrees/pr-audit-durability`).

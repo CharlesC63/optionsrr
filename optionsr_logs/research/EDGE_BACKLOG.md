@@ -101,6 +101,32 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
   documented only; the v1 campaign uses the sim's own hold/exit semantics ·
   **sample_target:** 25 · **universe:** the 22-ETF chain universe
 
+## EDGE-14-raf-full-system — RAF-full exhaustion system primary (H2)
+
+- **family:** system-primary · **readiness:** runnable (registry-resolved:
+  `raf_full` ∈ `SYSTEM_SCORES`) · *queued directly after EDGE-13, ahead of the
+  generic seeds: the H2 system campaign (PR-SYS-RAF-047).*
+- **mechanism:** sequential exhaustion at oscillator extremes marks forced-flow
+  depletion (capitulating longs + margin-driven sellers finish transacting);
+  with no squeeze present (volatility already expanded) the marginal seller is
+  exhausted rather than coiling; the buy arrow times the Fisher turn and the
+  reversion target is the 21 EMA re-accumulation zone. Full prereg:
+  `sleeves/H2/raf_full/spec.yaml` (etched + hash-pinned, LOCK-034 D5).
+- **trigger:** `system:raf_full.system_score > grid[50, 55, 60, 65, 70]`
+  (pre-registered grid from day one — the #155/#156 lessons; n_study = 5,
+  BH-FDR across the family; the textbook deck setup scores 95, reachability
+  pinned by the mandatory reachability test).
+- **confirmation:** the score already composes the deck's checklist (Ready/Aim
+  escalation 0.50 + oscillator depth 0.30 + no-squeeze 0.20); options-data
+  conditioning (S-IV) is the meta-label phase, not this trigger.
+- **structure:** debit_vertical (deck: OTM call debit spread ~Δ30/Δ10, DTE
+  10–20 band, ≥3:1 reward profile noted as documentation — the seed entry
+  carries `long_delta=0.30 / short_delta=0.10 / target_dte=15 [10, 20]` via
+  the PR-SIM-DV-FIX configurable params) · menu alternate: long_call
+- **stops:** deck: half off at mean-reversion to the 21 EMA; remainder toward
+  +1 to +2 ATR — documented only; the v1 campaign uses the sim's own hold/exit
+  semantics · **sample_target:** 25 · **universe:** the 22-ETF chain universe
+
 ## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol
 
 - **family:** vol-pricing · **readiness:** runnable

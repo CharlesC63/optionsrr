@@ -24,7 +24,8 @@ _READINESS = {RUNNABLE, BLOCKED_DATA, BLOCKED_ENGINE}
 # trigger); PR-EDGE-01-derived-columns then re-enabled it by materialising
 # iv_fcst_ratio as a read-time derived column, so EDGE-01 is RUNNABLE again.
 # PR-SYS-SQUEEZE-043 added EDGE-13 (the first system_primary entry; its
-# registry-resolved readiness is pinned separately below).
+# registry-resolved readiness is pinned separately below); PR-SYS-RAF-047
+# added EDGE-14 (the H2 RAF-full system entry, pinned below likewise).
 _RUNNABLE_EDGES = {
     "EDGE-01-ivfcst-revert-short",
     "EDGE-02-ivpctile-extreme-short",
@@ -32,13 +33,14 @@ _RUNNABLE_EDGES = {
     "EDGE-09-triple-cheap-long",
     "EDGE-10-triple-rich-ic",
     "EDGE-13-squeeze-ultra-system",
+    "EDGE-14-raf-full-system",
 }
 
 
-def test_thirteen_seed_edges_unique_and_well_formed() -> None:
+def test_fourteen_seed_edges_unique_and_well_formed() -> None:
     ids = seed_edge_ids()
-    assert len(ids) == 13
-    assert len(set(ids)) == 13  # no duplicates
+    assert len(ids) == 14
+    assert len(set(ids)) == 14  # no duplicates
     for edge_id in ids:
         spec = EDGE_SPECS[edge_id]
         assert spec.edge_id == edge_id
@@ -259,6 +261,59 @@ def test_edge13_queued_directly_after_edge01() -> None:
     # next (EDGE-01 itself is under cemetery moratorium until 2027-05-27).
     ids = seed_edge_ids()
     assert ids.index("EDGE-13-squeeze-ultra-system") == ids.index("EDGE-01-ivfcst-revert-short") + 1
+
+
+# --- EDGE-14 system entry (PR-SYS-RAF-047) ----------------------------------
+def test_edge14_system_entry() -> None:
+    """The H2 RAF-full system_primary backlog entry mirrors its pre-registered spec.
+
+    The production registration (no monkeypatch) must resolve EDGE-14 to
+    RUNNABLE through effective_readiness, and the entry's trigger contract
+    must match sleeves/H2/raf_full/spec.yaml (grid [50, 55, 60, 65, 70] from
+    day one — the #155/#156 lessons; op '>', system_score, primary
+    debit_vertical, the 22-ETF chain universe).
+    """
+    from optionsr.agents.research.edge_backlog import effective_readiness
+    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+    spec = spec_for("EDGE-14-raf-full-system")
+    assert spec is not None
+    assert spec.family == SYSTEM_PRIMARY
+    assert spec.dataset == "system:raf_full"
+    assert spec.trigger_column == "system_score"
+    assert spec.trigger_op == ">"
+    # Grid from day one — never a bare threshold (XOR enforced by EdgeSpec).
+    assert spec.trigger_threshold is None
+    assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
+    assert spec.structure == "debit_vertical"
+    assert set(spec.universe) == set(CHAIN_UNIVERSE)
+    assert len(spec.universe) == 22
+    # registry-resolved readiness: the literal SYSTEM_SCORES entry is live.
+    assert effective_readiness(spec) == RUNNABLE
+
+
+def test_edge14_carries_the_deck_delta_dte_policy() -> None:
+    """EDGE-14's seed entry activates the RAF deck intent via #155 params.
+
+    sleeves/H2/raf_full/spec.yaml pre-registers an OTM call debit spread,
+    buy ~Δ30 / sell ~Δ10, in a 10-20 DTE band. The runner forwards these
+    fields to the sim, so the campaign prices what was registered — pin them
+    against silent drift back to the engine's frozen Δ50/Δ30 18-28 defaults.
+    """
+    spec = spec_for("EDGE-14-raf-full-system")
+    assert spec is not None
+    assert spec.long_delta == 0.30
+    assert spec.short_delta == 0.10
+    assert spec.target_dte == 15
+    assert spec.target_dte_low == 10
+    assert spec.target_dte_high == 20
+
+
+def test_edge14_queued_directly_after_edge13() -> None:
+    # The proposal order is the priority queue: system campaigns run ahead of
+    # the generic seeds, in system-PR order (EDGE-13 then EDGE-14).
+    ids = seed_edge_ids()
+    assert ids.index("EDGE-14-raf-full-system") == ids.index("EDGE-13-squeeze-ultra-system") + 1
 
 
 def test_edge01_threshold_is_orats_canonical() -> None:
