@@ -6,7 +6,7 @@ claude_models:
     feature_flag: FABLE5_AUDIT
     feature_flag_default: true
     max_tokens_output: 128000
-    primary: claude-fable-5
+    primary: claude-opus-4-8
     timeout_seconds: 3600
   board_reviewer:
     adaptive_reasoning: max
@@ -14,7 +14,7 @@ claude_models:
     feature_flag: FABLE5_BOARD
     feature_flag_default: false
     max_tokens_output: 32000
-    primary: claude-fable-5
+    primary: claude-opus-4-8
     timeout_seconds: 900
   hypothesis_agent:
     adaptive_reasoning: max
@@ -22,7 +22,7 @@ claude_models:
     feature_flag: FABLE5_HYPOTHESIS
     feature_flag_default: false
     max_tokens_output: 64000
-    primary: claude-fable-5
+    primary: claude-opus-4-8
     timeout_seconds: 1800
   pricing:
     claude-fable-5:
