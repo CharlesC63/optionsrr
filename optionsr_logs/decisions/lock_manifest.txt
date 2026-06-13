@@ -137,3 +137,4 @@ d40cecaff206e452b966addce70ceba93d71f88a5eb5abfa2b61da61bd2af797  LOCK-034_chart
 4c9cda2915443efd8d0a75df1fb2b848b8d7816f0c71cacbd3790cb5dc758bfa  ../../feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
 ce8010b317cfae9a953bc4a0a68d61a78e95fc7fd125a09da36820494ba33601  ../../feature_registry/strategy_charter_v2/H2/raf_full.yaml
 73eafd3e6356e12868e4f075c197884e9b115a4c1fc3b1c124f87a2567bf48f7  ../../feature_registry/strategy_charter_v2/H2/weekly_wires.yaml
+e617e72e6885fd71eec009dc187744b4e72aac4223e4b0cde6b4ddb3e8ed67b2  LOCK-035_generated_family_multiplicity.md

@@ -94,6 +94,12 @@ class CampaignResult:
     # loaded real series. None (hermetic stubs / blocked results) means
     # coverage UNKNOWN -> the loop's FAIL branch buries exactly as pre-048.
     coverage: dict[str, object] | None = None
+    # PR-GATE-GLOBAL-MULTIPLICITY: provenance carried from the edge's
+    # EdgeSpec.generated. Default False -> a curated/seed campaign whose n_study
+    # is sourced exactly as today (byte-identical, golden-pinned). When True, the
+    # loop deflates the gate against the cumulative generated-family multiplicity
+    # (LOCK-035) before routing the campaign into the four-metric / delta-1 gate.
+    generated: bool = False
 
 
 @dataclass(frozen=True)

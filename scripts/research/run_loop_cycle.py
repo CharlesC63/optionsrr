@@ -70,6 +70,12 @@ _ARTIFACT_DIR = _RESEARCH_DIR / "artifacts"
 _CEMETERY_LIFTS_PATH = _REPO_ROOT / "data" / "cemetery_lifts.yaml"
 _COVERAGE_REGISTRY_PATH = _REPO_ROOT / "config" / "data_coverage.yaml"
 _RETEST_QUEUE_PATH = _RESEARCH_DIR / "retest_queue.md"
+# PR-GATE-GLOBAL-MULTIPLICITY (LOCK-035): the generated-family trial manifest is
+# SEPARATE from the global optionsr_logs/trial_manifest.json so curated-human
+# trials never inflate the generative family. The aggregation rule (the n_study
+# floor schedule) is config DATA, ratified by the Board on this PR.
+_GENERATED_TRIAL_MANIFEST = _REPO_ROOT / "optionsr_logs" / "generated_trial_manifest.json"
+_GENERATED_MULTIPLICITY_CONFIG = _REPO_ROOT / "config" / "generated_multiplicity.yaml"
 _ACTIVITY_ROOT = Path(
     os.environ.get("OPTIONSRR_ACTIVITY_ROOT", "").strip()
     or str(_REPO_ROOT / "optionsr_logs" / "activity")
@@ -198,6 +204,54 @@ def _make_trial_increment_fn(cid_holder: list[str] | None = None) -> Callable[[]
     return _increment
 
 
+def _head_sha() -> str:
+    """Best-effort current HEAD sha for generated-manifest provenance ('' on any failure)."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(_REPO_ROOT), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return ""
+
+
+def _make_generated_family_seams() -> tuple[Callable[[int], int], Callable[..., int]]:
+    """Bind the generated-family multiplicity seams (PR-GATE-GLOBAL-MULTIPLICITY).
+
+    The count fn (read-before-gate) and the increment fn (after-gate) both target
+    the dedicated ``generated_trial_manifest.json`` and read the aggregation rule
+    from ``config/generated_multiplicity.yaml`` (LOCK-035). Inert until 049 marks
+    an edge generated: the loop guards on ``campaign.generated``, so a
+    non-generated campaign never invokes either and the manifest is never created.
+    """
+    from optionsr.agents.research import generated_manifest
+
+    def _count(local_grid_size: int) -> int:
+        return generated_manifest.family_count_including(
+            _GENERATED_TRIAL_MANIFEST,
+            local_grid_size,
+            config_path=_GENERATED_MULTIPLICITY_CONFIG,
+        )
+
+    def _increment(*, grid_size: int, edge_id: str = "", correlation_id: str = "") -> int:
+        return generated_manifest.increment_manifest(
+            _GENERATED_TRIAL_MANIFEST,
+            grid_size=grid_size,
+            now=dt.datetime.now(dt.UTC),
+            edge_id=edge_id,
+            correlation_id=correlation_id,
+            git_commit=_head_sha(),
+            config_path=_GENERATED_MULTIPLICITY_CONFIG,
+        )
+
+    return _count, _increment
+
+
 def _push_evidence_ref(*, correlation_id: str = "prereg-push") -> None:
     """Best-effort push of HEAD to the append-only evidence branch.
 
@@ -284,6 +338,8 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         _cid_holder[0] = cid
         return cid
 
+    _gen_count, _gen_increment = _make_generated_family_seams()
+
     reviewers = {
         role: ClaudeBoardReviewer(agent_prompt_dir=_AGENT_PROMPT_DIR, audits_dir=_AUDITS_DIR)
         for role in ("auditor", "tester", "risk")
@@ -319,6 +375,11 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
         discovery_inbox_path=_DISCOVERY_INBOX,
         trial_increment_fn=_make_trial_increment_fn(_cid_holder),
+        # PR-GATE-GLOBAL-MULTIPLICITY: the generated-family deflation seams. Inert
+        # for every non-generated campaign (the loop guards on campaign.generated),
+        # so wiring them here cannot change today's behaviour.
+        generated_family_count_fn=_gen_count,
+        generated_trial_increment_fn=_gen_increment,
         prereg_commit_fn=_make_prereg_commit_fn(),
         cid_factory=_cid_factory,
         # gate_fn defaults to evaluate_gate (lib/afml; no hand-rolled literals).

@@ -1,0 +1,35 @@
+# PR-GATE-GLOBAL-MULTIPLICITY / LOCK-035 — generated-family multiplicity deflation.
+#
+# The cumulative multiple-testing surface of the GENERATED-edge family
+# (PR-HYP-GEN-049's self-proposed edges) must deflate the advancement gate: each
+# generated edge's DSR / minBTL is computed against the whole family it belongs
+# to, not as if it were the only hypothesis ever tested. This file is the
+# methodology DATA for that deflation (LOCK-027 §7: a gate constant is never a
+# code literal); LOCK-035 owns the schedule and ratifies the default below.
+#
+# Inert until 049 marks edges generated: with no generated campaign adjudicated,
+# the generated_trial_manifest.json stays at zero and the loop never reads or
+# writes it, so every current (non-generated) edge gates byte-identically.
+#
+# aggregation — how the optionsr_logs/generated_trial_manifest.json entries map
+# to the generated-family trial count (the n_study FLOOR the loop applies, the
+# LOCK-035 Option A mechanism). The loop's effective count is always
+# max(local_grid_size, generated_family_count):
+#
+#   cumulative_configurations  (DEFAULT — LOCK-035 Option A, conservative):
+#       the sum of every adjudicated generated campaign's CONFIGURATION count
+#       (grid size; 1 for a single-threshold campaign), INCLUDING the current
+#       campaign. This is the honest cumulative count of hypotheses the
+#       generative family has actually priced.
+#
+#   cumulative_campaigns:
+#       the COUNT of adjudicated generated campaigns (each adds 1 regardless of
+#       its grid size), including the current. A laxer floor that ignores
+#       within-campaign grid multiplicity; recorded for completeness, not the
+#       default.
+#
+# Option B (cross-edge Benjamini-Hochberg FDR over the family's binom_p values)
+# is the alternative methodology recorded in LOCK-035; it is NOT wired here (it
+# is not an n_study floor) and would arrive via its own config + amendment.
+schema_version: 1
+aggregation: cumulative_configurations

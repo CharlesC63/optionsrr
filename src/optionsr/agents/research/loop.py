@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -111,6 +111,24 @@ class LoopConfig:
     # (no hand-rolled literals); tests inject a known GateOutcome to exercise the
     # loop's promotion/halt logic without crafting gate-passing data.
     gate_fn: Callable[[CampaignResult], GateOutcome] = evaluate_gate
+
+    # PR-GATE-GLOBAL-MULTIPLICITY: cumulative generated-family multiplicity
+    # deflation (LOCK-035). BOTH default None -> the deflation is inert and the
+    # generated manifest is never touched, so every non-generated campaign (all
+    # of them today) gates BYTE-IDENTICALLY. Production wires both in
+    # run_loop_cycle.build_loop_config; hermetic tests inject stubs.
+    #
+    # generated_family_count_fn(local_grid_size) -> the effective generated-family
+    # trial count INCLUDING the current campaign (count-before-on-disk + current,
+    # per config/generated_multiplicity.yaml). Read BEFORE the gate so the current
+    # cycle deflates against a family count that counts itself.
+    generated_family_count_fn: Callable[[int], int] | None = None
+    # generated_trial_increment_fn(*, grid_size, edge_id, correlation_id) -> new
+    # cumulative family count. Appends this generated campaign to the manifest
+    # AFTER the gate adjudicates it (mirroring trial_increment_fn's position), so
+    # the NEXT generated campaign sees it and the current one is never
+    # double-counted.
+    generated_trial_increment_fn: Callable[..., int] | None = None
 
     # optional hooks
     trial_increment_fn: Callable[[], int] | None = None
@@ -355,6 +373,31 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         _log(cfg, "research.blocked", cid, status=campaign.status, reason=campaign.blocked_reason)
         return CycleOutcome(stage="blocked", correlation_id=cid, hypothesis=hypothesis, board=board)
 
+    # 5c. PR-GATE-GLOBAL-MULTIPLICITY: a GENERATED edge's gate must deflate
+    #     against the cumulative generated-family multiplicity, not just its own
+    #     grid. Source the effective n_study floor here, BEFORE the gate, and
+    #     INCLUDE the current campaign (the family count read counts itself); the
+    #     manifest increment lands AFTER the gate (step 7b), mirroring the global
+    #     trial manifest's ordering, so the current cycle is never double-counted.
+    #     gates.py is untouched: only how n_study is SOURCED changes, via the
+    #     existing stage_b_gate / delta1_oos_verdict n_study/n_trials signatures.
+    #     Inert for every non-generated campaign (the default today) ->
+    #     byte-identical: campaign.n_study is unchanged and the manifest untouched.
+    local_n_study = campaign.n_study
+    if campaign.generated and cfg.generated_family_count_fn is not None:
+        family_count = cfg.generated_family_count_fn(local_n_study)
+        effective_n_study = max(local_n_study, family_count)
+        if effective_n_study != campaign.n_study:
+            campaign = replace(campaign, n_study=effective_n_study)
+        _log(
+            cfg,
+            "research.generated_family_deflation",
+            cid,
+            local_n_study=local_n_study,
+            family_count=family_count,
+            effective_n_study=effective_n_study,
+        )
+
     # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
     gate = cfg.gate_fn(campaign)
     _log(
@@ -370,6 +413,20 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     if cfg.trial_increment_fn is not None:
         n = cfg.trial_increment_fn()
         _log(cfg, "research.trial_logged", cid, n=n)
+
+    # 7b. PR-GATE-GLOBAL-MULTIPLICITY: record this GENERATED campaign in the
+    #     generated-family manifest (its configuration count) AFTER the gate has
+    #     adjudicated it, so the NEXT generated campaign's family count includes
+    #     it. No-op for non-generated campaigns. The increment is intentionally
+    #     after the gate (the read at 5c added this cycle synthetically), so the
+    #     family count the gate saw this cycle and the disk state stay consistent.
+    if campaign.generated and cfg.generated_trial_increment_fn is not None:
+        gen_n = cfg.generated_trial_increment_fn(
+            grid_size=local_n_study,
+            edge_id=hypothesis.edge_id,
+            correlation_id=cid,
+        )
+        _log(cfg, "research.generated_trial_logged", cid, n=gen_n, grid_size=local_n_study)
 
     # 8. dispositions
     if gate.verdict == "FAIL":

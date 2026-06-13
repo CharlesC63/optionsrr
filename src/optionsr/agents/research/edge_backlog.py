@@ -170,6 +170,14 @@ class EdgeSpec:
     # well-defined. The grid is declared at prereg time (etch / seed table) --
     # the runner never invents, extends, or reorders it.
     trigger_threshold_grid: tuple[float, ...] | None = None
+    # PR-GATE-GLOBAL-MULTIPLICITY: provenance flag marking an edge as a member of
+    # the GENERATED family (PR-HYP-GEN-049's self-proposed edges). Default False
+    # -> a curated/seed edge; today every spec is False so behaviour is unchanged
+    # and byte-identical. When True, the loop deflates the gate against the
+    # cumulative generated-family multiplicity (LOCK-035), not just this edge's
+    # own grid. An additive optional field on an internal Devs-Runtime type (NOT
+    # a cross-group @stable_contract payload), so it is backward-compatible.
+    generated: bool = False
 
     def __post_init__(self) -> None:
         has_scalar = self.trigger_threshold is not None
