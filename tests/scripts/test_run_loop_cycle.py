@@ -83,7 +83,7 @@ def test_build_loop_config_assembles_disabled_team() -> None:
     assert cfg.discovery_inbox_path is not None
     assert cfg.trial_increment_fn is not None
     assert cfg.prereg_commit_fn is not None
-    assert len(cfg.backlog) == 14  # the seed edge backlog (incl. EDGE-13/-14, SYS-043/-047)
+    assert len(cfg.backlog) == 15  # seed edge backlog (incl. EDGE-13/-14/-15, SYS-043/-047/-046)
     assert set(cfg.reviewers) == {"auditor", "tester", "risk"}
 
 
