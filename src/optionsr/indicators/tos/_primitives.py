@@ -42,6 +42,7 @@ __all__ = [
     "tm_weekly_cadence",
     "true_range",
     "ttm_squeeze_histogram",
+    "weekly_ema",
     "wilders",
 ]
 
@@ -331,6 +332,51 @@ def tm_weekly_cadence(
         a1[i], a2[i], a3[i], tm[i], sig[i] = dev_a1, dev_a2, dev_a3, dev_tm, dev_sig
 
     return a1, a2, a3, tm, sig
+
+
+def weekly_ema(close: np.ndarray, week_id: np.ndarray, length: int) -> np.ndarray:
+    """Weekly-cadence EMA of ``close(period = WEEK)`` (TOS developing-bar).
+
+    The weekly analog of ``ExpAverage(close(period = WEEK), length)`` published
+    on daily bars — :func:`tm_weekly_cadence`'s committed/developing structure
+    applied to the close LEVEL instead of the weekly Δ:
+
+    * **Committed** state advances exactly once per completed ISO week with
+      that week's final close (``alpha = 2/(length+1)``; the seed is the first
+      week's close — TOS ``ExpAverage`` ``adjust=False`` semantics, value
+      defined from the first bar like :func:`ema`).
+    * **Developing** publish: on every daily bar inside the current
+      (incomplete) week the committed state is stepped **once** with the
+      running weekly close (= ``close[t]``, the intrabar weekly close a live
+      chart shows). On a week's last trading day the developing step equals
+      the state committed when the week closes (continuity).
+
+    Stepping a weekly EMA per **daily** bar instead over-smooths by ~5x — the
+    documented cadence bug ``tm_weekly_cadence`` exists to prevent. Causal:
+    only completed weeks before ``t`` and ``close[t]`` itself enter the value
+    at ``t``. ``week_id`` is the per-bar ISO key from :func:`iso_week_id`.
+    """
+    alpha = 2.0 / (length + 1.0)
+    n = len(close)
+    out = np.full(n, np.nan)
+
+    c_ema = np.nan  # committed state after the last completed week
+    dev = np.nan  # developing value at the most recent bar
+    prev_wid = None
+
+    for i in range(n):
+        wid = week_id[i]
+        if prev_wid is not None and wid != prev_wid:
+            # a new week started -> the week we just left commits its
+            # developing value (continuity: dev on a last trading day IS the
+            # week's committed step).
+            c_ema = dev
+        prev_wid = wid
+
+        dev = close[i] if np.isnan(c_ema) else c_ema + alpha * (close[i] - c_ema)
+        out[i] = dev
+
+    return out
 
 
 def atr_trailing_stop(

@@ -245,3 +245,41 @@ def test_atr_trailing_stop_trails_below_in_uptrend():
     assert (stop.iloc[20:] < close.iloc[20:]).all()
     diffs = stop.iloc[20:].diff().dropna()
     assert (diffs >= -1e-9).all()
+
+
+def test_weekly_ema_steps_once_per_week_with_developing_bar():
+    # PR-SYS-WIRES-046: the weekly-cadence EMA of close(period=WEEK) levels.
+    # Three ISO weeks (3+2+1 daily bars), length=3 -> alpha = 0.5.
+    # Week 1 (no completed week yet): developing = the running weekly close.
+    # Week 2 commits week-1's close (12) as the seed, then steps ONCE per bar
+    # with the running close; week 3 commits the developing value (13).
+    idx = pd.DatetimeIndex(
+        [
+            "2024-01-01",
+            "2024-01-02",
+            "2024-01-03",  # ISO week 1
+            "2024-01-08",
+            "2024-01-09",  # ISO week 2
+            "2024-01-15",  # ISO week 3
+        ]
+    )
+    close = np.array([10.0, 11.0, 12.0, 13.0, 14.0, 15.0])
+    week_id = P.iso_week_id(idx)
+    out = P.weekly_ema(close, week_id, 3)
+    assert out[:3] == pytest.approx([10.0, 11.0, 12.0])  # seed week: running close
+    assert out[3] == pytest.approx(12.0 + 0.5 * (13.0 - 12.0))  # 12.5
+    assert out[4] == pytest.approx(12.0 + 0.5 * (14.0 - 12.0))  # 13.0 (same committed state)
+    assert out[5] == pytest.approx(13.0 + 0.5 * (15.0 - 13.0))  # 14.0 (week-2 dev committed)
+
+
+def test_weekly_ema_is_weekly_cadence_not_a_daily_recursion():
+    # 10 ISO weeks of business days: a per-daily-bar EMA over-smooths ~5x
+    # relative to the weekly cadence — the documented TM cadence bug. The two
+    # series must NOT coincide once a week has completed.
+    idx = pd.date_range("2024-01-01", periods=50, freq="B")
+    close = np.linspace(100.0, 150.0, 50)
+    weekly = P.weekly_ema(close, P.iso_week_id(idx), 21)
+    daily = P.ema(pd.Series(close, index=idx), 21).to_numpy()
+    assert not np.allclose(weekly[5:], daily[5:])
+    # In a rising tape the weekly-cadence EMA lags the price from below.
+    assert (weekly[5:] < close[5:]).all()
