@@ -23,9 +23,10 @@ _READINESS = {RUNNABLE, BLOCKED_DATA, BLOCKED_ENGINE}
 # The current RUNNABLE set. PR-Edge-Readiness-Audit blocked EDGE-01 (derived-ratio
 # trigger); PR-EDGE-01-derived-columns then re-enabled it by materialising
 # iv_fcst_ratio as a read-time derived column, so EDGE-01 is RUNNABLE again.
-# PR-SYS-SQUEEZE-043 added EDGE-13 (the first system_primary entry; its
-# registry-resolved readiness is pinned separately below); PR-SYS-RAF-047
-# added EDGE-14 (the H2 RAF-full system entry, pinned below likewise).
+# PR-SYS-SQUEEZE-043 added EDGE-13 (the first system_primary entry),
+# PR-SYS-RAF-047 added EDGE-14, and PR-SYS-WIRES-046 added EDGE-15 — the
+# system_primary entries; their registry-resolved readiness is pinned
+# separately below.
 _RUNNABLE_EDGES = {
     "EDGE-01-ivfcst-revert-short",
     "EDGE-02-ivpctile-extreme-short",
@@ -34,13 +35,14 @@ _RUNNABLE_EDGES = {
     "EDGE-10-triple-rich-ic",
     "EDGE-13-squeeze-ultra-system",
     "EDGE-14-raf-full-system",
+    "EDGE-15-weekly-wires-system",
 }
 
 
-def test_fourteen_seed_edges_unique_and_well_formed() -> None:
+def test_fifteen_seed_edges_unique_and_well_formed() -> None:
     ids = seed_edge_ids()
-    assert len(ids) == 14
-    assert len(set(ids)) == 14  # no duplicates
+    assert len(ids) == 15
+    assert len(set(ids)) == 15  # no duplicates
     for edge_id in ids:
         spec = EDGE_SPECS[edge_id]
         assert spec.edge_id == edge_id
@@ -314,6 +316,48 @@ def test_edge14_queued_directly_after_edge13() -> None:
     # the generic seeds, in system-PR order (EDGE-13 then EDGE-14).
     ids = seed_edge_ids()
     assert ids.index("EDGE-14-raf-full-system") == ids.index("EDGE-13-squeeze-ultra-system") + 1
+
+
+def test_edge15_carries_the_etched_delta_dte_policy() -> None:
+    """PR-SYS-WIRES-046: EDGE-15's seed entry activates the etched deck intent.
+
+    sleeves/H2/weekly_wires/spec.yaml pre-registers short ~|Δ|0.30 /
+    long ~|Δ|0.15 in a 7-14 DTE band around a 10-DTE target for the primary
+    put credit vertical. The runner forwards these fields to the sim (which
+    joined the None-defaulting expiry-policy convention in the same PR), so
+    the campaign prices what was registered — pin them against silent drift
+    back to the engine's frozen 0.30/0.15 @ 25-45/35 defaults (the deltas
+    coincide with the defaults; the WEEKLY band is the substantive part).
+    """
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    assert spec is not None
+    assert spec.long_delta == 0.15
+    assert spec.short_delta == 0.30
+    assert spec.target_dte == 10
+    assert spec.target_dte_low == 7
+    assert spec.target_dte_high == 14
+    assert spec.structure == "put_credit_vertical"
+    assert spec.trigger_threshold is None
+    assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
+
+
+def test_edge15_queued_directly_after_edge14() -> None:
+    # The system-campaign priority block runs ahead of the generic seeds in
+    # system-PR order: EDGE-01 (moratorium), EDGE-13 (H3 squeeze), EDGE-14
+    # (H2 RAF-full), EDGE-15 (H2 weekly wires), then the generic seeds.
+    ids = seed_edge_ids()
+    assert ids.index("EDGE-15-weekly-wires-system") == ids.index("EDGE-14-raf-full-system") + 1
+
+
+def test_edge15_is_registry_resolved_runnable() -> None:
+    # readiness for system: datasets is registry truth, not the static field:
+    # weekly_wires must be a live SYSTEM_SCORES entry (LOCK-034 D1 roster).
+    from optionsr.agents.research.edge_backlog import effective_readiness
+
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    assert spec is not None
+    assert spec.dataset == "system:weekly_wires"
+    assert effective_readiness(spec) == RUNNABLE
 
 
 def test_edge01_threshold_is_orats_canonical() -> None:

@@ -71,11 +71,24 @@ def _raf_full_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
     return score_frame(ticker, start=start, end=end)
 
 
+def _weekly_wires_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
+    """Lazy shim for the H2 Weekly-Wires score (PR-SYS-WIRES-046).
+
+    Same convention as the Squeeze-Ultra shim above: the per-call import
+    keeps the registry import light; the registration itself remains the
+    explicit literal entry below.
+    """
+    from optionsr.sleeves.H2.weekly_wires.primary_model import score_frame
+
+    return score_frame(ticker, start=start, end=end)
+
+
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
 # Each system PR adds one entry pointing at its score function.
 SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
     "squeeze_ultra": _squeeze_ultra_score_frame,  # H3 (PR-SYS-SQUEEZE-043)
     "raf_full": _raf_full_score_frame,  # H2 (PR-SYS-RAF-047)
+    "weekly_wires": _weekly_wires_score_frame,  # H2 (PR-SYS-WIRES-046)
 }
 
 

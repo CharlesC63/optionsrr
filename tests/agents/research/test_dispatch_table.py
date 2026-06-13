@@ -244,3 +244,63 @@ def test_debit_vertical_branch_forwards_spec_deltas_and_dte_to_the_sim(tmp_path:
         "target_dte_low": 25,
         "target_dte_high": 45,
     }
+
+
+# --- PR-SYS-WIRES-046: the put_credit_vertical runner<->sim contract ---------
+
+
+def test_put_credit_vertical_branch_forwards_spec_deltas_and_dte_to_the_sim(
+    tmp_path: Path,
+) -> None:
+    """Mutation guard for _price's put_credit_vertical branch.
+
+    PR-SYS-WIRES-046 moved put_credit_vertical onto the debit-vertical
+    None-defaulting expiry-policy convention so EDGE-15 can price its etched
+    7-14 DTE weekly band. A mutant dropping the structure from the forwarding
+    branch (or dropping any kwarg) would silently revert the campaign to the
+    sim's frozen 0.30/0.15 @ 25-45/35 pricing while every other test stays
+    green. A spy sim wrapping the production sim pins the exact five kwargs
+    the branch must forward, and the campaign artifact must record the same
+    policy for the prereg audit trail.
+    """
+    import json
+
+    from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+
+    captured: dict[str, object] = {}
+
+    def spy_pcv_sim(triggers: pd.DataFrame, **kwargs: object):
+        captured.update(kwargs)
+        return simulate_put_credit_vertical_pnl(triggers, **kwargs)  # type: ignore[arg-type]
+
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        pcv_sim=spy_pcv_sim,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = _runnable_hypothesis("put_credit_vertical")
+    hyp.params["long_delta"] = 0.15
+    hyp.params["short_delta"] = 0.30
+    hyp.params["target_dte"] = 35  # _fake_chain's dte
+    hyp.params["target_dte_low"] = 30  # distinctive band != the frozen 25-45
+    hyp.params["target_dte_high"] = 40
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", f"put_credit_vertical -> {result.status}: {result.blocked_reason}"
+    assert captured.get("long_delta") == 0.15
+    assert captured.get("short_delta") == 0.30
+    assert captured.get("target_dte") == 35
+    assert captured.get("target_dte_low") == 30
+    assert captured.get("target_dte_high") == 40
+    # The artifact records the priced structure policy (audit-trail seam).
+    artifact = json.loads(Path(result.artifact_uri.removeprefix("file://")).read_text())
+    assert artifact["structure_params"] == {
+        "long_delta": 0.15,
+        "short_delta": 0.30,
+        "target_dte": 35,
+        "target_dte_low": 30,
+        "target_dte_high": 40,
+    }

@@ -52,7 +52,7 @@ division-of-labor table in `docs/signals/catalog.md`.
 
 | System | One-line thesis | Source system | Status |
 |---|---|---|---|
-| `Weekly-Wires-L1L2` | above weekly 21 EMA → sell put credit spreads at first test of weekly/monthly Quant-Pivot L1/L2; 80%-max-profit exit, out by Wed of expiry week | JC Weekly Wires deck | RESEARCH (needs QuantPivots M/Q periods) |
+| `Weekly-Wires-L1L2` | above weekly 21 EMA → sell put credit spreads at first test of weekly/monthly Quant-Pivot L1/L2; 80%-max-profit exit, out by Wed of expiry week | JC Weekly Wires deck | RESEARCH |
 | `RAF-full` | exhaustion reversal, OTM debit spread Δ30/Δ10 10–30 DTE, ≥3:1 RR, 21-EMA reversion target | RAF Pro deck | RESEARCH |
 | `Dip-Buy` | pullback into the EMA entry zone inside an uptrend | v1 B1 charter work + Squeeze Ultra entry mechanics | RESEARCH |
 

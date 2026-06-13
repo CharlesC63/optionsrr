@@ -1,0 +1,116 @@
+{
+  "correlation_id": "CAMP-wires046pilot4a",
+  "coverage": {
+    "blind_trading_days": {
+      "discovery": 0,
+      "oos": 0
+    },
+    "covered": true,
+    "dataset": "system:weekly_wires",
+    "discovery_window": [
+      "2023-01-01",
+      "2024-06-30"
+    ],
+    "gaps": [],
+    "oos_window": [
+      "2024-07-01",
+      "2025-06-30"
+    ],
+    "status": "unknown",
+    "universe": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ]
+  },
+  "discovery_window": [
+    "2023-01-01",
+    "2024-06-30"
+  ],
+  "edge_id": "EDGE-15-weekly-wires-system-pilot4",
+  "grid": {
+    "bh_fdr_q": 0.1,
+    "cells": [
+      {
+        "bh_fdr_pass": true,
+        "binom_p_discovery": 7.756536197862241e-40,
+        "binom_p_oos": 2.8314250537272423e-10,
+        "n_events_discovery": 385,
+        "n_events_oos": 277,
+        "n_triggers_discovery": 385,
+        "n_triggers_oos": 283,
+        "threshold": 50.0
+      },
+      {
+        "bh_fdr_pass": true,
+        "binom_p_discovery": 5.627752388840389e-35,
+        "binom_p_oos": 3.124295594385523e-08,
+        "n_events_discovery": 338,
+        "n_events_oos": 240,
+        "n_triggers_discovery": 338,
+        "n_triggers_oos": 244,
+        "threshold": 55.0
+      },
+      {
+        "bh_fdr_pass": true,
+        "binom_p_discovery": 8.279928980391818e-29,
+        "binom_p_oos": 8.608465042053119e-06,
+        "n_events_discovery": 291,
+        "n_events_oos": 211,
+        "n_triggers_discovery": 291,
+        "n_triggers_oos": 214,
+        "threshold": 60.0
+      },
+      {
+        "bh_fdr_pass": true,
+        "binom_p_discovery": 1.9433257656115893e-25,
+        "binom_p_oos": 6.509818994233449e-05,
+        "n_events_discovery": 269,
+        "n_events_oos": 187,
+        "n_triggers_discovery": 269,
+        "n_triggers_oos": 189,
+        "threshold": 65.0
+      },
+      {
+        "bh_fdr_pass": true,
+        "binom_p_discovery": 8.456866498589428e-20,
+        "binom_p_oos": 0.0005752276016062844,
+        "n_events_discovery": 221,
+        "n_events_oos": 153,
+        "n_triggers_discovery": 221,
+        "n_triggers_oos": 154,
+        "threshold": 70.0
+      }
+    ],
+    "gate_basis": "bh_selected",
+    "gate_threshold": 70.0,
+    "n_study": 5,
+    "selected_threshold": 70.0,
+    "thresholds": [
+      50.0,
+      55.0,
+      60.0,
+      65.0,
+      70.0
+    ]
+  },
+  "hypothesis_id": "H-SMOKE-WIRES-046",
+  "n_events_discovery": 221,
+  "n_events_oos": 153,
+  "oos_window": [
+    "2024-07-01",
+    "2025-06-30"
+  ],
+  "regime_conditioning": false,
+  "sleeve_id": "weekly_wires",
+  "structure": "put_credit_vertical",
+  "structure_params": {
+    "long_delta": 0.15,
+    "short_delta": 0.3,
+    "target_dte": 10,
+    "target_dte_high": 14,
+    "target_dte_low": 7
+  },
+  "trigger": "system:weekly_wires.system_score > grid[50.0, 55.0, 60.0, 65.0, 70.0]"
+}

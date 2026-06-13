@@ -1,0 +1,103 @@
+# Weekly-Wires-L1L2 system spec — H2 weekly book (PR-SYS-WIRES-046).
+#
+# PRE-REGISTERED before any campaign runs (LOCK-034 D2), grid-form from day
+# one — the #155/#156 lessons baked in at etch time: the threshold family
+# below is the BH-FDR-gridded form LOCK-030 D3 / LOCK-031 D2 / operator
+# decision #2 chartered (PR-GATE-GRID-045), and the score construction
+# guarantees the grid is reachable (a textbook deck setup scores >= 86.5,
+# above every cell — pinned by the mandatory reachability test in
+# tests/sleeves/H2/test_weekly_wires_components.py). Validated by
+# optionsr.sleeves._spec.load_system_spec; etched byte-identical at
+# feature_registry/strategy_charter_v2/H2/weekly_wires.yaml
+# and SHA-256-pinned in optionsr_logs/decisions/lock_manifest.txt (LOCK-034 D5).
+# Source system: the operator's JC Weekly Wires (source-verified import;
+# deck March 2022 on file; deck rules in the 2026-06-09 import audit Part 2).
+# Long side (put-credit at support tests above the weekly 21 EMA) only in
+# v1 — the deck's call-credit mirror below the 21 EMA is a future variant.
+
+system_id: weekly_wires
+book: H2
+
+# Declared band only (prereg expectation). The gate annualizes by the
+# REALIZED events/yr (LOCK-027 §3); the campaign measures the actual count.
+expected_events_per_year: [30, 120]
+
+# The 22-ETF chain universe — pinned equal to optionsr.data.orats_lake
+# .CHAIN_UNIVERSE by tests/sleeves/H2/test_weekly_wires_spec.py (single
+# names carry no chains in the lake).
+universe:
+  - SPY
+  - QQQ
+  - IWM
+  - DIA
+  - XLB
+  - XLC
+  - XLE
+  - XLF
+  - XLI
+  - XLK
+  - XLP
+  - XLRE
+  - XLU
+  - XLV
+  - XLY
+  - SMH
+  - GDX
+  - XBI
+  - KRE
+  - ITB
+  - IYR
+  - XOP
+
+dataset: system:weekly_wires
+trigger_column: system_score
+trigger_op: ">"
+# Pre-registered grid from day one (the #156 policy; the prereg carries this
+# grid verbatim). The family spans the score's construction range: 50 =
+# half-credit on all three components (does not itself cross ">"); 70 = a
+# perfect level test (full proximity + first touch) WITHOUT the trend
+# qualifier, which sums to exactly 70 and does not cross ">" — crossing the
+# top cell requires the weekly-trend leg. Reachability the other way is
+# guaranteed: trend (30) + an at-the-level first test (45 + 25) = 100, and
+# the textbook deck setup (above the weekly 21 EMA, first touch of an
+# untested weekly L2 within 0.3 ATR) scores >= 86.5. Every cell counts:
+# n_study = 5.
+trigger_threshold_grid: [50, 55, 60, 65, 70]
+
+# Structure menu, primary first (one structure per campaign; the trigger
+# grid above sets n_study = 5 — every threshold cell counted, LOCK-031 D2).
+# Deck intent for the primary: sell the put credit spread at the level test
+# — short ~|delta|-30 / long ~|delta|-15 in a 7-14 DTE band around a ~10 DTE
+# target ("out by Wednesday of expiry week" is the weekly tenor). LIVE in
+# this PR: sleeves/A/put_credit_vertical_sim.py joins the None-defaulting
+# expiry-policy convention (PR-SIM-DV-FIX pattern) and the campaign runner
+# FORWARDS the seed-table overrides (short_delta 0.30 / long_delta 0.15,
+# target DTE 10 in the 7-14 band); the sim's frozen 25-45/35 convention
+# applies only when no overrides are passed. The alternate is menu-only
+# documentation of the deck's secondary expression — no campaign for it in
+# this PR.
+structures:
+  - put_credit_vertical
+  - long_call
+
+exit_policy: |
+  Deck rules (JC Weekly Wires deck, March 2022): GTC buyback at 80% of max
+  profit; out by Wednesday of expiry week; never hold to expiration. HONEST
+  NOTE: the v1 campaign uses the wired sim's built-in semantics (hold to
+  the chosen expiry, settled at intrinsic against the underlying close);
+  the 80% buyback and the Wednesday exit belong to the future trader-agent
+  layer (LOCK-034 D6) and are NOT simulated by the campaign.
+
+mechanism_required: true
+mechanism: |
+  Completed-period statistical levels (L1/L2) are focal points: dip-buyers,
+  systematic rebalancers, and market-maker inventory mean-reversion supply
+  bounce demand at first tests, while short-dated put premium is bid by
+  hedgers paying up for protection exactly there. Selling the put spread at
+  the first test monetizes that fear premium with defined risk. Losing
+  side: protection buyers under drawdown pressure and late capitulating
+  sellers — both transacting for constraint, not expectancy. Persists
+  because level-test fear recurs every period and bearing the residual gap
+  risk requires capital and stomach. Falsifiable: across >= 30 first-test
+  events, post-cost mean P&L <= 0, or indistinguishable from random-day
+  same-structure entries, falsifies it.
