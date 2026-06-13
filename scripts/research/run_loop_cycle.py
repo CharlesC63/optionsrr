@@ -204,30 +204,28 @@ def _make_trial_increment_fn(cid_holder: list[str] | None = None) -> Callable[[]
     return _increment
 
 
-def _head_sha() -> str:
-    """Best-effort current HEAD sha for generated-manifest provenance ('' on any failure)."""
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(_REPO_ROOT), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return ""
-
-
 def _make_generated_family_seams() -> tuple[Callable[[int], int], Callable[..., int]]:
-    """Bind the generated-family multiplicity seams (PR-GATE-GLOBAL-MULTIPLICITY).
+    """Bind the generated-family multiplicity seams (PR-GATE-GLOBAL-MULTIPLICITY /
+    LOCK-035, hardened by PR-GEN-MANIFEST-DURABILITY / LOCK-036).
 
     The count fn (read-before-gate) and the increment fn (after-gate) both target
-    the dedicated ``generated_trial_manifest.json`` and read the aggregation rule
-    from ``config/generated_multiplicity.yaml`` (LOCK-035). Inert until 049 marks
-    an edge generated: the loop guards on ``campaign.generated``, so a
-    non-generated campaign never invokes either and the manifest is never created.
+    the dedicated ``generated_trial_manifest.json`` (the SEPARATE counter — NOT the
+    LOCK-011 global ``trial_manifest.json``) and the aggregation rule in
+    ``config/generated_multiplicity.yaml``. Inert until 049 marks an edge
+    generated: the loop guards on ``campaign.generated``, so a non-generated
+    campaign never invokes either and the manifest is never created.
+
+    LOCK-036 durability:
+
+    * the **count fn** passes ``repo_root`` so the read is FAIL-CLOSED — a
+      working-tree counter below the committed high-water mark raises
+      ``GeneratedManifestResetError``, which the loop turns into a critical-anomaly
+      halt (no silent under-deflation after a reset/clone);
+    * the **increment fn** routes through the sole writer
+      ``scripts/log_generated_trial.py`` (``check=True``) so every increment is
+      committed with the ``X-Generated-Trial-Logged-By`` trailer and the evidence
+      ref is advanced/pushed — and a write-time high-water refusal surfaces as a
+      hard cycle error, exactly like the global ``log_trial.py`` path.
     """
     from optionsr.agents.research import generated_manifest
 
@@ -236,18 +234,28 @@ def _make_generated_family_seams() -> tuple[Callable[[int], int], Callable[..., 
             _GENERATED_TRIAL_MANIFEST,
             local_grid_size,
             config_path=_GENERATED_MULTIPLICITY_CONFIG,
+            repo_root=_REPO_ROOT,
         )
 
     def _increment(*, grid_size: int, edge_id: str = "", correlation_id: str = "") -> int:
-        return generated_manifest.increment_manifest(
-            _GENERATED_TRIAL_MANIFEST,
-            grid_size=grid_size,
-            now=dt.datetime.now(dt.UTC),
-            edge_id=edge_id,
-            correlation_id=correlation_id,
-            git_commit=_head_sha(),
-            config_path=_GENERATED_MULTIPLICITY_CONFIG,
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(_REPO_ROOT / "scripts" / "log_generated_trial.py"),
+                "--increment",
+                "--grid-size",
+                str(grid_size),
+                "--edge-id",
+                edge_id,
+                "--cid",
+                correlation_id,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=str(_REPO_ROOT),
         )
+        return int(result.stdout.strip().splitlines()[-1])
 
     return _count, _increment
 
