@@ -27,6 +27,7 @@ from optionsr.agents.research.board import run_board, write_auto_promotion_recor
 from optionsr.agents.research.cemetery import dead_signal_ids, write_failed_cells
 from optionsr.agents.research.controls import SafetyControls
 from optionsr.agents.research.gate import evaluate_gate
+from optionsr.agents.research.generated_manifest import GeneratedManifestResetError
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
 from optionsr.agents.research.retest_queue import append_retest_entry, pending_retest_edge_ids
 from optionsr.agents.research.types import (
@@ -385,7 +386,21 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     #     byte-identical: campaign.n_study is unchanged and the manifest untouched.
     local_n_study = campaign.n_study
     if campaign.generated and cfg.generated_family_count_fn is not None:
-        family_count = cfg.generated_family_count_fn(local_n_study)
+        # PR-GEN-MANIFEST-DURABILITY (LOCK-036): the read-before-gate seam runs the
+        # fail-closed monotonic guard. A working-tree counter below the committed
+        # high-water mark (a git reset --hard / fresh clone / drift) would collapse
+        # the n_study floor and UNDER-deflate this generated edge — so we record a
+        # CRITICAL anomaly and HALT rather than gate against a stale, too-low count.
+        # A reset weakens nothing silently.
+        try:
+            family_count = cfg.generated_family_count_fn(local_n_study)
+        except GeneratedManifestResetError as exc:
+            cfg.controls.anomaly.record("generated_manifest_reset", str(exc), critical=True)
+            reason = f"generated-family counter regressed (fail-closed, LOCK-036): {exc}"
+            _log(cfg, "research.loop_halt", cid, reason=reason)
+            return CycleOutcome(
+                stage="halted", correlation_id=cid, hypothesis=hypothesis, halt_reason=reason
+            )
         effective_n_study = max(local_n_study, family_count)
         if effective_n_study != campaign.n_study:
             campaign = replace(campaign, n_study=effective_n_study)

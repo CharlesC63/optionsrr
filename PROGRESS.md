@@ -4,6 +4,55 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+## 2026-06-14 · Devs (Lead) · PR-GEN-MANIFEST-DURABILITY — git-durable, fail-closed generated counter (LOCK-036)
+
+Branch: `pr/gen-manifest-durability` off `main` `fc944cc` (which includes
+LOCK-035 / PR-GATE-GLOBAL-MULTIPLICITY #161). Closes the LOCK-035 three-Opus
+Board's top activation-time risk: the generated-family counter
+(`generated_trial_manifest.json`) — which floors a GENERATED edge's effective
+`n_study` — was a working-tree-only atomic file, so a `git reset --hard` / fresh
+clone / mini redeploy would zero it, collapse the `n_study` floor, and silently
+UNDER-deflate generated edges. The deflation is only as honest as the counter is
+durable. Lands BEFORE PR-HYP-GEN-049 activates generation.
+
+- **Git-durable sole writer (D1).** New `scripts/log_generated_trial.py` mirrors
+  the LOCK-011 `log_trial.py` pattern: advisory lock (threading + fcntl), atomic
+  increment (delegated to `generated_manifest`), best-effort commit carrying the
+  `X-Generated-Trial-Logged-By: log_generated_trial.py` trailer, `update-ref
+  refs/heads/research-evidence` (survives `reset --hard`), and a best-effort push.
+  Deliberately SEPARATE from the global `trial_manifest.json` — `log_trial.py` is
+  untouched, so curated-human trials still never inflate the generated family.
+- **CI guard (D2).** `.github/workflows/generated_trial_manifest_guard.yml` mirrors
+  `trial_manifest_guard.yml`: any PR commit touching the generated manifest without
+  the sole-writer trailer fails the check.
+- **Monotonic, fail-closed (D3).** The count is a non-decreasing high-water mark.
+  `generated_manifest.committed_high_water` reads the max counters across the
+  durable refs (HEAD + research-evidence + origin/research-evidence);
+  `check_not_regressed` raises `GeneratedManifestResetError` when EITHER working-tree
+  counter is below it. The loop's read-before-gate (step 5c) catches it, records a
+  CRITICAL `AnomalyMonitor` event, and HALTS the cycle rather than gating against a
+  collapsed floor. Graceful tolerances: git unavailable / no durable witness /
+  legitimately-missing manifest proceed; a corrupt manifest still raises (LOCK-035
+  honest-failure). `repo_root=None` (hermetic callers) skips the belt → byte-identical.
+- **Seam-binding + two-cycle e2e (Board follow-up #2).** Tests assert
+  `build_loop_config` binds the count seam to the dedicated generated manifest with
+  `repo_root` threaded (fail-closed) and routes the increment seam through the sole
+  writer (`check=True`) — NOT the global manifest. A two-cycle e2e through the real
+  loop + real git proves the count persists and floors the gate (grid-5 deflated to
+  family 45), then a simulated `git reset --hard` between cycles HALTS cycle 3 with
+  a critical anomaly (working-tree 0 < committed 45) — the worked reset→fail-closed
+  demonstration, no silent under-deflation.
+- **LOCK-036** (`optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md`)
+  amends LOCK-035 (durability/wiring only; no `lib/afml` / gate / deflation-math
+  change), appended sha256-pinned to `lock_manifest.txt`. Board ratifies on the PR.
+
+Verification: durability suite 16 passed; research+afml+golden-pins+run_loop_cycle
+452 passed (edge01 pre-existing failure deselected, DATA-TRUST-048-owned);
+lock_integrity 3 passed; ruff check + format clean; import-linter 7/7 kept;
+`lib/afml/**` and `gates.py` untouched. Do not self-merge — three-Opus Board first.
+
+---
+
 ## 2026-06-13 · Quants (Lead) · PR-SYS-WIRES-046 — Weekly-Wires-L1L2 H2 system sleeve
 
 Branch: `pr/sys-wires-046` (worktree `worktrees/pr-sys-wires-046`), **rebased onto

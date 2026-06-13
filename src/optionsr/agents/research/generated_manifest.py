@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -41,7 +42,10 @@ from typing import Any
 import yaml
 
 __all__ = [
+    "GeneratedManifestResetError",
     "aggregate",
+    "check_not_regressed",
+    "committed_high_water",
     "family_count_including",
     "increment_manifest",
     "load_aggregation_rule",
@@ -54,6 +58,28 @@ __all__ = [
 # Board ratifies). This is a methodology selector, not a gate threshold literal.
 _DEFAULT_AGGREGATION = "cumulative_configurations"
 _KNOWN_AGGREGATIONS = frozenset({"cumulative_configurations", "cumulative_campaigns"})
+
+# PR-GEN-MANIFEST-DURABILITY (LOCK-036): the durable refs that witness the
+# generated-family counter's committed high-water mark. ``research-evidence`` is
+# updated by scripts/log_generated_trial.py after every increment and SURVIVES a
+# ``git reset --hard`` (reset only moves HEAD/its branch, not named refs), so the
+# high-water mark can be recovered even when HEAD + the working-tree file have
+# both been rewound — the canonical reset signature. Mirrors LOCK-011's
+# log_trial.py regression belt.
+_DURABLE_REFS = ("HEAD", "refs/heads/research-evidence", "origin/research-evidence")
+
+
+class GeneratedManifestResetError(RuntimeError):
+    """The working-tree generated-family counter has regressed below the committed
+    high-water mark — a ``git reset --hard``, fresh clone, or working-tree drift.
+
+    Raised by :func:`check_not_regressed` (read-before-gate). The count is a
+    MONOTONIC, non-decreasing high-water mark (LOCK-036): a value below the
+    committed mark means the n_study floor would silently COLLAPSE and generated
+    edges would be UNDER-deflated, weakening the false-discovery protection. The
+    loop translates this into a CRITICAL anomaly and HALTS rather than gating
+    against an under-deflated n_study — a reset weakens nothing silently.
+    """
 
 
 def _zero_manifest() -> dict[str, Any]:
@@ -122,7 +148,104 @@ def aggregate(manifest: dict[str, Any], rule: str) -> int:
     return int(manifest.get("n_configurations", 0))
 
 
-def family_count_including(path: Path, grid_size: int, *, config_path: Path | None = None) -> int:
+def _counters_from_ref(repo_root: Path, ref: str, relpath: str) -> dict[str, int] | None:
+    """Return ``{n_campaigns, n_configurations}`` from the manifest committed on
+    *ref*, or ``None`` if git is unavailable, the ref/file is absent, or the blob
+    cannot be parsed. Best-effort and never raises (mirrors log_trial.py)."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo_root), "show", f"{ref}:{relpath}"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode != 0:
+            return None
+        data = json.loads(result.stdout)
+        if isinstance(data, dict):
+            return {
+                "n_campaigns": int(data.get("n_campaigns", 0)),
+                "n_configurations": int(data.get("n_configurations", 0)),
+            }
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, ValueError, TypeError):
+        pass
+    return None
+
+
+def committed_high_water(path: Path, *, repo_root: Path) -> dict[str, int] | None:
+    """The committed high-water mark of the generated-family counters.
+
+    Returns the element-wise MAX of ``n_campaigns`` and ``n_configurations``
+    across all durable refs (:data:`_DURABLE_REFS`), or ``None`` if no durable ref
+    carries a parseable manifest (git unavailable, fresh repo, manifest never
+    committed). Taking the max across refs means a ``git reset --hard`` — which
+    rewinds HEAD but not ``refs/heads/research-evidence`` — cannot hide a counted
+    increment. Mirrors LOCK-011's ``_committed_manifest_n``.
+    """
+    root = Path(repo_root)
+    try:
+        relpath = str(Path(path).resolve().relative_to(root.resolve()))
+    except ValueError:
+        return None  # manifest is not under repo_root -> cannot map it to a ref
+    best: dict[str, int] | None = None
+    for ref in _DURABLE_REFS:
+        counters = _counters_from_ref(root, ref, relpath)
+        if counters is None:
+            continue
+        if best is None:
+            best = counters
+        else:
+            best = {
+                "n_campaigns": max(best["n_campaigns"], counters["n_campaigns"]),
+                "n_configurations": max(best["n_configurations"], counters["n_configurations"]),
+            }
+    return best
+
+
+def check_not_regressed(path: Path, *, repo_root: Path) -> None:
+    """Fail-closed monotonic guard (LOCK-036). Read-before-gate.
+
+    Raises :class:`GeneratedManifestResetError` if EITHER working-tree counter is
+    below the committed high-water mark — the signature of a ``git reset --hard``,
+    a fresh clone that dropped the working-tree edits, or any drift that would
+    silently LOWER the n_study floor. Graceful tolerances (proceed, no raise):
+
+    * git unavailable / no durable ref carries the manifest (``committed_high_water``
+      returns ``None``) — the legitimate pre-first-commit state;
+    * the manifest is missing on disk (zeros) AND no committed mark exists.
+
+    A present-but-corrupt manifest still raises via :func:`read_manifest` (honest
+    failure over a too-low floor). The committed mark is treated as authoritative:
+    the loop must NOT proceed with the stale working-tree value.
+    """
+    high_water = committed_high_water(path, repo_root=repo_root)
+    if high_water is None:
+        return  # no durable witness -> nothing to regress against (tolerate)
+    working = read_manifest(path)  # raises on corrupt; zeros on legitimately-missing
+    wt_campaigns = int(working.get("n_campaigns", 0))
+    wt_configurations = int(working.get("n_configurations", 0))
+    if (
+        wt_configurations < high_water["n_configurations"]
+        or wt_campaigns < high_water["n_campaigns"]
+    ):
+        raise GeneratedManifestResetError(
+            f"generated-family counter regressed: working-tree "
+            f"(campaigns={wt_campaigns}, configurations={wt_configurations}) is below the "
+            f"committed high-water mark (campaigns={high_water['n_campaigns']}, "
+            f"configurations={high_water['n_configurations']}). The n_study floor would "
+            f"collapse and generated edges would be UNDER-deflated. Fail-closed (LOCK-036). "
+            f"Reconcile by restoring the manifest from the evidence ref:\n"
+            f"  git show research-evidence:{Path(path).name} > {path}"
+        )
+
+
+def family_count_including(
+    path: Path,
+    grid_size: int,
+    *,
+    config_path: Path | None = None,
+    repo_root: Path | None = None,
+) -> int:
     """The generated-family trial count INCLUDING the current campaign.
 
     Reads the on-disk count of PREVIOUSLY adjudicated generated campaigns,
@@ -131,9 +254,17 @@ def family_count_including(path: Path, grid_size: int, *, config_path: Path | No
     ``cumulative_campaigns``). The manifest on disk is NOT mutated here — that is
     what guarantees the increment (after the gate) cannot double-count the
     current cycle. This is the loop's read-before-gate value.
+
+    When ``repo_root`` is given (production), the fail-closed monotonic guard
+    (:func:`check_not_regressed`, LOCK-036) runs FIRST: a working-tree counter
+    below the committed high-water mark raises :class:`GeneratedManifestResetError`
+    before any count is returned. ``repo_root=None`` (hermetic unit callers) skips
+    the git check entirely and is byte-identical to the pre-LOCK-036 behaviour.
     """
     if grid_size < 1:
         raise ValueError(f"grid_size must be >= 1, got {grid_size!r}")
+    if repo_root is not None:
+        check_not_regressed(path, repo_root=repo_root)
     rule = load_aggregation_rule(config_path)
     count_before = aggregate(read_manifest(path), rule)
     current = grid_size if rule == "cumulative_configurations" else 1
