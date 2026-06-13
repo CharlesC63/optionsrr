@@ -153,12 +153,13 @@ class EdgeSpec:
     # PR-SIM-DV-FIX: optional per-edge expiry-selection policy — target DTE and
     # the [low, high] eligibility band (``None`` -> the sim's own frozen
     # default; the debit-vertical default is band 18-28, target 23). Forwarded
-    # TODAY only on the debit_vertical branch of campaign_runner._price; the
-    # five PR-SIM-01 sims keep their own typed DTE defaults (extending the
-    # None-defaulting convention to their DTE params is a follow-up PR).
+    # on the debit_vertical and put_credit_vertical branches of
+    # campaign_runner._price (PR-SIM-DV-FIX; PR-SYS-WIRES-046); the remaining
+    # four PR-SIM-01 sims keep their own typed DTE defaults (extending the
+    # None-defaulting convention to them is a follow-up PR).
     # SYS-CORE-042's SystemSpec defines no DTE field, so a system campaign's
     # DTE policy rides here on its seed-table entry (e.g. EDGE-13's etched
-    # ~30 DTE).
+    # ~30 DTE; EDGE-15's etched 7-14 weekly band).
     target_dte: int | None = None
     target_dte_low: int | None = None
     target_dte_high: int | None = None
@@ -378,6 +379,62 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             target_dte=15,
             target_dte_low=10,
             target_dte_high=20,
+        ),
+        # Queued directly after EDGE-14: the third LOCK-034 D2 system
+        # campaign (H2 weekly book). Position in this dict is the md-fallback
+        # proposal order and is pinned equal to the committed EDGE_BACKLOG.md
+        # header order by test_edge_backlog.py.
+        EdgeSpec(
+            edge_id="EDGE-15-weekly-wires-system",
+            title="Weekly-Wires-L1L2 system primary (H2 weekly book)",
+            family=SYSTEM_PRIMARY,
+            readiness=RUNNABLE,
+            mechanism=(
+                "Completed-period statistical levels (L1/L2) are focal points: "
+                "dip-buyers, systematic rebalancers, and market-maker inventory "
+                "mean-reversion supply bounce demand at first tests, while "
+                "hedgers bid short-dated put premium for protection exactly "
+                "there; selling the put spread at the first test monetizes that "
+                "fear premium with defined risk. Full prereg: "
+                "sleeves/H2/weekly_wires/spec.yaml (etched, hash-pinned)."
+            ),
+            dataset="system:weekly_wires",
+            trigger_column="system_score",
+            trigger_op=">",
+            # Grid from day one (the #155/#156 lessons baked in at etch time):
+            # the pre-declared family spans the score's construction range —
+            # 50 = half-credit on all three components; 70 = a perfect level
+            # test (full proximity + first touch) WITHOUT the trend qualifier,
+            # which sums to exactly 70 and does NOT cross ">". Reachability is
+            # pinned by the components suite (a textbook deck setup scores
+            # >= 86.5 > every cell); n_study = 5 and BH-FDR family control
+            # account for the multiplicity.
+            trigger_threshold=None,
+            trigger_threshold_grid=(50.0, 55.0, 60.0, 65.0, 70.0),
+            structure="put_credit_vertical",
+            confirmation=(
+                "the score itself composes weekly-trend qualification + "
+                "level-test proximity + first-touch ordinal; options-data "
+                "conditioning (S-IV) is the meta-label phase, not this trigger"
+            ),
+            stops=(
+                "deck: GTC buyback at 80% max profit, out by Wednesday of "
+                "expiry week, never hold to expiration — DOCUMENTED ONLY; the "
+                "v1 campaign prices the wired sim's own hold-to-expiry "
+                "intrinsic settlement (spec.yaml exit_policy)"
+            ),
+            universe=_CHAIN_ETFS,
+            # Deck intent for the put credit spread: short ~|delta|-30 / long
+            # ~|delta|-15 in a 7-14 DTE band around a ~10-DTE target ("out by
+            # Wednesday of expiry week" — the weekly tenor). LIVE in this PR:
+            # put_credit_vertical joins the None-defaulting expiry-policy
+            # convention and the runner forwards these through, so the
+            # campaign prices what was pre-registered.
+            long_delta=0.15,
+            short_delta=0.30,
+            target_dte=10,
+            target_dte_low=7,
+            target_dte_high=14,
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",

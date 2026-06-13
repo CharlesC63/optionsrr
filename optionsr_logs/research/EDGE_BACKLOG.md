@@ -127,6 +127,35 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
   +1 to +2 ATR — documented only; the v1 campaign uses the sim's own hold/exit
   semantics · **sample_target:** 25 · **universe:** the 22-ETF chain universe
 
+## EDGE-15-weekly-wires-system — Weekly-Wires-L1L2 system primary (H2)
+
+- **family:** system-primary · **readiness:** runnable (registry-resolved:
+  `weekly_wires` ∈ `SYSTEM_SCORES`) · *queued directly after EDGE-14: the
+  third LOCK-034 D2 system campaign (PR-SYS-WIRES-046, 2026-06-12).*
+- **mechanism:** completed-period statistical levels (L1/L2) are focal points —
+  dip-buyers, rebalancers, and market-maker inventory mean-reversion supply
+  bounce demand at first tests while hedgers bid short-dated put premium for
+  protection exactly there; selling the put spread at the first test monetizes
+  that fear premium with defined risk. Full prereg:
+  `sleeves/H2/weekly_wires/spec.yaml` (etched + hash-pinned, LOCK-034 D5).
+- **trigger:** `system:weekly_wires.system_score > grid[50, 55, 60, 65, 70]`
+  (pre-registered grid from day one, PR-GATE-GRID-045 policy; n_study = 5;
+  reachability pinned — a textbook deck setup scores ≥ 86.5 > every cell, and
+  a perfect level test without the weekly-trend leg sums to exactly 70, no
+  cross).
+- **confirmation:** the score already composes weekly-trend qualification +
+  level-test proximity + first-touch ordinal; options-data conditioning (S-IV)
+  is the meta-label phase, not this trigger.
+- **structure:** put_credit_vertical (deck: short ~|Δ|30 / long ~|Δ|15 in a
+  7–14 DTE band — LIVE in this PR: the seed entry carries `short_delta=0.30 /
+  long_delta=0.15 / target_dte=10 [7, 14]`, the sim joins the None-defaulting
+  expiry-policy convention, and the runner forwards them through) · menu
+  alternate: long_call
+- **stops:** deck GTC buyback at 80% max profit, out by Wednesday of expiry
+  week, never hold to expiration — documented only; the v1 campaign uses the
+  sim's own hold-to-expiry intrinsic settlement ·
+  **sample_target:** 25 · **universe:** the 22-ETF chain universe
+
 ## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol
 
 - **family:** vol-pricing · **readiness:** runnable
