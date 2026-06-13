@@ -4,6 +4,108 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+## 2026-06-13 · Quants (Lead) · PR-SYS-WIRES-046 — Weekly-Wires-L1L2 H2 system sleeve
+
+Branch: `pr/sys-wires-046` (worktree `worktrees/pr-sys-wires-046`), **rebased onto
+`origin/main` `195739d`** — includes the four required ancestors
+#151/#153(SYS-CORE-042)/#155(SIM-DV-FIX)/#156(GATE-GRID-045) *and* #158
+(PR-SYS-RAF-047, which landed first and is a sibling H2 system sleeve). RAF-047
+had touched every shared file this PR touches (`registry.py`, `edge_backlog.py`,
+`EDGE_BACKLOG.md`, `lock_manifest.txt`, `test_edge_backlog.py`,
+`test_team_agents.py`, `test_run_loop_cycle.py`), so the work was authored
+against the old base and reconciled at rebase: EDGE-15 now queues directly after
+EDGE-14 (not EDGE-13), the seed-edge count is 15, and `_RUNNABLE_EDGES` carries
+EDGE-13/-14/-15 — exactly the "trivial renumber at rebase" RAF flagged for this
+PR.
+
+- **Template:** PR-SYS-SQUEEZE-043 (#154) conventions copied exactly, cross-checked
+  against the live RAF-047 sibling — sleeve module shape (`spec.yaml` +
+  `features.py` + `primary_model.py`), lazy `SYSTEM_SCORES` shim, backlog entry
+  mirrored in `edge_backlog.py` + `EDGE_BACKLOG.md` (EDGE-15), byte-identical etch
+  at `feature_registry/strategy_charter_v2/H2/weekly_wires.yaml` SHA-256-pinned in
+  `lock_manifest.txt` (the #154 drift gate already globs `H*/*.yaml`).
+- **Pre-registered score (implemented, not optimized):** `system_score =
+  100·(0.30·trend_qual + 0.45·level_proximity + 0.25·first_test)` from the JC
+  Weekly Wires deck (March 2022, import-audit Part 2). `trend_qual`: close above
+  the WEEKLY 21 EMA (the cadence-correct committed/developing recursion — a new
+  `indicators.tos._primitives.weekly_ema`, the weekly analog of
+  `tm_weekly_cadence`, NOT a per-daily-bar EMA that over-smooths ~5x).
+  `level_proximity`: `max(0, 1 − dist/ATR14)` of the session low to the nearest of
+  {weekly L1, weekly L2, monthly L1, monthly L2} (QuantPivots WEEK + the
+  #151 MONTH period), zero when the low breaks the level by > 0.25·ATR.
+  `first_test`: per-period touch ordinal (1.0 first / 0.5 second / 0 beyond), a
+  causal cumulative sum of PRIOR same-period touches. Grid `[50, 55, 60, 65, 70]`
+  from day one — never a bare threshold (#155/#156 lessons).
+- **Mandatory reachability test (the #154/#156 lesson, made law):** the
+  constructive textbook fixture — above the weekly 21 EMA, first touch of an
+  untested weekly L2 within 0.3·ATR — scores **86.5 ≥ 75 (> the top grid cell)**,
+  with all three components simultaneously satisfied on the SAME bar (the deck's
+  own examples co-occur, so the squeeze anti-correlation failure mode is
+  structurally absent). The fixture reads the published weekly L2 from the day's
+  open + 30 completed prior weeks (information a trader has at the open — no
+  look-ahead), then crafts the low to 0.25·ATR above it. A perfect level test
+  WITHOUT the trend leg sums to exactly 70 and does NOT cross ">" — pinned.
+- **Configurable put-credit expiry (the #155 pattern extended):**
+  `put_credit_vertical_sim` joins the debit-vertical `int | None = None`
+  expiry-policy convention (`None` → the frozen 25-45/35 band) and
+  `campaign_runner._price` forwards `put_credit_vertical` on the same branch as
+  `debit_vertical`, so EDGE-15 prices its etched short Δ0.30 / long Δ0.15 in the
+  7-14 DTE weekly band. Mutation-guarded (`test_dispatch_table.py` spy-sim pins
+  all five forwarded kwargs + the artifact `structure_params`).
+- **Tests (full affected suites green, 3244 passed / 0 new failures):**
+  hand-computed component vectors + the reachability pin, composed-score
+  truncation invariance over a TRANSITION-INCLUSIVE cut set with two
+  planted-look-ahead self-tests — one on the continuous composed score (centered
+  window / full-sample z / forward shift all detected, causal not flagged) and
+  one on a DISCRETE leg (a 1-bar forward shift baked into the binary `trend_qual`
+  input is flagged; this was hardened after the adversarial review proved the
+  original 4 fixed cuts were vacuous for binary legs — the production code was
+  causal throughout, this closed a test-coverage gap),
+  spec/etch/manifest/registry wiring pins, hermetic e2e through the runner's
+  `system:` grid path (LOCK-031 dedup on doubled rows, n_study = 5, gate
+  honestly UNDERPOWERED on short fixture windows, thr-55 tie-break pinned);
+  `test_edge_backlog.py` → 15 seeds + EDGE-15 contract/order/delta-DTE pins,
+  `test_team_agents.py` proposal order EDGE-13 → EDGE-14 → EDGE-15 → EDGE-02,
+  `test_run_loop_cycle.py` backlog count 15. (The 6 repo-wide failures in
+  `test_edge01_unblocked` / `test_compute_ship_metrics` are pre-existing on
+  `origin/main` — identical on a clean checkout, same venv — and unrelated to
+  this PR; they are local-substrate artifacts, green in CI.)
+- **Supervised smoke (4-ETF pilot over the REAL lake — #156 per-cell table
+  verbatim, lake-only, no Anthropic/broker):** `CAMP-wires046pilot4a`, universe
+  SPY/QQQ/IWM/DIA, discovery 2023-01-01…2024-06-30, OOS 2024-07-01…2025-06-30,
+  coverage **fully covered (0 gaps, 0 blind trading days)**. Reachability
+  confirmed LIVE — the top cell fires real triggers on real data:
+
+  | thr | trig (disc) | events (disc) | events (oos) | binom p (disc) | binom p (oos) | BH pass |
+  |----:|----:|----:|----:|----:|----:|:--:|
+  | 50 | 385 | 385 | 277 | 0.0000 | 0.0000 | ✓ |
+  | 55 | 338 | 338 | 240 | 0.0000 | 0.0000 | ✓ |
+  | 60 | 291 | 291 | 211 | 0.0000 | 0.0000 | ✓ |
+  | 65 | 269 | 269 | 187 | 0.0000 | 0.0001 | ✓ |
+  | 70 | 221 | 221 | 153 | 0.0000 | 0.0006 | ✓ |
+
+  Gate representative = the BH-selected cell (thr 70, n=221 > minBTL 212.6 —
+  **powered**). **Gate verdict: FAIL** (`advanced=False`). The binomial-win-rate
+  leg passes in every cell *only because short put credit spreads win ~80% of the
+  time through the 2023-25 bull tape* (structural short-vol/directional beta, not
+  signal) — and the full four-metric gate is not fooled: **AUC 0.494** (no signal
+  discrimination), **path_ic −0.04**, **OOS net Sharpe −3.09**, **OOS DSR ≈ 0**,
+  OOS mean P&L **−$77.9/contract (Σ −$11.9k)** — the classic short-put-spread tail
+  dominates out of sample. This **falsifies the naive v1 edge by the mechanism's
+  own criterion** ("post-cost mean P&L ≤ 0 OOS, or indistinguishable from
+  random-day same-structure entries"). FAIL is explicitly acceptable per the
+  handoff; this is the healthy v1 disposition — the score alone has no edge, and
+  the options-data conditioning / random-day control (S-IV meta-label, LOCK-034
+  D6) is the future phase, not this trigger. **Board note:** the per-cell
+  binomial "ADVANCE" signal is exactly the trap the four-metric gate exists to
+  catch; no promotion, no cemetery row needed (gate FAIL, not survivor). Artifact
+  committed: `optionsr_logs/research/artifacts/CAMPAIGN-CAMP-wires046pilot4a.json`.
+- **Out of scope (per handoff):** RAF was the "next PR" but landed first as #158;
+  remaining out-of-scope = the call-credit mirror below the 21 EMA, threshold
+  changes outside the grid, the meta-labeler, mining, and the dashboard.
+
+---
+
 ## 2026-06-12 · Quants (Lead-B) · PR-SYS-RAF-047 — RAF-full H2 system sleeve
 
 Branch: `pr/sys-raf-047` (worktree `worktrees/pr-sys-raf-047`, off `main` at
