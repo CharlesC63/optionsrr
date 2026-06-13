@@ -8025,3 +8025,37 @@ state the fail-closed re-arm doctrine and the honest scope note that
 EDGE-13's protection is the seeded queue entry (system:* datasets resolve
 UNKNOWN). Suite 3188 passed; ruff clean on all changed files; import-linter
 7/7 KEPT.
+
+## 2026-06-13 · Devs (Infra) · PR-CLAUDE-MODELS-OPUS-REPOINT — research-loop primaries Fable 5 → Opus 4.8
+
+Repointed the `primary` model for all three research-loop LLM roles —
+`hypothesis_agent`, `board_reviewer`, `audit_agent` — from `claude-fable-5`
+to `claude-opus-4-8` (already each role's declared `fallback`). Stated
+rationale: Fable 5 decommissioned. This is the prerequisite for ever turning
+on generative mode (049): `audit_agent` carries `feature_flag_default: true`,
+so before this change it resolved to the dead model today; `hypothesis_agent`
+/ `board_reviewer` were safe only while their flags stayed OFF — the `auth.py`
+fallback path is scoped to safeguard-class 4xx, not a model-not-found error,
+so the first call under `FABLE5_HYPOTHESIS=1` / `FABLE5_BOARD=1` would have
+hard-failed.
+
+- **Edit**: `config/claude_models.yaml` only — the three `primary:` lines.
+  Left byte-identical: every `fallback`, `adaptive_reasoning`,
+  `max_tokens_output`, `timeout_seconds`, the `feature_flag` env-var names
+  (`FABLE5_HYPOTHESIS` / `FABLE5_BOARD` / `FABLE5_AUDIT`), each
+  `feature_flag_default`, and the entire `pricing:` block — the dormant
+  `claude-fable-5` pricing key stays.
+- **Registry**: regenerated via the sole writer
+  `scripts/promote.py --set-claude-models config/claude_models.yaml`
+  (LOCK-002); never hand-edited. The regen commit carries the
+  `X-Promoted-By: promote.py` trailer `registry_guard.yml` requires.
+- **Verify**: 14 routing tests green (`test_auth_resolve_model` +
+  `test_fable5_safeguard_fallback`, both build their own inline fixtures so
+  the real-config change can't move them); `active_model("audit_agent",
+  environ={})` → `claude-opus-4-8` with no flag flips (hypothesis / board
+  likewise). Committed diff vs origin/main: exactly `config/claude_models.yaml`
+  + `models/registry.yaml`.
+
+Out of scope, untouched: the `FABLE5_*` flag names (env-var keys read
+generically by `auth.py`), any flag value, `trial_manifest.json`, and the
+separate Charter-v2 spec lags.
