@@ -15,7 +15,7 @@
 # optionsr.agents.research.auth.estimate_cost_usd).
 
 hypothesis_agent:
-  primary: claude-fable-5
+  primary: claude-opus-4-8
   fallback: claude-opus-4-8
   adaptive_reasoning: max
   max_tokens_output: 64000
@@ -24,7 +24,7 @@ hypothesis_agent:
   feature_flag_default: false
 
 board_reviewer:
-  primary: claude-fable-5
+  primary: claude-opus-4-8
   fallback: claude-opus-4-8
   adaptive_reasoning: max
   max_tokens_output: 32000
@@ -33,7 +33,7 @@ board_reviewer:
   feature_flag_default: false
 
 audit_agent:
-  primary: claude-fable-5
+  primary: claude-opus-4-8
   fallback: claude-opus-4-8
   adaptive_reasoning: max
   max_tokens_output: 128000
