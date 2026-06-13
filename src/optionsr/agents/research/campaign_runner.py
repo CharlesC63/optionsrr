@@ -247,6 +247,10 @@ class EdgeCampaignRunner:
             cells=cells,
             status="ok",
             coverage=coverage,
+            # PR-GATE-GLOBAL-MULTIPLICITY: carry the edge's generated-family
+            # provenance to the loop (the n_study deflation owner). n_study above
+            # stays the LOCAL count (1) — the loop sources the effective floor.
+            generated=spec.generated,
         )
 
     def _coverage_report(self, spec: EdgeSpec, coverage_attrs: dict[str, str]) -> dict[str, object]:
@@ -458,6 +462,10 @@ class EdgeCampaignRunner:
             cells=cells,
             status="ok",
             coverage=coverage,
+            # PR-GATE-GLOBAL-MULTIPLICITY: n_study above stays len(grid) (the
+            # LOCAL grid multiplicity); the loop raises it to the cumulative
+            # generated-family floor when this edge is generated (LOCK-035).
+            generated=spec.generated,
         )
 
     def _write_grid_artifact(
@@ -588,6 +596,10 @@ class EdgeCampaignRunner:
             target_dte_high=(
                 None if p.get("target_dte_high") is None else int(p["target_dte_high"])
             ),
+            # PR-GATE-GLOBAL-MULTIPLICITY: an agent-proposed edge declares its
+            # generated-family membership in params (049). Default False keeps
+            # every gridless/curated proposal byte-identical.
+            generated=bool(p.get("generated", False)),
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
