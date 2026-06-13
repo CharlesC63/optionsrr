@@ -263,6 +263,63 @@ def test_non_positive_premium_routes_to_structure_skip(
     assert skips.iloc[0]["reason"] == expected
 
 
+def test_put_credit_vertical_weekly_dte_band_override_binds() -> None:
+    """PR-SYS-WIRES-046: put_credit_vertical joins the dv None-defaulting expiry policy.
+
+    The dte-10 chain that the frozen [25, 45] band rejects (the
+    no_eligible_expiry skip test above) must PRICE under EDGE-15's etched
+    weekly band — proof the override genuinely reaches ``_pick_expiry``;
+    omitted params keep the frozen defaults byte-identical (every default-band
+    test in this file).
+    """
+    pnl, skips = simulate_put_credit_vertical_pnl(
+        _triggers(),
+        chain_loader=_chain(dte=10),
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+        target_dte=10,
+        target_dte_low=7,
+        target_dte_high=14,
+    )
+    assert len(skips) == 0 and len(pnl) == 1
+    row = pnl.iloc[0]
+    assert row["dte"] == 10
+    assert bool(row["is_credit"]) is True
+
+
+def test_put_credit_vertical_dte_band_picks_nearest_to_target() -> None:
+    # Two expiries (dte 10 and 41): the weekly [7, 14]@10 band must select the
+    # 10-dte expiry; the frozen default [25, 45]@35 must select the 41-dte one.
+    near_expiry = "2024-01-12"  # TRADE_DATE + 10 days
+
+    def _two_expiry_chain(_t: str, _d: dt.date) -> pd.DataFrame:
+        far = _chain()("SPY", TRADE_DATE)
+        near = _chain(dte=10)("SPY", TRADE_DATE)
+        near = near.assign(expirDate=near_expiry)
+        return pd.concat([near, far], ignore_index=True)
+
+    weekly, _ = simulate_put_credit_vertical_pnl(
+        _triggers(),
+        chain_loader=_two_expiry_chain,
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+        target_dte=10,
+        target_dte_low=7,
+        target_dte_high=14,
+    )
+    assert weekly.iloc[0]["dte"] == 10
+    assert pd.Timestamp(weekly.iloc[0]["expiry"]) == pd.Timestamp(near_expiry)
+
+    frozen, _ = simulate_put_credit_vertical_pnl(
+        _triggers(),
+        chain_loader=_two_expiry_chain,
+        underlying_loader=_underlying(100.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    assert frozen.iloc[0]["dte"] == 41
+    assert pd.Timestamp(frozen.iloc[0]["expiry"]) == pd.Timestamp(EXPIRY_STR)
+
+
 def test_configurable_deltas_change_selected_strikes() -> None:
     import json
 

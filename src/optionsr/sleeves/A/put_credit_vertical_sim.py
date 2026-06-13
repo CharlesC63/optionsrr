@@ -42,6 +42,14 @@ LOGGER = logging.getLogger("sleeve_A.put_credit_vertical_sim")
 DEFAULT_SHORT_DELTA = 0.30  # |put delta| of the short (higher-strike) put
 DEFAULT_LONG_DELTA = 0.15  # |put delta| of the long (lower-strike) put
 
+# Frozen expiry-selection defaults (the PR-SIM-01 convention), applied when no
+# per-edge policy is passed. PR-SYS-WIRES-046 moved the DTE params to the
+# debit-vertical ``| None = None`` convention so a campaign can price the
+# expiry band its spec pre-registered (EDGE-15: 7-14 around a 10-DTE target).
+DEFAULT_TARGET_DTE_LOW = 25
+DEFAULT_TARGET_DTE_HIGH = 45
+DEFAULT_TARGET_DTE = 35
+
 
 class PutCreditVerticalSimSkip(OptionSimSkip):
     """Raised internally to short-circuit a single put-credit-vertical event."""
@@ -55,18 +63,25 @@ def simulate_put_credit_vertical_pnl(
     cost_model: CostModel | None = None,
     long_delta: float | None = None,
     short_delta: float | None = None,
-    target_dte_low: int = 25,
-    target_dte_high: int = 45,
-    target_dte: int = 35,
+    target_dte_low: int | None = None,
+    target_dte_high: int | None = None,
+    target_dte: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate bull-put-spread PnL on a ``ticker``/``trade_date`` trigger panel.
 
     Short put |delta| = ``short_delta`` (default 0.30); long put |delta| =
-    ``long_delta`` (default 0.15), strictly below the short strike. Returns
-    ``(pnl_df, skips_df)`` with :data:`PNL_COLUMNS` / :data:`SKIP_COLUMNS`.
+    ``long_delta`` (default 0.15), strictly below the short strike. The
+    ``target_dte*`` expiry policy follows the debit-vertical None-defaulting
+    convention (PR-SYS-WIRES-046): ``None`` keeps the frozen 25-45/35 band;
+    a campaign passes its pre-registered band through the runner (EDGE-15:
+    7-14 around a 10-DTE target). Returns ``(pnl_df, skips_df)`` with
+    :data:`PNL_COLUMNS` / :data:`SKIP_COLUMNS`.
     """
     ld = DEFAULT_LONG_DELTA if long_delta is None else float(long_delta)
     sd = DEFAULT_SHORT_DELTA if short_delta is None else float(short_delta)
+    dte_low = DEFAULT_TARGET_DTE_LOW if target_dte_low is None else int(target_dte_low)
+    dte_high = DEFAULT_TARGET_DTE_HIGH if target_dte_high is None else int(target_dte_high)
+    dte_target = DEFAULT_TARGET_DTE if target_dte is None else int(target_dte)
 
     def price_one(
         *,
@@ -80,9 +95,9 @@ def simulate_put_credit_vertical_pnl(
             chain_loader,
             ticker=ticker,
             trade_date=trade_date,
-            low=target_dte_low,
-            high=target_dte_high,
-            target=target_dte,
+            low=dte_low,
+            high=dte_high,
+            target=dte_target,
         )
         short_leg = pick_put_by_abs_delta(exp_chain, target_abs_delta=sd)
         short_K = float(short_leg["strike"])

@@ -760,12 +760,15 @@ class EdgeCampaignRunner:
                 underlying_loader=underlying_loader,
                 cost_bps=self._cost_bps,
             )
-        elif spec.structure == "debit_vertical":
-            # PR-SIM-DV-FIX: the debit-vertical sim joins the PR-SIM-01
-            # configurable convention (None -> the sim's frozen 0.50/0.30,
-            # 18-28/23 defaults) and additionally takes the edge's expiry
-            # policy, so a campaign prices the deltas/DTE its spec
-            # pre-registered (EDGE-13: 0.40/0.20 at ~30 DTE). The runner's
+        elif spec.structure in ("debit_vertical", "put_credit_vertical"):
+            # PR-SIM-DV-FIX (debit_vertical) / PR-SYS-WIRES-046
+            # (put_credit_vertical): these sims take the None-defaulting
+            # expiry policy on top of the PR-SIM-01 configurable deltas
+            # (None -> the sims' frozen defaults: 0.50/0.30 @ 18-28/23 for
+            # the debit vertical; 0.30/0.15 @ 25-45/35 for the put credit
+            # vertical), so a campaign prices the deltas/DTE its spec
+            # pre-registered (EDGE-13: 0.40/0.20 at ~30 DTE; EDGE-15:
+            # 0.30/0.15 in the 7-14 weekly band). The runner's
             # [ticker, trade_date] frame (the LOCK-031 structural unit)
             # carries no exit_date — the sim self-determines the hold
             # (to the chosen expiry), like every other wired structure.
@@ -781,12 +784,13 @@ class EdgeCampaignRunner:
                 target_dte_high=spec.target_dte_high,
             )
         else:
-            # The five PR-SIM-01 structures share one signature and accept the
-            # edge's configurable strike deltas (None -> the sim's own default).
-            # Their DTE windows stay the sims' own typed defaults: the spec's
-            # target_dte* fields are forwarded only on the debit_vertical
-            # branch today (the five sims' DTE params are typed ints, not
-            # None-defaulting — extending the convention is a follow-up PR).
+            # The remaining four PR-SIM-01 structures share one signature and
+            # accept the edge's configurable strike deltas (None -> the sim's
+            # own default). Their DTE windows stay the sims' own typed
+            # defaults: the spec's target_dte* fields are forwarded only on
+            # the branches above today (the four sims' DTE params are typed
+            # ints, not None-defaulting — extending the convention is a
+            # follow-up PR).
             pnl_df, _skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
