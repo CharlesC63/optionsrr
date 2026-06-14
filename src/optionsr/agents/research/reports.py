@@ -265,6 +265,13 @@ def _legacy_report(
         f"**Correlation id:** {correlation_id}",
         f"**Hypothesis:** {hypothesis.hypothesis_id}  ·  **Sleeve:** {hypothesis.sleeve_id}",
         f"**Outcome:** {_OUTCOME_LINES.get(outcome, outcome)}",
+        # PR-HYP-GEN-049: surface generated provenance so the Board/report shows
+        # origin. Conditional so EVERY curated report stays byte-identical.
+        *(
+            ["**Provenance:** generated (autonomous discovery — PR-HYP-GEN-049)"]
+            if campaign.generated
+            else []
+        ),
         "",
         "## Edge spec",
         f"- **mechanism:** {hypothesis.mechanism}",

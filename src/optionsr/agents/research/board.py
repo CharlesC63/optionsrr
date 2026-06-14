@@ -129,6 +129,14 @@ def write_auto_promotion_record(
         f"**Sleeve:** {hypothesis.sleeve_id}",
         f"**Hypothesis:** {hypothesis.hypothesis_id} (edge {hypothesis.edge_id})",
         "**Tier:** RESEARCH-RESTART -> current_paper (PAPER ONLY; §16 as amended by LOCK-030)",
+        # PR-HYP-GEN-049: provenance so the Board record shows an edge's origin.
+        # Reads hypothesis.params (campaign is not passed here); conditional so
+        # every curated auto-promo record (and its HASHLOG digest) is unchanged.
+        *(
+            ["**Provenance:** generated (autonomous discovery — PR-HYP-GEN-049)"]
+            if bool(hypothesis.params.get("generated", False))
+            else []
+        ),
         "",
         "## Deterministic advancement gate (binding)",
         f"- verdict: **{gate.verdict}** (advanced={gate.advanced})",
