@@ -1,0 +1,37 @@
+# Generative-hypothesis policy (PR-HYP-GEN-049 / GENERATIVE_HYPOTHESIS_2026-06-12).
+#
+# Operator-tunable generation policy for the autonomous discovery arm. These are
+# POLICY DATA, not gate constants: the four-metric ship-rule thresholds
+# (AUC >= 0.55, path-IC >= 0.04, DSR > 0.95, net Sharpe > 1.0) live ONLY in
+# lib/afml/gates.py and are NOT touched here (LOCK-027 section 7). A
+# missing/partial file falls back to the conservative defaults baked into
+# GeneratedHypothesisConfig, mirroring the other research fail-safe loaders.
+#
+# Generation is OFF by default regardless of this file: it activates only when
+# the operator sets HYPOTHESIS_GENERATIVE=1 (a switch separate from the
+# FABLE5_HYPOTHESIS model flag). With the switch off, behaviour is byte-identical
+# to the curated-only Hypothesis agent.
+schema_version: 1
+
+# Periodic cadence: even with curated runnable edges available, every Nth
+# propose() call attempts one generation (the discovery arm keeps flowing). The
+# dominant trigger remains backlog-exhaustion (no runnable curated candidate);
+# retest-queued edges parked on data legitimately count as "not runnable".
+generate_every: 5
+
+# Rate limits (cost + multiplicity discipline). At most one admitted generated
+# edge per cycle (structurally guaranteed — one generative call per cycle) and at
+# most this many admitted within the rolling window. The rolling check runs
+# BEFORE the model call, so a rate-limited cycle spends nothing.
+max_admits_per_cycle: 1
+max_admits_per_rolling_7d: 3
+rolling_window_days: 7
+
+# Reachability over-firing guard: reject a grid whose MOST-SELECTIVE (largest)
+# cell still fires on more than this fraction of bars, estimated from the
+# column_stats p5/p50/p95 sidecar. This is the FIRST firing-rate convention in
+# the repo (no prior precedent); it is anchored to the percentile sidecar and is
+# the generation-time analogue of the per-system reachability test + the EDGE-01
+# unreachable-threshold lesson (which guard the OTHER tail — grids beyond the
+# observed max).
+over_firing_max_fraction: 0.90

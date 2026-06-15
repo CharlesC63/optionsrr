@@ -22,12 +22,13 @@ candidate-selection + param-build helpers below ARE unit-tested.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 from optionsr.agents.research.edge_backlog import RUNNABLE, EdgeSpec, spec_for
 from optionsr.agents.research.types import Hypothesis
+from optionsr.lib.activity_log import log_activity
 
 __all__ = [
     "HYPOTHESIS_MODEL",
@@ -85,6 +86,23 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
     # Conditional, so bare-threshold params stay byte-identical.
     if spec.trigger_threshold_grid is not None:
         params["trigger_threshold_grid"] = [float(t) for t in spec.trigger_threshold_grid]
+    # PR-HYP-GEN-049: a GENERATED edge round-trips its FULL spec through params so
+    # the campaign runner rebuilds it identically (spec_for("GEN-…") is None by
+    # design — design-review finding #5). Guarded on spec.generated so EVERY
+    # curated/seed edge's params (and its committed prereg) stay byte-identical.
+    if spec.generated:
+        params["generated"] = True
+        params["title"] = spec.title
+        for field_name in (
+            "long_delta",
+            "short_delta",
+            "target_dte",
+            "target_dte_low",
+            "target_dte_high",
+        ):
+            value = getattr(spec, field_name)
+            if value is not None:
+                params[field_name] = value
     return params
 
 
@@ -98,11 +116,40 @@ class ClaudeHypothesisAgent:
         charter_path: Path | None = None,
         client: object | None = None,
         model: str | None = None,
+        # PR-HYP-GEN-049 generative mode. Default OFF (generative=False) and all
+        # seams None -> propose() is byte-identical to the curated-only agent
+        # (regression-pinned). Production wires these in build_loop_config; the
+        # operator arms generation with HYPOTHESIS_GENERATIVE=1 separately from
+        # the FABLE5_HYPOTHESIS model flag.
+        generative: bool = False,
+        inventory_fn: Callable[[], object] | None = None,
+        discovery_window: tuple[object, object] | None = None,
+        oos_window: tuple[object, object] | None = None,
+        coverage_registry_path: Path | None = None,
+        generated_registry_path: Path | None = None,
+        backlog_append_path: Path | None = None,
+        cadence_path: Path | None = None,
+        generative_config_path: Path | None = None,
+        trial_count_fn: Callable[[], int] | None = None,
+        now_fn: Callable[[], datetime] | None = None,
+        activity_root: Path | None = None,
     ) -> None:
         self._backlog_path = backlog_path
         self._charter_path = charter_path
         self._model = model
         self._client = client
+        self._generative = generative
+        self._inventory_fn = inventory_fn
+        self._discovery_window = discovery_window
+        self._oos_window = oos_window
+        self._coverage_registry_path = coverage_registry_path
+        self._generated_registry_path = generated_registry_path
+        self._backlog_append_path = backlog_append_path
+        self._cadence_path = cadence_path
+        self._generative_config_path = generative_config_path
+        self._trial_count_fn = trial_count_fn
+        self._now_fn = now_fn or (lambda: datetime.now(UTC))
+        self._activity_root = activity_root
 
     def _resolve_models(self) -> tuple[str, str]:  # pragma: no cover - config path
         """(active, fallback) per the registry claude_models block + feature flag.
@@ -173,10 +220,40 @@ class ClaudeHypothesisAgent:
         *,
         backlog: Sequence[str],
         cemetery_signal_ids: Sequence[str],
-    ) -> Hypothesis | None:  # pragma: no cover - network path
+    ) -> Hypothesis | None:
+        """Draw the next curated edge; else (or on the generation cadence) ORIGINATE one.
+
+        Generative mode (PR-HYP-GEN-049) fires when the curated backlog yields no
+        runnable candidate -- retest-queued edges parked on data legitimately
+        count as "not runnable", so generation activating once curated runnable
+        edges are exhausted is INTENDED -- or every ``generate_every`` cycles.
+        With ``generative=False`` (the default) the cadence counter is never
+        touched and this is byte-identical to the curated-only agent.
+        """
+        force_generate = False
+        if self._generative:
+            calls = self._bump_cadence()
+            every = self._gen_config().generate_every
+            force_generate = every > 0 and calls % every == 0
+
         edge_id = next_candidate_edge(backlog, cemetery_signal_ids)
-        if edge_id is None:
-            return None  # every backlog edge is under a moratorium
+        if edge_id is not None and not force_generate:
+            return self._propose_curated(edge_id)
+
+        if self._generative:
+            generated = self._try_generate(backlog, cemetery_signal_ids)
+            if generated is not None:
+                return generated
+
+        # Generation not triggered / not admitted this cycle: fall back to any
+        # available curated candidate (a forced-cadence cycle still proposes the
+        # runnable curated edge if generation produced nothing admissible).
+        if edge_id is not None:
+            return self._propose_curated(edge_id)
+        return None
+
+    def _propose_curated(self, edge_id: str) -> Hypothesis | None:  # pragma: no cover - network
+        """The curated path: draw the seed spec, sharpen its mechanism, build a Hypothesis."""
         spec = spec_for(edge_id)
         if spec is None:
             return None  # unknown edge id -> skip rather than guess a structure
@@ -189,8 +266,291 @@ class ClaudeHypothesisAgent:
                 sleeve_id=edge_id,
                 edge_id=edge_id,
                 mechanism=mechanism,
-                as_of=datetime.now(UTC),
+                as_of=self._now_fn(),
                 params=spec_to_params(spec),
             )
         except ValueError:
             return None
+
+    # -- generative mode (PR-HYP-GEN-049) -------------------------------------
+    def _gen_config(self) -> object:
+        from optionsr.agents.research.generated_hypothesis import GeneratedHypothesisConfig
+
+        return GeneratedHypothesisConfig.from_yaml(self._generative_config_path)
+
+    def _try_generate(
+        self, backlog: Sequence[str], cemetery_signal_ids: Sequence[str]
+    ) -> Hypothesis | None:
+        """One generative attempt: rate-limit -> prompt -> parse -> validate -> admit.
+
+        At most ONE model call plus ONE (syntactic-only) repair pass. Substantive
+        rejections (moratorium / coverage / reachability / over-firing / mechanism
+        echo / id collision) are TERMINAL -- never fed back to the model (that
+        teaches evasion). Returns the admitted ``Hypothesis`` (generated=True) or
+        ``None`` (rate-limited / un-admittable / seams not wired).
+        """
+        from optionsr.agents.research import generated_hypothesis as gh
+        from optionsr.agents.research.campaign_runner import _STRUCTURES_WITH_ENGINE
+
+        if self._inventory_fn is None or self._discovery_window is None or self._oos_window is None:
+            return None  # generation seams not wired -> cannot generate safely
+
+        cfg = self._gen_config()
+        now = self._now_fn()
+        cid = f"GEN-{uuid.uuid4().hex[:12]}"
+        registry = gh.read_generated_registry(self._generated_registry_path)
+
+        # Rolling rate limit, checked BEFORE the model call (cost discipline).
+        recent = gh.recent_admission_count(registry, now=now, window_days=cfg.rolling_window_days)
+        if recent >= cfg.max_admits_per_rolling_7d:
+            self._log(
+                "research.edge_generation_rejected",
+                correlation_id=cid,
+                reasons=["rate_limited"],
+                recent_admissions=recent,
+                repaired=False,
+            )
+            return None
+
+        inventory = self._inventory_fn()
+        occupied = gh.occupied_column_keys(
+            set(backlog) | set(cemetery_signal_ids), generated_registry=registry
+        )
+        existing_ids = {e.get("edge_id") for e in registry if isinstance(e.get("edge_id"), str)}
+        existing_ids |= set(backlog)
+
+        prompt = gh.build_generation_prompt(
+            charter=self._charter_text(),
+            inventory=inventory,
+            structures_with_engine=_STRUCTURES_WITH_ENGINE,
+            # The model's do-not-re-propose list must match the validator's
+            # `occupied` set (active backlog + cemetery + retest) so it never
+            # wastes a generation on a guaranteed moratorium reject.
+            cemetery_context=self._cemetery_context(
+                set(backlog) | set(cemetery_signal_ids), registry
+            ),
+            retest_context=[],
+            trial_manifest_count=self._trial_count(),
+            config=cfg,
+        )
+
+        repaired = False
+        raw = self._call_model(prompt, correlation_id=cid)
+        proposal, err = self._parse(raw)
+        if proposal is None:  # SYNTACTIC parse failure -> the one repair pass
+            raw = self._call_model(self._repair_prompt(prompt, err), correlation_id=cid)
+            repaired = True
+            proposal, err = self._parse(raw)
+            if proposal is None:
+                self._log(
+                    "research.edge_generation_rejected",
+                    correlation_id=cid,
+                    reasons=["malformed_json"],
+                    detail=err[:300],
+                    repaired=repaired,
+                )
+                return None
+
+        outcome = self._validate(proposal, inventory, occupied, existing_ids, cfg)
+        if not outcome.ok and outcome.repairable and not repaired:
+            # SYNTACTIC-only validation failure -> the one repair pass.
+            errs = "; ".join(r.message for r in outcome.rejections)
+            raw = self._call_model(self._repair_prompt(prompt, errs), correlation_id=cid)
+            repaired = True
+            proposal, err = self._parse(raw)
+            if proposal is None:
+                self._log(
+                    "research.edge_generation_rejected",
+                    correlation_id=cid,
+                    reasons=["malformed_json"],
+                    detail=err[:300],
+                    repaired=repaired,
+                )
+                return None
+            outcome = self._validate(proposal, inventory, occupied, existing_ids, cfg)
+
+        if not outcome.ok:
+            self._log(
+                "research.edge_generation_rejected",
+                correlation_id=cid,
+                reasons=[r.code for r in outcome.rejections],
+                kinds=[r.kind for r in outcome.rejections],
+                repaired=repaired,
+            )
+            return None
+
+        spec = outcome.edge_spec
+        assert spec is not None  # ok -> spec is set (validate contract)
+        if self._generated_registry_path is not None:
+            gh.append_generated_registry(
+                self._generated_registry_path,
+                edge_id=spec.edge_id,
+                dataset=spec.dataset,
+                trigger_column=spec.trigger_column,
+                trigger_op=spec.trigger_op,
+                trigger_threshold_grid=spec.trigger_threshold_grid or (),
+                structure=spec.structure,
+                universe=spec.universe,
+                correlation_id=cid,
+                now=now,
+            )
+        if self._backlog_append_path is not None:
+            gh.append_edge_backlog(self._backlog_append_path, proposal, correlation_id=cid, now=now)
+        self._log(
+            "research.edge_generated",
+            correlation_id=cid,
+            edge_id=spec.edge_id,
+            dataset=spec.dataset,
+            trigger_column=spec.trigger_column,
+            structure=spec.structure,
+            repaired=repaired,
+        )
+        try:
+            return Hypothesis(
+                hypothesis_id=f"H-{uuid.uuid4().hex[:8]}",
+                sleeve_id=spec.edge_id,
+                edge_id=spec.edge_id,
+                mechanism=spec.mechanism,
+                as_of=now,
+                params=spec_to_params(spec),
+            )
+        except ValueError:
+            return None
+
+    def _validate(
+        self,
+        proposal: object,
+        inventory: object,
+        occupied: set[tuple[str, str, str]],
+        existing_ids: set[str],
+        cfg: object,
+    ) -> object:
+        from optionsr.agents.research.campaign_runner import _STRUCTURES_WITH_ENGINE
+        from optionsr.agents.research.generated_hypothesis import validate_generated_proposal
+
+        return validate_generated_proposal(
+            proposal,  # type: ignore[arg-type]
+            inventory=inventory,  # type: ignore[arg-type]
+            discovery_window=self._discovery_window,  # type: ignore[arg-type]
+            oos_window=self._oos_window,  # type: ignore[arg-type]
+            occupied=occupied,
+            structures_with_engine=_STRUCTURES_WITH_ENGINE,
+            config=cfg,  # type: ignore[arg-type]
+            coverage_registry_path=self._coverage_registry_path,
+            existing_ids=existing_ids,
+        )
+
+    def _parse(self, raw: str) -> tuple[object | None, str]:
+        from optionsr.agents.research.generated_hypothesis import (
+            GeneratedProposalError,
+            parse_generated_proposal,
+        )
+
+        try:
+            return parse_generated_proposal(raw), ""
+        except GeneratedProposalError as exc:
+            return None, str(exc)
+
+    def _call_model(self, prompt: str, *, correlation_id: str) -> str:
+        """One generative model call through the cost-ledgered fallback wrapper."""
+        from optionsr.agents.research.auth import messages_create_with_fallback
+
+        client = self._ensure_client()
+        active, fallback = self._resolve_models()
+        resp, _used = messages_create_with_fallback(
+            client,
+            role=HYPOTHESIS_ROLE,
+            primary=active,
+            fallback=fallback,
+            correlation_id=correlation_id,
+            activity_root=self._activity_root,
+            max_tokens=2000,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return "".join(getattr(b, "text", "") for b in resp.content)  # type: ignore[attr-defined]
+
+    def _repair_prompt(self, original: str, errors: str) -> str:
+        return (
+            original
+            + "\n\n=== REPAIR (one attempt) ===\nYour previous reply was rejected for SYNTACTIC "
+            "reasons ONLY. Fix exactly these and resend the FULL strict JSON object (no prose, no "
+            "code fence):\n" + errors[:1500] + "\nReturn ONLY the corrected strict JSON object."
+        )
+
+    def _charter_text(self) -> str:
+        if self._charter_path is not None and Path(self._charter_path).is_file():
+            return Path(self._charter_path).read_text(encoding="utf-8")
+        return "(edge-design charter unavailable)"
+
+    def _trial_count(self) -> int:
+        if self._trial_count_fn is None:
+            return 0
+        try:
+            return int(self._trial_count_fn())
+        except Exception:
+            return 0
+
+    def _cemetery_context(
+        self, ids: Sequence[str], registry: Sequence[dict[str, object]]
+    ) -> list[dict[str, object]]:
+        """Resolve skip ids to their triggers for the prompt's do-not-re-propose list."""
+        reg = {e.get("edge_id"): e for e in registry if isinstance(e.get("edge_id"), str)}
+        ctx: list[dict[str, object]] = []
+        for sid in sorted(set(ids)):
+            spec = spec_for(sid)
+            if spec is not None:
+                ctx.append(
+                    {
+                        "edge_id": sid,
+                        "dataset": spec.dataset,
+                        "trigger_column": spec.trigger_column,
+                        "trigger_op": spec.trigger_op,
+                        "reason": "curated/retired",
+                    }
+                )
+            elif sid in reg:
+                entry = reg[sid]
+                ctx.append(
+                    {
+                        "edge_id": sid,
+                        "dataset": entry.get("dataset", ""),
+                        "trigger_column": entry.get("trigger_column", ""),
+                        "trigger_op": entry.get("trigger_op", ">"),
+                        "reason": "generated/retired",
+                    }
+                )
+        return ctx
+
+    def _bump_cadence(self) -> int:
+        """Increment + return the persistent propose-call counter (generative only).
+
+        ``cadence_path=None`` -> returns 1 every call, so the cadence trigger only
+        fires when ``generate_every == 1`` (effectively: no periodic cadence, only
+        the backlog-exhausted trigger). Production wires the path.
+        """
+        import json
+
+        if self._cadence_path is None:
+            return 1
+        p = Path(self._cadence_path)
+        n = 0
+        if p.is_file():
+            try:
+                n = int(json.loads(p.read_text(encoding="utf-8")).get("propose_calls", 0))
+            except (OSError, ValueError, TypeError):
+                n = 0
+        n += 1
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"propose_calls": n}), encoding="utf-8")
+        return n
+
+    def _log(self, event: str, *, correlation_id: str, **fields: object) -> None:
+        log_activity(
+            event,
+            domain="research",
+            env="research",
+            actor="research_loop",
+            correlation_id=correlation_id,
+            activity_root=self._activity_root,
+            **fields,
+        )

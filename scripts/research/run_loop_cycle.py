@@ -76,6 +76,15 @@ _RETEST_QUEUE_PATH = _RESEARCH_DIR / "retest_queue.md"
 # floor schedule) is config DATA, ratified by the Board on this PR.
 _GENERATED_TRIAL_MANIFEST = _REPO_ROOT / "optionsr_logs" / "generated_trial_manifest.json"
 _GENERATED_MULTIPLICITY_CONFIG = _REPO_ROOT / "config" / "generated_multiplicity.yaml"
+# PR-HYP-GEN-049 generative-mode seams. The registry (durable GEN--id ->
+# dataset+column+op resolution + rolling rate-limit store) and the cadence
+# counter live under optionsr_logs/research/; the column_stats reachability
+# sidecar caches the lake materialisation; the policy lives in config/.
+_GLOBAL_TRIAL_MANIFEST = _REPO_ROOT / "optionsr_logs" / "trial_manifest.json"
+_GENERATED_EDGES_REGISTRY = _RESEARCH_DIR / "generated_edges.json"
+_COLUMN_STATS_CACHE = _RESEARCH_DIR / "column_stats.json"
+_GENERATION_CADENCE = _RESEARCH_DIR / "generation_cadence.json"
+_GENERATIVE_CONFIG = _REPO_ROOT / "config" / "generated_hypothesis.yaml"
 _ACTIVITY_ROOT = Path(
     os.environ.get("OPTIONSRR_ACTIVITY_ROOT", "").strip()
     or str(_REPO_ROOT / "optionsr_logs" / "activity")
@@ -260,6 +269,117 @@ def _make_generated_family_seams() -> tuple[Callable[[int], int], Callable[..., 
     return _count, _increment
 
 
+def _generative_armed() -> bool:
+    """Whether generative mode is armed (PR-HYP-GEN-049).
+
+    A SEPARATE switch from both the loop ENABLED flag and the FABLE5_HYPOTHESIS
+    model flag — the operator arms self-proposing edges EXPLICITLY. Default OFF ->
+    the Hypothesis agent is byte-identical to the curated-only agent.
+    """
+    return os.environ.get("HYPOTHESIS_GENERATIVE", "").strip().lower() in ("1", "true", "yes")
+
+
+def _read_global_trial_count() -> int:
+    """Best-effort read of the global trial-manifest count (advisory prompt context)."""
+    import json
+
+    try:
+        data = json.loads(_GLOBAL_TRIAL_MANIFEST.read_text(encoding="utf-8"))
+        return int(data.get("n", 0))
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
+def _make_inventory_fn() -> Callable[[], Any]:
+    """Bind the production runnable-inventory builder (lake + system-score samplers).
+
+    The lake materialisation is heavy and is cached to ``column_stats.json`` by
+    :func:`build_runnable_inventory`; the per-cycle coverage annotation is cheap
+    (reads the registry yaml). Samplers fail SOFT (a dataset that cannot load is
+    simply absent from the inventory), never raising into the loop.
+    """
+
+    def _column_stats(series: Any) -> Any:
+        from optionsr.agents.research.generated_hypothesis import ColumnStats
+
+        s = series.dropna()
+        return ColumnStats(
+            min=float(s.min()),
+            p5=float(s.quantile(0.05)),
+            p50=float(s.quantile(0.50)),
+            p95=float(s.quantile(0.95)),
+            max=float(s.max()),
+            n=int(len(s)),
+        )
+
+    def _lake_stats() -> dict[str, dict[str, Any]]:
+        import pandas as pd
+
+        from optionsr.data.orats_lake import DATASETS, load_iv
+
+        out: dict[str, dict[str, Any]] = {}
+        for dataset in sorted(DATASETS):
+            if dataset == "strikes":  # raw per-contract chain, not a trigger series
+                continue
+            try:
+                df = load_iv("SPY", dataset, start=_DISCOVERY_WINDOW[0], end=_DISCOVERY_WINDOW[1])
+            except Exception:
+                continue
+            if df is None or len(df) == 0:
+                continue
+            cols: dict[str, Any] = {}
+            for col in df.columns:
+                series = pd.to_numeric(df[col], errors="coerce").dropna()
+                if len(series) < 30:  # too few points to summarise a distribution
+                    continue
+                cols[col] = _column_stats(series)
+            if cols:
+                out[dataset] = cols
+        return out
+
+    def _system_stats() -> dict[str, dict[str, Any]]:
+        import pandas as pd
+
+        from optionsr.sleeves.registry import (
+            SYSTEM_DATASET_PREFIX,
+            SYSTEM_SCORES,
+            load_system_scores,
+        )
+
+        out: dict[str, dict[str, Any]] = {}
+        for system_id in sorted(SYSTEM_SCORES):
+            dataset = f"{SYSTEM_DATASET_PREFIX}{system_id}"
+            try:
+                df = load_system_scores(
+                    "SPY", dataset, start=_DISCOVERY_WINDOW[0], end=_DISCOVERY_WINDOW[1]
+                )
+            except Exception:
+                continue
+            if df is None or len(df) == 0 or "system_score" not in df.columns:
+                continue
+            series = pd.to_numeric(df["system_score"], errors="coerce").dropna()
+            if len(series) < 30:
+                continue
+            out[dataset] = {"system_score": _column_stats(series)}
+        return out
+
+    def _inventory() -> Any:
+        from optionsr.agents.research.generated_hypothesis import build_runnable_inventory
+        from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+        return build_runnable_inventory(
+            discovery_window=_DISCOVERY_WINDOW,
+            oos_window=_OOS_WINDOW,
+            lake_stats_fn=_lake_stats,
+            system_stats_fn=_system_stats,
+            chain_universe=CHAIN_UNIVERSE,
+            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+            cache_path=_COLUMN_STATS_CACHE,
+        )
+
+    return _inventory
+
+
 def _push_evidence_ref(*, correlation_id: str = "prereg-push") -> None:
     """Best-effort push of HEAD to the append-only evidence branch.
 
@@ -358,9 +478,26 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
         cap_state_file=_CAP_STATE,
     )
+    # PR-HYP-GEN-049: generative mode is armed by HYPOTHESIS_GENERATIVE only
+    # (separate from the loop ENABLED flag and the FABLE5_HYPOTHESIS model flag).
+    # OFF -> the agent is byte-identical to the curated-only Hypothesis agent;
+    # the inventory sampler is bound only when armed (it touches the lake).
+    _generative = _generative_armed()
     return LoopConfig(
         hypothesis_agent=ClaudeHypothesisAgent(
-            backlog_path=_BACKLOG_PATH, charter_path=_CHARTER_PATH
+            backlog_path=_BACKLOG_PATH,
+            charter_path=_CHARTER_PATH,
+            generative=_generative,
+            inventory_fn=_make_inventory_fn() if _generative else None,
+            discovery_window=_DISCOVERY_WINDOW,
+            oos_window=_OOS_WINDOW,
+            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+            generated_registry_path=_GENERATED_EDGES_REGISTRY,
+            backlog_append_path=_BACKLOG_PATH,
+            cadence_path=_GENERATION_CADENCE,
+            generative_config_path=_GENERATIVE_CONFIG,
+            trial_count_fn=_read_global_trial_count,
+            activity_root=_ACTIVITY_ROOT,
         ),
         campaign_runner=EdgeCampaignRunner(
             discovery_window=_DISCOVERY_WINDOW,

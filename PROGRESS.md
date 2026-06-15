@@ -4,6 +4,51 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+## 2026-06-14 · Devs (runtime / discovery arm) · PR-HYP-GEN-049 — generative hypothesis mode: the fund originates its own edges (GENERATIVE_HYPOTHESIS_2026-06-12)
+
+Branch: `pr/hyp-gen-049` off `main` `cc2a78b` (which includes #156 grid, PR-DATA-TRUST-048,
+LOCK-035 / PR-GATE-GLOBAL-MULTIPLICITY #161, and LOCK-036 / PR-GEN-MANIFEST-DURABILITY #162). This
+PR flips the switch the multiplicity work installed: `ClaudeHypothesisAgent` can now ORIGINATE a
+novel, mechanism-first edge spec — the discovery arm — inside every existing safety boundary. OFF by
+default and byte-identical to the curated-only agent until the operator arms `HYPOTHESIS_GENERATIVE`.
+
+- **Operator authority + off-by-default switch (D1/D3).** Generation is dormant until
+  `HYPOTHESIS_GENERATIVE=1` (a switch separate from the `FABLE5_HYPOTHESIS` model flag). With it off,
+  the cadence counter is never touched, no inventory is sampled, no registry/backlog is written, and
+  `EdgeSpec.generated` is never set — regression-pinned byte-identical (303 research tests green).
+- **Deterministic admission core (`generated_hypothesis.py`).** A strict JSON parser + a no-LLM
+  `validate_generated_proposal`: schema-strict; dataset+column must EXIST in a coverage-annotated
+  runnable inventory (never trust the model); structure ∈ the wired-engine allowlist; grid ascending
+  + greater-than-only; universe ⊆ chain universe; column-level cemetery/retest/backlog moratorium
+  (GEN--id-aware via a durable registry — design-review finding #2); coverage gap at admission
+  (finding #3); reachability + over-firing oracle off a `column_stats` p5/p50/p95 sidecar (finding
+  #4); mechanism non-empty / not a template echo.
+- **Rate + cost limits (D2).** ≤1 admit/cycle (structural) and ≤3/rolling-7-days (checked BEFORE the
+  model call — a rate-limited cycle spends nothing); the single repair pass is SYNTACTIC-ONLY
+  (substantive rejections are terminal — feeding them back teaches evasion, finding #6). Every
+  generative call routes through `messages_create_with_fallback` (cost-ledgered).
+- **The only judging change is the stricter `n_study` (D3).** An admitted edge sets `generated=True`,
+  carried through `hypothesis.params` to the campaign runner (rebuilt DIRECTLY — `spec_for("GEN-…")`
+  is None by design, finding #5) and the loop, activating the LOCK-035/036 generated-family
+  deflation. `lib/afml/gates.py` and the four-metric thresholds are untouched.
+- **Provenance + human-LOCK roster boundary (D4).** The edge report + auto-promo record carry a
+  `generated` provenance line (conditional, so curated artifacts stay byte-identical) so the Board
+  sees origin. Paper promotion is autonomous per LOCK-030; roster/book membership for a gate-passing
+  generated edge remains a HUMAN LOCK.
+- **S7-V5 no-execution invariant.** Generated text reaches only `json.loads`, dataclass fields,
+  markdown `write_text`, and the next prompt — never an eval/exec/os.system/subprocess sink; the
+  `GEN-` id is regex-pinned. First executable assertion of the FABLE5_FULL_AUDIT §7.5 grade.
+
+Verification: new generative suite 46 passed; full research suite 303 passed / 2 skipped (curated
+path, reports, board, golden pins byte-identical); full repo suite 3328 passed / 16 skipped / 2
+xfailed (the 5 `tests/scripts/test_compute_ship_metrics.py` failures are a LOCAL editable-install
+subprocess artifact — they pass after `uv pip install -e .`, exactly as CI's `uv sync --extra dev`
+does); ruff check + format clean; `lib/afml/**` and `gates.py` untouched. Decision record
+`GENERATIVE_HYPOTHESIS_2026-06-12.md` added (not a LOCK; no lock_manifest re-pin). Do not self-merge
+— three-Opus Board first.
+
+---
+
 ## 2026-06-14 · Devs (Lead) · PR-GEN-MANIFEST-DURABILITY — git-durable, fail-closed generated counter (LOCK-036)
 
 Branch: `pr/gen-manifest-durability` off `main` `fc944cc` (which includes
