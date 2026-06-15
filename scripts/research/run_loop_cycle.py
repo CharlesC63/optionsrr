@@ -82,6 +82,10 @@ _GENERATED_MULTIPLICITY_CONFIG = _REPO_ROOT / "config" / "generated_multiplicity
 # sidecar caches the lake materialisation; the policy lives in config/.
 _GLOBAL_TRIAL_MANIFEST = _REPO_ROOT / "optionsr_logs" / "trial_manifest.json"
 _GENERATED_EDGES_REGISTRY = _RESEARCH_DIR / "generated_edges.json"
+# Durable, committed audit log of EVERY rejected generative proposal (full JSON +
+# reasons/kinds + correlation_id). Distinct from the gitignored activity ledger so
+# the audit trail rides the loop's evidence-branch push (PR-GEN-HANDSHAKE-FIXES).
+_GENERATED_REJECTIONS = _RESEARCH_DIR / "generated_rejections.jsonl"
 _COLUMN_STATS_CACHE = _RESEARCH_DIR / "column_stats.json"
 _GENERATION_CADENCE = _RESEARCH_DIR / "generation_cadence.json"
 _GENERATIVE_CONFIG = _REPO_ROOT / "config" / "generated_hypothesis.yaml"
@@ -309,7 +313,7 @@ def _make_inventory_fn() -> Callable[[], Any]:
             p50=float(s.quantile(0.50)),
             p95=float(s.quantile(0.95)),
             max=float(s.max()),
-            n=int(len(s)),
+            n=len(s),
         )
 
     def _lake_stats() -> dict[str, dict[str, Any]]:
@@ -494,6 +498,7 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             generated_registry_path=_GENERATED_EDGES_REGISTRY,
             backlog_append_path=_BACKLOG_PATH,
+            rejection_log_path=_GENERATED_REJECTIONS,
             cadence_path=_GENERATION_CADENCE,
             generative_config_path=_GENERATIVE_CONFIG,
             trial_count_fn=_read_global_trial_count,
@@ -622,7 +627,7 @@ def main() -> int:
             error=str(exc)[:500],
         )
         print(
-            f"research-loop: CYCLE ERROR -- cid={last_cid[0]} " f"{type(exc).__name__}: {exc}",
+            f"research-loop: CYCLE ERROR -- cid={last_cid[0]} {type(exc).__name__}: {exc}",
             file=sys.stderr,
         )
         raise

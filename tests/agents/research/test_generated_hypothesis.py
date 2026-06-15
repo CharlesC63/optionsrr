@@ -774,3 +774,161 @@ def test_metachar_edge_id_is_rejected_before_any_subprocess(no_gaps: Path) -> No
         assert not gh.GEN_ID_RE.match(bad)
         out = _validate(_parse(edge_id=bad), no_gaps_registry=no_gaps)
         assert any(r.code == "bad_edge_id" for r in out.rejections)
+
+
+# =====================================================================================
+# PR-GEN-HANDSHAKE-FIXES item 1: dataset-qualified trigger_column handshake
+# =====================================================================================
+def test_canonicalize_strips_own_dataset_prefix() -> None:
+    # The GEN-84f3f2aa787f smoke shape: dataset="cores", trigger_column="cores.<col>".
+    c = gh.canonicalize_trigger_column(_parse(trigger_column="cores.gen_test_col"))
+    assert c.trigger_column == "gen_test_col"
+
+
+def test_canonicalize_is_idempotent_and_leaves_bare_unchanged() -> None:
+    assert gh.canonicalize_trigger_column(_parse()).trigger_column == "gen_test_col"
+    once = gh.canonicalize_trigger_column(_parse(trigger_column="cores.gen_test_col"))
+    assert gh.canonicalize_trigger_column(once).trigger_column == "gen_test_col"
+
+
+def test_canonicalize_leaves_mismatched_prefix_untouched() -> None:
+    # dataset is "cores"; a "hvs."-prefixed column is NOT this proposal's own prefix.
+    c = gh.canonicalize_trigger_column(_parse(trigger_column="hvs.gen_test_col"))
+    assert c.trigger_column == "hvs.gen_test_col"
+
+
+def test_validate_admits_dataset_prefixed_trigger_column(no_gaps: Path) -> None:
+    # The load-bearing fix: the merged smoke would now ADMIT. The admitted EdgeSpec
+    # carries the BARE column so the campaign runner resolves the real lake column.
+    out = _validate(_parse(trigger_column="cores.gen_test_col"), no_gaps_registry=no_gaps)
+    assert out.ok and out.edge_spec is not None
+    assert out.edge_spec.trigger_column == "gen_test_col"
+
+
+def test_validate_rejects_mismatched_dataset_prefix(no_gaps: Path) -> None:
+    # A prefix that is NOT the proposal's own dataset is never stripped -> still rejects.
+    out = _validate(_parse(trigger_column="hvs.gen_test_col"), no_gaps_registry=no_gaps)
+    assert any(r.code == "unknown_column" and r.kind == "syntactic" for r in out.rejections)
+
+
+def test_unknown_column_feedback_lists_valid_columns(no_gaps: Path) -> None:
+    # Item 1(b): the repair-pass feedback names the valid bare columns for the dataset.
+    out = _validate(_parse(trigger_column="not_a_real_col"), no_gaps_registry=no_gaps)
+    msg = next(r.message for r in out.rejections if r.code == "unknown_column")
+    assert "gen_test_col" in msg  # the one valid bare column in the fixture inventory
+
+
+def test_generation_prompt_instructs_bare_column() -> None:
+    # Item 1(a): the inventory presents dataset + BARE column separately and the schema
+    # text forbids a dataset-prefixed trigger_column (the root cause of the smoke reject).
+    prompt = gh.build_generation_prompt(
+        charter="charter",
+        inventory=_inventory(),
+        structures_with_engine=_STRUCTURES_WITH_ENGINE,
+        cemetery_context=[],
+        retest_context=[],
+        trial_manifest_count=0,
+        config=gh.GeneratedHypothesisConfig(),
+    )
+    assert "dataset=cores  column=gen_test_col" in prompt
+    assert "do NOT prefix the column with the dataset" in prompt
+    assert "cores.gen_test_col" not in prompt  # the dotted inventory display is gone
+
+
+def test_agent_admits_dataset_prefixed_proposal_with_bare_column(tmp_path: Path) -> None:
+    # End-to-end: the model emits a dataset-qualified column; the agent admits it and the
+    # params / registry / backlog all carry the BARE column (no "<ds>.<ds>.<col>" echo).
+    agent = _agent(tmp_path, _proposal_json(trigger_column="cores.gen_test_col"))
+    h = agent.propose(backlog=[], cemetery_signal_ids=[])
+    assert h is not None
+    assert h.params["trigger_column"] == "gen_test_col"
+    reg = gh.read_generated_registry(tmp_path / "generated_edges.json")
+    assert reg[0]["trigger_column"] == "gen_test_col"
+    backlog = (tmp_path / "EDGE_BACKLOG.md").read_text(encoding="utf-8")
+    assert "cores.gen_test_col" in backlog
+    assert "cores.cores.gen_test_col" not in backlog
+
+
+# =====================================================================================
+# PR-GEN-HANDSHAKE-FIXES item 3: durable, committed rejected-proposal audit log
+# =====================================================================================
+def _read_jsonl(p: Path) -> list[dict]:
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def test_append_rejected_proposal_writes_full_payload(tmp_path: Path) -> None:
+    log = tmp_path / "research" / "generated_rejections.jsonl"  # parent dir is created
+    gh.append_rejected_proposal(
+        log,
+        correlation_id="GEN-deadbeef",
+        reasons=["mechanism_echo"],
+        kinds=["substantive"],
+        repaired=False,
+        now=_NOW,
+        proposal=_parse(),
+    )
+    rows = _read_jsonl(log)
+    assert len(rows) == 1
+    assert rows[0]["correlation_id"] == "GEN-deadbeef"
+    assert rows[0]["reasons"] == ["mechanism_echo"]
+    assert rows[0]["kinds"] == ["substantive"]
+    assert rows[0]["proposal"]["edge_id"] == "GEN-cores-gentest-rich"
+    assert rows[0]["proposal"]["trigger_column"] == "gen_test_col"
+
+
+def test_append_rejected_proposal_is_append_only_and_redacts(tmp_path: Path) -> None:
+    log = tmp_path / "generated_rejections.jsonl"
+    gh.append_rejected_proposal(
+        log,
+        correlation_id="GEN-a",
+        reasons=["malformed_json"],
+        repaired=True,
+        now=_NOW,
+        raw='{"api_key": "sk-ant-secret-value-123456"} not json',
+        detail="boom",
+    )
+    gh.append_rejected_proposal(
+        log,
+        correlation_id="GEN-b",
+        reasons=["unknown_column"],
+        kinds=["syntactic"],
+        repaired=False,
+        now=_NOW,
+        proposal=_parse(),
+    )
+    rows = _read_jsonl(log)
+    assert [r["correlation_id"] for r in rows] == ["GEN-a", "GEN-b"]  # append-only, in order
+    assert "sk-ant-secret-value-123456" not in rows[0]["raw"]  # secret-shaped value redacted
+    assert rows[0]["detail"] == "boom"
+
+
+def test_agent_persists_substantive_rejection(tmp_path: Path) -> None:
+    log = tmp_path / "generated_rejections.jsonl"
+    agent = _agent(tmp_path, _proposal_json(mechanism="too short"), rejection_log_path=log)
+    h = agent.propose(backlog=[], cemetery_signal_ids=[])
+    assert h is None  # mechanism echo is substantive -> terminal
+    rows = _read_jsonl(log)
+    assert len(rows) == 1
+    assert "mechanism_echo" in rows[0]["reasons"]
+    assert rows[0]["proposal"]["mechanism"] == "too short"
+    assert rows[0]["proposal"]["edge_id"] == "GEN-cores-gentest-rich"
+
+
+def test_agent_persists_malformed_json_rejection(tmp_path: Path) -> None:
+    log = tmp_path / "generated_rejections.jsonl"
+    # two malformed replies -> repair once, still malformed -> reject; raw text persisted.
+    agent = _agent(tmp_path, "{not json", "{still not json", rejection_log_path=log)
+    h = agent.propose(backlog=[], cemetery_signal_ids=[])
+    assert h is None
+    rows = _read_jsonl(log)
+    assert len(rows) == 1
+    assert rows[0]["reasons"] == ["malformed_json"]
+    assert "still not json" in rows[0]["raw"]
+    assert "proposal" not in rows[0]  # never parsed -> no proposal payload
+
+
+def test_agent_rejection_log_inert_when_unwired(tmp_path: Path) -> None:
+    # No rejection_log_path -> nothing written (the activity event still fires elsewhere).
+    agent = _agent(tmp_path, _proposal_json(mechanism="too short"))
+    assert agent.propose(backlog=[], cemetery_signal_ids=[]) is None
+    assert not (tmp_path / "generated_rejections.jsonl").exists()
