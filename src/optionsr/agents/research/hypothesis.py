@@ -72,8 +72,7 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
         "trigger_column": spec.trigger_column,
         "trigger_op": spec.trigger_op,
         "trigger_threshold": spec.trigger_threshold,
-        "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
-        f"{spec.trigger_display}",
+        "trigger": f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} {spec.trigger_display}",
         "structure": spec.structure,
         "confirmation": spec.confirmation,
         "stops": spec.stops,
@@ -128,6 +127,7 @@ class ClaudeHypothesisAgent:
         coverage_registry_path: Path | None = None,
         generated_registry_path: Path | None = None,
         backlog_append_path: Path | None = None,
+        rejection_log_path: Path | None = None,
         cadence_path: Path | None = None,
         generative_config_path: Path | None = None,
         trial_count_fn: Callable[[], int] | None = None,
@@ -145,6 +145,7 @@ class ClaudeHypothesisAgent:
         self._coverage_registry_path = coverage_registry_path
         self._generated_registry_path = generated_registry_path
         self._backlog_append_path = backlog_append_path
+        self._rejection_log_path = rejection_log_path
         self._cadence_path = cadence_path
         self._generative_config_path = generative_config_path
         self._trial_count_fn = trial_count_fn
@@ -349,6 +350,13 @@ class ClaudeHypothesisAgent:
                     detail=err[:300],
                     repaired=repaired,
                 )
+                self._persist_rejection(
+                    correlation_id=cid,
+                    reasons=["malformed_json"],
+                    repaired=repaired,
+                    raw=raw,
+                    detail=err,
+                )
                 return None
 
         outcome = self._validate(proposal, inventory, occupied, existing_ids, cfg)
@@ -366,16 +374,34 @@ class ClaudeHypothesisAgent:
                     detail=err[:300],
                     repaired=repaired,
                 )
+                self._persist_rejection(
+                    correlation_id=cid,
+                    reasons=["malformed_json"],
+                    repaired=repaired,
+                    raw=raw,
+                    detail=err,
+                )
                 return None
             outcome = self._validate(proposal, inventory, occupied, existing_ids, cfg)
 
         if not outcome.ok:
+            reasons = [r.code for r in outcome.rejections]
+            kinds = [r.kind for r in outcome.rejections]
             self._log(
                 "research.edge_generation_rejected",
                 correlation_id=cid,
-                reasons=[r.code for r in outcome.rejections],
-                kinds=[r.kind for r in outcome.rejections],
+                reasons=reasons,
+                kinds=kinds,
                 repaired=repaired,
+            )
+            # Durable, committed audit of the full rejected proposal (the activity
+            # event above carries only the reasons/kinds, in the gitignored ledger).
+            self._persist_rejection(
+                correlation_id=cid,
+                reasons=reasons,
+                kinds=kinds,
+                repaired=repaired,
+                proposal=proposal,
             )
             return None
 
@@ -395,7 +421,15 @@ class ClaudeHypothesisAgent:
                 now=now,
             )
         if self._backlog_append_path is not None:
-            gh.append_edge_backlog(self._backlog_append_path, proposal, correlation_id=cid, now=now)
+            # Canonicalise so the human-readable backlog shows the bare column
+            # (matching the admitted EdgeSpec), never a "<dataset>.<dataset>.<col>" echo
+            # when the model emitted a dataset-qualified trigger_column.
+            gh.append_edge_backlog(
+                self._backlog_append_path,
+                gh.canonicalize_trigger_column(proposal),
+                correlation_id=cid,
+                now=now,
+            )
         self._log(
             "research.edge_generated",
             correlation_id=cid,
@@ -554,3 +588,44 @@ class ClaudeHypothesisAgent:
             activity_root=self._activity_root,
             **fields,
         )
+
+    def _persist_rejection(
+        self,
+        *,
+        correlation_id: str,
+        reasons: Sequence[str],
+        repaired: bool,
+        kinds: Sequence[str] = (),
+        proposal: object | None = None,
+        raw: str | None = None,
+        detail: str | None = None,
+    ) -> None:
+        """Durably append a rejected generative proposal to the audit log.
+
+        Companion to the ``research.edge_generation_rejected`` activity event: the
+        activity ledger (gitignored) records the reasons/kinds; this writes the FULL
+        proposal -- or the raw model text when it never parsed -- to a committed,
+        append-only log under ``optionsr_logs/research/`` so the audit trail never
+        depends on terminal scrollback. Inert when no ``rejection_log_path`` is wired,
+        and the whole generative path only runs when ``generative=True``, so the
+        switch-off byte-identical regression is preserved. Never raises --
+        observability must not take down the research cycle.
+        """
+        if self._rejection_log_path is None:
+            return
+        from optionsr.agents.research.generated_hypothesis import append_rejected_proposal
+
+        try:
+            append_rejected_proposal(
+                self._rejection_log_path,
+                correlation_id=correlation_id,
+                reasons=reasons,
+                kinds=kinds,
+                repaired=repaired,
+                now=self._now_fn(),
+                proposal=proposal,  # type: ignore[arg-type]
+                raw=raw,
+                detail=detail,
+            )
+        except Exception:  # never crash the cycle on an audit-log write failure
+            pass

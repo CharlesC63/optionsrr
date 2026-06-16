@@ -67,6 +67,20 @@ dev = [
     "import-linter>=2.1,<3.0",
 ]
 
+# === Autonomous research-loop LLM client (anthropic SDK) ===
+# The research loop's hypothesis and board agents lazy-import `anthropic`
+# (ClaudeHypothesisAgent._ensure_client, board.py, auth.messages_create_with_fallback;
+# the model primaries resolve to claude-opus-4-8 per LOCK / the registry). Unlike the
+# tastytrade SDK documented in the core dependencies above — which CANNOT be a resolved
+# dependency because tastytrade 12.x forces httpx>=0.28.1, conflicting with the pinned
+# data-stack httpx>=0.27,<0.28 — the anthropic SDK resolves cleanly under that httpx cap,
+# so it is declared here as an installable optional extra. Installing `optionsr[research]`
+# (or `optionsr[dev,research]`) lets a fresh clone / the mini run the loop without a manual
+# `pip install anthropic`. CI's hermetic suites stub the client, so it stays optional.
+research = [
+    "anthropic>=0.40,<1.0",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

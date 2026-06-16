@@ -4,6 +4,50 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+## 2026-06-15 · Devs (Lead, runtime) · PR-GEN-HANDSHAKE-FIXES — close the gap PR #163's smoke found, before generation is armed (PR #164)
+
+Follow-up to PR #163's operator supervised smoke (cid `GEN-84f3f2aa787f`): the live Opus model
+originated a VALID four-part vol-risk-premium edge, and the validator correctly REJECTED it with
+`unknown_column` over a column-naming handshake mismatch (`"hvs.hv_5d"` vs the bare `"hv_5d"`).
+This PR fixes the three follow-ups so generation can be safely armed. Branched off `main` @ da8fda4
+(the #163 merge). NOT self-merged — three-Opus Board ratified first.
+
+- **(1) Column handshake (load-bearing — the smoke would now ADMIT).** New public
+  `canonicalize_trigger_column` strips ONLY the proposal's own `"<dataset>."` prefix (idempotent;
+  never to empty; a mismatched prefix like `"cores.hv_5d"` on dataset `"hvs"` still rejects).
+  `validate_generated_proposal` canonicalises as its first statement, so the bare name flows to the
+  inventory lookup AND through the admitted `EdgeSpec` → `params` → registry/backlog, and the campaign
+  runner resolves the real lake column (`df[spec.trigger_column]`). Defense-in-depth: `build_generation_prompt`
+  now presents each inventory row as `dataset=… column=…` and forbids a dataset-prefixed `trigger_column`;
+  the `unknown_column` rejection now lists the dataset's valid BARE columns so the single syntactic
+  repair pass corrects precisely. The agent canonicalises the proposal it hands to `append_edge_backlog`
+  too (no `<ds>.<ds>.<col>` echo).
+- **(2) Dependency manifest.** `anthropic` declared as a documented optional extra
+  (`optionsr[research]`, `>=0.40,<1.0`) mirroring the tastytrade documentation style — but, unlike
+  tastytrade (httpx≥0.28.1, unresolvable), anthropic resolves under the data-stack `httpx>=0.27,<0.28`.
+  `uv lock` refreshed: **anthropic 0.109.1** added, **httpx stays 0.27.2**. Fresh clone / the mini runs
+  the loop without a manual install; hermetic CI stubs the client so it stays optional.
+- **(3) Persist rejected proposals.** New `append_rejected_proposal` writes every rejected generative
+  proposal (full JSON + reasons/kinds + cid, or the raw model text when unparsed) to a durable,
+  COMMITTED log `optionsr_logs/research/generated_rejections.jsonl` (`O_APPEND`+flock+fsync,
+  secret-redacted). Wired via `ClaudeHypothesisAgent._persist_rejection` (never crashes the cycle) at
+  the three model-output rejection sites; production path `_GENERATED_REJECTIONS` wired in
+  `run_loop_cycle.py`. Unlike the gitignored activity ledger, it rides the loop's evidence-branch push.
+
+- **Invariants.** Off-by-default holds (rejection log inert when unwired; whole generative path gated
+  on `generative=True`); `lib/afml/**` and `gates.py` byte-for-byte untouched; switch-off byte-identical
+  regression green; LOCK-035/036 deflation still bites on handshake-admitted edges.
+- **Verification.** Generative suite 62 passed (13 new); research suite 365 passed / 2 skipped;
+  `run_loop_cycle` 17 passed; ruff check + format clean; import-linter 7/7 KEPT; `mypy --strict
+  contracts.py` clean; `uv lock --locked` no drift. **All 14 CI checks PASS** (incl. `lock_integrity`,
+  `pytest` 3m19s).
+- **Board (unanimous PASS).** Auditor PASS (gates/lib untouched, Devs-Runtime lane, layer-legal,
+  S7-V5 intact), Tester PASS (every claim reproduced, 0 delta), Risk PASS (one non-blocking note:
+  the append-only rejection log grows unbounded — fine, future rotation reasonable). Reports at
+  `optionsr_logs/board_reports/BOARD-{auditor,tester,risk}-PR164.md`. Operator merges.
+
+---
+
 ## 2026-06-14 · Devs (runtime / discovery arm) · PR-HYP-GEN-049 — generative hypothesis mode: the fund originates its own edges (GENERATIVE_HYPOTHESIS_2026-06-12)
 
 Branch: `pr/hyp-gen-049` off `main` `cc2a78b` (which includes #156 grid, PR-DATA-TRUST-048,

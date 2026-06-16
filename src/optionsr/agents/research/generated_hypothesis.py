@@ -37,7 +37,7 @@ import itertools
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -69,8 +69,10 @@ __all__ = [
     "ValidationOutcome",
     "append_edge_backlog",
     "append_generated_registry",
+    "append_rejected_proposal",
     "build_generation_prompt",
     "build_runnable_inventory",
+    "canonicalize_trigger_column",
     "occupied_column_keys",
     "parse_generated_proposal",
     "proposal_to_edge_spec",
@@ -428,6 +430,37 @@ def parse_generated_proposal(raw: str) -> GeneratedEdgeProposal:
 
 
 # ---------------------------------------------------------------------------
+# column handshake (PR-GEN-HANDSHAKE-FIXES): tolerate a dataset-qualified column
+# ---------------------------------------------------------------------------
+
+
+def canonicalize_trigger_column(proposal: GeneratedEdgeProposal) -> GeneratedEdgeProposal:
+    """Strip a redundant *own-dataset* prefix from ``trigger_column`` (idempotent).
+
+    The schema asks for the BARE column name with ``dataset`` as a separate field,
+    but the model commonly restates the column as ``"<dataset>.<column>"`` (the
+    GEN-84f3f2aa787f smoke: ``dataset="hvs"``, ``trigger_column="hvs.hv_5d"`` — a
+    real column, rejected only over the naming handshake). When ``trigger_column``
+    begins with the proposal's OWN ``"<dataset>."`` prefix, strip it and store the
+    bare name so the inventory lookup, the admitted ``EdgeSpec``, the registry /
+    backlog writers, and the campaign runner all resolve the same real column.
+
+    Only the proposal's own dataset prefix is stripped: a MISMATCHED prefix
+    (``"cores.hv_5d"`` on ``dataset="hvs"``) is left untouched and still rejects as
+    ``unknown_column``. Stripping to an empty column is refused (left for the
+    existence check to reject). Frozen dataclass -> returns a normalised copy;
+    a bare column is returned unchanged (idempotent).
+    """
+    dataset, column = proposal.dataset, proposal.trigger_column
+    prefix = f"{dataset}."
+    if dataset and column.startswith(prefix):
+        bare = column[len(prefix) :]
+        if bare:
+            return replace(proposal, trigger_column=bare)
+    return proposal
+
+
+# ---------------------------------------------------------------------------
 # reachability oracle (generation-time analogue of the EDGE-01/EDGE-13 lesson)
 # ---------------------------------------------------------------------------
 
@@ -607,6 +640,11 @@ def validate_generated_proposal(
     ``spec_for("GEN-…")`` is None by design, so nothing relies on the static
     table — design-review finding #5).
     """
+    # Column handshake: accept a dataset-qualified trigger_column ("hvs.hv_5d")
+    # by canonicalising it to the bare name BEFORE the inventory lookup, so the
+    # admitted EdgeSpec (and thus the campaign runner) resolves the real column.
+    # Idempotent for an already-bare column; a mismatched prefix is left to reject.
+    proposal = canonicalize_trigger_column(proposal)
     rej: list[Rejection] = []
 
     # -- id format (syntactic) + collision (substantive) ----------------------
@@ -647,11 +685,24 @@ def validate_generated_proposal(
     # -- dataset+column EXIST in the inventory (syntactic; never trust model) --
     inv_col = inventory.get(proposal.dataset, proposal.trigger_column)
     if inv_col is None:
+        # Repair-pass feedback: name the valid BARE columns for the chosen dataset
+        # (or the valid datasets if the dataset itself is unknown) so the single
+        # syntactic repair can correct precisely instead of guessing again.
+        cols_for_ds = sorted(c.column for c in inventory.columns if c.dataset == proposal.dataset)
+        if cols_for_ds:
+            hint = (
+                f"valid BARE columns for dataset {proposal.dataset!r}: {cols_for_ds}; put the "
+                f"bare column name in trigger_column (NOT {proposal.dataset!r}-prefixed)"
+            )
+        else:
+            datasets = sorted({c.dataset for c in inventory.columns})
+            hint = f"dataset {proposal.dataset!r} is unknown; valid datasets: {datasets}"
         rej.append(
             Rejection(
                 "syntactic",
                 "unknown_column",
-                f"{proposal.dataset}.{proposal.trigger_column} is not a runnable inventory column",
+                f"{proposal.dataset}.{proposal.trigger_column} is not a runnable inventory "
+                f"column; {hint}",
             )
         )
 
@@ -920,6 +971,71 @@ def append_edge_backlog(
 
 
 # ---------------------------------------------------------------------------
+# rejected-proposal audit log (PR-GEN-HANDSHAKE-FIXES): durable, append-only
+# ---------------------------------------------------------------------------
+
+
+def append_rejected_proposal(
+    path: Path,
+    *,
+    correlation_id: str,
+    reasons: Sequence[str],
+    repaired: bool,
+    now: datetime,
+    kinds: Sequence[str] = (),
+    proposal: GeneratedEdgeProposal | None = None,
+    raw: str | None = None,
+    detail: str | None = None,
+) -> None:
+    """Append one rejected generative proposal to a durable JSONL audit log.
+
+    The activity-log event ``research.edge_generation_rejected`` records the
+    reasons/kinds/correlation_id but NOT the proposal; this log captures the FULL
+    rejected payload — the parsed proposal (via :func:`dataclasses.asdict`), or the
+    raw model text + parse error when it never parsed — so the audit trail survives
+    terminal scrollback. It lives under the committed ``optionsr_logs/research/``
+    tree (not the gitignored activity ledger), so it rides the loop's
+    evidence-branch push. One JSON object per line, append-only and durable like
+    :mod:`optionsr.lib.activity_log` (``O_APPEND`` + advisory lock + fsync); a line
+    is never mutated once written. Secret material is redacted before the write
+    (reusing the activity-log redactor) so model-authored text can never leak a
+    secret-shaped substring into the durable record.
+    """
+    import fcntl
+    import os
+
+    from optionsr.lib.activity_log import redact
+
+    record: dict[str, Any] = {
+        "ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "correlation_id": correlation_id,
+        "reasons": list(reasons),
+        "kinds": list(kinds),
+        "repaired": bool(repaired),
+    }
+    if proposal is not None:
+        record["proposal"] = asdict(proposal)
+    if raw is not None:
+        record["raw"] = raw[:8000]
+    if detail is not None:
+        record["detail"] = detail[:2000]
+    safe = redact(record)
+    payload = safe if isinstance(safe, dict) else record
+    line = json.dumps(payload, sort_keys=True, default=str) + "\n"
+
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, line.encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+# ---------------------------------------------------------------------------
 # inventory builder (production; injectable lake/stat seams for hermetic tests)
 # ---------------------------------------------------------------------------
 
@@ -1045,7 +1161,7 @@ def build_generation_prompt(
             else "stats=unavailable"
         )
         gap = "  [OPEN COVERAGE GAP — do not target]" if c.open_gap else ""
-        rows.append(f"  - {c.dataset}.{c.column}: {stat_txt}{gap}")
+        rows.append(f"  - dataset={c.dataset}  column={c.column}  ({stat_txt}){gap}")
     inventory_table = "\n".join(rows) if rows else "  (no runnable columns)"
 
     cemetery_lines = [
@@ -1063,9 +1179,11 @@ def build_generation_prompt(
         "validator and the four-metric gate dispose of. Do not write code.\n\n"
         "=== EDGE-DESIGN CHARTER (binding) ===\n"
         f"{charter[:6000]}\n\n"
-        "=== RUNNABLE INVENTORY (dataset.column: discovery-window stats) ===\n"
-        "Target ONLY a column listed here, on the DECIMAL/native scale shown. A "
-        "column flagged OPEN COVERAGE GAP is data-blind — do not target it.\n"
+        "=== RUNNABLE INVENTORY (each row: dataset + BARE column + discovery-window stats) ===\n"
+        "Target ONLY a column listed here, on the DECIMAL/native scale shown. Put the "
+        "dataset in the `dataset` field and the BARE column name in `trigger_column` — do "
+        "NOT prefix the column with the dataset (write `hv_5d`, never `hvs.hv_5d`). A column "
+        "flagged OPEN COVERAGE GAP is data-blind — do not target it.\n"
         f"{inventory_table}\n\n"
         "=== STRUCTURE ALLOWLIST (wired engines) ===\n"
         f"  {sorted(structures_with_engine)}\n"
@@ -1084,8 +1202,8 @@ def build_generation_prompt(
         '  "mechanism": "Four parts: (1) the economic mechanism; (2) WHO is on the losing side and '
         "why they transact anyway; (3) why it persists rather than being arbitraged away; "
         '(4) the falsifiable prediction.",\n'
-        '  "dataset": "<from inventory>",\n'
-        '  "trigger_column": "<from inventory>",\n'
+        '  "dataset": "<dataset from inventory>",\n'
+        '  "trigger_column": "<BARE column from inventory — do NOT prefix with the dataset>",\n'
         '  "trigger_op": ">",                          // grids are greater-than only\n'
         '  "trigger_threshold_grid": [..ascending..],   // within the column\'s observed range\n'
         '  "structure": "<from allowlist>",\n'
