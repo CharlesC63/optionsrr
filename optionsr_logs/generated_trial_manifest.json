@@ -1,0 +1,15 @@
+{
+  "history": [
+    {
+      "correlation_id": "CAMP-79d2166eae224002",
+      "edge_id": "GEN-ivfcst-realized-undershoot",
+      "git_commit": "060767a66424e4ca159485db72e5dc217d3f87bb",
+      "grid_size": 5,
+      "n_campaigns": 1,
+      "n_configurations": 5,
+      "ts": "2026-06-16T12:59:08Z"
+    }
+  ],
+  "n_campaigns": 1,
+  "n_configurations": 5
+}
