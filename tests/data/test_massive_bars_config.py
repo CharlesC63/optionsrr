@@ -1,0 +1,23 @@
+"""Config carries the bucket, lake paths, and the 2016-06-20 entitlement floor."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from optionsr.ingest.massive_bars.config import DEFAULT_CONFIG_PATH, load_config
+
+
+def test_config_file_exists() -> None:
+    assert DEFAULT_CONFIG_PATH.is_file(), DEFAULT_CONFIG_PATH
+
+
+def test_config_carries_bucket_paths_and_floor() -> None:
+    cfg = load_config()
+    assert cfg.bucket.startswith("optionsrr-massive-bars")
+    assert cfg.bars_prefix == "bars"
+    assert cfg.corpactions_prefix == "corpactions"
+    # The linchpin floor from the 2026-06-17 recon (pre-floor GET = HTTP 403).
+    assert cfg.floor_date == date(2016, 6, 20)
+    assert cfg.lake_uri == f"s3://{cfg.bucket}"
+    assert cfg.day_aggs_prefix == "us_stocks_sip/day_aggs_v1"
+    assert cfg.rest_base.startswith("https://api.massive")

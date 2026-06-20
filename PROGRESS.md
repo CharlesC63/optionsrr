@@ -8334,3 +8334,49 @@ on all changed files; import-linter 7/7 KEPT; lock_integrity verified locally.
 Out of scope, untouched: gate math (`lib/afml/**`), the generator / inventory /
 validators (049), the mining GP. Global trial manifest N unchanged (no campaign
 adjudicated). The generated manifest stays at zero (no generated edge exists).
+
+## 2026-06-19 · Devs (Infra / data) · PR-MASSIVE-BARS-LAKE — survivorship-clean Massive bars lake + read-time-adjusted reader
+
+Step 1 of the bars-only research substrate (`optionsr_logs/BARS_ONLY_RESEARCH_SUBSTRATE_2026-06-17.md`):
+turn Massive's daily flat-files into a curated, survivorship-clean, per-ticker bar
+lake the loop can backtest against. **Pure data infrastructure — no LOCK, no
+gate/loop/registry/methodology change.** Decoupled from the existing 134-ticker
+month-partitioned `optionsr.ingest.massive` lake (different bucket, different
+universe, year partitions).
+
+- **New package `optionsr.ingest.massive_bars`** (`paths`, `config`, `schemas`,
+  `source`, `ingest`): transposes by-date flat-files → per-`(ticker, year)` RAW
+  Parquet (`bars/{TICKER}/year=YYYY/…`), and pulls splits+dividends from the Massive
+  REST API into `corpactions/{splits,dividends}.parquet`. **Merge-on-write**,
+  year-level done-markers, daily-incremental top-up. DQ guards encoded at the seams:
+  `volume` is **float** (recent-era volume is fractional), bar `date` comes from the
+  **`YYYY-MM-DD` key** (not `window_start`), pre-`2016-06-20` HTTP-403 days are
+  skipped+logged (the account GET-entitlement floor from the 2026-06-17 recon).
+- **Reader `optionsr.data.massive_bars_lake`** (mirrors `orats_lake.py`): `load_raw_bars`
+  (immutable as-traded), `load_adjusted_bars` (CRSP split + total-return dividend
+  back-adjustment at READ time, + per-ticker `ret`), `load_corporate_actions_table`.
+  Raw stays immutable; all adjustment lives in the reader.
+- **Config `config/massive_bars_lake.yaml`** carries the bucket/region/prefixes and the
+  `2016-06-20` floor in one place. **Bucket name/region is operator-gated** (default
+  `optionsrr-massive-bars-569016464204`, marked confirm-before-first-write).
+- **CLI `scripts/backfill_massive_bars.py`**: bounded `--smoke`, `--incremental` top-up,
+  `--local-root` (file:// lake), and a `--yes` governance guard on full all-ticker S3
+  writes. The full ~2,514-day backfill is an explicit operator command, never run in-PR.
+- **Smoke (real data, no AWS write):** ingested real NVDA June-2024 from the live
+  Massive flat-files + real corp-actions via REST, to a local lake. The real 10:1
+  split (2024-06-10) reads **RAW ret −0.8993 → ADJUSTED ret +0.0075** (continuous) —
+  end-to-end proven against real data.
+- **Adversarial review (18-agent, 4-dimension + per-finding verify) → 11 confirmed
+  defects, all fixed with regression tests:** 3 critical (merge-on-write closes two
+  silent-data-loss idempotency holes; `_read_object` classifies "missing" strictly by
+  structured S3 error code, never a substring), 3 major (special/liquidating dividend
+  via realized ex-day ratio; NoSuchBucket propagates; typed empty panel keeps the
+  `(trade_date, ticker)` contract), 5 minor (dividend split-scale, plausibility band,
+  floor-year marker, CLI-guard coverage, blank-`--tickers` fast-fail).
+- **Gates:** 27 hermetic tests pass; `tests/data`+`tests/ingest` 519 passed / 1 skipped;
+  ruff check+format clean; import-linter 7/7 KEPT. `gates.py` / `lib/afml` / registry /
+  loop / the existing `massive` lake / `config/corporate_actions.yaml` all untouched.
+
+Out of scope (separate handoffs): the point-in-time universe filter, the directional
+structure, the bars-only generative inventory, and the bars-only research-mode LOCK.
+The real-S3 bucket creation + bounded S3 smoke + full backfill are operator-gated.

@@ -1,0 +1,414 @@
+"""Read-time adjustment + survivorship fidelity for the Massive bars reader.
+
+All hermetic — synthetic RAW partitions + a synthetic corpactions table written
+to a local ``file://`` lake; no network.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from optionsr.data.massive_bars_lake import (
+    BAR_VALUE_COLUMNS,
+    load_adjusted_bars,
+    load_corporate_actions_table,
+    load_raw_bars,
+)
+from optionsr.ingest.massive_bars.paths import BarPartition, corpactions_relkey
+from optionsr.ingest.massive_bars.schemas import BARS_SCHEMA, CORPACTION_SCHEMAS
+
+
+def _bar(d: date, o: float, h: float, lo: float, c: float, v: float, tx: int = 100) -> dict:
+    return {
+        "ticker": "",  # set by _write_raw
+        "date": d,
+        "open": o,
+        "high": h,
+        "low": lo,
+        "close": c,
+        "volume": v,
+        "transactions": tx,
+        "window_start_ns": 0,
+    }
+
+
+def _write_raw(root: Path, ticker: str, year: int, rows: list[dict]) -> None:
+    import pandas as pd
+
+    df = pd.DataFrame([{**r, "ticker": ticker} for r in rows])
+    part = BarPartition(ticker, year)
+    path = part.local_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pandas(df, schema=BARS_SCHEMA, preserve_index=False), path)
+
+
+def _write_corp(root: Path, kind: str, rows: list[dict]) -> None:
+    import pandas as pd
+
+    df = pd.DataFrame(rows)
+    path = root / corpactions_relkey(kind)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(
+        pa.Table.from_pandas(df, schema=CORPACTION_SCHEMAS[kind], preserve_index=False), path
+    )
+
+
+# --- splits: continuity across a 10:1 (NVDA-shaped) split --------------------
+
+
+def test_split_adjustment_is_continuous(tmp_path: Path) -> None:
+    # NVDA-shaped raw bars: ~1200 before, ~121 after a 10:1 split on 2024-06-10.
+    _write_raw(
+        tmp_path,
+        "NVDA",
+        2024,
+        [
+            _bar(date(2024, 6, 6), 1190, 1210, 1185, 1200.0, 200_000.0),
+            _bar(date(2024, 6, 7), 1205, 1215, 1200, 1209.0, 210_000.0),
+            _bar(date(2024, 6, 10), 120.5, 122, 120, 120.9, 2_100_000.0),
+            _bar(date(2024, 6, 11), 121, 122, 120.5, 121.5, 2_000_000.0),
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "splits",
+        [
+            {
+                "ticker": "NVDA",
+                "ex_date": date(2024, 6, 10),
+                "split_from": 1.0,
+                "split_to": 10.0,
+                "ratio": 10.0,
+                "id": "s1",
+            }
+        ],
+    )
+    lake = f"file://{tmp_path}"
+
+    raw = load_raw_bars(
+        ["NVDA"], start=date(2024, 6, 1), end=date(2024, 6, 30), lake_uri=lake, cache_dir=None
+    )
+    adj = load_adjusted_bars(
+        ["NVDA"], start=date(2024, 6, 1), end=date(2024, 6, 30), lake_uri=lake, cache_dir=None
+    )
+
+    raw_n = raw.xs("NVDA", level="ticker").sort_index()
+    adj_n = adj.xs("NVDA", level="ticker").sort_index()
+
+    # RAW is untouched: the pre-split close stays ~1209 (the fake -90% jump is real in raw).
+    assert raw_n["close"].iloc[1] == 1209.0
+    raw_split_day_ret = raw_n["close"].iloc[2] / raw_n["close"].iloc[1] - 1
+    assert raw_split_day_ret < -0.5
+
+    # ADJUSTED is continuous: pre-split close back-adjusted onto the post-split scale.
+    assert abs(adj_n["close"].iloc[1] - 120.9) < 1e-9  # 1209 / 10
+    assert abs(adj_n["ret"].iloc[2]) < 1e-9  # no fake jump on the split day
+    assert adj_n["ret"].abs().max() < 0.02  # whole window is continuous
+    # Volume forward-adjusts by the ratio on pre-split rows.
+    assert abs(adj_n["volume"].iloc[0] - 2_000_000.0) < 1e-6  # 200k * 10
+
+
+# --- dividends: total-return back-adjustment ---------------------------------
+
+
+def test_dividend_adjustment_scales_pre_ex_prices(tmp_path: Path) -> None:
+    _write_raw(
+        tmp_path,
+        "AAPL",
+        2024,
+        [
+            _bar(date(2024, 5, 8), 99, 100, 98, 99.5, 1_000_000.0),
+            _bar(date(2024, 5, 9), 99.5, 100.5, 99, 100.0, 1_000_000.0),  # prev close = 100
+            _bar(date(2024, 5, 10), 100.5, 101.5, 100, 101.0, 1_000_000.0),  # ex-date
+            _bar(date(2024, 5, 13), 101, 102.5, 100.5, 102.0, 1_000_000.0),
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "dividends",
+        [
+            {
+                "ticker": "AAPL",
+                "ex_date": date(2024, 5, 10),
+                "cash_amount": 0.50,
+                "currency": "USD",
+                "dividend_type": "CD",
+                "frequency": 4,
+                "pay_date": date(2024, 5, 16),
+                "record_date": date(2024, 5, 13),
+                "id": "d1",
+            }
+        ],
+    )
+    lake = f"file://{tmp_path}"
+
+    with_div = load_adjusted_bars(
+        ["AAPL"], start=date(2024, 5, 1), end=date(2024, 5, 31), lake_uri=lake, cache_dir=None
+    )
+    no_div = load_adjusted_bars(
+        ["AAPL"],
+        start=date(2024, 5, 1),
+        end=date(2024, 5, 31),
+        adjust_dividends=False,
+        lake_uri=lake,
+        cache_dir=None,
+    )
+    a = with_div.xs("AAPL", level="ticker").sort_index()
+    b = no_div.xs("AAPL", level="ticker").sort_index()
+
+    # factor = 1 - 0.50/100 = 0.995 applied to the pre-ex close (2024-05-09).
+    assert abs(a["close"].iloc[1] - 100.0 * 0.995) < 1e-9
+    assert abs(b["close"].iloc[1] - 100.0) < 1e-9  # no-div leaves it raw
+    # On/after the ex-date prices are unchanged either way.
+    assert abs(a["close"].iloc[2] - 101.0) < 1e-9
+    # Volume is never touched by dividends.
+    assert abs(a["volume"].iloc[0] - 1_000_000.0) < 1e-6
+
+
+# --- survivorship: point-in-time fidelity (delisted name) --------------------
+
+
+def test_delisted_ticker_present_in_window_absent_after(tmp_path: Path) -> None:
+    # TWTR (NYSE-listed 2013 .. delisted Oct-2022): rows for its listed life only.
+    for yr in (2018, 2019, 2020, 2021, 2022):
+        _write_raw(
+            tmp_path,
+            "TWTR",
+            yr,
+            [_bar(date(yr, 6, 15), 40, 41, 39, 40.5, 10_000_000.0)],
+        )
+    lake = f"file://{tmp_path}"
+
+    listed = load_raw_bars(
+        ["TWTR"], start=date(2018, 1, 1), end=date(2023, 12, 31), lake_uri=lake, cache_dir=None
+    )
+    years = {d.year for d in listed.index.get_level_values("trade_date")}
+    assert years == {2018, 2019, 2020, 2021, 2022}  # present across listed life
+    assert max(listed.index.get_level_values("trade_date")).year == 2022  # vanishes at delist
+
+    after = load_raw_bars(
+        ["TWTR"], start=date(2023, 1, 1), end=date(2023, 12, 31), lake_uri=lake, cache_dir=None
+    )
+    assert after.empty  # no fabricated post-delist rows
+
+
+# --- empty corpactions: adjustment is an identity (+ ret) --------------------
+
+
+def test_no_corpactions_means_no_adjustment(tmp_path: Path) -> None:
+    _write_raw(
+        tmp_path,
+        "ZZZ",
+        2024,
+        [
+            _bar(date(2024, 3, 1), 10, 11, 9, 10.0, 500.0),
+            _bar(date(2024, 3, 4), 10, 11, 9, 11.0, 500.0),
+        ],
+    )
+    lake = f"file://{tmp_path}"
+    assert load_corporate_actions_table("splits", lake_uri=lake).empty
+
+    raw = load_raw_bars(
+        ["ZZZ"], start=date(2024, 3, 1), end=date(2024, 3, 31), lake_uri=lake, cache_dir=None
+    )
+    adj = load_adjusted_bars(
+        ["ZZZ"], start=date(2024, 3, 1), end=date(2024, 3, 31), lake_uri=lake, cache_dir=None
+    )
+    # No corp actions -> adjusted prices identical to raw; only `ret` is added.
+    assert (adj["close"].to_numpy() == raw["close"].to_numpy()).all()
+    assert "ret" in adj.columns
+
+
+# --- special/liquidating dividend: no fake ex-date drop ----------------------
+
+
+def test_special_dividend_uses_realized_ratio_no_fake_drop(tmp_path: Path) -> None:
+    # REGRESSION (review major #4 / minor #8): cash >= prev_close must NOT be
+    # silently dropped (leaving a fake -50% ex-date return) nor collapse prices
+    # to ~0; it is removed via the realized ex-day ratio.
+    _write_raw(
+        tmp_path,
+        "PENNY",
+        2024,
+        [
+            _bar(date(2024, 1, 2), 1, 1, 1, 1.00, 1000.0),
+            _bar(date(2024, 1, 3), 1, 1, 1, 1.00, 1000.0),
+            _bar(date(2024, 1, 4), 0.5, 0.5, 0.5, 0.50, 1000.0),  # ex-day: halved by payout
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "dividends",
+        [
+            {
+                "ticker": "PENNY",
+                "ex_date": date(2024, 1, 4),
+                "cash_amount": 1.50,
+                "currency": "USD",
+                "dividend_type": "SC",
+                "frequency": 0,
+                "pay_date": date(2024, 1, 10),
+                "record_date": date(2024, 1, 5),
+                "id": "x",
+            }
+        ],
+    )
+    lake = f"file://{tmp_path}"
+    adj = (
+        load_adjusted_bars(
+            ["PENNY"], start=date(2024, 1, 1), end=date(2024, 1, 31), lake_uri=lake, cache_dir=None
+        )
+        .xs("PENNY", level="ticker")
+        .sort_index()
+    )
+    assert abs(adj["ret"].iloc[2]) < 1e-9  # ex-date is continuous, not -0.5
+    assert abs(adj["close"].iloc[1] - 0.5) < 1e-9  # pre-ex on post-ex scale, not ~0
+
+
+# --- S3 error classification: only true 404 is absence -----------------------
+
+
+class _FakeS3Error(Exception):
+    def __init__(self, code: str, msg: str) -> None:
+        super().__init__(msg)
+        self.response = {"Error": {"Code": code}}
+
+
+class _RaisingClient:
+    def __init__(self, code: str, msg: str) -> None:
+        self._err = _FakeS3Error(code, msg)
+
+    def get_object(self, **_kw: object):
+        raise self._err
+
+
+def test_nonbucket_503_with_notfound_text_propagates() -> None:
+    # REGRESSION (review critical #3): a 503 whose MESSAGE contains "Not Found"
+    # must propagate, not be swallowed into an empty (fake-survivorship) panel.
+    with pytest.raises(_FakeS3Error):
+        load_raw_bars(
+            ["NVDA"],
+            start=date(2024, 6, 1),
+            end=date(2024, 6, 30),
+            lake_uri="s3://some-bucket",
+            cache_dir=None,
+            client_factory=lambda: _RaisingClient(
+                "ServiceUnavailable", "upstream Not Found in pool"
+            ),
+        )
+
+
+def test_nosuchbucket_propagates() -> None:
+    # REGRESSION (review major #5): a missing/misconfigured bucket is a deploy
+    # fault and must raise, not silently yield zero bars.
+    with pytest.raises(_FakeS3Error):
+        load_raw_bars(
+            ["NVDA"],
+            start=date(2024, 6, 1),
+            end=date(2024, 6, 30),
+            lake_uri="s3://typo-bucket",
+            cache_dir=None,
+            client_factory=lambda: _RaisingClient(
+                "NoSuchBucket", "The specified bucket does not exist"
+            ),
+        )
+
+
+def test_nosuchkey_is_genuine_absence() -> None:
+    # A true missing key stays absence -> empty (typed) panel, no raise.
+    panel = load_raw_bars(
+        ["NVDA"],
+        start=date(2024, 6, 1),
+        end=date(2024, 6, 30),
+        lake_uri="s3://b",
+        cache_dir=None,
+        client_factory=lambda: _RaisingClient("NoSuchKey", "no key"),
+    )
+    assert panel.empty
+
+
+# --- empty panel keeps the (trade_date, ticker) contract ---------------------
+
+
+def test_empty_panel_keeps_multiindex_contract(tmp_path: Path) -> None:
+    # REGRESSION (review major #6): empty windows must be shaped like populated
+    # ones so consumers' get_level_values / xs do not crash.
+    lake = f"file://{tmp_path}"  # nothing written
+    for panel in (
+        load_raw_bars(
+            ["NOPE"], start=date(2024, 6, 1), end=date(2024, 6, 30), lake_uri=lake, cache_dir=None
+        ),
+        load_adjusted_bars(
+            ["NOPE"], start=date(2024, 6, 1), end=date(2024, 6, 30), lake_uri=lake, cache_dir=None
+        ),
+    ):
+        assert panel.empty
+        assert list(panel.index.names) == ["trade_date", "ticker"]
+        assert set(panel.columns) >= set(BAR_VALUE_COLUMNS)
+        panel.index.get_level_values("trade_date")  # must not raise
+
+
+# --- dividend factor uses split-adjusted prev close --------------------------
+
+
+def test_dividend_prev_close_is_split_scaled(tmp_path: Path) -> None:
+    # REGRESSION (review minor #7): when a split's ex-date sits between the
+    # prev-close row and the dividend ex-date, the dividend cash (post-split
+    # scale) must be divided by a split-scaled prev close, not the raw one.
+    _write_raw(
+        tmp_path,
+        "SD",
+        2024,
+        [
+            _bar(date(2024, 1, 2), 102, 102, 102, 102.0, 1000.0),  # pre-split prev close
+            _bar(date(2024, 1, 3), 51, 51, 51, 51.0, 1000.0),  # split ex + div ex (post-split)
+            _bar(date(2024, 1, 4), 51, 51, 51, 51.0, 1000.0),
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "splits",
+        [
+            {
+                "ticker": "SD",
+                "ex_date": date(2024, 1, 3),
+                "split_from": 1.0,
+                "split_to": 2.0,
+                "ratio": 2.0,
+                "id": "s",
+            }
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "dividends",
+        [
+            {
+                "ticker": "SD",
+                "ex_date": date(2024, 1, 3),
+                "cash_amount": 0.25,
+                "currency": "USD",
+                "dividend_type": "CD",
+                "frequency": 4,
+                "pay_date": date(2024, 1, 9),
+                "record_date": date(2024, 1, 4),
+                "id": "d",
+            }
+        ],
+    )
+    lake = f"file://{tmp_path}"
+    adj = (
+        load_adjusted_bars(
+            ["SD"], start=date(2024, 1, 1), end=date(2024, 1, 31), lake_uri=lake, cache_dir=None
+        )
+        .xs("SD", level="ticker")
+        .sort_index()
+    )
+    # 2024-01-02 adj = 102 * (1/2 split) * (1 - 0.25/51 div) = 51 * 0.9950980 = 50.75.
+    # The pre-fix raw-prev-close bug would give 102 * 0.5 * (1 - 0.25/102) = 50.875.
+    assert abs(adj["close"].iloc[0] - 50.75) < 1e-6
