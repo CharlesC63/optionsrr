@@ -4,6 +4,108 @@ Append-only worktree journal. One section per session. The `progress-required.sh
 
 ---
 
+---
+
+## 2026-06-20 · Lead-Platform · CLEANUP-A+B+D1 — Working surface hygiene (no methodology change)
+
+Operator directive: clean up the repo before reviewing the full project. Three changes,
+all docs/admin only — no code, no governance, no LOCK touched.
+
+- **Cleanup A — top-level archive.** Moved 6 stale pre-Charter-v2 docs from repo root to
+  `optionsr_logs/archive/2026-Q2/`: `PLAN.md`, `AUDIT_AND_PLAN_2026-05-29.md`,
+  `DSR_FIX_DECISION_RECORD_DRAFT_2026-05-29.md`, `ROBUST_AND_PROFITABLE_PLAN_2026-05-29.md`,
+  `optionsr_triage.md`, `optionsrr_preflight.md`. Refreshed README status block with
+  Charter v2 pointers. CLAUDE.md untouched (already current).
+- **Cleanup D1 — master plan consolidation.** Archived `OptionsRR_MasterPlan_2026-06-09.md`
+  and `OptionsRR_MasterPlan_2026-06-10.md` to `optionsr_logs/archive/master_plans/`.
+  Copied `PATH_TO_UNATTENDED_FUND_2026-06-15.md` (the current accurate operational plan)
+  to `OptionsRR_MasterPlan_current.md`. One pointer, current state. Original dated doc
+  kept for history.
+- **Cleanup B — worktree purge.** Removed 39 → ~6 worktrees. Pruned: merged-PR worktrees
+  (#141..#165), one-shot autonomy-smoke dispatch worktrees, "on main" copies, and
+  abandoned pre-Charter-v2 phase-8 worktrees. Branch refs deleted for non-main branches.
+  Main is unaffected.
+
+No code changes. No methodology / gate / registry change. No LOCK touched. Working tree
+shrinks meaningfully; the lake stays intact at `data/cache/massive_lake/`.
+
+
+## 2026-06-17 · Runtime (Lead) · First REAL supervised generative cycle on main — generated + admitted, halted by LOCK-036 fail-closed guard
+
+Operator directive: run ONE supervised generative loop cycle for real on main (not a worktree),
+arming `RESEARCH_LOOP_ENABLED=1`/`HYPOTHESIS_GENERATIVE=1` for the invocation only (no persistent
+ENABLED flag, no launchd). No self-merge; counters/prereg meant to persist.
+
+- **Prerequisite sync.** Local `main` was stale at `cc2a78b` (PR #162) — the generative payload
+  (PRs #163 + #164) was merged on `origin/main` (`a78fc59`) but never pulled. Clean fast-forward
+  `cc2a78b → a78fc59` (lossless: duplicate PROGRESS.md change stashed; 3 byte-identical untracked
+  PR163 Board reports backed up to /tmp + removed to clear the FF). `uv sync --extra research` →
+  anthropic 0.109.1, httpx held at 0.27.2.
+- **Chose the right runner.** `run_loop_cycle.py` run once would NOT generate today: fresh cadence
+  (`calls=1`, `1%5≠0`) + 6 RUNNABLE non-cemeteried curated edges → it would propose curated
+  `EDGE-14-raf-full-system`. Operator confirmed using `smoke_generative_cycle.py` (identical
+  production `build_loop_config`+`run_cycle`; forces `cfg.backlog=[]` in-memory so generation fires).
+- **Cycle `CAMP-beef8fb9fa6e46a8` (gen cid `GEN-5852d58de564`):** live opus-4-8 ORIGINATED
+  `GEN-hv5-overshoot-vrp` (vol-risk-premium: `hvs.hv_5d > grid[0.14..0.22]` → `put_credit_vertical`,
+  DTE 5–12; ~$0.05, 4937 in/1030 out). **ADMITTED first pass** (`repaired:false`) — PR #164 column
+  handshake confirmed working (bare `hv_5d` resolved). Prereg committed FIRST → real commit
+  **`d9f81c2`** (PREREG-CAMP-beef8fb9fa6e46a8.md, H-9c729504). Campaign launched, then **HALTED
+  (LOCK-036 fail-closed)** before the gate: working-tree generated-family counter (0/0, manifest
+  absent on main) is below the committed high-water (**1 campaign / 5 configs** on `research-evidence`,
+  from the Jun-16 worktree smoke of `GEN-ivfcst-realized-undershoot`). **No gate verdict, no Board,
+  no promotion.**
+- **Persisted to main:** commit `d9f81c2` (prereg). Working-tree (uncommitted) cycle artifacts:
+  `generated_edges.json` (admitted registry), `EDGE_BACKLOG.md` (+GEN-hv5), `generation_cadence.json`,
+  `column_stats.json`. UNCHANGED (halt-before-gate): global `trial_manifest.json` (n=12),
+  `generated_trial_manifest.json` (absent on main), `registry.yaml` (no promotion), promotion cap.
+- **Finding / next step (operator's call):** main lacks the canonical `generated_trial_manifest.json`
+  — it lives only on `research-evidence`. To let a generative cycle reach a gate verdict, reconcile:
+  `git show research-evidence:optionsr_logs/generated_trial_manifest.json > optionsr_logs/generated_trial_manifest.json`
+  then commit it to main (wt ≥ high-water 1/5) and re-run.
+- **Logged bug (one-line fix) — LOCK-036 halt message has a broken reconcile hint.**
+  `src/optionsr/agents/research/generated_manifest.py:238` builds the hint with `Path(path).name`
+  (basename → `generated_trial_manifest.json`), but the READER `_counters_from_ref` (via
+  `committed_high_water`) reads the repo-relative `relpath` = `optionsr_logs/generated_trial_manifest.json`
+  (computed at L187). So the printed command `git show research-evidence:generated_trial_manifest.json …`
+  fails (`exists on neither …`); the real ref-path needs the `optionsr_logs/` prefix. One-line fix:
+  replace `{Path(path).name}` with the repo-relative path, e.g.
+  `{Path(path).resolve().relative_to(Path(repo_root).resolve())}`. Cosmetic (message-only; the guard
+  logic itself is correct) → belongs in a small Devs-Platform PR, not self-merged here.
+
+### Part 2 — operator-authorized reconcile + re-run (same session)
+
+- **Reconcile (sanctioned path).** The durability module exposes NO reconcile/baseline subcommand
+  (`log_generated_trial.py` only `--read/--increment/--history`, and `--increment` is itself
+  belt-refused from 0/0 — chicken-and-egg), so the module's documented recovery is restore-from-
+  evidence-ref. Restored `optionsr_logs/generated_trial_manifest.json` **byte-identical** from
+  `research-evidence` (1 campaign / 5 configs; no hand-authored values), verified the runtime guard
+  now PASSES (`check_not_regressed` OK; `family_count_including(grid=5)=10`), and committed it scoped
+  to that one file with the sole-writer trailer → commit **`73e4b14`**. Replicated
+  `generated_trial_manifest_guard.yml` locally: the trailer matches → **guard accepts it ✅**.
+- **Re-run (env-only arming, as before).** Cleared the LOCK-036 guard (no halt — reconcile worked).
+  Model originated a NEW edge `GEN-hv5-realized-shock-fade` (again `hvs.hv_5d` VRP, DTE 30–45), but
+  the deterministic validator **REJECTED** it: `kinds=["substantive"]`, `reasons=["moratorium_overlap"]`
+  → `stage: skipped_no_mechanism`, **no gate verdict**, counter unchanged at **1/5**, no new commit.
+- **Root cause (verified):** `hv_5d`/`hvs` is NOT in the cemetery — the rejection is a **self-collision**
+  with run-1's admitted-but-ungated edge, which occupies `(hvs, hv_5d, gt)` in `generated_edges.json`
+  (`occupied_column_keys`, validator `generated_hypothesis.py:752`).
+- **Logged bug #2 (prompt/validator asymmetry) — for a Devs PR.** Both runs logged the **identical
+  `prompt_sha256` `b832cb5e…`**: the generation prompt's "DO NOT RE-PROPOSE" list
+  (`build_generation_prompt`, fed cemetery+retest only) **excludes ACTIVE generated-registry edges**,
+  while the validator's `occupied` set INCLUDES them. So the model can't see its own admitted column is
+  taken, keeps re-proposing the `hv_5d` VRP family (2/2 runs), and the validator keeps blocking it — the
+  discovery arm can't diversify past its first admit. Fix: feed `occupied_column_keys`/active registry
+  edge ids into the prompt's do-not-re-propose context so prompt == validator.
+- **Decision (operator):** STOP — defer the gate verdict until a Devs PR fixes the prompt-gap (so the
+  model diversifies) rather than clear run-1's provisional admission or burn more generations. State
+  left as-is. Not pushed, not self-merged, nothing armed persistently.
+- **Net new on main this session:** `d9f81c2` (run-1 prereg, GEN-hv5-overshoot-vrp / H-9c729504) and
+  `73e4b14` (manifest reconcile baseline, 1/5). Global trial unchanged (n=12); generated family 1/5.
+  No promotion; registry.yaml untouched; cap untouched. Two follow-up PRs queued: (i) the reconcile-hint
+  one-liner above; (ii) the prompt/validator do-not-re-propose asymmetry.
+
+---
+
 ## 2026-06-15 · Devs (Lead, runtime) · PR-GEN-HANDSHAKE-FIXES — close the gap PR #163's smoke found, before generation is armed (PR #164)
 
 Follow-up to PR #163's operator supervised smoke (cid `GEN-84f3f2aa787f`): the live Opus model
@@ -8380,3 +8482,69 @@ universe, year partitions).
 Out of scope (separate handoffs): the point-in-time universe filter, the directional
 structure, the bars-only generative inventory, and the bars-only research-mode LOCK.
 The real-S3 bucket creation + bounded S3 smoke + full backfill are operator-gated.
+## 2026-06-19 · Recon (read-only) · MASSIVE-FLATFILES-RECON — bars-only lake-build source survey
+
+Pure read-only reconnaissance of the Massive S3 flat-file data source to ground
+the bars-only lake-build handoff. **No buckets created, no data written, nothing
+in the data source mutated** — S3 LIST/GET and REST GET only.
+
+- **Code added (throwaway recon tool):** `scripts/_massive_recon.py` — a
+  read-only helper over the Massive flat-files (`flatfiles` bucket @
+  `files.massive.com`) + corporate-actions REST (`api.massive.com`). Subcommands:
+  `columns`, `firstlast`, `distinct`, `find`, `scan`, `yeardistinct`,
+  `unionsample`, `sizetotal`, `universe`, `corpactions`. Creds from
+  `~/.optionsrr/.env` (`MASSIVE_S3_*` + `MASSIVE_API_KEY`). Not wired into the
+  pipeline; recon-only.
+- **Layout / format (confirmed):** `us_stocks_sip/day_aggs_v1/YYYY/MM/YYYY-MM-DD.csv.gz`,
+  one gzipped CSV per trading day (~0.3 MB each). Row schema:
+  `ticker, volume, open, close, high, low, window_start, transactions` — **no
+  pre-adjusted field** (corporate-action adjustment must happen at read time);
+  `window_start` is a ns epoch; volume is reported **fractional** (flagged).
+- **History depth (confirmed):** 2003-09-10 → 2026-06-18 (5,730 trading days);
+  ~12.1k tickers on a recent day.
+- **Recon findings (6-probe + adversarial-verify Workflow, high confidence):**
+  - **Survivorship: CLEAN (delisted present)** for the entitled window — point-in-time
+    snapshots. TWTR present 2017–2022 then absent post-delist; SIVB/FRC/ATVI present
+    pre-failure then vanish; DWAC→DJT rename tracked. Verdict re-verified independently.
+  - **⚠️ GET-entitlement wall at 2016-06-20:** pre-2016 keys exist (LIST sees
+    2003-09-10→) but GET returns HTTP 403. **Usable window = 2016-06-20 → 2026-06-18**
+    (2,514 trading days). Entitlement gap, not data pruning — a subscription upgrade fixes it.
+  - **Corporate actions:** REST only (`api.massive.com/v3/reference/{splits,dividends}`,
+    both HTTP 200), NOT in flat-files. Bars are raw/unadjusted → adjust at read time.
+  - **Universe:** ~12.1k tickers/recent day; union ≥23,860 names; liquid filter
+    (close≥$10 AND 20d-mean-vol≥1M) → 1,904 names on 2026-06-02.
+  - **Size:** full physical 0.924 GB (5,730 files); GET-entitled subset 0.477 GB
+    (2,514 files). The ingestable bars lake is <0.5 GB gzipped.
+  - **Data-quality guards:** `volume` is FRACTIONAL in the recent era (parse as float);
+    `window_start` is a ns session-open marker (derive bar date from the key).
+  - Consolidated table delivered to operator. No further code changes; no lake bucket
+    or ingest job created this session.
+
+Out of scope, untouched: registry, loop, gate math, infra. This session creates
+no lake bucket and no ingest job — it only specs them.
+
+## 2026-06-20 · Devs (Infra / data) · PR-MASSIVE-BARS-LAKE merged (#165) + full at-scale backfill executed
+
+PR #165 (Massive bars-only lake + read-time-adjusted reader) merged to main. Ran
+the **full all-ticker backfill** to the real bucket from `worktrees/massive-bars-lake`
+as the at-scale validation (operator-authorized `--start 2016-06-20 --yes`).
+
+- **Destination:** `s3://optionsrr-massive-bars-569016464204` (us-east-1, public
+  access blocked). Nothing stored locally — ingest streams Massive day-files through
+  memory straight to S3 `put_object`.
+- **Run:** ~5.5 h, exit 0, **zero faults**. day_files=**2,514** (= recon's
+  GET-entitled trading days), **forbidden_403=0**, partitions=**127,485**,
+  daily bars=**24,409,083**, distinct tickers=**24,897**, splits=**27,847**,
+  dividends=**997,407**. Lake size **1.98 GB**.
+- **Verification (all PASS):** NVDA 10:1 split 2024-06-10 RAW ret −0.8993 → ADJ
+  +0.0075 (continuous); TWTR present 2016→last-bar 2022-10-27 then absent; SIVB
+  ends 2023-03-09 (halt 2023-03-10); NVDA 2024-06-10 split ratio 10.0 in corpactions.
+  The 3-ticker smoke's blind spots (mass 403s, fractional volume, split throws,
+  partition-validation, REST pagination) all came back clean at scale.
+- **Open (optional, non-blocking):** a perf follow-up PR — serial S3 GET(merge-check)+PUT
+  held the rate to ~6/s (~5.5 h); parallelizing writes + skipping the fresh-bucket
+  merge-GET would cut it to minutes. Worktree left in place (its venv is the working
+  3.12 interpreter; the root .venv is the broken 3.14 env).
+
+Out of scope, untouched: gate math (`lib/afml/**`), registry, the loop, the existing
+`optionsr.ingest.massive` lake, `config/corporate_actions.yaml`.
