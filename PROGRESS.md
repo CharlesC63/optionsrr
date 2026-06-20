@@ -8380,3 +8380,36 @@ universe, year partitions).
 Out of scope (separate handoffs): the point-in-time universe filter, the directional
 structure, the bars-only generative inventory, and the bars-only research-mode LOCK.
 The real-S3 bucket creation + bounded S3 smoke + full backfill are operator-gated.
+
+## 2026-06-20 · Devs (Infra / ingest) · PR-BARS-LAKE-WRITE-PERF — parallelize bars-lake ingest writes
+
+Pure throughput optimization of the Massive bars-lake ingest (off #165). The
+full backfill ran ~5.5 h at ~6 partitions/s because `_write_bar_partition` does a
+serial S3 GET(merge-check)+PUT per (ticker, year). The nightly top-up pays this
+every night (~30 min). **No correctness change — merge-on-write stays default.**
+
+- **Parallel writes:** within a year the partition writes (independent keys) fan
+  out across a bounded `ThreadPoolExecutor` (`--workers`, default 16; `1` = serial
+  = byte-identical to #165). Each worker uses a **thread-local boto3 client**
+  (clients aren't thread-safe); `make_dest_s3_client(adaptive_retries=True)` is an
+  **opt-in for writes only** (reader policy unchanged). Worker exceptions re-raise
+  via `fut.result()` and fail the run loudly; counters sum in the main thread; a
+  year's done-marker is written **only after all its partitions land**.
+- **`--fresh`/`--no-merge-read` (opt-in):** skips the merge-GET on a known-empty
+  lake (faster re-backfill), guarded by `_target_has_bars` which refuses a lake
+  already holding bars **or surviving done-markers** (S3 + local FS). Never the
+  default — the daily/incremental path always merges.
+- **#165 invariants preserved:** merge-on-write default, strict-404 S3 error
+  classification inside the parallel path (non-404 propagates, never swallowed),
+  serial byte-identity — all covered by tests; every #165 regression test passes
+  unchanged.
+- **Adversarial review (9-agent, 3-dim + verify):** concurrency core held (races,
+  lost-error, executor-exit-waits, byte-determinism, done-marker ordering all
+  refuted); 2 minor findings fixed (reader-scope of adaptive retry; local `--fresh`
+  guard now matches the S3 branch on done-markers).
+- **Benchmark:** 200 partitions @ 15 ms simulated RTT → serial 7.79 s, parallel(16)
+  0.69 s = **11.3×**. Tests: parallel suite + CLI guard tests green; ruff +
+  import-linter 7/7 + `tests/data`/`tests/ingest` 527 passed / 1 skipped.
+
+Out of scope, untouched: reader logic, gate math (`lib/afml/**`), registry, the
+loop. No re-backfill (the lake is already built; this optimizes future top-ups).

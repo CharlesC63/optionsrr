@@ -49,6 +49,31 @@ def _parse_date(s: str) -> date:
     return date.fromisoformat(s)
 
 
+def _target_has_bars(lake_uri: str, dest_client: object | None) -> bool:
+    """True if the lake already holds any bars/ partition (guards ``--fresh``)."""
+    from optionsr.ingest.massive_bars.paths import BARS_PREFIX, parse_lake_uri
+
+    is_s3, bucket, prefix, local_base = parse_lake_uri(lake_uri)
+    base = prefix.strip("/")
+    key_prefix = (f"{base}/" if base else "") + f"{BARS_PREFIX}/"
+    if is_s3:
+        if dest_client is None:
+            return False
+        resp = dest_client.list_objects_v2(Bucket=bucket, Prefix=key_prefix, MaxKeys=1)
+        return int(resp.get("KeyCount", 0)) > 0
+    assert local_base is not None
+    d = local_base / BARS_PREFIX
+    if not d.exists():
+        return False
+    # Parquet partitions OR a surviving year done-marker mean "not clean" — the
+    # S3 branch already counts markers (they live under bars/), so match it here:
+    # a marker without its bars would otherwise let --fresh proceed AND the
+    # per-year skip drop those years.
+    if any(d.rglob("*.parquet")):
+        return True
+    return any((d / "_ingest_state").glob("*.done"))
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--what", choices=["bars", "corpactions", "both"], default="both")
@@ -63,6 +88,18 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--max-day-files", type=int, default=None)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--yes", action="store_true", help="confirm a full (all-ticker) S3 write")
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=16,
+        help="parallel partition writers (default 16; 1 = serial)",
+    )
+    ap.add_argument(
+        "--fresh",
+        action="store_true",
+        help="skip the merge-read on a KNOWN-EMPTY lake (faster first backfill); "
+        "refuses to run if bars/ already has partitions",
+    )
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -101,9 +138,31 @@ def main(argv: list[str]) -> int:
     print(f"[backfill] lake={lake_uri} what={args.what} window={start}..{end}")
     print(f"[backfill] tickers={'ALL' if tickers is None else tickers} max_day_files={max_days}")
 
+    # adaptive_retries: opt-in for the concurrent ingest writes (the reader keeps
+    # the default policy — see make_dest_s3_client).
     dest_client = (
-        src.make_dest_s3_client(profile_name="optionsrr", region_name=cfg.region) if is_s3 else None
+        src.make_dest_s3_client(
+            profile_name="optionsrr", region_name=cfg.region, adaptive_retries=True
+        )
+        if is_s3
+        else None
     )
+    dest_client_factory = (
+        (
+            lambda: src.make_dest_s3_client(
+                profile_name="optionsrr", region_name=cfg.region, adaptive_retries=True
+            )
+        )
+        if is_s3
+        else None
+    )
+
+    if args.fresh and _target_has_bars(lake_uri, dest_client):
+        ap.error(
+            "--fresh skips merge-on-write, but the lake already has bars/ partitions; "
+            "omit --fresh so existing days are merged rather than overwritten."
+        )
+    print(f"[backfill] workers={args.workers} merge={'OFF (--fresh)' if args.fresh else 'on'}")
 
     if args.what in ("bars", "both"):
         report = ingest_bars(
@@ -112,9 +171,12 @@ def main(argv: list[str]) -> int:
             end=end,
             lake_uri=lake_uri,
             dest_client=dest_client,
+            dest_client_factory=dest_client_factory,
             universe=set(tickers) if tickers is not None else None,
             force=args.force,
             max_day_files=max_days,
+            max_workers=args.workers,
+            merge_existing=not args.fresh,
         )
         print(
             f"[bars] years={report.years_processed} skipped={report.years_skipped} "

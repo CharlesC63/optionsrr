@@ -17,7 +17,10 @@ from __future__ import annotations
 import io
 import json
 import logging
+import threading
 from collections import defaultdict
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -132,7 +135,12 @@ def _year_done_key(year: int) -> str:
 
 
 def _write_bar_partition(
-    lake_uri: str, partition: BarPartition, rows: pd.DataFrame, dest_client: Any | None
+    lake_uri: str,
+    partition: BarPartition,
+    rows: pd.DataFrame,
+    dest_client: Any | None,
+    *,
+    merge: bool = True,
 ) -> int:
     """Merge ``rows`` into the existing (ticker, year) partition and rewrite it.
 
@@ -140,17 +148,108 @@ def _write_bar_partition(
     ``date`` (new rows win). Merge-on-write — never overwrite-truncate — is what
     makes a sub-year top-up (or a later full backfill over a smoke-truncated
     year) idempotent without silently dropping out-of-window or earlier days.
+
+    ``merge=False`` (operator ``--fresh`` only, guarded against a non-empty
+    target) skips the read-existing step for a known-clean lake; it is NEVER the
+    default because the daily/incremental path MUST merge.
     """
     validate_bars_frame(rows)
     key = partition.s3_key(parse_lake_uri(lake_uri)[2])
-    existing = _get(lake_uri, key, dest_client)
-    if existing is not None:
-        prior = pd.read_parquet(io.BytesIO(existing))
-        rows = pd.concat([prior, rows], ignore_index=True)
+    if merge:
+        existing = _get(lake_uri, key, dest_client)
+        if existing is not None:
+            prior = pd.read_parquet(io.BytesIO(existing))
+            rows = pd.concat([prior, rows], ignore_index=True)
     rows = rows.sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
     table = pa.Table.from_pandas(rows, schema=BARS_SCHEMA, preserve_index=False)
     _put(lake_uri, key, _table_bytes(table), dest_client)
     return len(rows)
+
+
+def _thread_local_client(factory: Callable[[], Any]) -> Callable[[], Any]:
+    """Return a getter that lazily builds one client per calling thread.
+
+    boto3 clients are not guaranteed thread-safe, so each worker thread gets its
+    own client (built once, on first use in that thread).
+    """
+    local = threading.local()
+
+    def get() -> Any:
+        client = getattr(local, "client", None)
+        if client is None:
+            client = factory()
+            local.client = client
+        return client
+
+    return get
+
+
+def _write_one_partition(
+    lake_uri: str,
+    ticker: str,
+    year: int,
+    frames: list[pd.DataFrame],
+    get_client: Callable[[], Any],
+    merge: bool,
+) -> tuple[int, int]:
+    """Concat + write one (ticker, year) partition. Returns (rows, partitions)."""
+    rows = pd.concat(frames, ignore_index=True)
+    if rows.empty:
+        return (0, 0)
+    part = BarPartition(ticker=ticker, year=year)
+    written = _write_bar_partition(lake_uri, part, rows, get_client(), merge=merge)
+    return (written, 1)
+
+
+def _write_year_partitions(
+    lake_uri: str,
+    year: int,
+    per_ticker: dict[str, list[pd.DataFrame]],
+    *,
+    dest_client: Any | None,
+    dest_client_factory: Callable[[], Any] | None,
+    max_workers: int,
+    merge: bool,
+) -> tuple[int, int]:
+    """Write all of one year's partitions (serial or bounded-parallel).
+
+    The partitions are independent (distinct keys), so they fan out across a
+    bounded ``ThreadPoolExecutor``. Each worker uses its own thread-local client.
+    A worker exception is re-raised by ``fut.result()`` and fails the whole run —
+    never swallowed — so the caller does NOT write the year's done-marker on a
+    partial year. Counters are summed in this (single) thread.
+    """
+    items = list(per_ticker.items())
+    rows_written = 0
+    partitions_written = 0
+
+    if max_workers <= 1:
+        for ticker, frames in items:
+            r, p = _write_one_partition(lake_uri, ticker, year, frames, lambda: dest_client, merge)
+            rows_written += r
+            partitions_written += p
+        return rows_written, partitions_written
+
+    is_s3 = parse_lake_uri(lake_uri)[0]
+    if is_s3:
+        if dest_client_factory is None:
+            raise ValueError("parallel S3 ingest requires dest_client_factory (per-thread clients)")
+        get_client = _thread_local_client(dest_client_factory)
+    else:
+
+        def get_client() -> Any:  # file:// needs no client
+            return None
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [
+            pool.submit(_write_one_partition, lake_uri, ticker, year, frames, get_client, merge)
+            for ticker, frames in items
+        ]
+        for fut in as_completed(futures):
+            r, p = fut.result()  # re-raises a worker exception -> fails the run loudly
+            rows_written += r
+            partitions_written += p
+    return rows_written, partitions_written
 
 
 # --- bars ingest -------------------------------------------------------------
@@ -164,9 +263,12 @@ def ingest_bars(
     lake_uri: str | None = None,
     source_client: Any | None = None,
     dest_client: Any | None = None,
+    dest_client_factory: Callable[[], Any] | None = None,
     universe: set[str] | None = None,
     force: bool = False,
     max_day_files: int | None = None,
+    max_workers: int = 1,
+    merge_existing: bool = True,
 ) -> IngestReport:
     """Materialise RAW per-(ticker, year) bar partitions over ``[start, end]``.
 
@@ -175,6 +277,13 @@ def ingest_bars(
     a small set is the bounded smoke. ``max_day_files`` caps total day files read
     (smoke guard). Historical years carry a ``_DONE`` marker for cheap re-runs;
     the ``end`` year is always reprocessed.
+
+    ``max_workers`` fans a year's independent partition writes across a bounded
+    thread pool (default ``1`` = serial, byte-identical to the pre-parallel path).
+    For S3 with ``max_workers > 1``, pass ``dest_client_factory`` so each worker
+    builds its own client (boto3 clients are not thread-safe). ``merge_existing``
+    stays ``True`` on every normal path (the merge-on-write idempotency); only the
+    guarded operator ``--fresh`` sets it ``False`` for a known-clean lake.
     """
     lake_uri = lake_uri or cfg.lake_uri
     start = max(start, cfg.floor_date)
@@ -222,17 +331,23 @@ def ingest_bars(
             if budget is not None and report.day_files >= budget:
                 break
 
-        for tkr, frames in per_ticker.items():
-            rows = pd.concat(frames, ignore_index=True)
-            if rows.empty:
-                continue
-            # No existence-skip: the year-level done-marker (above) is the sole
-            # idempotency authority for download cost, and _write_bar_partition
-            # MERGES, so re-processing a non-done year completes it rather than
-            # freezing a stale/partial partition.
-            part = BarPartition(ticker=tkr, year=year)
-            report.rows_written += _write_bar_partition(lake_uri, part, rows, dest_client)
-            report.partitions_written += 1
+        # Write the year's partitions (serial or bounded-parallel). No
+        # existence-skip: the year-level done-marker (above) is the sole
+        # idempotency authority for download cost, and the write MERGES, so
+        # re-processing a non-done year completes it rather than freezing a
+        # stale/partial partition. A worker failure raises here (before the
+        # done-marker), so a partial year is never marked complete.
+        rw, pw = _write_year_partitions(
+            lake_uri,
+            year,
+            per_ticker,
+            dest_client=dest_client,
+            dest_client_factory=dest_client_factory,
+            max_workers=max_workers,
+            merge=merge_existing,
+        )
+        report.rows_written += rw
+        report.partitions_written += pw
 
         report.years_processed.append(year)
         # Mark a fully-covered historical year done (only when its whole

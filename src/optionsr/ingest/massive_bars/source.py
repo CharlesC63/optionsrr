@@ -72,11 +72,33 @@ def make_source_s3_client(
     )
 
 
-def make_dest_s3_client(*, profile_name: str = "optionsrr", region_name: str = "us-east-1") -> Any:
-    """boto3 client for the OptionsRR-owned destination bars bucket."""
+def make_dest_s3_client(
+    *,
+    profile_name: str = "optionsrr",
+    region_name: str = "us-east-1",
+    adaptive_retries: bool = False,
+) -> Any:
+    """boto3 client for the OptionsRR-owned destination bars bucket.
+
+    ``adaptive_retries`` (opt-in for concurrent INGEST writes only) enables
+    botocore adaptive retry mode so parallel PUTs ride out ``503 SlowDown`` /
+    throttling with client-side rate limiting instead of failing the run. It is
+    **off by default**, so the reader's client policy is unchanged by this PR.
+    boto3 clients are not guaranteed thread-safe — the parallel ingest builds one
+    client per worker thread (see ``ingest._thread_local_client``).
+    """
     import boto3  # type: ignore[import-untyped]
 
-    return boto3.Session(profile_name=profile_name).client("s3", region_name=region_name)
+    session = boto3.Session(profile_name=profile_name)
+    if adaptive_retries:
+        from botocore.config import Config
+
+        return session.client(
+            "s3",
+            region_name=region_name,
+            config=Config(retries={"max_attempts": 10, "mode": "adaptive"}),
+        )
+    return session.client("s3", region_name=region_name)
 
 
 def list_day_keys(
