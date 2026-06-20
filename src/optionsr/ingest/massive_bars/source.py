@@ -1,0 +1,183 @@
+"""Vendor-side I/O for the Massive bars lake: flat-files (S3) + corp actions (REST).
+
+All network access is funnelled through here so the ingest orchestration and the
+reader stay testable with injected fakes. Two distinct credentials are involved:
+
+* **Source flat-files** — Massive's own S3 (``files.massive.com``) with the
+  ``MASSIVE_S3_*`` keys (read-only vendor creds).
+* **Corporate actions** — Massive's REST API (``api.massive.com``) with
+  ``MASSIVE_API_KEY``.
+
+The **destination** bars bucket lives in the OptionsRR AWS account and uses the
+standard credential chain / ``optionsrr`` profile (see :func:`make_dest_s3_client`).
+"""
+
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import logging
+import urllib.error
+import urllib.request
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+LOGGER = logging.getLogger("optionsr.ingest.massive_bars.source")
+
+DEFAULT_ENV_FILE = Path.home() / ".optionsrr" / ".env"
+
+
+def load_env_file(path: Path | str = DEFAULT_ENV_FILE) -> dict[str, str]:
+    """Parse a ``KEY=VALUE`` env file into a dict (empty if absent)."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    out: dict[str, str] = {}
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        out[key.strip()] = value.strip().strip('"').strip("'")
+    return out
+
+
+def make_source_s3_client(
+    *,
+    endpoint: str = "https://files.massive.com",
+    env: dict[str, str] | None = None,
+) -> Any:
+    """boto3 client for the Massive vendor flat-file bucket (read-only)."""
+    import boto3  # type: ignore[import-untyped]
+    from botocore.config import Config
+
+    env = env if env is not None else load_env_file()
+    ak = env.get("MASSIVE_S3_ACCESS_KEY")
+    sk = env.get("MASSIVE_S3_SECRET_KEY")
+    if not ak or not sk:
+        raise RuntimeError("MASSIVE_S3_ACCESS_KEY / MASSIVE_S3_SECRET_KEY missing from env")
+    session = boto3.Session(aws_access_key_id=ak, aws_secret_access_key=sk)
+    return session.client(
+        "s3",
+        endpoint_url=env.get("MASSIVE_S3_ENDPOINT", endpoint),
+        config=Config(
+            signature_version="s3v4",
+            retries={"max_attempts": 5},
+            max_pool_connections=20,
+        ),
+    )
+
+
+def make_dest_s3_client(*, profile_name: str = "optionsrr", region_name: str = "us-east-1") -> Any:
+    """boto3 client for the OptionsRR-owned destination bars bucket."""
+    import boto3  # type: ignore[import-untyped]
+
+    return boto3.Session(profile_name=profile_name).client("s3", region_name=region_name)
+
+
+def list_day_keys(
+    client: Any, bucket: str, day_aggs_prefix: str, year: int, month: int
+) -> list[str]:
+    """List the ``.csv.gz`` day-file keys for one (year, month), sorted ascending."""
+    prefix = f"{day_aggs_prefix.rstrip('/')}/{year:04d}/{month:02d}/"
+    keys: list[str] = []
+    paginator = client.get_paginator("list_objects_v2")
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        for obj in page.get("Contents", []) or []:
+            if obj["Key"].endswith(".csv.gz"):
+                keys.append(obj["Key"])
+    keys.sort()
+    return keys
+
+
+def date_from_key(key: str) -> date:
+    """Derive the bar date from the ``YYYY-MM-DD.csv.gz`` key (the DQ guard).
+
+    ``window_start`` is deliberately NOT used to set the date — it is a
+    session-open epoch and is kept only as a provenance column.
+    """
+    stem = key.rsplit("/", 1)[-1].removesuffix(".csv.gz")
+    return date.fromisoformat(stem)
+
+
+def download_day_frame(client: Any, bucket: str, key: str) -> pd.DataFrame:
+    """Download + parse one day file into a RAW bars frame for **all** tickers.
+
+    Columns: ``ticker, date, open, high, low, close, volume(float), transactions,
+    window_start_ns``. ``date`` comes from the key; ``volume`` is parsed as float
+    (recent-era volume is fractional). Returns an empty frame for an empty file.
+    """
+    obj = client.get_object(Bucket=bucket, Key=key)
+    body = obj["Body"].read()
+    with gzip.GzipFile(fileobj=io.BytesIO(body)) as gz:
+        df = pd.read_csv(gz)
+    if df.empty:
+        return df
+    bar_date = date_from_key(key)
+    df = df.rename(columns={"window_start": "window_start_ns"})
+    df["date"] = bar_date
+    df["ticker"] = df["ticker"].astype(str).str.upper()
+    df["volume"] = df["volume"].astype("float64")  # FRACTIONAL — never int
+    df["transactions"] = df["transactions"].fillna(0).astype("int64")
+    df["window_start_ns"] = df["window_start_ns"].astype("int64")
+    for col in ("open", "high", "low", "close"):
+        df[col] = df[col].astype("float64")
+    return df[
+        [
+            "ticker",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "transactions",
+            "window_start_ns",
+        ]
+    ]
+
+
+def _http_get_json(url: str, api_key: str, *, timeout: float = 30.0) -> dict[str, Any]:
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {api_key}"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return dict(json.loads(resp.read().decode()))
+
+
+def fetch_corporate_actions(
+    api_key: str,
+    kind: str,
+    *,
+    rest_base: str = "https://api.massive.com",
+    ticker: str | None = None,
+    limit: int = 1000,
+    max_pages: int = 1000,
+) -> list[dict[str, Any]]:
+    """Pull all ``splits`` | ``dividends`` rows from the Massive REST reference API.
+
+    Follows the Polygon-style ``next_url`` cursor until exhausted or ``max_pages``.
+    Pass ``ticker`` to scope to one symbol (used by the bounded smoke). On a
+    terminal HTTP error the partial set gathered so far is returned (logged), so
+    a single bad page cannot abort a long pull.
+    """
+    if kind not in ("splits", "dividends"):
+        raise ValueError(f"unknown corp-action kind {kind!r}")
+    url: str | None = f"{rest_base}/v3/reference/{kind}?limit={limit}"
+    if ticker:
+        url += f"&ticker={ticker.upper()}"
+    out: list[dict[str, Any]] = []
+    pages = 0
+    while url and pages < max_pages:
+        try:
+            body = _http_get_json(url, api_key)
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+            LOGGER.warning("corp-action pull (%s) stopped at page %d: %s", kind, pages, exc)
+            break
+        out.extend(body.get("results", []) or [])
+        nxt = body.get("next_url")
+        url = str(nxt) if nxt else None
+        pages += 1
+    return out
