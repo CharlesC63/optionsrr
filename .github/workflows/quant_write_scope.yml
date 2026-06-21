@@ -1,0 +1,58 @@
+name: quant-write-scope
+# LOCK-041 §D4 Point 2 — CI write_scope enforcement on PR to main.
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check write_scope against charter
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify branch name matches quant/<id>
+        id: branch
+        run: |
+          set -euo pipefail
+          HEAD_REF="${{ github.head_ref }}"
+          echo "head_ref=${HEAD_REF}"
+
+          # Allow operator feature branches (anything not matching quant/<id>)
+          # to skip this check. Quant branches must match the regex.
+          if [[ ! "${HEAD_REF}" =~ ^quant/[a-z][a-z0-9_-]{1,30}$ ]]; then
+            echo "Not a quant branch — skipping write_scope enforcement."
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          QUANT_ID="${HEAD_REF#quant/}"
+          echo "quant_id=${QUANT_ID}" >> "${GITHUB_OUTPUT}"
+          echo "skip=false" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Python
+        if: steps.branch.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        if: steps.branch.outputs.skip != 'true'
+        run: pip install "pyyaml>=6.0"
+
+      - name: Run write_scope linter
+        if: steps.branch.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          python scripts/lint_quant_write_scope.py \
+            --quant-id "${{ steps.branch.outputs.quant_id }}" \
+            --base "origin/${{ github.base_ref }}" \
+            --head "HEAD"
