@@ -1,0 +1,54 @@
+# Quant `<ID>`
+
+Onboarded under `<LOCK_REF>` on `<CREATED_AT>`.
+
+## Authority
+
+See `charter.yaml`. Authority class governs what this quant may write to.
+
+- `llm_advisory` — memos and SOFT-tier signals only.
+- `hybrid` — LLM at research time only; deterministic at decision time.
+- `deterministic` — byte-reproducible code, no LLM at decision time.
+
+## Working tree
+
+```
+~/Documents/Projects/optionsrr-quants/<ID>/
+```
+
+Branch: `quant/<ID>`. Shared `.git` with the main repo at
+`~/Documents/Projects/optionsrr/`.
+
+## Write scope
+
+The lint and pre-commit hook enforce that every file you touch is inside
+`write_scope` declared in `charter.yaml`. Default scope:
+
+- `quants/<ID>/**`
+- `optionsr_logs/memos/<ID>/**`
+- `optionsr_logs/soft_signals/<ID>/**`
+
+Anything else needs an operator PR + LOCK amending your charter.
+
+## Reaching main
+
+PR-only. Squash and merge. Operator is sole reviewer. CI runs the
+`quant-write-scope` check on every PR.
+
+## Forbidden paths (LOCK-040 §D4)
+
+Regardless of `write_scope`, the following are blocked for all non-operator
+authority classes:
+
+- `src/optionsr/agents/broker/**`
+- `src/optionsr/contracts.py`
+- `lib/afml/gates.py`
+- `models/registry.yaml`
+- `optionsr_logs/decisions/**`
+
+## Useful directories inside this quant
+
+- `memos/` — long-form research write-ups, peer-reviewable.
+- `soft_signals/` — discretionary signals routed to operator review.
+- `strategies/` — only for `hybrid` and `deterministic` quants; LLM-advisory
+  quants do not commit strategy code.

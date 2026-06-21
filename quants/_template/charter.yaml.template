@@ -1,0 +1,22 @@
+# quants/<ID>/charter.yaml — per-quant charter (LOCK-040 §D2 schema)
+#
+# Substitution placeholders (filled by scripts/new_quant.sh):
+#   <ID>          — quant id (lowercase, regex ^[a-z][a-z0-9_-]{1,30}$)
+#   <CREATED_AT>  — UTC ISO 8601 timestamp
+#   <LOCK_REF>    — LOCK record ratifying this quant
+#
+# DO NOT manually edit this template's substitutions in a created quant's
+# charter unless you also bump LOCK_REF to a new LOCK record. The lint
+# enforces immutability of {quant_id, authority_class, created_at, lock_ref}.
+
+lock_id: LOCK-041
+quant_id: "<ID>"
+authority_class: llm_advisory  # one of: llm_advisory | hybrid | deterministic
+created_at: "<CREATED_AT>"
+lock_ref: "<LOCK_REF>"
+charter_version: "1.1"
+owner: "Charles Lyding (operator)"
+write_scope:
+  - "quants/<ID>/**"
+  - "optionsr_logs/memos/<ID>/**"
+  - "optionsr_logs/soft_signals/<ID>/**"
