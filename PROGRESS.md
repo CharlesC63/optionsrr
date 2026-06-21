@@ -8687,3 +8687,66 @@ live broker calls. Authority: LOCK-029 amendment-1 §A3/§A6/§A11 step 4; LOCK-
 D2 row 1 (deterministic forever). No new LOCK opened (schema lives in code +
 migrations; a future schema-shape change opens the §A6 sub-LOCK). Did NOT touch
 `optionsr_logs/decisions/**` or `lock_manifest.txt`.
+
+---
+
+## 2026-06-21 · L1 · Intent node + strategy allowlist scaffolding (PR-L1-Intent-001)
+
+The deterministic entry node of the broker ladder (`agents/broker/intent.py`).
+Each `emit()` cycle produces one frozen `IntentBatch` of broker-agnostic
+`OrderSpec` shapes for downstream L2 sizing → L3 risk → L4 broker. Two on-disk
+inputs only, no Claude / no network: (1) drained HARD-tier exits from
+`exit_queue/*.json` (one `OrderSpec` per file), and (2) live-allowlisted strategy
+intents sourced through a `StrategyLoader` Protocol seam (mirrors the adapters'
+`_BrokerGateway` pattern — inject a fake in tests, `FileStrategyLoader` in prod,
+reading `agents/strategies/<id>/intents/<YYYY-MM-DD>.jsonl`).
+
+Load-bearing ordering (§A7): exits are drained **before** new intents and ordered
+first in the batch (`all_orders = [*exits, *new_intents]`) so a fresh intent can
+never starve a pending exit. `IntentBatch.exits` is filename-sorted
+(`sorted(glob("*.json"))`); `new_intents` follow allowlist order (paper tier, then
+live tier). Crash-safety/idempotency: the immutable batch is fully materialised
+(parse exits → load intents → build batch) **before** any exit file is touched, so
+a raise anywhere upstream (bad allowlist, loader error) leaves the queue intact for
+exactly-once reprocessing next cycle.
+
+Exit drain is atomic: each parsed `.json` is moved via `os.rename` into
+`exit_queue/processed/` (created on demand). A malformed exit (bad JSON / failed
+`OrderSpec.model_validate`) is **not** moved — it stays put with a sibling
+`<filename>.error.txt` (root cause + traceback), the rest of the batch still
+emits, and a `broker.intent.exit_parse_error` activity event is written. A parsed
+exit whose rename fails is likewise left in place with an `.error.txt` sibling and
+processing continues. `.tmp` / dotfiles / non-`.json` files are ignored.
+
+Allowlist (`config/runtime/strategy_allowlist.yaml`, new — empty `paper:`/`live:`,
+`schema_version: 1`): L1 reads it once per `emit()` and never writes —
+`scripts/promote.py` is the sole writer (LOCK-002 firewall extension, §A5). Fails
+loud (`IntentError`) on missing file, `schema_version ≠ 1`, missing `paper:`/`live:`
+key, a strategy id in both tiers, or a duplicate id within a tier. Tier is recorded
+per emitted intent in the activity log (`broker.intent.intent` + aggregate
+`broker.intent.emit` with `{exit_count, intent_count, tier_counts}`) but is
+**never** carried on the `OrderSpec` — routing is L4's decision. No live-order path
+is opened here.
+
+Determinism (LOCK-040 D2 row 1): stdlib + `pydantic` + `pyyaml` only; no LLM /
+network import; no `random` / `os.urandom` / `time.time`; the only wall-clock read
+is the injectable `clock` seam. Same inputs → byte-identical `IntentBatch`
+(covered by a two-run equality test).
+
+Files: `intent.py` (new), `intent_strategy_loader.py` (new), `broker/__init__.py`
+(exports `IntentNode`/`IntentBatch`/`IntentError`/`StrategyLoader`/`FileStrategyLoader`),
+`config/runtime/strategy_allowlist.yaml` (new), `exit_queue/.gitkeep` +
+`exit_queue/processed/.gitkeep` (new), `tests/agents/broker/test_intent.py` +
+`test_intent_allowlist.py` (new, hermetic — `tmp_path` only).
+
+Gates: 19 new tests pass; full broker suite 142/142 green; `ruff check` clean on all
+touched files; `mypy src/optionsr/agents/broker/intent.py intent_strategy_loader.py`
+adds zero errors over baseline (only the repo-wide `import yaml` import-untyped, as
+in `gate.py`/`validator.py`/`backfill.py`). Zero filesystem writes outside
+`tmp_path`; no network in CI.
+
+Out of scope: sizing (L2), risk (L3), broker routing/submission (L4),
+reconciliation (L5). Authority: LOCK-029 amendment-1 §A3/§A5/§A7/§A11 step 3;
+LOCK-040 D2 row 1 (deterministic forever); LOCK-002 (firewall). No new LOCK opened —
+deterministic node, no authority ambiguity. Did NOT touch
+`optionsr_logs/decisions/**` or `lock_manifest.txt`.
