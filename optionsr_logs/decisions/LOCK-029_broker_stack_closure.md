@@ -1,6 +1,6 @@
 # LOCK-029 — Broker stack closure (tastytrade-only; httpx unification path)
 
-**Status:** DRAFT (operator self-ratification per Master Plan v2 §14.3 pending D7 satisfied)
+**Status:** ACTIVE (operator self-ratified per Master Plan v2 §14.3; D7.1–D7.7 pre-verified at DRAFT; no enforcement code required — invariants enforced by LOCK-028 adapter + `@stable_contract` discipline + import-ban test)
 **Date drafted:** 2026-06-20
 **Operator:** Charles Lyding
 **Builds on:** LOCK-028 (Broker = tastytrade; sandbox-enforced; NO live-order path)
