@@ -8548,3 +8548,74 @@ as the at-scale validation (operator-authorized `--start 2016-06-20 --yes`).
 
 Out of scope, untouched: gate math (`lib/afml/**`), registry, the loop, the existing
 `optionsr.ingest.massive` lake, `config/corporate_actions.yaml`.
+
+## 2026-06-21 · Operator / governance · LOCK-029 amendment-1 local ratify did NOT take effect (flagged, no state landed)
+
+Session set to ultracode effort. Operator ran a local command block intending to
+ratify **LOCK-029 Amendment 001 — Runtime Trading Stack Umbrella** (DRAFT→ACTIVE:
+append manifest entry, flip Status via `sed`, `git add/commit/push`). Verified the
+repo afterward — **none of it landed.** Three independent confirmations:
+
+- **Status unchanged:** file header is still `**Status:** DRAFT (pending operator
+  squash-merge ratify per Master Plan v2 §14.3)`. The `sed 's/^Status: DRAFT$/Status:
+  ACTIVE/'` pattern cannot match the bold-markdown line with its trailing `(pending…)`
+  text, so the flip silently no-op'd.
+- **Nothing committed/pushed:** `optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md`
+  is still `??` untracked; HEAD is still `0b94866` (the *broker-stack-closure*
+  ratify, pre-session — a different commit), with no amendment commit in the log.
+- **Manifest untouched:** `lock_manifest.txt` is clean with no `amendment_001_runtime_stack`
+  entry. The intended `echo "<filename>" >>` would also have been malformed — the
+  manifest format is `<sha256>  <filename>`, so a bare filename would have broken
+  LOCK-036 manifest durability.
+
+**Net:** no code or governance state changed this session. The amendment remains
+**DRAFT, unratified, uncommitted** on the working tree. Ratification not performed
+by the assistant — it is an operator governance act (Master Plan v2 §14.3) and
+`optionsr_logs/decisions/**` is operator-only write scope. Flagged to operator with
+the corrected ratify path (proper `**Status:**` flip + `<sha256>  <file>` manifest
+line + single squash-merge commit) offered on request.
+
+## 2026-06-21 · L4 · Alpaca paper broker adapter (PR-L4-AlpacaPaper-001)
+
+Sibling to the tastytrade cert adapter (`alpaca_adapter.py`). Same `BrokerAdapter`
+Protocol, same `OrderSpec`/`OrderResult`/`Quote`/`AccountEvent` contracts, same
+activity-log discipline (`_ACTOR="alpaca_adapter"`, `_DOMAIN="broker"`), same
+redacting credential dataclass. Paper-only enforcement mirrors LOCK-028's cert
+gate: `place_order`/`cancel_order` hard-assert `env == "paper"` at call-site (read
+of the construction-time `_env`, no bypass) and raise `LiveTradingNotEnabled`
+otherwise; cross-validated against `AlpacaCredentials.env` at construction.
+
+Transport: pinned `httpx` (<0.28; REST) + `websockets` (account + IEX quote
+streams), no `alpaca-py` dependency — direct calls behind an injectable
+`_BrokerGateway` seam (`_AlpacaHttpxGateway` production impl, lazy-imports its
+transports, `# pragma: no cover`). The httpx<0.28 ordering invariant (LOCK-029 D3)
+is untouched; no new resolved dependency.
+
+Asset classes (LOCK-029 amendment-1 §A4): equities + multi-leg options ≤4 legs
+wired day 1 (`order_class` simple/mleg, package `qty` = GCD of leg quantities,
+per-leg `ratio_qty`/`side`/`position_intent`). SPX/NDX/RUT (+ SPXW/NDXP/RUTW)
+rejected with a route-to-tastytrade `BrokerError` **before any network call**
+(cash-settled index options don't trade on Alpaca). Limit-price sign flip
+documented + tested: OptionsRR negative=debit ↔ Alpaca always-positive (direction
+carried by leg sides). Option symbols converted OCC-21 → Alpaca-compact (root
+padding stripped) via new `symbology.occ21_to_alpaca`/`is_occ21` with a
+round-trip test; equity tickers pass through.
+
+Files: `alpaca_adapter.py` (new), `config.py` (AlpacaCredentials + resolver,
+`BrokerEnv` widened to add `"paper"`), `symbology.py` (occ21_to_alpaca/is_occ21),
+`broker/__init__.py` (exports), `.env.example` (ALPACA_PAPER_* placeholders),
+`tests/agents/broker/test_alpaca_adapter.py` + `test_alpaca_config.py` (new,
+hermetic). Status-mapping table exhaustive (unknown → BrokerError); streams
+support graceful `asyncio.CancelledError` cancellation (cleanup verified).
+
+Gates: 118/118 broker tests pass (51 existing + 67 new); `ruff check` clean on all
+touched files; `mypy src/optionsr/agents/broker/` adds zero errors over the
+pre-existing baseline (the 46 are regime.py ndarray type-args + the tastytrade SDK
+import-not-found, both untouched). Zero live network in CI; suite green without
+`ALPACA_PAPER_API_KEY` set.
+
+Out of scope: retry/backoff, reconciliation (L5), risk (L3), intent (L1), sizing
+(L2), exit queue (L6), option-chain caching. Authority: LOCK-029 amendment-1
+§A1/§A3/§A4/§A11 step 1; LOCK-028 (Protocol); LOCK-040 D2 row 1. No new LOCK
+opened — A10 sub-LOCK not warranted (deterministic adapter, no authority
+ambiguity). Did NOT touch `optionsr_logs/decisions/**` or `lock_manifest.txt`.

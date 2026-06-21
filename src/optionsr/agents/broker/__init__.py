@@ -1,20 +1,31 @@
-"""Broker integration (LOCK-028).
+"""Broker integration (LOCK-028; LOCK-029 amendment-1).
 
-tastytrade execution adapter implementing the ``BrokerAdapter`` contract, with a
-hard cert-sandbox boundary (no live-order path) and durable activity logging.
+Two sibling execution adapters implement the ``BrokerAdapter`` contract:
+``TastytradeAdapter`` (cert sandbox; LOCK-028) and ``AlpacaAdapter`` (paper
+venue; LOCK-029 amendment-1). Each has a hard order-gate (no live-order path)
+and durable activity logging.
 """
 
 from __future__ import annotations
 
-from optionsr.agents.broker.config import TastytradeCredentials, resolve_credentials
+from optionsr.agents.broker.alpaca_adapter import AlpacaAdapter
+from optionsr.agents.broker.config import (
+    AlpacaCredentials,
+    TastytradeCredentials,
+    resolve_alpaca_credentials,
+    resolve_credentials,
+)
 from optionsr.agents.broker.errors import BrokerAuthError, BrokerError, LiveTradingNotEnabled
 from optionsr.agents.broker.tastytrade_adapter import TastytradeAdapter
 
 __all__ = [
+    "AlpacaAdapter",
+    "AlpacaCredentials",
     "BrokerAuthError",
     "BrokerError",
     "LiveTradingNotEnabled",
     "TastytradeAdapter",
     "TastytradeCredentials",
+    "resolve_alpaca_credentials",
     "resolve_credentials",
 ]

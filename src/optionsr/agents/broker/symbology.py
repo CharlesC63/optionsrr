@@ -36,7 +36,9 @@ __all__ = [
     "OptionParts",
     "dxlink_strike",
     "dxlink_symbol",
+    "is_occ21",
     "is_third_friday",
+    "occ21_to_alpaca",
     "occ_strike",
     "occ_symbol",
     "parse_occ",
@@ -141,6 +143,33 @@ def dxlink_symbol(
     """Build the DXLink streamer symbol (leading '.')."""
     r = _norm_right(right)
     return f".{root}{expiration:%y%m%d}{r}{dxlink_strike(strike)}"
+
+
+def is_occ21(symbol: str) -> bool:
+    """True iff ``symbol`` is a well-formed 21-char OCC option symbol.
+
+    A non-raising predicate (unlike :func:`parse_occ`): equity tickers (e.g.
+    ``"AAPL"``) and malformed strings return ``False`` rather than raising, so
+    callers can branch equity-vs-option without exception handling.
+    """
+    if len(symbol) != 21:
+        return False
+    yymmdd, right, strike_field = symbol[6:12], symbol[12], symbol[13:21]
+    return right in _RIGHTS and yymmdd.isdigit() and strike_field.isdigit()
+
+
+def occ21_to_alpaca(occ: str) -> str:
+    """Convert a 21-char OCC/OSI symbol to Alpaca's compact contract symbol.
+
+    Alpaca's options API keys contracts by the OSI symbol with the underlying
+    root **left-unpadded** (it diverges from the 6-char space-padded OCC-21
+    field used in orders): ``"AAPL  250117C00150000"`` -> ``"AAPL250117C00150000"``.
+    The date / right / strike fields are byte-identical; only the root padding is
+    stripped. Round-trips with :func:`parse_occ` (which ``rstrip``\\ s the root).
+    """
+    if not is_occ21(occ):
+        raise ValueError(f"not a 21-char OCC symbol: {occ!r}")
+    return occ[0:6].rstrip() + occ[6:]
 
 
 def is_third_friday(d: date) -> bool:
