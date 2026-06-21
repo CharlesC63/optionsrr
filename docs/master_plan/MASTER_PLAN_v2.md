@@ -2159,7 +2159,7 @@ Each question has: a **claim** (what the plan currently assumes), a **test** (wh
 
 **Claim:** an instantiated quant can be given an isolated working area without polluting `main`.
 **Test:** LOCK-041 will pick one of {worktree, branch, fork}. The choice has consequences for how memos are reviewed and committed. The right answer depends on whether quants are short-lived (worktree) or long-lived with their own history (branch/fork).
-**Status:** the master plan does not pre-commit. **Open, blocks LOCK-041 drafting.**
+**Status:** **RESOLVED by LOCK-041.** Choice: **git worktree per quant**. Each quant lives on `quant/<id>` branch with a sibling worktree at `../optionsrr-quants/<id>/`, sharing the main repo's `.git`. Merges to `main` are PR-only (squash, operator-only reviewer). Write-scope enforced at commit time (`.claude/hooks/quant-write-scope-check.sh`) and PR time (`.github/workflows/quant_write_scope.yml`). Forks (option c) deferred until isolation pressure justifies the friction. See `optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md` §D1–D11 for the full record.
 
 ## 13.7 Reconciliation store location
 
