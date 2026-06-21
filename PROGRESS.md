@@ -8619,3 +8619,74 @@ Out of scope: retry/backoff, reconciliation (L5), risk (L3), intent (L1), sizing
 §A1/§A3/§A4/§A11 step 1; LOCK-028 (Protocol); LOCK-040 D2 row 1. No new LOCK
 opened — A10 sub-LOCK not warranted (deterministic adapter, no authority
 ambiguity). Did NOT touch `optionsr_logs/decisions/**` or `lock_manifest.txt`.
+
+## 2026-06-21 · L2 · Sizing node + canonical sizing rules (PR-L2-Sizing-001)
+
+Second node of the runtime trading ladder. `SizingNode.size` takes an **unsized**
+`OrderSpec` from L1 and returns a `SizingResult` whose `sized_order` is the same
+order with only each `OrderLeg.quantity` filled in. Deterministic forever
+(LOCK-040 D2 row 1): pure Python + stdlib + pydantic + yaml, on-disk inputs only,
+no LLM / no network / no randomness, wall-clock read only through the injected
+`clock`. Same `(unsized, strategy_id, rule, params)` + same snapshot/edge-stats/
+defaults on disk → byte-identical `SizingResult` (asserted via `model_dump_json`).
+
+Three v1 rules (`sizing_rules.py`, pure functions; `sizing.py` orchestrates I/O):
+`fixed_contracts` (every leg = `params['contracts']`×ratio; rejects ≤0);
+`fixed_notional` (equity path `floor(target/spot_price)`; options path
+`floor(target / (abs(limit_price)×100))`; floor-to-1 with a warning rather than a
+zero-quantity leg); `kelly_capped` (`min(mean/var, kelly_cap)`×equity → the
+`fixed_notional` math; cap defaults to one-quarter Kelly 0.25 per AFML §10.3,
+operator-tunable via `config/runtime/sizing_defaults.yaml`). `mean`/`var` read
+from the strategy's pre-registered `edge_stats.json`; missing file →
+`SizingError`, never a silent default. Every reject path raises
+`SizingError`/`AccountStateError` (unknown rule, missing/invalid params, schema
+mismatch) — nothing silently defaults.
+
+**LOCK-028 sign convention preserved**: sizing reads only `abs(limit_price)` and
+copies `limit_price` through untouched (sign AND magnitude), for both debit
+(negative) and credit (positive) orders; `order_type`/`time_in_force`/
+`occ_symbol`/`action` are never mutated; sized legs are rebuilt through
+`OrderLeg(...)` so the `quantity > 0` invariant is re-validated. Equity-vs-option
+branch is decided by `symbology.is_occ21`. Money is `Decimal` end-to-end; the
+only `float` is the Kelly fraction, converted back via `Decimal(str(...))` before
+it multiplies money. Per-leg ratio is treated as 1 for v1 (OrderLeg has no
+`ratio` field yet — ratio-based sizing for asymmetric spreads would be a LOCK-028
+contract bump, flagged out of scope).
+
+`account_state.py` is a **read-only** view over L5's `state.db`:
+`SqliteAccountStateReader` opens `file:<path>?mode=ro&immutable=1` (an INSERT
+through it raises `sqlite3.OperationalError`), checks `SCHEMA_VERSION`, and falls
+back to `config/runtime/account_state_fixture.yaml` when `state.db` is absent
+(L1/L2/L5 are parallel-eligible), logging a `broker.sizing.fixture_fallback`
+activity event. **L2 never writes state — L5 owns all `state.db` writes (§A6).**
+Activity event `broker.sizing.applied` is **counts-only** (`strategy_id`, `rule`,
+`package_count`, `leg_count`) — no notional dollars, equity, or credentials reach
+the durable ledger; the size figures live in `SizingResult.inputs`.
+
+Files: `sizing.py`, `sizing_rules.py`, `account_state.py` (all new),
+`errors.py` (+`SizingError`/`AccountStateError`), `broker/__init__.py` (exports),
+`config/runtime/sizing_defaults.yaml` + `account_state_fixture.yaml` (new),
+`tests/agents/broker/test_sizing.py` + `test_sizing_rules.py` (new, hermetic —
+`tmp_path` only, inline schema-versioned sqlite db, injected clock + reader).
+
+Every malformed-input path is a domain error, never a leaked stdlib exception:
+non-numeric `contracts`/`kelly_cap`/`target_notional`, non-finite (inf/NaN)
+notional, malformed/non-object `edge_stats.json`, non-numeric `mean`/`var`, a
+malformed `sizing_defaults.yaml` cap, and an empty `schema_version` table all
+raise `SizingError`/`AccountStateError` (hardened after a 7-dimension adversarial
+self-review; the node fails closed, it never mis-sizes or silently defaults).
+
+Gates: 58 new tests pass (20 rule-level + 38 node/account-state); 181/181 broker
+tests green (123 prior + 58 new); `ruff check` clean on all new files (pre-existing
+`N818` on `LiveTradingNotEnabled` left untouched — out of scope, present on `main`);
+`mypy src/optionsr/agents/broker/` adds zero errors over baseline (the 5 are the
+tastytrade-SDK import-not-found + one Literal arg, all in `tastytrade_adapter.py`,
+untouched); import-linter 7/7 contracts kept. Zero network.
+
+Out of scope (named so reviewers don't ask): vol-targeting, drawdown-throttled
+sizing, gamma-budgeting (each its own future PR/sub-LOCK); ratio-based sizing
+(needs `OrderLeg.ratio` contract bump). Next serial step: L3 Risk consumes the
+sized `OrderSpec`. Authority: LOCK-029 amendment-1 §A3/§A11 step 3; LOCK-040 D2
+row 1; LOCK-028 (OrderSpec contract). No new LOCK opened — deterministic node, no
+authority ambiguity. Did NOT touch `optionsr_logs/decisions/**` or
+`lock_manifest.txt`.
