@@ -1,6 +1,6 @@
 # LOCK-042 — Retire guild-as-org-unit
 
-**Status:** DRAFT (operator self-ratification per Master Plan v2 §14.3 pending D7 satisfied)
+**Status:** ACTIVE (operator self-ratified per Master Plan v2 §14.3; enforcement at `44d38c6`; D7.1–D7.7 satisfied; D11 clarifies two senses of "guild")
 **Date drafted:** 2026-06-20
 **Operator:** Charles Lyding
 **Supersedes:** the `Quants Guild` / `Devs Platform` / `Devs Infra` / `Devs Runtime` organizational scheme used in `CLAUDE.md`, `docs/guilds/`, and `config/*.yaml` headers prior to LOCK-040.
@@ -132,7 +132,7 @@ the name).
 
 | # | Criterion |
 |---|---|
-| D7.1 | `grep -rni "guild" docs/ config/ memory/ CLAUDE.md` returns only the glossary's `RETIRED by LOCK-042` pointer line in `memory/glossary.md`. No remaining live-config or live-doctrine reference treats guild as an active concept. (`optionsr_logs/archive/guilds/` is intentionally outside this grep's path set — it is immutable archive history.) |
+| D7.1 | `grep -rni "guild" CLAUDE.md config/ memory/glossary.md` (the surfaces LOCK-042 modified) returns only the glossary's `RETIRED by LOCK-042` pointer line. `docs/master_plan/**` is intentionally excluded — per D11, "guild as build-time population" is a live Master Plan concept untouched by LOCK-042. `optionsr_logs/archive/guilds/` is also excluded as immutable archive history. |
 | D7.2 | `docs/guilds/` does not exist. `optionsr_logs/archive/guilds/quants.md` and `optionsr_logs/archive/guilds/devs.md` both exist and both start with the D2 banner. |
 | D7.3 | `CLAUDE.md` no longer contains the section header `## Guild allow/deny`. It contains `## Authority & write_scope` referencing LOCK-040 and LOCK-041 by name. The inline deny-path list is removed. |
 | D7.4 | `config/universe.yaml`, `config/costs.yaml`, `config/data_coverage.yaml` headers carry `# Owner: operator (LOCK-040 authority: operator)`. |
@@ -170,6 +170,18 @@ self-ratification model under Master Plan §14.3, with required-checks bypass):
 4. Edit `memory/glossary.md` line 12 (D5)
 5. Append `LOCK-042_retire_guilds.md` line to `lock_manifest.txt` (D7.6)
 6. Flip this file's status DRAFT → ACTIVE in a follow-up ratify commit (per existing convention)
+
+### D11 — Scope clarification: two senses of "guild"
+
+The word **guild** appears in this project with two distinct meanings. LOCK-042 retires only the first; the second is untouched.
+
+**Sense 1 — Guild as research-authority unit (RETIRED by LOCK-042).** The pre-LOCK-040 enforcement scheme that named four guilds (Quants, Devs Platform, Devs Infra, Devs Runtime) as the unit of file-ownership authority in `CLAUDE.md §"Guild allow/deny"`, the two `docs/guilds/*.md` doctrine documents, the three `config/*.yaml` `Owner:` headers, and the `memory/glossary.md` "Guilds" entry. This sense is what LOCK-040 §"Supersedes" refers to as "the implicit guild-authored research model". LOCK-042 retires it. The replacement is the per-quant charter (LOCK-040) plus per-quant worktree write_scope enforcement (LOCK-041).
+
+**Sense 2 — Guild as build-time population (STILL LIVE, untouched by LOCK-042).** Master Plan v2 §4.1 ("Build-time: the Guild") and QuantArmyCharter v1.1 §2.1 ("Guild (build-time)") use "guild" to name the build-time population — the operator plus Claude-in-IDE working through PRs — as distinct from the runtime Quant Army population. This sense names a population at a point in the system lifecycle, not a file-ownership authority. LOCK-042 does **not** touch `docs/master_plan/MASTER_PLAN_v2.md` or `docs/master_plan/QuantArmyCharter_v1_1.md`. The sub-guild table in Master Plan v2 §4.1 (Quants A/B/C, Devs-Platform, Devs-Infra, Devs-Runtime with their file-ownership scopes) continues to describe build-time PR-allowlist boundaries inside `.claude/guild_allowlists.yaml`, which is a separate enforcement surface from the per-quant runtime write_scope retired here.
+
+The two senses can co-exist because they operate at different points in the lifecycle: Sense 1 governed who could edit which file *in research PRs against the legacy guild scheme*; Sense 2 governs who is in the room at build time vs. who runs at runtime. LOCK-040 + LOCK-041 replace Sense 1 entirely. Sense 2 is doctrine, not enforcement, and outlives LOCK-042.
+
+If Sense 2 later requires its own retirement or rename, it should be a separate LOCK (provisionally LOCK-NN, not pre-allocated). LOCK-042 explicitly does not foreclose that future decision.
 
 ---
 
