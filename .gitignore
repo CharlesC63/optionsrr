@@ -51,6 +51,14 @@ data/staging/
 *.sqlite
 *.sqlite-journal
 
+# === Reconciliation ledger (LOCK-029 amendment-1 §A6) ===
+# state.db is local-only and reproduced by `scripts/init_state_db.py` on a fresh
+# checkout (sole writer = reconciliation.py). Never committed; only the schema is
+# tracked. WAL/SHM siblings are runtime-only.
+src/optionsr/agents/broker/state.db
+src/optionsr/agents/broker/state.db-wal
+src/optionsr/agents/broker/state.db-shm
+
 # === Notebooks ===
 .ipynb_checkpoints/
 *.ipynb_checkpoints
