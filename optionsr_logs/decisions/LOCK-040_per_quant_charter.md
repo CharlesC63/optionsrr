@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-21
 **Lock ID:** LOCK-040
-**Status:** DRAFT (pending Board ratification on the LOCK-040 PR)
+**Status:** ACTIVE (operator self-ratification under Master Plan v2 §14.3; D10.1-D10.6 satisfied at fc73ecd)
 **Folds:** LOCK-038 (LLM authority boundary, never ratified standalone). LOCK-038's content
 becomes §D6 of this record.
 **Supersedes:** the implicit guild-authored research model (formally retired by LOCK-042).
