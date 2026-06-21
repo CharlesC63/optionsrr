@@ -39,15 +39,20 @@ You are working on OptionsRR. Before doing anything in this repo, do exactly thi
   broker credentials, no write path into registry/loop/cemetery (LOCK-034 D7).
 - `mypy --strict` runs only on `src/optionsr/contracts.py`.
 
-## Guild allow/deny
+## Authority & write_scope
 
-Quants allow: `src/optionsr/sleeves/**`, `src/optionsr/signals/**`,
-  `src/optionsr/indicators/**`, `feature_registry/**`, `notebooks/research/**`.
-Quants deny:  `src/optionsr/agents/**`, `infra/**`, `models/registry.yaml`.
+Authority is defined per-quant by `quants/<id>/charter.yaml` (LOCK-040). Each
+charter declares one of four authority classes — `deterministic`, `hybrid`,
+`llm_advisory`, `operator` — and an explicit `write_scope` glob list.
 
-Devs Platform allow: `src/optionsr/contracts.py`, `src/optionsr/lib/**`, CI, hooks.
-Devs Infra allow:    `infra/**`, AWS, secrets, `models/registry.yaml` (via promote.py only).
-Devs Runtime allow:  `src/optionsr/agents/**`, broker integration.
+Per-quant write_scope is enforced at two points: a local pre-commit hook and a
+GitHub Actions CI workflow (LOCK-041).
+
+Operator-only paths (no quant may write to them under any authority class) are
+listed in **LOCK-040 §D4**. That list is the canonical source; do not duplicate
+it here.
+
+Quant onboarding: `scripts/new_quant.sh <id>` (LOCK-041 §D5).
 
 ## Carry-forward (preserved)
 - The clean-room indicator layers `optionsr.indicators.tos` (13/225) and `.tsp` (8/112),

@@ -9,7 +9,7 @@ Untracked Cowork-session memory. NOT project governance; the governed brief is t
 | Cowork (this session) | Strategy/audit/oversight layer. Writes handoff prompts to `optionsr_logs/handoffs/`, interprets results, holds the rigor line. Does NOT git-write or merge. |
 | Claude Code | Parallel executor session on the user's machine. Runs handoffs end-to-end (branch → build → run → PR → CI). Kickoff line: "Read and execute the file at optionsr_logs/handoffs/<file> end-to-end now. Use the branch name specified in that file." |
 | Board / Group C | 3 read-only reviewer subagents (Auditor, Tester, Risk) — all must PASS for LOCK-bearing PRs; reports in `optionsr_logs/board_reports/`. |
-| Guilds | Quants (sleeves/signals/indicators/feature_registry/notebooks), Devs Platform (contracts/lib/CI), Devs Infra (infra/AWS/registry via promote.py), Devs Runtime (agents/broker). Allow/deny in root CLAUDE.md. |
+| Guilds | **RETIRED by LOCK-042.** Pre-LOCK-040 org unit. Live authority model: per-quant charter (LOCK-040) + per-quant worktree (LOCK-041). Operator-only paths: LOCK-040 §D4. |
 
 ## Governance / methodology
 | Term | Meaning |

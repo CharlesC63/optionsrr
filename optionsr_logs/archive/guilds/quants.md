@@ -1,3 +1,10 @@
+> **RETIRED by LOCK-042 (2026-06-20).** This document describes the pre-LOCK-040
+> guild-as-org-unit scheme. The live authority model is defined by LOCK-040
+> (per-quant charter, 4 authority classes) and LOCK-041 (per-quant worktree
+> infrastructure). This file is preserved for historical reference only.
+
+---
+
 # Quants Guild
 
 > Source: `OptionsRR_CLAUDE_MANUAL.md` §6.1. Three Opus-backed leads. Each spawns per-sleeve Opus quant subagents in parallel worktrees.
