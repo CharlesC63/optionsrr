@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-21
 **Lock ID:** LOCK-041
-**Status:** DRAFT (operator self-ratification per Master Plan v2 §14.3 pending D7 satisfied)
+**Status:** ACTIVE (operator self-ratified per Master Plan v2 §14.3; all D7.1–D7.11 satisfied at commits `1ae83f4` / `4902c63` / `cc29fdd` / `a9f33cb`)
 **Depends on:** LOCK-040 (per-quant charter rule; authority classes; write_scope contract).
 **Supersedes:** none.
 **Amends:** none. Additive infrastructure.
