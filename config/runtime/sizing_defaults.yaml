@@ -1,0 +1,18 @@
+# L2 Sizing node — per-rule default parameters (LOCK-029 amendment-1 §A3).
+#
+# Operator-tunable. These defaults are merged *under* the per-call ``params``
+# passed to ``SizingNode.size`` — anything supplied in ``params`` wins, the
+# values here are the fallback. Constants that govern advancement gates live in
+# lib/afml/gates.py, NOT here; this file only parameterises position sizing.
+#
+# The Kelly hard cap defaults to one-quarter Kelly (0.25) per Lopez de Prado's
+# conservative practice (AFML §10.3 — full Kelly is too aggressive once edge
+# estimates are noisy). Raise it only with eyes open.
+
+fixed_contracts: {}
+
+fixed_notional: {}
+
+kelly_capped:
+  # Upper bound on the applied Kelly fraction. fraction = min(kelly, kelly_cap).
+  kelly_cap: 0.25

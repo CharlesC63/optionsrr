@@ -1,0 +1,15 @@
+# L2 Sizing — fallback account snapshot (LOCK-029 amendment-1 §A11 step 3/4).
+#
+# Temporary scaffolding so L2 is self-contained and testable BEFORE L5's
+# state.db lands (L1/L2/L5 are parallel-eligible). When state.db exists the
+# SqliteAccountStateReader reads it and this file is never consulted; in
+# production builds state.db is always present. L2 never writes state — L5 owns
+# all reconciliation writes (§A6).
+#
+# Decimal fields are quoted strings so YAML never parses them as floats (exact
+# precision is preserved on the way into the Decimal-typed AccountSnapshot).
+
+equity: "100000.00"
+cash: "100000.00"
+as_of: "2026-06-21T00:00:00+00:00"
+positions: {}
