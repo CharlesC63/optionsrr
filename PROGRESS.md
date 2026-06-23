@@ -8828,3 +8828,54 @@ reconciliation (L5). Authority: LOCK-029 amendment-1 §A3/§A5/§A7/§A11 step 3
 LOCK-040 D2 row 1 (deterministic forever); LOCK-002 (firewall). No new LOCK opened —
 deterministic node, no authority ambiguity. Did NOT touch
 `optionsr_logs/decisions/**` or `lock_manifest.txt`.
+---
+
+## 2026-06-23 — Session: claude-mem health check (diagnostic only, no code change)
+
+User asked "is claude-mem working." Verified end-to-end; it is.
+
+Findings:
+- Plugin `claude-mem@thedotmack` enabled in `~/.claude/settings.json`.
+- Worker process running (PID 26513, port 37701, ~2.4d uptime), worker version
+  13.7.0; `npx claude-mem` now resolves 13.8.0 (harmless version skew —
+  `npx claude-mem@latest restart` to update the worker if desired).
+- SessionStart hook fired and injected recent context (50 obs, 18,640t read).
+- Chroma store at `~/.claude-mem/chroma` synced this session (Jun 23 01:15);
+  capture confirmed live.
+- `claude-mem` is not a global PATH binary — runs via plugin/`npx` (normal).
+
+No files changed in the repo (this PROGRESS entry is the only write).
+
+---
+
+## 2026-06-23 — Session: Massive bars lake inventory (read-only, no code change)
+
+User asked to locate "the lake we are working with — `optionsrr-massive-bars-569016464204`".
+Inventoried it live via the `optionsrr` AWS profile (read access confirmed).
+
+Findings:
+- **Bucket:** `s3://optionsrr-massive-bars-569016464204` (us-east-1, account
+  569016464204 — same account as `optionsrr-orats-*` / `optionsrr-data-*`).
+- **Scale:** 127,497 objects · ~1.98 GB (1.85 GiB); ~24,896 ticker prefixes.
+- **Purpose:** Massive bars-only research lake — survivorship-clean daily OHLCV
+  from the SIP flat-files (`us_stocks_sip/day_aggs_v1`), stored RAW (no adjustment
+  baked in); split/dividend back-adjustment is applied at read time.
+- **Layout:** `bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY.parquet` +
+  `bars/_ingest_state/year=YYYY.done` + `corpactions/{splits,dividends}.parquet`.
+- **Bar schema** (verified from SPY/year=2024, 252 rows): `ticker, date, open,
+  high, low, close, volume, transactions, window_start_ns` — daily EOD.
+  corpactions: splits.parquet (27,847 rows: ticker, ex_date, split_from,
+  split_to, ratio, id); dividends.parquet (71.9 MB).
+- **Coverage:** floor_date 2016-06-20 (pre-floor flat-file GET = HTTP 403 on this
+  account). Done-markers present for 2016–2025 (10 full sealed years); `year=2026`
+  partitions exist but have NO `.done` marker (partial/in-progress).
+- **Code/config touchpoints:** config `config/massive_bars_lake.yaml` (still
+  carries the `# OPERATOR-CONFIRM before first write` banner); read layer
+  `src/optionsr/data/massive_bars_lake.py` (`load_raw_bars` /
+  `load_adjusted_bars` / `load_corporate_actions_table`); ingest sole-writer
+  package `src/optionsr/ingest/massive_bars/`. Built out by PR #165
+  (merge-on-write correctness) + PR #166 (parallel-write perf, ~11.3×).
+- US equities/ETF lake only; index series (^SPX/^VIX/...) remain under
+  `s3://optionsrr-data-569016464204/historical/massive/indices/`.
+
+No files changed in the repo (this PROGRESS entry is the only write).
