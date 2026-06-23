@@ -8653,13 +8653,19 @@ it multiplies money. Per-leg ratio is treated as 1 for v1 (OrderLeg has no
 `ratio` field yet — ratio-based sizing for asymmetric spreads would be a LOCK-028
 contract bump, flagged out of scope).
 
-`account_state.py` is a **read-only** view over L5's `state.db`:
-`SqliteAccountStateReader` opens `file:<path>?mode=ro&immutable=1` (an INSERT
-through it raises `sqlite3.OperationalError`), checks `SCHEMA_VERSION`, and falls
-back to `config/runtime/account_state_fixture.yaml` when `state.db` is absent
-(L1/L2/L5 are parallel-eligible), logging a `broker.sizing.fixture_fallback`
-activity event. **L2 never writes state — L5 owns all `state.db` writes (§A6).**
-Activity event `broker.sizing.applied` is **counts-only** (`strategy_id`, `rule`,
+`account_state.py` provides L2's read path. **Reconciled against L5 (#170),
+merged in parallel**: rather than read an invented schema, `ReconciliationAccountReader`
+**wraps L5's `ReconciliationReader`** (bound to one `account_id`) and maps its
+`AccountState` into L2's richer frozen `AccountSnapshot` (`equity`, `cash`,
+`positions`, `as_of`) — exactly the seam L5's `reconciliation_schema.py` reserved
+("L2's richer `AccountSnapshot` wraps … the reader's `AccountState` once it
+lands"). L5 owns the read-only `mode=ro` mechanics + the six-table schema; L2
+never opens sqlite directly and **never writes** state (§A6). When `state.db` is
+absent (the db is git-ignored / built by `scripts/init_state_db.py`) the reader
+falls back to `config/runtime/account_state_fixture.yaml`, logging a
+`broker.sizing.fixture_fallback` activity event; an account with no balance row
+(L5's `KeyError`) is re-raised as `AccountStateError`. Activity event
+`broker.sizing.applied` is **counts-only** (`strategy_id`, `rule`,
 `package_count`, `leg_count`) — no notional dollars, equity, or credentials reach
 the durable ledger; the size figures live in `SizingResult.inputs`.
 
@@ -8667,21 +8673,22 @@ Files: `sizing.py`, `sizing_rules.py`, `account_state.py` (all new),
 `errors.py` (+`SizingError`/`AccountStateError`), `broker/__init__.py` (exports),
 `config/runtime/sizing_defaults.yaml` + `account_state_fixture.yaml` (new),
 `tests/agents/broker/test_sizing.py` + `test_sizing_rules.py` (new, hermetic —
-`tmp_path` only, inline schema-versioned sqlite db, injected clock + reader).
+`tmp_path` only; the reader test builds an L5-schema `state.db` via L5's
+`CREATE_STATEMENTS` + Decimal-as-TEXT codec; injected clock + fake reader for the
+node tests).
 
 Every malformed-input path is a domain error, never a leaked stdlib exception:
 non-numeric `contracts`/`kelly_cap`/`target_notional`, non-finite (inf/NaN)
-notional, malformed/non-object `edge_stats.json`, non-numeric `mean`/`var`, a
-malformed `sizing_defaults.yaml` cap, and an empty `schema_version` table all
-raise `SizingError`/`AccountStateError` (hardened after a 7-dimension adversarial
+notional, malformed/non-object `edge_stats.json`, non-numeric `mean`/`var`, and a
+malformed `sizing_defaults.yaml` cap all raise `SizingError`; a missing balance
+row raises `AccountStateError` (hardened after a 7-dimension adversarial
 self-review; the node fails closed, it never mis-sizes or silently defaults).
 
-Gates: 58 new tests pass (20 rule-level + 38 node/account-state); 181/181 broker
-tests green (123 prior + 58 new); `ruff check` clean on all new files (pre-existing
+Gates: 56 new tests pass (20 rule-level + 36 node/account-state); full broker
+suite green after the L5 merge; `ruff check` clean on all new files (pre-existing
 `N818` on `LiveTradingNotEnabled` left untouched — out of scope, present on `main`);
-`mypy src/optionsr/agents/broker/` adds zero errors over baseline (the 5 are the
-tastytrade-SDK import-not-found + one Literal arg, all in `tastytrade_adapter.py`,
-untouched); import-linter 7/7 contracts kept. Zero network.
+`mypy src/optionsr/agents/broker/` adds zero errors over baseline; import-linter
+7/7 contracts kept. Zero network.
 
 Out of scope (named so reviewers don't ask): vol-targeting, drawdown-throttled
 sizing, gamma-budgeting (each its own future PR/sub-LOCK); ratio-based sizing
@@ -8690,3 +8697,71 @@ sized `OrderSpec`. Authority: LOCK-029 amendment-1 §A3/§A11 step 3; LOCK-040 D
 row 1; LOCK-028 (OrderSpec contract). No new LOCK opened — deterministic node, no
 authority ambiguity. Did NOT touch `optionsr_logs/decisions/**` or
 `lock_manifest.txt`.
+
+---
+
+## 2026-06-21 · L5 · Reconciliation ledger schema + sole-writer + RO reader (PR-L5-Schema-001)
+
+The state-of-record for paper/cert broker activity: a sqlite `state.db` (WAL) with
+`reconciliation.py` as the **sole** read-write opener (§A6). Six tables —
+`schema_version`, `accounts`, `balances`, `positions`, `orders`, `fills` — natural
+keys explicit on every row, `REFERENCES` enforced at write time (`PRAGMA
+foreign_keys=ON`). All money/quantity columns are `TEXT` storing `str(Decimal)`:
+`Decimal(text) == d` round-trips bit-for-bit (no IEEE-754 `REAL` ever touches the
+db). Parametrised round-trip test covers `0.000001`, `123456789.987654`,
+`-0.000000000001`.
+
+Three modules + a CLI. `reconciliation_schema.py` (pure DDL strings, `SCHEMA_VERSION`,
+the Decimal/`iso_utc` codec, the `BalanceSnapshot` value object); `reconciliation.py`
+(`ReconciliationWriter` — idempotent `upsert_account`/`record_balance`/
+`upsert_position`/`record_order`/`record_fill`, all `ON CONFLICT DO UPDATE` /
+`INSERT OR IGNORE` on the natural key; a `(from,to)`-keyed migration framework with
+atomic apply + idempotent replay; terminal `close()` so a post-close write raises
+`sqlite3.ProgrammingError`); `reconciliation_reader.py` (`ReconciliationReader`,
+opens `mode=ro`[`&immutable=1`], `snapshot`/`positions`/`open_orders`/`paper_evidence`).
+`scripts/init_state_db.py` reproduces the git-ignored db from the v1 schema on a
+fresh checkout (idempotent, `--db-path` override, self-bootstraps `src` onto
+`sys.path` so the bare `python scripts/init_state_db.py` works; exit 0/1).
+
+Bookkeeping timestamps are **event-derived**, not wall-clock (`observed_at`,
+`seen_at`, `as_of`, `filled_at` flow in from the caller), so replaying the same
+broker event stream converges to bit-identical db state — a dedicated full-replay
+test asserts `dump(db)` equality across two passes. `last_updated_at` advances on a
+later status observation while a same-observation replay is a no-op.
+
+Sole-writer enforcement mirrors L4's `no-live-host` source scan: a CI test asserts
+no `src` module besides `reconciliation.py` opens the ledger without `mode=ro`
+(scoped to files that name `state.db`/`CANONICAL_DB_PATH`), and a second asserts
+`ReconciliationWriter` is referenced only by the writer, the package `__init__`
+re-export, and the init CLI. Decimal-as-`TEXT`, the migration `(1,1)` no-op,
+`(1,2)` run+replay, and the missing-path `ReconciliationError("no migration path
+from N to M")` are all covered.
+
+L5-local types (`BalanceSnapshot`, reader `AccountState`) avoid an upstream
+dependency on L1/L2 (Wave alpha) — L2's richer `AccountSnapshot` wraps them once
+that PR lands. Handoff's `_CANONICAL_PATH = parents[3] / "src/optionsr/agents/
+broker/state.db"` was a bug (parents[3] is `src/`, yielding `src/src/...`); the db
+is co-located with the module, so `Path(__file__).resolve().parent / "state.db"` is
+used instead.
+
+Files: `reconciliation.py`, `reconciliation_schema.py`, `reconciliation_reader.py`
+(new); `scripts/init_state_db.py` (new); `broker/__init__.py` (exports
+`Reconciliation{Writer,Reader,Error}`, `init_state_db`); `.gitignore` (state.db +
+`-wal`/`-shm`); `tests/agents/broker/test_reconciliation_{schema,writer,reader}.py`
+(new, hermetic). The `.db` is git-ignored (`git check-ignore` confirmed), tracked
+only as schema.
+
+Gates: 49 new reconciliation tests pass; full suite 3545 passed / 16 skipped /
+2 xfailed, the only 8 failures (`test_compute_ship_metrics`,
+`test_allowlists_match_claude_md`) reproduced identically on pristine `origin/main`
+— pre-existing, unrelated to L5. `ruff check` clean on all touched files; `mypy`
+adds **zero** errors over the pre-existing broker baseline (46 in regime.py/hmm.py,
+untouched); `lint-imports` 7/7 contracts kept.
+
+Out of scope (by design, §A11): NO reconciliation driver — the cycle that polls a
+broker adapter, diffs vs db state, and calls the writer comes after L4 paper
+traffic exists. No rsync/Phase-C wiring (file just sits at the right path). No
+live broker calls. Authority: LOCK-029 amendment-1 §A3/§A6/§A11 step 4; LOCK-040
+D2 row 1 (deterministic forever). No new LOCK opened (schema lives in code +
+migrations; a future schema-shape change opens the §A6 sub-LOCK). Did NOT touch
+`optionsr_logs/decisions/**` or `lock_manifest.txt`.

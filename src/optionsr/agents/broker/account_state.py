@@ -1,24 +1,28 @@
 """Read-only account-state snapshot for the L2 Sizing node (LOCK-029 §A6).
 
 L2 needs current equity / cash / positions to size notional- and Kelly-based
-orders. Those live in L5's reconciliation database ``state.db``. **L2 never
-writes** -- L5 owns every write to ``state.db`` (§A6). This module is a pure
-reader and nothing here can mutate account state.
+orders. Those live in L5's reconciliation ledger ``state.db``. **L2 never
+writes** -- L5's sole-writer process owns every read-write open of the db (§A6);
+this module only ever reads.
 
-The sqlite connection is opened in read-only URI mode
-(``file:<path>?mode=ro&immutable=1``): any write attempted through it raises
-``sqlite3.OperationalError``. Because L1/L2/L5 are parallel-eligible (§A11 step
-3/4), ``state.db`` may not exist yet when L2 runs; in that case the reader falls
-back to a YAML fixture (``config/runtime/account_state_fixture.yaml``) so L2 is
-self-contained and hermetically testable until L5 merges. The fallback emits a
-``broker.sizing.fixture_fallback`` activity event so the substitution is always
-visible in the durable ledger. After L5 lands the fixture path becomes a
-test-only convenience; production builds always carry ``state.db``.
+L5 ships the canonical read surface
+(:class:`optionsr.agents.broker.reconciliation_reader.ReconciliationReader`,
+opened ``mode=ro``) plus the six-table schema. Rather than re-implement a reader
+or assume a schema, :class:`ReconciliationAccountReader` **wraps** that reader,
+bound to one ``account_id``, and maps L5's ``AccountState`` into L2's richer
+frozen :class:`AccountSnapshot` -- exactly the seam L5 reserved ("L2's richer
+``AccountSnapshot`` wraps ... the reader's ``AccountState`` once it lands").
+
+Because L1/L2/L5 were parallel-eligible (§A11), ``state.db`` may be absent when
+L2 runs (the file is git-ignored and built by ``scripts/init_state_db.py``); in
+that case the reader falls back to a YAML fixture
+(``config/runtime/account_state_fixture.yaml``) so L2 stays self-contained and
+hermetically testable. The fallback emits a ``broker.sizing.fixture_fallback``
+activity event so the substitution is always visible in the durable ledger.
 """
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -28,27 +32,24 @@ import yaml  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict
 
 from optionsr.agents.broker.errors import AccountStateError
+from optionsr.agents.broker.reconciliation_reader import ReconciliationReader
 from optionsr.lib.activity_log import log_activity
 
 __all__ = [
-    "SCHEMA_VERSION",
     "AccountSnapshot",
     "AccountStateReader",
-    "SqliteAccountStateReader",
-    "readonly_connect",
+    "ReconciliationAccountReader",
 ]
 
 _ACTOR = "account_state_reader"
 _DOMAIN = "broker"
 _ENV = "deterministic"
 
-# Schema version L2 reads. L5 owns the writer; this is the read-side contract the
-# inline test db pins. A mismatch is a hard error, never a silent best-effort read.
-SCHEMA_VERSION = 1
-
 # account_state.py -> broker -> agents -> optionsr -> src -> <repo root>
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _DEFAULT_FIXTURE = _REPO_ROOT / "config" / "runtime" / "account_state_fixture.yaml"
+# state.db is co-located with the broker modules (matches L5's canonical path).
+_CANONICAL_DB_PATH = Path(__file__).resolve().parent / "state.db"
 
 
 class AccountSnapshot(BaseModel):
@@ -69,29 +70,31 @@ class AccountStateReader(Protocol):
     def snapshot(self) -> AccountSnapshot: ...
 
 
-def readonly_connect(db_path: Path) -> sqlite3.Connection:
-    """Open ``db_path`` read-only and immutable (LOCK-029 §A6).
+class ReconciliationAccountReader:
+    """Wrap L5's read-only ``ReconciliationReader`` into an :class:`AccountSnapshot`.
 
-    ``mode=ro`` forbids writes (an ``INSERT``/``UPDATE`` raises
-    ``sqlite3.OperationalError``); ``immutable=1`` promises the file will not
-    change underneath us so sqlite can skip locking. Exposed so tests can assert
-    the read-only posture directly against the same URI the reader uses.
+    Bound to a single ``account_id``. Falls back to a YAML fixture when
+    ``state.db`` is absent (pre-L5 / fresh checkout), logging the substitution.
+    Never opens the ledger read-write -- the read-only mechanics live entirely in
+    L5's reader.
     """
-    return sqlite3.connect(f"file:{db_path}?mode=ro&immutable=1", uri=True)
-
-
-class SqliteAccountStateReader:
-    """Read-only ``state.db`` reader with a YAML-fixture fallback (LOCK-029 §A6)."""
 
     def __init__(
         self,
-        db_path: Path,
+        account_id: str,
         *,
+        db_path: Path | None = None,
         fixture_path: Path | None = None,
+        immutable: bool = False,
         activity_root: Path | None = None,
     ) -> None:
-        self._db_path = db_path
+        self._account_id = account_id
+        self._db_path = db_path if db_path is not None else _CANONICAL_DB_PATH
         self._fixture_path = fixture_path if fixture_path is not None else _DEFAULT_FIXTURE
+        # immutable=False (default): reopen and observe the writer's latest
+        # committed state each cycle, like L1/L3. immutable=True is for frozen
+        # snapshot reads (copied db / read-only media).
+        self._immutable = immutable
         self._activity_root = activity_root
 
     def snapshot(self) -> AccountSnapshot:
@@ -101,33 +104,20 @@ class SqliteAccountStateReader:
         return self._read_fixture()
 
     def _read_db(self) -> AccountSnapshot:
-        conn = readonly_connect(self._db_path)
+        reader = ReconciliationReader(self._db_path, immutable=self._immutable)
         try:
-            ver_row = conn.execute("SELECT version FROM schema_version").fetchone()
-            if ver_row is None:
-                raise AccountStateError("state.db has no schema_version row")
-            (version,) = ver_row
-            if int(version) != SCHEMA_VERSION:
-                raise AccountStateError(
-                    f"state.db schema version {version} != expected {SCHEMA_VERSION}"
-                )
-            row = conn.execute("SELECT equity, cash, as_of FROM account LIMIT 1").fetchone()
-            if row is None:
-                raise AccountStateError("state.db has no account row")
-            equity, cash, as_of = row
-            positions = {
-                str(symbol): Decimal(str(qty))
-                for symbol, qty in conn.execute("SELECT symbol, quantity FROM positions")
-            }
-        finally:
-            conn.close()
-        return AccountSnapshot.model_validate(
-            {
-                "equity": Decimal(str(equity)),
-                "cash": Decimal(str(cash)),
-                "positions": positions,
-                "as_of": as_of,
-            }
+            state = reader.snapshot(self._account_id)
+        except KeyError as exc:
+            # L5 raises KeyError when the account has no balance row; surface it
+            # as the domain error rather than leaking a stdlib exception.
+            raise AccountStateError(
+                f"no balance snapshot for account {self._account_id!r} in {self._db_path}"
+            ) from exc
+        return AccountSnapshot(
+            equity=state.equity,
+            cash=state.cash,
+            positions=dict(state.positions),
+            as_of=state.as_of,
         )
 
     def _read_fixture(self) -> AccountSnapshot:
@@ -147,5 +137,6 @@ class SqliteAccountStateReader:
             activity_root=self._activity_root,
             db_path=str(self._db_path),
             fixture_path=str(self._fixture_path),
+            account_id=self._account_id,
         )
         return snapshot

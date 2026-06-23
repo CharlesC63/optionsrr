@@ -21,12 +21,12 @@ from pydantic import ValidationError
 from optionsr.agents.broker import (
     AccountSnapshot,
     AccountStateError,
+    ReconciliationAccountReader,
     SizingError,
     SizingNode,
     SizingResult,
-    SqliteAccountStateReader,
 )
-from optionsr.agents.broker.account_state import SCHEMA_VERSION, readonly_connect
+from optionsr.agents.broker.reconciliation_schema import CREATE_STATEMENTS
 from optionsr.agents.broker.symbology import occ_symbol
 from optionsr.contracts import OrderLeg, OrderSpec
 from optionsr.lib.activity_log import read_activity
@@ -373,25 +373,43 @@ def test_activity_event_is_counts_only(tmp_path: Path) -> None:
 # account_state.py
 # ---------------------------------------------------------------------------
 
-_DB_SCHEMA = f"""
-CREATE TABLE schema_version (version INTEGER NOT NULL);
-INSERT INTO schema_version (version) VALUES ({SCHEMA_VERSION});
-CREATE TABLE account (equity TEXT NOT NULL, cash TEXT NOT NULL, as_of TEXT NOT NULL);
-CREATE TABLE positions (symbol TEXT PRIMARY KEY, quantity TEXT NOT NULL);
-"""
+# account_state.py wraps L5's read-only ReconciliationReader (PR #170). The tests
+# build a real L5-schema state.db (six tables; money/quantity as Decimal-as-TEXT)
+# and read it back through ReconciliationAccountReader -> AccountSnapshot.
+_ACCT = "acct-1"
+_AS_OF_ISO = "2026-06-21T00:00:00+00:00"
 
 
-def _make_state_db(path: Path, *, equity: str, cash: str, positions: dict[str, str]) -> None:
+def _make_state_db(
+    path: Path,
+    *,
+    account_id: str = _ACCT,
+    equity: str,
+    cash: str,
+    buying_power: str = "0",
+    positions: dict[str, str] | None = None,
+    with_balance: bool = True,
+) -> None:
+    """Materialise an L5-schema state.db via L5's own CREATE_STATEMENTS."""
     conn = sqlite3.connect(path)
     try:
-        conn.executescript(_DB_SCHEMA)
+        conn.executescript("".join(CREATE_STATEMENTS))
         conn.execute(
-            "INSERT INTO account (equity, cash, as_of) VALUES (?, ?, ?)",
-            (equity, cash, "2026-06-21T00:00:00+00:00"),
+            "INSERT INTO accounts (account_id, venue, created_at, last_seen_at) VALUES (?,?,?,?)",
+            (account_id, "alpaca_paper", _AS_OF_ISO, _AS_OF_ISO),
         )
-        conn.executemany(
-            "INSERT INTO positions (symbol, quantity) VALUES (?, ?)", list(positions.items())
-        )
+        if with_balance:
+            conn.execute(
+                "INSERT INTO balances (account_id, as_of, equity, cash, buying_power) "
+                "VALUES (?,?,?,?,?)",
+                (account_id, _AS_OF_ISO, equity, cash, buying_power),
+            )
+        for symbol, qty in (positions or {}).items():
+            conn.execute(
+                "INSERT INTO positions (account_id, symbol, quantity, avg_cost, as_of) "
+                "VALUES (?,?,?,?,?)",
+                (account_id, symbol, qty, "0", _AS_OF_ISO),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -399,10 +417,14 @@ def _make_state_db(path: Path, *, equity: str, cash: str, positions: dict[str, s
 
 def test_reader_reads_state_db(tmp_path: Path) -> None:
     db = tmp_path / "state.db"
+    # The flat position (quantity 0) is omitted by L5's reader ("open" book only).
     _make_state_db(
-        db, equity="250000.50", cash="100000.00", positions={"AAPL": "100", _CALL_5000: "-3"}
+        db,
+        equity="250000.50",
+        cash="100000.00",
+        positions={"AAPL": "100", _CALL_5000: "-3", "FLAT": "0"},
     )
-    reader = SqliteAccountStateReader(db, activity_root=tmp_path / "activity")
+    reader = ReconciliationAccountReader(_ACCT, db_path=db, activity_root=tmp_path / "activity")
     snap = reader.snapshot()
     assert snap.equity == Decimal("250000.50")
     assert snap.cash == Decimal("100000.00")
@@ -416,8 +438,11 @@ def test_reader_falls_back_to_fixture_and_logs(tmp_path: Path) -> None:
         'equity: "123456.78"\ncash: "1000.00"\nas_of: "2026-06-21T00:00:00+00:00"\npositions: {}\n',
         encoding="utf-8",
     )
-    reader = SqliteAccountStateReader(
-        tmp_path / "missing.db", fixture_path=fixture, activity_root=tmp_path / "activity"
+    reader = ReconciliationAccountReader(
+        _ACCT,
+        db_path=tmp_path / "missing.db",
+        fixture_path=fixture,
+        activity_root=tmp_path / "activity",
     )
     snap = reader.snapshot()
     assert snap.equity == Decimal("123456.78")
@@ -427,58 +452,27 @@ def test_reader_falls_back_to_fixture_and_logs(tmp_path: Path) -> None:
 
 def test_reader_uses_packaged_fixture_by_default(tmp_path: Path) -> None:
     # No fixture_path injected -> the shipped config/runtime fixture is used.
-    reader = SqliteAccountStateReader(tmp_path / "missing.db", activity_root=tmp_path / "activity")
+    reader = ReconciliationAccountReader(
+        _ACCT, db_path=tmp_path / "missing.db", activity_root=tmp_path / "activity"
+    )
     snap = reader.snapshot()
     assert snap.equity == Decimal("100000.00")
 
 
-def test_read_only_mode_blocks_writes(tmp_path: Path) -> None:
+def test_reader_missing_balance_row_raises(tmp_path: Path) -> None:
+    # state.db exists but the account has no balance snapshot -> L5 raises
+    # KeyError, which the wrapper surfaces as AccountStateError (never a leak).
     db = tmp_path / "state.db"
-    _make_state_db(db, equity="100000.00", cash="100000.00", positions={})
-    conn = readonly_connect(db)
-    try:
-        with pytest.raises(sqlite3.OperationalError):
-            conn.execute("INSERT INTO positions (symbol, quantity) VALUES ('X', '1')")
-    finally:
-        conn.close()
-
-
-def test_reader_rejects_schema_mismatch(tmp_path: Path) -> None:
-    db = tmp_path / "state.db"
-    conn = sqlite3.connect(db)
-    conn.executescript(
-        "CREATE TABLE schema_version (version INTEGER NOT NULL);"
-        "INSERT INTO schema_version (version) VALUES (999);"
-        "CREATE TABLE account (equity TEXT, cash TEXT, as_of TEXT);"
-        "CREATE TABLE positions (symbol TEXT PRIMARY KEY, quantity TEXT);"
-    )
-    conn.commit()
-    conn.close()
-    reader = SqliteAccountStateReader(db, activity_root=tmp_path / "activity")
-    with pytest.raises(AccountStateError, match="schema version"):
-        reader.snapshot()
-
-
-def test_reader_empty_schema_version_table_raises(tmp_path: Path) -> None:
-    # A partially-initialised db (table created, version row not yet inserted)
-    # must surface AccountStateError, not a raw tuple-unpack TypeError.
-    db = tmp_path / "state.db"
-    conn = sqlite3.connect(db)
-    conn.executescript(
-        "CREATE TABLE schema_version (version INTEGER NOT NULL);"
-        "CREATE TABLE account (equity TEXT, cash TEXT, as_of TEXT);"
-        "CREATE TABLE positions (symbol TEXT PRIMARY KEY, quantity TEXT);"
-    )
-    conn.commit()
-    conn.close()
-    reader = SqliteAccountStateReader(db, activity_root=tmp_path / "activity")
-    with pytest.raises(AccountStateError, match="no schema_version row"):
+    _make_state_db(db, equity="0", cash="0", with_balance=False)
+    reader = ReconciliationAccountReader(_ACCT, db_path=db, activity_root=tmp_path / "activity")
+    with pytest.raises(AccountStateError, match="no balance snapshot"):
         reader.snapshot()
 
 
 def test_reader_no_db_no_fixture_raises(tmp_path: Path) -> None:
-    reader = SqliteAccountStateReader(
-        tmp_path / "missing.db",
+    reader = ReconciliationAccountReader(
+        _ACCT,
+        db_path=tmp_path / "missing.db",
         fixture_path=tmp_path / "also_missing.yaml",
         activity_root=tmp_path / "activity",
     )
@@ -487,17 +481,19 @@ def test_reader_no_db_no_fixture_raises(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# end-to-end: reader -> node
+# end-to-end: L5 reader -> node
 # ---------------------------------------------------------------------------
 
 
-def test_node_with_sqlite_reader_end_to_end(tmp_path: Path) -> None:
+def test_node_with_reconciliation_reader_end_to_end(tmp_path: Path) -> None:
     db = tmp_path / "state.db"
-    _make_state_db(db, equity="100000.00", cash="100000.00", positions={})
+    _make_state_db(db, equity="100000.00", cash="100000.00")
     edge_root = tmp_path / "strategies"
     _write_edge_stats(edge_root, "strat1", mean=0.01, var=0.02)
     node = SizingNode(
-        account_state_reader=SqliteAccountStateReader(db, activity_root=tmp_path / "activity"),
+        account_state_reader=ReconciliationAccountReader(
+            _ACCT, db_path=db, activity_root=tmp_path / "activity"
+        ),
         edge_stats_root=edge_root,
         clock=lambda: _FIXED_CLOCK,
         activity_root=tmp_path / "activity",
