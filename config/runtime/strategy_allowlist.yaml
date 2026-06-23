@@ -1,0 +1,13 @@
+# Live strategy allowlist for the L1 Intent node (LOCK-029 amendment-1 §A5).
+#
+# Single writer: scripts/promote.py (LOCK-002 firewall extension, §A5).
+# The L1 Intent node (src/optionsr/agents/broker/intent.py) READS this file once
+# per emit() cycle and never writes it.
+#
+# A strategy id may appear in exactly one tier. The tier drives downstream
+# routing (L4): paper -> Alpaca paper venue, live -> tastytrade (human-gated
+# behind LOCK-029). L1 records the tier per emitted intent but never carries it
+# on the OrderSpec.
+schema_version: 1
+paper: []
+live: []
