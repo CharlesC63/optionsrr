@@ -3,7 +3,7 @@
 taxonomy_version: 1
 source: intrinio_mcp_probe
 verified_at: "2026-06-23"
-pinned_at_commit: TBD_at_ratification
+pinned_at_commit: 67d843fa7cb537bf6ee421f014281becfe86cbeb
 lock_amendment: LOCK-043-am-1
 
 sector_taxonomy:
