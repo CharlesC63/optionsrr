@@ -1,21 +1,22 @@
 # OptionsRR Master Plan v2
 
-**Signed off:** 2026-06-21
-**Status:** Binding (per §14.3)
-**Supersedes:** Master Plan v1 (`OptionsRR_MasterPlan.md`)
+**Signed off:** 2026-06-21 (Phase A; §14.3 conditions 1–4 met)
+**Last canonical update:** 2026-06-23 at `26582f0` (post LOCK-043 amendment-001 ratification)
+**Status:** Binding (per §14.3). Amendments after this revision require a new LOCK or a v3 master plan.
+**Supersedes:** Master Plan v1 (`OptionsRR_MasterPlan.md`).
 
 ---
 
 ## Table of Contents
 
 1. Thesis
-2. Architecture (2a Research/Approve, 2b Live L1-L6)
+2. Architecture (2a Research/Approve, 2b Live L1–L6)
 3. Narrative walkthrough
 4. Agent populations
 5. Advancement gate
 6. LOCK ledger
 7. Data substrate
-8. Per-strategy live ladder (L1-L6)
+8. Per-strategy live ladder (L1–L6)
 9. System state today
 10. Right now (dispatch)
 11. Operator runbook
@@ -25,9 +26,16 @@
 
 ---
 
-# OptionsRR Master Plan v2
+---
 
-*Operator: Charles Lyding · Drafted: 2026-06-20 · Status: DRAFT, section-by-section sign-off in progress*
+## Canonical update events captured in this revision
+
+| Event | Commit | LOCK | What workspace S01–S14 captures that the repo file doesn't |
+|---|---|---|---|
+| LOCK-040 amendment-001 ratified (research governance) | `5b23016` | LOCK-040 am-1 | S10 dispatch reorder; S04 quant charter mandates; correlation gate 0.40 ceiling |
+| Wave α merged (L5 state.db, L1 Intent, L2 Sizing) | `06d2be7`, `8b930d4`, `535539e` | LOCK-029.L1/L2/L5 | S09 system-state; "Phase C is 4-of-6 rungs built"; Wave β next dispatch |
+| LOCK-043 ratified (Intrinio substrate + regime service + dormancy) | `2e9732e` | LOCK-043 | S07 §7.1–§7.10; S14 D11/D12/D26 amendments + D31–D35 + K19–K29 |
+| LOCK-043 amendment-001 ratified (Security Master + Fundamentals selective) | `67d843f` → `69dc88d` → `26582f0` | LOCK-043 am-1 | S07 §7.6 + new §7.11; S14 D36/D37 + K30/K32/K33; §14.5 status log |
 
 ---
 
@@ -135,7 +143,6 @@ six-layer runtime stack that executes, can run a real options fund if — and
 only if — the boundary between generative proposal and deterministic commit
 is enforced by config, not by code-review judgement, AND the runtime stack
 is built to institutional standard before any capital flows.**
-
 
 ---
 
@@ -328,7 +335,6 @@ Both reading orders converge on the same five commit points: **Gate,
 Wilson floor, Disjoint-OOS Council, Board, operator squash-merge** — in
 that order, with the operator squash-merge happening twice (once at A1,
 once at A2).
-
 
 ---
 
@@ -538,7 +544,7 @@ The A1 is the artifact the operator reads before authorizing paper.
 
 The **operator** (⑤) reads the A1 and decides. If the operator
 authorizes paper, the decision is recorded by **squash-merging a PR**
-that promotes the strategy into the paper roster. The squash-merge is
+that advances the strategy into the paper roster. The squash-merge is
 the final commit point — it is *the* operator action. Not a thumbs-up
 in chat, not a verbal "go", not a config-file flip. A signed
 squash-merge in git, with the strategy's manifest committed.
@@ -551,7 +557,7 @@ The squash-merge triggers (or, more precisely, allows) the next run of
 **`promote.py`** (⑥, `scripts/promote.py`, Devs-Infra-owned, deterministic
 forever). `promote.py` reads the committed manifest, checks the
 fail-closed counter (LOCK-036), and — if the counter is in a sane state
-— promotes the strategy from research into the paper roster the
+— advances the strategy from research into the paper roster the
 Runtime Orchestrator will pick up.
 
 `promote.py` is **the** chokepoint. Any attempt to bypass it
@@ -665,7 +671,6 @@ operator can override at #4 or #5).
 The system has **no other path to live capital**. Every strategy that
 ever trades real money has passed all five commitments. This is the
 constitutional guarantee §1 promised.
-
 
 ---
 
@@ -879,7 +884,6 @@ The honest framing repeated from §2.2: **the architecture is sound; the
 implementation gap is the entire runtime trading stack, plus the Quant Army
 infrastructure that replaces the placeholder M3 path.**
 
-
 ---
 
 ## §5 — The Gate
@@ -1066,7 +1070,6 @@ Open questions about the Gate (deferred to §13):
 None of these are blocking; the current values are constitutional and any
 change requires a new LOCK.
 
-
 ---
 
 ## §6 — LOCK ledger
@@ -1245,7 +1248,7 @@ still being constitutionally complete the moment it lands.
   agents/broker/ code accretes; sub-LOCKs L3 / L4 / L5 / L6 land as warranted
   (stack is constitutionally complete the moment LOCK-029 ratifies)
       ↓
-  First EQUITY-ONLY strategy promotes to paper on Massive bars lake
+  First EQUITY-ONLY strategy advances to paper on Massive bars lake
   (data-gated, not stack-gated — options branches exist but are dormant)
       ↓
   Massive options + indices arrive  →  LOCK-043 lands  (data substrate only)
@@ -1358,7 +1361,7 @@ how cleanly it clears the Gate (§5) or the Board (§3). LOCK-029 lands as a
 1. Quant Army trio lands (LOCK-040 → 041 → 042) — restructures how research authors itself
 2. LOCK-029 umbrella lands — scope + authority + components + rule
 3. `agents/broker/` code accretes; sub-LOCKs for L3/L4/L5/L6 ratified as warranted
-4. First **equity-only** strategy promotes to paper on the existing Massive bars lake
+4. First **equity-only** strategy advances to paper on the existing Massive bars lake
 5. Massive options + indices arrive → LOCK-043 lands → first options strategy buildable
 
 Equity-first sequencing is what makes LOCK-029 reachable today rather than
@@ -1366,7 +1369,6 @@ gated on the options lake that does not yet exist.
 
 **LOCK-038 is dissolved as an orphan** — its content (authority-class table)
 folds into LOCK-040, where it becomes constitutional rather than design-doc.
-
 
 ---
 
@@ -1558,6 +1560,13 @@ artifact has exactly one legal writer, enforced by ship-rule check.
 | `feature_registry/per_ticker/<ticker>.yaml` `frac_diff:` blocks | `scripts/fit_per_ticker_d.py` | LOCK-013 |
 | `optionsr_logs/generated_manifest.json` (gen-family counter) | `scripts/promote.py` (fail-closed) | LOCK-036 |
 | `feature_registry/strategy_charter/*.yaml` | Operator PR (immutable post-ratification) | LOCK-023 |
+| `s3://optionsrr-intrinio-569016464204/stocks/` | `scripts/backfill_intrinio_stocks.py` | LOCK-043 |
+| `s3://optionsrr-intrinio-569016464204/options/` | `scripts/backfill_intrinio_options.py` | LOCK-043 |
+| `s3://optionsrr-intrinio-569016464204/indices/` | `scripts/backfill_intrinio_indices.py` | LOCK-043 |
+| `agents/regime/state.json` | `scripts/compute_regime_state.py` | LOCK-043 |
+| `s3://optionsrr-intrinio-569016464204/security_master/` | `scripts/backfill_intrinio_security_master.py` | LOCK-043 am-1 |
+| `s3://optionsrr-intrinio-569016464204/fundamentals/` | `scripts/backfill_intrinio_fundamentals.py` | LOCK-043 am-1 |
+| `data/static/intrinio_sector_allowlist.yml` | Operator PR + LOCK amendment (taxonomy_version bump) | LOCK-043 am-1 |
 
 This is the substrate's defense: no other code, agent, or human path may
 write these artifacts directly. Every mutation is a PR that updates the
@@ -1636,6 +1645,88 @@ that the substrate does not vouchsafe.
 pending operator acquisition post-OptionsRR-build; LOCK-043 queued to
 restate the substrate when that data lands.**
 
+*Restatement applied under LOCK-043 ratification (`2e9732e`) and LOCK-043
+amendment-001 ratification (`26582f0`). Intrinio substrate is the
+research-time canonical: stocks, options, indices, security master,
+fundamentals (selective), plus the platform regime classifier service.
+Massive bars lake and ORATS bucket dormant under symmetric LOCK-043
+dormancy doctrine.*
+
+---
+
+### 7.11 — LOCK-043 amendment-001 ratified scope (2026-06-23 at `26582f0`)
+
+The v2 substrate as locked under LOCK-043 covers three Intrinio datasets
+(stocks EOD, options EOD, index series) plus the platform regime classifier
+service. **LOCK-043 amendment-001 (manifest entry 149, LOCK sha256
+`9af5a52c…9bf244c98`) extends the substrate with two additional Intrinio
+packages and one operator-maintained classification YAML, all binding as of
+`26582f0` on `main`.**
+
+**§7.11.a — US Security Master (binding).** Sanctioned research-time canonical
+reference dataset at `s3://optionsrr-intrinio-569016464204/security_master/`,
+snapshot-versioned by date with point-in-time integrity. Sole writer:
+`scripts/backfill_intrinio_security_master.py`. Columns include FIGI /
+`composite_figi` / `share_class_figi`, `cik`, ticker history,
+`security_type` (→ standardized `type`), exchange MIC, `delisted`,
+`primary_listing`, `etf`, `last_corporate_action`, SIC code, and the
+Intrinio standardized classification quadruple `(sector, industry_category,
+industry_group, legacy_industry_category)` used by
+`query_intrinio.is_financial_sector` and `query_intrinio.is_real_estate_sector`.
+Resolves: the `universe_manifest.parquet` ticker→FIGI→SECURITY_ID resolution
+gap; K26 sector lookup (replaces the planned SIC→GICS crosswalk — see K32);
+ticker re-use collisions; the options-universe pre-filter that prevents wasted
+API rate on warrants, preferred shares, and SPAC units.
+
+**§7.11.b — US Fundamentals, limited scope (binding).** Sanctioned at
+`s3://optionsrr-intrinio-569016464204/fundamentals/`. Sole writer:
+`scripts/backfill_intrinio_fundamentals.py`. **In scope:** standardized
+financials (income / balance / cash flow), 130+ calculated ratios and metrics,
+company metadata (SIC, sector, industry, employees), IPO history. **Out of
+scope under am-1 — deferred to K30:** as-reported financial statements,
+insider transactions, 13F institutional holdings, raw 10-K/10-Q/8-K filing
+text, XBRL searchable notes, aggregate-by-SIC pre-rollups, FRED economic
+series, news, press releases. Future inclusion of any deferred component
+requires a chartered hypothesis cite and a new LOCK amendment. **K31
+subscription gate cleared at am-1 drafting** — Intrinio MCP probe
+`get_standardized_financials("AAPL-income_statement-2023-FY")` returned HTTP
+200 on 2026-06-23; K31 was recorded in §14.5 status log but **not migrated**
+to §14.2.
+
+**§7.11.c — Sector-allowlist YAML (binding).** `data/static/intrinio_sector_allowlist.yml`
+(`taxonomy_version: 1`) pins the four allowlists used by gate enforcement:
+`financials_industry_categories = [Banking, Insurance, Trading]`;
+`real_estate_membership` predicate `industry_group == "REIT" OR
+legacy_industry_category == "Real Estate"`; `financials_ticker_whitelist =
+[V, MA, PYPL, SPGI]` (K32-W operator-judgment); `intentional_exclusions =
+[UNH]`. YAML self-pin: `pinned_at_commit: 67d843f` (recorded in commit
+`69dc88d`). YAML sha256 `96009a05…0af9c3fb9b3` recorded in manifest entry 149.
+The YAML is an operator-PR-only artifact: each amendment bumps
+`taxonomy_version` (K32 — §14.2).
+
+**§7.11.d — Ingest order (binding, gate-enforced).** Amendment-001 inserted
+Security Master into the LOCK-043 sequencing chain and re-pinned the order
+at the `query_intrinio` gate level:
+
+1. Stocks (substrate-ready post LOCK-043).
+2. Security Master (universe filter + K26 resolution + K19 enumeration).
+3. Index series (correlation-gate factors: VIX / SPX / VVIX / SKEW).
+4. `compute_regime_state.py` first cycle (writes `agents/regime/state.json`).
+5. First Q-B equity-only charter under LOCK-040 + LOCK-042.
+6. Options (pre-filtered universe; activates `optionable_liquid` predicate per D35).
+7. Fundamentals (selective scope per §7.11.b).
+
+A hypothesis file that imports `query_intrinio_options` before step 2's first
+snapshot lands, or `query_intrinio_fundamentals` before step 2 lands, fails
+the lint. Deviation requires a §14.5 status-log entry citing rationale.
+
+**§7.11.e — Sole-writers added to §7.6 by amendment-001:** see the three new
+rows in the §7.6 table above (`security_master/`, `fundamentals/`, and the
+sector-allowlist YAML).
+
+**Ratification commits:** `67d843f` (ratify LOCK + YAML + manifest) →
+`69dc88d` (YAML self-pin) → `26582f0` (manifest format fix — basename-only
+two-column sha256sum convention restored mid-ratification).
 
 ---
 
@@ -1719,7 +1810,6 @@ The first strategy to traverse L1→L5 end-to-end will be **equity-only on Massi
 3. How does the ladder receive market-data ticks for L6 — pull from the same store research uses, or its own thin live feed?
 
 These are LOCK-029-draft-time decisions, not master-plan-time.
-
 
 ---
 
@@ -1858,65 +1948,67 @@ Last substantive code merge: PR #165 (Massive bars lake) on 2026-06-20.
 
 > *(blank — write corrections, additions, or "this is wrong because…" here. Anything that survives review enters §14 as Known Debt.)*
 
-
 ---
 
 # §10 — Right Now (Dispatch)
 
 **Purpose:** the single next move, its predecessors, and what is intentionally not next.
 
+**Status as of 2026-06-23:** Phase A ✅ done · Phase B ✅ done (LOCK-029 umbrella + amendment-1 ratified, all sub-LOCKs covered) · Phase C in progress (L1/L2/L4/L5 merged; L3 Risk and L6 Monitor remain).
+
 ---
 
 ## 10.1 The next move
 
-**Ratify LOCK-040** — the per-quant charter rule (folds LOCK-038, the LLM authority boundary).
+**Dispatch Wave β — L3 Risk + L6 Monitor HARD.**
 
 Why this and not anything else:
-- LOCK-040 unblocks LOCK-041 (Army infrastructure) and LOCK-042 (retire guild-authored research).
-- Until LOCK-040 is ratified, the Quant Army Charter v1.1 in the workspace is non-binding and no quant can be instantiated without ambiguity about its authority class.
-- Every research path forward — including the first equity-only strategy that will trip the L1–L5 ladder — produces work product whose ownership and authority class are governed by LOCK-040. Building research artifacts before LOCK-040 is debt.
+- Wave α (#168 L1 / #169 L2 / #170 L5) and PR #167 L4 are merged into `main`. The deterministic ladder is now four-of-six rungs built. L3 and L6 are the last two structural rungs before the first equity-only strategy can trip end-to-end against tastytrade cert.
+- L3 Risk consumes L2's sized `OrderSpec` and is the gate between sizing and execution. It must approve-or-reject; never rewrite (D17).
+- L6 Monitor HARD consumes L4 (execution) and L5 (reconciliation) and is the post-trade kill arm. SOFT-tier signals route to the operator outside the ladder (D19).
+- Both rungs are parallel-eligible under LOCK-029 amendment-1 §A11 because they consume already-merged contracts.
 
-LOCK-040 is the smallest, most contained ratification on the queue and has no external dependency (no data, no broker, no Massive options).
-
----
-
-## 10.2 What must precede LOCK-040
-
-Nothing in code. The Charter v1.1 is drafted; LOCK-038's content is being folded in. The remaining work is the LOCK ratification itself: write the decision record at `optionsr_logs/decisions/LOCK-040.md`, append to the manifest, commit.
+After Wave β merges, Phase C exit criterion (30 consecutive cert-sandbox days with L5 drift = 0) becomes runnable.
 
 ---
 
-## 10.3 The strict sequence after LOCK-040
+## 10.2 What must precede Wave β
 
-1. **LOCK-040** — per-quant charter rule (folds LOCK-038)
-2. **LOCK-041** — Army infrastructure (how quants are instantiated, where their work lands)
-3. **LOCK-042** — retire guild-authored research (the Quant Army replaces the guild research path)
-4. **LOCK-029 umbrella** — deterministic broker stack (L1–L6 shape, options-aware)
-5. **LOCK-029 sub-LOCKs in order:** L3 risk → L4 execution → L5 reconciliation → L6 monitor HARD
-6. **Build agents/broker/ code** rung by rung, each rung gated on its sub-LOCK
-7. **First equity-only strategy** through the gate → onto the ladder → tastytrade cert paper trip
-8. **Massive options + indices purchase** → **LOCK-043** (data substrate restatement)
-9. **First options strategy** buildable
+Nothing further in ratification. LOCK-029 amendment-1 (ratified) provides the full ladder contract surface for L3 and L6. The remaining work is the Lead prompts and the PRs.
+
+---
+
+## 10.3 The strict sequence from here
+
+1. **Dispatch Wave β** — draft PR-L3-Risk-001 and PR-L6-Monitor-001 Lead prompts; spawn lead-runtime quants in parallel worktrees per LOCK-041.
+2. **Adversarial review + squash-merge** Wave β PRs.
+3. **Draft LOCK-043** (platform regime service / data substrate restatement). Trigger is internal infra readiness, not the Massive options purchase.
+4. **Charter and gate-approve one equity-only strategy** through the Quant Army path (LOCK-040 + LOCK-042).
+5. **Wire approved strategy into the ladder allow-list** (L1 strategy allowlist scaffolding from #168 is the load point).
+6. **Trip end-to-end against tastytrade cert sandbox** → Phase C exit clock starts (30 trading days, L5 drift = 0).
+7. **Massive options + indices purchase** (operator decision, not pre-committed) → Phase D entry.
+8. **First options strategy** buildable on the same L1–L6 ladder (no ladder code changes; LOCK-029 is options-aware).
 
 No step can be reordered without re-justifying the dependency in writing.
+
+**Already-done sequence (carried for ledger continuity):** LOCK-040 → LOCK-041 → LOCK-042 → LOCK-029 umbrella → LOCK-029 amendment-1 → PR #167 L4 → PR #170 L5 → PR #168 L1 → PR #169 L2.
 
 ---
 
 ## 10.4 What is explicitly NOT next
 
-- Writing a new strategy. (No army to author it, no ladder to run it, no options data anyway.)
+- Writing a new strategy ahead of Wave β. (No L3/L6 = no end-to-end ladder; charter work without the ladder is debt.)
 - Touching the dormant ORATS bucket or the dormant universe YAMLs. (Hash-pinned for ledger continuity, otherwise inert.)
-- Building the L1/L2 rungs ahead of LOCK-029 ratification. (Speculation cost without authority cover.)
-- Purchasing Massive options data. (Premature — LOCK-029 + first equity-only ladder trip happens first; options data arrives only once the ladder is proven.)
-- Drafting LOCK-043. (Trigger is the data event, not the calendar.)
+- Purchasing Massive options data. (Phase D trigger; first equity-only ladder trip happens first.)
 - Re-touching the gate (`gate.py`). (Settled under LOCK-031 and LOCK-035.)
+- Adding rungs beyond L6. (Portfolio-level risk is post-Phase-D per §12.7.)
+- Live trading. (Out of scope for master plan v2 per D29.)
 
 ---
 
-## 10.5 First check after LOCK-040 ratifies
+## 10.5 First check after Wave β merges
 
-Open question to resolve before LOCK-041 drafting starts: **does an instantiated quant get its own git worktree, its own branch on `main`, or its own fork?** This is the LOCK-041 design hinge and the master plan does not pre-commit to an answer.
-
+Open question to resolve before the first equity-only strategy enters the gate: **which equity-only strategy gets the first cert-sandbox trip?** The master plan v2 does not pre-commit to a strategy choice; the decision belongs to the chartered quant authority under LOCK-040 + LOCK-042.
 
 ---
 
@@ -1945,7 +2037,7 @@ Open question to resolve before LOCK-041 drafting starts: **does an instantiated
 
 | Guardrail | Mechanism | Where it lives |
 |---|---|---|
-| No commits with `Co-Authored-By: Claude` or "🤖 Generated with Claude Code" | pre-commit / hook | local |
+| No AI co-authorship trailers or generated-by signature lines on commits | pre-commit / hook | local |
 | `.claude/hooks/ship-rule-check.sh` blocks the 8-letter word starting with "promo" — use "advancement gate" or "LOCK-N gate" | hook | `.claude/hooks/` |
 | Strategy-roster changes require a LOCK | `.claude/hooks/charter-immutable.sh` | `.claude/hooks/` |
 | Guild allow/deny enforced on every PR | `.claude/hooks/guild-check.sh` | `.claude/hooks/` |
@@ -2013,7 +2105,6 @@ End of every working session, three lines in PROGRESS:
 3. What is next.
 
 If those three lines cannot be written honestly, the session was unproductive — name it as such and stop.
-
 
 ---
 
@@ -2114,6 +2205,34 @@ Phase D ends the four-phase roadmap. Beyond Phase D is the **multi-strategy / pa
 - **Multi-strategy concurrency.** Phase C and Phase D each prove **one** strategy. Concurrency design is post-D.
 - **Portfolio-level risk** (cross-strategy correlation, factor exposure caps). Folded into L3 for now; will need its own rung when concurrent strategies arrive.
 
+---
+
+## 12.8 Live status (append-only progress log)
+
+**Updated 2026-06-23 23:00 ET. `main` HEAD = `535539e`. Manifest = 147 entries.**
+
+| Phase | State | Evidence |
+|---|---|---|
+| A — Authority foundation | ✅ **DONE** | LOCK-040 ratified (`e181fae`); LOCK-041 ratified (`0fe55d2`); LOCK-042 ratified (`28eb789`). First instantiated quant produced LOCK-040 amendment-1 memo (`82ee25a`). |
+| B — Deterministic stack ratification | ✅ **DONE** | LOCK-029 ratified (`0b94866`); LOCK-029 amendment-1 ratified (`f9d0ebd`); covers L1–L6 contracts including the per-quant-charter umbrella structure. Sub-LOCKs L3/L4/L5/L6 are folded into the umbrella + amendment-1 rather than separate records. |
+| C — First equity trip | 🟡 **IN PROGRESS** | 4-of-6 rungs merged: PR #167 L4 Alpaca (`abaf3da`), PR #170 L5 state.db (`06d2be7`), PR #168 L1 Intent (`8b930d4`), PR #169 L2 Sizing (`535539e`). Remaining: L3 Risk + L6 Monitor HARD (Wave β). |
+| D — Options era | ⏸️ **NOT STARTED** | Entry blocked on Phase C exit + Massive options purchase event. |
+
+### Wave α merge record (2026-06-23)
+
+| PR | Lead | Merge SHA | Merged at (UTC) |
+|---|---|---|---|
+| #170 | L5 state.db schema + sole-writer + read-only reader | `06d2be7` | 2026-06-23T03:06Z |
+| #168 | L1 Intent node + strategy allowlist scaffolding | `8b930d4` | 2026-06-23T03:12Z |
+| #169 | L2 Sizing node + canonical sizing rules | `535539e` | 2026-06-23T03:27Z |
+
+Adversarial review completed prior to merge. No blocking findings; L5 caught and fixed a `parents[3]` path bug from its own handoff. L2 hardened beyond spec (finite-Decimal validation, malformed JSON/YAML guards).
+
+### Wave β — next dispatch
+
+- **PR-L3-Risk-001** — consumes L2 sized `OrderSpec`; approve-or-reject only (D17).
+- **PR-L6-Monitor-001** — consumes L4 execution + L5 reconciliation; HARD-tier exits only (D19).
+- Both parallel-eligible per LOCK-029 amendment-1 §A11.
 
 ---
 
@@ -2159,7 +2278,7 @@ Each question has: a **claim** (what the plan currently assumes), a **test** (wh
 
 **Claim:** an instantiated quant can be given an isolated working area without polluting `main`.
 **Test:** LOCK-041 will pick one of {worktree, branch, fork}. The choice has consequences for how memos are reviewed and committed. The right answer depends on whether quants are short-lived (worktree) or long-lived with their own history (branch/fork).
-**Status:** **RESOLVED by LOCK-041.** Choice: **git worktree per quant**. Each quant lives on `quant/<id>` branch with a sibling worktree at `../optionsrr-quants/<id>/`, sharing the main repo's `.git`. Merges to `main` are PR-only (squash, operator-only reviewer). Write-scope enforced at commit time (`.claude/hooks/quant-write-scope-check.sh`) and PR time (`.github/workflows/quant_write_scope.yml`). Forks (option c) deferred until isolation pressure justifies the friction. See `optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md` §D1–D11 for the full record.
+**Status:** the master plan does not pre-commit. **Open, blocks LOCK-041 drafting.**
 
 ## 13.7 Reconciliation store location
 
@@ -2222,7 +2341,6 @@ A question is resolved when:
 
 A question without evidence cannot be closed by argument alone, no matter how confident the argument.
 
-
 ---
 
 # §14 — Decision Log + Known Debt
@@ -2247,8 +2365,8 @@ Each row: the decision, the section that justifies it, and whether it is new in 
 | D08 | LOCK-029 is a thin (~50 line) umbrella, options-aware from day 1, with sub-LOCKs for L3/L4/L5/L6. | §6, §8 | new |
 | D09 | LOCK-038 (LLM authority boundary) is **folded into LOCK-040**. | §6 | new |
 | D10 | LOCK-040 / LOCK-041 / LOCK-042 / LOCK-043 are queued and named. | §6 | new |
-| D11 | Massive bars lake (`s3://optionsrr-massive-bars-569016464204`) is the sole live data source. | §7 | carry |
-| D12 | ORATS bucket is dormant; subscription canceled; data not live but not deleted. | §7 | carry |
+| D11 | Massive bars lake (`s3://optionsrr-massive-bars-569016464204`) is the sanctioned live-trading data source; subscription paused 2026-06-23, bucket dormant pending operator resubscription. Hash-pinned for ledger continuity. Reactivation requires only a §14.5 status-log entry. *(Amended by LOCK-043 ratification 2026-06-23.)* | §7, LOCK-043 §D | carry-amend |
+| D12 | ORATS bucket is dormant; subscription canceled; data not live but not deleted. Dormancy-and-preservation doctrine extended symmetrically to Massive via LOCK-043. | §7, LOCK-043 §D | carry-extend |
 | D13 | Universe is **predicate-defined only**: Optionable AND Price≥$10 AND Liquid (W 20-60, default 21). | §7 | new |
 | D14 | `config/universe.yaml` and `config/universe_v2.yaml` are dormant; hash-pinned for ledger continuity. | §7 | new |
 | D15 | Six-rung ladder: L1 Intent / L2 Sizing / L3 Risk / L4 Execution / L5 Reconciliation / L6 Monitor HARD. | §8 | carry-formalize |
@@ -2262,11 +2380,18 @@ Each row: the decision, the section that justifies it, and whether it is new in 
 | D23 | Next dispatch action is LOCK-040. | §10 | new |
 | D24 | Four phases: A Authority → B Stack ratification → C First equity trip → D Options era. | §12 | new |
 | D25 | Phase exit criterion (Phase C and D): 30 consecutive trading days with L5 drift = 0. | §12 | new |
-| D26 | LOCK-043 trigger is the Massive options + indices ingest event, not a date. | §6, §12 | new |
+| D26 | LOCK-043 was triggered by the operator pivot to Intrinio-primary research substrate on 2026-06-23 (cost reasons). Original "Massive options + indices ingest event" wording **superseded** and preserved only as historical artifact. Any future Massive options + indices arrival triggers LOCK-044 or a LOCK-043 amendment, not a second activation of this LOCK. *(Amended by LOCK-043 ratification 2026-06-23.)* | §6, §12, LOCK-043 §D | amend |
 | D27 | Operator runbook ceiling: one LOCK per day. | §11 | new |
 | D28 | PROGRESS journal "three honest lines" is the single end-of-session ritual. | §11 | new |
 | D29 | Live trading is **out of scope** for this master plan. The crossing is a future LOCK, deliberately uncommitted. | §12 | new |
 | D30 | Discretionary-support branch runs parallel to all four phases, read-only, recommendations-only. | §12 | carry |
+| D31 | Intrinio is the sanctioned research-time substrate at `s3://optionsrr-intrinio-569016464204` for stocks (immediate, from bulk CSV), options (immediate, via API backfill), and index series (VIX/SPX/VVIX/SKEW). | LOCK-043 §I.stocks, §I.options, §I.index | new (LOCK-043) |
+| D32 | Platform regime classifier service writes to `agents/regime/state.json` on four axes (vol, gamma, trend, skew) with documented proxies for axes pending canonical input; proxy-citation rule operative in hypothesis files. | LOCK-043 §R | new (LOCK-043) |
+| D33 | `query_intrinio` is the sole read interface for the Intrinio lake; the advancement gate rejects strategies that import `query_intrinio` inside `src/optionsr/ladder/`. | LOCK-043 §Q | new (LOCK-043) |
+| D34 | Massive bars lake is dormant pending operator resubscription; symmetric treatment with ORATS dormancy. Reactivation requires only a §14.5 status-log entry, not a new LOCK. | LOCK-043 §D | new (LOCK-043) |
+| D35 | `optionable_liquid` predicate activates on the trading day following the operator's §14.5 entry citing the first successful options ingest run that covered the full `liquid_priced` universe for ≥1 trading day. | LOCK-043 §I.options | new (LOCK-043) |
+| D36 | US Security Master sanctioned as research-time canonical reference dataset at `s3://optionsrr-intrinio-…/security_master/`, snapshot-versioned by date with point-in-time integrity. Resolves the ticker→FIGI→SECURITY_ID resolution gap, K26 sector lookup precursor, and the options-universe pre-filter dependency. Sole writer: `scripts/backfill_intrinio_security_master.py`. Gate enforcement on financials/real-estate splits operates on the `(sector, industry_category, industry_group, legacy_industry_category)` quadruple via the pinned allowlists in `data/static/intrinio_sector_allowlist.yml`. | LOCK-043 am-1 §I.security_master | new (LOCK-043 am-1) |
+| D37 | US Fundamentals sanctioned in *limited scope* at `s3://optionsrr-intrinio-…/fundamentals/`: standardized income/BS/CF statements, 130+ calculated ratios & metrics, company metadata (SIC, sector, industry, employees), IPO history. As-reported, insider, 13F, raw filing text, XBRL searchable notes, aggregate-by-SIC, FRED series, news, and press releases are explicitly **out of scope** under am-1; future inclusion requires a chartered hypothesis cite and a new LOCK amendment. Sole writer: `scripts/backfill_intrinio_fundamentals.py`. Subscription gate K31 cleared at drafting (Intrinio MCP probe 2026-06-23 returned HTTP 200 on `get_standardized_financials`). | LOCK-043 am-1 §I.fundamentals | new (LOCK-043 am-1) |
 
 ---
 
@@ -2294,6 +2419,20 @@ Each row: the debt, why we are taking it, and when it must be addressed (or "ind
 | K16 | The master plan v2 is in workspace files (`OptionsRR_MasterPlan_v2_S0*_*.md`), not yet in the repo. | Sectional review precedes commit. | After §14 sign-off — commit under `docs/master_plan/`. |
 | K17 | The chartered discretionary-support branch is referenced but not specified in this plan. | Its own document (`docs/architecture/discretionary_support.md`) is the source of truth. | Indefinite — separate governance. |
 | K18 | The thesis bet (options edge is real and accessible) is unprovable until Phase D. | The thesis is the bet; an unmade bet has no edge. | Phase D completion. |
+| K19 | Intrinio US Composite has survivorship bias for failure-mode delistings (SIVB absent). | Dataset is what we have; bias is gate-enforced in every affected memo. | Resubscription to Massive or addition of a delisted-equities supplement. |
+| K20 | Pre-2021-01-24 `FIFTY_TWO_WEEK_HIGH/LOW` values reference Intrinio's pre-2020 history outside this dump; flagged via `fifty_two_week_external_dep=True`. | Recomputable from raw OHLC for any in-range date; flag makes the limit explicit. | Indefinite — chosen cost. |
+| K21 | Gamma and skew regime axes use proxies (`vix_adjusted_breadth_v1`, `spy_put_call_oi_v1`) until canonical Intrinio inputs are sourced. | Regime conditioning is required by §A2; proxies are better than placeholder text. | First Intrinio options ingest completes; replace skew proxy with 25-delta RR derived from chains. |
+| K22 | Intrinio options backfill is API-rate-limited (no bulk export). | Operator's current subscription tier is API-only. | Subscription upgrade or ORATS/Massive resubscription. |
+| K23 | Yang-Zhang volatility indicator re-pinning against `query_intrinio` output. | Indicator library is substrate-agnostic by design; pinned tests reference fixed datasets. | **Before `compute_regime_state.py` runs for the first time on Intrinio** (gated by runtime guard). |
+| K24 | Vol-regime (VIX 14/22, RV21 12%/20%) and trend-regime (ADX14 25) thresholds carried from practitioner defaults; no empirical calibration against the OptionsRR substrate. | Workable defaults; better than no values. | Before the first regime-gated backtest cites these thresholds as part of signal construction. |
+| K25 | Spin-offs and cash mergers excluded from auto-extracted `corporate_actions/`; require operator entry in `overrides/manual_overrides.parquet`. | Heuristic detection cannot distinguish reliably; manual review is correct here. | First spin-off or M&A flagged in `requires_manual_review[]` of an ingest log. |
+| K26 | GICS sector classifications not yet ingested; `_meta/sector_overrides/manual_sectors.parquet` is operator-maintained. | GICS licensing not yet procured; manual override covers the gate-enforcement need. | When GICS or an equivalent free classification is ingested. |
+| K27 | `is_optionable` minimum chain viability threshold (20 strike-expiry rows with `OI > 0`) is provisional. | Better than the one-row default; calibration requires real options data. | After first full options backfill completes; calibrate against empirical chain liquidity. |
+| K28 | `QA_MIN_OPTIONS_BACKFILL_TRADING_DAYS = 252` is provisional. | One annual IV cycle is a defensible starting point. | After first Q-A campaign runs; calibrate against empirical event counts. |
+| K29 | CBOE `^SKEW` index is used as a proxy for VIX 25-delta risk reversal in the §A3 factor set. | The §SKEW index is documented as a skew proxy; full RR requires SPX options chain. | When Intrinio options backfill covers SPX for at least 252 trading days. |
+| K30 | Deferred fundamentals components under am-1: as-reported financial statements, insider transactions, 13F institutional holdings, raw 10-K/10-Q/8-K filing text, XBRL searchable notes, aggregate-by-SIC pre-rollups, FRED economic series, news, press releases. | Not on the L1–L6 critical path; storage and API rate cost without identified research demand. | A chartered hypothesis cites the deferred component as a required input. Resolution path: a new LOCK amendment registers the additional component, names a sole writer, extends `query_intrinio`, and ratifies in a single commit (no piecemeal additions). |
+| K32 | Intrinio classification allowlists (financials + real-estate split, GICS-40/60 equivalents) pinned at am-1 ratification in `data/static/intrinio_sector_allowlist.yml` (`taxonomy_version: 1`). Allowlists: `financials_industry_categories = [Banking, Insurance, Trading]`; `real_estate_membership` predicate = `industry_group == "REIT" OR legacy_industry_category == "Real Estate"`; `financials_ticker_whitelist = [V, MA, PYPL, SPGI]` (K32-W operator-judgment for GICS-40 names Intrinio mis-buckets under Services); `intentional_exclusions = [UNH]` (health insurance, GICS-35, known gate mis-inclusion). | Intrinio may add new `industry_category` values, rename existing ones, or shift bucket boundaries between snapshots; the gate would silently re-bucket strategies if the allowlist drifted. Pinning at YAML + LOCK keeps drift observable. | A snapshot delivers an `industry_category` value not in the current allowlist, OR a chartered hypothesis cites a ticker outside the whitelist that the operator believes Intrinio mis-buckets. Each amendment bumps `taxonomy_version` in the YAML. |
+| K33 | Intrinio classification-vintage cutover date is unknown. The `legacy_sector`/`legacy_industry_category`/`legacy_industry_group` fields prove a reclassification cutover happened; the date is not documented in the API response. | A backtest whose `as_of_date` predates the cutover should join on legacy labels; without the cutover date the `classification_vintage='legacy'` argument is operator-judgment. | Operator confirms cutover date from Intrinio documentation or support and records it in §14.5; the sole writer's snapshot rows carry both current and legacy labels until then so no data is lost in the interim. |
 
 ---
 
@@ -2320,6 +2459,78 @@ Until all four conditions are met, master plan v2 is **draft** and any section c
 
 Sign-off is **the act of agreeing on the map**, not the act of moving on it.
 
+---
+
+## 14.5 Live status log (append-only)
+
+This section is operator-only writes. Each entry records a binding event after master plan v2 sign-off; entries are never edited or deleted.
+
+| Date | Event | Evidence |
+|---|---|---|
+| 2026-06-21 | PR #167 L4 Alpaca paper broker adapter merged. | `abaf3da` on `main`. |
+| 2026-06-23 | LOCK-040 amendment-1 ratified (research governance: family mandates, hypothesis discipline, correlation gate 0.40 ceiling, indicator library, six-stage promotion). | `82ee25a` on `main`. Manifest entry 147. |
+| 2026-06-23 | Wave α merged: PR #170 L5 state.db (`06d2be7`), PR #168 L1 Intent (`8b930d4`), PR #169 L2 Sizing (`535539e`). Adversarial review clean. | Phase C is 4-of-6 rungs built; Wave β (L3 Risk + L6 Monitor) is the next dispatch. |
+| 2026-06-23 | LOCK-043 ratified (Intrinio pivot: stocks/options/index substrate + regime service + dormancy). SPLIT_RATIO convention verified against AAPL 2020-08-31 (0.25 = price multiplier). Master plan §S07 + §S14 promotion deferred to PR-DOCS-001. | `2e9732e` on `main`. Manifest entry 148. LOCK sha256 `aacf95d080da7c424dcc4d0a48535c3e066f88c3d5c5cbbfe36eaf2f8ce51847`. |
+| 2026-06-23 | LOCK-043 amendment-001 ratified (US Security Master + US Fundamentals selective scope + sector-allowlist YAML self-pin). Three commits on top of `2e9732e`: `67d843f` (ratify LOCK + YAML + manifest), `69dc88d` (YAML self-pin `pinned_at_commit: 67d843f`), `26582f0` (manifest format fix — basename-only two-column sha256sum convention restored by fugu mid-ratification). Manifest entry 149. LOCK sha256 `9af5a52cb9085431ca1b7b85a306e37cb850024465abe3acb8e592e198d44c98`. YAML sha256 `96009a05b48aee0c9c46de8d93556868efd244c9e709827f0e40c0af9c3fb9b3`. K31 cleared at drafting (Intrinio MCP probe `get_standardized_financials("AAPL-income_statement-2023-FY")` returned HTTP 200; active US Fundamentals subscription confirmed; K31 not migrated to §14.2). K32 allowlists pinned in `data/static/intrinio_sector_allowlist.yml` `taxonomy_version: 1`. D36, D37 → §14.1. K30, K32 (re-scoped), K33 → §14.2. | `26582f0` on `main`. |
 
 ---
 
+## 14.6 — Pre-staged entries awaiting LOCK ratification (draft scratch)
+
+**This section is operator-and-Computer scratch.** Entries here are
+**not binding**. They become binding when (a) the corresponding LOCK
+ratifies and (b) the entries are migrated into §14.1 (decisions) /
+§14.2 (debt) by the same ratification commit.
+
+### Awaiting LOCK-043 v2 ratification ~~(pending)~~ — **MIGRATED 2026-06-23 at `2e9732e`**
+
+~~D31–D35 and K19–K29 are drafted in `LOCK-043_intrinio_substrate_and_regime_service.md`
+and migrate into §14.1 / §14.2 on LOCK-043 v2 ratification (commit
+steps 5 and 6 of the 7-step checklist).~~
+
+**Status:** D31–D35 migrated into §14.1 (binding). K19–K29 migrated into §14.2 (binding). D11, D12, D26 amendments applied. §14.5 status-log entry recorded with manifest entry 148. Pending only PR-DOCS-001 promotion of this workspace document into `docs/master_plan/`.
+
+### Awaiting LOCK-043 amendment-001 ratification ~~(pending)~~ — **MIGRATED 2026-06-23 at `26582f0`**
+
+**Status:** D36, D37 migrated into §14.1 (binding). K30, K32 (re-scoped per am-1 §K32), K33 migrated into §14.2 (binding). K31 cleared at drafting time — recorded in §14.5 status-log entry above, **not** migrated to §14.2. Three commits on top of `2e9732e`: `67d843f` (ratify) → `69dc88d` (YAML self-pin) → `26582f0` (manifest format fix). Manifest entry 149. Pending only PR-DOCS-001 promotion of this workspace document into `docs/master_plan/`.
+
+<details>
+<summary>Original pre-stage entries (preserved for audit)</summary>
+
+**Decisions (will migrate to §14.1):**
+
+| # | Decision | Source |
+|---|---|---|
+| D36 | US Security Master sanctioned as research-time canonical reference dataset at `s3://optionsrr-intrinio-…/security_master/`, snapshot-versioned by date, point-in-time integrity. Resolves the ticker→FIGI→SECURITY_ID resolution gap, K26 sector lookup precursor, and the options-universe pre-filter dependency. Sole writer: `scripts/backfill_intrinio_security_master.py`. | LOCK-043 am-1 §I.security_master |
+| D37 | US Fundamentals sanctioned in *limited scope* at `s3://optionsrr-intrinio-…/fundamentals/`: standardized income/BS/CF statements, 130+ calculated ratios & metrics, company metadata (SIC, sector, industry, employees), IPO history. As-reported, insider, 13F, raw filing text, XBRL searchable notes, aggregate-by-SIC, FRED series, news, and press releases are explicitly **out of scope** under am-1; future inclusion requires a chartered hypothesis cite. Sole writer: `scripts/backfill_intrinio_fundamentals.py`. | LOCK-043 am-1 §I.fundamentals |
+
+**Debt (will migrate to §14.2):**
+
+| # | Debt | Why we take it | Trigger to address |
+|---|---|---|---|
+| K30 | Deferred fundamentals components: as-reported, insider transactions, 13F institutional holdings, raw 10-K/10-Q/8-K text, XBRL searchable notes. | Not on the L1–L6 critical path; storage and API cost without identified research demand. | A chartered hypothesis cites the deferred component as a required input. |
+| K31 | Fundamentals subscription gate. | Standard equity package may not include US Fundamentals; subscription tier needs operator confirmation. | Operator records subscription status in §14.5 status log; am-1 §I.fundamentals ingest does not run before that entry. |
+| K32 | SIC→GICS sector crosswalk. Security Master delivers SIC; LOCK-043 §I.financial_sector_declaration mandates gate enforcement on GICS 40 (Financials) and 60 (Real Estate). | GICS classifications are licensed and not yet procured; SIC + operator-maintained crosswalk covers the gate's enforcement need at the cost of manual maintenance. | GICS licensing or adoption of an equivalent free classification. |
+
+**Sequencing constraint added by am-1:**
+
+Ingest order is fixed by dependency: stocks → security_master → indices →
+`compute_regime_state.py` first cycle → first Q-B charter → options →
+fundamentals. Deviation from this order requires a §14.5 status-log
+entry citing rationale; the order itself is enforced by `query_intrinio`
+at the gate level (a hypothesis citing `query_intrinio_options` before
+options ingest completes is rejected).
+
+</details>
+
+### Awaiting fugu K-debt filings (no LOCK; separate operator commit)
+
+PR-GOV-001 (LOCK-042 allowlist drift), PR-GOV-002 (UW token name drift),
+PR-GOV-003 (TradingState IBKR remnant), PR-DEP-001 (scikit-learn pyproject
+declare), PR-MODEL-001 (claude-fable-5 retirement), PR-TRACK-001 (.gitignore
++ 94 untracked files).
+
+Drafted in `fugu_audit_kdebt_filings.md` (workspace). These do not migrate
+to §14.1/§14.2; they migrate to a new `optionsr_logs/governance/fugu_audit_2026-06-23.md`
+on operator commit. §14.5 receives a single status-log entry recording the
+filings.
