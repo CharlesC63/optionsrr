@@ -6,6 +6,7 @@ to a local ``file://`` lake; no network.
 
 from __future__ import annotations
 
+import io
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from optionsr.data.massive_bars_lake import (
     load_corporate_actions_table,
     load_raw_bars,
 )
+from optionsr.ingest.massive_bars.config import load_config
 from optionsr.ingest.massive_bars.paths import BarPartition, corpactions_relkey
 from optionsr.ingest.massive_bars.schemas import BARS_SCHEMA, CORPACTION_SCHEMAS
 
@@ -412,3 +414,78 @@ def test_dividend_prev_close_is_split_scaled(tmp_path: Path) -> None:
     # 2024-01-02 adj = 102 * (1/2 split) * (1 - 0.25/51 div) = 51 * 0.9950980 = 50.75.
     # The pre-fix raw-prev-close bug would give 102 * 0.5 * (1 - 0.25/102) = 50.875.
     assert abs(adj["close"].iloc[0] - 50.75) < 1e-6
+
+
+# --- S3 round-trip on the new by-ticker shape + Path A (moto) -----------------
+
+
+def test_reader_resolves_new_by_ticker_key_shape_on_s3() -> None:
+    # §3.6/§3.7: the reader must resolve the LOCK-045 flat key
+    # massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet on S3, and an object
+    # written with Path A storage class reads back unchanged.
+    boto3 = pytest.importorskip("boto3")
+    moto = pytest.importorskip("moto")
+    import pandas as pd
+
+    cfg = load_config()
+    rows = [
+        _bar(date(2024, 6, 6), 1190, 1210, 1185, 1200.0, 200_000.0),
+        _bar(date(2024, 6, 7), 1205, 1215, 1200, 1209.0, 210_000.0),
+    ]
+    df = pd.DataFrame([{**r, "ticker": "NVDA"} for r in rows])
+    body = io.BytesIO()
+    pq.write_table(pa.Table.from_pandas(df, schema=BARS_SCHEMA, preserve_index=False), body)
+    key = BarPartition("NVDA", 2024).s3_key("")
+    assert key == "massive-stocks/by-ticker/NVDA/2024.parquet"
+
+    with moto.mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket=cfg.bucket)
+        s3.put_object(
+            Bucket=cfg.bucket,
+            Key=key,
+            Body=body.getvalue(),
+            StorageClass="INTELLIGENT_TIERING",
+        )
+        assert s3.head_object(Bucket=cfg.bucket, Key=key)["StorageClass"] == "INTELLIGENT_TIERING"
+
+        panel = load_raw_bars(
+            ["NVDA"],
+            start=date(2024, 6, 1),
+            end=date(2024, 6, 30),
+            lake_uri=cfg.lake_uri,
+            cache_dir=None,
+            client_factory=lambda: s3,
+        )
+    assert len(panel) == 2
+    assert set(panel.index.get_level_values("ticker")) == {"NVDA"}
+    assert float(panel["close"].iloc[-1]) == 1209.0
+
+
+def test_reader_returns_empty_for_legacy_key_shape() -> None:
+    # A defensive companion to the writer guard: an object written under the OLD
+    # bars/{TICKER}/year=YYYY/... shape is NOT found by the new reader (the
+    # writer never produces it; the reader only looks at the new key).
+    boto3 = pytest.importorskip("boto3")
+    moto = pytest.importorskip("moto")
+    import pandas as pd
+
+    cfg = load_config()
+    df = pd.DataFrame([{**_bar(date(2024, 6, 6), 1, 2, 0.5, 1.5, 100.0), "ticker": "NVDA"}])
+    body = io.BytesIO()
+    pq.write_table(pa.Table.from_pandas(df, schema=BARS_SCHEMA, preserve_index=False), body)
+    legacy_key = "bars/NVDA/year=2024/NVDA_bars_2024.parquet"
+
+    with moto.mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket=cfg.bucket)
+        s3.put_object(Bucket=cfg.bucket, Key=legacy_key, Body=body.getvalue())
+        panel = load_raw_bars(
+            ["NVDA"],
+            start=date(2024, 6, 1),
+            end=date(2024, 6, 30),
+            lake_uri=cfg.lake_uri,
+            cache_dir=None,
+            client_factory=lambda: s3,
+        )
+    assert panel.empty  # legacy object is invisible to the new reader path
