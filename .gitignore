@@ -78,6 +78,9 @@ optionsr_logs/.persist_mirror_state.json
 # PERSIST-034: activity JSONL ledger files are runtime outputs mirrored to S3;
 # they must not be committed to git (evidence lives in S3, not in the tree).
 optionsr_logs/activity/
+# LOCK-046: the EOD regime snapshot is a runtime output (regenerated each EOD);
+# optionsr_logs/runtime/ is tracked via .gitkeep, but the artifact is not.
+optionsr_logs/runtime/regime-state.json
 
 # === IDE ===
 .vscode/

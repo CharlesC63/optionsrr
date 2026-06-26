@@ -8879,3 +8879,58 @@ Findings:
   `s3://optionsrr-data-569016464204/historical/massive/indices/`.
 
 No files changed in the repo (this PROGRESS entry is the only write).
+
+---
+
+## 2026-06-26 · Lead-Quant · PR-REGIME-001 (M1.3 EOD regime feature surface) — recon + plan + LOCK-046 draft (no code landed yet)
+
+Executing PR-REGIME-001 per `PR-REGIME-001_Lead_prompt.md` (sha256 `282eff87…f0b1`,
+R2 / fugu R2-clean). Branch `PR-REGIME-001-regime-feature-surface` cut from
+`main@4a5cfd8`. This entry covers the verification + planning phase; implementation
+is gated on the operator's LOCK-046 commit (see below).
+
+### Four-probe verification (prompt §13)
+- All cited dependency paths EXIST: `contracts.py`, `data/massive_indices_lake.py`,
+  `agents/regime.py`, `data/market_state_producer.py` (parked; not touched),
+  `scripts/feature_card_lint.py`, `.claude/hooks/ship-rule-check.sh`,
+  `feature_registry/cards/regime_state.yaml`, `tests/contracts/golden/`,
+  `indicators/b3_ensemble.py`. Only `optionsr_logs/runtime/` absent (Q3 says create).
+- Two prompt §7 symbols are illustrative, NOT real (confirmed absent by four-probe):
+  - `MassiveIndicesLake` — real reader is the function
+    `load_indices_raw(symbols, start, end, *, lake_uri, cache_dir, client_factory) -> pd.DataFrame`
+    returning a `(trade_date, ticker)` MultiIndex panel.
+  - `RegimeAgent` — real classifier entry points are `RegimeNode` / module-level
+    `predict()` in `agents/regime.py`. Will adapt `build_snapshot` via dependency
+    injection (`loader=load_indices_raw`, optional `classifier` callable).
+
+### Blocker found + resolved (operator decision)
+- `contract-compat.yml` (lines 82–117) hard-fails any `contracts.py` change unless
+  the SAME PR adds a new `optionsr_logs/decisions/LOCK-046.md` (+ `lock_manifest.txt`
+  line via `lock_integrity.yml`) — but hard-rule §8 forbids the agent from writing
+  under `optionsr_logs/decisions/`. `main` is unprotected (operator merges manually).
+- Operator chose: agent drafts LOCK-046 inline; operator commits it onto the branch.
+  LOCK-046 confirmed unused (highest existing is 45). Draft prepared in scratchpad;
+  body + manifest sha256 `c205a79e…05b16` handed to operator for an isolated commit.
+
+### Card-schema correction (operator-confirmed)
+- Prompt §9 card body fails the real `FeatureCard` schema (`extra="forbid"`):
+  omits required `indicator`/`ticker_scope`/`stationarity` and gives `lineage` as a
+  list where a `str` is required. Will fix `regime_features.yaml` to pass
+  `feature_card_lint.py`; field-mapping rationale to be documented in the PR body.
+
+### Status (updated post-build)
+LOCK-046 committed by operator at 2e551d6. Implementation COMPLETE and locally
+gate-green; staging/commit/push pending operator confirmation of the staged set.
+- contracts.py: +RegimeAxis/RegimeFeatures/RegimeCalendar/RegimeSnapshot (LOCK-046,
+  v1.0.0); 4 golden fixtures generated + registered in test_contracts.py.
+- New modules: indicators/regime_axes.py, agents/regime_features.py,
+  data/regime_calendar.py (loader/classifier dependency-injection adaptation
+  for the absent MassiveIndicesLake/RegimeAgent symbols).
+- Card rename regime_state.yaml -> regime_features.yaml (fixed to the real
+  FeatureCard schema). Runtime .gitkeep + .gitignore entry.
+- Gate: ruff (my files) clean; mypy --strict contracts.py clean (4 modules carry no
+  errors, transitive pre-existing baseline only); pytest 74 green; feature_card_lint
+  clean; ship-rule-check exit 0; lint-imports 7 kept / 0 broken; banned-word /
+  banned-import / AI-attribution scans all clean.
+- Next: operator confirms `git status --short`; agent stages explicit paths only,
+  commits unsigned (no AI attribution), pushes, opens PR via `gh pr create`. No merge.

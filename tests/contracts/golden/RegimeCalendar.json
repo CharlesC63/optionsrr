@@ -1,0 +1,42 @@
+{
+  "description": "Calendar fields produced alongside regime features (deterministic).",
+  "properties": {
+    "as_of": {
+      "description": "EOD trade date for this snapshot.",
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "days_to_next_opex": {
+      "description": "Calendar days until next_opex.",
+      "title": "Days To Next Opex",
+      "type": "integer"
+    },
+    "is_opex_week": {
+      "description": "True iff as_of is in the week of next_opex.",
+      "title": "Is Opex Week",
+      "type": "boolean"
+    },
+    "next_opex": {
+      "description": "Next monthly opex expiry (3rd Friday).",
+      "format": "date",
+      "title": "Next Opex",
+      "type": "string"
+    },
+    "next_quarterly_opex": {
+      "description": "Next quarterly opex expiry.",
+      "format": "date",
+      "title": "Next Quarterly Opex",
+      "type": "string"
+    }
+  },
+  "required": [
+    "as_of",
+    "next_opex",
+    "next_quarterly_opex",
+    "days_to_next_opex",
+    "is_opex_week"
+  ],
+  "title": "RegimeCalendar",
+  "type": "object"
+}

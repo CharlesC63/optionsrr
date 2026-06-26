@@ -36,6 +36,10 @@ __all__ = [
     "OrderResult",
     "OrderSpec",
     "Quote",
+    "RegimeAxis",
+    "RegimeCalendar",
+    "RegimeFeatures",
+    "RegimeSnapshot",
     "RegimeState",
     "TradingState",
 ]
@@ -264,6 +268,81 @@ class RegimeState(BaseModel):
         le=1.0,
         description="HMM/LightGBM agreement metric (LOCK-006 gate).",
     )
+
+
+# ---------------------------------------------------------------------------
+# 6b. RegimeAxis / RegimeFeatures / RegimeCalendar / RegimeSnapshot —
+#     EOD Regime Feature Surface (LOCK-046, Role 2). Additive; runs parallel to
+#     the LOCK-006 RegimeState classifier, which remains the sole authority for
+#     the discrete regime label. MarketState (LOCK-015) and RegimeState
+#     (LOCK-003) are untouched by this addition.
+# ---------------------------------------------------------------------------
+@stable_contract(version="1.0.0", lock="LOCK-046")
+class RegimeAxis(BaseModel):
+    """One axis of the EOD regime feature surface."""
+
+    value: float | None = Field(
+        description="Numeric axis reading; None when source is unavailable.",
+    )
+    available: bool = Field(
+        description="True iff the axis was computable from the substrate this EOD.",
+    )
+    source: str = Field(
+        description=(
+            "Provenance tag identifying the substrate slice and method, e.g. "
+            "'massive_indices/^VIX', 'cboe_skew_index', 'orats_cores/iv30d'."
+        ),
+    )
+
+
+@stable_contract(version="1.0.0", lock="LOCK-046")
+class RegimeFeatures(BaseModel):
+    """EOD regime feature surface — 4 axes with typed availability."""
+
+    trend: RegimeAxis = Field(description="^SPX/^NDX/^RUT consensus trend reading.")
+    vol: RegimeAxis = Field(description="VIX-complex + ^VVIX + realized vol composite.")
+    skew: RegimeAxis = Field(description="^SKEW index proxy (v1); ORATS-strikes-derived at M1.5.")
+    gamma: RegimeAxis = Field(
+        description="GEX placeholder; gamma_available=False until lake-backed source.",
+    )
+
+
+@stable_contract(version="1.0.0", lock="LOCK-046")
+class RegimeCalendar(BaseModel):
+    """Calendar fields produced alongside regime features (deterministic)."""
+
+    as_of: date = Field(description="EOD trade date for this snapshot.")
+    next_opex: date = Field(description="Next monthly opex expiry (3rd Friday).")
+    next_quarterly_opex: date = Field(description="Next quarterly opex expiry.")
+    days_to_next_opex: int = Field(description="Calendar days until next_opex.")
+    is_opex_week: bool = Field(description="True iff as_of is in the week of next_opex.")
+
+
+@stable_contract(version="1.0.0", lock="LOCK-046")
+class RegimeSnapshot(BaseModel):
+    """Composite EOD regime artifact (Q1=composite per operator ratification).
+
+    Serialized to optionsr_logs/runtime/regime-state.json by
+    agents.regime_features.write_snapshot.
+    """
+
+    as_of: datetime = Field(description="UTC timestamp of snapshot construction.")
+    features: RegimeFeatures
+    calendar: RegimeCalendar
+    classifier_label: Literal["trend_up", "trend_down", "chop", "high_vol", "crisis"] | None = (
+        Field(
+            default=None,
+            description=(
+                "Current RegimeState label embedded for one-read consumption. "
+                "Sole authority remains agents/regime.py; this is a read-through copy."
+            ),
+        )
+    )
+    classifier_distribution: dict[str, float] | None = Field(
+        default=None,
+        description="Read-through copy of the classifier distribution.",
+    )
+    schema_version: Literal["1.0.0"] = Field(default="1.0.0")
 
 
 # ---------------------------------------------------------------------------

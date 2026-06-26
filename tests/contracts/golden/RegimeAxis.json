@@ -1,0 +1,34 @@
+{
+  "description": "One axis of the EOD regime feature surface.",
+  "properties": {
+    "available": {
+      "description": "True iff the axis was computable from the substrate this EOD.",
+      "title": "Available",
+      "type": "boolean"
+    },
+    "source": {
+      "description": "Provenance tag identifying the substrate slice and method, e.g. 'massive_indices/^VIX', 'cboe_skew_index', 'orats_cores/iv30d'.",
+      "title": "Source",
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Numeric axis reading; None when source is unavailable.",
+      "title": "Value"
+    }
+  },
+  "required": [
+    "value",
+    "available",
+    "source"
+  ],
+  "title": "RegimeAxis",
+  "type": "object"
+}
