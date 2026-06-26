@@ -34,6 +34,9 @@ class LakeConfig:
     source_bucket: str
     day_aggs_prefix: str
     rest_base: str
+    # M1.1 / LOCK-045 additions (defaulted so older YAML stays loadable):
+    storage_class: str = "INTELLIGENT_TIERING"  # Path A / K42 — set at PutObject time
+    manifest_key: str = "_manifests/massive-stocks.sha256"  # lake-relative manifest key
 
     @property
     def lake_uri(self) -> str:
@@ -59,13 +62,15 @@ def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> LakeConfig:
     lake = doc.get("lake", {}) or {}
     source = doc.get("source", {}) or {}
     return LakeConfig(
-        bucket=str(lake.get("bucket", "optionsrr-massive-bars-569016464204")),
+        bucket=str(lake.get("bucket", "optionsrr-research-lake")),
         region=str(lake.get("region", "us-east-1")),
-        bars_prefix=str(lake.get("bars_prefix", "bars")),
-        corpactions_prefix=str(lake.get("corpactions_prefix", "corpactions")),
+        bars_prefix=str(lake.get("bars_prefix", "massive-stocks/by-ticker")),
+        corpactions_prefix=str(lake.get("corpactions_prefix", "massive-stocks/corpactions")),
         floor_date=_coerce_date(lake.get("floor_date"), LAKE_FLOOR),
         source_endpoint=str(source.get("endpoint", "https://files.massive.com")),
         source_bucket=str(source.get("bucket", "flatfiles")),
         day_aggs_prefix=str(source.get("day_aggs_prefix", "us_stocks_sip/day_aggs_v1")),
         rest_base=str(source.get("rest_base", "https://api.massive.com")),
+        storage_class=str(lake.get("storage_class", "INTELLIGENT_TIERING")),
+        manifest_key=str(lake.get("manifest_key", "_manifests/massive-stocks.sha256")),
     )
