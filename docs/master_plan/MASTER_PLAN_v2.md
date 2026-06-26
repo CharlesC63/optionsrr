@@ -1281,7 +1281,7 @@ reaching paper trading, since they govern how memos are authored.
 
 | ID | Title | Trigger | Status |
 |---|---|---|---|
-| **LOCK-043** | **Data substrate authority restatement.** Post-Massive-options + indices arrival, restate canonical bucket / subdir convention / single writer. Supersedes LOCK-012 (ORATS bucket) and LOCK-014 (Massive carve-out) which currently coexist; also retires references to ORATS as live source if it remains canceled. Adds `query_options_chain` deterministic tool to the army's toolkit and renames universe `liquid_priced` → `optionable_liquid` (Charter v1.1 §6). | Massive options + indices land in lake | Candidate, unwritten |
+| **LOCK-043** | **Intrinio research substrate + regime service** — ratified 2026-06-23 at `2e9732e` (amendment-001 at `26582f0`). **PAUSED 2026-06-24 indefinitely** following ORATS bulk acquisition: Intrinio-options substrate dropped in favor of ORATS bulk EOD Strikes (see LOCK-045 + Δ14 + D39). Stocks/security-master/fundamentals work under LOCK-043 am-1 is preserved in-place but does not advance further until a new amendment with a concrete reactivation trigger is filed. | n/a (PAUSED — see D39) | PAUSED |
 
 ---
 
