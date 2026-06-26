@@ -1641,16 +1641,19 @@ that the substrate does not vouchsafe.
 
 ### 7.10 — Status today (one-line summary)
 
-**Massive bars lake operational; ORATS bucket dormant; options + indices
-pending operator acquisition post-OptionsRR-build; LOCK-043 queued to
-restate the substrate when that data lands.**
+**Massive bars lake operational (legacy bucket pending M1.1 migration);
+ORATS bulk EOD Strikes DELIVERED 2026-06-25 and staged for M1.0 upload;
+Massive indices PENDING M1.2 ingest; Intrinio substrate HALTED 2026-06-24
+(LOCK-043 PAUSED indefinitely); research lake substrate locked under LOCK-045.**
 
-*Restatement applied under LOCK-043 ratification (`2e9732e`) and LOCK-043
-amendment-001 ratification (`26582f0`). Intrinio substrate is the
-research-time canonical: stocks, options, indices, security master,
-fundamentals (selective), plus the platform regime classifier service.
-Massive bars lake and ORATS bucket dormant under symmetric LOCK-043
-dormancy doctrine.*
+*ORATS bulk delivery 2026-06-25 supersedes the LOCK-043 Intrinio-options pivot.
+Operator halted Intrinio buildout on 2026-06-24 (`OptionsRR_PivotLog_2026-06-24_INTRINIO_HALT.md`);
+LOCK-043 enters PAUSED state with no concrete reactivation trigger (see D39).
+The research substrate for OptionsRR v1 is: ORATS bulk for options, Massive bars
+for stocks, Massive indices for index series — all hosted in
+`s3://optionsrr-research-lake/` under LOCK-045 substrate topology and accessed
+exclusively through the `src/optionsr/data/query_lake.py` facade (no direct
+boto3 calls outside the LOCK-045 §8 allowlist).*
 
 ---
 
@@ -1727,6 +1730,43 @@ sector-allowlist YAML).
 **Ratification commits:** `67d843f` (ratify LOCK + YAML + manifest) →
 `69dc88d` (YAML self-pin) → `26582f0` (manifest format fix — basename-only
 two-column sha256sum convention restored mid-ratification).
+
+---
+
+### 7.12 — ORATS bulk EOD Strikes substrate (DELIVERED 2026-06-25, locked under LOCK-045)
+
+**Status:** ORATS bulk historical Strikes DELIVERED to operator local
+staging on 2026-06-25. LOCK-045 inscribes the substrate topology, facade
+contract, and cache freshness SLA. Upload to S3 is the M1.0 milestone.
+
+**Delivery facts:**
+
+| Property | Value |
+|---|---|
+| Staging path | `/Users/charleslyding/Desktop/ORATS_Historical_Bulk/` (MacBook Pro M3 Max) |
+| Size | 175 GB |
+| File count | 4,905 zips (`ORATS_SMV_Strikes_YYYYMMDD.zip`, one CSV per trading day) |
+| Coverage | 2007-01-03 → 2026-06-24 (~19.5 years) |
+| Refresh cadence | Next-day delivery (2026-06-24 file delivered 2026-06-25 09:04 ET) |
+| Schema | 39 fields per row (one row per option contract per trading day): smoothSmvVol, extVol, full Greeks (delta/gamma/theta/vega/rho/phi), bid/ask/mid prices, OI, volume, spot price, expiration metadata. See `ORATS Strikes Description 1.1.docx` for full field list. |
+| Companion doc | `ORATS Strikes Description 1.1.docx` (39-field schema with units, signs, and SMV-vs-extVol semantic distinction) |
+
+**Substrate topology under LOCK-045:**
+
+| Layer | Location | Format | Writer | Reader |
+|---|---|---|---|---|
+| Raw archive | `s3://optionsrr-research-lake/orats-strikes/raw/` | Original zip (immutable, idempotent provenance manifest) | `scripts/upload_orats_bulk.py` (one-shot M1.0); daily `scripts/orats_daily_ingest.py` (M1.5) | Audit only — never read by quant code |
+| Transcoded | `s3://optionsrr-research-lake/orats-strikes/by-ticker/{TICKER}/year=YYYY/{TICKER}_strikes_YYYY.parquet` | Per-ticker per-year Snappy Parquet, sorted by (trade_date, expiration, strike, call_put) | `scripts/transcode_orats_to_parquet.py` (M1.5, idempotent) | `src/optionsr/data/query_lake.py` facade |
+| Mac mini cache | `~/.optionsrr/lake-cache/orats-strikes/by-ticker/` (UNIVERSE_134 × last 2y) | Same per-ticker per-year Parquet (delta-synced from S3) | `scripts/sync_lake_cache.py` daemon via launchd `com.optionsrr.lake-cache-sync.plist` | `query_lake.py` falls through cache → S3 on miss |
+
+**Provenance:** Each Parquet file's metadata carries SHA256 of the source zip
+(`source_zip_sha256`) and `transcoder_version` to allow forensic reconstruction
+from raw if needed.
+
+**Authority:** ORATS bulk supersedes the LOCK-043 Intrinio-options substrate.
+LOCK-043 is PAUSED indefinitely (D39); reactivation requires a new LOCK
+amendment with a concrete trigger. ORATS bulk is the v1 options-research
+canonical for all chartered quants under LOCK-040 + LOCK-042.
 
 ---
 
@@ -1825,17 +1865,18 @@ These are LOCK-029-draft-time decisions, not master-plan-time.
 
 | Item | State |
 |---|---|
-| Active bars lake | `s3://optionsrr-massive-bars-569016464204` (us-east-1) |
+| Active bars lake | `s3://optionsrr-massive-bars-569016464204` (us-east-1; legacy — to be migrated to research lake under M1.1) |
 | Tickers | 24,897 |
 | Floor date | 2016-06-20 |
 | Partitions | 127,485 |
 | Total bars | ~24.4M (≈1.98 GB) |
-| Writer (sole) | `scripts/backfill_massive.py` (LOCK-014) |
+| Writer (sole) | `scripts/backfill_massive_bars.py` (LOCK-014 — `backfill_massive.py` legacy retained for hash-pin continuity) |
 | Layout | `bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY.parquet` |
 | Config | `config/massive_bars_lake.yaml` |
-| Options data | **none** (Massive options not purchased yet) |
-| Index data | **none** (SPX/NDX/RUT not yet ingested) |
-| ORATS bucket | `s3://optionsrr-orats-569016464204/` — **dormant** (subscription canceled) |
+| Options data | **ORATS bulk EOD Strikes DELIVERED 2026-06-25** — 175 GB, 4,905 zips, 2007-01-03 → 2026-06-24, 39 fields incl. smoothSmvVol/extVol/full Greeks; staged at `/Users/charleslyding/Desktop/ORATS_Historical_Bulk/`; M1.0 uploads to research lake (LOCK-045). |
+| Index data | Massive indices PENDING (M1.2 — `backfill_massive_indices.py` sole-writer to `s3://optionsrr-research-lake/massive-indices/by-symbol/`). |
+| Research lake (M1.x) | `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON) — substrate-prefix layout under LOCK-045: `orats-strikes/{raw,by-ticker}/`, `massive-stocks/by-ticker/`, `massive-indices/by-symbol/`. |
+| ORATS legacy bucket | `s3://optionsrr-orats-569016464204/` — **dormant** (LOCK-012 historical artifact; superseded by ORATS bulk + research lake under LOCK-045) |
 | ORATS open gap | `orats-summaries-2025-05-06` (2025-05-01 → 2025-06-30) — left as historical artifact |
 | `config/universe.yaml` (LOCK-009 v1, 113 tickers) | **dormant**, hash-pinned for ledger continuity, not used by live work |
 | `config/universe_v2.yaml` (LOCK-009-v2, 143+25) | **dormant**, hash-pinned, not used |
