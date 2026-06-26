@@ -1,0 +1,27 @@
+{
+  "account_id": null,
+  "bucket": "optionsrr-research-lake",
+  "generated_at": null,
+  "note": "Placeholder snapshot committed for PR review. Run scripts/bootstrap_lake_iam.py to replace account_id, role ARNs, and timestamps with live AWS state.",
+  "roles": {
+    "OptionsRR-DevSurface-MacBook": {
+      "arn": null,
+      "created_at": null,
+      "inline_policy": "OptionsRR-LakeRW",
+      "policy_sha256": "200db1a0cbe3483d4af008e86252b26cbc92e0aa9752fc4272a4869804191df1",
+      "tag": {
+        "OptionsRR": "DevSurface"
+      }
+    },
+    "OptionsRR-ExecutionHost-MacMini": {
+      "arn": null,
+      "created_at": null,
+      "inline_policy": "OptionsRR-LakeRO",
+      "policy_sha256": "c99865dd068128a5c5b1839378611ef4f71717f36d64ac35bcb6ad753d567d14",
+      "tag": {
+        "OptionsRR": "ExecutionHost"
+      }
+    }
+  },
+  "status": "pending_operator_bootstrap"
+}

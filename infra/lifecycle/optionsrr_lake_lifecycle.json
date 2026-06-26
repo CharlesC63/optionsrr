@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "Filter": {
+        "Prefix": "orats-strikes/raw/"
+      },
+      "ID": "orats-raw-to-glacier-ir",
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 30
+      },
+      "Status": "Enabled",
+      "Transitions": [
+        {
+          "Days": 180,
+          "StorageClass": "GLACIER_IR"
+        }
+      ]
+    },
+    {
+      "Filter": {
+        "Prefix": "_manifests/"
+      },
+      "ID": "manifest-versioning-cleanup",
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 90
+      },
+      "Status": "Enabled"
+    }
+  ]
+}
