@@ -14,6 +14,7 @@ skipped + logged rather than crashing the run.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import logging
@@ -29,9 +30,12 @@ import pyarrow.parquet as pq
 from optionsr.ingest.massive_bars import source as src
 from optionsr.ingest.massive_bars.config import LakeConfig
 from optionsr.ingest.massive_bars.paths import (
+    BARS_PREFIX,
+    CORPACTIONS_PREFIX,
     INGEST_STATE_PREFIX,
     BarPartition,
     corpactions_relkey,
+    manifest_relkey,
     parse_lake_uri,
 )
 from optionsr.ingest.massive_bars.schemas import (
@@ -52,6 +56,7 @@ class IngestReport:
     day_files: int = 0
     forbidden_days: int = 0
     partitions_written: int = 0
+    partitions_unchanged: int = 0
     rows_written: int = 0
 
 
@@ -75,12 +80,31 @@ def _table_bytes(table: pa.Table) -> bytes:
     return buf.getvalue()
 
 
-def _put(lake_uri: str, key: str, data: bytes, dest_client: Any | None) -> None:
+def _put(
+    lake_uri: str,
+    key: str,
+    data: bytes,
+    dest_client: Any | None,
+    *,
+    storage_class: str | None = None,
+) -> None:
+    """Write one lake object. On S3, set ``StorageClass`` at PutObject time.
+
+    Path A / K42 (LOCK-045): every destination ``.parquet`` PutObject (bars +
+    corpactions) carries ``storage_class`` at write time — never a post-hoc
+    lifecycle transition. ``file://`` lakes ignore the storage class (there is no
+    object tier locally).
+    """
     is_s3, bucket, _, local_base = parse_lake_uri(lake_uri)
     if is_s3:
         if dest_client is None:
             raise RuntimeError("S3 lake_uri requires a dest_client")
-        dest_client.put_object(Bucket=bucket, Key=key, Body=data)
+        if storage_class:
+            src.put_lake_object(
+                dest_client, bucket=bucket, key=key, body=data, storage_class=storage_class
+            )
+        else:
+            dest_client.put_object(Bucket=bucket, Key=key, Body=data)
     else:
         assert local_base is not None
         path = local_base / key
@@ -135,14 +159,26 @@ def _year_done_key(year: int) -> str:
 
 
 def _write_bar_partition(
-    lake_uri: str, partition: BarPartition, rows: pd.DataFrame, dest_client: Any | None
-) -> int:
+    lake_uri: str,
+    partition: BarPartition,
+    rows: pd.DataFrame,
+    dest_client: Any | None,
+    *,
+    storage_class: str | None = None,
+) -> tuple[int, bool]:
     """Merge ``rows`` into the existing (ticker, year) partition and rewrite it.
 
     Reads any existing partition and unions it with the new rows, deduping by
     ``date`` (new rows win). Merge-on-write — never overwrite-truncate — is what
     makes a sub-year top-up (or a later full backfill over a smoke-truncated
     year) idempotent without silently dropping out-of-window or earlier days.
+
+    Idempotency no-op (hard rule #8): the merge already GETs the existing object,
+    so when the re-serialised partition is byte-identical to what is already in
+    the lake (the up-to-date case — Parquet serialisation here is deterministic
+    across read→rewrite) the PutObject is SKIPPED. Re-running ``--incremental``
+    on a current lake therefore issues zero destination writes. Returns
+    ``(row_count, wrote)`` where ``wrote`` is ``False`` for the skipped no-op.
     """
     validate_bars_frame(rows)
     key = partition.s3_key(parse_lake_uri(lake_uri)[2])
@@ -152,8 +188,11 @@ def _write_bar_partition(
         rows = pd.concat([prior, rows], ignore_index=True)
     rows = rows.sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
     table = pa.Table.from_pandas(rows, schema=BARS_SCHEMA, preserve_index=False)
-    _put(lake_uri, key, _table_bytes(table), dest_client)
-    return len(rows)
+    new_bytes = _table_bytes(table)
+    if existing is not None and existing == new_bytes:
+        return len(rows), False  # up-to-date: no destination write
+    _put(lake_uri, key, new_bytes, dest_client, storage_class=storage_class)
+    return len(rows), True
 
 
 # --- bars ingest -------------------------------------------------------------
@@ -170,6 +209,7 @@ def ingest_bars(
     universe: set[str] | None = None,
     force: bool = False,
     max_day_files: int | None = None,
+    storage_class: str | None = None,
 ) -> IngestReport:
     """Materialise RAW per-(ticker, year) bar partitions over ``[start, end]``.
 
@@ -178,8 +218,13 @@ def ingest_bars(
     a small set is the bounded smoke. ``max_day_files`` caps total day files read
     (smoke guard). Historical years carry a ``_DONE`` marker for cheap re-runs;
     the ``end`` year is always reprocessed.
+
+    ``storage_class`` (default :attr:`LakeConfig.storage_class`) is applied to
+    every destination PutObject at write time (Path A / K42). On a ``file://``
+    lake it is a no-op (no object tier locally).
     """
     lake_uri = lake_uri or cfg.lake_uri
+    storage_class = storage_class if storage_class is not None else cfg.storage_class
     start = max(start, cfg.floor_date)
     if end < start:
         LOGGER.warning("ingest_bars: empty window after floor clamp (%s..%s)", start, end)
@@ -234,8 +279,14 @@ def ingest_bars(
             # MERGES, so re-processing a non-done year completes it rather than
             # freezing a stale/partial partition.
             part = BarPartition(ticker=tkr, year=year)
-            report.rows_written += _write_bar_partition(lake_uri, part, rows, dest_client)
-            report.partitions_written += 1
+            n_rows, wrote = _write_bar_partition(
+                lake_uri, part, rows, dest_client, storage_class=storage_class
+            )
+            report.rows_written += n_rows
+            if wrote:
+                report.partitions_written += 1
+            else:
+                report.partitions_unchanged += 1
 
         report.years_processed.append(year)
         # Mark a fully-covered historical year done (only when its whole
@@ -249,8 +300,19 @@ def ingest_bars(
                 done_key,
                 json.dumps({"partitions": report.partitions_written}).encode(),
                 dest_client,
+                storage_class=storage_class,
             )
 
+    LOGGER.info(
+        "ingest_bars: storage_class=%s years=%s skipped=%s partitions_written=%s "
+        "partitions_unchanged=%s rows=%s",
+        storage_class,
+        report.years_processed,
+        report.years_skipped,
+        report.partitions_written,
+        report.partitions_unchanged,
+        report.rows_written,
+    )
     return report
 
 
@@ -316,13 +378,19 @@ def ingest_corporate_actions(
     dest_client: Any | None = None,
     tickers: list[str] | None = None,
     rest_fetch: Any = src.fetch_corporate_actions,
+    storage_class: str | None = None,
 ) -> dict[str, int]:
     """Pull splits + dividends from REST and write the corpactions reference tables.
 
     ``tickers`` scopes the pull (the bounded smoke); ``None`` pulls every ticker.
     ``rest_fetch`` is injectable for hermetic tests. Returns ``{kind: row_count}``.
+
+    Path A / K42: each corpactions Parquet PutObject carries ``storage_class``
+    (default :attr:`LakeConfig.storage_class`) at write time. A re-pull that
+    yields byte-identical Parquet skips the destination write (idempotency).
     """
     lake_uri = lake_uri or cfg.lake_uri
+    storage_class = storage_class if storage_class is not None else cfg.storage_class
     counts: dict[str, int] = {}
     for kind, schema in CORPACTION_SCHEMAS.items():
         raw: list[dict[str, Any]] = []
@@ -333,12 +401,121 @@ def ingest_corporate_actions(
             raw.extend(rest_fetch(api_key, kind, rest_base=cfg.rest_base))
         df = _normalize_corpactions(kind, raw)
         table = pa.Table.from_pandas(df, schema=schema, preserve_index=False)
-        _put(
-            lake_uri,
-            corpactions_relkey(kind, parse_lake_uri(lake_uri)[2]),
-            _table_bytes(table),
-            dest_client,
-        )
+        key = corpactions_relkey(kind, parse_lake_uri(lake_uri)[2])
+        new_bytes = _table_bytes(table)
+        existing = _get(lake_uri, key, dest_client)
         counts[kind] = len(df)
-        LOGGER.info("ingest_corporate_actions: wrote %d %s rows", len(df), kind)
+        if existing is not None and existing == new_bytes:
+            LOGGER.info(
+                "ingest_corporate_actions: %s unchanged (%d rows) — skip write", kind, len(df)
+            )
+            continue
+        _put(lake_uri, key, new_bytes, dest_client, storage_class=storage_class)
+        LOGGER.info(
+            "ingest_corporate_actions: wrote %d %s rows (storage_class=%s)",
+            len(df),
+            kind,
+            storage_class,
+        )
     return counts
+
+
+# --- manifest -----------------------------------------------------------------
+
+
+def _iter_lake_parquet_relkeys(lake_uri: str, dest_client: Any | None) -> list[str]:
+    """Lake-relative keys of every materialised ``.parquet`` object (sorted).
+
+    Covers both the per-(ticker, year) bars under ``massive-stocks/by-ticker/``
+    and the two corpactions tables under ``massive-stocks/corpactions/``. The
+    internal ``_ingest_state`` markers are NOT manifested (they are not data).
+    """
+    is_s3, bucket, prefix_base, local_base = parse_lake_uri(lake_uri)
+    base = prefix_base.strip("/")
+    prefixes = [BARS_PREFIX, CORPACTIONS_PREFIX]
+    rels: list[str] = []
+    if is_s3:
+        if dest_client is None:
+            raise RuntimeError("S3 lake_uri requires a dest_client")
+        paginator = dest_client.get_paginator("list_objects_v2")
+        for pref in prefixes:
+            full_pref = f"{base}/{pref}/" if base else f"{pref}/"
+            for page in paginator.paginate(Bucket=bucket, Prefix=full_pref):
+                for obj in page.get("Contents", []) or []:
+                    key = obj["Key"]
+                    if not key.endswith(".parquet"):
+                        continue
+                    rel = key[len(base) + 1 :] if base else key
+                    rels.append(rel)
+    else:
+        assert local_base is not None
+        for pref in prefixes:
+            root = local_base / base / pref if base else local_base / pref
+            if not root.exists():
+                continue
+            for path in root.rglob("*.parquet"):
+                rel_to_lake = path.relative_to(local_base / base) if base else path.relative_to(
+                    local_base
+                )
+                rels.append(rel_to_lake.as_posix())
+    rels.sort()
+    return rels
+
+
+def _sha256_hex(data: bytes) -> str:
+    h = hashlib.sha256()
+    h.update(data)
+    return h.hexdigest()
+
+
+def build_manifest_bytes(lake_uri: str, dest_client: Any | None) -> bytes:
+    """Canonical ``<64-hex>␣␣<lake-relative-key>`` manifest for the substrate.
+
+    Two-space delimiter, sorted lexicographically (LOCK-045 §4.4 / hard rule
+    #10). The by-ticker shape makes file *basenames* collide (every ticker has a
+    ``{YYYY}.parquet``), so the verifiable column is the LAKE-RELATIVE KEY
+    (e.g. ``massive-stocks/by-ticker/NVDA/2024.parquet``); this preserves the
+    two-space sorted-sha256 format while keeping each entry unique. Hashing
+    streams each object once via GetObject.
+    """
+    rels = _iter_lake_parquet_relkeys(lake_uri, dest_client)
+    lines: list[str] = []
+    for rel in rels:
+        data = _get(lake_uri, _lake_key(lake_uri, rel), dest_client)
+        if data is None:  # raced delete between list and get — skip, never crash
+            LOGGER.warning("build_manifest: object vanished during hash — skip %s", rel)
+            continue
+        lines.append(f"{_sha256_hex(data)}  {rel}")
+    lines.sort(key=lambda line: line.split("  ", 1)[1])
+    return ("\n".join(lines) + "\n").encode() if lines else b""
+
+
+def _lake_key(lake_uri: str, relkey: str) -> str:
+    """Prefix a lake-relative key with the URI's prefix_base for I/O."""
+    base = parse_lake_uri(lake_uri)[2].strip("/")
+    return f"{base}/{relkey}" if base else relkey
+
+
+def write_manifest(
+    *,
+    cfg: LakeConfig,
+    lake_uri: str | None = None,
+    dest_client: Any | None = None,
+) -> int:
+    """(Re)generate and write the substrate manifest; return the entry count.
+
+    The manifest object itself stays in the default (Standard) tier — it is the
+    small index, not by-ticker data, so Path A does NOT apply to it (mirrors the
+    M1.0 ORATS pattern). Writes/verifies via read-back on S3.
+    """
+    lake_uri = lake_uri or cfg.lake_uri
+    body = build_manifest_bytes(lake_uri, dest_client)
+    key = manifest_relkey(parse_lake_uri(lake_uri)[2])
+    _put(lake_uri, key, body, dest_client)  # no storage_class -> Standard tier
+    if parse_lake_uri(lake_uri)[0] and dest_client is not None:
+        fetched = _get(lake_uri, key, dest_client)
+        if fetched != body:
+            raise RuntimeError(f"manifest read-back mismatch at {key}")
+    n = body.count(b"\n")
+    LOGGER.info("write_manifest: wrote %d entries to %s", n, key)
+    return n

@@ -79,6 +79,38 @@ def make_dest_s3_client(*, profile_name: str = "optionsrr", region_name: str = "
     return boto3.Session(profile_name=profile_name).client("s3", region_name=region_name)
 
 
+def make_dest_sts_client(*, profile_name: str = "optionsrr", region_name: str = "us-east-1") -> Any:
+    """boto3 STS client on the destination profile (pre-flight GetCallerIdentity)."""
+    import boto3  # type: ignore[import-untyped]
+
+    return boto3.Session(profile_name=profile_name).client("sts", region_name=region_name)
+
+
+def put_lake_object(
+    dest_client: Any,
+    *,
+    bucket: str,
+    key: str,
+    body: bytes,
+    storage_class: str,
+    content_type: str | None = None,
+) -> None:
+    """Destination ``PutObject`` for a lake object with Path A storage class.
+
+    LOCK-045 K42 (Path A): every ``.parquet`` write to the research lake sets
+    ``StorageClass`` at PutObject time rather than relying on a lifecycle
+    transition. Routing every destination write through this one helper keeps
+    that guarantee in a single, auditable place for both bars and
+    corporate-actions Parquet (and the internal year done-markers).
+    """
+    extra: dict[str, Any] = {}
+    if content_type is not None:
+        extra["ContentType"] = content_type
+    dest_client.put_object(
+        Bucket=bucket, Key=key, Body=body, StorageClass=storage_class, **extra
+    )
+
+
 def list_day_keys(
     client: Any, bucket: str, day_aggs_prefix: str, year: int, month: int
 ) -> list[str]:
