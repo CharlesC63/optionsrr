@@ -1,5 +1,5 @@
 # OptionsRR — Merged 113-ticker trading universe
-# Owner: operator (LOCK-040 authority: operator)
+# Owner: Lead-Platform (Devs Guild)
 # Authority: edited only via PR. Locked under LOCK-009
 #            (optionsr_logs/decisions/LOCK-009.md). Mutation requires
 #            a PR that updates LOCK-009.md + lock_manifest.txt in the
