@@ -1281,7 +1281,8 @@ reaching paper trading, since they govern how memos are authored.
 
 | ID | Title | Trigger | Status |
 |---|---|---|---|
-| **LOCK-043** | **Data substrate authority restatement.** Post-Massive-options + indices arrival, restate canonical bucket / subdir convention / single writer. Supersedes LOCK-012 (ORATS bucket) and LOCK-014 (Massive carve-out) which currently coexist; also retires references to ORATS as live source if it remains canceled. Adds `query_options_chain` deterministic tool to the army's toolkit and renames universe `liquid_priced` → `optionable_liquid` (Charter v1.1 §6). | Massive options + indices land in lake | Candidate, unwritten |
+| **LOCK-043** | **Intrinio research substrate + regime service** — ratified 2026-06-23 at `2e9732e` (amendment-001 at `26582f0`). **PAUSED 2026-06-24 indefinitely** following ORATS bulk acquisition: Intrinio-options substrate dropped in favor of ORATS bulk EOD Strikes (see LOCK-045 + Δ14 + D39). Stocks/security-master/fundamentals work under LOCK-043 am-1 is preserved in-place but does not advance further until a new amendment with a concrete reactivation trigger is filed. | n/a (PAUSED — see D39) | PAUSED |
+| **LOCK-045** | **Research Lake substrate topology, facade contract, and cache freshness SLA.** Single bucket `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON, SSE-S3); IAM split (MacBook RW / Mac mini R-only); `src/optionsr/data/query_lake.py` facade is the only permitted reader; Mac mini Parquet cache (UNIVERSE_134 × last 2y) refreshed by launchd daemon, current by 08:30 ET each weekday; raw zips + transcoded per-ticker Parquet (Snappy, sorted, idempotent); earnings-aware features dropped from v1 facade (OD-A — deferred to v2 backlog). Supersedes LOCK-012 ORATS-bucket and LOCK-014 Massive-carve-out for the research-lake substrate. | ORATS bulk delivered 2026-06-25 + OD-A/B/C/D resolutions | DRAFT (pre-operator-commit) |
 
 ---
 
@@ -1641,16 +1642,19 @@ that the substrate does not vouchsafe.
 
 ### 7.10 — Status today (one-line summary)
 
-**Massive bars lake operational; ORATS bucket dormant; options + indices
-pending operator acquisition post-OptionsRR-build; LOCK-043 queued to
-restate the substrate when that data lands.**
+**Massive bars lake operational (legacy bucket pending M1.1 migration);
+ORATS bulk EOD Strikes DELIVERED 2026-06-25 and staged for M1.0 upload;
+Massive indices PENDING M1.2 ingest; Intrinio substrate HALTED 2026-06-24
+(LOCK-043 PAUSED indefinitely); research lake substrate locked under LOCK-045.**
 
-*Restatement applied under LOCK-043 ratification (`2e9732e`) and LOCK-043
-amendment-001 ratification (`26582f0`). Intrinio substrate is the
-research-time canonical: stocks, options, indices, security master,
-fundamentals (selective), plus the platform regime classifier service.
-Massive bars lake and ORATS bucket dormant under symmetric LOCK-043
-dormancy doctrine.*
+*ORATS bulk delivery 2026-06-25 supersedes the LOCK-043 Intrinio-options pivot.
+Operator halted Intrinio buildout on 2026-06-24 (`OptionsRR_PivotLog_2026-06-24_INTRINIO_HALT.md`);
+LOCK-043 enters PAUSED state with no concrete reactivation trigger (see D39).
+The research substrate for OptionsRR v1 is: ORATS bulk for options, Massive bars
+for stocks, Massive indices for index series — all hosted in
+`s3://optionsrr-research-lake/` under LOCK-045 substrate topology and accessed
+exclusively through the `src/optionsr/data/query_lake.py` facade (no direct
+boto3 calls outside the LOCK-045 §8 allowlist).*
 
 ---
 
@@ -1727,6 +1731,43 @@ sector-allowlist YAML).
 **Ratification commits:** `67d843f` (ratify LOCK + YAML + manifest) →
 `69dc88d` (YAML self-pin) → `26582f0` (manifest format fix — basename-only
 two-column sha256sum convention restored mid-ratification).
+
+---
+
+### 7.12 — ORATS bulk EOD Strikes substrate (DELIVERED 2026-06-25, locked under LOCK-045)
+
+**Status:** ORATS bulk historical Strikes DELIVERED to operator local
+staging on 2026-06-25. LOCK-045 inscribes the substrate topology, facade
+contract, and cache freshness SLA. Upload to S3 is the M1.0 milestone.
+
+**Delivery facts:**
+
+| Property | Value |
+|---|---|
+| Staging path | `/Users/charleslyding/Desktop/ORATS_Historical_Bulk/` (MacBook Pro M3 Max) |
+| Size | 175 GB |
+| File count | 4,905 zips (`ORATS_SMV_Strikes_YYYYMMDD.zip`, one CSV per trading day) |
+| Coverage | 2007-01-03 → 2026-06-24 (~19.5 years) |
+| Refresh cadence | Next-day delivery (2026-06-24 file delivered 2026-06-25 09:04 ET) |
+| Schema | 39 fields per row (one row per option contract per trading day): smoothSmvVol, extVol, full Greeks (delta/gamma/theta/vega/rho/phi), bid/ask/mid prices, OI, volume, spot price, expiration metadata. See `ORATS Strikes Description 1.1.docx` for full field list. |
+| Companion doc | `ORATS Strikes Description 1.1.docx` (39-field schema with units, signs, and SMV-vs-extVol semantic distinction) |
+
+**Substrate topology under LOCK-045:**
+
+| Layer | Location | Format | Writer | Reader |
+|---|---|---|---|---|
+| Raw archive | `s3://optionsrr-research-lake/orats-strikes/raw/` | Original zip (immutable, idempotent provenance manifest) | `scripts/upload_orats_bulk.py` (one-shot M1.0); daily `scripts/orats_daily_ingest.py` (M1.5) | Audit only — never read by quant code |
+| Transcoded | `s3://optionsrr-research-lake/orats-strikes/by-ticker/{TICKER}/year=YYYY/{TICKER}_strikes_YYYY.parquet` | Per-ticker per-year Snappy Parquet, sorted by (trade_date, expiration, strike, call_put) | `scripts/transcode_orats_to_parquet.py` (M1.5, idempotent) | `src/optionsr/data/query_lake.py` facade |
+| Mac mini cache | `~/.optionsrr/lake-cache/orats-strikes/by-ticker/` (UNIVERSE_134 × last 2y) | Same per-ticker per-year Parquet (delta-synced from S3) | `scripts/sync_lake_cache.py` daemon via launchd `com.optionsrr.lake-cache-sync.plist` | `query_lake.py` falls through cache → S3 on miss |
+
+**Provenance:** Each Parquet file's metadata carries SHA256 of the source zip
+(`source_zip_sha256`) and `transcoder_version` to allow forensic reconstruction
+from raw if needed.
+
+**Authority:** ORATS bulk supersedes the LOCK-043 Intrinio-options substrate.
+LOCK-043 is PAUSED indefinitely (D39); reactivation requires a new LOCK
+amendment with a concrete trigger. ORATS bulk is the v1 options-research
+canonical for all chartered quants under LOCK-040 + LOCK-042.
 
 ---
 
@@ -1825,17 +1866,18 @@ These are LOCK-029-draft-time decisions, not master-plan-time.
 
 | Item | State |
 |---|---|
-| Active bars lake | `s3://optionsrr-massive-bars-569016464204` (us-east-1) |
+| Active bars lake | `s3://optionsrr-massive-bars-569016464204` (us-east-1; legacy — to be migrated to research lake under M1.1) |
 | Tickers | 24,897 |
 | Floor date | 2016-06-20 |
 | Partitions | 127,485 |
 | Total bars | ~24.4M (≈1.98 GB) |
-| Writer (sole) | `scripts/backfill_massive.py` (LOCK-014) |
+| Writer (sole) | `scripts/backfill_massive_bars.py` (LOCK-014 — `backfill_massive.py` legacy retained for hash-pin continuity) |
 | Layout | `bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY.parquet` |
 | Config | `config/massive_bars_lake.yaml` |
-| Options data | **none** (Massive options not purchased yet) |
-| Index data | **none** (SPX/NDX/RUT not yet ingested) |
-| ORATS bucket | `s3://optionsrr-orats-569016464204/` — **dormant** (subscription canceled) |
+| Options data | **ORATS bulk EOD Strikes DELIVERED 2026-06-25** — 175 GB, 4,905 zips, 2007-01-03 → 2026-06-24, 39 fields incl. smoothSmvVol/extVol/full Greeks; staged at `/Users/charleslyding/Desktop/ORATS_Historical_Bulk/`; M1.0 uploads to research lake (LOCK-045). |
+| Index data | Massive indices PENDING (M1.2 — `backfill_massive_indices.py` sole-writer to `s3://optionsrr-research-lake/massive-indices/by-symbol/`). |
+| Research lake (M1.x) | `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON) — substrate-prefix layout under LOCK-045: `orats-strikes/{raw,by-ticker}/`, `massive-stocks/by-ticker/`, `massive-indices/by-symbol/`. |
+| ORATS legacy bucket | `s3://optionsrr-orats-569016464204/` — **dormant** (LOCK-012 historical artifact; superseded by ORATS bulk + research lake under LOCK-045) |
 | ORATS open gap | `orats-summaries-2025-05-06` (2025-05-01 → 2025-06-30) — left as historical artifact |
 | `config/universe.yaml` (LOCK-009 v1, 113 tickers) | **dormant**, hash-pinned for ledger continuity, not used by live work |
 | `config/universe_v2.yaml` (LOCK-009-v2, 143+25) | **dormant**, hash-pinned, not used |
@@ -2392,6 +2434,13 @@ Each row: the decision, the section that justifies it, and whether it is new in 
 | D35 | `optionable_liquid` predicate activates on the trading day following the operator's §14.5 entry citing the first successful options ingest run that covered the full `liquid_priced` universe for ≥1 trading day. | LOCK-043 §I.options | new (LOCK-043) |
 | D36 | US Security Master sanctioned as research-time canonical reference dataset at `s3://optionsrr-intrinio-…/security_master/`, snapshot-versioned by date with point-in-time integrity. Resolves the ticker→FIGI→SECURITY_ID resolution gap, K26 sector lookup precursor, and the options-universe pre-filter dependency. Sole writer: `scripts/backfill_intrinio_security_master.py`. Gate enforcement on financials/real-estate splits operates on the `(sector, industry_category, industry_group, legacy_industry_category)` quadruple via the pinned allowlists in `data/static/intrinio_sector_allowlist.yml`. | LOCK-043 am-1 §I.security_master | new (LOCK-043 am-1) |
 | D37 | US Fundamentals sanctioned in *limited scope* at `s3://optionsrr-intrinio-…/fundamentals/`: standardized income/BS/CF statements, 130+ calculated ratios & metrics, company metadata (SIC, sector, industry, employees), IPO history. As-reported, insider, 13F, raw filing text, XBRL searchable notes, aggregate-by-SIC, FRED series, news, and press releases are explicitly **out of scope** under am-1; future inclusion requires a chartered hypothesis cite and a new LOCK amendment. Sole writer: `scripts/backfill_intrinio_fundamentals.py`. Subscription gate K31 cleared at drafting (Intrinio MCP probe 2026-06-23 returned HTTP 200 on `get_standardized_financials`). | LOCK-043 am-1 §I.fundamentals | new (LOCK-043 am-1) |
+| D38 | **Research substrate v1 is locked to ORATS bulk + Massive bars + Massive indices**, hosted in single bucket `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON), accessed exclusively through `src/optionsr/data/query_lake.py` facade. Topology: S3 truth + Mac mini R-only Parquet cache (UNIVERSE_134 × last 2y) refreshed by `scripts/sync_lake_cache.py` launchd daemon to be current by 08:30 ET each weekday. No direct `boto3.client('s3')` calls permitted outside the LOCK-045 §8 allowlist. | §7.12, LOCK-045 | new (LOCK-045) |
+| D39 | **LOCK-043 is PAUSED indefinitely as of 2026-06-24.** Intrinio-options substrate dropped in favor of ORATS bulk delivery (2026-06-25). LOCK-043 ratification commits remain in manifest for historical integrity; stocks/security-master/fundamentals scripts written under LOCK-043 am-1 are not deleted but do not advance further. Reactivation requires a new LOCK amendment citing a concrete trigger (operator-named, not pre-committed). D31, D32, D33, D34, D35, D36, D37 status: **carried-but-superseded by D38 for v1 substrate purposes**. | LOCK-043 PAUSED notice; PivotLog 2026-06-24; ORATS bulk delivery 2026-06-25 | new (operator pivot) |
+| D40 | **`optionsr_logs/decisions/**` and `LOCK-*.md` at repo root are operator-only-write under CODEOWNERS + GitHub branch protection.** No fugu / Claude Code / agent write-access to ratified LOCK files. Operator commits all LOCK inscriptions at terminal. Branch protection requires CODEOWNERS approval on any PR touching these paths. | operator reconciliation Q3 (2026-06-25) | new (governance) |
+| D41 | **OD-A: Earnings-aware features DROPPED for v1.** `next_earnings_date`, `weeks_to_next_earnings`, `ex_earnings_iv30d`, `implied_earnings_move` are NOT in the v1 facade public API. Deferred to v2 backlog with chartered-hypothesis-cite + new LOCK amendment as activation requirements. v1 hypotheses must be earnings-agnostic (term-structure / IV rank MR / RV-vs-IV / skew / gamma-dealer / cross-sectional dispersion families). | LOCK-045 §6, §10; OD Resolution Memo 2026-06-25 | new (LOCK-045) |
+| D42 | **OD-B: Two-tier storage** — S3 (`us-east-1`, Intelligent-Tiering) is single source of truth; Mac mini Parquet cache is the hot-slice query surface. No third tier. Cache is reconstructible from S3 truth; S3 is reconstructible from raw zips. | LOCK-045 §3 | new (LOCK-045) |
+| D43 | **OD-C: Dual-format upload** — raw zips at `orats-strikes/raw/` (immutable, audit-only, lifecycle → Glacier Instant Retrieval after 180d) + transcoded per-ticker per-year Parquet at `orats-strikes/by-ticker/{TICKER}/year=YYYY/` (Snappy, sorted by trade_date/expiration/strike/call_put, idempotent, SHA256 source-zip provenance in metadata). Quant code reads Parquet only; raw is forensic-only. | LOCK-045 §4, §5 | new (LOCK-045) |
+| D44 | **OD-D: Single bucket + facade** — one S3 bucket `optionsrr-research-lake` (substrate-prefix isolation, not bucket-per-substrate); single `src/optionsr/data/query_lake.py` Python facade is the only permitted access path. No direct `boto3.client(s3)` outside LOCK-045 §8 allowlist (`query_lake.py`, `sync_lake_cache.py`, `backfill_massive_bars.py`, `backfill_massive_indices.py`, `transcode_orats_to_parquet.py`, `upload_orats_bulk.py`). CI guardrail enforces. | LOCK-045 §3, §6, §8 | new (LOCK-045) |
 
 ---
 
@@ -2433,6 +2482,13 @@ Each row: the debt, why we are taking it, and when it must be addressed (or "ind
 | K30 | Deferred fundamentals components under am-1: as-reported financial statements, insider transactions, 13F institutional holdings, raw 10-K/10-Q/8-K filing text, XBRL searchable notes, aggregate-by-SIC pre-rollups, FRED economic series, news, press releases. | Not on the L1–L6 critical path; storage and API rate cost without identified research demand. | A chartered hypothesis cites the deferred component as a required input. Resolution path: a new LOCK amendment registers the additional component, names a sole writer, extends `query_intrinio`, and ratifies in a single commit (no piecemeal additions). |
 | K32 | Intrinio classification allowlists (financials + real-estate split, GICS-40/60 equivalents) pinned at am-1 ratification in `data/static/intrinio_sector_allowlist.yml` (`taxonomy_version: 1`). Allowlists: `financials_industry_categories = [Banking, Insurance, Trading]`; `real_estate_membership` predicate = `industry_group == "REIT" OR legacy_industry_category == "Real Estate"`; `financials_ticker_whitelist = [V, MA, PYPL, SPGI]` (K32-W operator-judgment for GICS-40 names Intrinio mis-buckets under Services); `intentional_exclusions = [UNH]` (health insurance, GICS-35, known gate mis-inclusion). | Intrinio may add new `industry_category` values, rename existing ones, or shift bucket boundaries between snapshots; the gate would silently re-bucket strategies if the allowlist drifted. Pinning at YAML + LOCK keeps drift observable. | A snapshot delivers an `industry_category` value not in the current allowlist, OR a chartered hypothesis cites a ticker outside the whitelist that the operator believes Intrinio mis-buckets. Each amendment bumps `taxonomy_version` in the YAML. |
 | K33 | Intrinio classification-vintage cutover date is unknown. The `legacy_sector`/`legacy_industry_category`/`legacy_industry_group` fields prove a reclassification cutover happened; the date is not documented in the API response. | A backtest whose `as_of_date` predates the cutover should join on legacy labels; without the cutover date the `classification_vintage='legacy'` argument is operator-judgment. | Operator confirms cutover date from Intrinio documentation or support and records it in §14.5; the sole writer's snapshot rows carry both current and legacy labels until then so no data is lost in the interim. |
+| K34 | **K19-K29 status: carried-but-deferred under LOCK-043 PAUSED.** Intrinio-substrate K-debt rows remain inscribed for ledger continuity but are not addressed in v1. Each is reactivated only if LOCK-043 reactivation amendment is filed. | LOCK-043 PAUSED (D39); preserve ledger continuity. | LOCK-043 reactivation amendment with concrete trigger. |
+| K35 | **Earnings calendar service deferred to v2 backlog.** OD-A drops earnings-aware features from v1 facade. Activation requires a chartered hypothesis citing earnings dependence + new LOCK amendment registering the earnings service. | Earnings dependence is research-population debt, not substrate debt; defer to keep v1 narrow. | A chartered hypothesis cites `next_earnings_date` or `implied_earnings_move`; new LOCK amendment registers the service + writer + facade extension. |
+| K36 | **`market_state_producer.py` carries an obsolete reference to the LOCK-043 Intrinio regime state contract.** The file is scheduled for PARK under PR-CLEAN-002 §4 (not deleted — preserve for ledger continuity). | Avoid in-place modification of LOCK-referenced code without a new LOCK; PARK leaves the file untouched but marked. | PR-CLEAN-002 §4 dispatches; renames to `market_state_producer.py.PARKED` and adds a `_PARKED.md` sidecar citing D39. |
+| K37 | **Three Massive writers coexist on Mac local: `backfill_massive.py`, `backfill_massive_bars.py`, `backfill_massive_lake.py`.** PR-CLEAN-002 §2-§3 dispatches to retire `backfill_massive.py` (LOCK-014 carve-out — preserve in `legacy/` for hash-pin) and `backfill_massive_lake.py` (orphan), elevating `backfill_massive_bars.py` to sole-writer status against the research lake. | Three writers cause ambiguity in M1.1 dispatch; consolidation is hygiene, not substrate. | PR-CLEAN-002 merges to main with three-file resolution + universe.yaml owner: field. |
+| K38 | **Doctrine-path desync in three places.** D33 cites `src/optionsr/ladder/` (actual: `src/optionsr/agents/broker/`); LOCK-040-am-1 cites `src/optionsr/research/indicators/` (actual: `src/optionsr/indicators/`) and `src/optionsr/agents/strategies/` (actual: `src/optionsr/strategies/`). | Repo layout has drifted from doctrine text; corrections must be operator-committed under PR-CLEAN-002 §5 (D-row text update — not in this Δ batch). | PR-CLEAN-002 §5 commits D33 + LOCK-040-am-1 text corrections under operator authority on `optionsr_logs/decisions/**`. |
+| K39 | **`query_lake.py` golden-record CI fixture not yet inscribed.** LOCK-045 §6 mandates a CI fixture pinning iv30d/iv60d/iv90d/orFcst20d/slope/deriv/contango/iv_rank_1y for a fixed (ticker, trade_date) tuple against ORATS-reference values with documented tolerances. Fixture must land in M1.4 (PR-ORATS-LIB-001). | Without the fixture, facade drift is undetectable. | M1.4 PR-ORATS-LIB-001 merges with golden-record fixture in `tests/golden/query_lake_reference.parquet` + `tests/test_query_lake_golden_record.py`. |
+| K40 | **LOCK-009 / LOCK-014 owner-field amendment DEFERRED.** Δ12 (universe.yaml `owner: operator-only`) and Δ13 (massive_bars_lake.yaml `owner: operator-only`) were specified to bring file-level owner metadata into alignment with D40 governance, but execution requires the LOCK-009 mutation procedure (YAML version bump + LOCK file hash update + manifest update — all in same commit) and CI workflow `universe_lock.yml` would otherwise fail. Mixing CI-blocking LOCK mutations with documentation-only Δ patches was rejected per "ONE CI PR" reconciliation answer. Δ12 was applied via `pc files edit` at 2026-06-26 00:54 ET and **reverted** at 00:55 ET; SHA256 returned to pinned `71b269818da540590fd9b3147d3fce6b41876b6a3740c336503aad28067783e1`. Δ13 was abandoned before execution. Workspace artifact: `OptionsRR_LOCK009_LOCK014_OwnerField_DeferralLog_2026-06-26.md`. | Owner-field changes are governance amendments deserving their own LOCK amendment + PR, not chore-config commits piggybacking on a doctrine-sync PR. | Dedicated PR `pr/lock-009-014-am-owner-field` (or two PRs — one per LOCK) executes full LOCK-009 + LOCK-014 mutation procedure: YAML edit + version bump + LOCK file hash update + manifest line update + single commit per LOCK + Lead-Platform reviewer tag. Verify LOCK-014 actually hash-pins massive_bars_lake.yaml first; if NOT, Δ13 can be a simple chore commit. |
 
 ---
 
@@ -2472,6 +2528,12 @@ This section is operator-only writes. Each entry records a binding event after m
 | 2026-06-23 | Wave α merged: PR #170 L5 state.db (`06d2be7`), PR #168 L1 Intent (`8b930d4`), PR #169 L2 Sizing (`535539e`). Adversarial review clean. | Phase C is 4-of-6 rungs built; Wave β (L3 Risk + L6 Monitor) is the next dispatch. |
 | 2026-06-23 | LOCK-043 ratified (Intrinio pivot: stocks/options/index substrate + regime service + dormancy). SPLIT_RATIO convention verified against AAPL 2020-08-31 (0.25 = price multiplier). Master plan §S07 + §S14 promotion deferred to PR-DOCS-001. | `2e9732e` on `main`. Manifest entry 148. LOCK sha256 `aacf95d080da7c424dcc4d0a48535c3e066f88c3d5c5cbbfe36eaf2f8ce51847`. |
 | 2026-06-23 | LOCK-043 amendment-001 ratified (US Security Master + US Fundamentals selective scope + sector-allowlist YAML self-pin). Three commits on top of `2e9732e`: `67d843f` (ratify LOCK + YAML + manifest), `69dc88d` (YAML self-pin `pinned_at_commit: 67d843f`), `26582f0` (manifest format fix — basename-only two-column sha256sum convention restored by fugu mid-ratification). Manifest entry 149. LOCK sha256 `9af5a52cb9085431ca1b7b85a306e37cb850024465abe3acb8e592e198d44c98`. YAML sha256 `96009a05b48aee0c9c46de8d93556868efd244c9e709827f0e40c0af9c3fb9b3`. K31 cleared at drafting (Intrinio MCP probe `get_standardized_financials("AAPL-income_statement-2023-FY")` returned HTTP 200; active US Fundamentals subscription confirmed; K31 not migrated to §14.2). K32 allowlists pinned in `data/static/intrinio_sector_allowlist.yml` `taxonomy_version: 1`. D36, D37 → §14.1. K30, K32 (re-scoped), K33 → §14.2. | `26582f0` on `main`. |
+| 2026-06-24 | **Intrinio buildout HALTED by operator.** ORATS bulk acquisition decision taken; Intrinio-options substrate dropped from v1. LOCK-043 enters PAUSED state. Substrate-state captured in `OptionsRR_PivotLog_2026-06-24_INTRINIO_HALT.md` (workspace; promotion to `docs/master_plan/` pending under future cleanup PR). No commit; binding event recorded here. | `OptionsRR_PivotLog_2026-06-24_INTRINIO_HALT.md` |
+| 2026-06-25 | **ORATS bulk EOD Strikes DELIVERED.** 175 GB, 4,905 zips (`ORATS_SMV_Strikes_YYYYMMDD.zip`), coverage 2007-01-03 → 2026-06-24, 39 fields per row incl. smoothSmvVol/extVol/full Greeks. Staged at `/Users/charleslyding/Desktop/ORATS_Historical_Bulk/` on MacBook Pro M3 Max. Next-day delivery cadence verified (2026-06-24 file delivered 09:04 ET 2026-06-25). Companion spec doc `ORATS Strikes Description 1.1.docx` delivered alongside. M1.0 upload to `s3://optionsrr-research-lake/orats-strikes/raw/` pending under LOCK-045 inscription. | ORATS delivery email 2026-06-25 09:04 ET |
+| 2026-06-25 | **Three-way reconciliation memo + OD-A/B/C/D resolutions locked.** Round 1 + Round 2 expert audits + operator reconciliation produced 5 governance answers (LOCK-043 PAUSED / market_state_producer PARK / CODEOWNERS+branch-protection / ONE CI PR / full M0→M4 55-80 working days) + 4 OD resolutions (OD-A drop earnings-aware v1 / OD-B two-tier S3+Mac-mini-cache / OD-C raw+Parquet / OD-D single bucket+facade). Provenance: `OptionsRR_OD_Resolutions_2026-06-25.md`, `OptionsRR_3Way_Reconciliation_RESCOPE_ORATS.md`, `OptionsRR_BuildCampaign_RESCOPE_v2.md`. | OD Resolution memo 2026-06-25 |
+| 2026-06-25 | **LOCK-045 drafted** (`LOCK-045_research_lake_substrate_and_facade.md` at repo root, SHA256 `cb469f32…`). Inscribes substrate topology (single bucket + IAM split + Intelligent-Tiering), facade contract (`query_lake.py` public API v1 + 7 derived helpers + boto3 allowlist), and cache freshness SLA (Mac mini Parquet cache current by 08:30 ET via launchd). Formal ratification commit pending under post-PR-merge LOCK-045 inscription commit. | LOCK-045 draft @ repo root |
+| 2026-06-25 | **PR-CI-BASELINE-001 merged as PR #172 → `main@19b4a95b`.** Restores 4 broken CI workflows (lock_integrity / universe_lock / guild_hook / pytest) via 3 commits: `a688ed4` RC-1 manifest append (PR-CI-BASELINE-001_Lead prompt sha256 line), `8038c34` RC-2 universe.yaml revert (drop pr-ci-baseline-001 ticker drift), `71b44f4` RC-3 CLAUDE.md guild allowlist section. All 15 workflows GREEN on PR; all 8 workflows GREEN on main post-merge. fugu-executed (sakana fugu via codex CLI; 47m25s wall). M0 phase complete. | PR #172 merge commit `19b4a95b` on `main`. |
+| 2026-06-26 | **Doctrine-sync Δ batch landed on branch `doctrine-sync-2026-06-26` (parent `19b4a95b`).** Operator commits in dependency order: Δ14 `e31ce48` (ORATS bulk substrate §7.10/§7.12/§9.1), Δ11 `e6d5360` (LOCK-043 → PAUSED §6 ledger), Δ6/Δ7/Δ8 `ed30738` (D38/D39/D40 §14.1), Δ15 `e29b2d6` (LOCK-045 row §6 ledger), Δ18-21 `f1f8549` (D41-D44 OD-A/B/C/D §14.1), Δ9 `3907a37` (K34-K39 §14.2), Δ9b `d674dea` (K40 LOCK-009/LOCK-014 owner-field DEFERRAL §14.2). Δ12 (universe.yaml owner) and Δ13 (massive_bars_lake.yaml owner) DEFERRED to dedicated `pr/lock-009-014-am-owner-field` PR (workspace artifact: `OptionsRR_LOCK009_LOCK014_OwnerField_DeferralLog_2026-06-26.md`); Δ12 was applied at 00:54 ET and reverted at 00:55 ET — universe.yaml SHA256 returned to pinned `71b269818da540590fd9b3147d3fce6b41876b6a3740c336503aad28067783e1`. Δ17 (M1 calendar) and Δ22 (fugu agent-surface §11) were no-op against master plan (no anchor strings present); informational fact "M0→M4 full calendar = 55-80 working days, with M1.0 ORATS bulk upload + M1.5.5 Mac mini cache daemon baked in" inscribed via prior status-log row (this row's 2026-06-25 entry). fugu-via-codex-CLI is the agent surface for PR-execution from this batch forward; "Claude Code" appears in master plan only as governance text (D40) referring to the historical and present set of write-restricted agents. PR creation + push + CI watch + merge follow this commit. | this section + Δ commits on `doctrine-sync-2026-06-26` |
 
 ---
 
