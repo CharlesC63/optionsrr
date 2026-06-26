@@ -1,28 +1,33 @@
-# Massive bars-only research lake — configuration (PR-MASSIVE-BARS-LAKE)
-# ======================================================================
+# Massive bars-only research lake — configuration (M1.1 PR-MASSIVE-TOPUP-001)
+# =========================================================================
 #
 # Survivorship-clean daily OHLCV from Massive's flat-files
 # (us_stocks_sip/day_aggs_v1), transposed by-date -> per-ticker year-partitioned
 # Parquet, stored RAW (no adjustment baked in). The read-time split/dividend
 # adjustment lives in optionsr.data.massive_bars_lake; the splits/dividends
-# reference is pulled from the Massive REST API into corpactions/ in this lake.
+# reference is pulled from the Massive REST API into the corpactions prefix in
+# this lake.
 #
-# >>> OPERATOR: confirm `lake.bucket` and `lake.region` before the FIRST real
-# >>> AWS write. The default name mirrors the existing OptionsRR bucket
-# >>> convention (optionsrr-<dataset>-<account_id>); the account is 569016464204
-# >>> (same as optionsrr-orats-569016464204 / optionsrr-data-569016464204).
+# M1.1 redirects this writer from the legacy dedicated bucket
+# (optionsrr-massive-bars-569016464204, now ORPHANED) to the consolidated
+# research lake per LOCK-045 §3.1 (bucket/region/storage) and §4.1 (by-ticker
+# partition shape). Tier assignment follows Path A / K42: every .parquet
+# PutObject sets StorageClass=INTELLIGENT_TIERING at write time — lifecycle
+# rules never transition by-ticker objects post-hoc.
 
 lake:
-  bucket: optionsrr-massive-bars-569016464204   # OPERATOR-CONFIRM before first write
+  bucket: optionsrr-research-lake          # CHANGED from optionsrr-massive-bars-569016464204
   region: us-east-1
-  bars_prefix: bars                  # bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY.parquet
-  corpactions_prefix: corpactions    # corpactions/{splits,dividends}.parquet
+  bars_prefix: massive-stocks/by-ticker    # CHANGED from "bars" (LOCK-045 §4.1)
+  corpactions_prefix: massive-stocks/corpactions   # CHANGED from "corpactions"
+  manifest_key: _manifests/massive-stocks.sha256   # NEW (LOCK-045 §4.1/§4.4)
+  storage_class: INTELLIGENT_TIERING       # NEW — Path A enforcement (K42)
   # Account GET-entitlement floor on the Massive flat-files (recon 2026-06-17):
   # pre-2016-06-20 keys exist (LIST) but GET returns HTTP 403. The lake floor is
   # this date; ingest never requests pre-floor days.
-  floor_date: 2016-06-20
+  floor_date: 2016-06-20                    # UNCHANGED
 
-source:
+source:                                     # UNCHANGED block
   endpoint: https://files.massive.com   # vendor flat-file S3 (MASSIVE_S3_* creds)
   bucket: flatfiles
   day_aggs_prefix: us_stocks_sip/day_aggs_v1

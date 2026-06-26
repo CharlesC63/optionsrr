@@ -32,6 +32,7 @@ class _StubReport:
     day_files: int = 0
     forbidden_days: int = 0
     partitions_written: int = 0
+    partitions_unchanged: int = 0
     rows_written: int = 0
 
 
@@ -50,6 +51,15 @@ def _patch_io(cli: ModuleType, monkeypatch: pytest.MonkeyPatch, calls: dict[str,
     monkeypatch.setattr(
         cli.src, "load_env_file", lambda *_a, **_k: {}
     )  # no API key -> skip corpactions
+    # M1.1 seams: the S3 pre-flight (STS identity + HeadBucket) and the post-run
+    # manifest refresh both touch AWS — stub them so the governance-polarity
+    # tests stay hermetic (nothing reaches boto3).
+    monkeypatch.setattr(
+        cli, "_preflight_s3", lambda *_a, **_k: calls.__setitem__("preflight", 1) or 0
+    )
+    monkeypatch.setattr(
+        cli, "write_manifest", lambda **_k: calls.__setitem__("manifest", 1) or 0
+    )
 
 
 def test_guard_refuses_full_s3_without_yes(monkeypatch: pytest.MonkeyPatch) -> None:

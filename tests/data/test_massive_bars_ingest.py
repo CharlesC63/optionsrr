@@ -12,10 +12,20 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from optionsr.data.massive_bars_lake import load_raw_bars
 from optionsr.ingest.massive_bars.config import load_config
-from optionsr.ingest.massive_bars.ingest import ingest_bars
+from optionsr.ingest.massive_bars.ingest import (
+    ingest_bars,
+    ingest_corporate_actions,
+    write_manifest,
+)
+from optionsr.ingest.massive_bars.paths import (
+    BarPartition,
+    corpactions_relkey,
+    manifest_relkey,
+)
 
 DAY_PREFIX = "us_stocks_sip/day_aggs_v1"
 
@@ -261,3 +271,197 @@ def test_year_boundary_topup_preserves_tail(tmp_path: Path) -> None:
     got = {d.date() for d in p.index.get_level_values("trade_date")}
     assert date(2024, 12, 30) in got  # the tail (dropped pre-fix) is preserved
     assert date(2024, 12, 10) in got
+
+
+# --- Path A (K42) + new partition shape via moto -----------------------------
+
+
+def _fake_div_fetch(_api_key, kind, **_kw):
+    # One row per kind so both corpactions Parquet objects are materialised.
+    if kind == "splits":
+        return [
+            {
+                "id": "s1",
+                "ticker": "NVDA",
+                "execution_date": "2024-06-10",
+                "split_from": 1,
+                "split_to": 10,
+            }
+        ]
+    return [
+        {
+            "id": "d1",
+            "ticker": "NVDA",
+            "ex_dividend_date": "2024-06-11",
+            "cash_amount": 0.10,
+            "currency": "USD",
+            "dividend_type": "CD",
+            "frequency": 4,
+            "pay_date": "2024-06-13",
+            "record_date": "2024-06-12",
+        }
+    ]
+
+
+@pytest.fixture
+def aws(monkeypatch):
+    boto3 = pytest.importorskip("boto3")
+    moto = pytest.importorskip("moto")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_SECURITY_TOKEN", "testing")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "testing")
+    with moto.mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket=load_config().bucket)
+        yield s3
+
+
+def test_bars_putobject_sets_intelligent_tiering_storage_class(aws) -> None:
+    # Hard rule #7 / §3.7: every destination bars PutObject sets Path A storage
+    # class at write time; read it back via head_object.
+    s3 = aws
+    cfg = load_config()
+    source = _FakeSource(_day_rows("2024-06-06", "2024-06-07"))
+    ingest_bars(
+        cfg=cfg,
+        start=date(2024, 6, 1),
+        end=date(2024, 6, 30),
+        lake_uri=cfg.lake_uri,
+        source_client=source,
+        dest_client=s3,
+        universe=None,
+        force=True,
+        storage_class=cfg.storage_class,
+    )
+    key = BarPartition("NVDA", 2024).s3_key("")
+    assert key == "massive-stocks/by-ticker/NVDA/2024.parquet"  # new flat shape
+    head = s3.head_object(Bucket=cfg.bucket, Key=key)
+    assert head["StorageClass"] == "INTELLIGENT_TIERING"
+
+
+def test_corpactions_putobject_sets_intelligent_tiering_storage_class(aws) -> None:
+    s3 = aws
+    cfg = load_config()
+    ingest_corporate_actions(
+        cfg=cfg,
+        api_key="x",
+        lake_uri=cfg.lake_uri,
+        dest_client=s3,
+        rest_fetch=_fake_div_fetch,
+        storage_class=cfg.storage_class,
+    )
+    for kind in ("splits", "dividends"):
+        head = s3.head_object(Bucket=cfg.bucket, Key=corpactions_relkey(kind, ""))
+        assert head["StorageClass"] == "INTELLIGENT_TIERING", kind
+
+
+def test_legacy_key_shape_never_written_to_s3(aws) -> None:
+    # Hard rule #7: no year=YYYY Hive segment and no {TICKER}_bars_ prefix on any
+    # object the writer produces.
+    s3 = aws
+    cfg = load_config()
+    source = _FakeSource(_day_rows("2024-06-06", "2024-06-07"))
+    ingest_bars(
+        cfg=cfg,
+        start=date(2024, 6, 1),
+        end=date(2024, 6, 30),
+        lake_uri=cfg.lake_uri,
+        source_client=source,
+        dest_client=s3,
+        force=True,
+        storage_class=cfg.storage_class,
+    )
+    keys = [o["Key"] for o in s3.list_objects_v2(Bucket=cfg.bucket).get("Contents", []) or []]
+    assert keys, "expected at least one written object"
+    for k in keys:
+        assert "year=" not in k
+        assert "_bars_" not in k
+        assert not k.startswith("bars/")
+
+
+def test_incremental_rerun_is_a_noop(aws) -> None:
+    # Hard rule #8: re-running on an up-to-date lake writes nothing (HeadObject /
+    # content compare before write). RUN2 reports zero partitions_written.
+    s3 = aws
+    cfg = load_config()
+    source = _FakeSource(_day_rows("2024-06-06", "2024-06-07"))
+    kw = dict(
+        cfg=cfg,
+        start=date(2024, 6, 1),
+        end=date(2024, 6, 30),
+        lake_uri=cfg.lake_uri,
+        source_client=source,
+        dest_client=s3,
+        force=True,
+        storage_class=cfg.storage_class,
+    )
+    r1 = ingest_bars(**kw)
+    assert r1.partitions_written == 2 and r1.partitions_unchanged == 0
+    etag_before = s3.head_object(
+        Bucket=cfg.bucket, Key=BarPartition("NVDA", 2024).s3_key("")
+    )["ETag"]
+
+    r2 = ingest_bars(**kw)
+    assert r2.partitions_written == 0  # nothing re-written
+    assert r2.partitions_unchanged == 2
+    etag_after = s3.head_object(
+        Bucket=cfg.bucket, Key=BarPartition("NVDA", 2024).s3_key("")
+    )["ETag"]
+    assert etag_before == etag_after  # object untouched
+
+
+def test_manifest_two_space_sorted_format_and_standard_tier(aws) -> None:
+    # Hard rule #10 / §3.7: manifest is <64-hex>␣␣<key>, sorted; the manifest
+    # object itself stays in the default (Standard) tier, not Path A.
+    s3 = aws
+    cfg = load_config()
+    source = _FakeSource(_day_rows("2024-06-06", "2024-06-07"))
+    ingest_bars(
+        cfg=cfg,
+        start=date(2024, 6, 1),
+        end=date(2024, 6, 30),
+        lake_uri=cfg.lake_uri,
+        source_client=source,
+        dest_client=s3,
+        force=True,
+        storage_class=cfg.storage_class,
+    )
+    n = write_manifest(cfg=cfg, lake_uri=cfg.lake_uri, dest_client=s3)
+    assert n == 2  # NVDA + AAPL, one 2024 partition each
+
+    body = s3.get_object(Bucket=cfg.bucket, Key=manifest_relkey(""))["Body"].read().decode()
+    lines = body.splitlines()
+    assert len(lines) == 2
+    for line in lines:
+        digest, _, key = line.partition("  ")
+        assert len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)
+        assert "  " in line and "   " not in line  # exactly two spaces
+        assert key.startswith("massive-stocks/by-ticker/")
+    assert lines == sorted(lines, key=lambda ln: ln.split("  ", 1)[1])  # lexicographic
+
+    head = s3.head_object(Bucket=cfg.bucket, Key=manifest_relkey(""))
+    assert head.get("StorageClass") in (None, "STANDARD")
+
+
+def test_manifest_only_rebuild_matches_ingest_manifest(aws) -> None:
+    # The --manifest-only path (write_manifest over existing objects) reproduces
+    # the same manifest bytes the post-ingest refresh produced.
+    s3 = aws
+    cfg = load_config()
+    source = _FakeSource(_day_rows("2024-06-06", "2024-06-07"))
+    ingest_bars(
+        cfg=cfg,
+        start=date(2024, 6, 1),
+        end=date(2024, 6, 30),
+        lake_uri=cfg.lake_uri,
+        source_client=source,
+        dest_client=s3,
+        force=True,
+        storage_class=cfg.storage_class,
+    )
+    write_manifest(cfg=cfg, lake_uri=cfg.lake_uri, dest_client=s3)
+    first = s3.get_object(Bucket=cfg.bucket, Key=manifest_relkey(""))["Body"].read()
+    write_manifest(cfg=cfg, lake_uri=cfg.lake_uri, dest_client=s3)  # rebuild
+    second = s3.get_object(Bucket=cfg.bucket, Key=manifest_relkey(""))["Body"].read()
+    assert first == second

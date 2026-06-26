@@ -1,11 +1,16 @@
 """Read path for the Massive bars-only research lake (RAW + read-time adjusted).
 
 The lake stores RAW daily OHLCV exactly as Massive delivered it, partitioned
-per ``(ticker, year)`` (see :mod:`optionsr.ingest.massive_bars`). RAW is immutable
-and re-derivable; **all corporate-action adjustment lives here, at read time**,
-sourced from the lake's ``corpactions/{splits,dividends}.parquet`` reference
-(itself pulled from the Massive REST API — not the 7-event hand-maintained
-``config/corporate_actions.yaml`` that serves the small options universe).
+per ``(ticker, year)`` as the flat LOCK-045 §4.1 shape
+``massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`` (see
+:mod:`optionsr.ingest.massive_bars`). RAW is immutable and re-derivable; **all
+corporate-action adjustment lives here, at read time**, sourced from the lake's
+``massive-stocks/corpactions/{splits,dividends}.parquet`` reference (itself
+pulled from the Massive REST API — not the 7-event hand-maintained
+``config/corporate_actions.yaml`` that serves the small options universe). Key
+construction is delegated to :class:`optionsr.ingest.massive_bars.paths`, so the
+reader tracks the writer's partition shape automatically; the M1.1 path redirect
+leaves the read-time adjustment math unchanged.
 
 Three entry points:
 
