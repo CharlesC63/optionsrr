@@ -1282,6 +1282,7 @@ reaching paper trading, since they govern how memos are authored.
 | ID | Title | Trigger | Status |
 |---|---|---|---|
 | **LOCK-043** | **Intrinio research substrate + regime service** — ratified 2026-06-23 at `2e9732e` (amendment-001 at `26582f0`). **PAUSED 2026-06-24 indefinitely** following ORATS bulk acquisition: Intrinio-options substrate dropped in favor of ORATS bulk EOD Strikes (see LOCK-045 + Δ14 + D39). Stocks/security-master/fundamentals work under LOCK-043 am-1 is preserved in-place but does not advance further until a new amendment with a concrete reactivation trigger is filed. | n/a (PAUSED — see D39) | PAUSED |
+| **LOCK-045** | **Research Lake substrate topology, facade contract, and cache freshness SLA.** Single bucket `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON, SSE-S3); IAM split (MacBook RW / Mac mini R-only); `src/optionsr/data/query_lake.py` facade is the only permitted reader; Mac mini Parquet cache (UNIVERSE_134 × last 2y) refreshed by launchd daemon, current by 08:30 ET each weekday; raw zips + transcoded per-ticker Parquet (Snappy, sorted, idempotent); earnings-aware features dropped from v1 facade (OD-A — deferred to v2 backlog). Supersedes LOCK-012 ORATS-bucket and LOCK-014 Massive-carve-out for the research-lake substrate. | ORATS bulk delivered 2026-06-25 + OD-A/B/C/D resolutions | DRAFT (pre-operator-commit) |
 
 ---
 
