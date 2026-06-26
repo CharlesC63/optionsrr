@@ -29,7 +29,7 @@ import pyarrow.parquet as pq
 from optionsr.ingest.massive_bars import source as src
 from optionsr.ingest.massive_bars.config import LakeConfig
 from optionsr.ingest.massive_bars.paths import (
-    BARS_PREFIX,
+    INGEST_STATE_PREFIX,
     BarPartition,
     corpactions_relkey,
     parse_lake_uri,
@@ -128,7 +128,10 @@ def _get(lake_uri: str, key: str, dest_client: Any | None) -> bytes | None:
 
 
 def _year_done_key(year: int) -> str:
-    return f"{BARS_PREFIX}/_ingest_state/year={year:04d}.done"
+    # Markers live under massive-stocks/_ingest_state (sibling of by-ticker), so a
+    # by-ticker listing never returns a fake "_ingest_state" pseudo-ticker and the
+    # flat by-ticker shape carries no year=YYYY token (LOCK-045 §4.1).
+    return f"{INGEST_STATE_PREFIX}/year={year:04d}.done"
 
 
 def _write_bar_partition(

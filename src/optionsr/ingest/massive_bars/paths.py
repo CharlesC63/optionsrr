@@ -1,16 +1,21 @@
 """S3 + filesystem path helpers for the Massive bars-only lake.
 
-Partition layout (new dedicated bucket — operator confirms the exact name)::
+Partition layout (consolidated research lake, LOCK-045 §4.1)::
 
-    s3://<bucket>/
-        bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY.parquet
-        corpactions/splits.parquet
-        corpactions/dividends.parquet
+    s3://optionsrr-research-lake/
+        massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet
+        massive-stocks/corpactions/splits.parquet
+        massive-stocks/corpactions/dividends.parquet
+        _manifests/massive-stocks.sha256
 
-One Parquet **per (ticker, calendar year)** — year is the partition granularity
-so a single-symbol multi-year time-series read touches few objects. The
-corporate-actions reference is two flat tables (all tickers) the reader joins at
-read time.
+The by-ticker shape is **flat** per LOCK-045 §4.1/§4.4: one Parquet **per
+(ticker, calendar year)** named ``{YYYY}.parquet`` directly under the ticker
+directory — NO ``year=YYYY`` Hive segment and NO ``{TICKER}_bars_`` filename
+prefix (M1.1 PR-MASSIVE-TOPUP-001 migrated off the legacy
+``bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY.parquet`` form). Year is the
+partition granularity so a single-symbol multi-year time-series read touches few
+objects. The corporate-actions reference is two flat tables (all tickers) the
+reader joins at read time.
 
 The account GET-entitlement floor on the Massive flat-files is **2016-06-20**
 (recon 2026-06-17: pre-floor keys exist but GET returns HTTP 403). The lake's
@@ -23,9 +28,19 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-#: Top-level prefixes under the lake bucket.
-BARS_PREFIX = "bars"
-CORPACTIONS_PREFIX = "corpactions"
+#: Top-level prefixes under the lake bucket (LOCK-045 §4.1). These constants are
+#: the source of truth for key construction; the YAML ``lake.bars_prefix`` /
+#: ``lake.corpactions_prefix`` defaults mirror them for documentation.
+BARS_PREFIX = "massive-stocks/by-ticker"
+CORPACTIONS_PREFIX = "massive-stocks/corpactions"
+
+#: Lake-relative SHA256 manifest key for this substrate (LOCK-045 §4.1/§4.4).
+MANIFEST_RELKEY = "_manifests/massive-stocks.sha256"
+
+#: Internal idempotency markers live OUTSIDE ``by-ticker/`` so a listing of the
+#: bars prefix returns only ticker directories (never a fake ``_ingest_state``
+#: pseudo-ticker) and never reintroduces a ``year=YYYY`` token under by-ticker.
+INGEST_STATE_PREFIX = "massive-stocks/_ingest_state"
 
 #: Account GET-entitlement floor (recon 2026-06-17). Pre-floor keys 403 on GET.
 LAKE_FLOOR = date(2016, 6, 20)
@@ -52,17 +67,23 @@ class BarPartition:
     year: int
 
     def parquet_filename(self) -> str:
-        return f"{safe_ticker(self.ticker)}_bars_{self.year:04d}.parquet"
+        """Flat ``{YYYY}.parquet`` filename (LOCK-045 §4.4 — no ticker prefix)."""
+        return f"{self.year:04d}.parquet"
 
     def relative_dir(self) -> str:
-        """Path segment under the lake root (no leading slash, no scheme)."""
-        return f"{BARS_PREFIX}/{safe_ticker(self.ticker)}/year={self.year:04d}"
+        """Path segment under the lake root (no leading slash, no scheme).
+
+        ``massive-stocks/by-ticker/{TICKER}`` — flat, no ``year=YYYY`` Hive
+        segment (LOCK-045 §4.1).
+        """
+        return f"{BARS_PREFIX}/{safe_ticker(self.ticker)}"
 
     def s3_key(self, prefix_base: str) -> str:
-        """Full S3 key under ``{prefix_base}/<relative_dir>/<filename>``.
+        """Full S3 key — ``massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet``.
 
         ``prefix_base`` is usually empty (the bars prefix is part of the
-        relative dir); a non-empty base is honoured for nested buckets.
+        relative dir); a non-empty base is honoured for nested buckets /
+        ``file://`` roots.
         """
         rel = f"{self.relative_dir()}/{self.parquet_filename()}"
         base = prefix_base.strip("/")
@@ -79,6 +100,17 @@ def corpactions_relkey(kind: str, prefix_base: str = "") -> str:
     rel = f"{CORPACTIONS_PREFIX}/{kind}.parquet"
     base = prefix_base.strip("/")
     return f"{base}/{rel}" if base else rel
+
+
+def manifest_relkey(prefix_base: str = "") -> str:
+    """Manifest key under the lake — ``_manifests/massive-stocks.sha256``.
+
+    Mirrors :func:`corpactions_relkey`'s ``prefix_base`` handling so a nested
+    bucket / ``file://`` root lands the manifest at the same relative position
+    (LOCK-045 §4.1/§4.4).
+    """
+    base = prefix_base.strip("/")
+    return f"{base}/{MANIFEST_RELKEY}" if base else MANIFEST_RELKEY
 
 
 def iter_years(start: date, end: date) -> list[int]:

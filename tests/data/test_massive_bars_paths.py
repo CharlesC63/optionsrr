@@ -10,20 +10,33 @@ from optionsr.ingest.massive_bars.paths import (
     BarPartition,
     corpactions_relkey,
     iter_years,
+    manifest_relkey,
     parse_lake_uri,
     safe_ticker,
 )
 
 
 def test_bar_partition_key_layout() -> None:
+    # LOCK-045 §4.1/§4.4: flat massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet.
     part = BarPartition("NVDA", 2024)
-    assert part.relative_dir() == "bars/NVDA/year=2024"
-    assert part.parquet_filename() == "NVDA_bars_2024.parquet"
-    assert part.s3_key("") == "bars/NVDA/year=2024/NVDA_bars_2024.parquet"
-    assert part.s3_key("root") == "root/bars/NVDA/year=2024/NVDA_bars_2024.parquet"
+    assert part.relative_dir() == "massive-stocks/by-ticker/NVDA"
+    assert part.parquet_filename() == "2024.parquet"
+    assert part.s3_key("") == "massive-stocks/by-ticker/NVDA/2024.parquet"
+    assert part.s3_key("root") == "root/massive-stocks/by-ticker/NVDA/2024.parquet"
     assert part.local_path(Path("/lake")) == Path(
-        "/lake/bars/NVDA/year=2024/NVDA_bars_2024.parquet"
+        "/lake/massive-stocks/by-ticker/NVDA/2024.parquet"
     )
+
+
+def test_bar_partition_never_emits_legacy_shape() -> None:
+    # Hard rule #7 / §3.7: the legacy bars/{TICKER}/year=YYYY/{TICKER}_bars_YYYY
+    # shape must never be produced again. Guard both Hive segment and prefix.
+    for prefix_base in ("", "root", "/lake/"):
+        key = BarPartition("BRK.B", 2016).s3_key(prefix_base)
+        assert "year=" not in key
+        assert "_bars_" not in key
+        assert not key.lstrip("/").startswith("bars/")
+        assert key.endswith("massive-stocks/by-ticker/BRK.B/2016.parquet")
 
 
 def test_safe_ticker_preserves_dot_guards_slash() -> None:
@@ -32,8 +45,17 @@ def test_safe_ticker_preserves_dot_guards_slash() -> None:
 
 
 def test_corpactions_relkey() -> None:
-    assert corpactions_relkey("splits") == "corpactions/splits.parquet"
-    assert corpactions_relkey("dividends", "root") == "root/corpactions/dividends.parquet"
+    assert corpactions_relkey("splits") == "massive-stocks/corpactions/splits.parquet"
+    assert (
+        corpactions_relkey("dividends", "root")
+        == "root/massive-stocks/corpactions/dividends.parquet"
+    )
+
+
+def test_manifest_relkey() -> None:
+    # LOCK-045 §4.1/§4.4: lake-relative manifest key, prefix_base honoured.
+    assert manifest_relkey() == "_manifests/massive-stocks.sha256"
+    assert manifest_relkey("root") == "root/_manifests/massive-stocks.sha256"
 
 
 def test_iter_years_inclusive() -> None:
