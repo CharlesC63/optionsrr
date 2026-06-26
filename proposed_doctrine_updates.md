@@ -26,3 +26,33 @@ Agent-authored proposal artifact only. Per D40/operator-write-only doctrine, thi
 - Replace `<SHA>` in D45 with the merge/upload validation SHA the operator wants recorded.
 - If upload completes after 2026-06-26, update row dates to the actual completion date.
 - Confirm the S3 raw object count is 4,905 and the manifest verifies before marking §14.5 COMPLETE.
+
+---
+
+# Proposed doctrine updates for PR-MASSIVE-TOPUP-001 (M1.1)
+
+Agent-authored proposal artifact only. Per D40/operator-write-only doctrine, this PR does **not** modify `optionsr_logs/decisions/**` or any `LOCK-*.md` files. Operator should copy/edit these rows into the canonical doctrine files after dry-run and top-up validation.
+
+## §14.1 D-row proposal
+
+| Row | Date | Text |
+|---|---|---|
+| D46 | 2026-06-XX | M1.1 Massive equities daily-bars top-up writer redirected to the research lake `<SHA>`; destination `s3://optionsrr-research-lake/massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`; storage class `INTELLIGENT_TIERING` set at PutObject time (Path A / K42 inherited); corpactions at `massive-stocks/corpactions/{splits,dividends}.parquet`; manifest at `_manifests/massive-stocks.sha256`; legacy `s3://optionsrr-massive-bars-569016464204` ORPHANED (operator decides decommission timing). |
+
+## §14.2 K-row proposal
+
+| Row | Date | Text |
+|---|---|---|
+| K43 | 2026-06-XX | Partition shape `by-ticker/{TICKER}/{YYYY}.parquet` (flat — no `year=YYYY` Hive segment, no `{TICKER}_bars_` filename prefix) is the canonical lake form for per-ticker time-series substrates. M1.2 (indices `by-symbol/{SYM}/{YYYY}.parquet`) and M1.5 (ORATS transcode `by-ticker/{TICKER}/{YYYY}.parquet`) MUST follow. Manifest second column is the lake-relative key, not the basename, because flat by-ticker basenames (`{YYYY}.parquet`) collide across tickers; two-space delimiter + lexicographic sort preserved per LOCK-045 §4.4. |
+
+## §14.5 status-log row proposal
+
+| Date | Status |
+|---|---|
+| 2026-06-XX | M1.1 PR-MASSIVE-TOPUP-001 merged at main@`<SHA>`; Massive daily-bars top-up writer redirected to the research lake; Path A enforced at PutObject on bars + corpactions; M1.2 (indices) unblocked. |
+
+## Operator fill-ins before doctrine commit
+
+- Replace `<SHA>` in D46 and §14.5 with the merge SHA the operator wants recorded.
+- Update the `2026-06-XX` dates to the actual merge/top-up date.
+- Ratify (or amend) the manifest key-column deviation noted in K43 and `docs/runbooks/M1.1_massive_topup.md` §4.
