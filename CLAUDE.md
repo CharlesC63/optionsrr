@@ -54,6 +54,40 @@ it here.
 
 Quant onboarding: `scripts/new_quant.sh <id>` (LOCK-041 §D5).
 
+## Guild allow/deny
+
+The six guilds (`lead-a`, `lead-b`, `lead-c`, `lead-platform`, `lead-infra`,
+`lead-runtime`) have explicit allow/deny path globs enforced by
+`.github/workflows/guild_hook.yml` (A1.3 swarm firewall) and the YAML at
+`.claude/guild_allowlists.yaml`. CLAUDE.md is the source of truth for the
+glob lists below — any drift between this section and the YAML fails CI.
+
+**Quant guilds (`lead-a`, `lead-b`, `lead-c`) share a single allow/deny set:**
+
+- Allow: `src/optionsr/sleeves/**`, `src/optionsr/signals/**`,
+  `src/optionsr/indicators/**`, `feature_registry/**`,
+  `notebooks/research/**`
+- Deny: `src/optionsr/agents/**`, `infra/**`, `models/registry.yaml`
+
+**Platform guild (`lead-platform`):**
+
+- Allow: `src/optionsr/contracts.py`, `src/optionsr/lib/**`
+- Carve-outs (intentional audited additions, NOT silent allows):
+  src/optionsr/agents/swarm/**
+
+**Infra guild (`lead-infra`):**
+
+- Allow: `infra/**`, `models/registry.yaml`
+
+**Runtime guild (`lead-runtime`):**
+
+- Allow: `src/optionsr/agents/**`
+
+The CI test `tests/swarm/test_allowlists_match_claude_md.py` enforces that
+every allow/deny glob above appears verbatim in this section as a
+backtick-quoted token AND in the YAML guild it maps to. Any addition or
+removal MUST land in both files in the same PR.
+
 ## Carry-forward (preserved)
 - The clean-room indicator layers `optionsr.indicators.tos` (13/225) and `.tsp` (8/112),
   look-ahead-free by CI. The legacy OptionsR 9-indicator layer is frozen for dead-campaign
