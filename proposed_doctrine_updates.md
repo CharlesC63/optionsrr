@@ -56,3 +56,33 @@ Agent-authored proposal artifact only. Per D40/operator-write-only doctrine, thi
 - Replace `<SHA>` in D46 and §14.5 with the merge SHA the operator wants recorded.
 - Update the `2026-06-XX` dates to the actual merge/top-up date.
 - Ratify (or amend) the manifest key-column deviation noted in K43 and `docs/runbooks/M1.1_massive_topup.md` §4.
+
+---
+
+# Proposed doctrine updates for PR-MASSIVE-INDICES-001 (M1.2)
+
+Agent-authored proposal artifact only. Per D40/operator-write-only doctrine, this PR does **not** modify `optionsr_logs/decisions/**` or any `LOCK-*.md` files. Operator should copy/edit these rows into the canonical doctrine files after dry-run and backfill validation.
+
+## §14.1 D-row proposal
+
+| Row | Date | Text |
+|---|---|---|
+| D47 | 2026-06-XX | M1.2 Massive indices sole-writer landed `<SHA>`; destination `s3://optionsrr-research-lake/massive-indices/by-symbol/{SYM}/{YYYY}.parquet`; storage class `INTELLIGENT_TIERING` set at PutObject time (Path A / K42 inherited); manifest at `_manifests/massive-indices.sha256`; `^` prefix preserved literally in S3 keys; vendor `I:` to universe `^` mapping via existing `optionsr.ingest.massive.pullers`; ~26 symbols across 3 tiers; legacy `s3://optionsrr-data-569016464204/historical/massive/indices/` ORPHANED (not modified by this PR; future cleanup PR). |
+
+## §14.2 K-row proposal
+
+| Row | Date | Text |
+|---|---|---|
+| K44 | 2026-06-XX | `by-symbol/{SYM}/{YYYY}.parquet` is the canonical partition form for index substrates where the symbol is a non-tradable calculated level (for example `^VIX`) or cash-settled index (for example `^SPX`). Future index substrates follow `by-symbol`; the flat `{YYYY}.parquet` file shape and lake-relative manifest key precedent from K43 still apply. |
+
+## §14.5 status-log row proposal
+
+| Date | Status |
+|---|---|
+| 2026-06-XX | M1.2 PR-MASSIVE-INDICES-001 merged at main@`<SHA>`; indices substrate online at `massive-indices/by-symbol/{SYM}/{YYYY}.parquet`; M1.3 regime service unblocked for the first downstream consumer of the indices lake facade. |
+
+## Operator fill-ins before doctrine commit
+
+- Replace `<SHA>` in D47 and §14.5 with the merge SHA the operator wants recorded.
+- Update the `2026-06-XX` dates to the actual merge/backfill validation date.
+- If vendor coverage excludes `^MOVE` or another specialty index, record the documented exclusion rather than blocking the M1.2 code PR.

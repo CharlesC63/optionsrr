@@ -1,0 +1,33 @@
+# Massive indices research lake — configuration (M1.2 PR-MASSIVE-INDICES-001)
+# =========================================================================
+#
+# Calculated/cash-settled index daily OHLC levels from Massive's flat-files
+# (us_indices/day_aggs_v1), transposed by-date -> per-symbol year-partitioned
+# Parquet in the consolidated research lake. Index objects use the flat
+# LOCK-045 §4.1 shape massive-indices/by-symbol/{SYM}/{YYYY}.parquet with the
+# universe symbol preserved literally (for example ^VIX, not a URL-encoded form).
+#
+# Tier assignment follows Path A / K42: every .parquet PutObject sets
+# StorageClass=INTELLIGENT_TIERING at write time. The small manifest object
+# remains in the default Standard tier.
+
+lake:
+  bucket: optionsrr-research-lake
+  region: us-east-1
+  indices_prefix: massive-indices/by-symbol
+  manifest_key: _manifests/massive-indices.sha256
+  storage_class: INTELLIGENT_TIERING
+  floor_date: 2016-06-20
+
+source:
+  endpoint: https://files.massive.com
+  bucket: flatfiles
+  day_aggs_prefix: us_indices/day_aggs_v1
+  vendor_namespace: "I:"
+
+universe:
+  config_path: config/universe_v2.yaml
+  blocks:
+    - tier_i1_core_vol
+    - tier_i2_sector_rates
+    - tier_i3_specialty
