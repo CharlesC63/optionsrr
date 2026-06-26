@@ -13,11 +13,12 @@ from pathlib import Path
 
 import yaml
 
+from optionsr.ingest.massive_indices.paths import LAKE_FLOOR
+
 # config.py -> massive_indices -> ingest -> optionsr -> src -> <repo root>
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_CONFIG_PATH = _REPO_ROOT / "config" / "massive_indices_lake.yaml"
 DEFAULT_UNIVERSE_PATH = _REPO_ROOT / "config" / "universe_v2.yaml"
-LAKE_FLOOR = date(2016, 6, 20)
 
 
 @dataclass(frozen=True)
