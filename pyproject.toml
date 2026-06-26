@@ -65,6 +65,7 @@ dev = [
     "pytest-cov>=5.0,<6.0",
     "mypy>=1.11,<2.0",
     "import-linter>=2.1,<3.0",
+    "moto[s3]>=5.0,<6.0",
 ]
 
 # === Autonomous research-loop LLM client (anthropic SDK) ===
