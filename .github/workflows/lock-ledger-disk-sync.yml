@@ -1,0 +1,77 @@
+name: lock-ledger-disk-sync
+
+# Every non-amendment LOCK file on disk must have a corresponding section 6
+# master-plan ledger mention. This keeps disk truth and ledger truth aligned.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lock-ledger-disk-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify LOCK disk files are represented in section 6
+        run: |
+          set -euo pipefail
+
+          PLAN="docs/master_plan/MASTER_PLAN_v2.md"
+          DECISIONS_DIR="optionsr_logs/decisions"
+          if [[ ! -f "$PLAN" ]]; then
+            echo "::error::$PLAN is missing."
+            exit 1
+          fi
+          if [[ ! -d "$DECISIONS_DIR" ]]; then
+            echo "::error::$DECISIONS_DIR is missing."
+            exit 1
+          fi
+
+          SECTION6="$(sed -nE '/^#{3,4}[[:space:]]+6\.1/,/^#{3,4}[[:space:]]+6\.4/p' "$PLAN")"
+          if [[ -z "$SECTION6" ]]; then
+            echo "::error file=$PLAN::Unable to locate master-plan section 6 ledger."
+            exit 1
+          fi
+
+          ids_tmp="$(mktemp)"
+          find "$DECISIONS_DIR" -maxdepth 1 -type f -name 'LOCK-*.md' -print | sort | while IFS= read -r path; do
+            base="$(basename "$path")"
+            if [[ "$base" =~ ^LOCK-[0-9]{3}_amendment_.*\.md$ ]]; then
+              continue
+            fi
+            if [[ "$base" =~ ^(LOCK-[0-9]{3}-v2) ]]; then
+              echo "${BASH_REMATCH[1]}" >> "$ids_tmp"
+              continue
+            fi
+            if [[ "$base" =~ ^(LOCK-[0-9]{3}) ]]; then
+              echo "${BASH_REMATCH[1]}" >> "$ids_tmp"
+              continue
+            fi
+          done
+
+          FAIL=0
+          while IFS= read -r lock_id; do
+            [[ -z "$lock_id" ]] && continue
+            if [[ "$lock_id" == "LOCK-038" ]]; then
+              if grep -qE '\bLOCK-038\b|fold(ed|s)[[:space:]]+in[[:space:]]+LOCK-038|fold(ed|s)[[:space:]]+into[[:space:]]+LOCK-040' <<< "$SECTION6"; then
+                continue
+              fi
+            fi
+            if ! grep -qE "\b${lock_id}\b" <<< "$SECTION6"; then
+              echo "::error file=$PLAN::LOCK file on disk but not in section 6 ledger: $lock_id"
+              FAIL=1
+            fi
+          done < <(sort -u "$ids_tmp")
+
+          rm -f "$ids_tmp"
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "lock-ledger-disk-sync: LOCK files are represented in section 6."

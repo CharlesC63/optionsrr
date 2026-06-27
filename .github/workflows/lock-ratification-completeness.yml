@@ -1,0 +1,60 @@
+name: lock-ratification-completeness
+
+# A LOCK file named in the manifest must not still carry a draft header.
+# The manifest is the ratification boundary; this check catches half-flipped
+# records before they can reach main.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lock-ratification-completeness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify manifested LOCK headers are not draft
+        run: |
+          set -euo pipefail
+
+          MANIFEST="optionsr_logs/decisions/lock_manifest.txt"
+          DECISIONS_DIR="optionsr_logs/decisions"
+          if [[ ! -f "$MANIFEST" ]]; then
+            echo "::error::$MANIFEST is missing."
+            exit 1
+          fi
+
+          FAIL=0
+          while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            [[ "$line" =~ ^[[:space:]]*# ]] && continue
+            filename="$(awk '{print $2}' <<< "$line")"
+            basename="$(basename "$filename")"
+            [[ "$basename" == LOCK-*.md ]] || continue
+
+            file="$DECISIONS_DIR/$basename"
+            if [[ ! -f "$file" ]]; then
+              echo "::error file=$MANIFEST::Manifest references missing LOCK file: $basename"
+              FAIL=1
+              continue
+            fi
+
+            if head -50 "$file" | grep -nEi 'Status:[*[:space:]]*DRAFT|\(pre-operator-commit\)' >/tmp/lock_draft_hits.txt; then
+              first_line="$(head -1 /tmp/lock_draft_hits.txt | cut -d: -f1)"
+              echo "::error file=$file,line=$first_line::LOCK is in manifest but header still says DRAFT — ratification incomplete. Flip status to ACTIVE or RATIFIED before manifest commit."
+              FAIL=1
+            fi
+          done < "$MANIFEST"
+
+          rm -f /tmp/lock_draft_hits.txt
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "lock-ratification-completeness: manifested LOCK headers are complete."
