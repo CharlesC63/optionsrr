@@ -53,7 +53,7 @@ def daily_from_intraday(df_1m: pd.DataFrame) -> pd.DataFrame:
 
 def realized_vol_5d(daily_close: pd.Series) -> pd.Series:
     """Trailing-5-day annualised realized vol (population std of daily log returns x
-    sqrt(252)), matching the ``market_state_producer`` convention."""
+    sqrt(252)), matching the LOCK-010 sqrt(252) realized-vol convention."""
     log_ret = np.log(daily_close / daily_close.shift(1))
     return log_ret.rolling(RV_WINDOW).std(ddof=0) * np.sqrt(TRADING_DAYS)
 
