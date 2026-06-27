@@ -37,6 +37,10 @@ from optionsr.contracts import (
     OrderResult,
     OrderSpec,
     Quote,
+    RegimeAxis,
+    RegimeCalendar,
+    RegimeFeatures,
+    RegimeSnapshot,
     RegimeState,
     TradingState,
 )
@@ -50,6 +54,14 @@ _LOCK_028_CONTRACTS: list[type[BaseModel]] = [
     Quote,
 ]
 
+# LOCK-046 EOD regime feature surface contracts (v1.0.0).
+_LOCK_046_CONTRACTS: list[type[BaseModel]] = [
+    RegimeAxis,
+    RegimeCalendar,
+    RegimeFeatures,
+    RegimeSnapshot,
+]
+
 CONTRACTS: list[type[BaseModel]] = [
     AgentInput,
     AgentOutput,
@@ -58,6 +70,7 @@ CONTRACTS: list[type[BaseModel]] = [
     RegimeState,
     TradingState,
     *_LOCK_028_CONTRACTS,
+    *_LOCK_046_CONTRACTS,
 ]
 
 # Contracts still at v1.0.0 / LOCK-003 (all except MarketState).
@@ -137,6 +150,17 @@ def test_contract_attributes(model: type[BaseModel]) -> None:
     assert (
         getattr(model, "__contract_lock__", None) == "LOCK-003"
     ), f"{model.__name__} is missing __contract_lock__ == 'LOCK-003'"
+
+
+@pytest.mark.parametrize("model", _LOCK_046_CONTRACTS, ids=lambda m: m.__name__)
+def test_lock_046_contract_attributes(model: type[BaseModel]) -> None:
+    """Every LOCK-046 regime feature contract carries v1.0.0 / LOCK-046 metadata."""
+    assert (
+        getattr(model, "__contract_version__", None) == "1.0.0"
+    ), f"{model.__name__} is missing __contract_version__ == '1.0.0'"
+    assert (
+        getattr(model, "__contract_lock__", None) == "LOCK-046"
+    ), f"{model.__name__} is missing __contract_lock__ == 'LOCK-046'"
 
 
 # ---------------------------------------------------------------------------

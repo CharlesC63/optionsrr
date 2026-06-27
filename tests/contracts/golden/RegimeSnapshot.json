@@ -1,0 +1,173 @@
+{
+  "$defs": {
+    "RegimeAxis": {
+      "description": "One axis of the EOD regime feature surface.",
+      "properties": {
+        "available": {
+          "description": "True iff the axis was computable from the substrate this EOD.",
+          "title": "Available",
+          "type": "boolean"
+        },
+        "source": {
+          "description": "Provenance tag identifying the substrate slice and method, e.g. 'massive_indices/^VIX', 'cboe_skew_index', 'orats_cores/iv30d'.",
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Numeric axis reading; None when source is unavailable.",
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "available",
+        "source"
+      ],
+      "title": "RegimeAxis",
+      "type": "object"
+    },
+    "RegimeCalendar": {
+      "description": "Calendar fields produced alongside regime features (deterministic).",
+      "properties": {
+        "as_of": {
+          "description": "EOD trade date for this snapshot.",
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "days_to_next_opex": {
+          "description": "Calendar days until next_opex.",
+          "title": "Days To Next Opex",
+          "type": "integer"
+        },
+        "is_opex_week": {
+          "description": "True iff as_of is in the week of next_opex.",
+          "title": "Is Opex Week",
+          "type": "boolean"
+        },
+        "next_opex": {
+          "description": "Next monthly opex expiry (3rd Friday).",
+          "format": "date",
+          "title": "Next Opex",
+          "type": "string"
+        },
+        "next_quarterly_opex": {
+          "description": "Next quarterly opex expiry.",
+          "format": "date",
+          "title": "Next Quarterly Opex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "as_of",
+        "next_opex",
+        "next_quarterly_opex",
+        "days_to_next_opex",
+        "is_opex_week"
+      ],
+      "title": "RegimeCalendar",
+      "type": "object"
+    },
+    "RegimeFeatures": {
+      "description": "EOD regime feature surface \u2014 4 axes with typed availability.",
+      "properties": {
+        "gamma": {
+          "$ref": "#/$defs/RegimeAxis",
+          "description": "GEX placeholder; gamma_available=False until lake-backed source."
+        },
+        "skew": {
+          "$ref": "#/$defs/RegimeAxis",
+          "description": "^SKEW index proxy (v1); ORATS-strikes-derived at M1.5."
+        },
+        "trend": {
+          "$ref": "#/$defs/RegimeAxis",
+          "description": "^SPX/^NDX/^RUT consensus trend reading."
+        },
+        "vol": {
+          "$ref": "#/$defs/RegimeAxis",
+          "description": "VIX-complex + ^VVIX + realized vol composite."
+        }
+      },
+      "required": [
+        "trend",
+        "vol",
+        "skew",
+        "gamma"
+      ],
+      "title": "RegimeFeatures",
+      "type": "object"
+    }
+  },
+  "description": "Composite EOD regime artifact (Q1=composite per operator ratification).\n\nSerialized to optionsr_logs/runtime/regime-state.json by\nagents.regime_features.write_snapshot.",
+  "properties": {
+    "as_of": {
+      "description": "UTC timestamp of snapshot construction.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "calendar": {
+      "$ref": "#/$defs/RegimeCalendar"
+    },
+    "classifier_distribution": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Read-through copy of the classifier distribution.",
+      "title": "Classifier Distribution"
+    },
+    "classifier_label": {
+      "anyOf": [
+        {
+          "enum": [
+            "trend_up",
+            "trend_down",
+            "chop",
+            "high_vol",
+            "crisis"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Current RegimeState label embedded for one-read consumption. Sole authority remains agents/regime.py; this is a read-through copy.",
+      "title": "Classifier Label"
+    },
+    "features": {
+      "$ref": "#/$defs/RegimeFeatures"
+    },
+    "schema_version": {
+      "const": "1.0.0",
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "as_of",
+    "features",
+    "calendar"
+  ],
+  "title": "RegimeSnapshot",
+  "type": "object"
+}

@@ -1,0 +1,33 @@
+feature_id: regime_features
+indicator: regime_features
+sub_part: vol_gamma_trend_skew
+description: |
+  EOD deterministic regime feature surface (LOCK-046, Role 2) — 4 axes
+  (trend/vol/skew/gamma) with typed availability flags, deterministic opex
+  calendar fields, and a read-through classifier label block. Serialized to
+  optionsr_logs/runtime/regime-state.json. Parallel to (not a replacement for)
+  the LOCK-006 RegimeState classifier, which remains the sole authority for the
+  discrete regime label.
+lineage: 'Massive indices close levels (^SPX, ^NDX, ^RUT, ^VIX9D, ^VIX, ^VIX3M,
+  ^VIX6M, ^VVIX, ^SKEW); ^SKEW used as the v1 skew proxy (cboe_skew_index),
+  upgrading to ORATS-strikes-derived skew at M1.5 without a contract change.'
+implementation_uri: src/optionsr/agents/regime_features.py::build_snapshot
+ticker_scope:
+- "^SPX"
+- "^NDX"
+- "^RUT"
+- "^VIX"
+- "^VVIX"
+- "^SKEW"
+timeframe: 1d
+stationarity: non_stationary
+trial_count: 0
+production_strategies: []
+importance: {}
+performance: {}
+notes: >-
+  Role 2 EOD regime feature surface (LOCK-046). gamma is a stub (available=False)
+  until a lake-backed GEX source lands post-M1.5; when it does, only
+  indicators/regime_axes.gamma() changes and the contract is stable. Renamed from
+  the dangling regime_state.yaml card to remove confusability with the locked
+  RegimeState classifier contract.

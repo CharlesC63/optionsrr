@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "RegimeAxis": {
+      "description": "One axis of the EOD regime feature surface.",
+      "properties": {
+        "available": {
+          "description": "True iff the axis was computable from the substrate this EOD.",
+          "title": "Available",
+          "type": "boolean"
+        },
+        "source": {
+          "description": "Provenance tag identifying the substrate slice and method, e.g. 'massive_indices/^VIX', 'cboe_skew_index', 'orats_cores/iv30d'.",
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Numeric axis reading; None when source is unavailable.",
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "available",
+        "source"
+      ],
+      "title": "RegimeAxis",
+      "type": "object"
+    }
+  },
+  "description": "EOD regime feature surface \u2014 4 axes with typed availability.",
+  "properties": {
+    "gamma": {
+      "$ref": "#/$defs/RegimeAxis",
+      "description": "GEX placeholder; gamma_available=False until lake-backed source."
+    },
+    "skew": {
+      "$ref": "#/$defs/RegimeAxis",
+      "description": "^SKEW index proxy (v1); ORATS-strikes-derived at M1.5."
+    },
+    "trend": {
+      "$ref": "#/$defs/RegimeAxis",
+      "description": "^SPX/^NDX/^RUT consensus trend reading."
+    },
+    "vol": {
+      "$ref": "#/$defs/RegimeAxis",
+      "description": "VIX-complex + ^VVIX + realized vol composite."
+    }
+  },
+  "required": [
+    "trend",
+    "vol",
+    "skew",
+    "gamma"
+  ],
+  "title": "RegimeFeatures",
+  "type": "object"
+}
