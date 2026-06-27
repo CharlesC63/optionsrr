@@ -87,9 +87,10 @@ jobs:
           # the base branch). Heuristic: the PR must add at least one new LOCK
           # file AND the diff on contracts.py must touch a `lock="LOCK-..."`
           # token whose number is among those new files.
+          # LOCK files use the LOCK-NNN_short_description.md convention.
           set -euo pipefail
 
-          ADDED_LOCKS="$(git diff --name-only --diff-filter=A "origin/${{ github.base_ref }}" -- 'optionsr_logs/decisions/LOCK-*.md' | sed -E 's|.*/LOCK-([0-9]+)\.md|\1|')"
+          ADDED_LOCKS="$(git diff --name-only --diff-filter=A "origin/${{ github.base_ref }}" -- 'optionsr_logs/decisions/LOCK-*.md' | sed -E 's|.*/LOCK-0*([0-9]+)[^/]*\.md|\1|')"
           if [[ -z "$ADDED_LOCKS" ]]; then
             echo "::error::contracts.py changed but no new LOCK-NNN.md was added in this PR."
             exit 1
