@@ -8934,3 +8934,48 @@ gate-green; staging/commit/push pending operator confirmation of the staged set.
   banned-import / AI-attribution scans all clean.
 - Next: operator confirms `git status --short`; agent stages explicit paths only,
   commits unsigned (no AI attribution), pushes, opens PR via `gh pr create`. No merge.
+
+---
+
+## 2026-06-27 · Lead-Platform · PR-CLEAN-002 (park market_state_producer per LOCK-046) — tree prepared, no commit
+
+Executed `PR-CLEAN-002_Lead_prompt_v2.md` (the v1 2026-06-25 draft is OBSOLETE).
+Branch `pr/clean-002-market-state-producer-park` cut from `main@8eecc31`. Narrow
+scope: one concept only. Prepared working tree; **no commit, no push** (operator
+commits at terminal per §5 via `commit -a -F /tmp/pr_clean_002_msg.txt`).
+
+### Files touched (diff vs main = exactly 4 paths)
+- `git mv` (R100, history preserved):
+  - `src/optionsr/data/market_state_producer.py` -> `optionsr_logs/handoffs/parked/`
+  - `tests/data/test_market_state_producer.py` -> `optionsr_logs/handoffs/parked/`
+  - `tests/integration/test_market_state_producer_live.py` -> `optionsr_logs/handoffs/parked/`
+- `src/optionsr/sims/zero_dte_study/regime.py` line 56: docstring rephrased from the
+  ``market_state_producer`` reference to "LOCK-010 sqrt(252) realized-vol convention"
+  (non-functional; AST parse OK).
+
+### LOCKs referenced
+- LOCK-046 §"Out of scope" (makes the documented parked-status literal); LOCK-010
+  (sqrt(252) realized-vol convention, now cited in the docstring). **No LOCK file
+  edited; no write under `optionsr_logs/decisions/`.**
+
+### Verification
+- K45 four-probe: zero `market_state_producer` refs in `src/`+`scripts/`; new LOCK-010
+  line present; AST parses; clean. `build_market_state` also zero.
+- `lint-imports`: 7 kept / 0 broken (316 files, down from 317). Needs `PYTHONPATH=src`
+  — package not installed in uv venv; pytest gets src via pyproject `pythonpath`, but
+  import-linter does not. CI installs the package so its job is unaffected.
+- pytest: parked tests NOT collected; `tests/data/`, `tests/integration/`,
+  `zero_dte_study/regime` all pass. Full suite 3673 passed / 13 skipped / 2 xfailed /
+  **6 failed — all PRE-EXISTING** (1 `test_edge01_unblocked` 2-vs-3-tuple drift,
+  cache-gated/skipped in CI; 5 `tests/scripts/test_compute_ship_metrics`). Proven by
+  byte-identity of those files to `main@8eecc31`; this PR introduced zero new failures.
+- Banned-string scan (AI attribution + `promot*`/`advancement`/`migrat*`) clean over
+  commit message and diff. `pytest-timeout` absent in venv (`--timeout` flag dropped).
+
+### Open questions / out of scope (surfaced, not touched)
+- 33 untracked root files (checkpoints, masterplan deltas, PR prompts, `tmp/`) ->
+  PR-HYGIENE-001 / PR-DOC-001.
+- 6 pre-existing local test failures on main warrant a separate fix PR; confirm
+  whether CI exercises the `compute_ship_metrics` script tests.
+- PROGRESS.md update (this entry) is a 5th working-tree change beyond the 4 PR paths;
+  operator's `commit -a` will fold it in, consistent with the per-PR convention.
