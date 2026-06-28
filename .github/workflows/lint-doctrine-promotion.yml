@@ -1,0 +1,63 @@
+name: lint-doctrine-promotion
+
+# Reject unresolved placeholders in the doctrine update staging file before
+# they can reach main. Empty or missing staging files are valid drained states.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint-doctrine-promotion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Reject unresolved doctrine placeholders
+        run: |
+          set -euo pipefail
+
+          FILE="optionsr_logs/decisions/proposed_doctrine_updates.md"
+          if [[ ! -e "$FILE" ]]; then
+            echo "lint-doctrine-promotion: $FILE is absent; pass."
+            exit 0
+          fi
+
+          if [[ ! -s "$FILE" ]]; then
+            echo "lint-doctrine-promotion: $FILE is empty; pass."
+            exit 0
+          fi
+
+          FAIL=0
+          check_pattern() {
+            local pattern="$1"
+            local label="$2"
+            local matches
+            matches="$(grep -nEi "$pattern" "$FILE" || true)"
+            if [[ -z "$matches" ]]; then
+              return 0
+            fi
+            FAIL=1
+            while IFS= read -r hit; do
+              [[ -z "$hit" ]] && continue
+              line="${hit%%:*}"
+              echo "::error file=$FILE,line=$line::Unresolved placeholder: $label"
+            done <<< "$matches"
+          }
+
+          check_pattern '<SHA>' '<SHA>'
+          check_pattern '<sha[0-9]*>' '<sha[0-9]*>'
+          check_pattern '20[0-9][0-9]-[0-9][0-9]-XX' '20NN-NN-XX'
+          check_pattern '20[0-9][0-9]-XX-XX' '20NN-XX-XX'
+          check_pattern 'TBD-DATE' 'TBD-DATE'
+          check_pattern 'TBD_DATE' 'TBD_DATE'
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "lint-doctrine-promotion: no unresolved placeholders found."
