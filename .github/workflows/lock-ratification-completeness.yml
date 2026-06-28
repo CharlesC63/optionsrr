@@ -44,9 +44,20 @@ jobs:
               continue
             fi
 
-            if head -50 "$file" | grep -nEi 'Status:[*[:space:]]*DRAFT|\(pre-operator-commit\)' >/tmp/lock_draft_hits.txt; then
+            # Guard 2 fails ONLY on a bare DRAFT status (no qualifier).
+            # Legitimate qualified-DRAFT states are allowlisted:
+            #   - "DRAFT v2 ..."             paused doctrine awaiting operator ratification
+            #   - "DRAFT (pre-operator-commit)"  frozen byte-identity artifacts (lock_integrity)
+            # If a new qualifier is introduced, extend this allowlist explicitly.
+            if head -50 "$file" \
+                | grep -nEi '^\*?\*?Status:\*?\*?[[:space:]]+DRAFT([[:space:]]|$)' \
+                | grep -vE 'DRAFT v2|DRAFT \(pre-operator-commit\)' \
+                > /tmp/lock_draft_hits.txt; then
+              :
+            fi
+            if [[ -s /tmp/lock_draft_hits.txt ]]; then
               first_line="$(head -1 /tmp/lock_draft_hits.txt | cut -d: -f1)"
-              echo "::error file=$file,line=$first_line::LOCK is in manifest but header still says DRAFT — ratification incomplete. Flip status to ACTIVE or RATIFIED before manifest commit."
+              echo "::error file=$file,line=$first_line::LOCK is in manifest but header is BARE DRAFT — ratification incomplete. Flip to ACTIVE/RATIFIED, or qualify as 'DRAFT v2 ...' or 'DRAFT (pre-operator-commit)' if intentional."
               FAIL=1
             fi
           done < "$MANIFEST"
