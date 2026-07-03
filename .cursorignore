@@ -1,0 +1,91 @@
+# .cursorignore — files Cursor should skip when indexing and reading
+# Companion to .cursorrules (D54/D55 four-orchestrator model)
+
+# ============================================================
+# LARGE DATA ARTIFACTS — don't waste index tokens
+# ============================================================
+optionsr_logs/probes/*.parquet
+optionsr_logs/probes/**/*.parquet
+optionsr_logs/audits/*.db
+optionsr_logs/audits/*.sqlite
+optionsr_logs/audits/*.sqlite3
+optionsr_logs/**/*.log
+optionsr_logs/**/*.json.gz
+optionsr_logs/**/*.tar.gz
+
+# ORATS raw zips if any are locally staged
+**/ORATS_SMV_Strikes_*.zip
+ORATS_Historical_Bulk/
+
+# Parquet, feather, arrow anywhere in repo (data, not code)
+**/*.parquet
+**/*.feather
+**/*.arrow
+
+# ============================================================
+# PYTHON NOISE
+# ============================================================
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# ============================================================
+# EDITOR + OS NOISE
+# ============================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+node_modules/
+
+# ============================================================
+# LOCAL SECRETS AND ENV — NEVER INDEX
+# ============================================================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+.aws/
+credentials/
+secrets/
+
+# ============================================================
+# ICLOUD CONFLICT ARTIFACTS (L32) — do not index
+# ============================================================
+**/* 2.md
+**/* 2.py
+**/* 2.txt
+**/* 2.json
+**/* 2.yaml
+**/* 2.yml
+**/*.pdf.icloud
+
+# ============================================================
+# BELT-AND-SUSPENDERS UN-IGNORES — DOCTRINE MUST BE INDEXED
+# ============================================================
+# These override broader patterns above so doctrine stays visible to Cursor.
+!.cursorrules
+!.cursorignore
+!docs/**
+!LOCK-*.md
+!optionsr_logs/memos/**
+!optionsr_logs/checkpoints/**
+!optionsr_logs/decisions/**
+!optionsr_logs/governance/**
+!docs/HANDOFF_STATE.md
+!docs/orchestrator_charter.md
+!docs/master_plan/**
+!docs/lessons.md
