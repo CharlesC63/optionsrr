@@ -12,7 +12,7 @@ claude_models:
     adaptive_reasoning: max
     fallback: claude-opus-4-8
     feature_flag: FABLE5_BOARD
-    feature_flag_default: false
+    feature_flag_default: true
     max_tokens_output: 32000
     primary: claude-fable-5
     timeout_seconds: 900
@@ -20,7 +20,7 @@ claude_models:
     adaptive_reasoning: max
     fallback: claude-opus-4-8
     feature_flag: FABLE5_HYPOTHESIS
-    feature_flag_default: false
+    feature_flag_default: true
     max_tokens_output: 64000
     primary: claude-fable-5
     timeout_seconds: 1800
