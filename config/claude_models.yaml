@@ -21,7 +21,7 @@ hypothesis_agent:
   max_tokens_output: 64000
   timeout_seconds: 1800
   feature_flag: FABLE5_HYPOTHESIS
-  feature_flag_default: false
+  feature_flag_default: true
 
 board_reviewer:
   primary: claude-fable-5
@@ -30,7 +30,7 @@ board_reviewer:
   max_tokens_output: 32000
   timeout_seconds: 900
   feature_flag: FABLE5_BOARD
-  feature_flag_default: false
+  feature_flag_default: true
 
 audit_agent:
   primary: claude-fable-5
