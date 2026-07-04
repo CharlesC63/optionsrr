@@ -105,3 +105,25 @@ macOS default `/bin/bash` is 3.2 (2007), which pre-dates associative arrays. Any
 ## L40 — Post-apply gate anchors must match pre-apply gate anchor granularity
 
 A pre-apply gate that says "at least one occurrence of X exists" and a post-apply gate that says "exactly zero occurrences of X remain" only compose correctly when X is pre-verified unique to the edit target. If X appears elsewhere in the file (unrelated but structurally identical), the post-apply gate false-fires and Cursor correctly refuses to destroy verified-correct work. Cure: pre-apply gate must (a) enumerate ALL occurrences of the substring across the file, (b) confirm which are in-scope for the edit, and (c) either narrow the substring so it's uniquely in-scope, or state the residual out-of-scope count and ratify it in the post-apply expected-count. Discovered during Slot 6 Gate 2.1 when the `` `agents/research/hypothesis.py` `` substring assertion `count=0` misfired on 4 out-of-scope prose occurrences at lines 108/392/783/1286; Cursor halted, operator ratified count=4 as expected residual, resumed from Gate 2.2.
+
+## L41 — Massive flat-files enforce rolling lookback at object granularity, not prefix
+
+**Date:** 2026-07-04
+**Context:** PR-INGEST-703-001 Phase 2 smoke test, 2016 US stocks day-aggs
+**Plan:** Massive Developer (10-year lookback advertised)
+
+**Observation:** Listing `us_stocks_sip/day_aggs_v1/2016/` returned all 252 objects (list-level ACL is permissive within retention window). `GetObject` on 126 of those 252 objects returned HTTP 403 — every date from `2016-01-04` through `2016-07-01`, then permission flipped ON starting `2016-07-05` (2016-07-04 was a market holiday, no object).
+
+**Root cause:** The Developer plan enforces its retention window as **today − 10 years**, evaluated **per object at GetObject time**, not per year-prefix at list time. A prefix that spans the boundary will return a mix of granted and denied objects. The denial is silent at list; it only surfaces on read.
+
+**Consequence for ingest:** A verbatim mirror cannot assume "if I can list it, I can copy it." Object-level 403s during a mirror pass are **expected** near the retention boundary and must be counted, not treated as errors. They are distinct from list-level 403s (which indicate a prefix entirely outside the window) and from all other GetObject failures (which remain fail-loud).
+
+**Manifest schema addition (additive, forward-compatible):**
+- `skipped_403_objects: int` — count of objects that 403'd on GetObject inside a granted prefix
+- `skipped_403_dates: [first, last]` — bounded date range of the 403 objects; empty list `[]` when none
+
+Downstream manifest readers must tolerate these fields being absent (pre-L41 manifests) or present-and-zero (post-L41 runs outside the boundary).
+
+**Operational rule:** Any vendor-mirror ingest that touches data near the plan's retention boundary MUST count and report object-level 403s in the manifest, and MUST NOT fail the run on them. Prefix-level 403s remain fail-loud (they indicate scope error, not retention).
+
+**Empirical validation:** 2026-07-04 smoke re-run — 126 skipped_existing (idempotent), 126 skipped_403_objects, 0 copied, 0 non-403 errors. Predicted boundary matched observed boundary exactly.
