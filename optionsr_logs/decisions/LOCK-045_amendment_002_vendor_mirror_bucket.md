@@ -160,3 +160,17 @@ ACTIVE in a follow-up commit.
 ---
 
 **End of amendment.**
+
+---
+
+## Post-ratification addendum — 2026-07-04 (empirical)
+
+This addendum records field observations from PR-INGEST-703-001 Phase 2 smoke; it does **not** amend the ratified decision.
+
+**Rolling-floor granularity (see L41):** Massive Developer plan enforces retention at object granularity on GetObject, not at prefix granularity on List. Mirror runs near the today−10y boundary will observe a mix of granted and denied objects within a single prefix. Manifest schema was extended additively with `skipped_403_objects` and `skipped_403_dates` to capture this without failing the run.
+
+**Retry catch-set:** Network-layer retry policy for GetObject/PutObject uses botocore `ConnectionError`, `EndpointConnectionError`, `HTTPClientError`, `ReadTimeoutError` and stdlib `ConnectionError`, `TimeoutError`. Each retry re-runs the full GetObject→PutObject closure; no partial-stream resume. `AccessDenied` (403) is explicitly outside the retry set and is handled by the counting path above.
+
+**Smoke evidence:** 2026-07-04 re-run on `us_stocks_sip/day_aggs_v1/2016/` — 252 listed, 126 already-present (idempotent), 126 skipped_403_objects across dates `[2016-01-04, 2016-07-01]`, 0 copied, 0 non-403 errors, manifest byte-identical between S3 (`_manifests/ingest_703_stocks_2026-07-04.json`) and repo (`data/manifests/…`).
+
+**Operator override still in effect:** am-002-3 credential rotation deferred until smoke-green ingest path is proven end-to-end. This smoke satisfies the object-copy path; full stocks ingest (day+minute, 2016→2026) is the next proof point. Rotation remains queued and un-executed.
