@@ -86,3 +86,7 @@ Sections that require active maintenance:
 ---
 
 **END `.cursorrules` v0**
+
+## Doctrine pointers
+
+- Fable 5 runtime authority → LOCK-040 am-002 (`optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md`). All three research-loop roles (`hypothesis_agent`, `board_reviewer`, `audit_agent`) default to `claude-fable-5` primary with `claude-opus-4-8` fallback. Model transitions require LOCK-040 am-N, not config edits.
