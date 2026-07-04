@@ -1,6 +1,6 @@
 # LOCK-045 Amendment 002 — Vendor-Mirror Bucket Carve-Out (PR-INGEST-703-001)
 
-**Status:** DRAFT — pending operator ratification (HALT gate; committed pre-ACK per operator sequence ruling 2026-07-04)
+**Status:** ACTIVE — ratified by operator 2026-07-04 ("proceed — LOCK-045 Amendment 002 text ratified as drafted"); numbering ruling: am-002 stands, DRF-005 rationale renumbers to am-003
 **Date drafted:** 2026-07-04
 **Operator:** Charles Lyding
 **Amends:** LOCK-045 (Research Lake: Substrate Topology, Facade Contract, and Cache Freshness) — §3/§4.2 (OD-D scope), §6.1 (facade sole-reader), §8.2 (credentials), §8.3 (CI allowlist)
