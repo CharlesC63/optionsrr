@@ -21,3 +21,63 @@ AUC ≥ 0.55 AND path-IC ≥ 0.04 AND DSR > 0.95 AND post-cost Sharpe > 1.0. All
 ## L05 — `ib_async`, never `ib_insync`
 
 The library is `ib_async`. `ib_insync` is unmaintained and will be silently rejected by import-linter and CI. This is a one-line lesson because it is a one-line failure mode that has cost real time before. Lead-Runtime owns broker integration and will reject any PR that touches `ib_insync` regardless of how the rest of the diff looks.
+
+## L20 — Manifest key is top-level, not nested under data prefix
+
+Store lake manifest files at `s3://<bucket>/_manifests/<substrate>.sha256`, not `s3://<bucket>/<substrate>/_manifests/...`. Enforced by LOCK-045 substrate topology and OD-D single-bucket doctrine. Discovered 2026-06-25 during ORATS bulk upload wiring.
+
+## L21 — ORATS bulk actual size is 169 GiB, not 175 GB estimate
+
+Master plan pre-upload estimates said 175 GB. Actual is 181,467,844,379 bytes = 169.0 GiB (decimal 181.5 GB). Discrepancy is a `GB` vs `GiB` unit confusion at estimation time. Corrected in §7.12 and §9.1 by Δ4.
+
+## L22 — `upload_orats_bulk.py` reference run: 4,903 zips, ~5h wall, ~85 Mbps
+
+Real-world benchmark for M1.0 upload. Useful for future bulk-transfer sizing decisions.
+
+## L23 — `uv sync` can silently leave editable install broken
+
+`uv sync` completes clean but `python -c "import optionsr"` raises `ModuleNotFoundError`. Cure: `uv sync --reinstall-package optionsr --extra dev`. Regression prevention: use `uv run --no-sync` for subprocess invocations. Also: zsh `!)` history expansion is a syntax gotcha in ceremony blocks.
+
+## L24 — Multi-year substrate prompts MUST verify schema across full date span
+
+Assuming a fixed schema from a single sample year is a class of drafter error. Adversarial multi-year verification is the cure. First surfaced by fugu on PR-ORATS-INGEST-001 HALT #1.
+
+## L25 — Multi-agent adversarial verification is essential
+
+Fugu (sakana codex CLI, second opinion) caught real correctness errors that the drafter (Computer) missed. Any prompt with substrate assumptions goes through adversarial review before dispatch.
+
+## L26 — Doctrine decisions are operator's, never improvised
+
+Drafters propose; operator ratifies. Amendments to LOCKs, substrate boundaries, universe changes — all operator-signed. Reaffirmed by M1.5 PIVOT (D52).
+
+## L27 — Real-world substrates have non-monotonic schema transitions
+
+ORATS Strikes had a one-day 39-col boundary (2021-03-12), reverting to 37 cols 2021-03-15 → 2021-05-27, before stabilizing at 39 from 2021-05-28+. Never assume monotonic vendor rollout. Probe-first for any transcode contract.
+
+## L28 — Dead-letter contracts are mandatory for production substrates
+
+Every ingest path must have a documented dead-letter reason surface (bad_zip, empty_csv_member, unexpected_schema, etc.). Probe-001 formalizes this for ORATS.
+
+## L29 — Adversarial multi-pass verification catches hidden assumptions in prompt drafter
+
+The drafter (Computer) has implicit assumptions from prior contexts. The verifier (fugu) has none. Structural cross-checking exposes these blind spots.
+
+## L30 — Prompt-on-disk trumps pointer text when verifier disagrees
+
+Fugu correctly used `tests/scripts/` per the prompt file, not `tests/unit/` per Computer's later pointer message. The filesystem is authoritative when there's disagreement.
+
+## L31 — `--no-sync` on `uv run` prevents `.pth` duplication regression
+
+Combined into L23 as the runtime countermeasure. `uv run --no-sync` skips implicit env-mutation that can re-corrupt the editable install.
+
+## L32 — macOS/iCloud filename mutation is active and ongoing under `~/Documents/`
+
+~80 phantom ` 2.`-suffixed sibling files including source, `__pycache__`, parked code, and `data/capture/zero_dte/gex/date=2026-06-08 2.parquet` (real data). Root cause: iCloud sync collision resolution. `.gitignore` guard staged in `stash@{0}`. Long-term cure is moving the repo out of `~/Documents/`.
+
+## L33 — macOS iCloud sync sets `UF_HIDDEN` on `.pth` files in `.venv/`
+
+Python 3.12's `site.py` logs "Skipping hidden .pth file" and refuses to process them. Symptoms: `ModuleNotFoundError: No module named 'optionsr'` despite valid venv, correct sys.path, and intact `dist-info/RECORD`. Diagnostic: `.venv/bin/python -v -c "..." 2>&1 | grep -i "Skipping hidden"`. Cure: `chflags nohidden .venv/lib/python*/site-packages/*.pth`. Same root cause as L32. Long-term cure identical: relocate repo out of `~/Documents/`.
+
+## L34 — Massive US Indices coverage floor is 2023-01, symbol universe 19/26
+
+Vendor coverage limits Massive US Indices to 2023-01-XX onward per https://massive.com/docs/flat-files/indices/overview#available-datasets . 7 target symbols not available: `^MID`, `^SML` (S&P 400/600); `^DXY` (ICE-listed, not CBOE); `^MOVE` (BofA proprietary); `^TICK`, `^TRIN`, `^ADD` (NYSE breadth, real-time only). `^RUT` has 2024/2025/2026 but not 2023 (symbol-specific gap). LOCK-046 concrete-symbol references (only `^SKEW`) unaffected. `RegimeAxis.available: bool` was designed for exactly this degradation-without-contract-change use case.
