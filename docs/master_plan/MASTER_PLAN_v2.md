@@ -275,10 +275,10 @@ runtime trading stack.**
      metrics (4-metric + Wilson + Disjoint-OOS Council). The Board reviews
      each memo that passes the gate; advisory only.
 
-   The retired single-Hypothesis-Agent pipeline (`agents/research/hypothesis.py`
-   + `generated_hypothesis.py` with `family_allowlist` / `_MECHANISM_MIN_CHARS`
-   / `RUNNABLE INVENTORY`) is tracked for removal under LOCK-042. See §4
-   and §5.
+   The retired single-Hypothesis-Agent pipeline
+   (`src/optionsr/agents/research/hypothesis.py` + `generated_hypothesis.py`
+   with `family_allowlist` / `_MECHANISM_MIN_CHARS` / `RUNNABLE INVENTORY`)
+   is tracked for removal under LOCK-042. See §4 and §5.
 
 4. **Reporting Agent** — `agents/broker/reporting.py` (unbuilt). Emits four
    distinct deterministic artifacts to `optionsr_logs/reports/`: A1 pre-paper,
@@ -290,25 +290,38 @@ runtime trading stack.**
    commit point** — it is what authorizes paper (after A1) and live (after
    A2). The Board advises; the operator commits.
 
-6. **Live track** — `agents/broker/` (empty directory today). `promote.py`
-   is the only entry. Runtime Orchestrator → Risk → Execution → broker
-   adapters. Alpaca paper is the rehearsal venue; tastytrade cert sandbox
-   is the live venue (LOCK-028 retired IB). Both broker adapters and all
-   internal agents are unbuilt. See §13 for the institutional checklist
+6. **Live track** — `src/optionsr/agents/broker/` (substantially BUILT).
+   `promote.py` is the only entry. Runtime Orchestrator → Risk → Execution →
+   broker adapters. Alpaca paper is the rehearsal venue; tastytrade cert
+   sandbox is the live venue (LOCK-028 retired IB). On disk today:
+   `alpaca_adapter.py`, `tastytrade_adapter.py`, `reconciliation.py`
+   (+ `reconciliation_reader.py`, `reconciliation_schema.py`),
+   `account_state.py`, `intent.py` (+ `intent_strategy_loader.py`),
+   `sizing.py`, `sizing_rules.py`, `symbology.py`, `exit_queue/`. Only
+   `risk.py` is MISSING — NON-EXISTENT, not an empty stub
+   (PR-L3-Risk-001 pending) — and `monitor.py` (one level up at
+   `src/optionsr/agents/`) is SOFT-tier only (PR-L6-Monitor-001 pending
+   for HARD-tier per D19). See §13 for the institutional checklist
    LOCK-029 must address.
 
-7. **Monitor + Regime** — `agents/monitor.py` (partial, SOFT-tier only)
-   and `agents/regime.py` (research-side only). Both are hybrid in design
-   per LOCK-038 D2 rows 4–5: deterministic primary, LLM advisory. The
-   hybrid LLM layers are **deferred** until after `agents/broker/` exists
-   and LOCK-029 is written. For now, only the deterministic primary
-   paths are in scope. See §13.
+7. **Monitor + Regime** — `src/optionsr/agents/monitor.py` (partial,
+   SOFT-tier only; HARD-tier per D19 pending PR-L6-Monitor-001) and
+   `src/optionsr/agents/regime.py` + `regime_features.py`. Both are hybrid
+   in design per LOCK-038 D2 rows 4–5 (LOCK-038 folded into LOCK-040):
+   deterministic primary, LLM advisory. The Regime EOD feature surface is
+   ACTIVE per LOCK-046 (`regime_feature_surface`, PR #177 · `8eecc31`,
+   manifest entry 152), consuming the massive-indices lake (LOCK-045
+   substrate); it remains advisory-only until the L1–L6 stack is complete.
+   Monitor's LLM advisory layer stays deferred behind LOCK-029. See §13.
 
 8. **Charter system + prior-art state** — constitutional inputs that govern
-   what the army may propose. The **Charter system** (LOCK-040 candidate) is
-   five files under `docs/charters/`: a shared constitutional document plus
-   one per holding-period book (H0 0DTE, H1 2–4 day, H2 weekly, H3 position).
-   Today only the H0 charter exists and it is 0DTE-only; H1/H2/H3 are unbuilt.
+   what the army may propose. The **Charter system** is LOCK-tier, not
+   filesystem-tier: authority lives in LOCK-040 (per-quant charter, + am-001
+   research governance) + LOCK-034 (charter v2) + LOCK-023 (strategy charter
+   immutability, + 4 amendments). The four holding-period books (H0 0DTE,
+   H1 2–4 day, H2 weekly, H3 position) are `book:` field values carried on
+   each hypothesis (`hypothesis.py`), not files — no `docs/charters/` file
+   set exists or is planned.
    The **prior-art state** is the cemetery (dead hypotheses), the retest queue
    (excluded retests), and the edge backlog (curated M2 seeds). The army
    reads all four artifacts; it does not write to them — cemetery additions
@@ -867,9 +880,9 @@ implementation state, audited against §2.2:
 | Guild | Operator + Claude-in-IDE workflow operational; allowlists enforced | — | — |
 | Quant Army | — | Legacy single-Hypothesis-Agent path (placeholder) | LOCK-041 / LOCK-042 |
 | Deterministic runtime — research side | Gate, Campaign Runner, promote.py | — | — |
-| Deterministic runtime — trading stack (L1–L6, reporting, adapters) | — | — | **Entire stack** |
-| Hybrid runtime | — | Monitor SOFT-tier; Regime research-side | Monitor HARD-tier; Regime runtime side; LLM advisory layers |
-| LLM-advisory runtime | 3-Opus Board | — | — |
+| Deterministic runtime — trading stack (L1–L6, reporting, adapters) | L1 Intent (`8b930d4`), L2 Sizing (`535539e`), L4 broker adapters (Alpaca paper `abaf3da` + tastytrade cert), L5 reconciliation + `account_state` (`06d2be7`), symbology, exit queue | Reporting (module present; A1/A2/B1/B2 templating unbuilt) | L3 `risk.py` (NON-EXISTENT — PR-L3-Risk-001); L6 HARD-tier Monitor (D19 — PR-L6-Monitor-001) |
+| Hybrid runtime | Regime EOD feature surface (LOCK-046, PR #177 · `8eecc31`) | Monitor SOFT-tier | Monitor HARD-tier (D19); Regime runtime side; LLM advisory layers |
+| LLM-advisory runtime | 3-model Board — Fable 5 primary, Opus 4.8 fallback (LOCK-040 am-002, PR #187 · `6746c76`) | — | — |
 | Operator | Operational | — | — |
 
 **The implementation gap is concentrated in two places:**
@@ -2549,6 +2562,9 @@ This section is operator-only writes. Each entry records a binding event after m
 | 2026-06-26 | **M1.2 Massive indices sole-writer merged as PR #176 → `main@4a5cfd8`.** `scripts/backfill_massive_indices.py` writes to `massive-indices/by-symbol/{SYM}/{YYYY}.parquet`. `^` prefix preserved literally. M1.3 regime service unblocked for first downstream consumer of the indices lake facade. | PR #176 merge commit `4a5cfd8` on `main`. |
 | 2026-06-26 | **LOCK-046 inscribed + M1.3 EOD Regime Feature Surface merged as PR #177 → `main@8eecc31`.** LOCK-046 file (`LOCK-046_regime_feature_surface.md`, sha256 `c205a79e…`) added to `optionsr_logs/decisions/`; manifest entry 152 appended. Two-role reconciliation ratified (Role 1 LOCK-006 classifier preserved; Role 2 new EOD feature surface). Four locked contracts added to `contracts.py` version 1.0.0. Status flips from DRAFT (pre-operator-commit) → ACTIVE in PR-DOC-001 (this commit). Follow-up PR-CLEAN-002 (`5cef57c`) parked `market_state_producer.py` per K36 (prescription divergence — moved to `optionsr_logs/handoffs/parked/` rather than `.PARKED` extension + sidecar; disposition deferred to PR-DOC-002). | PR #177 merge commit `8eecc31` on `main`. Manifest entry 152. |
 | 2026-06-28 | **§14.5 ratification — Two-phase golden-record fixture strategy for M1.4 PR-ORATS-LIB-001.** LOCK-045 §12.8 acceptance ("`query_lake.py` golden-record fixture green") is operatively satisfied by two phases: **Phase 1 (M1.4 merge)** — `tests/golden/query_lake_reference.parquet` exists with synthetic placeholder rows (`source_endpoint = "PLACEHOLDER"`); `tests/test_query_lake_golden_record.py` exists and is mechanically green by `@pytest.mark.skipif(not _real_fixture_present(), ...)`; the test's SKIPPED status counts as "green" for §12.8 because the LOCK was authored before the lake was populated and the test cannot run against absent data. **Phase 2 (post-M1.5)** — within 5 trading days of M1.5 PR-ORATS-INGEST-001 merging (lake populated with at least one full year of real ORATS Parquet for at least one ticker), operator captures ≥20 (ticker, trade_date) pairs of ORATS-native iv30d / iv60d / iv90d / orFcst20d / slope / deriv / contango / ivPct1y via a one-shot `orats data delayed-cores` + `orats data delayed-ivrank` script, replaces the placeholder Parquet, and the skipif guard auto-disengages; tolerances per LOCK-045 §6.5 (iv30d/60d/90d ±0.5 vol pts, or_fcst_20d ±0.75, slope/deriv ±5% rel, contango/iv_rank_1y ±0.02 abs). **Helper-count reconciliation:** LOCK-045 §6.2 enumerates **8** derived helpers (`iv30d`, `iv60d`, `iv90d`, `or_fcst_20d`, `slope`, `deriv`, `contango`, `iv_rank_1y`); K39 confirms the same 8; the 2026-06-25 status-log row that said "7 derived helpers" was a drafting under-count and is corrected by this entry (no LOCK amendment required — the LOCK body itself was correct, only the log row's prose was off). **Drift guard:** if M1.5 has merged and the golden-record test is still SKIPPED after the 5-trading-day window, that is a tracked tech-debt deviation requiring its own §14.5 entry disposition. | PR-ORATS-LIB-001 (M1.4) Lead prompt at `/tmp/PR-ORATS-LIB-001_Lead_prompt.md` sha256 `9b6adcb9d5c7b8405c817d7f476c045f154cf46c79d610de514955b463c8ce79`; LOCK-045 §6.2 + §6.5 + §12.8; K39 in master plan §14.2. |
+| 2026-07-03 | **Δ18.2a applied — §2.3 cluster 6 (Live track) broker truth-up.** `src/optionsr/agents/broker/` recorded substantially BUILT: `alpaca_adapter`, `tastytrade_adapter`, `reconciliation` (+ reader/schema), `account_state`, `intent` (+ strategy loader), `sizing`, `sizing_rules`, `symbology`, `exit_queue/` all EXIST. `risk.py` recorded NON-EXISTENT (not an empty stub; PR-L3-Risk-001 pending); `monitor.py` SOFT-tier only (PR-L6-Monitor-001 pending per D19). Path corrected to src-layout. | Δ Patch 2026-07-03 Δ18.2a (this commit); `OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md` §2.2. |
+| 2026-07-03 | **Δ18.2b applied — §2.3 clusters 7/3/8 truth-up.** Regime EOD feature surface recorded ACTIVE per LOCK-046 (PR #177 · `8eecc31`, manifest entry 152), advisory-only until L1–L6 complete; "hybrid LLM layers deferred" retained for Monitor only. src-layout paths corrected (`agents/…` → `src/optionsr/agents/…`) in clusters 7 and 3. Charter system recorded LOCK-tier (LOCK-040 + am-001 + LOCK-034 + LOCK-023 + 4 amendments); H0–H3 are `book:` field values on hypotheses, not `docs/charters/` files. | Δ Patch 2026-07-03 Δ18.2b (this commit); audit checkpoint §2.3 Drifts 1–3 + §2.4 Ahead-3. |
+| 2026-07-03 | **Δ18.2c applied — §4.5 implementation table truth-up (3 rows).** Trading-stack row: L1 Intent / L2 Sizing / L4 adapters / L5 reconciliation recorded BUILT (Wave α `8b930d4`/`535539e`/`06d2be7` + PR #167 `abaf3da`); L3 `risk.py` + L6 HARD-tier remain unbuilt. Hybrid-runtime row: Regime EOD feature surface BUILT (LOCK-046); Monitor SOFT-tier partial. LLM-advisory row: "3-Opus Board" → 3-model Board, Fable 5 primary / Opus 4.8 fallback per LOCK-040 am-002 (PR #187 · `6746c76`). Note: five residual "3-Opus" occurrences remain elsewhere in the file (§3 narrative, §4 tables); out-of-scope for Slot 6, queued as Δ21. D54/D55 rows are absent from §14.1 because Δ13–Δ16 were skipped at governance-install time; queued as Δ20. | Δ Patch 2026-07-03 Δ18.2c (this commit); audit checkpoint §2.2; LOCK-040 am-002 am-002-1. |
 
 ---
 
