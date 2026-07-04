@@ -1,0 +1,160 @@
+digraph OptionsRR_2a_research {
+  labelloc=t;
+  label=<<B>Diagram 2a — Research &amp; Approve side (Quant Army)</B><BR/><FONT POINT-SIZE="12">lake → N parallel Fable 5 quants → memos → gate → Fable 5 board → A1 → operator squash-merge via Cursor</FONT><BR/><FONT POINT-SIZE="10" COLOR="#5f3dc4">v2 · 2026-07-03 · reflects audit checkpoint OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md</FONT>>;
+  fontname="Helvetica,sans-Serif";
+  node [fontname="Helvetica,sans-Serif", fontsize=11];
+  edge [fontname="Helvetica,sans-Serif", fontsize=10];
+  rankdir=LR;
+  compound=true;
+
+  // ================= ① DATA SUBSTRATE =================
+  subgraph cluster_data {
+    label=<<FONT COLOR="#1c2e6f">① DATA SUBSTRATE (src/optionsr/ingest/)</FONT>>;
+    style="filled,rounded"; fillcolor="#f0f4ff"; color="#3b5bdb";
+    massive_bars  [label=<Massive bars<BR/>24,897 tickers · 2016-2026<BR/>OHLCV + transactions<BR/><FONT COLOR="#0b7a0b">BUILT · survivorship-clean</FONT>>, shape=cylinder, style=filled, fillcolor="#dbe4ff"];
+    orats_bulk    [label=<ORATS bulk parquet<BR/>iv30d/iv60d/iv90d · greeks<BR/><FONT COLOR="#a37200">M1.5 IN-FLIGHT · LOCK-045</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#fff9db"];
+    massive_opts  [label=<Massive options<BR/><FONT COLOR="#666">(planned)</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#e7f5ff"];
+    massive_idx   [label=<Massive indices<BR/><FONT COLOR="#666">(planned)</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#e7f5ff"];
+    intrinio      [label=<Intrinio<BR/>sec-master · fundamentals<BR/><FONT COLOR="#a37200">LOCK-043 (paused)</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#f1f3f5"];
+  }
+
+  // ================= ⑧ PRIOR-ART STATE =================
+  subgraph cluster_priorart {
+    label=<<FONT COLOR="#5c4700">⑧ PRIOR-ART STATE (research/)</FONT>>;
+    style="filled,rounded"; fillcolor="#fff9db"; color="#a37200";
+    cemetery    [label=<cemetery.py<BR/>dead hypotheses<BR/><FONT COLOR="#0b7a0b">BUILT</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+    retest_q    [label=<retest_queue.py<BR/>excluded retests<BR/><FONT COLOR="#0b7a0b">BUILT</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+    backlog     [label=<edge_backlog.py<BR/>curated seeds<BR/><FONT COLOR="#0b7a0b">BUILT</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+    candidates  [label=<M4 seeds<BR/><FONT COLOR="#666">(future)</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+  }
+
+  // ================= ② ALPHA-MINING =================
+  subgraph cluster_mining {
+    label=<<FONT COLOR="#7a3a02">② ALPHA-MINING (M4 · unbuilt · §13)</FONT>>;
+    style="filled,rounded,dashed"; fillcolor="#fff4e6"; color="#e8590c";
+    mining [label=<Mining engine<BR/>flow · dark pool<BR/>gamma · vol surface · scanners<BR/><FONT COLOR="#a03a02">UNBUILT</FONT>>, shape=box, style="filled,dashed", fillcolor="#ffd8a8"];
+  }
+
+  // ================= ⑦ CHARTER SYSTEM =================
+  subgraph cluster_charter {
+    label=<<FONT COLOR="#702c45">⑦ CHARTER SYSTEM (LOCK-040 + LOCK-034 + LOCK-023)</FONT>>;
+    style="filled,rounded"; fillcolor="#fff0f6"; color="#a61e4d";
+    lock040     [label=<LOCK-040<BR/>per_quant_charter<BR/>+ am-001 research_governance<BR/><FONT COLOR="#0b7a0b">BUILT · CONSTITUTIONAL</FONT>>, shape=note, style=filled, fillcolor="#fcc2d7"];
+    lock034     [label=<LOCK-034<BR/>charter_v2>, shape=note, style=filled, fillcolor="#fcc2d7"];
+    lock023     [label=<LOCK-023<BR/>strategy_charter<BR/>immutability + 4 am.>, shape=note, style=filled, fillcolor="#fcc2d7"];
+    book_field  [label=<book: field<BR/>{H0, H1, H2, H3}<BR/><FONT COLOR="#666">(hypothesis.py runtime — not files)</FONT>>, shape=box3d, style=filled, fillcolor="#ffdeeb"];
+  }
+
+  // ================= ③ QUANT ARMY =================
+  subgraph cluster_army {
+    label=<<FONT COLOR="#3b1d8f">③ QUANT ARMY (LOCK-041 quant_worktree_infra · research/ BUILT)</FONT>>;
+    style="filled,rounded"; fillcolor="#f3f0ff"; color="#7048e8";
+
+    runner [label=<Quant Runner (loop.py)<BR/>det · spawns N Fable 5 quants/cycle<BR/>N=3 starting · concurrency-capped<BR/><FONT COLOR="#0b7a0b">BUILT · LOCK-030 D1-D3</FONT>>, shape=box, style="filled,bold", fillcolor="#d0bfff", penwidth=2];
+
+    subgraph cluster_quants {
+      label=<<FONT COLOR="#3b1d8f">N parallel Fable 5 quants (self-declared specialization)</FONT>>;
+      style="filled,rounded"; fillcolor="#ede4ff"; color="#5f3dc4";
+      q1 [label=<Quant #1 (Fable 5)<BR/>book: H1/H2/H3<BR/>mode: M1/M2/M3/M4>, shape=box, style=filled, fillcolor="#e5dbff"];
+      q2 [label=<Quant #2<BR/>(Fable 5)>, shape=box, style=filled, fillcolor="#e5dbff"];
+      qn [label=<Quant #N<BR/>(Fable 5)<BR/>…>, shape=box, style=filled, fillcolor="#e5dbff"];
+    }
+
+    subgraph cluster_tools {
+      label=<<FONT COLOR="#0b4a55">Tool surface (deterministic, auditable)</FONT>>;
+      style="filled,rounded"; fillcolor="#e3fafc"; color="#0c8599";
+      query_lake  [label=<query_lake()>, shape=cds, style=filled, fillcolor="#c5f6fa"];
+      compute_tool[label=<compute()>, shape=cds, style=filled, fillcolor="#c5f6fa"];
+      cite_tool   [label=<cite()>, shape=cds, style=filled, fillcolor="#c5f6fa"];
+      cem_search  [label=<cemetery.search()>, shape=cds, style=filled, fillcolor="#c5f6fa"];
+      memo_submit [label=<memo.submit()>, shape=cds, style="filled,bold", fillcolor="#c5f6fa", penwidth=2];
+    }
+
+    memos     [label=<N memos<BR/>(pre-registered<BR/>test plans)<BR/><FONT COLOR="#0b7a0b">memo/ BUILT</FONT>>, shape=note, style=filled, fillcolor="#d0bfff"];
+    campaign  [label=<Campaign Runner<BR/>det · runs each memo's<BR/>pre-reg plan<BR/><FONT COLOR="#0b7a0b">campaign_runner.py BUILT</FONT>>, shape=box, style=filled, fillcolor="#d0bfff"];
+    gate      [label=<GATE<BR/>4-metric + Wilson<BR/>+ Disjoint-OOS Council<BR/>det forever · per memo<BR/><FONT COLOR="#0b7a0b">gate.py BUILT · LOCK-030 D3</FONT>>, shape=box, style="filled,bold", fillcolor="#b197fc", penwidth=2];
+    board     [label=<3-Fable-5 Board<BR/>Auditor · Tester · Risk<BR/>unanimity · veto-only<BR/><FONT COLOR="#0b7a0b">board.py BUILT · LOCK-030 D2</FONT>>, shape=box, style=filled, fillcolor="#e5dbff"];
+    a1        [label=<A1<BR/>pre-paper<BR/>report<BR/>per memo<BR/><FONT COLOR="#a37200">reports.py present<BR/>A1 template TBD</FONT>>, shape=note, style="filled,bold", fillcolor="#c3fae8", color="#0ca678", penwidth=2];
+  }
+
+  // ================= ⑤ OPERATOR + FOUR-ORCHESTRATOR (NEW) =================
+  subgraph cluster_operator {
+    label=<<FONT COLOR="#8b1a1a">⑤ OPERATOR + GOVERNANCE (D54/D55 four-orchestrator model · NEW v2)</FONT>>;
+    style="filled,rounded"; fillcolor="#fff5f5"; color="#c92a2a";
+
+    op_read   [label=<Charles reads A1<BR/>from optionsr_logs/reports/>, shape=ellipse, style=filled, fillcolor="#ffe3e3"];
+
+    subgraph cluster_gov {
+      label=<<FONT COLOR="#8b1a1a">Four-orchestrator surface (D54/D55)</FONT>>;
+      style="filled,rounded"; fillcolor="#fff0f0"; color="#c92a2a";
+      cursor   [label=<Cursor<BR/>build orch<BR/><B>SOLE commit seam</B><BR/><FONT COLOR="#0b7a0b">D55</FONT>>, shape=box3d, style="filled,bold", fillcolor="#ffc9c9", penwidth=2];
+      computer [label=<Perplexity Computer<BR/>coordination · research<BR/>NEVER commits>, shape=box3d, style=filled, fillcolor="#ffe3e3"];
+      claude_co[label=<Claude co-work<BR/>doctrine drafting<BR/>NEVER commits>, shape=box3d, style=filled, fillcolor="#ffe3e3"];
+      claude_x [label=<Claude Code + fugu<BR/>execution<BR/>routes via Cursor>, shape=box3d, style=filled, fillcolor="#ffe3e3"];
+    }
+
+    op_ratify [label=<Squash-merge<BR/>→ paper auth<BR/>FINAL COMMIT<BR/><FONT COLOR="#0b7a0b">via Cursor (D55)</FONT>>, shape=ellipse, style="filled,bold", fillcolor="#ffc9c9", penwidth=2];
+    exit_to_2b[label=<→ Live Track<BR/>(see 2b)>, shape=cds, style=filled, fillcolor="#fff3bf", color="#e67700"];
+  }
+
+  // ================= EDGES =================
+
+  // Data → tools
+  massive_bars -> query_lake [color="#3b5bdb"];
+  orats_bulk   -> query_lake [color="#3b5bdb"];
+  massive_opts -> query_lake [style=dashed, color="#3b5bdb"];
+  massive_idx  -> query_lake [style=dashed, color="#3b5bdb"];
+  intrinio     -> query_lake [style=dashed, color="#adb5bd"];
+
+  // Data → mining
+  massive_bars -> mining [color="#e8590c", style=dashed];
+
+  // Mining → seeds
+  mining -> candidates;
+
+  // Charter → runner (loaded at spawn)
+  lock040 -> runner [color="#a61e4d", style=dashed, label="loaded\nat spawn"];
+  lock034 -> runner [color="#a61e4d", style=dashed];
+  lock023 -> runner [color="#a61e4d", style=dashed];
+  book_field -> q1 [color="#a61e4d", style=dashed, label="book:\nvalues"];
+
+  // Prior-art → tools + runner
+  cemetery -> cem_search [color="#a37200"];
+  retest_q -> cem_search [color="#a37200"];
+  backlog  -> runner [color="#a37200", label="M2 seed"];
+  candidates -> runner [color="#e8590c", label="M4 seed"];
+
+  // Runner spawns quants
+  runner -> q1 [color="#5f3dc4", style=dotted, label="spawn"];
+  runner -> q2 [color="#5f3dc4", style=dotted];
+  runner -> qn [color="#5f3dc4", style=dotted];
+
+  // Quants use tools
+  q1 -> query_lake [color="#0c8599", style=dotted];
+  q1 -> compute_tool [color="#0c8599", style=dotted];
+  q1 -> cite_tool [color="#0c8599", style=dotted];
+  q1 -> cem_search [color="#0c8599", style=dotted];
+
+  // Quants → memo.submit
+  q1 -> memo_submit [color="#5f3dc4"];
+  q2 -> memo_submit [color="#5f3dc4"];
+  qn -> memo_submit [color="#5f3dc4"];
+
+  // memo.submit → memos → campaign → gate → board → a1
+  memo_submit -> memos [color="#5f3dc4"];
+  memos -> campaign;
+  campaign -> gate;
+  gate -> board [label="ADVANCE"];
+  board -> a1 [color="#0ca678", label="approve\n(unanimous)"];
+
+  // a1 → operator
+  a1 -> op_read [color="#0ca678"];
+  op_read -> cursor [color="#c92a2a", style=dashed, label="review\n+ dispatch"];
+  cursor -> op_ratify [color="#c92a2a", penwidth=2, label="D55\ncommit"];
+  op_ratify -> exit_to_2b [color="#c92a2a", penwidth=2, label="paper auth\n(continues in 2b)"];
+
+  // Governance internal
+  computer -> cursor [style=dashed, color="#8b1a1a", label="memos"];
+  claude_co -> cursor [style=dashed, color="#8b1a1a", label="doctrine\ndrafts"];
+  claude_x -> cursor [style=dashed, color="#8b1a1a", label="PR\ncommits"];
+}

@@ -1,0 +1,111 @@
+digraph OptionsRR_2b_live {
+  labelloc=t;
+  label=<<B>Diagram 2b — Commit &amp; Run side</B><BR/><FONT POINT-SIZE="12">Institutional L1–L6 stack (broker BUILT · risk.py MISSING · L1/L2/L4/L6 UNBUILT)</FONT><BR/><FONT POINT-SIZE="12">Operator squash-merge (via Cursor) → promote → L1..L6 → brokers; A2/B1/B2 reports loop back to operator</FONT><BR/><FONT POINT-SIZE="10" COLOR="#5f3dc4">v2 · 2026-07-03 · reflects audit checkpoint OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md</FONT>>;
+  fontname="Helvetica,sans-Serif";
+  node [fontname="Helvetica,sans-Serif", fontsize=11];
+  edge [fontname="Helvetica,sans-Serif", fontsize=10];
+  rankdir=LR;
+  compound=true;
+
+  // ============ ENTRY (from 2a via Cursor D55) ============
+  from_2a [label=<← Operator squash-merge<BR/><B>via Cursor (D55)</B><BR/>(from 2a)>, shape=cds, style="filled", fillcolor="#ffc9c9", color="#c92a2a"];
+
+  promote [label=<scripts/promote.py<BR/>(1032 lines · BUILT)<BR/>fail-closed counter<BR/>LOCK-036 · X-Promoted-By trailer<BR/><FONT COLOR="#0b7a0b">det forever · LOCK-002 sole writer</FONT>>, shape=box, style="filled,bold", fillcolor="#ffe066", penwidth=2];
+
+  // ============ ⑥ LIVE TRACK (src/optionsr/agents/) ============
+  subgraph cluster_live {
+    label=<<FONT COLOR="#7a3a02">⑥ LIVE TRACK — Institutional L1..L6 (src/optionsr/agents/ · mixed state)</FONT>>;
+    style="filled,rounded"; fillcolor="#fff9db"; color="#e67700";
+
+    L1 [label=<L1 · Signal generation<BR/>per-strategy live scan<BR/><FONT COLOR="#a03a02">UNBUILT · orchestrator missing<BR/>signals/S_*/ substrate present</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+    L2 [label=<L2 · Portfolio construction<BR/>sizing · vol-target · sleeve caps<BR/><FONT COLOR="#a37200">PARTIAL · sizing.py + sizing_rules.py BUILT<BR/>sleeve caps + vol-target UNBUILT</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+    L3 [label=<L3 · Pre-trade risk<BR/>limits · NBBO · margin<BR/><FONT COLOR="#a03a02">UNBUILT · risk.py DOES NOT EXIST<BR/>PR-L3-Risk-001 pending (D17)</FONT>>, shape=box, style="filled,bold", fillcolor="#ffec99", color="#c92a2a", penwidth=2];
+    L4 [label=<L4 · Execution<BR/>routing · fill mgmt<BR/><FONT COLOR="#0b7a0b">BUILT · alpaca_adapter (24KB)<BR/>tastytrade_adapter (17KB)<BR/>intent.py · symbology · exit_queue</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+    L5 [label=<L5 · Position-keeping<BR/>+ reconciliation<BR/><FONT COLOR="#0b7a0b">BUILT · reconciliation.py (16KB)<BR/>reader + schema + account_state</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+    L6 [label=<L6 · HARD-tier Monitor<BR/>halts · kill switch<BR/><FONT COLOR="#a37200">PARTIAL · monitor.py (188 lines)<BR/>SOFT-tier only · HARD-tier D19 pending</FONT>>, shape=box, style="filled,bold", fillcolor="#ffec99", color="#c92a2a", penwidth=2];
+  }
+
+  // ============ BROKERS ============
+  alpaca [label=<Alpaca<BR/>paper<BR/><FONT COLOR="#0b7a0b">wired via alpaca_adapter.py</FONT>>, shape=cylinder, style=filled, fillcolor="#fff3bf"];
+  tt     [label=<tastytrade<BR/>cert sandbox<BR/>(live post-A2)<BR/><FONT COLOR="#0b7a0b">hard-asserts cert · LOCK-028</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#fff3bf"];
+
+  // ============ ⑦ REGIME (LOCK-046 · ACTIVE not deferred) ============
+  subgraph cluster_regime {
+    label=<<FONT COLOR="#212529">⑦ REGIME (LOCK-046 · ACTIVE · advisory only)</FONT>>;
+    style="filled,rounded,dashed"; fillcolor="#f8f9fa"; color="#495057";
+    regime [label=<Regime Agent<BR/>regime.py + regime_features.py<BR/>det primary + LLM tag<BR/><FONT COLOR="#0b7a0b">LOCK-046 regime_feature_surface<BR/>LOCK-043 intrinio substrate</FONT>>, shape=box, style=filled, fillcolor="#dee2e6"];
+  }
+
+  // ============ ④ REPORTS ============
+  subgraph cluster_reports {
+    label=<<FONT COLOR="#0b4d3a">④ REPORTS (A2 · B1 · B2 · reports.py present · templates TBD)</FONT>>;
+    style="filled,rounded"; fillcolor="#e6fcf5"; color="#0ca678";
+    r_a2 [label=<A2 pre-live<BR/>(once per strategy)<BR/><FONT COLOR="#a37200">TEMPLATE PENDING</FONT>>, shape=note, style=filled, fillcolor="#c3fae8"];
+    r_b1 [label=<B1 daily ops<BR/>(after close)<BR/><FONT COLOR="#a37200">TEMPLATE PENDING</FONT>>, shape=note, style=filled, fillcolor="#c3fae8"];
+    r_b2 [label=<B2 weekly ops<BR/>(Fri close)<BR/><FONT COLOR="#a37200">TEMPLATE PENDING</FONT>>, shape=note, style=filled, fillcolor="#c3fae8"];
+  }
+
+  // ============ ⑤ OPERATOR + FOUR-ORCHESTRATOR (NEW) ============
+  subgraph cluster_operator {
+    label=<<FONT COLOR="#8b1a1a">⑤ OPERATOR + GOVERNANCE (D54/D55 · NEW v2)</FONT>>;
+    style="filled,rounded"; fillcolor="#fff5f5"; color="#c92a2a";
+
+    op_read [label=<Read reports<BR/>optionsr_logs/reports/>, shape=ellipse, style=filled, fillcolor="#ffe3e3"];
+
+    subgraph cluster_gov {
+      label=<<FONT COLOR="#8b1a1a">Four-orchestrator (D54/D55)</FONT>>;
+      style="filled,rounded"; fillcolor="#fff0f0"; color="#c92a2a";
+      cursor2  [label=<Cursor<BR/>build orch<BR/><B>SOLE commit seam</B>>, shape=box3d, style="filled,bold", fillcolor="#ffc9c9", penwidth=2];
+      computer2[label=<Perplexity<BR/>Computer<BR/>coord/research>, shape=box3d, style=filled, fillcolor="#ffe3e3"];
+      claude_co2[label=<Claude<BR/>co-work<BR/>doctrine>, shape=box3d, style=filled, fillcolor="#ffe3e3"];
+      claude_x2[label=<Claude Code<BR/>+ fugu<BR/>execution>, shape=box3d, style=filled, fillcolor="#ffe3e3"];
+    }
+
+    op_ratify [label=<Squash-merge<BR/>→ live auth<BR/><FONT COLOR="#0b7a0b">via Cursor</FONT>>, shape=ellipse, style="filled,bold", fillcolor="#ffc9c9", penwidth=2];
+    op_halt   [label=<Clear halts<BR/>(KILL file)>, shape=ellipse, style=filled, fillcolor="#ffe3e3"];
+    exit_to_2a[label=<→ Campaign<BR/>(see 2a)>, shape=cds, style=filled, fillcolor="#dee2e6", color="#495057"];
+  }
+
+  // ============ EDGES ============
+
+  from_2a -> promote [color="#c92a2a", penwidth=2, label="paper auth"];
+  promote -> L1 [color="#7a3a02", penwidth=2];
+  L1 -> L2;
+  L2 -> L3;
+  L3 -> L4;
+  L4 -> L5;
+  L5 -> L6 [style=dotted, label="state"];
+  L6 -> L4 [color="#c92a2a", style=dashed, label="halt"];
+
+  // Brokers
+  L4 -> alpaca [label="paper orders"];
+  L4 -> tt [style=dashed, label="live orders\n(post-A2)"];
+  alpaca -> L5 [style=dotted, label="fills"];
+  tt -> L5 [style=dotted, label="fills"];
+
+  // Regime
+  L5 -> regime [color="#495057", style=dotted, label="state"];
+  regime -> exit_to_2a [color="#495057", style=dotted, label="regime tag\n→ research"];
+
+  // Reports (from L5/L6 → operator)
+  L5 -> r_a2 [color="#0ca678", style=dashed, label="paper evidence\nsufficient"];
+  L5 -> r_b1 [color="#0ca678", style=dotted, label="positions, P&amp;L"];
+  L5 -> r_b2 [color="#0ca678", style=dotted, label="weekly rollup"];
+  L6 -> r_b1 [color="#495057", style=dotted, label="drift events"];
+
+  r_a2 -> op_read [color="#0ca678"];
+  r_b1 -> op_read [color="#0ca678", style=dotted];
+  r_b2 -> op_read [color="#0ca678", style=dotted];
+
+  // Operator → governance → ratify → live auth
+  op_read -> cursor2 [color="#c92a2a", style=dashed, label="review\n+ dispatch"];
+  computer2 -> cursor2 [color="#8b1a1a", style=dashed, label="memos"];
+  claude_co2 -> cursor2 [color="#8b1a1a", style=dashed, label="drafts"];
+  claude_x2 -> cursor2 [color="#8b1a1a", style=dashed, label="PRs"];
+  cursor2 -> op_ratify [color="#c92a2a", penwidth=2, label="D55 commit"];
+  op_ratify -> tt [color="#c92a2a", style=dashed, label="live auth"];
+
+  // Halt escalation
+  L6 -> op_halt [color="#c92a2a", style=dashed, label="KILL"];
+  op_halt -> L4 [color="#c92a2a", style=dashed, label="manual clear"];
+}
