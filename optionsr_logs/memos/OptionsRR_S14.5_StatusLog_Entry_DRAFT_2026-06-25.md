@@ -1,5 +1,10 @@
 # §14.5 Status-Log Entry — DRAFT v2 for operator commit
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Operator-write scope.** Agent drafts; operator commits to wherever §14.5 status-log entries are persisted (master-plan S14, `optionsr_logs/status/`, or canonical ledger).
 
 Supersedes `OptionsRR_S14.5_StatusLog_Entry_DRAFT_2026-06-24.md` (stale: predates ORATS purchase + 3-way reconciliation).

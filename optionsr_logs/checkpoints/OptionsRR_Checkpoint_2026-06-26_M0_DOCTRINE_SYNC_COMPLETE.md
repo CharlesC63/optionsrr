@@ -1,5 +1,10 @@
 # OptionsRR — Checkpoint 2026-06-26 (M0 + doctrine-sync COMPLETE; LOCK-045 inscription PENDING)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Timestamp:** 2026-06-26 01:11 ET
 **State:** Mid-task — LOCK-045 inscription staged but not committed
 **Purpose:** Compaction-safe snapshot covering full session state across PR #172 + PR #173

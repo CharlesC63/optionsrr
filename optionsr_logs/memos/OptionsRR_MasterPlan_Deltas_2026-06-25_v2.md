@@ -1,5 +1,10 @@
 # OptionsRR Master Plan Deltas — 2026-06-25 v2
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Supersedes:** `OptionsRR_MasterPlan_Deltas_2026-06-25.md` (13 deltas, AM session)
 **Reason for v2:** ORATS bulk delivery + storage architecture surface adds 4 new deltas (Δ14–Δ17) and modifies the §7 substrate table + §S07 substrate doc.
 **Inscription:** Operator commits all 17 deltas in the §29 first commit batch (task list reference). Deltas are tracked here in workspace; not yet committed to Master Plan v2 source.

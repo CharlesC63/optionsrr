@@ -1,4 +1,9 @@
 # OptionsRR — Consolidated Operational Plan
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Date:** 2026-06-10  ·  **Status:** Gate fixed, autonomy loop closed, 6 PRs landed, universe widened to 134 tickers, data lake harvest in flight, broker + nightly host still pending
 
 > Refresh of `OptionsRR_MasterPlan_2026-06-09.md`. Phases A-C complete; Phase D promoted to active; Phase E added (data lake); Phase F added (live paper trading).

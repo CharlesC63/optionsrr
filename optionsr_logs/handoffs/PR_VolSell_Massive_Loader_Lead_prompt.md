@@ -1,5 +1,10 @@
 # PR-VolSell-Massive-Loader — Lead-Platform handoff
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Branch:** `feat/strategy-005-massive-ohlcv-loader`
 **Depends on:** PR #87 (amendment 004 multi-knob bands + first four-metric verdict) merged on `main`
 **Campaign:** Strategy 005 build follow-up (Vol-Sell PR-3.9 of N — read-side OHLCV loader to unblock L1 indicator wiring)

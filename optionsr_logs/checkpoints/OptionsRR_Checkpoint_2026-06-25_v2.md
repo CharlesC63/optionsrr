@@ -1,5 +1,10 @@
 # OptionsRR Pre-Compaction Checkpoint — 2026-06-25 v2
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Supersedes:** OptionsRR_Checkpoint_2026-06-25.md (early-day version)
 **Reason for v2:** ORATS bulk delivery (175 GB) + storage architecture surfaced + Mac-mini autonomous-fund topology re-confirmed. Pre-compaction snapshot ensures no divergence across session boundaries.
 

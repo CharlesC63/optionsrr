@@ -1,5 +1,10 @@
 # OptionsRR Build Campaign — RESCOPE v2 (ORATS-from-M1, EOD-only substrate)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Date:** 2026-06-25 (14:20 EDT)
 **Status:** Operative — supersedes `OptionsRR_BuildCampaign_RESCOPE_ORATS_from_M1.md` (06-24 rescope addendum) and `OptionsRR_BuildCampaign_M0_M4_MassiveOnly.md` (equity-only original).
 **Repo state at write time:** `main` @ `ba6e973a12966ec8468096a8039a7f8816c0a267`

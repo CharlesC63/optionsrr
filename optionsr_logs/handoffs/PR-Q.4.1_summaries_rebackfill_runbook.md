@@ -1,5 +1,10 @@
 # PR-Q.4.1 — Summaries Re-Backfill (Lead-Infra OOB Runbook)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Role:** Lead-Infra
 **Type:** OOB operational runbook — **NO CODE CHANGES, NO PR**
 **Predecessor:** PR-Q.4 (`134516b`, merged) — historical-aware S_IV.fetch + volspread sign + delta-sign partition fixes

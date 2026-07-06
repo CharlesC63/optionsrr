@@ -1,5 +1,10 @@
 # Regime MODEL v0.1.0 — training report (PR-P.1 retune, PASS)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 - Verdict: **PASS — all three LOCK-006 gates clear**
 - Feature matrix: 3603 rows × 7 cols (post 2012-01-01 window slice + dropna)
 - CPCV folds evaluated: 24 / 28 (4 folds dropped — same numerical-degeneracy
