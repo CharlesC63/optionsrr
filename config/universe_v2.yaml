@@ -9,8 +9,7 @@
 #   - Options chains + vol surfaces + corp actions: ORATS (13 sources)
 #   - Equity OHLCV + indices: Massive (1 source)
 #
-# Storage (HISTORICAL — buckets below deleted 2026-07-04; active substrate is
-# optionsrr-703-research-569016464204 per LOCK-045 am-003 / src/optionsr/lib/buckets.py):
+# Storage:
 #   ORATS:   s3://optionsrr-orats-569016464204/historical/{ticker}/{source}/...
 #            (LOCK-012 canonical bucket, sole writer scripts/backfill_orats.py)
 #   Massive: s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/...
@@ -236,8 +235,7 @@ tiers:
 
 # =========================================================================
 # MASSIVE INDICES (~25 indices)
-# Path (HISTORICAL — bucket deleted 2026-07-04, see LOCK-045 am-003):
-#   s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/
+# Path: s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/
 # Source: Massive Indices Aggregates endpoint, daily bars, 10yr lookback
 # =========================================================================
 
