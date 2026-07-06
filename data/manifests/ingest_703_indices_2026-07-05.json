@@ -1,0 +1,1686 @@
+{
+  "ingest_run_id": "703-2026-07-05-indices",
+  "bucket": "optionsrr-703-research-569016464204",
+  "source_endpoint": "https://files.massive.com",
+  "group": "indices",
+  "started_at_utc": "2026-07-05T20:39:37Z",
+  "completed_at_utc": "2026-07-05T23:31:58Z",
+  "datasets": {
+    "us_indices/day_aggs_v1": {
+      "objects": 0,
+      "bytes": 0,
+      "skipped_existing": 884,
+      "skipped_403_years": [],
+      "skipped_403_objects": 0,
+      "skipped_403_dates": [
+        null,
+        null
+      ],
+      "date_range": [
+        null,
+        null
+      ]
+    },
+    "us_indices/minute_aggs_v1": {
+      "objects": 274,
+      "bytes": 39072285182,
+      "skipped_existing": 610,
+      "skipped_403_years": [],
+      "skipped_403_objects": 0,
+      "skipped_403_dates": [
+        null,
+        null
+      ],
+      "date_range": [
+        "2025-01-02",
+        "2026-07-03"
+      ]
+    }
+  },
+  "objects": [
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/01/2025-01-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/01/2025-01-28.csv.gz",
+      "bytes": 139005994,
+      "sha256": "e1d683e6dd0d1d34ed167dec3150f1ec5fe2cacb9db2f51f21601720c9c2be24"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-01.csv.gz",
+      "bytes": 142739297,
+      "sha256": "a8ea6a4f3e26d97013752b70f90e366d5656df256bb2ed3dca3195b34dc09e31"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/05/2025-05-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/05/2025-05-29.csv.gz",
+      "bytes": 139165105,
+      "sha256": "6b71a078ea5c903dd85a08e89c9e4094688a77735ef43f26b115fa206e6deb93"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-03.csv.gz",
+      "bytes": 126479253,
+      "sha256": "8fca964b96ac64ac040544935ff474cbe91d13aad805b356d3c338e66ba2f79d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/01/2025-01-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/01/2025-01-02.csv.gz",
+      "bytes": 143322140,
+      "sha256": "91a4ec42438755a5bd0fbe130b609a9b6b1e7c8eeb791725220f4d023239fada"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-15.csv.gz",
+      "bytes": 141995189,
+      "sha256": "41b781b5cb1f41e3098e2bf9d0ab323fd6da392721f56e033ef6e370042b7296"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-16.csv.gz",
+      "bytes": 142995296,
+      "sha256": "92ac359205344d6b515ef0cc66317c64b23826b425a9dfebd08fb6b8896f303b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/06/2025-06-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/06/2025-06-18.csv.gz",
+      "bytes": 141556521,
+      "sha256": "88e9578870b457381fee72a2fae3c212756b3ea7f5f6d9471325c36d2385f8bf"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/06/2025-06-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/06/2025-06-30.csv.gz",
+      "bytes": 141345080,
+      "sha256": "4cf205597165365106111cc91f91c47c581dc3b11c67a4ea328786b0c12cd996"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/06/2025-06-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/06/2025-06-20.csv.gz",
+      "bytes": 138209418,
+      "sha256": "bb1b30e577305e31ff3f6a8babd7dc872787e5fabd37cfa88efa94239afe8c03"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-17.csv.gz",
+      "bytes": 142449411,
+      "sha256": "a9faf5ceaab90a457c138d5807b250e358901600744273956fa288ac5cf95ecb"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/04/2025-04-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/04/2025-04-01.csv.gz",
+      "bytes": 141484674,
+      "sha256": "d90ce3bc734fa52fa0714dfc46d84aa9365431666f8e821f90976206b4ee557c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/01/2025-01-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/01/2025-01-24.csv.gz",
+      "bytes": 137325990,
+      "sha256": "7daa43c865ee87598adfb363001c30787c6d4ccadaa13c08c6aa55abb0f6b010"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/06/2025-06-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/06/2025-06-26.csv.gz",
+      "bytes": 142281844,
+      "sha256": "0f21e2a2a7a4139dfe7ce7b0ba557c52e89113597559f7b65f54862674431202"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/04/2025-04-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/04/2025-04-03.csv.gz",
+      "bytes": 148190249,
+      "sha256": "92b31e2694b7114cb433f92d13850fef63a0129506624f4e734b644853552824"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/01/2025-01-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/01/2025-01-17.csv.gz",
+      "bytes": 137211555,
+      "sha256": "6ecae2015312ea0466d65d1732af9275ab0d386c7191a6ba4a0446cb799841d5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/05/2025-05-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/05/2025-05-06.csv.gz",
+      "bytes": 143343730,
+      "sha256": "b16e6897cb305da64b3185baed657bc7731c6f02a51dc106ab8381bad21536cf"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/01/2025-01-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/01/2025-01-21.csv.gz",
+      "bytes": 142279684,
+      "sha256": "b4ebedd614576d7f0eb96a970d4e1b963ad7bfb14e3fc9310148b3ad71b8e3f7"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/04/2025-04-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/04/2025-04-07.csv.gz",
+      "bytes": 154420776,
+      "sha256": "c7f63697382c564d5c5f66da869a0be50b409c61f4fbc8ffc1df2641c79a6ea0"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/03/2025-03-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/03/2025-03-10.csv.gz",
+      "bytes": 147391685,
+      "sha256": "9927cfa7e6e8d28b6458833f2afd89400d2cbd08e80099f65e1f3aa4d0efc8f8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/06/2025-06-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/06/2025-06-27.csv.gz",
+      "bytes": 141054585,
+      "sha256": "a5c21582461e5d793120ca71b72ba0949c92a3d77453bc1f742ca64a061e3fea"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/01/2025-01-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/01/2025-01-13.csv.gz",
+      "bytes": 140342080,
+      "sha256": "4683a2443201a092fff572b96e38e0fba7ad56d62c10e2797613bb417e7c7ba1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/04/2025-04-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/04/2025-04-23.csv.gz",
+      "bytes": 145109093,
+      "sha256": "3616b6058b42bbafa4031af4050762e4cb3ba7c7f2764e2f1be20708b8ad302c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/04/2025-04-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/04/2025-04-09.csv.gz",
+      "bytes": 152403354,
+      "sha256": "7ff5e92bc07b8cb0344c93d95c78951f812a1716ee2b1b436486336ffff4ab53"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-30.csv.gz",
+      "bytes": 136851315,
+      "sha256": "04e48b6067f7ab35ae4680c19718d04ea1574414c63db283937327d7db1b9946"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-23.csv.gz",
+      "bytes": 143096183,
+      "sha256": "fd6e45f347d9ebe910d3493a653e45cbaa929ba528e9020534514d42e68e661c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-28.csv.gz",
+      "bytes": 142278270,
+      "sha256": "ff363004f5460986cf1c9728b05980c48f966cc536e8103ee1f345d3447be55f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-18.csv.gz",
+      "bytes": 141160766,
+      "sha256": "2ad866885b83036056f5cdf51df21fd723e56a42310981d05357dd3e57b8a671"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-22.csv.gz",
+      "bytes": 143106164,
+      "sha256": "d76d7f0ffa324d9de9e8afbe978ff768b67b78f8136467cb814ba36ec8ae819b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-08.csv.gz",
+      "bytes": 141489674,
+      "sha256": "3c4bed6d4baf315ad6e5c99bf056f99a8972065d2c935b1603b296b8105e2661"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-24.csv.gz",
+      "bytes": 142838818,
+      "sha256": "58dae5bd270109b60a1c32f3c925018b7aa056423bc19381be8e8d4c9ba3c653"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-29.csv.gz",
+      "bytes": 143487837,
+      "sha256": "f108ac3e6bb311f4d10839ba71c4d1e9b68639b4b51c0ce7a24fc9801f59adeb"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-05.csv.gz",
+      "bytes": 143100865,
+      "sha256": "2da8e721f732327909efd7a4faae5f31ec28f9f2b5e6e23cf1a2f689c32ad3f2"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-11.csv.gz",
+      "bytes": 141396294,
+      "sha256": "198be563a8d74ba7dd6e4a816ff0df87d1f1c0a7dd121bbd3d7bafb87285cafd"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-15.csv.gz",
+      "bytes": 138356716,
+      "sha256": "615f690b4ed7ca554037de9757bba8bdbaf141505f517e92e46e3cd34d275e8a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-18.csv.gz",
+      "bytes": 140627181,
+      "sha256": "2beeb19dcaf7a263e357723b05fc9bf775f36e2dcfb87482e53952ab25ac7aa6"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-01.csv.gz",
+      "bytes": 145368265,
+      "sha256": "50f4c3d40a07481cd34475b56f22a4a96f2b471d87fddb41e6fccb5c6f8eb5a8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-12.csv.gz",
+      "bytes": 143263243,
+      "sha256": "b214f7e567504db0d3f42561e8c4604f6a25c5467737bea77c6eb6b0914d7d32"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-06.csv.gz",
+      "bytes": 135265871,
+      "sha256": "829be5051c9a925bf49472fb680f2093d7a445ba949c867b78b365a19ab42b7f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-25.csv.gz",
+      "bytes": 140746946,
+      "sha256": "709960741b81df5b9a49b3c387e14f7b3eee1e4bd81380c19f76d956738590ae"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-21.csv.gz",
+      "bytes": 141230550,
+      "sha256": "7797d174d9952c87aa5866eadaf96d7b8aec0126053c6af5f01f01ebd202c196"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-07.csv.gz",
+      "bytes": 145090361,
+      "sha256": "5232df93fcc8df6f4766e021545de93cca29c99f12d79820ac78655cd2909b04"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-13.csv.gz",
+      "bytes": 142989384,
+      "sha256": "a0da8e346fe28c731512e80e8a1031f350a0f4ca5d5497d285253856028d6cfa"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/07/2025-07-31.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/07/2025-07-31.csv.gz",
+      "bytes": 145382383,
+      "sha256": "360056c09442e7d2422f578b9b140d15099da95bb2c92ddac6a14adba2464916"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-14.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-14.csv.gz",
+      "bytes": 143521693,
+      "sha256": "b224d72df164a92aa3fa2d5b9c9e97fdbb2e59b8264b0ddfb5ba1127f1de888a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-20.csv.gz",
+      "bytes": 142969221,
+      "sha256": "5a3314da8b4aac6a1d197c963cb65f57ef697b71a424361c65a2d2018eb4537e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-19.csv.gz",
+      "bytes": 142216547,
+      "sha256": "a4fe1cbc15843ba200d9f7e2e882b8a92d2312198b77068bb3133080fb5cee20"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-04.csv.gz",
+      "bytes": 142567445,
+      "sha256": "a0a7cebc7eb5a14699fe73c4c23019362075c0e983c051e9bde1be79dc0c8fa5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-01.csv.gz",
+      "bytes": 102002019,
+      "sha256": "cf90260e551a730d3a19555deaa61ee60d2101a93a01efc0e2d6caaecc9afd0d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-25.csv.gz",
+      "bytes": 138973714,
+      "sha256": "627f9c6c46b58da989fc771f2de5e7d8437365e241dc159cd168549880d13593"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-22.csv.gz",
+      "bytes": 142921431,
+      "sha256": "a9b747290299a43316a61d268254caa0e25992a74edeaf616d6c96339faca35a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-04.csv.gz",
+      "bytes": 142550458,
+      "sha256": "d8c51e61a450efed8168259c528b627831e624fe5fab67d89929b0a872ab8d30"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-26.csv.gz",
+      "bytes": 141591448,
+      "sha256": "15b04dc2f799de52580aed0ae1509c5e1c4d636ffce67119a9f6b73938c583fc"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-02.csv.gz",
+      "bytes": 145075155,
+      "sha256": "8705e727818bd039cc3f5a50ee4d1461280b356e93d4d33817d422c3fb76c5d8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-27.csv.gz",
+      "bytes": 141304884,
+      "sha256": "e8048690cfb569e10fff5093dbad88601238a3f770703e768cddf0f28a91baba"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-03.csv.gz",
+      "bytes": 142872773,
+      "sha256": "7773f713c3de56c03ac15f9eca16c1e7d878c41a86dd751f6ff8dace1facbd65"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-17.csv.gz",
+      "bytes": 142690424,
+      "sha256": "cea17df791c557b8d8a8ec29a0bf739ec4d39e514005efd5f4b26aab8e4e77d1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-05.csv.gz",
+      "bytes": 142927167,
+      "sha256": "a140c21a40444fa5e036d1ba00c60f388bcecda12e6ed26e12777cce5500cf1f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-29.csv.gz",
+      "bytes": 140005243,
+      "sha256": "027c25dd2974f8733b83736d1e59529a4cfd2eadf55d9f5cc814b5087a552348"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-12.csv.gz",
+      "bytes": 140763997,
+      "sha256": "9f4379d38d9fec87f2c8dcfd85de49a1f3c668ca7b6e77fdfbbc0566e29fbefd"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/08/2025-08-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/08/2025-08-28.csv.gz",
+      "bytes": 141352675,
+      "sha256": "bde481a8a565abadb672719507b3a49a5fb6d6afa7fe047c26cc6885ac76c442"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-15.csv.gz",
+      "bytes": 141376679,
+      "sha256": "6b8d9f8cf35995139e739dcd2e2ce2330b0be8a8023dae65e2764e0c5ab96c8e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-10.csv.gz",
+      "bytes": 142536575,
+      "sha256": "6c98cb707652a8bc75ae97fb2206a0503476d3d0cb6bb54ec3ade778e0ac89f2"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-09.csv.gz",
+      "bytes": 143356147,
+      "sha256": "0b14734336b78ec4dc82ed39420532d7999889c66f15bce092ba66fa5fdc72e2"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-08.csv.gz",
+      "bytes": 142388763,
+      "sha256": "9a11e7facaf706b95cbc40fb13298e4b973d46bd7b03ed6ab0e936ed5c94ff4c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-19.csv.gz",
+      "bytes": 141732446,
+      "sha256": "e9b645f7628d15d3a5d1e0b9997f4491d2f674b414b14a4a76e5b8f327d6349e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-16.csv.gz",
+      "bytes": 142611995,
+      "sha256": "123abf85e59b8342e6b0e0c15a5c1673a06d0e445526e781f2392f9232921c2c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-22.csv.gz",
+      "bytes": 141738736,
+      "sha256": "d1cd3bae8c921790b4545b9731a3e293b4c11acf2f7ccb199bd3c525b9bcf266"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-11.csv.gz",
+      "bytes": 143509440,
+      "sha256": "b2454686cd97adc646a885f88fef2b47024e53e586d22deebdada33d6f1e033c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-18.csv.gz",
+      "bytes": 144184424,
+      "sha256": "6921abf1174bbea37f8b0f62e6322c0c16b96aa88504aa587541feb9f108e888"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-24.csv.gz",
+      "bytes": 141893326,
+      "sha256": "3131b999a222a107bb4412f33e6bae2dd538f918d11e09c7e4544d2db2591984"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-23.csv.gz",
+      "bytes": 141932428,
+      "sha256": "64c3917086ced689e4705c7e72c560132519c2764cd6bce14c055b4cdff19e9d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-26.csv.gz",
+      "bytes": 141525643,
+      "sha256": "f06751401987c8fb5526b83542a0fd080ef4e8c36e8703cfa9491e4d7b2bf4cd"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-29.csv.gz",
+      "bytes": 141632376,
+      "sha256": "8338d618531639e2e9c6ed2ef7cee75cb4275cff5a39841c6fe46bc32530d305"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-30.csv.gz",
+      "bytes": 143201594,
+      "sha256": "a0e3677bf8e8d4a43d600f19a4b51d392637eba8577b3c5706cb4d6c116f8626"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/09/2025-09-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/09/2025-09-25.csv.gz",
+      "bytes": 144482619,
+      "sha256": "6d4f071fd527da80e6f7718fe6d5234a893d2bd0d92f0267e9d0189814f1f9c5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-06.csv.gz",
+      "bytes": 142542603,
+      "sha256": "44feb01279f28fce7ebb4201dd5d224aa01441b3624e457dd7fc67f9f1907a72"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-03.csv.gz",
+      "bytes": 141108228,
+      "sha256": "553b6fd30b57e9439a9a793006b5ea4482b04f2e85914c2be9e7c817a4640f69"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-01.csv.gz",
+      "bytes": 143199586,
+      "sha256": "13f6239f1c0c82c0723fac8f904fe88358eeca4e8b46917f367805885176687b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-07.csv.gz",
+      "bytes": 141325496,
+      "sha256": "65f54aed36b71750aac24f4d658bc3f3104a1ce9182bcaa494ddc7bac4cc0865"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-02.csv.gz",
+      "bytes": 142704746,
+      "sha256": "92320f9a2b8a6764965529c9f8f08aa1da317dae7ea62f7bf8339754de89922d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-09.csv.gz",
+      "bytes": 143256021,
+      "sha256": "a02a8e8d00cf3bd554a2363262ee090ae297e41cda0ebb84e8bdf7414f36bd99"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-17.csv.gz",
+      "bytes": 142907583,
+      "sha256": "32deca290de1cd603788e75cd9ece59e9018ea3276e1bc09fe6cf9b888dcb645"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-08.csv.gz",
+      "bytes": 141900423,
+      "sha256": "5d07292a2982fd39cbf5e9b1c91d8ed44b6be56de19664048307022bf8dd3876"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-20.csv.gz",
+      "bytes": 142003801,
+      "sha256": "33eb51c3eca0b5133f2a273cabd63a594ad9896982efc17b470758d141843a35"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-16.csv.gz",
+      "bytes": 145072819,
+      "sha256": "4238165e96bd97474a86b046f778d68f9ffac9d722342e7168cbe14c8e0f422a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-21.csv.gz",
+      "bytes": 143341627,
+      "sha256": "0402c70c0dadc0bd450680816aef884e2b82bc4e0482db6751b0b91c49d0cee2"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-22.csv.gz",
+      "bytes": 143506849,
+      "sha256": "77e67b28f07a7630efe612a87dc26f83805eeaa52bd375679407d53c058b3a2f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-13.csv.gz",
+      "bytes": 141176930,
+      "sha256": "46ff4a248a85b1dfec89a1a50f3cc1281e033af65b5a4d57fbf8c341b5c691a9"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-14.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-14.csv.gz",
+      "bytes": 144333274,
+      "sha256": "af49423f681ac02787dd02121f4f9d6490afb6f7a3530f9d5030e0deac5bd6ff"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-10.csv.gz",
+      "bytes": 144591391,
+      "sha256": "4a2baeb788a3cd546eb5eea8ec4513a2466a7ff7d5234a3a07d348846beec147"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-15.csv.gz",
+      "bytes": 144369030,
+      "sha256": "3dca590c18ad833298f4de51a63b8223de77d0f10d03c6f840e8b9197c79d831"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-24.csv.gz",
+      "bytes": 140854028,
+      "sha256": "b2a53690f8817231cddd6089b9e1ffa88a40c265989da85398e74477441ff862"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-27.csv.gz",
+      "bytes": 142840891,
+      "sha256": "a41e19e624af03bf0847fe280cc94ce9fba43923bb14cc5abeacc26a8085dc24"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-23.csv.gz",
+      "bytes": 142389123,
+      "sha256": "880d536a4292833e0164414b7507b6c51e75f8205e7bea0fe8974feb749896cf"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-28.csv.gz",
+      "bytes": 144521657,
+      "sha256": "bda6c27e8a024691083860b151bb9fd604832b6b5cfde17de20c033914c5c8d1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-29.csv.gz",
+      "bytes": 145410662,
+      "sha256": "9697fb7516c43b89783273619e5c57321ed75ddae1c2edca62eed8365c23f895"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-03.csv.gz",
+      "bytes": 143856987,
+      "sha256": "d48cc4368d9688b31564383399be31edae693c445b17e6ae429c6c8d47f86d35"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-31.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-31.csv.gz",
+      "bytes": 143578967,
+      "sha256": "0f8128eefd361985f9238881105cc69d3892ee38e9c472f5211ac642a4206377"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/10/2025-10-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/10/2025-10-30.csv.gz",
+      "bytes": 147439308,
+      "sha256": "498cef90e9b517253d04f7cb6416e6e44a6737f0ad4c88cfada8a7e7514fc467"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-04.csv.gz",
+      "bytes": 145773995,
+      "sha256": "80735e6e3b500af6be95e86a6d3600084811d2797a8127898505d45586c91c67"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-07.csv.gz",
+      "bytes": 143490687,
+      "sha256": "ac45d419b1a570bcf413b399bd9b180da5ea9786f160def142863bae21e48a12"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-10.csv.gz",
+      "bytes": 144344493,
+      "sha256": "52f60b0009864c705efcff4c16d95062ddcaf91bc62df0659a289892ca9d47cb"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-06.csv.gz",
+      "bytes": 146249947,
+      "sha256": "52f8969f641d72b50be7889b2c71ceca1cdcdffc6a77da217d4ae172ac122656"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-05.csv.gz",
+      "bytes": 145348879,
+      "sha256": "b943ff818f5e3da8544c2c3dc4b7aadfa108a58d6aadb122b736721d3e6c044a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-12.csv.gz",
+      "bytes": 143982909,
+      "sha256": "1abec92a9c105f0505fc4eb94a5e196acf25cc8ed50151b703f366067c35b061"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-11.csv.gz",
+      "bytes": 143113797,
+      "sha256": "78e10c81a736ee55407cfcddc0046ba3ecfdaaefca0463a3fbfefeadb5eb3d36"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-27.csv.gz",
+      "bytes": 103853347,
+      "sha256": "41d032141e4e21e2c265c2ca14da11b98296658a75f9b4221561a2aeb13360d6"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-13.csv.gz",
+      "bytes": 146500464,
+      "sha256": "d0ccfbbcf687de7cb4765a1945a74f791cc4b1b51aa92a4e24555b18507ac914"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-14.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-14.csv.gz",
+      "bytes": 144318947,
+      "sha256": "4c404356400c3bf9f57ac04ed00cc09ca017e2cf8f39efa38fe021d3d5e63217"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-17.csv.gz",
+      "bytes": 144503599,
+      "sha256": "a395c4ef7a516d85637622d5b823803f7c925ca7ef8343668590c4ab2ece97ca"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-28.csv.gz",
+      "bytes": 122286169,
+      "sha256": "bc36d9cac36937af72ea6f5f9a225a80ff2adced7e8d53d89b0f4c5dc8563807"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-20.csv.gz",
+      "bytes": 146896870,
+      "sha256": "64d35a47973df9791215b23d09e82086257d82c291a32b79a0dd06b2fac72614"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-26.csv.gz",
+      "bytes": 143979896,
+      "sha256": "39afeacdea1c7e36ebbf9a924b391f13a0b425e34dcb36de1dc34c6d7dee6e47"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-19.csv.gz",
+      "bytes": 146247137,
+      "sha256": "183dfa5b5ed2f0b2f68ef30d1a4c2fc093e67885fd5adebf70b1baa3f4b0723d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-18.csv.gz",
+      "bytes": 145842398,
+      "sha256": "7bc994adf990cf6a89957e75b7f6d3314a12146ba28154394928195027d88e5d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-21.csv.gz",
+      "bytes": 145999284,
+      "sha256": "15220326f06383e703c74dfae36c67f99e2474af2f604309cdebd73bc1cb07c1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-25.csv.gz",
+      "bytes": 145991821,
+      "sha256": "855d815fb944e228a481f8a6d2471b79c897c4e097087d77e0597f18915b4d5e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/11/2025-11-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/11/2025-11-24.csv.gz",
+      "bytes": 143914749,
+      "sha256": "09d21eb57cd78c9bab951e94a9cdb2b3428171f76ff39ee2272670fac59acc7f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-01.csv.gz",
+      "bytes": 144158180,
+      "sha256": "512eeae1db1562323532d03497294fdb5e1ed21c05f0a20148d4f9c8e9d4f295"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-02.csv.gz",
+      "bytes": 143579926,
+      "sha256": "5a4ac6a229a594e414acc3ebcdc80688d85255fcbe81f0c36688455bbf9edcc8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-25.csv.gz",
+      "bytes": 44868295,
+      "sha256": "eb9ee7b910b16c52dba5b4e8acec1b733953fd4559ade4600dbcafb1a9eaa80d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-04.csv.gz",
+      "bytes": 143975901,
+      "sha256": "551d15e3755da96c01e0e8f6d28ee919f9e082ad9a9002bdd2c370715f475df4"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-03.csv.gz",
+      "bytes": 143951143,
+      "sha256": "87fe77d8a3216d1b2860f83fbfa57114679bfb2c2425dabc0fd496a600a3bcc7"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-08.csv.gz",
+      "bytes": 143600838,
+      "sha256": "b2c0423e4edf50bac3323f509242af8b46053b3812705c765a6ed66e783ff482"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-05.csv.gz",
+      "bytes": 140040755,
+      "sha256": "31781fe2a0bcb2e14eb67cf5a1223b9bfb3d0b1406bb5e1d5dc3b5e8e67aa979"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-16.csv.gz",
+      "bytes": 144687555,
+      "sha256": "669f5a56a4c6cdba33636c23c91338c069a525802a12423f15a7edd2e1349d67"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-24.csv.gz",
+      "bytes": 112078396,
+      "sha256": "35b8fb3b6e275e1fb9527e678b685bde2f1f50167605eae61c6b6b1916cc070f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-09.csv.gz",
+      "bytes": 144184044,
+      "sha256": "dc6dfda820229615d708e8d61352f1219f6a9bb5b53cf0fffc5fb9ddae1cf030"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-12.csv.gz",
+      "bytes": 142748156,
+      "sha256": "dcaeedcb017ceb01cf2cb387fa0e848888a3323d834e6f902cb3d291cf41eef6"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-31.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-31.csv.gz",
+      "bytes": 127344873,
+      "sha256": "8d80f59c3e3da07a7df536d7b207cf1c1bdf3da7d26605ec8a1856541896a9c2"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-10.csv.gz",
+      "bytes": 144405895,
+      "sha256": "1c122016cbbb1a872fcd2ba009cea18f75df5e834530c794786a5fe08137d8fe"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-22.csv.gz",
+      "bytes": 143222147,
+      "sha256": "d9cc202d1797d613f93100a443fed63885616a54f0630087defe057ecbcef398"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-17.csv.gz",
+      "bytes": 145709230,
+      "sha256": "2a82398580dd4a1a9e01142929a89f7814ecf50745e31d29371976af128763d4"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-26.csv.gz",
+      "bytes": 122165521,
+      "sha256": "7b74c8c7159aeb5b3c89d1eb432619a3ce0a45477cc235d4ae38a774fc491173"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-15.csv.gz",
+      "bytes": 144536975,
+      "sha256": "28c2f3033494990c551445cc5f882ff9ff0d9b27a5a2e31dcb95784da53a3f8a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-29.csv.gz",
+      "bytes": 142397355,
+      "sha256": "c64b5b6239f74d21ff4dc639cdf37b333b1839a26e3b1becc95da2be79beddec"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-11.csv.gz",
+      "bytes": 146478093,
+      "sha256": "ab7140e6b6cd5a697aee9b8881c2777c7908572a725e024193ab95aa272ddad5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-23.csv.gz",
+      "bytes": 142446416,
+      "sha256": "4877a8937aaf4384bbb6c0c0c1807d74bf97e4b9dcb22fb00853922130adbb43"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-19.csv.gz",
+      "bytes": 141445843,
+      "sha256": "09469ef33455061345e25e8c3c2aa5d29abb5c3b17b9fb0f4a5fad6c2c9999dc"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-18.csv.gz",
+      "bytes": 145384692,
+      "sha256": "81e38666291565fe11f92eb52deec4e4634a224c83bf68c0ded8c6bff234a894"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2025/12/2025-12-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2025/12/2025-12-30.csv.gz",
+      "bytes": 140926856,
+      "sha256": "89da498b75e5474d04ae39727e21d479a403c5fbc30d3a94c359e59f68ba3446"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-01.csv.gz",
+      "bytes": 33322780,
+      "sha256": "db2984a06adc702df1c31fb9c294aa6192afb83046fd70e0ed2749b1f3d76ae4"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-19.csv.gz",
+      "bytes": 105816629,
+      "sha256": "bcaeca56d62d47c2ec2b21e04e470ec1ba7f436e5c3808e030c630e529bdec91"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-27.csv.gz",
+      "bytes": 147445468,
+      "sha256": "94f2a1cdc9b07138f55e5a5ef0e1b55e7d0d579768b54e8d816f16f26b789dcf"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-09.csv.gz",
+      "bytes": 143916750,
+      "sha256": "75cb720cf69e21cdb7ce12985ab0672166e106291ae1d21cc4743d25466f5cff"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-30.csv.gz",
+      "bytes": 147893290,
+      "sha256": "b2216701013275cf37842d301e9ad3721f4e33943c1d40a0bf4d1a110a69a995"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-16.csv.gz",
+      "bytes": 141971468,
+      "sha256": "a3534326d3e6e10afa4e0e5e67df1120d30d49015f8d74ea322b4aa35f9d0075"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-07.csv.gz",
+      "bytes": 146078323,
+      "sha256": "864da950e7a8d530ce28a37ce2e21c41b223afd99c93eb02fed17b9d8a9dec8e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-02.csv.gz",
+      "bytes": 140395927,
+      "sha256": "ded587a9f70d8f7596949c677b689c7002b173370491a4889fb3e83d6de25558"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-14.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-14.csv.gz",
+      "bytes": 146829605,
+      "sha256": "dccf428c24e721d334c2602b1772ddd2616c10b5ae40cddfbaa3af91177302cc"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-15.csv.gz",
+      "bytes": 145653130,
+      "sha256": "d8b6789f2a2532be0b87a66af40a92e285698423c55d70ed1d2694f5c46fe9e2"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-02.csv.gz",
+      "bytes": 149486099,
+      "sha256": "a956bfa2b3c470ae48852531a4be1b8d2c20836633cdad85d3a9d611ae0e5daf"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-26.csv.gz",
+      "bytes": 145379459,
+      "sha256": "af5fae921dae3f51bb5032445451824803fbe35fc1f3fdbe09738e818fa53efe"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-28.csv.gz",
+      "bytes": 148104238,
+      "sha256": "b7d3a036beb1e1e6e52d5a9ffd517327fbcec79861d88ff856fba7dd8e0c3975"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-03.csv.gz",
+      "bytes": 149692859,
+      "sha256": "6a48484eca4914bfe8232d5847e275a0966e87b6bf7900a0f5f6fe518f9be8bc"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-08.csv.gz",
+      "bytes": 145661468,
+      "sha256": "6c215cbe936ff84f7ce0a7cf9057916ad6bd9f877edbf090626576a877067c58"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-22.csv.gz",
+      "bytes": 145899830,
+      "sha256": "9cab850ee0d2cd79fd68066b600e8a5e6db3d8ce81757fc88c26502e75125adb"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-29.csv.gz",
+      "bytes": 150157454,
+      "sha256": "c1e7a6ceac245e62f27c2d1ed847ddea6a90c8deb5be8cb60e0b72da3a114c20"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-05.csv.gz",
+      "bytes": 147133149,
+      "sha256": "35cbe269c4330f39a3f23df983295c690299ff1111c9507c5d6af7f24efee8de"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-23.csv.gz",
+      "bytes": 143830646,
+      "sha256": "77809f0ce31bec29abb2111daaa049539b4729470e440274398755a55bac2ab8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-20.csv.gz",
+      "bytes": 147236437,
+      "sha256": "d6559434596e10156fbd610e1ca7fa22981b267fbd3ac877c37fde22e7743891"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-13.csv.gz",
+      "bytes": 146168389,
+      "sha256": "48c75ee4ada8eff6ee4bf3494a0c913ae788b6cae3371ae142a0071227e27e9b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-21.csv.gz",
+      "bytes": 148091781,
+      "sha256": "3bea1291a20467fca59af8a30a2af10ba8a0ebefb6d6841714f3d0f68af448fe"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-06.csv.gz",
+      "bytes": 144055585,
+      "sha256": "2c4248b227c1ae0ec8b05b2dc4e9d074962f78dd290ac8c7fedb7dda8c81ec78"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/01/2026-01-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/01/2026-01-12.csv.gz",
+      "bytes": 144780098,
+      "sha256": "6cab3e7adb99cf7f644aa10efc2d186b505f01ba229aa22e9c26479cc5aedd42"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-04.csv.gz",
+      "bytes": 150899497,
+      "sha256": "c253ffda20ee7b1e0748cc34c8625b3dce09379c8ef7e4c61e096f3c92cb0a2e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-16.csv.gz",
+      "bytes": 100987796,
+      "sha256": "84334dde16ef6e03c79de30f01e6c26289c712e7fcbb0cfc2e216099b34cc5ae"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-06.csv.gz",
+      "bytes": 146142347,
+      "sha256": "23c5105518280bf2cf16321dd67b7ade70dcf454c76067e8874f387da2983b58"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-05.csv.gz",
+      "bytes": 151285184,
+      "sha256": "15b46f9a4f4e2186db0a5b75f66e7317c3eda1c1cbd7e883353102d1c8804380"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-25.csv.gz",
+      "bytes": 147038529,
+      "sha256": "504756af51febfd72e7d5d5125d9a7b08bf29706e82691e8689f4a782d2a00f3"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-09.csv.gz",
+      "bytes": 148648724,
+      "sha256": "95c641c7cf70e7be47e6b6642fae616c3b9525cb00e96f5df6e8ee9850d7234f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-19.csv.gz",
+      "bytes": 146032969,
+      "sha256": "d3220c6e64973857b09c3702a31938069080d3f29d5d3b911a7e312dd00dfa9a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-17.csv.gz",
+      "bytes": 145127881,
+      "sha256": "a2915572bab89b29ee1fa0e80ba860467df710f485760e9bd73b2593d6b9ea21"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-13.csv.gz",
+      "bytes": 146134750,
+      "sha256": "e11669582d938299f65ac36b7179e6a984000cab9adb4c176cec7857c5fe07d4"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-18.csv.gz",
+      "bytes": 144657686,
+      "sha256": "7fa5ea797326262e7e51b8ac762b82b699189e1ded8b233d23f1d3bf231b8045"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-10.csv.gz",
+      "bytes": 146698368,
+      "sha256": "0ae0973eb8a336499b10396d463abb2b8d786f95d5012bf95c1713a825c8e58b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-06.csv.gz",
+      "bytes": 149786692,
+      "sha256": "135f7a47db5271005845cbdf8cc74eae3432d3104294043c3be23d1ca14404e3"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-03.csv.gz",
+      "bytes": 154544375,
+      "sha256": "8aa9eebe299204c7b75f0b317a8b225e08cd6885795d5f310a30cdbe120f8026"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-20.csv.gz",
+      "bytes": 145035295,
+      "sha256": "cffa5d2fba94b1503825285c5f7c0221d3690d8f112a924b69dd1c36775684b5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-26.csv.gz",
+      "bytes": 148095094,
+      "sha256": "f439bb86d64fc27f55cc1c93fb4ce3d6ad25bc1ca239a44a6dbf3be0918c14d9"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-05.csv.gz",
+      "bytes": 152901953,
+      "sha256": "476621e30ca25f5e0a5b1ac59a13a1cbecce992295588f57594c51386e88de58"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-11.csv.gz",
+      "bytes": 149398317,
+      "sha256": "c653fa79fa63b950dca4bcda80beb4de1d1401d9b5485d273257a37511c09baf"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-27.csv.gz",
+      "bytes": 145756516,
+      "sha256": "0973a12ed7629c7761f4cfe641ffa90998b985814427d2503bd03248c7138137"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-23.csv.gz",
+      "bytes": 147131201,
+      "sha256": "8530c80994471ca6de693109e283c9ad0305d62dcb511e497ff03b55a52dfcbd"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-02.csv.gz",
+      "bytes": 152437379,
+      "sha256": "199d89e1a7e655edf016c8f27ffe17d36311d48eaf33f1e756dd9eccfecafcc1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-04.csv.gz",
+      "bytes": 151173238,
+      "sha256": "98e05911832f6b0a34723aeab31532014b775dcff2416759d2f4c7df4bad9d66"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-24.csv.gz",
+      "bytes": 146901216,
+      "sha256": "d27d87273d5211e9a03551e61d2011e249ae20fe55adf4befc7e12f58b404633"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-09.csv.gz",
+      "bytes": 154424343,
+      "sha256": "862de32356f436edbea363525bd26fa0238eb75c3316d25b20cd82936e5019d1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/02/2026-02-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/02/2026-02-12.csv.gz",
+      "bytes": 149583080,
+      "sha256": "fe2ac5d0db9e2dc1ff6983976d7ea9c394b398b2cc5e0d1624f426e261cbecd5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-10.csv.gz",
+      "bytes": 152325783,
+      "sha256": "48f425966a26048e24999d0c24bc897b77fbb3671bf20ff7ca707eaaeb606efd"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-13.csv.gz",
+      "bytes": 150566110,
+      "sha256": "f6f3cb72bbe7fb5f67f28fee511162df581578a69f64fa7844c4b890a4214567"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-12.csv.gz",
+      "bytes": 151445824,
+      "sha256": "b88668926c02801346a562e0f8494feb9b020fb1589581407b36a9bb8e88fd06"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-11.csv.gz",
+      "bytes": 150880834,
+      "sha256": "5374cb776740e969f3300d37a4be3456261a200b777219241f1b682734fbca5d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-18.csv.gz",
+      "bytes": 150407504,
+      "sha256": "3d2cc9751d6d77e920ac729cafa0dd3770ca2da8e5dc9c0fef3d003c6c1cff73"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-03.csv.gz",
+      "bytes": 80551226,
+      "sha256": "eca8ca9abd300e6600bcab5375acc7cca2586154930ccaabb1a5ed521d0f3727"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-16.csv.gz",
+      "bytes": 149010105,
+      "sha256": "a1db98ba23fdb7fa7af2cd0e1360429cd9b898e4f1504c915df9a04b41a5e8f5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-20.csv.gz",
+      "bytes": 149793862,
+      "sha256": "fbf97f37be46d87ababed802eab921b48b463e74ef4873be3113b7835e7f7c4d"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-17.csv.gz",
+      "bytes": 148686082,
+      "sha256": "751204821b23b993affde8d2b94f2cc3aedb13441bb3fcf7e02f8e51cf349ebc"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-19.csv.gz",
+      "bytes": 151935142,
+      "sha256": "098442d04bae3df73d6fdc493009715555015da014247d71c80c64e55937c1b3"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-23.csv.gz",
+      "bytes": 155298012,
+      "sha256": "a5312c28ec17a74702b3757307c7bd1fa21979d754acdcff4ab81bf4b6ba18b1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-24.csv.gz",
+      "bytes": 151548431,
+      "sha256": "6402c75c243bbf73a50a08a6e6c5127ffecb646c395a55e7f72c390b042204e1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-30.csv.gz",
+      "bytes": 148052348,
+      "sha256": "d5fc642a5fd721d2bdd0a51cca7c9471a5c72c554961f1c0bb0cb1795cba87c5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-25.csv.gz",
+      "bytes": 150442492,
+      "sha256": "622e7146b25047e28c50d0b27987e4c67a40cd15bb1ef496760f962c233d029b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-26.csv.gz",
+      "bytes": 149094129,
+      "sha256": "dd523bc84aca407208bfa141d255bd3ba3e61560b90aa89a6702922e85974af1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-02.csv.gz",
+      "bytes": 144677832,
+      "sha256": "bcc1b7ab9e7148f5ecbc60b4a66e60225083346a3f1ef095bc16aa4ab291bddb"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-06.csv.gz",
+      "bytes": 129377812,
+      "sha256": "a9c5d30577acd6c5ba24665388af55b5207b2912cda2d7694f288fb0d0c6889f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-01.csv.gz",
+      "bytes": 148889356,
+      "sha256": "3d9c005fde4cf5ed9f631959c3b7379a697fb3676bfcab1e6d86eaa8dbf7dfb0"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-27.csv.gz",
+      "bytes": 149139576,
+      "sha256": "7b70de4825f6c8c4d25f4785df8891ed140fe0d131c9c657dc98c4d804e25805"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-09.csv.gz",
+      "bytes": 146845214,
+      "sha256": "e3e21cc1ef03790fd1744dd3d387500a6e0299dc7d4822c4eb533ebc1040d98c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/03/2026-03-31.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/03/2026-03-31.csv.gz",
+      "bytes": 149913272,
+      "sha256": "6c04b627dd72f8316057b99073a8a4086bdf86467831a0485dbbcac5fa5a0288"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-07.csv.gz",
+      "bytes": 146037304,
+      "sha256": "4a38c301646a04f20377c13ab19b2e67f57e00d4d17db42d7fc0727016deca14"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-08.csv.gz",
+      "bytes": 149601835,
+      "sha256": "e280422d1738d383d50ca8e457d3f0768e576f476a5b557823e34b72dfb2d1f8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-10.csv.gz",
+      "bytes": 144621611,
+      "sha256": "87a9c0834b5debce6e89c44cc35f20f4d6adf4382ab3c2a6d965ccb3041d6c11"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-14.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-14.csv.gz",
+      "bytes": 145730714,
+      "sha256": "b5863f477026539b7e9789358375fd9ac3bbe9d030a873adc4d62e5646640eab"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-20.csv.gz",
+      "bytes": 145678718,
+      "sha256": "a5d7e04ce134f3bc7ddd652a3f5307593a16dad44d39a7ef1b41538721871e14"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-13.csv.gz",
+      "bytes": 145811851,
+      "sha256": "3106d50f0c331a9ccd78b0735942f67214fee73d8334e428446ee304ef649a82"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-15.csv.gz",
+      "bytes": 145670165,
+      "sha256": "145e1a11d02cbfd4163179f3fe0e13c13b832170d4b0d34c5dfc369ce370318f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-16.csv.gz",
+      "bytes": 146129196,
+      "sha256": "edf3721f3d8b4ce3e1f7d9856906758c7001966421f51fc990afa7b9ad36725b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-21.csv.gz",
+      "bytes": 145684132,
+      "sha256": "32f255e79b61fa2b571228d39aca60faeda2832744b5d38f62f50e439bee4bb9"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-17.csv.gz",
+      "bytes": 148784107,
+      "sha256": "2d6e0ea809594a0347bf62f80e7ed9a913cceb597f74cc39244460a4a91a3811"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-27.csv.gz",
+      "bytes": 144380035,
+      "sha256": "b9d8b55b19739b45e316cf547073709160104dfe1ae805cf8564e9a69d2bfb32"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-22.csv.gz",
+      "bytes": 144875003,
+      "sha256": "b88ce5c6fb0d20816b57ff1115aa4ffe4b25d21e783aceb802387afe7d6ebc0c"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-01.csv.gz",
+      "bytes": 130384140,
+      "sha256": "81342f2c9bc4e11bd1454487e4ba6e450d6fb6d3bfde01003b2ec0d5ee3e1a0f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-28.csv.gz",
+      "bytes": 146902387,
+      "sha256": "7880393e201f05e3b104f36b3483e14c29649886b76487158d35f5116f861321"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-23.csv.gz",
+      "bytes": 147001709,
+      "sha256": "15a0e95299c58fa647a3edc250cc43a85a14b84dcc57ea21155da877f814c5bb"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-24.csv.gz",
+      "bytes": 145540774,
+      "sha256": "542294103797c9710dc0f77940034e4578f760ccca4ae135bb157e611aa7da6e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-12.csv.gz",
+      "bytes": 148443403,
+      "sha256": "47134e8ed69ad909a7ea1e87804cab2b00ef4b199d9c06bbad812c6a9b6ae08b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-05.csv.gz",
+      "bytes": 144540265,
+      "sha256": "6433f377c346ee330e35aff669112d8ae3aade677a5141e947b3963a20d6acdc"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-07.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-07.csv.gz",
+      "bytes": 149538706,
+      "sha256": "16c1547130e85e83d0f235b810f6b219998068fe74121ad10255d3fcb1c0b91a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-29.csv.gz",
+      "bytes": 146717562,
+      "sha256": "71ef0d83089f0ff4950e63d66455c82fb9059a3e264dee91d1f963bcd8b3cf7e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-14.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-14.csv.gz",
+      "bytes": 142348489,
+      "sha256": "1383d631f24ab6c219dc3204c390109b93f3704525bb5b90e1d33ffd6f576df5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-11.csv.gz",
+      "bytes": 146446947,
+      "sha256": "a94d1dd57e8b2a05b2f120cb9c3e931b113637912bf7f003ff0651301c642c1a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/04/2026-04-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/04/2026-04-30.csv.gz",
+      "bytes": 150328154,
+      "sha256": "c809fd860df386343735897831247cfca0c6ec41568f56f48b7c9036b05e1874"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-06.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-06.csv.gz",
+      "bytes": 151481882,
+      "sha256": "d2dd243c02bd18cf6fdc66cb398ea9fde97d9d471e1146e8fec35a20a2509ac3"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-13.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-13.csv.gz",
+      "bytes": 146706642,
+      "sha256": "d8f8fd7dc1e16db20bf44a2ebc06e7a04db994cc3e28f71b950ad40ff748691e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-08.csv.gz",
+      "bytes": 146687211,
+      "sha256": "7f4bfadf5b51f759df419dec3d2c0e85190247037b919eeb5906fd11b87a375e"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-04.csv.gz",
+      "bytes": 146134217,
+      "sha256": "171fd5c7b5456469dcedb3ce3b2808875b9d2c2343fba860a46b19fa3c5d9ac1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-18.csv.gz",
+      "bytes": 147877911,
+      "sha256": "d5adc29676d84aa86347f140af4b08e0a6efeef98fae6972253b54cfac792406"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-25.csv.gz",
+      "bytes": 100662291,
+      "sha256": "f7a35ecefcd3e68d93e52de012abaee531e63c9098bc8fc128b5f98db31c5056"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-19.csv.gz",
+      "bytes": 147442716,
+      "sha256": "26f951edd0b663240b44b4c18a53534786185f22eea0481bf99bf601180c8331"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-15.csv.gz",
+      "bytes": 146880800,
+      "sha256": "656864a773f8c5a4801a7a6e85d5b9f8f3dd465bcd6ecaf5bb16e18f491a271b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-20.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-20.csv.gz",
+      "bytes": 148550088,
+      "sha256": "bcfd9e3dd752fa022f91f6d126efb8005c2a4915aeeef32142c32953a0f6ee81"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-27.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-27.csv.gz",
+      "bytes": 145280603,
+      "sha256": "9244d47963bb81d5d32cf0d4f258f4017b378c9192373b6ba54082e9b0aa105b"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-21.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-21.csv.gz",
+      "bytes": 147734238,
+      "sha256": "5a4bbf8957a947c67bdd3276968ccf5ce32e6b9f4ed83a244ce3429d9ed54740"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-22.csv.gz",
+      "bytes": 145124459,
+      "sha256": "f0f807168e188b1aa51ab010ac6cfccd37bb5c6e3694c38d977445784d0df7fa"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-26.csv.gz",
+      "bytes": 145099505,
+      "sha256": "186efd692eb396cbc0cf8432ee4dbfa047885183979843a43adebb8a64d37994"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-28.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-28.csv.gz",
+      "bytes": 146020996,
+      "sha256": "507da32f628d6bec559dc0a5f4df8c2c731869354e042ec1aba715b100abb2fe"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/05/2026-05-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/05/2026-05-29.csv.gz",
+      "bytes": 145544990,
+      "sha256": "32c4036d3caa95a252b4f3744699e93e045efa2f783fa798c1afc55bc657fc81"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-02.csv.gz",
+      "bytes": 145728386,
+      "sha256": "972a2d82532fa8146e517827538586a3c68b80f4d1818f8c8c48e865162a8431"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-11.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-11.csv.gz",
+      "bytes": 148735619,
+      "sha256": "b48c4c56f0b2043480c6e52dc77d68893d3030305e6bc17f63bc270679947ca3"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-09.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-09.csv.gz",
+      "bytes": 149295340,
+      "sha256": "29718e3f936a86afbe7db04762c611847a10ec5032e6ac95418b2a4d55672945"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-01.csv.gz",
+      "bytes": 146879022,
+      "sha256": "a0a643ace91c4631ff7aac2f767e0f98207a43f408555856e150ff6cd7e39d3f"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-12.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-12.csv.gz",
+      "bytes": 147715276,
+      "sha256": "73ca3afcda1617cac82fb0cdf31947328c03ffba736ed4840217fbcba5d7d410"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-04.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-04.csv.gz",
+      "bytes": 145722458,
+      "sha256": "04baf7575e4f87d795d05e82a556c86c65faeacb7697af42885ad76ef6ccebc8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-08.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-08.csv.gz",
+      "bytes": 147875687,
+      "sha256": "6c98776d6c6a7f18d87e2f37b8fe191297970a538463a55a00c250482205afe5"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-16.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-16.csv.gz",
+      "bytes": 145569386,
+      "sha256": "db8f20bf32022e24a6c56a5a88c85e508459c7b56d8081d3b659095fe1032168"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-05.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-05.csv.gz",
+      "bytes": 148633328,
+      "sha256": "63496e829121d86080448476f7f49b14c5635225ece00e74d2a4306c42274ea1"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-03.csv.gz",
+      "bytes": 147598787,
+      "sha256": "75c2f1f1211f93b4c89d22d21c148d1d2112d251ab8ce9759dadc42dd22a8a66"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-17.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-17.csv.gz",
+      "bytes": 147047913,
+      "sha256": "5cde79ed6f813636bc56969eb05008b93c3bc9145d302c9c7b35314dbb639167"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-19.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-19.csv.gz",
+      "bytes": 103265297,
+      "sha256": "b7bc9dbfdb7d685f5b8800e5fbd78d5457cdf85ad40c5e437f34ad7794ca9b31"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-10.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-10.csv.gz",
+      "bytes": 148957644,
+      "sha256": "898d7e52afae067615b47c441f0ada289163572942d42984cde8c4ab8993e4a7"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-15.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-15.csv.gz",
+      "bytes": 146425964,
+      "sha256": "64e2bc8dd4173f3a84bb670ee971cb174fc62314d5830772be7fa6955839013a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-18.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-18.csv.gz",
+      "bytes": 148363627,
+      "sha256": "ef4c08617472bd19ad4ed4b4dfa0996b7f439d8ffabbd03f24578a0845ddaa57"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-22.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-22.csv.gz",
+      "bytes": 146834223,
+      "sha256": "920f6df6f931bdb388858865467728452f340e108a2ad5136c51e3705f984340"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-23.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-23.csv.gz",
+      "bytes": 147707314,
+      "sha256": "a9824e5d187465cc570551c835e13b2eb850a434038c5524e0e81278b8605659"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-24.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-24.csv.gz",
+      "bytes": 148672662,
+      "sha256": "9a3fc886acae78477230448c4fdc73cf28cde2badaf3d8957497c765d821e19a"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/07/2026-07-03.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/07/2026-07-03.csv.gz",
+      "bytes": 104927774,
+      "sha256": "74ec922167100a454684f1c802c015d003e787ed21a2a1b8f9cfcacec0f77eef"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-25.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-25.csv.gz",
+      "bytes": 148544144,
+      "sha256": "8991ee2459ddf4f4108b5402f33d760bec82820b80bcacad93870e044a6ffef8"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-29.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-29.csv.gz",
+      "bytes": 145985840,
+      "sha256": "05a93d071d6690cd062a79094ceb3165b4b6fafc1796ce1dc544587fbb959219"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/07/2026-07-01.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/07/2026-07-01.csv.gz",
+      "bytes": 146020344,
+      "sha256": "422fc7689a24c6c229358c32e89edf1820666445207c17caf19800def1b4f074"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-26.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-26.csv.gz",
+      "bytes": 146911597,
+      "sha256": "940a799ff94d04b9e3d107ea8feead6f122b5ecb4fd4e4ec34542ad0801aa9f4"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/06/2026-06-30.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/06/2026-06-30.csv.gz",
+      "bytes": 146781354,
+      "sha256": "8903d92d38c939eca6d5189273dcbfcdd039b579f85e9ca7d9fb577137bd6f93"
+    },
+    {
+      "key": "massive/us_indices/minute_aggs_v1/2026/07/2026-07-02.csv.gz",
+      "source_key": "us_indices/minute_aggs_v1/2026/07/2026-07-02.csv.gz",
+      "bytes": 150109125,
+      "sha256": "be4e53c2e85c3eba54d559214736ceaa3fc87be6ece00c9f0037936f96fea3ae"
+    }
+  ]
+}
