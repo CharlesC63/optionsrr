@@ -16,7 +16,7 @@
 # rules never transition by-ticker objects post-hoc.
 
 lake:
-  bucket: optionsrr-research-lake          # CHANGED from optionsrr-massive-bars-569016464204
+  bucket: optionsrr-703-research-569016464204  # canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003
   region: us-east-1
   bars_prefix: massive-stocks/by-ticker    # CHANGED from "bars" (LOCK-045 §4.1)
   corpactions_prefix: massive-stocks/corpactions   # CHANGED from "corpactions"

@@ -8,7 +8,8 @@
 # Schema version: v1 (2026-05-17)
 # Composition: OptionsRR-planned 40-ticker universe (mega-caps + ETFs,
 #              full GICS sector coverage) UNION the 79 single names
-#              ingested in s3://optionsrr-orats-569016464204/ (LOCK-012).
+#              ingested in s3://optionsrr-orats-569016464204/ (LOCK-012;
+#              bucket deleted 2026-07-04 — successor per LOCK-045 am-003).
 # Overlap: 6 tickers (AMD, COIN, CRWD, NFLX, PLTR, WMT).
 # Account: 569016464204, us-east-1.
 
@@ -180,7 +181,10 @@ tickers:
 # ---------------------------------------------------------------------------
 
 data_status:
-  s3_bucket: "optionsrr-orats-569016464204"
+  # canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003.
+  # Predecessor optionsrr-orats-569016464204 deleted 2026-07-04; prefix layout
+  # below describes the legacy ingest and is retained as historical record.
+  s3_bucket: "optionsrr-703-research-569016464204"
   s3_region: "us-east-1"
   s3_account: "569016464204"
   s3_prefix_orats: "historical/"

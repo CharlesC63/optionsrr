@@ -12,7 +12,7 @@
 # remains in the default Standard tier.
 
 lake:
-  bucket: optionsrr-research-lake
+  bucket: optionsrr-703-research-569016464204  # canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003
   region: us-east-1
   indices_prefix: massive-indices/by-symbol
   manifest_key: _manifests/massive-indices.sha256
