@@ -80,10 +80,12 @@ from typing import Final
 import numpy as np
 import pandas as pd
 
-# Default S3 URIs (account 569016464204, region us-east-1, bucket
-# optionsrr-data-569016464204).  Override-able for tests via the keyword
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
+# Default S3 URIs (account 569016464204, region us-east-1; canonical bucket
+# per LOCK-045 am-003).  Override-able for tests via the keyword
 # arguments to ``build_feature_matrix``.
-DEFAULT_BUCKET: Final[str] = "optionsrr-data-569016464204"
+DEFAULT_BUCKET: Final[str] = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_PREFIX: Final[str] = "historical"
 DEFAULT_WINDOW: Final[str] = "2010-01-01_2026-05-01"
 

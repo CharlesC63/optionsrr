@@ -59,7 +59,7 @@ the CLI for backwards compatibility with any existing operator scripts but emit 
 python -m optionsr.data.historical backfill SPY VIX \
   --start 2010-01-01 --end 2026-05-01 \
   --source orats,orats_gex_real,vix_slope \
-  --out s3://optionsrr-orats-569016464204/historical/
+  --out s3://optionsrr-703-research-569016464204/historical/
 ```
 
 This backfills all three active sources for both SPY and VIX in parallel
@@ -72,7 +72,7 @@ When `--source` is omitted the CLI defaults to `orats,orats_gex_real,vix_slope`.
 python -m optionsr.data.historical backfill SPY VIX \
     --start 2010-01-01 \
     --end 2026-05-01 \
-    --out s3://optionsrr-orats-569016464204/historical/ \
+    --out s3://optionsrr-703-research-569016464204/historical/ \
     --source orats,orats_gex_real,vix_slope
 ```
 
@@ -110,7 +110,7 @@ Actual times depend on network conditions and vendor rate limits.
 python -m optionsr.data.historical backfill SPY \
     --start 2010-01-01 \
     --end 2023-12-31 \
-    --out s3://optionsrr-orats-569016464204/historical/ \
+    --out s3://optionsrr-703-research-569016464204/historical/ \
     --source orats \
     --force-refresh
 
@@ -118,7 +118,7 @@ python -m optionsr.data.historical backfill SPY \
 python -m optionsr.data.historical backfill VIX \
     --start 2010-01-01 \
     --end 2023-12-31 \
-    --out s3://optionsrr-orats-569016464204/historical/ \
+    --out s3://optionsrr-703-research-569016464204/historical/ \
     --source uw_gex \
     --force-refresh
 ```
@@ -150,14 +150,14 @@ Run after the backfill completes (or at any time to check status):
 
 ```bash
 python -m optionsr.data.historical verify \
-    s3://optionsrr-orats-569016464204/historical/
+    s3://optionsrr-703-research-569016464204/historical/
 ```
 
 To verify only the LOCK-006 5-vector sources (recommended, and the default):
 
 ```bash
 python -m optionsr.data.historical verify \
-    s3://optionsrr-orats-569016464204/historical/ \
+    s3://optionsrr-703-research-569016464204/historical/ \
     --source orats,orats_gex_real,vix_slope
 ```
 
@@ -183,7 +183,7 @@ schema-invalid.  Lead-C must not start Stage 1 until `verify` exits 0.
 ## Expected S3 file layout
 
 ```
-s3://optionsrr-orats-569016464204/historical/
+s3://optionsrr-703-research-569016464204/historical/
   SPY/
     orats_cores_summaries_2010-01-01_2026-05-01.parquet   # active
     orats_gex_real_2010-01-01_2026-05-01.parquet          # active (PR-P.0.7)
@@ -213,7 +213,7 @@ safe at `/tmp/optionsrr-backfill/<key-path>/`. Recover with:
 ```bash
 python -m optionsr.data.historical upload \
   /tmp/optionsrr-backfill \
-  s3://optionsrr-orats-569016464204/
+  s3://optionsrr-703-research-569016464204/
 ```
 
 The subcommand walks the local tree, uploads each parquet to the

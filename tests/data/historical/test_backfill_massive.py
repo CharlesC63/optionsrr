@@ -344,8 +344,8 @@ class TestPaths:
         assert m.endswith("^SPX_indices_2024-12.manifest.json")
 
     def test_canonical_bucket_locked_to_lock014(self) -> None:
-        assert CANONICAL_BUCKET == "optionsrr-data-569016464204"
-        assert CANONICAL_OUT == "s3://optionsrr-data-569016464204/historical/massive/"
+        assert CANONICAL_BUCKET == "optionsrr-703-research-569016464204"
+        assert CANONICAL_OUT == "s3://optionsrr-703-research-569016464204/historical/massive/"
         assert VENDOR_PREFIX == "historical/massive"
 
     def test_asset_prefix(self) -> None:
@@ -961,7 +961,7 @@ class TestCli:
         assert any("^VIX/" in line for line in out)
         assert any("^SPX/" in line for line in out)
         for line in out:
-            assert line.startswith("s3://optionsrr-data-569016464204/historical/massive/indices/")
+            assert line.startswith("s3://optionsrr-703-research-569016464204/historical/massive/indices/")
 
     def test_dry_run_equities_lists_universe(self, capsys: pytest.CaptureFixture) -> None:
         rc = backfill_massive.main(["--dry-run", "--asset-class", "equities"])
@@ -971,13 +971,13 @@ class TestCli:
         assert any("SPY/" in line for line in out)
         assert any("AAPL/" in line for line in out)
         for line in out:
-            assert line.startswith("s3://optionsrr-data-569016464204/historical/massive/equities/")
+            assert line.startswith("s3://optionsrr-703-research-569016464204/historical/massive/equities/")
 
     def test_dry_run_ticker_filter(self, capsys: pytest.CaptureFixture) -> None:
         rc = backfill_massive.main(["--dry-run", "--asset-class", "indices", "--ticker", "^VIX"])
         assert rc == 0
         out = capsys.readouterr().out.strip().splitlines()
-        assert out == ["s3://optionsrr-data-569016464204/historical/massive/indices/^VIX/"]
+        assert out == ["s3://optionsrr-703-research-569016464204/historical/massive/indices/^VIX/"]
 
     def test_dry_run_local_uri(self, capsys: pytest.CaptureFixture, tmp_path: Path) -> None:
         rc = backfill_massive.main(
@@ -1066,17 +1066,17 @@ class TestCli:
 
 
 def test_canonical_bucket_locked() -> None:
-    assert backfill_massive.CANONICAL_BUCKET == "optionsrr-data-569016464204"
+    assert backfill_massive.CANONICAL_BUCKET == "optionsrr-703-research-569016464204"
     assert backfill_massive.CANONICAL_OUT == (
-        "s3://optionsrr-data-569016464204/historical/massive/"
+        "s3://optionsrr-703-research-569016464204/historical/massive/"
     )
     assert backfill_massive.VENDOR_PREFIX == "historical/massive"
 
 
 def test_parse_out_uri_round_trip() -> None:
-    is_s3, bucket, prefix, _ = parse_out_uri("s3://optionsrr-data-569016464204/historical/massive/")
+    is_s3, bucket, prefix, _ = parse_out_uri("s3://optionsrr-703-research-569016464204/historical/massive/")
     assert is_s3
-    assert bucket == "optionsrr-data-569016464204"
+    assert bucket == "optionsrr-703-research-569016464204"
     assert prefix == "historical/massive"
 
 

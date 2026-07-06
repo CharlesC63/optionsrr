@@ -127,3 +127,28 @@ Downstream manifest readers must tolerate these fields being absent (pre-L41 man
 **Operational rule:** Any vendor-mirror ingest that touches data near the plan's retention boundary MUST count and report object-level 403s in the manifest, and MUST NOT fail the run on them. Prefix-level 403s remain fail-loud (they indicate scope error, not retention).
 
 **Empirical validation:** 2026-07-04 smoke re-run — 126 skipped_existing (idempotent), 126 skipped_403_objects, 0 copied, 0 non-403 errors. Predicted boundary matched observed boundary exactly.
+
+## L42 — Doctrine drift is invisible until you cross-check bucket state against LOCK claims (2026-07-05)
+
+**Trigger:** Operator deleted 6 legacy S3 buckets on 2026-07-04 00:43–00:50 EDT
+(including `optionsrr-research-lake`, the M1.0/M1.1/M1.2 substrate). LOCK-045
+am-002 was ratified 2026-07-04 assuming `optionsrr-research-lake` still
+existed. The AWS reality and the doctrine ledger disagreed for ~24 hours
+before Phase 3.5 audit surfaced it via CloudTrail forensics.
+
+**Lesson:** LOCKs are append-only truth **as-of-ratification**. Bucket state
+is mutable and lives outside the repo. A LOCK cannot self-invalidate when
+external substrate changes; drift is only visible when someone actively
+compares `aws s3 ls` output against the LOCK's named buckets. Manifest
+tripwire (`lock_integrity`) catches doctrine-file byte-drift, NOT
+world-state drift.
+
+**Guard:** Any LOCK naming an S3 bucket, IAM role, secret ARN, or other
+mutable AWS resource must be paired with a `scripts/audit_substrate.py`
+run in CI that lists the resource and fails if absent. Successor
+amendments (like LOCK-045 am-003) are the only way to record substrate
+rename/delete after ratification — never rewrite the ratified LOCK body.
+
+**Cost:** ~24hr doctrine drift, M1.1 corp-actions reference lost (re-pull
+required), full drift-scrub PR to route all bucket refs through
+`OPTIONSRR_RESEARCH_BUCKET` symbolic constant.

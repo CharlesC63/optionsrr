@@ -1,5 +1,10 @@
 # OptionsRR Master Plan v2 — Δ Patch Document (2026-06-26)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Target:** `docs/master_plan/MASTER_PLAN_v2.md` @ `19b4a95` on `main`
 **Authority:** Operator commits each Δ as a separate signed commit. No PR; operator-only-write scope on `docs/master_plan/**` is being moved under CODEOWNERS in Δ8.
 **Format:** Each Δ specifies (a) the surface, (b) the line range to patch (one-based, post-pull), (c) the `pc files edit --old-text / --new-text` block, (d) the commit message. Commits are listed in dependency order — apply top-to-bottom.

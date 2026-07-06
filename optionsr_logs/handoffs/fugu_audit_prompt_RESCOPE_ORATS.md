@@ -1,5 +1,10 @@
 # Fugu audit prompt — OptionsRR M0→M4 ORATS-from-M1 rescope
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Mode:** READ-ONLY audit. Return findings only. Do not modify any files. Do not commit anything. Do not run subagents. Do not execute scripts. Do not write to S3 or to `optionsr_logs/`.
 
 You are auditing a build campaign for the OptionsRR autonomous-trading repo. Operator has committed to buying ORATS EOD historical bulk data. The campaign rescope pulls ORATS forward from a future M5 stage into M1 (substrate alive end-to-end). Five expert agents (Quant Architect, Data Engineer, Risk+Governance, Options Domain, Execution Skeptic) have each audited the rescope twice. Your job is to provide an independent second opinion grounded in:

@@ -1,5 +1,10 @@
 # Claude Code audit — OptionsRR M0→M4 ORATS-from-M1 rescope
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Mode:** READ-ONLY, code-grounded second opinion. No files modified, no commits, no scripts executed, no subagents, no S3, `optionsr_logs/` untouched.
 **Repo state audited:** `main` @ `ba6e973a12966ec8468096a8039a7f8816c0a267`. Working tree clean except two untracked files (`claude_code_audit_prompt_RESCOPE_ORATS.md`, `fugu_audit_prompt_RESCOPE_ORATS.md`).
 **Auditor advantage used:** direct repo grep/read, git history, and prior-audit memory (the 2026-06-23 six-dimension audit, obs 8281–8287, which actually *executed* the CI checks I am barred from running here).

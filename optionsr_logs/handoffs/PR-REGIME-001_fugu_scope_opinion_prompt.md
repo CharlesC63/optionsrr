@@ -1,5 +1,10 @@
 # PR-REGIME-001 — Fugu Scope-Reconciliation Opinion Request
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Role**: You are sakana fugu (codex CLI), acting as an independent technical reviewer for OptionsRR. You have **read-only authority**. Do NOT write code, do NOT open PRs, do NOT branch. Produce a written opinion only.
 
 **Operator**: Charles Lyding (`/Users/charleslyding/Documents/Projects/optionsrr`, main@`4a5cfd8`)

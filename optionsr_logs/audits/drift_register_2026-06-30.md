@@ -63,4 +63,16 @@ Row content below preserves each item's substance from its source; column organi
 
 ---
 
+## 2026-07-05 — LOCK-045 am-002 factually inconsistent at ratification
+
+- **Ratified:** 2026-07-04 (post `aa414f1`)
+- **Named substrate:** `optionsrr-research-lake`
+- **Substrate state at ratification:** DELETED 2026-07-04 00:47:52 EDT (before am-002 was written)
+- **Detected:** 2026-07-05 ~21:10 EDT via CloudTrail forensics during Phase 3.5 audit debrief
+- **Resolution:** LOCK-045 am-003 (bucket successor rename), full drift-scrub PR (PR-DRIFT-045-am-003)
+- **Consequence:** M1.1 corp-actions reference lost with `optionsrr-research-lake`; re-pull from Massive REST tracked as Phase 3.5 P0-Coverage
+- **Lesson:** L42 (docs/lessons.md)
+
+---
+
 **End of register.**

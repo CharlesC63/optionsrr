@@ -1,5 +1,10 @@
 # OptionsRR Checkpoint — 2026-06-26 02:02 EDT — M1.0 PR #174 READY FOR MERGE
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 ## Session position
 - **Last action:** Independently audited PR #174 (sakana fugu build of PR-ORATS-UPLOAD-001) against the Lead prompt §3.1–§3.6
 - **Next action pending operator decision:** Path 1 = merge directly · Path 2 = `--dry-run` then merge

@@ -234,8 +234,8 @@ class TestPaths:
         )
 
     def test_canonical_bucket_locked_to_lock012(self) -> None:
-        assert CANONICAL_BUCKET == "optionsrr-orats-569016464204"
-        assert CANONICAL_OUT == "s3://optionsrr-orats-569016464204/historical/"
+        assert CANONICAL_BUCKET == "optionsrr-703-research-569016464204"
+        assert CANONICAL_OUT == "s3://optionsrr-703-research-569016464204/historical/"
 
     def test_source_prefix(self) -> None:
         assert (
@@ -556,7 +556,7 @@ class TestCli:
         rc = backfill_orats.main(["--dry-run", "--ticker", "SPY", "--source", "strikes"])
         assert rc == 0
         out = capsys.readouterr().out.strip().splitlines()
-        assert out == ["s3://optionsrr-orats-569016464204/historical/SPY/strikes/"]
+        assert out == ["s3://optionsrr-703-research-569016464204/historical/SPY/strikes/"]
 
     def test_dry_run_full_universe(self, capsys: pytest.CaptureFixture) -> None:
         rc = backfill_orats.main(["--dry-run"])
@@ -696,8 +696,8 @@ class TestCli:
 
 def test_canonical_bucket_locked() -> None:
     """Hard guard: a typo can never silently retarget the LOCK-012 bucket."""
-    assert backfill_orats.CANONICAL_BUCKET == "optionsrr-orats-569016464204"
-    assert backfill_orats.CANONICAL_OUT == "s3://optionsrr-orats-569016464204/historical/"
+    assert backfill_orats.CANONICAL_BUCKET == "optionsrr-703-research-569016464204"
+    assert backfill_orats.CANONICAL_OUT == "s3://optionsrr-703-research-569016464204/historical/"
 
 
 # ---------------------------------------------------------------------------

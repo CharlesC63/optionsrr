@@ -1,5 +1,10 @@
 # Fugu audit — RESCOPE_ORATS
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 ## 1. Repo reality
 
 - **Source availability is a hard limitation:** I found the two audit prompts in the repo root, but I did **not** find `OptionsRR_BuildCampaign_RESCOPE_ORATS_from_M1.md`, `OptionsRR_BuildCampaign_M0_M4_MassiveOnly.md`, any `expert_audit_v2_*.md`, or `expert_audit_v2_synthesis.md` in `/Users/charleslyding/Documents/Projects/optionsrr`, under `/Users/charleslyding` at practical search depth, or at `/home/user/workspace`. This audit therefore grounds the v2-synthesis items listed in the prompt against the repo and ORATS docs, but cannot verify the actual wording of the missing memo/synthesis files.

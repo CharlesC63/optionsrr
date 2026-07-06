@@ -33,7 +33,7 @@ append-only evidence branch so the proof chain survives local catastrophe.
 | `optionsr_logs/trial_manifest.json` | `research_mirror/<host>/optionsr_logs/trial_manifest_<UTC>.json` + `.latest` pointer | **Yes** |
 | `data/cemetery.parquet` | `research_mirror/<host>/data/cemetery_<UTC>.parquet` + `.latest` pointer | **Yes** |
 
-Bucket: `s3://optionsrr-data-569016464204` (existing; no new Terraform required).
+Bucket: `s3://optionsrr-703-research-569016464204` (canonical per LOCK-045 am-003; predecessor `optionsrr-data-569016464204` deleted 2026-07-04).
 
 The `.latest` pointer object contains the S3 key of the most recent versioned
 copy as UTF-8 text, so recovery is always one `GET` away.

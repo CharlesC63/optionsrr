@@ -1,5 +1,10 @@
 # Regime NODE v0.1.0 — HMM-state → regime_label mapping gap (RESOLVED)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 > **Resolution:** PR-P.1.1 (Lead-C, squash `a93de15`, 2026-05-20) added
 > `state_map` and `crisis_rule` blocks to `src/optionsr/sleeves/_regime/spec.yaml`.
 > The mapping is `{0: chop, 1: high_vol, 2: trend_up, 3: trend_down}` with

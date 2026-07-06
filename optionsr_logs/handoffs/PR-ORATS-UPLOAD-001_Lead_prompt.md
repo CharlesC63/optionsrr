@@ -1,5 +1,10 @@
 # PR-ORATS-UPLOAD-001 — Lead Prompt (M1.0)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Campaign:** M1.0 — One-shot upload of 175 GB ORATS Historical Bulk to research lake
 **Parent doctrine:** LOCK-045 §3.1, §4.1, §4.4, §8.1, §8.2 (substrate topology + IAM split)
 **Parent commit:** `main@81bc4fe` (LOCK-045 RATIFIED)

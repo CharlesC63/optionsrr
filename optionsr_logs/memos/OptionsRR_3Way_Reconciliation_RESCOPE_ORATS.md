@@ -1,5 +1,10 @@
 # OptionsRR — 3-Way Reconciliation: 5 Expert v2 + Claude Code + fugu
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Date:** 2026-06-25 (14:00 EDT)
 **Repo state:** `main` @ `ba6e973a12966ec8468096a8039a7f8816c0a267`
 **Subject:** Final reconciled findings for `OptionsRR_BuildCampaign_RESCOPE_ORATS_from_M1.md`

@@ -1,5 +1,10 @@
 # PR-MASSIVE-TOPUP-001 — Lead Prompt (M1.1)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Campaign:** M1.1 — Massive equities daily-bars top-up writer → research lake
 **Parent doctrine:** LOCK-045 §3.1, §4.1, §4.3, §4.4, §8.3 (substrate topology, by-ticker partition, Path A storage class)
 **Parent commit:** `main@011aacd` (PR #174 merged — ORATS bulk substrate scripts shipped)

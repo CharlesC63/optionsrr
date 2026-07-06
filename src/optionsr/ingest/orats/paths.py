@@ -18,7 +18,9 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-CANONICAL_BUCKET = "optionsrr-orats-569016464204"
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
+CANONICAL_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 CANONICAL_OUT = f"s3://{CANONICAL_BUCKET}/historical/"
 
 

@@ -22,6 +22,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
@@ -83,8 +85,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--bucket",
-        default="optionsrr-orats-569016464204",
-        help="S3 bucket name (default: optionsrr-orats-569016464204)",
+        default=OPTIONSRR_RESEARCH_BUCKET,
+        help="S3 bucket name (default: canonical bucket per LOCK-045 am-003)",
     )
     parser.add_argument(
         "--aws-profile",

@@ -1,5 +1,11 @@
 # Research Data Lake — inventory (audited 2026-06-08, live S3 read)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** The three buckets
+> described below were deleted on 2026-07-04 (root-user consolidation
+> sweep). The active substrate is `optionsrr-703-research-569016464204`;
+> the layouts documented here are historical and pending a LOCK-047-era
+> rewrite. See LOCK-045 amendment 003.
+
 The canonical research data for OptionsRR lives in three S3 buckets (account
 569016464204, us-east-1), audited 2026-06-08 with a read-only listing + schema
 sample. **All research data is DAILY / EOD** — there is no intraday data in the

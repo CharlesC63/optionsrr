@@ -1,6 +1,6 @@
 {
   "account_id": null,
-  "bucket": "optionsrr-research-lake",
+  "bucket": "optionsrr-703-research-569016464204",
   "generated_at": null,
   "note": "Placeholder snapshot committed for PR review. Run scripts/bootstrap_lake_iam.py to replace account_id, role ARNs, and timestamps with live AWS state.",
   "roles": {

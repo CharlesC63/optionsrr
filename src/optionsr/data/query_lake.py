@@ -39,12 +39,14 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
+
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 try:  # charter §3.2 — use the decorator iff it is available with (version=, lock=)
     from optionsr.contracts import stable_contract
@@ -61,7 +63,7 @@ except Exception:  # pragma: no cover - defensive; decorator is expected to exis
 
 
 DEFAULT_CACHE_ROOT = Path.home() / ".optionsrr" / "lake-cache"
-DEFAULT_S3_BUCKET = "optionsrr-research-lake"
+DEFAULT_S3_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_S3_REGION = "us-east-1"
 
 # Valid query targets per LOCK-045 §6.6 — never the raw/ prefix.
@@ -203,7 +205,9 @@ class QueryLake:
     # ================================================================== #
     # Cache-freshness SLA (LOCK-045 §7)
     # ================================================================== #
-    def check_freshness(self, substrate: str = "orats-strikes", *, now: datetime | None = None) -> datetime:
+    def check_freshness(
+        self, substrate: str = "orats-strikes", *, now: datetime | None = None
+    ) -> datetime:
         """Verify the Mac-mini cache satisfies the LOCK-045 §7 freshness SLA.
 
         The SLA: the cache MUST contain yesterday's EOD data by 08:30 ET each
@@ -226,11 +230,15 @@ class QueryLake:
             )
         last = datetime.fromisoformat(ts)
         if last.tzinfo is None:
-            last = last.replace(tzinfo=timezone.utc)
+            last = last.replace(tzinfo=UTC)
         last_et = last.astimezone(_ET)
 
         now_et = (now or datetime.now(tz=_ET)).astimezone(_ET)
-        deadline_date = now_et.date() if now_et.timetz().replace(tzinfo=None) >= _SLA_CUTOFF_ET else (now_et - timedelta(days=1)).date()
+        deadline_date = (
+            now_et.date()
+            if now_et.timetz().replace(tzinfo=None) >= _SLA_CUTOFF_ET
+            else (now_et - timedelta(days=1)).date()
+        )
         # Roll a weekend deadline back to the preceding Friday.
         while deadline_date.weekday() >= 5:
             deadline_date = deadline_date - timedelta(days=1)
@@ -241,7 +249,7 @@ class QueryLake:
                 f"LOCK-045 §7 SLA floor {required_floor.isoformat()} "
                 f"(must contain yesterday's EOD by 08:30 ET). Agents MUST refuse to arm."
             )
-        return last.astimezone(timezone.utc)
+        return last.astimezone(UTC)
 
     # ================================================================== #
     # Raw substrate accessors (LOCK-045 §6.2)
@@ -313,7 +321,9 @@ class QueryLake:
     # Derived analytic layer (LOCK-045 §6.4)
     # ================================================================== #
     @staticmethod
-    def _atm_term_structure(df: pd.DataFrame, ref_date: date, vol_col: str) -> list[tuple[int, float]]:
+    def _atm_term_structure(
+        df: pd.DataFrame, ref_date: date, vol_col: str
+    ) -> list[tuple[int, float]]:
         """ATM (delta≈0.5) vol per expiry, as a sorted list of (dte, vol)."""
         ts: list[tuple[int, float]] = []
         for exp, g in df.groupby("expirDate"):
@@ -342,7 +352,9 @@ class QueryLake:
                 return float(vlo + (vhi - vlo) * w)
         return ys[-1]
 
-    def _iv_tenor(self, ticker: str, trade_date: date, target: float, vol_col: str = "smvVol") -> float:
+    def _iv_tenor(
+        self, ticker: str, trade_date: date, target: float, vol_col: str = "smvVol"
+    ) -> float:
         df = self._strikes_raw(ticker, trade_date)
         if df.empty:
             return float("nan")
@@ -460,9 +472,9 @@ class QueryLake:
         if ts:
             dt = datetime.fromisoformat(ts)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            return dt.astimezone(timezone.utc)
-        return datetime.fromtimestamp(cache_path.stat().st_mtime, tz=timezone.utc)
+                dt = dt.replace(tzinfo=UTC)
+            return dt.astimezone(UTC)
+        return datetime.fromtimestamp(cache_path.stat().st_mtime, tz=UTC)
 
     def chain_provenance(self, ticker: str, trade_date: date) -> dict:
         """Returns provenance dict (see LOCK-045 §6.2)."""

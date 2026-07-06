@@ -17,7 +17,7 @@ def test_config_file_exists() -> None:
 
 def test_config_carries_bucket_paths_storage_class_and_floor() -> None:
     cfg = load_config()
-    assert cfg.bucket == "optionsrr-research-lake"
+    assert cfg.bucket == "optionsrr-703-research-569016464204"
     assert cfg.region == "us-east-1"
     assert cfg.indices_prefix == "massive-indices/by-symbol"
     assert cfg.manifest_key == "_manifests/massive-indices.sha256"

@@ -146,7 +146,7 @@ If you see these in older diagrams (`optionsrr_architecture.png`,
 
 ## What's NOT in this picture yet (Phase 8 backlog)
 
-- Backfill harness reading from `s3://optionsrr-orats-569016464204/historical/` (LOCK-012; migrated from `optionsr-research-raw-2026` on 2026-05-21).
+- Backfill harness reading from `s3://optionsrr-703-research-569016464204/historical/` (canonical bucket per LOCK-045 am-003; LOCK-012's `optionsrr-orats-569016464204` deleted 2026-07-04, itself migrated from `optionsr-research-raw-2026` on 2026-05-21).
 - Label generator (forward returns, vol-of-vol, IV-RV spreads).
 - Walk-forward backtester with purged k-fold + embargo (Lopez de Prado AFML).
 - Ship-rule CI gate wired to actually fail PRs that don't clear the bar.

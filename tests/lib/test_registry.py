@@ -23,17 +23,17 @@ from optionsr.lib.registry import _REGISTRY_PATH, load_entry, load_registry
 _TWO_SLOT_YAML = """\
 current_paper:
   regime_v0_1_0:
-    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl
+    artifact_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl
     lock_ref: LOCK-006
 current_live:
   some_model:
-    artifact_uri: s3://optionsrr-models-569016464204/_live/v1.0/model.pkl
+    artifact_uri: s3://optionsrr-703-research-569016464204/_live/v1.0/model.pkl
 """
 
 _SINGLE_SLOT_YAML = """\
 current_paper:
   regime_v0_1_0:
-    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl
+    artifact_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl
     lock_ref: LOCK-006
     metrics:
       lightgbm_auc: 0.72

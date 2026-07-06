@@ -1,7 +1,8 @@
 """One-shot ORATS Historical Bulk uploader for the OptionsRR research lake.
 
-Uploads locally staged ORATS Historical Strikes zip archives into:
-    s3://optionsrr-research-lake/orats-strikes/raw/
+Uploads locally staged ORATS Historical Strikes zip archives into
+``s3://{OPTIONSRR_RESEARCH_BUCKET}/orats-strikes/raw/`` (historically
+``optionsrr-research-lake``, deleted 2026-07-04 — LOCK-045 am-003).
 
 The uploader is intentionally idempotent and resumable.  It hashes each local
 zip, writes a sha256sum-compatible manifest, uploads missing or mismatched S3
@@ -29,8 +30,10 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
 DEFAULT_SOURCE = Path("/Users/charleslyding/Desktop/ORATS_Historical_Bulk/")
-DEFAULT_BUCKET = "optionsrr-research-lake"
+DEFAULT_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_PREFIX = "orats-strikes/raw/"
 DEFAULT_REGION = "us-east-1"
 DEFAULT_MAX_CONCURRENCY = 8
@@ -155,7 +158,9 @@ def discover_zip_paths(source: Path) -> list[Path]:
     zips.sort(key=lambda p: p.name)
     count = len(zips)
     if count != EXPECTED_ZIP_COUNT:
-        LOG.warning("zip_count_drift expected=%s actual=%s source=%s", EXPECTED_ZIP_COUNT, count, source)
+        LOG.warning(
+            "zip_count_drift expected=%s actual=%s source=%s", EXPECTED_ZIP_COUNT, count, source
+        )
     if count < ZIP_COUNT_MIN or count > ZIP_COUNT_MAX:
         raise PreflightError(
             f"zip count outside safety bounds: actual={count} expected={EXPECTED_ZIP_COUNT} "
@@ -332,7 +337,9 @@ def preflight_aws(s3, sts, bucket: str, region: str, dry_run: bool = False) -> N
 def remote_matches(s3, bucket: str, obj: LocalObject) -> bool:
     head = s3.head_object(Bucket=bucket, Key=obj.key)
     metadata = {k.lower(): v for k, v in head.get("Metadata", {}).items()}
-    return head.get("ContentLength") == obj.size and metadata.get("orats_source_sha256") == obj.sha256
+    return (
+        head.get("ContentLength") == obj.size and metadata.get("orats_source_sha256") == obj.sha256
+    )
 
 
 def upload_once(s3, bucket: str, obj: LocalObject) -> UploadResult:
@@ -440,7 +447,9 @@ def finalize_manifest(s3, bucket: str, manifest_path: Path = MANIFEST_LOCAL) -> 
     fetched = s3.get_object(Bucket=bucket, Key=MANIFEST_KEY)["Body"].read()
     if fetched != body:
         raise ManifestMismatchError(f"S3 manifest mismatch key={MANIFEST_KEY}")
-    LOG.info("manifest_uploaded_and_verified bucket=%s key=%s bytes=%s", bucket, MANIFEST_KEY, len(body))
+    LOG.info(
+        "manifest_uploaded_and_verified bucket=%s key=%s bytes=%s", bucket, MANIFEST_KEY, len(body)
+    )
 
 
 def manifest_from_existing_s3(s3, bucket: str, prefix: str, manifest_path: Path) -> int:

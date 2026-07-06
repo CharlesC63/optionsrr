@@ -17,7 +17,9 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-DEFAULT_BUCKET = "optionsrr-research-lake"
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
+DEFAULT_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_REGION = "us-east-1"
 DEFAULT_POLICY_PATH = Path("infra/lifecycle/optionsrr_lake_lifecycle.json")
 LOG = logging.getLogger("apply_lake_lifecycle")
@@ -73,7 +75,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--bucket", default=DEFAULT_BUCKET)
     parser.add_argument("--region", default=DEFAULT_REGION)
     parser.add_argument("--policy-path", type=Path, default=DEFAULT_POLICY_PATH)
-    parser.add_argument("--write-only", action="store_true", help="Write JSON snapshot but do not call AWS")
+    parser.add_argument(
+        "--write-only", action="store_true", help="Write JSON snapshot but do not call AWS"
+    )
     return parser.parse_args(argv)
 
 

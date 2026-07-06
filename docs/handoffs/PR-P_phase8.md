@@ -1,5 +1,10 @@
 # PR-P — Phase 8 Regime Agent end-to-end
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Scope:** manual §10 Phase 8 (Steps 8.1 through 8.8). Two PRs, one Board audit, both PRs gated on user "merge it" before squash.
 
 **Goal:** prove the Group A → registry → Group B handoff works on a real model. The Regime Agent is the lowest-stakes target — it's a classifier, not a strategy (LOCK-006).

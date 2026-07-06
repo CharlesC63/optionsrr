@@ -1,5 +1,10 @@
 # FABLE5 FULL AUDIT — 2026-06-09
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Audit id:** AUDIT-FABLE5-20260609 · **Handoff:** `optionsr_logs/handoffs/PR-FABLE5-FULLAUDIT-037_Lead_prompt.md`
 **Auditor:** `audit_agent` role — `claude-fable-5` (primary) / `claude-opus-4-8` (fallback), `FABLE5_AUDIT` default-on per `models/registry.yaml`
 **Tree audited:** branch `pr/fable5-fullaudit-037` @ `85befc6` (= `main` @ `16dc924`, includes `d031e52`) + the uncommitted Fable-5 wiring and tonight's smoke artifacts

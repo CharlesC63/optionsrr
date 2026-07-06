@@ -2,21 +2,21 @@
 
 Usage:
     # Backfill the LOCK-006 5-vector sources for SPY and VIX (2010-2026)
-    # ORATS sources: use optionsrr-orats-569016464204 (LOCK-012)
+    # ORATS sources land in the canonical research bucket (LOCK-045 am-003)
     python -m optionsr.data.historical backfill SPY VIX \\
         --start 2010-01-01 --end 2026-05-01 \\
-        --out s3://optionsrr-orats-569016464204/historical/ \\
+        --out s3://optionsrr-703-research-569016464204/historical/ \\
         --source orats,orats_gex_real,vix_slope
 
     # Backfill a single ticker x source
     python -m optionsr.data.historical backfill SPY \\
         --start 2010-01-01 --end 2023-12-31 \\
-        --out s3://optionsrr-orats-569016464204/historical/ \\
+        --out s3://optionsrr-703-research-569016464204/historical/ \\
         --source orats
 
     # Verify expected parquet files exist and pass basic schema validation
     python -m optionsr.data.historical verify \\
-        s3://optionsrr-orats-569016464204/historical/
+        s3://optionsrr-703-research-569016464204/historical/
 
 --source accepts comma-separated values (``orats,orats_gex_real,vix_slope``)
 and is repeatable (``--source orats --source orats_gex_real``).
@@ -29,9 +29,9 @@ a DeprecationWarning and a stderr line when invoked.
 Progress messages go to stderr.  Final summary (rows fetched, MB written)
 goes to stdout.
 
-Bucket conventions (LOCK-012):
-  optionsrr-orats-569016464204  — canonical ORATS historical vendor data
-  optionsrr-data-569016464204   — other data (IBKR equity bars, non-ORATS)
+Bucket conventions: LOCK-012's split buckets were deleted 2026-07-04;
+everything now lands in the canonical research bucket
+optionsrr-703-research-569016464204 (LOCK-045 am-003).
 
 LOCK references: LOCK-001, LOCK-006, LOCK-007, LOCK-012.
 """
@@ -47,6 +47,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 logger = logging.getLogger(__name__)
 
@@ -640,11 +642,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_backfill.add_argument(
         "--out",
-        default="s3://optionsrr-orats-569016464204/historical/",
+        default=f"s3://{OPTIONSRR_RESEARCH_BUCKET}/historical/",
         metavar="URI",
         help=(
             "Output URI.  s3://bucket/prefix/ for S3 or file:///path/ for local.  "
-            "Default: s3://optionsrr-orats-569016464204/historical/ (LOCK-012)"
+            "Default: the canonical research bucket (LOCK-045 am-003)"
         ),
     )
     p_backfill.add_argument(
@@ -685,7 +687,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URI",
         help=(
             "Root URI to verify.  E.g. "
-            "s3://optionsrr-orats-569016464204/historical/ "
+            "s3://<research-bucket>/historical/ "
             "or file:///tmp/backfill/"
         ),
     )
@@ -755,7 +757,7 @@ def build_parser() -> argparse.ArgumentParser:
         "s3_uri",
         metavar="S3_URI",
         help=(
-            "S3 destination prefix, e.g. s3://optionsrr-data-569016464204/  "
+            "S3 destination prefix, e.g. s3://<research-bucket>/  "
             "Trailing slash is optional and is normalised internally.  "
             "Each file's S3 key is <prefix><rel_path_from_LOCAL_ROOT>."
         ),

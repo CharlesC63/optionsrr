@@ -100,6 +100,7 @@ from optionsr.data.historical._orats_base import (
     parse_out_uri,
     resolve_orats_token,
 )
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 logger = logging.getLogger(__name__)
 
@@ -304,7 +305,7 @@ def fetch_orats_gex_real(
     start: date,
     end: date,
     *,
-    out_uri: str = "s3://optionsrr-orats-569016464204/historical/",
+    out_uri: str = f"s3://{OPTIONSRR_RESEARCH_BUCKET}/historical/",
     token: str | None = None,
     force_refresh: bool = False,
 ) -> pd.DataFrame:

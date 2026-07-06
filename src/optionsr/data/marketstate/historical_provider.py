@@ -66,6 +66,7 @@ from optionsr.data.marketstate._errors import (
     HistoricalDataPreIPO,
     HistoricalDataStub,
 )
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ logger = logging.getLogger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 
-DEFAULT_BUCKET = "optionsrr-orats-569016464204"
+DEFAULT_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_PREFIX = "historical"
 DEFAULT_AWS_PROFILE = "optionsrr"
 DEFAULT_REGION = "us-east-1"

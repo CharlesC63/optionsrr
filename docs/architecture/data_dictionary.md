@@ -1,5 +1,11 @@
 # Research Data Lake — Data Dictionary
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** The three buckets
+> described below were deleted on 2026-07-04 (root-user consolidation
+> sweep). The active substrate is `optionsrr-703-research-569016464204`;
+> the layouts documented here are historical and pending a LOCK-047-era
+> rewrite. See LOCK-045 amendment 003.
+
 Companion to `RESEARCH_DATA_LAKE.md` (the bucket inventory, audited 2026-06-08).
 This file is the **column-level contract** the lake reader (`optionsr.data.orats_lake`)
 and the integrity audit (`scripts/audit_research_lake.py`) conform to. Schema rows are

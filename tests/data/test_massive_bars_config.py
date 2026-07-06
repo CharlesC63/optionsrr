@@ -1,6 +1,6 @@
 """Config carries the bucket, lake paths, and the 2016-06-20 entitlement floor.
 
-M1.1 (LOCK-045 §4.1) redirected the lake to ``optionsrr-research-lake`` with the
+M1.1 (LOCK-045 §4.1) redirected the lake to ``optionsrr-703-research-569016464204`` with the
 ``massive-stocks/by-ticker`` partition prefix and added the Path A storage class
 (K42) + manifest key.
 """
@@ -18,7 +18,7 @@ def test_config_file_exists() -> None:
 
 def test_config_carries_bucket_paths_and_floor() -> None:
     cfg = load_config()
-    assert cfg.bucket == "optionsrr-research-lake"
+    assert cfg.bucket == "optionsrr-703-research-569016464204"
     assert cfg.bars_prefix == "massive-stocks/by-ticker"
     assert cfg.corpactions_prefix == "massive-stocks/corpactions"
     # The linchpin floor from the 2026-06-17 recon (pre-floor GET = HTTP 403).

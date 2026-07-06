@@ -1,5 +1,10 @@
 # §14.5 Status Log Entry — 2026-06-25 v3
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Supersedes:** `OptionsRR_S14.5_StatusLog_Entry_DRAFT_2026-06-25.md` (v2, AM session)
 **Reason for v3:** ORATS bulk delivered + storage architecture surfaced + Mac mini autonomous-fund topology re-confirmed. v3 inscription is the version operator commits to Master Plan v2 §14.5.
 

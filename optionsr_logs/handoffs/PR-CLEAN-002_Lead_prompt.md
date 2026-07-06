@@ -1,5 +1,10 @@
 # PR-CLEAN-002 — Lead prompt (M0.2 doctrine + writer hygiene)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Branch:** `pr/clean-002-writer-and-doctrine-hygiene` (off `main` @ `ba6e973`)
 **Lead role:** Lead-Platform (per CLAUDE.md §"Authority & write_scope" → LOCK-040 §D4 operator-only path list; all `optionsr_logs/decisions/**` writes are operator-only and excluded from this PR's scope)
 **Estimated diff size:** ~50–120 lines across ~8–12 files; pure hygiene PR. No new logic, no new tests beyond doctrine-path corrections.

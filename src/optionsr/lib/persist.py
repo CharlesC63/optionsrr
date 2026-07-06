@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Any
 
 from optionsr.lib.activity_log import log_activity, redact
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 __all__ = [
     "MirrorResult",
@@ -75,7 +76,7 @@ _OPTIONSR_LOGS: Path = _REPO_ROOT / "optionsr_logs"
 MIRROR_STATE_PATH: Path = _OPTIONSR_LOGS / ".persist_mirror_state.json"
 
 # S3 destination
-_BUCKET: str = "optionsrr-data-569016464204"
+_BUCKET: str = OPTIONSRR_RESEARCH_BUCKET
 _PREFIX: str = "research_mirror"
 
 # Files that get versioned copies (append-only history) in addition to 'latest'.
@@ -359,7 +360,8 @@ def mirror_artifacts(
         Hostname component of the S3 key prefix. Defaults to
         :func:`socket.gethostname`.
     bucket:
-        S3 bucket name. Defaults to ``optionsrr-data-569016464204``.
+        S3 bucket name. Defaults to the canonical research bucket
+        (LOCK-045 am-003, ``optionsr.lib.buckets``).
     client_factory:
         Zero-arg callable returning a boto3 S3 client. Override in tests.
     activity_root:
