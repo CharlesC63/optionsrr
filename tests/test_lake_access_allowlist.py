@@ -30,6 +30,7 @@ ALLOWLIST = {
     "scripts/backfill_massive_indices.py",
     "scripts/transcode_orats_to_parquet.py",
     "scripts/upload_orats_bulk.py",
+    "scripts/ingest_massive_flatfiles.py",  # LOCK-045 am-002-2 (vendor-mirror ingest, PR-INGEST-703-001)
 }
 
 # Pre-existing (pre-LOCK-045-enforcement) S3-client callers outside the
