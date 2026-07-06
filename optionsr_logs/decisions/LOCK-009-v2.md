@@ -1,5 +1,10 @@
 # LOCK-009 v2 — OptionsRR Phase 9 Universe Redesign
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Status:** LOCKED
 **Locked date:** 2026-05-21
 **Supersedes:** LOCK-009 v1 (113-ticker design, partial Phase 8 backfill, 79 tickers landed)

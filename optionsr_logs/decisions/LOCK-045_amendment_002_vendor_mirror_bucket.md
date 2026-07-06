@@ -1,5 +1,10 @@
 # LOCK-045 Amendment 002 — Vendor-Mirror Bucket Carve-Out (PR-INGEST-703-001)
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Status:** ACTIVE — ratified by operator 2026-07-04 ("proceed — LOCK-045 Amendment 002 text ratified as drafted"); numbering ruling: am-002 stands, DRF-005 rationale renumbers to am-003
 **Date drafted:** 2026-07-04
 **Operator:** Charles Lyding
