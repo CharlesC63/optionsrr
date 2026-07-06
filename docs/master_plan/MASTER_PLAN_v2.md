@@ -1,5 +1,10 @@
 # OptionsRR Master Plan v2
 
+> **⚠ Successor Note (2026-07-05, LOCK-045 am-003):** References to
+> `optionsrr-research-lake` (and other legacy buckets) in this document are
+> preserved for historical accuracy. The active substrate is
+> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+
 **Signed off:** 2026-06-21 (Phase A; §14.3 conditions 1–4 met)
 **Last canonical update:** 2026-06-23 at `26582f0` (post LOCK-043 amendment-001 ratification)
 **Status:** Binding (per §14.3). Amendments after this revision require a new LOCK or a v3 master plan.
