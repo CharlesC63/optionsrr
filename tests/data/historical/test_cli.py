@@ -129,7 +129,7 @@ class TestBuildParser:
         assert args.tickers == ["SPY", "VIX"]
         assert args.start == "2010-01-01"
         assert args.end == "2023-12-31"
-        assert args.out == "s3://optionsrr-orats-569016464204/historical/"
+        assert args.out == "s3://optionsrr-703-research-569016464204/historical/"
         assert args.source is None  # defaults to all
 
     def test_backfill_source_filter(self):
@@ -174,9 +174,9 @@ class TestBuildParser:
         from optionsr.data.historical.cli import build_parser
 
         parser = build_parser()
-        args = parser.parse_args(["verify", "s3://optionsrr-data-569016464204/historical/"])
+        args = parser.parse_args(["verify", "s3://optionsrr-703-research-569016464204/historical/"])
         assert args.command == "verify"
-        assert args.s3_prefix == "s3://optionsrr-data-569016464204/historical/"
+        assert args.s3_prefix == "s3://optionsrr-703-research-569016464204/historical/"
         assert args.start == "2010-01-01"
         assert args.end == "2023-12-31"
         assert args.tickers is None  # defaults to SPY VIX inside cmd_verify
@@ -1371,11 +1371,11 @@ class TestCmdUpload:
 
         parser = build_parser()
         args = parser.parse_args(
-            ["upload", "/tmp/optionsrr-backfill", "s3://optionsrr-data-569016464204/"]
+            ["upload", "/tmp/optionsrr-backfill", "s3://optionsrr-703-research-569016464204/"]
         )
         assert args.command == "upload"
         assert args.local_root == "/tmp/optionsrr-backfill"
-        assert args.s3_uri == "s3://optionsrr-data-569016464204/"
+        assert args.s3_uri == "s3://optionsrr-703-research-569016464204/"
 
     # ------------------------------------------------------------------
     # happy path: two files at different depths, both uploaded
@@ -1407,7 +1407,7 @@ class TestCmdUpload:
         mock_s3.upload_file = fake_upload
         monkeypatch.setattr(base, "_S3_CLIENT", mock_s3)
 
-        rc = main(["upload", str(tmp_path), "s3://optionsrr-data-569016464204/"])
+        rc = main(["upload", str(tmp_path), "s3://optionsrr-703-research-569016464204/"])
         assert rc == 0, "exit code must be 0 when no failures"
 
         # Both files should have been uploaded.

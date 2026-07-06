@@ -60,7 +60,7 @@ def _make_registry_yaml(
         When False, the ``per_fold_metrics`` key is omitted from the entry.
     """
     entry: dict[str, Any] = {
-        "artifact_uri": "s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl",
+        "artifact_uri": "s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl",
         "lock_ref": "LOCK-006",
     }
     if include_per_fold_metrics:

@@ -164,7 +164,7 @@ class MarketState(BaseModel):
         description=(
             "Which provider populated this snapshot. 'live' for the ORATS "
             "REST path; 'historical' for HistoricalMarketStateProvider "
-            "(reads from s3://optionsrr-orats-569016464204/historical/). "
+            "(reads from the canonical research bucket per LOCK-045 am-003). "
             "Default 'live' preserves back-compat with v1.1.x consumers."
         ),
     )
@@ -173,7 +173,7 @@ class MarketState(BaseModel):
         description=(
             "Audit map: source_name -> manifest_uri for each parquet that "
             "contributed to this snapshot. Empty in live mode. "
-            "Example: {'cores': 's3://optionsrr-orats-569016464204/historical/"
+            "Example: {'cores': 's3://<research-bucket>/historical/"
             "SPY/cores/yyyy=2024/mm=07/SPY_cores_2024-07.parquet.manifest.json'}"
         ),
     )

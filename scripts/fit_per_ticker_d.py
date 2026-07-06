@@ -58,6 +58,8 @@ import pandas as pd
 import yaml
 from statsmodels.tsa.stattools import adfuller
 
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -78,8 +80,8 @@ PER_TICKER_DIR = REPO_ROOT / "feature_registry" / "per_ticker"
 CARDS_DIR = REPO_ROOT / "feature_registry" / "cards"
 UNIVERSE_PATH = REPO_ROOT / "config" / "universe.yaml"
 
-# Canonical ORATS historical bucket (LOCK-012)
-ORATS_BUCKET = "optionsrr-orats-569016464204"
+# Canonical research bucket (LOCK-012 bucket deleted 2026-07-04; LOCK-045 am-003)
+ORATS_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 ORATS_PREFIX = "historical"
 
 FRAC_DIFF_ELIGIBLE_STATIONARITIES = {"frac_diff_required", "non_stationary"}

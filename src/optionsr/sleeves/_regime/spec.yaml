@@ -83,7 +83,10 @@ training_window:
 
 # Artifact bundle URI (LOCK-002 registry write target).  promote.py writes
 # this URI into models/registry.yaml.current_paper.regime_v0_1_0.
-artifacts_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/
+# canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003
+# (predecessor optionsrr-models-569016464204 deleted 2026-07-04; artifacts
+# require re-materialization — see drift register 2026-07-05)
+artifacts_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/
 artifacts:
   - hmm.pkl
   - lightgbm.txt

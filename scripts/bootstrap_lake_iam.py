@@ -21,7 +21,9 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-DEFAULT_BUCKET = "optionsrr-research-lake"
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
+DEFAULT_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_REGION = "us-east-1"
 DEFAULT_STATE_PATH = Path("infra/iam/optionsrr_lake_iam_state.json")
 DEV_ROLE = "OptionsRR-DevSurface-MacBook"
@@ -127,8 +129,15 @@ def ensure_role(iam, name: str, account_id: str, tag_value: str) -> dict:
 
 
 def put_policy(iam, role_name: str, policy_name: str, policy: dict) -> None:
-    iam.put_role_policy(RoleName=role_name, PolicyName=policy_name, PolicyDocument=canonical_json(policy))
-    LOG.info("inline_policy_put role=%s policy=%s sha256=%s", role_name, policy_name, sha256_policy(policy))
+    iam.put_role_policy(
+        RoleName=role_name, PolicyName=policy_name, PolicyDocument=canonical_json(policy)
+    )
+    LOG.info(
+        "inline_policy_put role=%s policy=%s sha256=%s",
+        role_name,
+        policy_name,
+        sha256_policy(policy),
+    )
 
 
 def isoformat(value: Any) -> str | None:

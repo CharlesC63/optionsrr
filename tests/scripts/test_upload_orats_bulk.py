@@ -11,7 +11,7 @@ from moto import mock_aws
 import scripts.apply_lake_lifecycle as lifecycle
 import scripts.upload_orats_bulk as upload
 
-BUCKET = "optionsrr-research-lake"
+BUCKET = "optionsrr-703-research-569016464204"
 REGION = "us-east-1"
 
 

@@ -244,13 +244,13 @@ def test_gex_cp_ratio_clipped(tmp_path: Path) -> None:
 def test_resolve_uris_format() -> None:
     """URIs match the published S3 layout (sanity-check the prefix builder)."""
     out = features._resolve_uris(
-        bucket="optionsrr-data-569016464204",
+        bucket="optionsrr-703-research-569016464204",
         prefix="historical",
         window="2010-01-01_2026-05-01",
     )
     assert (
         out["spy_gex"]
-        == "s3://optionsrr-data-569016464204/historical/SPY/orats_gex_real_2010-01-01_2026-05-01.parquet"
+        == "s3://optionsrr-703-research-569016464204/historical/SPY/orats_gex_real_2010-01-01_2026-05-01.parquet"
     )
     assert out["vix_vix_slope"].endswith("VIX/vix_slope_2010-01-01_2026-05-01.parquet")
 

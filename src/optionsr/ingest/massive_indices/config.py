@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from optionsr.ingest.massive_indices.paths import LAKE_FLOOR
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 # config.py -> massive_indices -> ingest -> optionsr -> src -> <repo root>
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -69,7 +70,7 @@ def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> LakeConfig:
     if not blocks:
         blocks = ("tier_i1_core_vol", "tier_i2_sector_rates", "tier_i3_specialty")
     return LakeConfig(
-        bucket=str(lake.get("bucket", "optionsrr-research-lake")),
+        bucket=str(lake.get("bucket", OPTIONSRR_RESEARCH_BUCKET)),
         region=str(lake.get("region", "us-east-1")),
         indices_prefix=str(lake.get("indices_prefix", "massive-indices/by-symbol")),
         manifest_key=str(lake.get("manifest_key", "_manifests/massive-indices.sha256")),

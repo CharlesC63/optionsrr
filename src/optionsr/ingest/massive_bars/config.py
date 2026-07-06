@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 
 from optionsr.ingest.massive_bars.paths import LAKE_FLOOR
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 # config.py -> massive_bars -> ingest -> optionsr -> src -> <repo root>
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -62,7 +63,7 @@ def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> LakeConfig:
     lake = doc.get("lake", {}) or {}
     source = doc.get("source", {}) or {}
     return LakeConfig(
-        bucket=str(lake.get("bucket", "optionsrr-research-lake")),
+        bucket=str(lake.get("bucket", OPTIONSRR_RESEARCH_BUCKET)),
         region=str(lake.get("region", "us-east-1")),
         bars_prefix=str(lake.get("bars_prefix", "massive-stocks/by-ticker")),
         corpactions_prefix=str(lake.get("corpactions_prefix", "massive-stocks/corpactions")),

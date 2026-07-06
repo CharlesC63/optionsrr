@@ -65,8 +65,8 @@ def test_as_of_source_default_is_empty_dict() -> None:
 def test_as_of_source_accepts_string_dict() -> None:
     """as_of_source accepts a dict[str, str] mapping source_name -> manifest_uri."""
     audit = {
-        "cores": "s3://optionsrr-orats-569016464204/historical/SPY/cores/yyyy=2024/mm=07/SPY_cores_2024-07.parquet.manifest.json",
-        "hvs": "s3://optionsrr-orats-569016464204/historical/SPY/hvs/yyyy=2024/mm=07/SPY_hvs_2024-07.parquet.manifest.json",
+        "cores": "s3://optionsrr-703-research-569016464204/historical/SPY/cores/yyyy=2024/mm=07/SPY_cores_2024-07.parquet.manifest.json",
+        "hvs": "s3://optionsrr-703-research-569016464204/historical/SPY/hvs/yyyy=2024/mm=07/SPY_hvs_2024-07.parquet.manifest.json",
     }
     ms = MarketState(**_BASE, provider_mode="historical", as_of_source=audit)
     assert ms.as_of_source["cores"] == audit["cores"]

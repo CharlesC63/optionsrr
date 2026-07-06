@@ -41,7 +41,9 @@ current_paper:
       model_card.md: 30b59a9c76c2501242f364c9a247bdd9abff912e570579371169cd876cba5214
       spec.yaml: 82227d72816778a06ace4845886d70f2eca65b56d6627bbf7a8e312e82c3ac0a
       standardizer.pkl: 67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67
-    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl
+    # canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003
+    # (predecessor bucket deleted 2026-07-04; artifact requires re-materialization)
+    artifact_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl
     lock_ref: LOCK-006
     metrics:
       hmm_lgb_agreement: 0.7793265703722252

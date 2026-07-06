@@ -77,6 +77,7 @@ from optionsr.data.historical._orats_base import (
     _write_parquet_s3,
     parse_out_uri,
 )
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
 logger = logging.getLogger(__name__)
 
@@ -219,7 +220,7 @@ def fetch_vix_slope(
     start: date,
     end: date,
     *,
-    out_uri: str = "s3://optionsrr-data-569016464204/historical/",
+    out_uri: str = f"s3://{OPTIONSRR_RESEARCH_BUCKET}/historical/",
     force_refresh: bool = False,
 ) -> pd.DataFrame:
     """Compute and cache VIX term-structure slope for one ticker.

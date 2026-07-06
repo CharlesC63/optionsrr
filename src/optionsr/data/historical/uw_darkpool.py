@@ -54,6 +54,8 @@ from typing import Any
 import httpx
 import pandas as pd
 
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -378,7 +380,7 @@ def fetch_uw_darkpool(
     start: date,
     end: date,
     *,
-    out_uri: str = "s3://optionsrr-data-569016464204/historical/",
+    out_uri: str = f"s3://{OPTIONSRR_RESEARCH_BUCKET}/historical/",
     token: str | None = None,
     force_refresh: bool = False,
     inter_request_pause: float = INTER_REQUEST_PAUSE_SECONDS,

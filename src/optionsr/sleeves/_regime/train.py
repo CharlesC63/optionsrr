@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 from optionsr.sleeves._regime import cpcv, features, hmm, lightgbm_twin
 
 # ---- LOCK-006 thresholds (mirror spec.yaml) ----------------------------------
@@ -62,7 +63,7 @@ GATE_AGREEMENT = 0.70
 CPCV_HMM_DEGENERATE_FLOOR_NATS = -10.0
 
 # ---- S3 / registry constants -------------------------------------------------
-ARTIFACTS_BUCKET = "optionsrr-models-569016464204"
+ARTIFACTS_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 ARTIFACTS_PREFIX = "_regime/v0.1.0"
 ARTIFACTS_URI = f"s3://{ARTIFACTS_BUCKET}/{ARTIFACTS_PREFIX}/"
 REGISTRY_KEY = "regime_v0_1_0"

@@ -202,7 +202,7 @@ def patched_artifacts(synthetic_artifacts: _RegimeArtifacts):
 @pytest.fixture
 def patched_registry():
     """Patch ``_registry_artifact_uri`` to return a fake URI."""
-    fake_uri = "s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl"
+    fake_uri = "s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl"
     with patch(
         "optionsr.agents.regime._registry_artifact_uri",
         return_value=fake_uri,
@@ -547,7 +547,7 @@ class TestCache:
 
         with patch.object(_reg_mod, "_load_artifacts", side_effect=counting_load):
             # Call _get_artifacts twice with the same URI.
-            uri = "s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl"
+            uri = "s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl"
             bundle_1 = _reg_mod._get_artifacts(uri, "optionsrr")
             bundle_2 = _reg_mod._get_artifacts(uri, "optionsrr")
 
@@ -677,7 +677,7 @@ def _build_fixture_registry(
         return (
             "current_paper:\n"
             "  regime_v0_1_0:\n"
-            "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
+            "    artifact_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl\n"
             "    lock_ref: LOCK-006\n"
         )
     if artifact_sha256_value is None:
@@ -696,7 +696,7 @@ def _build_fixture_registry(
     return (
         "current_paper:\n"
         "  regime_v0_1_0:\n"
-        "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
+        "    artifact_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl\n"
         "    lock_ref: LOCK-006\n" + sha_block
     )
 
@@ -736,7 +736,7 @@ class TestRegistryDrivenSha256:
         fixture_content = (
             "current_paper:\n"
             "  regime_v0_1_0:\n"
-            "    artifact_uri: s3://optionsrr-models-569016464204/_regime/v0.1.0/hmm.pkl\n"
+            "    artifact_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/hmm.pkl\n"
             "    lock_ref: LOCK-006\n"
             "    artifact_sha256:\n"
             f"      hmm.pkl: {canary_hash}\n"
