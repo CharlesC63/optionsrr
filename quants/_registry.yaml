@@ -1,2 +1,9 @@
 version: 1
-quants: []
+quants:
+  - id: hermes
+    authority_class: llm_advisory
+    created_at: "2026-07-08T23:32:07Z"
+    lock_ref: LOCK-041
+    status: active
+    retired_at: null
+    retired_lock_ref: null
