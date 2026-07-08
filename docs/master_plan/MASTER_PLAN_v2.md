@@ -6,7 +6,7 @@
 > `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
 
 **Signed off:** 2026-06-21 (Phase A; §14.3 conditions 1–4 met)
-**Last canonical update:** 2026-06-23 at `26582f0` (post LOCK-043 amendment-001 ratification)
+**Last canonical update:** 2026-07-07 (Δ22.A text reconciliation; running log of all updates in §14.5)
 **Status:** Binding (per §14.3). Amendments after this revision require a new LOCK or a v3 master plan.
 **Supersedes:** Master Plan v1 (`OptionsRR_MasterPlan.md`).
 
@@ -52,7 +52,8 @@ purpose is to discover, prove, and trade a small portfolio of statistically
 defensible options strategies across four holding-period books (defined in §5),
 under a constitutional guarantee that **no strategy reaches live capital without
 passing a deterministic four-metric gate, a Wilson lower-bound floor, a
-Disjoint-OOS Council vote, a three-Opus Board sign-off, and a final operator
+Disjoint-OOS Council vote, a three-seat Board sign-off (3-model Board — Fable 5
+per LOCK-040 am-002), and a final operator
 squash-merge ratification**, in that order and without exception.
 
 **State of the build:** the research-and-approve side is operational — Quant
@@ -238,13 +239,17 @@ runtime trading stack.**
 
 ### 2.3 — The eight clusters
 
-1. **Data substrate** — research feed. Current: **Massive bars**
-   (`s3://optionsrr-massive-bars-569016464204`, 24,897 tickers, 2016–2026,
-   survivorship-clean, OHLCV + transactions, splits/dividends applied at
-   read-time). Planned additions to the same bucket: **Massive options** and
-   **Massive indices**. **ORATS and Unusual Whales are currently canceled**;
-   shown dashed as optional re-add. The Massive bars cylinder is solid (active);
-   options and indices are dashed (planned). See §7.
+1. **Data substrate** — research feed. Current: the **research lake**
+   (`s3://optionsrr-703-research-569016464204` per LOCK-045 am-003; single
+   bucket, facade access via `query_lake.py`). Populated: **Massive stocks
+   bars** (`massive-stocks/`, M1.1; 24,897 tickers, survivorship-clean,
+   splits/dividends applied at read-time) and **Massive indices**
+   (`massive-indices/`, M1.2); Massive flat-files ingest + stocks/indices
+   manifests landed with Phase 5 (PR #189 · `90555d1`). **ORATS bulk EOD
+   Strikes** (175 GB, 2007–2026) is DELIVERED and locked under LOCK-045
+   (§7.12); M1.5 lake ingest is HALTED pending schema-width re-amendment
+   (§14.5, 2026-06-29). Massive options: planned. Intrinio: PAUSED
+   (LOCK-043). Unusual Whales: capture-dependent, no historical API. See §7.
 
 2. **Alpha-mining** — institutional necessity, **design pending**. The
    mining engine consumes data + external signals (flow, dark pool, gamma,
@@ -254,17 +259,31 @@ runtime trading stack.**
    questions.
 
 3. **Quant Army** — the research pipeline, restructured under LOCK-041 as a
-   population of N parallel LLM quants per cycle (Quant Army Charter v1.0).
+   population of N parallel LLM quants per cycle (Quant Army Charter v1.1).
    The cluster contains four sub-blocks:
    - **Quant Runner** (guild-built, deterministic). Spawns N quants per
      research cycle. N=3 starting, concurrency-capped. Each spawn loads the
      shared charter + the matching per-book charter + the cemetery + the
      retest queue snapshots + (optionally) an M2 backlog seed or M4 mining
      seed.
-   - **Quant army** (LLM, N parallel). Each quant is one LLM session with
-     self-declared specialization. The quant reads its charter, decides what
-     to investigate, queries the lake, constructs whatever features it needs,
-     and writes a memo-grade pre-registration. Quants do not communicate.
+   - **Quant army** (LLM, N parallel; Fable 5 primary / Opus 4.8 fallback
+     per LOCK-040 am-002). Each quant is one LLM session bound to a
+     **locked family mandate** (LOCK-040 am-001 A1) — the economic
+     mechanism it is allowed to harvest:
+
+     | Quant | Family | Representative trade structures |
+     |---|---|---|
+     | Q-A | Premium collection / vol selling | Credit verticals, iron condors, calendars, cash-secured puts, defined-risk short strangles |
+     | Q-B | Directional / momentum / event | Debit verticals, long calls/puts, diagonals, unusual-flow follow, gamma-flip directional plays |
+     | Q-C | Mean-reversion / dispersion / relative-value | Ratio spreads, butterflies, dispersion baskets, calendar RV, skew arb, statistical pairs |
+
+     Family assignment is locked at activation; re-mandate only via LOCK
+     amendment, and out-of-family submissions are rejected (am-001 A1/A4;
+     deterministic enforcement hook queued). Within its mandate the quant
+     reads its charter, decides what to investigate, queries the lake,
+     constructs whatever features it needs, and writes a memo-grade
+     pre-registration naming its economic mechanism and regime conditioning
+     (am-001 A2). Quants do not communicate.
    - **Tool surface** (deterministic, auditable). The contractual interface
      between quants and the rest of the system: `query_lake`, `compute`,
      `cite`, `cemetery.search`, `retest_queue.check`, `memo.submit`. Every
@@ -521,8 +540,9 @@ graduates to the Board. Fail = the strategy goes to the cemetery
 
 ### 3.6 — Board
 
-The **3-Opus Board** (③, LLM advisory) reads the memo + the campaign
-results, **per memo that passed the gate**. Three independent Opus personas —
+The **3-model Board** (③, LLM advisory; Fable 5 primary / Opus 4.8 fallback
+per LOCK-040 am-002) reads the memo + the campaign
+results, **per memo that passed the gate**. Three independent model personas —
 Quant, Risk, Skeptic — each produce a memo-grade review and a vote (approve /
 reject / abstain). Board votes are advisory. They are *not* the commit point.
 Even a unanimous Board approve does not authorize paper trading; the operator
@@ -677,7 +697,7 @@ constitutional commitments fire in this order:
 |---|---|---|---|
 | 1 | Pre-registration | Memo writer | Memo locks the test plan |
 | 2 | Gate (4-metric + Wilson + Disjoint-OOS Council) | Deterministic Python | Pass/fail |
-| 3 | Board advisory vote | 3 Opus personas | Three reviews + three votes |
+| 3 | Board advisory vote | 3 Fable-5 personas (LOCK-040 am-002) | Three reviews + three votes |
 | 4 | Operator squash-merge: paper auth | Charles | Strategy enters paper roster |
 | 5 | Operator squash-merge: live auth | Charles | Strategy enters live roster |
 
@@ -741,7 +761,7 @@ in production.
 - The Memo Writer formatter / submission contract
 - The Campaign Runner (deterministic execution of pre-registered test plans)
 - The Gate (four-metric + Wilson + Disjoint-OOS Council)
-- The Board (3-Opus advisory, runtime-resident but guild-authored prompt and persona definitions)
+- The Board (3-model advisory — Fable 5 per LOCK-040 am-002; runtime-resident but guild-authored prompt and persona definitions)
 - The Reporting Agent (A1, A2, B1, B2)
 - The broker adapters (tastytrade cert sandbox, Alpaca paper)
 - The full runtime trading stack L1–L6 (signal generation, portfolio construction, risk, execution, reconciliation, HARD-tier monitor) — **all unbuilt today**
@@ -840,7 +860,7 @@ deterministic primary paths matter.
 
 | Component | Job | Authority | Status |
 |---|---|---|---|
-| **3-Opus Board** (Quant / Risk / Skeptic personas) | Read each memo + campaign results; produce review + vote | Advisory only — votes are *not* commit points; operator can override at A1 | Built (research-side, per-memo) |
+| **3-model Board** (Quant / Risk / Skeptic personas; Fable 5 per LOCK-040 am-002) | Read each memo + campaign results; produce review + vote | Advisory only — votes are *not* commit points; operator can override at A1 | Built (research-side, per-memo) |
 
 The Board is the only purely-LLM runtime component. Its outputs flow into the
 A1 report; the operator decides whether a reject vote is fatal.
@@ -870,7 +890,7 @@ LOCKs and ratify reports — the same pattern as A1 / A2.
 | Quant Army | N parallel LLM quants per cycle | Each research cycle | Bounded by tools + charter + memo contract | Quant Army Charter v1.1 |
 | Deterministic runtime | Gate, Campaign, promote.py, L1–L6, Reporting, broker adapters | Continuous (when built) | Pure Python from on-disk inputs | LOCK-029 (unwritten), LOCK-036, LOCK-038 D2 |
 | Hybrid runtime | Monitor, Regime | Continuous (when built) | Deterministic decides; LLM advises | LOCK-038 D2 rows 4–5 |
-| LLM-advisory runtime | 3-Opus Board | Per memo (research cycle) | Advisory only; operator commits | LOCK-038 D2 row 3 |
+| LLM-advisory runtime | 3-model Board (Fable 5) | Per memo (research cycle) | Advisory only; operator commits | LOCK-038 D2 row 3; LOCK-040 am-002 |
 | Operator | Charles | Discrete: reports + squash-merges + KILL-file | Final commit on every constitutional change | §1, §3.8, §3.13 |
 
 ---
@@ -1087,6 +1107,17 @@ Open questions about the Gate (deferred to §13):
 
 None of these are blocking; the current values are constitutional and any
 change requires a new LOCK.
+
+### 5.9 — Locked AFML methodology (pointer)
+
+The Gate's statistical machinery sits on the locked AFML toolkit in
+`src/optionsr/lib/afml/`: `PurgedCPCV` (combinatorial purged
+cross-validation splitter, AFML Ch 7), feature-importance tooling, and the
+canonical gate helpers in `gates.py`. Labeling (triple-barrier), sample
+weighting, and the DSR formula are locked per the manual §5 methodology as
+amended by LOCK-027; parameters change only by LOCK. This subsection is a
+pointer, not a re-specification — `OptionsRR_CLAUDE_MANUAL.md` §5 and
+LOCK-027 are authoritative.
 
 ---
 
@@ -1317,7 +1348,7 @@ The procedure is constitutional itself (implicit in LOCK-001 and LOCK-030):
 3. **Mechanism** — the LOCK is written with `What`, `Why`, `How`, `Status`,
    `Scope`, `Amends` (if applicable) sections
 4. **PR + Board review** — for high-stakes LOCKs (e.g., LOCK-035, LOCK-036),
-   the three-Opus Board reviews and ratifies on the PR
+   the three-model Board (Fable 5 per LOCK-040 am-002) reviews and ratifies on the PR
 5. **Operator squash-merge** — the merge is the constitutional commit
 6. **Manifest entry** — the LOCK file's SHA256 lands in
    `optionsr_logs/decisions/lock_manifest.txt`
@@ -2570,6 +2601,11 @@ This section is operator-only writes. Each entry records a binding event after m
 | 2026-07-03 | **Δ18.2a applied — §2.3 cluster 6 (Live track) broker truth-up.** `src/optionsr/agents/broker/` recorded substantially BUILT: `alpaca_adapter`, `tastytrade_adapter`, `reconciliation` (+ reader/schema), `account_state`, `intent` (+ strategy loader), `sizing`, `sizing_rules`, `symbology`, `exit_queue/` all EXIST. `risk.py` recorded NON-EXISTENT (not an empty stub; PR-L3-Risk-001 pending); `monitor.py` SOFT-tier only (PR-L6-Monitor-001 pending per D19). Path corrected to src-layout. | Δ Patch 2026-07-03 Δ18.2a (this commit); `OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md` §2.2. |
 | 2026-07-03 | **Δ18.2b applied — §2.3 clusters 7/3/8 truth-up.** Regime EOD feature surface recorded ACTIVE per LOCK-046 (PR #177 · `8eecc31`, manifest entry 152), advisory-only until L1–L6 complete; "hybrid LLM layers deferred" retained for Monitor only. src-layout paths corrected (`agents/…` → `src/optionsr/agents/…`) in clusters 7 and 3. Charter system recorded LOCK-tier (LOCK-040 + am-001 + LOCK-034 + LOCK-023 + 4 amendments); H0–H3 are `book:` field values on hypotheses, not `docs/charters/` files. | Δ Patch 2026-07-03 Δ18.2b (this commit); audit checkpoint §2.3 Drifts 1–3 + §2.4 Ahead-3. |
 | 2026-07-03 | **Δ18.2c applied — §4.5 implementation table truth-up (3 rows).** Trading-stack row: L1 Intent / L2 Sizing / L4 adapters / L5 reconciliation recorded BUILT (Wave α `8b930d4`/`535539e`/`06d2be7` + PR #167 `abaf3da`); L3 `risk.py` + L6 HARD-tier remain unbuilt. Hybrid-runtime row: Regime EOD feature surface BUILT (LOCK-046); Monitor SOFT-tier partial. LLM-advisory row: "3-Opus Board" → 3-model Board, Fable 5 primary / Opus 4.8 fallback per LOCK-040 am-002 (PR #187 · `6746c76`). Note: five residual "3-Opus" occurrences remain elsewhere in the file (§3 narrative, §4 tables); out-of-scope for Slot 6, queued as Δ21. D54/D55 rows are absent from §14.1 because Δ13–Δ16 were skipped at governance-install time; queued as Δ20. | Δ Patch 2026-07-03 Δ18.2c (this commit); audit checkpoint §2.2; LOCK-040 am-002 am-002-1. |
+| 2026-06-29 | **M1.5 PR-ORATS-INGEST-001 HALTED before implementation (late inscription).** Amendment v1's binding HALT triggers fired on re-verification: actual ORATS bulk header-width transition contradicts the amendment (min 39-width file date 2021-03-12, not 2022-01-03; max 37-width 2021-05-27). Branch `m15/orats-ingest` frozen; lake ingest pending schema-width re-amendment. | `m15_halt_report.md` (workspace artifact at repo root; disposition under PR-TRACK sweep). |
+| 2026-07-04 | **LOCK-045 amendment-002 ratified (Vendor-Mirror Bucket Carve-Out, PR-INGEST-703-001).** DRAFT → ACTIVE (`1fedce8`); manifest entry (`10d30bb`); post-ratification addendum for rolling-floor + retry catch-set (`074bdd2`; hash refresh `aa414f1`); L41 banked (`e2b8d7b`). Same day, Slot 4 ceremony gap cured: missing LOCK-040 am-002 manifest entry added (`32a09aa`). | Commits `1fedce8`…`32a09aa` on `main`; manifest entries. |
+| 2026-07-05 | **LOCK-045 amendment-003 ratified (Bucket Successor Rename) — PR #188 merged.** Active substrate renamed to `s3://optionsrr-703-research-569016464204`; all code refs routed through `OPTIONSRR_RESEARCH_BUCKET` (`00960c4`, `94464a5`); successor notes added to legacy bucket references doc-wide (`e54c96b`); ceremony-guarded files reverted to pinned bytes (`cbec246`, `214b95d`); am-002 factual inconsistency registered (`09977a3`); L42 banked (`b6e3abf`). | PR #188 merge `534f63a` on `main`; manifest entry. |
+| 2026-07-05 | **Phase 5 bundle part 1 merged as PR #189.** Massive flat-files ingest + stocks/indices manifests (`71af39e`). | PR #189 merge `90555d1` on `main`. |
+| 2026-07-05 | **Phase 3.5 audit filed.** Audit synthesis + 4 expert opinions committed under `optionsr_logs/audits/phase3.5/` (`8c7e545`). | `8c7e545` on `main`. |
 
 ---
 
@@ -2625,7 +2661,9 @@ options ingest completes is rejected).
 
 PR-GOV-001 (LOCK-042 allowlist drift), PR-GOV-002 (UW token name drift),
 PR-GOV-003 (TradingState IBKR remnant), PR-DEP-001 (scikit-learn pyproject
-declare), PR-MODEL-001 (claude-fable-5 retirement), PR-TRACK-001 (.gitignore
+declare), PR-MODEL-001 (claude-fable-5 retirement — SUPERSEDED by the
+2026-07-03 Fable 5 reactivation, LOCK-040 am-002 / PR #187 · `6746c76`;
+do not execute), PR-TRACK-001 (.gitignore
 + 94 untracked files).
 
 Drafted in `fugu_audit_kdebt_filings.md` (workspace). These do not migrate
