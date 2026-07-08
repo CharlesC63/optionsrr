@@ -63,6 +63,7 @@
 
 | Item | Holder that finished | Date | Commit SHA |
 |---|---|---|---|
+| **Δ22.A — PR-DELTA22A-MP-RECONCILIATION** (Master Plan v2 text truth-up; PR #193, squash merge, Fugu audit PASS — cryptographic reconstruction proof, F5=8-sites verified, archival row byte-identical) | Cursor (merge) | 2026-07-07 | `3b29a0fb488a61347fa55718166ca6fe8cde059c` |
 | Governance install: `.cursorrules` + `docs/HANDOFF_STATE.md` v0 + `docs/orchestrator_charter.md` + `.cursorignore` | Cursor | 2026-07-03 | `aa4a520` / `a7086cb` / `df16539` / `e856580` |
 | Fable 5 reactivation (PR #187) — first post-D55 PR-flow merge | Cursor (merge) | 2026-07-03 | `6746c76` |
 | Δ Patch 2026-07-03 Slot 1 (Δ11 — lessons L20–L34 append) | Cursor | 2026-07-03 | `13f1c349b42236e244a03ad6fecbd700ad6b5541` |
