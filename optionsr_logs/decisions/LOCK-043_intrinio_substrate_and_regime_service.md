@@ -5,7 +5,7 @@
 > preserved for historical accuracy. The active substrate is
 > `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
 
-**Status:** DRAFT v2 (post-adversarial review; awaiting operator ratification)
+**Status:** RETIRED (permanent, no revival path; superseded by D56 on 2026-07-08)
 **Date drafted:** 2026-06-23
 **Operator:** Charles Lyding
 **Authority:** Master Plan v2 §7 (substrate), §12 (Phase C/D), §14 (decisions & debt); LOCK-040 amendment-001 §A2 (data sources in hypothesis files), §A3 (correlation gate), §A6 (regime classifier forward reference).

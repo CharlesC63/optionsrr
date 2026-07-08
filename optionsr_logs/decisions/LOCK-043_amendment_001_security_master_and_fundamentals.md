@@ -1,6 +1,6 @@
 # LOCK-043 Amendment 001 — Security Master + Fundamentals (Selective)
 
-**Status:** ACTIVE
+**Status:** VOIDED (superseded by D56 on 2026-07-08)
 **Date ratified:** 2026-06-23
 **Operator:** Charles Lyding
 **Authority:** LOCK-043 (Intrinio interim research substrate), Master Plan v2 §7 (substrate), §14 (decisions & debt).
