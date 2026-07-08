@@ -18,6 +18,7 @@ import gzip
 import io
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 from datetime import date
@@ -106,9 +107,7 @@ def put_lake_object(
     extra: dict[str, Any] = {}
     if content_type is not None:
         extra["ContentType"] = content_type
-    dest_client.put_object(
-        Bucket=bucket, Key=key, Body=body, StorageClass=storage_class, **extra
-    )
+    dest_client.put_object(Bucket=bucket, Key=key, Body=body, StorageClass=storage_class, **extra)
 
 
 def list_day_keys(
@@ -179,6 +178,14 @@ def _http_get_json(url: str, api_key: str, *, timeout: float = 30.0) -> dict[str
         return dict(json.loads(resp.read().decode()))
 
 
+class CorpActionsPullError(RuntimeError):
+    """A corp-actions REST pull could not be completed exhaustively.
+
+    Raised instead of returning a silently-truncated reference table
+    (PR-DATA-SCAN-001-era defect: the 2026-07-06 dividends pull landed at
+    exactly 1,000,000 rows == the old max_pages*limit cap, as did M1.1/D50)."""
+
+
 def fetch_corporate_actions(
     api_key: str,
     kind: str,
@@ -186,14 +193,19 @@ def fetch_corporate_actions(
     rest_base: str = "https://api.massive.com",
     ticker: str | None = None,
     limit: int = 1000,
-    max_pages: int = 1000,
+    max_pages: int = 50_000,
+    retries: int = 3,
 ) -> list[dict[str, Any]]:
-    """Pull all ``splits`` | ``dividends`` rows from the Massive REST reference API.
+    """Pull ALL ``splits`` | ``dividends`` rows from the Massive REST reference API.
 
-    Follows the Polygon-style ``next_url`` cursor until exhausted or ``max_pages``.
-    Pass ``ticker`` to scope to one symbol (used by the bounded smoke). On a
-    terminal HTTP error the partial set gathered so far is returned (logged), so
-    a single bad page cannot abort a long pull.
+    Follows the Polygon-style ``next_url`` cursor until exhausted. Pass
+    ``ticker`` to scope to one symbol (used by the bounded smoke).
+
+    Fail-loud contract (2026-07-06): a terminal HTTP error mid-pull raises
+    :class:`CorpActionsPullError` after ``retries`` attempts per page —
+    NEVER returns a partial set — and exhausting ``max_pages`` with a
+    ``next_url`` still pending also raises (a truncated reference table is
+    worse than no table; see fail-loud/dead-letter doctrine, L28).
     """
     if kind not in ("splits", "dividends"):
         raise ValueError(f"unknown corp-action kind {kind!r}")
@@ -203,13 +215,34 @@ def fetch_corporate_actions(
     out: list[dict[str, Any]] = []
     pages = 0
     while url and pages < max_pages:
-        try:
-            body = _http_get_json(url, api_key)
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
-            LOGGER.warning("corp-action pull (%s) stopped at page %d: %s", kind, pages, exc)
-            break
+        attempt = 0
+        while True:
+            try:
+                body = _http_get_json(url, api_key)
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+                attempt += 1
+                if attempt > retries:
+                    raise CorpActionsPullError(
+                        f"corp-action pull ({kind}) failed at page {pages} after "
+                        f"{retries} retries: {exc} — refusing to write a partial table"
+                    ) from exc
+                LOGGER.warning(
+                    "corp-action pull (%s) page %d attempt %d/%d failed: %s — retrying",
+                    kind,
+                    pages,
+                    attempt,
+                    retries,
+                    exc,
+                )
+                time.sleep(2 ** (attempt - 1))
         out.extend(body.get("results", []) or [])
         nxt = body.get("next_url")
         url = str(nxt) if nxt else None
         pages += 1
+    if url is not None:
+        raise CorpActionsPullError(
+            f"corp-action pull ({kind}) hit max_pages={max_pages} with more data pending "
+            f"({len(out)} rows gathered) — refusing to write a truncated table"
+        )
     return out
