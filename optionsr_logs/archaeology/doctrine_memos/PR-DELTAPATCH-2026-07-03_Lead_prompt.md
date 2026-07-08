@@ -14,7 +14,7 @@
 
 Two memos on Mac define this work:
 
-1. `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md` — Δ1-Δ17 umbrella
+1. `optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md` — Δ1-Δ17 umbrella
 2. `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03_Delta18.md` — Δ18 addendum
 
 **BEFORE STARTING:** splice the Δ18 addendum content into the main Δ Patch memo,
@@ -31,7 +31,7 @@ All commits use the flag pattern `git -c commit.gpgSign=false commit -m "..."`.
 ### Commit 1 · Δ Patch memo consolidation
 - Splice Δ18 content into main memo (per §1 above)
 - Delete `_Delta18.md`
-- `git add optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md`
+- `git add optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md`
 - `git rm optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03_Delta18.md`
 - Message: `docs(delta-patch): consolidate 2026-07-03 Δ1-Δ18 into single memo`
 

@@ -51,7 +51,7 @@
 
 ## RECENT CONFABULATION EVENT (context you MUST retain)
 
-Earlier this session, Cursor (previous chat) confidently cited **D50 at MP line 327**. Verified via disk read: line 327 was §2.3 prose, **D49-D53 do not exist in the ledger**. Highest committed D-row is **D48**. Root cause: multi-file grep without `-H` filename attribution — bare line numbers from `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` (Δ9 section) were misattributed to the master plan.
+Earlier this session, Cursor (previous chat) confidently cited **D50 at MP line 327**. Verified via disk read: line 327 was §2.3 prose, **D49-D53 do not exist in the ledger**. Highest committed D-row is **D48**. Root cause: multi-file grep without `-H` filename attribution — bare line numbers from `optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` (Δ9 section) were misattributed to the master plan.
 
 **Corrective actions taken (durable on main):**
 1. PR #192 body amended with correction note
@@ -125,7 +125,7 @@ Earlier this session, Cursor (previous chat) confidently cited **D50 at MP line 
 
 **Reference:**
 - `optionsr_logs/audits/drift_register_2026-06-30.md` — the D50 confab entry lives here
-- `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` — Δ9 memo (HOLD — contains false 1M dividends)
+- `optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` — Δ9 memo (HOLD — contains false 1M dividends)
 
 ---
 

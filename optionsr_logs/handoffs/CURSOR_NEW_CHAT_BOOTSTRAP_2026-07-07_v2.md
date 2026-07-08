@@ -37,7 +37,7 @@ Expected at this moment: HEAD at `841a101`, tree may have `CURSOR_DELTA22A_PROCE
 ## Step 3 — Ledger truth (memorize)
 
 - Highest committed D-row is **D48**. D49-D53 do NOT exist yet.
-- Δ9 memo (`optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md`) contains a **false 1M dividends figure** — MUST substitute **2,032,074** if ever applied.
+- Δ9 memo (`optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md`) contains a **false 1M dividends figure** — MUST substitute **2,032,074** if ever applied.
 - True corp-actions counts: **27,919 splits + 2,032,074 dividends** (per PR #192 fail-loud re-pull).
 - D50 inscription is a future Δ20 obligation, blocked on tech-debt #1 (CODEOWNERS + branch protection).
 

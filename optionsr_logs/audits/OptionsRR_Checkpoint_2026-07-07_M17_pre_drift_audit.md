@@ -41,7 +41,7 @@ Both used branch-protection **bypass rights**. See tech-debt #1 reframing below.
 
 ### D50 Confabulation Event (2026-07-07)
 
-Cursor cited "D50 at MP line 327" as if committed. **D49-D53 do not exist in ledger.** Highest committed D-row remains **D48**. Root cause: multi-file grep without `-H` — bare line numbers from `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` (Δ9 section) attributed to master plan.
+Cursor cited "D50 at MP line 327" as if committed. **D49-D53 do not exist in ledger.** Highest committed D-row remains **D48**. Root cause: multi-file grep without `-H` — bare line numbers from `optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` (Δ9 section) attributed to master plan.
 
 Corrective breadcrumbs (durable):
 - PR #192 body amended with correction note

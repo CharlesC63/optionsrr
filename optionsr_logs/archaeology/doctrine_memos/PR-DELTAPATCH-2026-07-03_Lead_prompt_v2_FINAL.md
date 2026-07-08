@@ -821,7 +821,7 @@ Both expected: **empty** — `risk.py` creation is out of scope for this PR
 
 ## Slot 7 · Commit 7 · Δ Patch memo close-out
 
-Add a closing entry to `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md`
+Add a closing entry to `optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md`
 marking Δ1-18 as applied, with the actual SHA for each of the 5 or 6 real git commits
 made this session (slots 1, 2, 4, 5, 6 always; slot 3 only if it committed) — count only
 the slots that actually produced a SHA, plus a forward reference noting slot 8's
@@ -843,7 +843,7 @@ Use the actual SHAs from the `git log -1` output you captured after each slot �
 guess or reconstruct them from memory; if you don't have one recorded, re-run
 `git log --oneline` to find it before writing this entry.
 
-- `git add optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md`
+- `git add optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md`
 - Commit message subject: `docs(delta-patch): close out Δ1-18 with commit SHA ledger`
 - Follow the turn-boundary contract in full before moving to slot 8.
 

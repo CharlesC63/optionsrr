@@ -1,7 +1,7 @@
 # Drift Register — 2026-06-30
 
 **Filename on disk:** `optionsr_logs/audits/drift_register_2026-06-30.md`
-**Companion to:** `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` (Δ12)
+**Companion to:** `optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md` (Δ12)
 **Applied via:** `OptionsRR_MasterPlan_DeltaPatch_2026-07-03.md` — Slot 2 of 8-slot ceremony
 **Authored:** 2026-07-03 (late evening, post-Slot-1)
 **Author seam:** Perplexity Computer (memo draft) → Cursor (commit per D55)
@@ -77,7 +77,7 @@ Row content below preserves each item's substance from its source; column organi
 
 ## 2026-07-07 — Δ9 memo draft contains known-false D50 dividends figure (unapplied-memo hazard)
 
-2026-07-07 — Δ9 memo draft (`optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md`) contains D50 row with known-false "1,000,000 dividends" figure (pagination-cap artifact). True count 2,032,074 per PR #192 (61feafd). Any future Δ20 that applies this memo verbatim MUST substitute the corrected figure. Confabulation event triggered this entry (see PR #192 comment).
+2026-07-07 — Δ9 memo draft (`optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md`) contains D50 row with known-false "1,000,000 dividends" figure (pagination-cap artifact). True count 2,032,074 per PR #192 (61feafd). Any future Δ20 that applies this memo verbatim MUST substitute the corrected figure. Confabulation event triggered this entry (see PR #192 comment).
 
 ---
 
