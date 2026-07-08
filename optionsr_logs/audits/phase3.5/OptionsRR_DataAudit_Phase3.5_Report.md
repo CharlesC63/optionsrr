@@ -5,7 +5,7 @@
 **Panel:** Expert A (Microstructure), B (Survivorship), C (AFML methodology), D (Statistical/distributional)
 **Date:** 2026-07-05
 **Synthesis authored by:** Computer, from four parallel expert reports at `optionsr_logs/audits/phase3.5/opinion_{A,B,C,D}.md`
-**Framing:** Massive bars are RAW/UNADJUSTED by design; adjustment is a read-time overlay against the M1.1 corp-actions reference (27,895 splits + ~1M dividends). Panel evaluated the raw substrate + overlay-readiness, not adjusted prices.
+**Framing:** Massive bars are RAW/UNADJUSTED by design; adjustment is a read-time overlay against the M1.1 corp-actions reference. Panel evaluated the raw substrate + overlay-readiness, not adjusted prices. **Reference counts (corrected 2026-07-07 post PR #192):** 27,919 splits + 2,032,074 dividends. The panel-time figure "~1M dividends" was later proven to be a `max_pages × limit` pagination-ceiling artifact concealing 50.8% of the table; PR #192 re-pull with fail-loud pagination confirmed the true count.
 
 ---
 
@@ -25,7 +25,7 @@ The Massive mirror is well-formed, internally consistent, structurally sound, an
 
 2. **[P0-Structural] No tick-level data → true AFML imbalance bars (Ch. 2) cannot be constructed.** *(Expert C)* Minute-agg OHLCV is the finest resolution in this mirror. Volume/dollar bars can be *approximated* via minute accumulation, but tick-imbalance and dollar-imbalance bars require signed trade flow at the tick level. This is a **structural ceiling of the tier**, not fixable in place. **Blocks: any strategy strictly requiring imbalance bars.**
 
-3. **[P0-Coverage] M1.1 corp-actions reference is not colocated in this bucket and could not be verified by the panel.** *(Expert B)* The 27,895 splits + ~1M dividends live outside `optionsrr-703-research-569016464204` (no `corp_actions/`, `splits/`, `dividends/` prefix exists). The panel confirmed raw bars *contain* the expected discontinuities (AAPL 4:1, TSLA 3:1, NVDA 10:1, GOOGL 20:1 all landed within 1.5-2.6% of nominal ratio) but could not confirm the overlay table has entries for these events. **Blocks: any adjusted-price research until a separate corp-actions audit runs.**
+3. **[P0-Coverage] M1.1 corp-actions reference is not colocated in this bucket and could not be verified by the panel.** *(Expert B; count corrected 2026-07-07 post PR #192)* The 27,919 splits + 2,032,074 dividends live outside `optionsrr-703-research-569016464204` at panel time (no `corp_actions/`, `splits/`, `dividends/` prefix existed). The panel confirmed raw bars *contain* the expected discontinuities (AAPL 4:1, TSLA 3:1, NVDA 10:1, GOOGL 20:1 all landed within 1.5-2.6% of nominal ratio) but could not confirm the overlay table has entries for these events. **Note: the original "~1M dividends" figure was later determined to be a pagination-cap artifact (max_pages=1000 × limit=1000 ceiling); PR #192 fail-loud fix + re-pull produced the corrected 2,032,074 count.** **Blocks: any adjusted-price research until a separate corp-actions audit runs.**
 
 ### P1 — Blocks specific strategies / must be encoded before production (5 items)
 
@@ -91,7 +91,7 @@ These items were checked by two or more experts and cleared with zero defects:
 
 1. **File a ticket / support case with Massive** to obtain written confirmation of the historical flat-file restatement policy. Language: *"Do bars in historical daily CSVs get retroactively corrected when busted/canceled trades are subsequently identified? Do corporate-action-driven restatements produce re-published historical files? Is there a version/mtime signal we can monitor for silent updates?"* Resolves P0-Policy #1.
 
-2. **Dispatch a Phase 3.5b corp-actions audit** — one expert, scoped to the M1.1 reference wherever it lives (database, separate S3 prefix, or whichever system landed it). Verify the reference contains entries for: AAPL 2020-08-31 (4:1), TSLA 2020-08-31 (5:1), TSLA 2022-08-25 (3:1), AMZN 2022-06-06 (20:1), GOOGL 2022-07-18 (20:1), NVDA 2024-06-10 (10:1), plus KO/JNJ dividend events. Optionally cross-reference all 27,895 splits against raw-price discontinuities >1.5x observable in day_aggs. Resolves P0-Coverage #3.
+2. **Dispatch a Phase 3.5b corp-actions audit** — one expert, scoped to the M1.1 reference wherever it lives (database, separate S3 prefix, or whichever system landed it). Verify the reference contains entries for: AAPL 2020-08-31 (4:1), TSLA 2020-08-31 (5:1), TSLA 2022-08-25 (3:1), AMZN 2022-06-06 (20:1), GOOGL 2022-07-18 (20:1), NVDA 2024-06-10 (10:1), plus KO/JNJ dividend events. Optionally cross-reference all 27,919 splits against raw-price discontinuities >1.5x observable in day_aggs. **Amend panel input to use corrected counts (2,032,074 dividends per PR #192 re-pull).** Resolves P0-Coverage #3.
 
 3. **Investigate SIVB day_aggs rollup gap** — engineering task. Root cause likely in Massive's daily aggregator (probably requires a closing print that never arrived). Follow-up: full-history scan for `(ticker, date)` pairs present in minute_aggs but absent from day_aggs. Resolves P1-Data #1.
 
