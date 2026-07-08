@@ -39,6 +39,36 @@ You are working on OptionsRR. Before doing anything in this repo, do exactly thi
   broker credentials, no write path into registry/loop/cemetery (LOCK-034 D7).
 - `mypy --strict` runs only on `src/optionsr/contracts.py`.
 
+## Verification protocol (K46 / D48 — four-probe)
+
+Before declaring any repo path, file, or symbol absent — in a fugu claim,
+expert claim, or self-generated audit — the agent MUST run **all four probes**
+and confirm all four return empty. One narrow negative is not sufficient.
+
+1. **Exact path** as cited: `ls -la <exact-path>`
+2. **Broad basename** search: `find . -name <basename> -not -path './.git/*'`
+3. **Broad parent-dir** search: `find . -name <parent-dir> -type d -not -path './.git/*'`
+4. **Symbol grep**: `grep -RHn "<exported-symbol>" src/ tests/ scripts/ docs/`
+
+Only when all four return empty may a path be declared absent.
+
+**Conflict-resolution rule.** When the agent and fugu (or an expert) disagree
+on a repo fact, fugu is presumed correct until the four-probe negative is
+complete. The agent does not publish a contradicting verdict on a single
+negative probe.
+
+**Auto-invalidation rule.** If any agent-vs-fugu (or agent-vs-expert)
+disagreement is later revised after four-probe verification, the Lead prompt
+(or checkpoint, or audit) drafted on the original verdict is automatically
+invalidated and must be redrafted. No partial patches.
+
+**Positive-claim companion.** This is the negative-claim counterpart to the
+S1 rule: every *positive* file/line claim requires a `grep -Hn` citation.
+Every *negative* absence claim requires all four probes above.
+
+**Origin.** D48 (2026-06-26 M1.3 R1 invalidation) + K46 (Charter v2). Closes
+K46 by inscribing here per M13 FUGU R2 delta patch, `optionsr_logs/memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-26_M13_FUGU_R2.md:25`.
+
 ## Authority & write_scope
 
 Authority is defined per-quant by `quants/<id>/charter.yaml` (LOCK-040). Each
