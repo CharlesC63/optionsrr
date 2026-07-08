@@ -1,0 +1,24 @@
+{
+  "scan_id": "minute_day_gap_2026-07-06",
+  "invoked_at": "2026-07-06T04:58:51Z",
+  "invoker": "cursor-agent",
+  "s3_minute_prefix": "s3://optionsrr-703-research-569016464204/massive/us_stocks_sip/minute_aggs_v1/",
+  "s3_day_prefix": "s3://optionsrr-703-research-569016464204/massive/us_stocks_sip/day_aggs_v1/",
+  "date_range": [
+    "2016-07-05",
+    "2026-07-04"
+  ],
+  "minute_files_scanned": 2513,
+  "day_files_scanned": 2513,
+  "total_gaps": 16558,
+  "gap_class_counts": {
+    "halt_partial_day": 13510,
+    "isolated": 1276,
+    "delisted_final_day": 970,
+    "pre_ipo_leak": 793,
+    "unknown": 9
+  },
+  "manifest_sha256": "3d885c1d098c38e94e5a19633e2b6ae1dce1d57d656a2bed7760447fbac85ed2",
+  "summary_sha256": "2a3f66edb8d5895fb4be31d693e3f2e84160b4aeab7b0c7ee35dcb036fc0e47f",
+  "runtime_seconds": 12547.25
+}
