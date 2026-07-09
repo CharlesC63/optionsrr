@@ -1,0 +1,45 @@
+# L3 Risk node — operator-supplied pre-trade limits (LOCK-029 amendment-1 §A3; D17).
+#
+# NULL SCAFFOLD — FAIL CLOSED. Every value below ships null. The L3 RiskNode
+# refuses to approve ANY order (RiskError) until the operator supplies every
+# required value. Numeric thresholds are operator-only under LOCK-040 §D6.1;
+# no agent may fill them in. Constants that govern advancement gates live in
+# lib/afml/gates.py, NOT here; this file only parameterises pre-trade checks.
+#
+# kill_file / halt_file: paths to the trading-side kill and halt flag files.
+# No canonical trading-side path is inscribed in any LOCK yet (the research
+# loop's precedent is optionsr_logs/research/KILL); the operator chooses the
+# paths. MUST be ABSOLUTE paths ("~" is expanded); relative paths are refused
+# (RiskError) because they resolve differently across worktrees and installs.
+# File PRESENT -> L3 rejects every order (RiskRejected); a path that cannot be
+# stat-ed (unreadable parent, not-a-directory) fails closed (RiskError) — an
+# unreadable kill switch never reads as "off". Only the operator may create or
+# clear these files — neither code nor LLM may do so (MASTER_PLAN_v2
+# operator-cadence table).
+#
+# greeks_budget / portfolio_var ship DISABLED: the L5 v1 ledger schema carries
+# no Greeks, marks, or portfolio aggregates to evaluate them against. Enabling
+# either without a data source fails closed (RiskError). Wiring a data source
+# is future work (options marks are Phase D territory).
+
+schema_version: 1
+
+kill_file: null # e.g. optionsr_logs/runtime/KILL  (operator-chosen; null = refuse all orders)
+halt_file: null # e.g. optionsr_logs/runtime/HALT  (operator-chosen; null = refuse all orders)
+
+checks:
+  position_limits:
+    enabled: true
+    max_position_quantity: null # per-symbol |resulting position| cap (contracts / shares)
+  sleeve_cap:
+    enabled: true
+    max_open_orders_per_strategy: null # working orders per strategy_id, counted pre-submission
+    max_package_quantity: null # max leg quantity (package count) in one order
+  greeks_budget:
+    enabled: false # NO L5 v1 data source; enabling fails closed (RiskError)
+  portfolio_var:
+    enabled: false # NO L5 v1 data source; enabling fails closed (RiskError)
+  regulatory_limits:
+    enabled: true
+    max_order_notional: null # |limit_price| x packages x multiplier estimate, dollars
+    max_working_orders_account: null # account-wide working orders, counted pre-submission
