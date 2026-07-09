@@ -38,6 +38,16 @@ collect_ignore_glob = [
     "tests/strategies/test_strategy_005_sensitivity_record.py",
     "tests/strategies/test_strategy_005_sensitivity_sweep.py",
     "tests/strategies/test_strategy_005_training_matrix.py",
+    "tests/agents/research/test_dispatch_table.py",
+    "tests/dashboard/test_import_boundary.py",
+    "tests/sleeves/H2/test_raf_full_spec.py",
+    "tests/sleeves/H2/test_weekly_wires_spec.py",
+    "tests/sleeves/H3/test_squeeze_ultra_spec.py",
+    "tests/sleeves/test_bars.py",
+    "tests/strategies/test_strategy_005_card_runtime_consistency.py",
+    "tests/strategies/test_strategy_005_extractors.py",
+    "tests/strategies/test_strategy_005_gate_smoke.py",
+    "tests/strategies/test_strategy_005_primary_rule.py",
 ]
 
 

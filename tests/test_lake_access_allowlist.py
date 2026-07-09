@@ -43,8 +43,6 @@ BASELINE_PREEXISTING = {
     "src/optionsr/data/uw.py",
     "src/optionsr/ingest/massive/pullers.py",
     "src/optionsr/signals/S_IV/client.py",
-    "src/optionsr/strategies/strategy_005_vrp_ic_index/massive_loader.py",
-    "scripts/strategy_005/verify_massive_coverage.py",
 }
 
 S3_CLIENT_PATTERN = re.compile(
