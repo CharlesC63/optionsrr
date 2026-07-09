@@ -1,0 +1,31 @@
+# forbidden_imports.yaml — declarative mirror of the LOCK-007 one-way import chain.
+#
+# ENFORCEMENT SOURCE OF TRUTH: pyproject.toml [tool.importlinter], contract
+# "Three-groups isolation" (layers), run in CI by
+# .github/workflows/import_linter.yml on every push/PR. This file adds NO
+# second rule system (operator decision 2026-07-08, buildout plan §1.2): it is
+# the declarative doctrine artifact named by docs/HANDOFF_STATE.md TECH DEBT #3,
+# kept honest by tests/test_forbidden_imports_parity.py, which fails on any
+# drift between this file and Contract 1.
+#
+# Doctrine: LOCK-007 (optionsr_logs/decisions/LOCK-007.md) — each arrow is
+# one-way only; reverse imports (adjacent AND transitive) fail CI.
+
+schema_version: 1
+lock: LOCK-007
+
+enforcement:
+  tool: import-linter
+  config: pyproject.toml
+  contract: Three-groups isolation
+  ci: .github/workflows/import_linter.yml
+
+# agents -> sleeves -> signals -> indicators -> validation -> data -> lib
+layers:
+  - optionsr.agents
+  - optionsr.sleeves
+  - optionsr.signals
+  - optionsr.indicators
+  - optionsr.validation
+  - optionsr.data
+  - optionsr.lib

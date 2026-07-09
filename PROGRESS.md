@@ -8979,3 +8979,87 @@ commits at terminal per §5 via `commit -a -F /tmp/pr_clean_002_msg.txt`).
   whether CI exercises the `compute_ship_metrics` script tests.
 - PROGRESS.md update (this entry) is a 5th working-tree change beyond the 4 PR paths;
   operator's `commit -a` will fold it in, consistent with the per-PR convention.
+
+## 2026-07-08 — Session: Buildout Phase 1 §SURVEY (read-only; survey in flight)
+
+Executing the MP v2 → Phase C buildout prompt (v3, expert + fugu-verified),
+Phase 1 of 3. **No code changed, no commits — operator holds the D55 seam.**
+
+### Done this session so far
+- HEAD anchors verified, zero drift: `main` = `82d7b1bc1670cbaace5b5fe32f2c13b1da46b591`
+  (ahead of `origin/main` by the expected 5 commits), `quant/hermes` =
+  `57f50c4207686e4bf58d2b2152de80ac8fa68648`. PR #166 OPEN / `mergeStateStatus: DIRTY`.
+- Inline spot-checks of build targets: `src/optionsr/agents/broker/` has no
+  `risk.py` / `risk_rules.py` / `monitor.py` / `reporting.py`; `.github/CODEOWNERS`,
+  `config/runtime/risk_limits.yaml`, `forbidden_imports.yaml`, and
+  `config/import_linter.yml` all absent. `config/runtime/` exists (with
+  `strategy_allowlist.yaml`); `exit_queue/` exists with `processed/` + `.gitkeep`.
+- Clarification (not drift): `state.db` absent on disk BY DESIGN — git-ignored
+  (`.gitignore:58`) and rebuilt by `scripts/init_state_db.py`; fixture fallback per
+  `src/optionsr/agents/broker/account_state.py:16-17,77`.
+- Launched 15-agent read-only survey workflow (`wf_e977d6a2-6a9`): 7 K46 four-probes,
+  §A7/§A10/§A11 exit-queue contract quotes, HANDOFF_STATE.md:45 canonical
+  forbidden-imports name, substrate/facade (LOCK-045 §8) checks, 4 doctrine-drift
+  readers (LOCK-029 identity, LOCK-040/041/042 status, MP v2 anchors/§8.3/§9.3
+  stale language, architecture 2b banner), CLAUDE.md session ritual.
+
+### Pending (this session)
+- Workflow completion → cross-check against inline spot-checks → write
+  `optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md` → STOP for operator ACK
+  (`proceed` / `Proceed` / `PROCEED`) before Phase 2 §PLAN.
+
+### Files touched
+- `PROGRESS.md` (this entry, per progress-required hook). Survey memo to follow
+  under the `optionsr_logs/memos/**` D55 carve-out. Nothing else.
+
+**Phase 1 COMPLETE (same session):** survey workflow finished (15/15 agents, 0
+errors); all probes cross-checked inline; `optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md`
+written. Zero HEAD/PR drift. Two corrections to the prompt's flag list surfaced
+(LOCK-040/041/042 are ACTIVE, not DRAFT; "Wave β / Phase C blocker per §A11" citation
+is loose — substance holds via LOCK-043:342 + §A11 step order). One Phase-2 decision
+surfaced: `forbidden_imports.yaml` vs existing `[tool.importlinter]` contracts in
+pyproject.toml:174-297. STOPPED awaiting operator ACK before §PLAN.
+
+**Phase 2 COMPLETE (same session):** 9-agent implementation recon
+(`wf_aa2ff149-124`, 0 errors) grounded every PR contract in code-level anchors;
+`optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md` written in the prompt's §0-§6
+order. Key recon corrections folded in: tests go to `tests/agents/broker/` (not
+`tests/broker/`); "LOCK-006 §3" kill-file citations are repo-wide mis-cites (rule
+lives only in MP v2 prose :682-685/:875; no trading-side KILL path exists — paths
+become operator-supplied config); the LOCK-007 import chain is ALREADY enforced by
+pyproject Contract 1 + CI (forbidden_imports.yaml becomes a declarative mirror +
+parity test); L1's §A7 drain is fully built (PR-L6 only writes queue files, temp
+name not ending .json + rename); L5 v1 has no Greeks/marks/sleeve-positions (L3
+Greeks/VaR checks ship declared-but-disabled, fail-closed if enabled); river
+0.21.2 lacks CUSUM/SPRT (hand-roll all three detectors, params constructor-injected,
+no numerics from the agent); L6 KILL-file WRITE deferred to operator LOCK-044+ per
+§A10 new-single-writer-artifact trigger + MP_v2:1266. Four open decisions listed
+for the operator with defaults. STOPPED awaiting ACK before Phase 3 §BUILD.
+
+**Phase 3 §BUILD COMPLETE (2026-07-09, same session):** Wave β built on disjoint
+worktrees per operator decisions 1-4, adversarially reviewed, fixed, all gates
+green. NO COMMITS — operator holds the D55 seam.
+
+- **Governance drafts (main tree, uncommitted):** `.github/CODEOWNERS` (D40 paths
+  + risk_limits.yaml + defense-in-depth LOCK glob), `forbidden_imports.yaml`
+  (declarative mirror of pyproject Contract 1, no second rule system) +
+  `tests/test_forbidden_imports_parity.py` (3 passed).
+- **PR-L3-Risk-001** (`pr/l3-risk-001`, worktree `optionsrr-worktrees/l3-risk`):
+  risk.py (RiskNode/RiskDecision/RiskError/RiskRejected), risk_rules.py,
+  null-scaffold config/runtime/risk_limits.yaml, 66 new tests. 313 broker tests
+  pass; ruff + lint-imports clean.
+- **PR-L6-Monitor-001** (`pr/l6-monitor-001`, worktree
+  `optionsrr-worktrees/l6-monitor`): monitor.py (HardMonitor + hand-rolled
+  CUSUM/PH/SPRT, §A7 exits only, refuse-to-arm, no KILL writes per decision 3),
+  49 new tests incl. real-IntentNode drain integration. 296 broker tests pass;
+  ruff + lint-imports clean.
+- **Adversarial review** (`wf_d5b3408a-012`, 23 agents): 18 confirmed findings
+  (2 HIGH L3: exit deadlock + working-order fail-open; 1 HIGH L6: recon
+  partial-write) → 12 distinct fixed, 2 documented. Memo:
+  `optionsr_logs/memos/WaveBeta_review_2026-07-08.md`.
+- **Handoff artifacts:** PR bodies `PR-L3-Risk-001_body.md` /
+  `PR-L6-Monitor-001_body.md`; `PR-WaveBeta-init-exports.patch` (combined
+  broker/__init__.py export wiring, apply after BOTH merges — keeps the branch
+  write sets disjoint; verified `git apply --check` clean).
+- **STOPPED before A1 reporting** per operator instruction. PR-REPORTING-A1
+  awaits both Wave-β merges.

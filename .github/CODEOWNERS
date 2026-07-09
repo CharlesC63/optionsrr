@@ -1,0 +1,35 @@
+# CODEOWNERS — operator-only doctrine + zero-authority paths.
+# Sources: MP v2 D40 (MASTER_PLAN_v2.md:2489 — decisions/** + root LOCK-*.md
+# under CODEOWNERS + branch protection) and LOCK-040 §D6.2 (agent
+# zero-authority files). Draft prepared 2026-07-08/09 (buildout Phase 3.1,
+# HANDOFF TECH DEBT #1); revised to anchored patterns per operator
+# instruction 2026-07-09. The operator commits this file (D55) and then, at
+# the GitHub UI/API:
+#   1. requires code-owner review on PRs touching these paths, and
+#   2. adds a push ruleset restricting these paths with the bypass list
+#      narrowed to the operator only (closes the M17 "bypass rights" debt —
+#      CODEOWNERS alone gates PRs, not direct pushes).
+#
+# No fugu / Claude Code / agent write access to ratified LOCK files; the
+# operator commits all LOCK inscriptions at terminal.
+
+# -- D40: doctrine paths ------------------------------------------------------
+/optionsr_logs/decisions/**       @CharlesC63
+/LOCK-*.md                        @CharlesC63
+/docs/master_plan/**              @CharlesC63
+
+# -- LOCK-040 §D6.1/§D6.2: zero-authority + operator-only numerics -------------
+/config/runtime/risk_limits.yaml  @CharlesC63
+/src/optionsr/contracts.py        @CharlesC63
+/src/optionsr/lib/afml/gates.py   @CharlesC63
+/models/registry.yaml             @CharlesC63
+/config/claude_models.yaml        @CharlesC63
+
+# pyproject.toml carries the LOCK-007 import-linter contracts and the lint/test
+# config; review-gated per operator instruction 2026-07-09. NOTE: this is the
+# line most likely to add friction (routine dependency PRs touch it) — trim if
+# it proves noisy.
+/pyproject.toml                   @CharlesC63
+
+# CODEOWNERS protects itself.
+/.github/CODEOWNERS               @CharlesC63
