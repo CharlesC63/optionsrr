@@ -9246,3 +9246,56 @@ O-3 S3 estimates. `quants/hermes/charter.yaml` still uncreated (operator tool).
 
 **Hypothesis queue:** none pending — the first zero-seed army cycle generates its own
 hypotheses on D-1 after the gate ACKs (R6: exactly one cycle, then stop).
+
+## 2026-07-10 — GATE 2 re-arm session (cycle COMPLETE; mission closed, R6 stop)
+
+**Operator gate:** `proceed GATE 2` received (re-confirmation after the first
+arming's R4 budget halt, §7 >50%-overrun rule). This session executed the
+operator-authorized SECOND AND FINAL arming (R6).
+
+**Code:** no src/ changes — main already carried the PR #215 token-efficiency
+fixes (prompt caching, weighted budget, trimmed tool results, 16-turn cap).
+
+**Pre-flight (all green before arming):**
+- Credits re-verified live: 1-token smoke `msg_011CctgzQJVtSuawiZYoHGng` on
+  claude-fable-5 (`optionsr_logs/build_2026_07_10/gate2_credit_smoke_transcript.txt`).
+- Local main == origin/main at 7e53fbb (LOCK-048 ratified at b11201e; GATE 1 closed).
+- No cycle running, no kill/enable flags; O-2 supervisor, O-3 waiter, and
+  bars-deep daemons all alive (O-2 at 44/55 months).
+
+**Window refresh (per HANDOFF.md condition — coverage moved materially):**
+strikes sidecar coverage 34 months (→2024-10) at first arming → 44 months
+(→2025-08) now. OOS end extended 2024-07-31 → 2025-05-31 (same 3-month
+settlement-runway convention as the first arming); discovery unchanged
+2023-01-01→2023-12-31 (legacy IV datasets cover 2023+ only). Documented in
+`arm_d1_once.sh` alongside the R6 second-and-final-arming provenance note.
+
+**D-1 re-armed:** 12:27:58 EDT, detached (nohup+disown, immune to session
+kills; watch-only monitor, no restart authority — a restart would be a second
+cycle). Transcript: `optionsr_logs/build_2026_07_10/d1_cycle_transcript.log`.
+
+**Cycle outcome (12:27:58→12:40:57 EDT, rc=0, 13 min):** 3 quants spawned
+(H1/H2/H3); h3-2 ADMITTED `H-42dc821f` / `GEN-h3-elevated-iv-downdrift-pdv`
+(elevated 30d ATM IV → 25–45 DTE put debit verticals) on its 4th memo_submit;
+h1-0/h2-1 halted on max_turns (7/9 submits, all rejected with machine-readable
+reasons — the PR #215 result_preview audit trail worked). Prereg committed
+FIRST → campaign CAMP-54e484f5a8b54505 → **BLOCKED-ON-DATA**: trigger
+`cores.atm_iv_30d` not in the lake for any of the 25 single names (LOCK-048
+expanded STRIKES only; cores/summaries remain 22-ETF legacy — the precise next
+data seam). Logged to discovery_inbox (not cemeteried); gate did not run;
+Board not requested; no A1 — nothing fabricated. **Budget: 42 calls / 786,011
+tokens vs 120/1.5M ceiling** (first arming: R4 halt at 1.64M, zero admits —
+the token fixes held).
+
+**Artifacts (D-2/D-3/D-4):** `build_2026_07_10/FIRST_CYCLE_EVIDENCE.md`
+(paths + sha256 pins + survivorship caveat: 2022+ working window =
+currently-optionable names only until O-3 lands) and
+`build_2026_07_10/COMPLETION_REPORT.md` (six DONE-LINE items, each with
+literal embedded machine output per R1). Research-loop files (memos, prereg,
+scratchpads, edge report, activity) are local-only by exclude rules;
+sha256-pinned in the evidence file.
+
+**feature_registry:** unchanged (all v2 systems remain RESEARCH).
+**discovery_inbox (research):** +1 blocked edge (cores single-name gap).
+**Hypothesis queue:** empty — the one authorized cycle ran; loop DISARMED
+(R6). Daemons continue: O-2 strikes (44/55 months), O-3 chained, bars-deep.

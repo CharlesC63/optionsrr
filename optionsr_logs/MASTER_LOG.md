@@ -1240,3 +1240,40 @@ strikes 2007→2021 chained behind O-2). Proposal universe = 1,246 liquid names.
 operator's `proceed GATE 2` re-confirmation (first arming budget-halted with
 three genuine in-flight submissions; fixes merged). Full transition state:
 optionsr_logs/build_2026_07_10/HANDOFF.md.
+
+---
+
+## 2026-07-10 (fresh session, ~12:21–12:50 EDT) — GATE 2 executed; first zero-seed cycle COMPLETE; mission closed (R6)
+
+**Operator gate:** `proceed GATE 2` (re-confirmation after the first arming's
+R4 halt). Pre-flight: main==origin/main @7e53fbb; credits re-verified live
+(1-token smoke msg_011CctgzQJVtSuawiZYoHGng); OOS window refreshed
+2024-07-31 → 2025-05-31 (strikes coverage had moved 34→44 months, →2025-08;
+3-month settlement-runway convention).
+
+**Code:** no src/ changes this session (main already carried PR #215).
+
+**The cycle (12:27:58→12:40:57 EDT, rc=0):** 3 ephemeral quants (H1/H2/H3,
+spawn-stamped, six tools). h3-2 ADMITTED `H-42dc821f` /
+`GEN-h3-elevated-iv-downdrift-pdv` (elevated 30d ATM IV distress flag →
+25–45 DTE put debit verticals, 25 liquid names) on its 4th submit; h1-0/h2-1
+max_turns halts (all submits rejected with machine-readable reasons). Prereg
+FIRST → campaign CAMP-54e484f5a8b54505 → **BLOCKED-ON-DATA** (verbatim:
+`trigger column cores.atm_iv_30d not in the lake for any ticker in [...25
+names...]`) → terminal memo + edge report + discovery_inbox (not cemeteried).
+Gate did not run; Board not requested; no A1; nothing fabricated.
+**Budget: 42 calls / 786,011 tokens vs 120/1.5M** (first arming: 1.64M halt,
+0 admits — the #215 fixes held). Loop DISARMED; R6 stands.
+
+**Finding (next data seam):** LOCK-048 expanded STRIKES only; cores/summaries
+IV datasets remain 22-ETF legacy. A single-name cores/summaries transcode
+would unblock the admitted hypothesis verbatim.
+
+**Artifacts:** `build_2026_07_10/FIRST_CYCLE_EVIDENCE.md` (sha256 inventory +
+mandatory survivorship caveat) · `COMPLETION_REPORT.md` (six DONE-LINE items
+w/ literal transcripts) · WORKLOG/HANDOFF/PROGRESS closing sections.
+
+**feature_registry:** unchanged (all v2 systems RESEARCH).
+**discovery_inbox:** +1 (cores single-name gap). **Hypothesis queue:** empty.
+**Daemons continue:** O-2 strikes 44/55 months; O-3 chained (forbid-window
+guard); bars-deep 2016→2021.

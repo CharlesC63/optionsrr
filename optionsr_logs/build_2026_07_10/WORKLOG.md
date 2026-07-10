@@ -160,3 +160,23 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   sample/inventory trims, result_preview in tool logs, turns 24→16 + budget
   discipline. Revised projection ~350–700k/cycle under the unchanged ceiling.
 - WAITING: operator `proceed GATE 2` re-confirmation to re-arm ONE cycle.
+
+## 12:41 — GATE 2 re-arm EXECUTED; cycle COMPLETE; mission closed (fresh session)
+- proceed GATE 2 received. Pre-flight: main==origin/main @7e53fbb; credits
+  re-verified live (msg_011CctgzQJVtSuawiZYoHGng, gate2_credit_smoke_transcript.txt);
+  no cycle running; O-2/O-3-waiter/bars-deep daemons alive.
+- Window refresh per HANDOFF condition: strikes coverage 34mo (→2024-10) →
+  44mo (→2025-08); OOS end 2024-07-31 → 2025-05-31 (3-month settlement-runway
+  convention); discovery unchanged. Documented in arm_d1_once.sh.
+- D-1 RE-ARMED 12:27:58 (detached nohup, watch-only monitor, R6 second-and-
+  final). EXIT rc=0 12:40:57. n=3, admitted=['H-42dc821f']
+  (GEN-h3-elevated-iv-downdrift-pdv, H3), h1-0/h2-1 max_turns halts.
+  Budget 42 calls / 786,011 tokens (vs 1.64M first-arming halt — #215 held).
+- Chain: hypothesis_drafted → prereg_committed (PREREG-CAMP-54e484f5a8b54505)
+  → campaign_launched → BLOCKED-ON-DATA (cores.atm_iv_30d absent for all 25
+  single names — cores/summaries remain 22-ETF legacy; strikes-only expansion
+  was LOCK-048's scope) → terminal memo + edge report + discovery_inbox entry.
+  Gate did not run; Board not requested; no A1. Nothing fabricated.
+- D-2/D-3/D-4 landed: FIRST_CYCLE_EVIDENCE.md (sha256 inventory + survivorship
+  caveat) + COMPLETION_REPORT.md (six DONE-LINE items, literal transcripts).
+- Loop DISARMED. R6: no further arming without a fresh operator gate.

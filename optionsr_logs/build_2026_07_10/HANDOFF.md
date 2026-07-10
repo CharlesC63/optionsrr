@@ -99,3 +99,16 @@ halted (prompt caching, weighted budget, trimmed tools, auditable rejections).
 - The stop hook requires a PROGRESS.md append every session.
 - LLM ceilings: 120 calls / 1.5M weighted tokens per cycle
   (QUANT_ARMY_MAX_LLM_CALLS/_TOKENS envs); revised projection 350–700k.
+
+---
+
+## RESOLVED (2026-07-10 ~12:45 EDT, fresh session)
+
+`proceed GATE 2` was received and executed: the second-and-final arming ran
+12:27:58→12:40:57 EDT (rc=0). Outcome: 1 admitted hypothesis
+(H-42dc821f / GEN-h3-elevated-iv-downdrift-pdv, H3) → prereg → campaign
+CAMP-54e484f5a8b54505 → BLOCKED-ON-DATA (single-name cores not in the lake) →
+discovery_inbox. Budget 42 calls / 786k tokens. See FIRST_CYCLE_EVIDENCE.md +
+COMPLETION_REPORT.md (this directory). Loop DISARMED (R6). The ONE PENDING
+ACTION above is closed; daemons continue; next data seam = single-name
+cores/summaries transcode (would unblock the admitted hypothesis verbatim).

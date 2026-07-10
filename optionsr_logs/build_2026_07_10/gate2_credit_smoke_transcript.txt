@@ -1,0 +1,5 @@
+GATE 2 credit re-verification smoke (2026-07-10 ~12:25 EDT, post top-up)
+snippet: resolve_anthropic_key() + resolve_model("hypothesis_agent") -> anthropic.Anthropic 1-token call
+CREDIT SMOKE OK — response id: msg_011CctgzQJVtSuawiZYoHGng
+model echoed: claude-fable-5
+usage: Usage(cache_creation=CacheCreation(ephemeral_1h_input_tokens=0, ephemeral_5m_input_tokens=0), cache_creation_input_tokens=0, cache_read_input_tokens=0, inference_geo='global', input_tokens=8, output_tokens=1, output_tokens_details=OutputTokensDetails(thinking_tokens=0), server_tool_use=None, service_tier='standard')
