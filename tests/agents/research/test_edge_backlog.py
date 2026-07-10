@@ -218,10 +218,11 @@ def test_edge13_system_entry() -> None:
     RUNNABLE through effective_readiness, and the entry's trigger contract
     must match sleeves/H3/squeeze_ultra/spec.yaml (the amended grid
     [50, 55, 60, 65, 70] per SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12, op '>',
-    system_score, primary debit_vertical, the 22-ETF chain universe).
+    system_score, primary debit_vertical, the policy-declared universe per
+    SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10).
     """
-    from optionsr.agents.research.edge_backlog import _CHAIN_ETFS, effective_readiness
-    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+    from optionsr.agents.research.edge_backlog import effective_readiness
+    from optionsr.sleeves._spec import UNIVERSE_POLICY_LIQUID_CHAIN
 
     spec = spec_for("EDGE-13-squeeze-ultra-system")
     assert spec is not None
@@ -234,9 +235,10 @@ def test_edge13_system_entry() -> None:
     assert spec.trigger_threshold is None
     assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
     assert spec.structure == "debit_vertical"
-    assert set(spec.universe) == set(CHAIN_UNIVERSE)
-    assert len(spec.universe) == 22
-    assert set(_CHAIN_ETFS) == set(CHAIN_UNIVERSE)
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: the seed entry mirrors the
+    # re-etched charter — policy-declared, resolved by the campaign runner.
+    assert spec.universe == ()
+    assert spec.universe_policy == UNIVERSE_POLICY_LIQUID_CHAIN
     # registry-resolved readiness: the literal SYSTEM_SCORES entry is live.
     assert effective_readiness(spec) == RUNNABLE
 
@@ -273,10 +275,11 @@ def test_edge14_system_entry() -> None:
     RUNNABLE through effective_readiness, and the entry's trigger contract
     must match sleeves/H2/raf_full/spec.yaml (grid [50, 55, 60, 65, 70] from
     day one — the #155/#156 lessons; op '>', system_score, primary
-    debit_vertical, the 22-ETF chain universe).
+    debit_vertical, the policy-declared universe per
+    SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10).
     """
     from optionsr.agents.research.edge_backlog import effective_readiness
-    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+    from optionsr.sleeves._spec import UNIVERSE_POLICY_LIQUID_CHAIN
 
     spec = spec_for("EDGE-14-raf-full-system")
     assert spec is not None
@@ -288,8 +291,9 @@ def test_edge14_system_entry() -> None:
     assert spec.trigger_threshold is None
     assert spec.trigger_threshold_grid == (50.0, 55.0, 60.0, 65.0, 70.0)
     assert spec.structure == "debit_vertical"
-    assert set(spec.universe) == set(CHAIN_UNIVERSE)
-    assert len(spec.universe) == 22
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: policy-declared universe.
+    assert spec.universe == ()
+    assert spec.universe_policy == UNIVERSE_POLICY_LIQUID_CHAIN
     # registry-resolved readiness: the literal SYSTEM_SCORES entry is live.
     assert effective_readiness(spec) == RUNNABLE
 
