@@ -1,0 +1,142 @@
+# RESEARCH_COMPLETE — DONE-LINE evidence file (R1: literal machine output only)
+
+Per `optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md` (APPROVED 2026-07-10):
+every DONE-LINE item embeds literal machine output here. Prose assertion = fail.
+Sections are appended as phases complete.
+
+---
+
+## P0.1 — Operator directives committed durably (2026-07-10)
+
+```
+$ git ls-files --error-unmatch optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md \
+    optionsr_logs/CLAUDE_CODE_FINAL_BUILD.md \
+    optionsr_logs/build_2026_07_10/BUCKET_STUDY.md \
+    optionsr_logs/build_2026_07_10/plan_redteam_findings.json
+optionsr_logs/CLAUDE_CODE_FINAL_BUILD.md
+optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md
+optionsr_logs/build_2026_07_10/BUCKET_STUDY.md
+optionsr_logs/build_2026_07_10/plan_redteam_findings.json
+```
+
+All four tracked; committed by the prior session at `1b00cf0` (2026-07-10 ~15:06 EDT).
+
+## P0.2 support — PR #216 lock-ledger-disk-sync failure root-caused + fixed
+
+The check requires every non-amendment `LOCK-*.md` on disk to appear in
+`docs/master_plan/MASTER_PLAN_v2.md` §6.1–§6.4; LOCK-048 (ratified on main
+2026-07-10 12:19) had no ledger row, so every PR failed the check.
+
+```
+##[error]LOCK file on disk but not in section 6 ledger: LOCK-048
+```
+
+Fix: LOCK-048 row appended to the §6.3 ratified-LOCK table (`d174a9d`, direct
+to main — docs); local re-run of the exact check logic:
+
+```
+local check PASS
+```
+
+`gh pr update-branch 216` re-triggered checks (operator merge = P0.2, pending).
+
+## P0.4 — ETF-remnant retirement (branch `p0/etf-remnant-retirement`)
+
+### Proof 1 — no fail-soft fallback remains on the research path
+
+```
+$ grep -RIn "falling back to the legacy" src/ scripts/
+(empty — 0 hits)
+```
+
+### Proof 2 — both former fail-soft sites now raise (fail-LOUD)
+
+```
+$ grep -Hn "raise StrikesUniverseManifestError" src/optionsr/data/orats_lake.py src/optionsr/data/universe.py
+src/optionsr/data/universe.py:182:        raise StrikesUniverseManifestError(
+src/optionsr/data/universe.py:233:        raise StrikesUniverseManifestError(
+src/optionsr/data/orats_lake.py:190:        raise StrikesUniverseManifestError(
+```
+
+(universe.py:182 = `_manifest_frame` read failure; universe.py:233 =
+`resolve_liquid_chain_universe` empty-manifest guard; orats_lake.py:190 =
+`_load_strikes_universe_manifest`. The blanket
+`except Exception → return CHAIN_UNIVERSE` in `resolve_liquid_chain_universe`
+is deleted outright.)
+
+### Proof 3 — membership is manifest-only (no roster union)
+
+```
+$ grep -Hn "_UNIVERSE_CACHE = frozenset" src/optionsr/data/orats_lake.py
+src/optionsr/data/orats_lake.py:214:        _UNIVERSE_CACHE = frozenset(_load_strikes_universe_manifest(client_factory))
+$ grep -Hn "universe = frozenset(liquid)" src/optionsr/data/universe.py
+src/optionsr/data/universe.py:258:    universe = frozenset(liquid)
+```
+
+The `load_iv` strikes guard's 22-ETF short-circuit is retired: ETF membership
+resolves through the manifest like any ticker.
+
+### Proof 4 — remaining `CHAIN_UNIVERSE` code references are all non-membership
+
+```
+$ grep -RHn "CHAIN_UNIVERSE" src/ scripts/ --include="*.py" | grep -v "^\s*#"
+src/optionsr/agents/research/edge_backlog.py:96:# backlog entries (pinned equal to orats_lake.CHAIN_UNIVERSE — the legacy
+src/optionsr/dashboard/backend/config.py:34:#: ``orats_lake.CHAIN_UNIVERSE`` — that frozenset is the legacy-partition
+src/optionsr/data/orats_lake.py:78:    "CHAIN_UNIVERSE",
+src/optionsr/data/orats_lake.py:122:CHAIN_UNIVERSE: frozenset[str] = frozenset(
+scripts/audit_research_lake.py:78:        chain_tickers=sorted(orats_lake.CHAIN_UNIVERSE),
+scripts/ingest/transcode_orats_strikes.py:34:from optionsr.data.orats_lake import CHAIN_UNIVERSE
+scripts/ingest/transcode_orats_strikes.py:116:        skip = list_legacy_strike_partitions(client, sorted(CHAIN_UNIVERSE), budget=budget)
+```
+
+Classification: orats_lake.py:78/122 = the definition, docstring rewritten to
+"write-protection list, RETIRED as a membership gate"; transcode script = the
+legitimate legacy-partition skip list (rail R3 byte-stability);
+audit_research_lake.py:78 = explicitly-commented legacy-partition audit SAMPLE
+(P1.5 extends to the manifest denominator); edge_backlog/dashboard = comments
+documenting the retirement.
+
+### Proof 5 — live end-to-end smoke against the real bucket (2026-07-10)
+
+```
+live universe size: 8309 | SPY in: True | AAPL in: True
+NonChainTickerError OK: no strikes partitions exist in the lake for ZZZQX — chain membership is predicat
+StrikesUniverseManifestError OK: strikes-universe manifest read failed (s3://optionsrr-703-research-569016464204/
+post-failure retry OK: True
+```
+
+### Proof 6 — test suite
+
+```
+$ pytest tests/data/ tests/agents/research/ tests/dashboard/ tests/sleeves/ tests/strategies/ -q \
+    --deselect "tests/data/test_lake_conventions.py::TestConventionsLive::test_smh_conventions_and_landmine"
+1201 passed, 1 skipped, 1 deselected, 9 warnings in 66.29s (0:01:06)
+```
+
+(The deselected test fails identically on `main` — pre-existing
+`ModuleNotFoundError: optionsr.strategies.strategy_005_vrp_ic_index` from the
+R2.7 archaeology batch; not introduced or touched by this PR.)
+
+### Sweep provenance
+
+64-agent adversarially-verified repo sweep (4 finders × verify panel):
+60 raw findings → 45 confirmed remnants / 15 rejected as historical or
+legitimate. All confirmed in-scope remnants remediated in this PR except the
+flagged known-debt below.
+
+### FLAGGED KNOWN-DEBT (hash-pinned; requires a LOCK amendment, operator call)
+
+The three v2 system charters declare the 22-ETF roster as their pre-registered
+campaign universe with the falsified "single names carry no chains in the
+lake" comment, and are SHA-256-etched (LOCK-034 D5) — a silent edit would
+break `lock_integrity` and re-open the pre-registration:
+
+- `src/optionsr/sleeves/H2/weekly_wires/spec.yaml:25` (+ etch
+  `feature_registry/strategy_charter_v2/H2/weekly_wires.yaml`, + pin test
+  `tests/sleeves/H2/test_weekly_wires_spec.py:51`)
+- `src/optionsr/sleeves/H2/raf_full/spec.yaml:31` (+ etch + pin test)
+- `src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml:23` (+ etch + pin test)
+
+Also pinned-by-prereg: `edge_backlog._CHAIN_ETFS` (the legacy system-primary
+backlog entries' campaign universe) + its equality tests. Comments on all are
+rewritten to state the pin is pre-registration, not universe doctrine.

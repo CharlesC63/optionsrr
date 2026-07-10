@@ -372,10 +372,12 @@ def _make_inventory_fn() -> Callable[[], Any]:
         from optionsr.agents.research.generated_hypothesis import build_runnable_inventory
         from optionsr.data.universe import resolve_liquid_chain_universe
 
-        # LOCK-048 D2 (staged; GATE 1 proceed 2026-07-10): the proposal-eligible
-        # universe is chain-bearing AND liquid_priced (as-of the discovery end),
-        # resolved once per cycle and cached. Fail-soft inside the resolver ->
-        # the legacy 22-ETF CHAIN_UNIVERSE, never a crash.
+        # LOCK-048 D2 (ratified 2026-07-10): the proposal-eligible universe is
+        # chain-bearing AND liquid_priced (as-of the discovery end), resolved
+        # once per cycle and cached. Fail-LOUD (P0.4): an unreadable/empty
+        # coverage manifest raises StrikesUniverseManifestError and the tick
+        # fails visibly — there is no roster fallback that could silently
+        # shrink the universe.
         chain_universe = resolve_liquid_chain_universe(
             on_date=_DISCOVERY_WINDOW[1],
             cache_path=_RESEARCH_DIR / "liquid_universe.json",

@@ -7,12 +7,15 @@ ones mid-cycle (`docs/master_plan/QuantArmyCharter_v1_1.md` §6, §6.4).
 
 This module holds the **evaluators**. The first (and current universe of
 record) is :func:`liquid_priced` — Charter §6.1, cited into the strikes-universe
-expansion by the LOCK-048 D2 staged draft
-(``optionsr_logs/decisions/_staging/LOCK-048_DRAFT_quant_army_activation_and_strikes_universe.md``):
+expansion by LOCK-048 D2 (ratified 2026-07-10,
+``optionsr_logs/decisions/LOCK-048_quant_army_activation_and_strikes_universe.md``):
 research-universe membership applies ``liquid_priced`` ON TOP of the
 predicate-derived chain-bearing set
 (:func:`optionsr.data.orats_lake.chain_bearing_tickers`), evaluated **as-of each
-date** so the universe stays point-in-time and survivorship-honest.
+date** so the universe stays point-in-time and survivorship-honest. There is NO
+roster fallback anywhere in this module: an unreadable or empty coverage
+manifest raises (fail-LOUD, RESEARCH_COMPLETE P0.4) rather than silently
+shrinking the universe to the retired 22-ETF floor.
 """
 
 from __future__ import annotations
@@ -157,12 +160,18 @@ _DEFAULT_MAX_CANDIDATES = 1500
 def _manifest_frame(client_factory: Callable[[], Any] | None = None) -> pd.DataFrame:
     """The full transcoder coverage manifest (ticker, yyyy, mm, n_days, n_rows).
 
-    Fail-soft: empty frame on any read failure (mirrors orats_lake's loader).
+    Fail-LOUD (P0.4): any read failure raises
+    :class:`optionsr.data.orats_lake.StrikesUniverseManifestError` — mirrors
+    orats_lake's membership loader; there is no empty-frame degradation.
     """
     import io as _io
 
     from optionsr.data.historical._orats_base import _get_s3_client
-    from optionsr.data.orats_lake import LAKE_BUCKET, UNIVERSE_MANIFEST_KEY
+    from optionsr.data.orats_lake import (
+        LAKE_BUCKET,
+        UNIVERSE_MANIFEST_KEY,
+        StrikesUniverseManifestError,
+    )
 
     factory = client_factory if client_factory is not None else _get_s3_client
     try:
@@ -170,8 +179,12 @@ def _manifest_frame(client_factory: Callable[[], Any] | None = None) -> pd.DataF
         resp = client.get_object(Bucket=LAKE_BUCKET, Key=UNIVERSE_MANIFEST_KEY)
         return pd.read_parquet(_io.BytesIO(resp["Body"].read()))
     except Exception as exc:
-        logger.warning("universe: strikes manifest read failed: %s", exc)
-        return pd.DataFrame(columns=["ticker", "yyyy", "mm", "n_days", "n_rows"])
+        raise StrikesUniverseManifestError(
+            f"universe: strikes coverage manifest read failed "
+            f"(s3://{LAKE_BUCKET}/{UNIVERSE_MANIFEST_KEY}): {exc!r} — the "
+            f"proposal universe is predicate-derived from this manifest "
+            f"(LOCK-048 D2) and has no roster fallback"
+        ) from exc
 
 
 def resolve_liquid_chain_universe(
@@ -184,18 +197,27 @@ def resolve_liquid_chain_universe(
     bars_loader: Callable[..., pd.DataFrame] | None = None,
     refresh: bool = False,
 ) -> frozenset[str]:
-    """The proposal-eligible universe: CHAIN_UNIVERSE + (chain-bearing AND liquid_priced).
+    """The proposal-eligible universe: chain-bearing AND liquid_priced.
 
     Resolved as-of ``on_date`` (typically the discovery-window end — one
     representative evaluation per cycle; per-date honesty downstream comes from
     the lake itself: absent bars are absent). Cached to ``cache_path`` keyed by
-    (as_of, w, max_candidates) so repeat cycles skip the bars sweep. Fail-soft
-    to the legacy CHAIN_UNIVERSE on any error — never a crash, never silent
-    (warnings logged).
+    (as_of, w, max_candidates) so repeat cycles skip the bars sweep.
+
+    Fail-LOUD (P0.4): an unreadable or EMPTY coverage manifest raises rather
+    than degrading to a roster — the retired 22-ETF fallback silently shrank
+    the universe by ~8,000 names and is gone (LOCK-048 D2). A corrupt cache
+    file is the only tolerated soft path (it is just a cache miss: the
+    universe is recomputed and rewritten).
+
+    Raises:
+        StrikesUniverseManifestError: the coverage manifest cannot be read, or
+            reads empty (a transcoded lake with an empty manifest is corrupt
+            state, not a valid "no coverage" answer).
     """
     import json as _json
 
-    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+    from optionsr.data.orats_lake import StrikesUniverseManifestError
 
     cache_key = {"as_of": on_date.isoformat(), "w": w, "max_candidates": max_candidates}
     if cache_path is not None and cache_path.exists() and not refresh:
@@ -204,56 +226,44 @@ def resolve_liquid_chain_universe(
             if {k: cached.get(k) for k in cache_key} == cache_key:
                 return frozenset(cached["tickers"])
         except Exception:
-            pass
+            pass  # corrupt cache = cache miss; recompute below
 
-    try:
-        manifest = _manifest_frame(client_factory)
-        if manifest.empty:
-            logger.warning(
-                "universe: empty manifest — proposal universe falls back to the "
-                "legacy CHAIN_UNIVERSE (%d ETFs)",
-                len(CHAIN_UNIVERSE),
-            )
-            return frozenset(CHAIN_UNIVERSE)
-        ranked = (
-            manifest.groupby("ticker")["n_rows"]
-            .sum()
-            .sort_values(ascending=False)
-            .index.astype(str)
-            .str.upper()
-            .tolist()
+    manifest = _manifest_frame(client_factory)
+    if manifest.empty:
+        raise StrikesUniverseManifestError(
+            "universe: strikes coverage manifest is EMPTY — the lake carries "
+            "transcoded strikes partitions, so an empty manifest is corrupt "
+            "state; refusing to resolve a universe from it (no roster "
+            "fallback, LOCK-048 D2 / P0.4)"
         )
-        candidates = ranked[:max_candidates]
-        dropped = len(ranked) - len(candidates)
-        if dropped > 0:
-            logger.info(
-                "universe: liquidity-evaluating top %d of %d chain-bearing tickers "
-                "by chain size (%d below the candidate cap not evaluated this cycle)",
-                len(candidates),
-                len(ranked),
-                dropped,
-            )
-        liquid = liquid_priced(candidates, on_date=on_date, w=w, bars_loader=bars_loader)
-        universe = frozenset(liquid) | frozenset(CHAIN_UNIVERSE)
+    ranked = (
+        manifest.groupby("ticker")["n_rows"]
+        .sum()
+        .sort_values(ascending=False)
+        .index.astype(str)
+        .str.upper()
+        .tolist()
+    )
+    candidates = ranked[:max_candidates]
+    dropped = len(ranked) - len(candidates)
+    if dropped > 0:
         logger.info(
-            "universe: %d liquid_priced of %d candidates; proposal universe = %d "
-            "(incl. %d legacy ETFs) as of %s",
-            len(liquid),
+            "universe: liquidity-evaluating top %d of %d chain-bearing tickers "
+            "by chain size (%d below the candidate cap not evaluated this cycle)",
             len(candidates),
-            len(universe),
-            len(CHAIN_UNIVERSE),
-            on_date,
+            len(ranked),
+            dropped,
         )
-        if cache_path is not None:
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
-            cache_path.write_text(
-                _json.dumps({**cache_key, "tickers": sorted(universe)}, indent=1)
-            )
-        return universe
-    except Exception as exc:
-        logger.warning(
-            "universe: liquid-chain resolution failed (%s) — falling back to the "
-            "legacy CHAIN_UNIVERSE",
-            exc,
-        )
-        return frozenset(CHAIN_UNIVERSE)
+    liquid = liquid_priced(candidates, on_date=on_date, w=w, bars_loader=bars_loader)
+    universe = frozenset(liquid)
+    logger.info(
+        "universe: %d liquid_priced of %d candidates; proposal universe = %d as of %s",
+        len(liquid),
+        len(candidates),
+        len(universe),
+        on_date,
+    )
+    if cache_path is not None:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(_json.dumps({**cache_key, "tickers": sorted(universe)}, indent=1))
+    return universe

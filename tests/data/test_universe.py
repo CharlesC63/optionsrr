@@ -196,7 +196,6 @@ def _manifest_fixture():
 
 
 def _bars_for(prices: dict[str, float]):
-
     days = pd.bdate_range(end="2024-05-31", periods=40)
 
     def _loader(tickers, *, start, end, **_kw):
@@ -224,9 +223,10 @@ def _bars_for(prices: dict[str, float]):
     return _loader
 
 
-def test_resolver_unions_liquid_names_with_legacy_etfs(tmp_path):
+def test_resolver_is_liquid_chain_only_no_roster_floor(tmp_path):
+    # P0.4 / LOCK-048 D2: the proposal universe is exactly (chain-bearing AND
+    # liquid_priced) — the retired 22-ETF floor is never unioned in.
     from optionsr.data import universe as u
-    from optionsr.data.orats_lake import CHAIN_UNIVERSE
 
     out = u.resolve_liquid_chain_universe(
         on_date=date(2024, 6, 3),
@@ -236,7 +236,7 @@ def test_resolver_unions_liquid_names_with_legacy_etfs(tmp_path):
     )
     assert "BIGCO" in out  # liquid: $50 close, $100M dollar-vol
     assert "MIDCO" not in out  # fails the $10 close floor
-    assert CHAIN_UNIVERSE <= out  # legacy floor always present
+    assert out == {"BIGCO", "TINYCO"}  # manifest-derived only; no ETF appears
 
 
 def test_resolver_caps_candidates_by_chain_size(tmp_path):
@@ -280,14 +280,35 @@ def test_resolver_cache_round_trip(tmp_path):
     assert calls["n"] == 1  # second call served from cache
 
 
-def test_resolver_fails_soft_to_legacy_universe(tmp_path):
+def test_resolver_fails_loud_on_unreadable_manifest(tmp_path):
+    # P0.4: manifest read failure raises — no roster fallback that would
+    # silently shrink the universe to the retired 22-ETF floor.
+    import pytest
+
     from optionsr.data import universe as u
-    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+    from optionsr.data.orats_lake import StrikesUniverseManifestError
 
     def boom():
         raise RuntimeError("no creds")
 
-    out = u.resolve_liquid_chain_universe(
-        on_date=date(2024, 6, 3), cache_path=None, client_factory=boom
-    )
-    assert out == frozenset(CHAIN_UNIVERSE)
+    with pytest.raises(StrikesUniverseManifestError, match="manifest read failed"):
+        u.resolve_liquid_chain_universe(
+            on_date=date(2024, 6, 3), cache_path=None, client_factory=boom
+        )
+
+
+def test_resolver_fails_loud_on_empty_manifest(tmp_path):
+    # An empty manifest over a transcoded lake is corrupt state, not "no
+    # coverage" — it must raise, never resolve a universe.
+    import pytest
+
+    from optionsr.data import universe as u
+    from optionsr.data.orats_lake import StrikesUniverseManifestError
+
+    empty = _manifest_fixture().iloc[0:0]
+    with pytest.raises(StrikesUniverseManifestError, match="EMPTY"):
+        u.resolve_liquid_chain_universe(
+            on_date=date(2024, 6, 3),
+            cache_path=None,
+            client_factory=lambda: _FakeManifestClient(empty),
+        )

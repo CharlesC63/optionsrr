@@ -1,5 +1,10 @@
 # ADS Alpha Mining + Web Scanner — OptionsRR Design (LOCK-034 D7/D8)
 
+> **Universe supersession note (2026-07-10, P0.4):** references below to "the
+> 22-ETF chain universe" are as-of this design's date. The universe is now
+> predicate-derived (LOCK-048 D2, ratified 2026-07-10): 8,000+ chain-bearing
+> tickers per the strikes coverage manifest. Historical text unchanged.
+
 **Date:** 2026-06-10 · **Reference:** operator's private `optionspro-tradestation` repo
 (uploaded 2026-06-10; `ads/` 17,023 lines / 40+ modules; `web_scanner/` 7-agent FastAPI
 dashboard; `OptionsUltra/` 23,314-line trading bot — NOT in scope, see Exclusions).

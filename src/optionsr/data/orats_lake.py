@@ -20,12 +20,15 @@ Two entry points:
 * :func:`load_iv` — any of the eight EOD datasets
   (``cores dailies hvs ivrank monies_forecast monies_implied strikes summaries``).
 * :func:`load_chain` — convenience wrapper for ``dataset="strikes"`` (the option
-  chain), guarded to the predicate-derived chain-bearing universe (LOCK-048 D2
-  staged draft): the legacy :data:`CHAIN_UNIVERSE` ETFs plus every ticker with at
-  least one transcoded strikes partition per the transcoder's coverage manifest
-  (``orats/_manifests/strikes_universe.parquet``). The historical claim that
-  "single names carry dailies only" is falsified — the SMV vendor mirror carries
-  full-market chains; single names were never chain-less, only never transcoded.
+  chain), guarded to the predicate-derived chain-bearing universe (LOCK-048 D2,
+  RATIFIED 2026-07-10): a ticker is chain-bearing iff it has at least one
+  transcoded strikes partition per the transcoder's coverage manifest
+  (``orats/_manifests/strikes_universe.parquet``). An unreadable manifest is a
+  hard error (:class:`StrikesUniverseManifestError`) — membership NEVER degrades
+  to a roster (P0.4 of the RESEARCH_COMPLETE directive retired the 22-ETF
+  fail-soft floor). The historical claim that "single names carry dailies only"
+  is falsified — the SMV vendor mirror carries full-market chains; single names
+  were never chain-less, only never transcoded.
 
 **IV scale (the audited foot-gun).** ``cores`` IV columns are vendor *percent*
 (``atm_iv_30d`` ≈ 10.7) while ``summaries`` / ``strikes`` IV are *decimals*
@@ -77,6 +80,7 @@ __all__ = [
     "LAKE_BUCKET",
     "LAKE_OUT",
     "NonChainTickerError",
+    "StrikesUniverseManifestError",
     "chain_bearing_tickers",
     "load_chain",
     "load_iv",
@@ -101,22 +105,20 @@ DATASETS: frozenset[str] = frozenset(
     }
 )
 
-#: The legacy REST-built chain floor: the 22 ETFs whose ``strikes`` partitions were
-#: materialised by the ORATS REST backfill. Since LOCK-048 D2 (staged draft,
-#: ``optionsr_logs/decisions/_staging/LOCK-048_DRAFT_quant_army_activation_and_strikes_universe.md``)
-#: chain membership is PREDICATE-DERIVED, not hardcoded: a ticker is chain-bearing
-#: iff it has ≥1 transcoded strikes partition per the transcoder coverage manifest
-#: (``orats/_manifests/strikes_universe.parquet``) — see
-#: :func:`chain_bearing_tickers`. The old doctrine "single names carry dailies
-#: only" is FALSIFIED (the SMV vendor mirror has full-market chains; single names
-#: were never chain-less, merely never transcoded). This frozenset remains as the
-#: always-admitted floor that short-circuits WITHOUT any manifest/S3 read, so
-#: legacy ETF reads never grow a network dependency.
+#: RETIRED AS A MEMBERSHIP GATE (LOCK-048 D2, ratified 2026-07-10; the fail-soft
+#: fallback to this roster was removed by P0.4 of the RESEARCH_COMPLETE
+#: directive). This is NOT a universe: chain membership is PREDICATE-DERIVED —
+#: a ticker is chain-bearing iff it has ≥1 transcoded strikes partition per the
+#: transcoder coverage manifest (``orats/_manifests/strikes_universe.parquet``),
+#: see :func:`chain_bearing_tickers`. All 22 of these ETFs satisfy that
+#: predicate through the manifest like any other ticker.
 #:
-#: NOTE: ``RESEARCH_DATA_LAKE.md`` says "21 ETFs" but enumerates 22 — the extra is
-#: ``XLC``, flagged ``*`` for a shorter chain history (lists ~2018+). All 22 carry a
-#: ``strikes`` dataset, so all 22 are admitted here; the integrity audit emits the
-#: per-ticker chain-coverage truth (first/last chain date) that settles the "21 vs 22".
+#: The frozenset is retained SOLELY as the legacy-partition write-protection
+#: list: these 22 ETFs carry REST-built ``strikes`` partitions that predate the
+#: SMV transcode, and the transcoder lists-and-skips them so they are never
+#: overwritten (byte-stability, rail R3). Consumers: the transcode CLI's skip
+#: list and the lake audit's legacy-partition sample. Do NOT consult it for
+#: membership, fallbacks, or universe construction.
 CHAIN_UNIVERSE: frozenset[str] = frozenset(
     {
         "SPY", "QQQ", "IWM", "DIA",
@@ -138,17 +140,29 @@ _REQUIRED_IDENTITY_COLS: tuple[str, ...] = ("trade_date", "ticker")
 class NonChainTickerError(ValueError):
     """Raised when ``strikes`` (the chain) is requested for a non-chain ticker.
 
-    Since LOCK-048 D2 (staged draft) "non-chain" means: in NEITHER the legacy
-    :data:`CHAIN_UNIVERSE` floor NOR the transcoder coverage manifest — i.e. no
-    strikes partitions exist in the lake for the ticker.
+    Since LOCK-048 D2 (ratified 2026-07-10) "non-chain" means: absent from the
+    transcoder coverage manifest — i.e. no strikes partitions exist in the lake
+    for the ticker.
     """
 
 
-# --- predicate-derived chain universe (LOCK-048 D2 staged draft) --------------
+class StrikesUniverseManifestError(RuntimeError):
+    """The transcoder coverage manifest could not be read (or is empty).
+
+    Chain membership is predicate-derived from the manifest (LOCK-048 D2); an
+    unreadable manifest therefore means membership CANNOT be resolved. This is
+    a hard error by doctrine (RESEARCH_COMPLETE P0.4): the pre-expansion
+    fail-soft degradation to the legacy 22-ETF roster silently shrank the
+    research universe by ~8,000 names and is retired. Fix the manifest (or the
+    credentials/network reaching it); never paper over it with a roster.
+    """
+
+
+# --- predicate-derived chain universe (LOCK-048 D2, ratified) ------------------
 
 #: Per-process cache for :func:`chain_bearing_tickers`. ``None`` = not yet
-#: loaded; a frozenset (possibly just ``CHAIN_UNIVERSE`` after a fail-soft
-#: manifest miss) once loaded. ``refresh=True`` re-reads.
+#: loaded (a failed load raises and caches NOTHING, so the next call retries).
+#: ``refresh=True`` re-reads.
 _UNIVERSE_CACHE: frozenset[str] | None = None
 
 
@@ -162,9 +176,9 @@ def _load_strikes_universe_manifest(
     ``(ticker, yyyy, mm)`` that has a published strikes partition (columns:
     ``ticker, yyyy, mm, n_days, n_rows``).
 
-    Fail-SOFT: any read failure (no credentials, missing key, network, corrupt
-    parquet) logs a warning and returns the empty set, so membership falls back
-    to :data:`CHAIN_UNIVERSE` only — the pre-expansion behaviour, never a crash.
+    Fail-LOUD: any read failure (no credentials, missing key, network, corrupt
+    parquet) raises :class:`StrikesUniverseManifestError`. Membership never
+    degrades to a roster (P0.4; LOCK-048 D2).
     """
     factory = client_factory if client_factory is not None else _get_s3_client
     try:
@@ -173,15 +187,12 @@ def _load_strikes_universe_manifest(
         df = pd.read_parquet(io.BytesIO(resp["Body"].read()))
         return {str(t).upper() for t in df["ticker"].dropna().unique()}
     except Exception as exc:
-        logger.warning(
-            "orats_lake: strikes-universe manifest read failed "
-            "(s3://%s/%s): %s — falling back to the legacy CHAIN_UNIVERSE-only "
-            "chain membership",
-            LAKE_BUCKET,
-            UNIVERSE_MANIFEST_KEY,
-            exc,
-        )
-        return set()
+        raise StrikesUniverseManifestError(
+            f"strikes-universe manifest read failed "
+            f"(s3://{LAKE_BUCKET}/{UNIVERSE_MANIFEST_KEY}): {exc!r} — chain "
+            f"membership is predicate-derived from this manifest (LOCK-048 D2) "
+            f"and has no fallback"
+        ) from exc
 
 
 def chain_bearing_tickers(
@@ -191,17 +202,16 @@ def chain_bearing_tickers(
 ) -> frozenset[str]:
     """Every ticker with strikes (chain) coverage in the lake.
 
-    ``CHAIN_UNIVERSE`` (the legacy REST-built 22-ETF floor) union the tickers in the
-    transcoder coverage manifest (LOCK-048 D2 staged draft). Cached per process;
-    pass ``refresh=True`` to force a manifest re-read (e.g. after a transcode
-    run publishes a new month). Fail-soft: an unreadable manifest degrades to
-    ``CHAIN_UNIVERSE`` alone (with a logged warning), never raises.
+    Exactly the tickers in the transcoder coverage manifest (LOCK-048 D2,
+    ratified 2026-07-10) — no roster union, no floor. Cached per process; pass
+    ``refresh=True`` to force a manifest re-read (e.g. after a transcode run
+    publishes a new month). Fail-LOUD: an unreadable manifest raises
+    :class:`StrikesUniverseManifestError` and caches nothing (the next call
+    retries).
     """
     global _UNIVERSE_CACHE
     if refresh or _UNIVERSE_CACHE is None:
-        _UNIVERSE_CACHE = frozenset(
-            CHAIN_UNIVERSE | _load_strikes_universe_manifest(client_factory)
-        )
+        _UNIVERSE_CACHE = frozenset(_load_strikes_universe_manifest(client_factory))
     return _UNIVERSE_CACHE
 
 
@@ -460,28 +470,24 @@ def load_iv(
     Raises:
         ValueError: ``dataset`` not in :data:`DATASETS`, or a partition is missing an
             identity column.
-        NonChainTickerError: ``dataset == "strikes"`` for a ticker in neither
-            :data:`CHAIN_UNIVERSE` nor the transcoder coverage manifest
-            (no strikes partitions exist in the lake — LOCK-048 D2 staged draft).
-            Tickers in :data:`CHAIN_UNIVERSE` short-circuit WITHOUT a manifest
-            (S3) read.
+        NonChainTickerError: ``dataset == "strikes"`` for a ticker absent from
+            the transcoder coverage manifest (no strikes partitions exist in
+            the lake — LOCK-048 D2).
+        StrikesUniverseManifestError: ``dataset == "strikes"`` and the coverage
+            manifest itself cannot be read — membership has no roster fallback
+            (P0.4).
     """
     tk = ticker.upper()
     if dataset not in DATASETS:
         raise ValueError(f"unknown dataset {dataset!r}; expected one of {sorted(DATASETS)}")
-    # Predicate-derived chain membership (LOCK-048 D2 staged draft). The legacy
-    # CHAIN_UNIVERSE floor short-circuits FIRST so ETF reads never touch the
-    # manifest (no S3 dependency for the pre-expansion universe).
-    if (
-        dataset == "strikes"
-        and tk not in CHAIN_UNIVERSE
-        and tk not in chain_bearing_tickers(client_factory=client_factory)
-    ):
+    # Predicate-derived chain membership (LOCK-048 D2, ratified 2026-07-10):
+    # the coverage manifest is the sole membership source — the legacy 22-ETF
+    # short-circuit is retired (P0.4).
+    if dataset == "strikes" and tk not in chain_bearing_tickers(client_factory=client_factory):
         raise NonChainTickerError(
             f"no strikes partitions exist in the lake for {tk} — chain membership "
-            f"is predicate-derived (LOCK-048 D2 staged draft): the legacy "
-            f"{len(CHAIN_UNIVERSE)}-ETF CHAIN_UNIVERSE floor plus every ticker "
-            f"with >=1 transcoded strikes partition in the coverage manifest "
+            f"is predicate-derived (LOCK-048 D2): every ticker with >=1 "
+            f"transcoded strikes partition in the coverage manifest "
             f"(s3://{LAKE_BUCKET}/{UNIVERSE_MANIFEST_KEY}). Requested strikes "
             f"for {tk}."
         )
@@ -545,9 +551,9 @@ def load_chain(
     """Read the EOD option chain (``strikes``) for ``ticker`` over ``[start, end]``.
 
     Thin wrapper over :func:`load_iv` with ``dataset="strikes"``; inherits the
-    predicate-derived chain-universe guard (LOCK-048 D2 staged draft — raises
+    predicate-derived chain-universe guard (LOCK-048 D2 — raises
     :class:`NonChainTickerError` only for tickers with no strikes partitions in
-    the lake, i.e. in neither :data:`CHAIN_UNIVERSE` nor the coverage manifest).
+    the lake, i.e. absent from the coverage manifest).
     """
     return load_iv(
         ticker,

@@ -79,9 +79,12 @@ spot. Indexed `(trade_date, ticker)`.
 
 ## ORATS datasets — `optionsrr-orats-…/historical/{TICKER}/{DATASET}/`
 
-**Eight** datasets exist for the chain universe; single names carry `dailies` only.
-`DATASET ∈ {cores, dailies, hvs, ivrank, monies_forecast, monies_implied, strikes,
-summaries}` (= `orats_lake.DATASETS`).
+**Eight** datasets exist (`DATASET ∈ {cores, dailies, hvs, ivrank, monies_forecast,
+monies_implied, strikes, summaries}` = `orats_lake.DATASETS`). The legacy REST backfill
+materialised all eight for the 22 ETFs and `dailies` only for single names; since the
+SMV strikes transcode (LOCK-048 D2), `strikes` exists for the full optionable market —
+8,000+ chain-bearing tickers per the coverage manifest. The old "single names carry
+`dailies` only" doctrine is falsified.
 
 ### `strikes` — the option chain (authoritative options research surface)
 
@@ -175,11 +178,20 @@ percent IV columns (`atm_iv_30d/60d/90d`) by 100 so every IV in the system is de
 
 ---
 
-## Options-research universe — the chain-bearing ETFs
+## Options-research universe — predicate-derived (LOCK-048 D2, ratified 2026-07-10)
 
-`strikes` exists for **22 chain-bearing ETFs** (`orats_lake.CHAIN_UNIVERSE`); single names
-have **no chains** (`dailies` only) and are underlying/regime-feature inputs only. SPX/SPXW
-are absent EOD — express SPX theses via SPY.
+The chain universe is **predicate-derived**: a ticker is chain-bearing iff it has ≥1
+transcoded `strikes` partition per the transcoder coverage manifest
+(`orats/_manifests/strikes_universe.parquet`) — 8,000+ tickers and growing as the deep
+transcode lands. `chain_bearing_tickers()` is the sole membership source;
+`load_iv("strikes", …)` / `load_chain(…)` raise `NonChainTickerError` for any ticker
+absent from the manifest, and `StrikesUniverseManifestError` if the manifest itself is
+unreadable (fail-LOUD — no roster fallback, RESEARCH_COMPLETE P0.4). Research-universe
+membership additionally applies the `liquid_priced` predicate (Charter §6.1) as-of each
+date. SPX/SPXW are absent EOD — express SPX theses via SPY.
+
+The 22 ETFs below are the **legacy REST-built partition set** (`orats_lake.CHAIN_UNIVERSE`,
+retained ONLY as the transcoder's write-protection list — NOT a universe):
 
 ```
 SPY QQQ IWM DIA
@@ -187,16 +199,14 @@ XLB XLC* XLE XLF XLI XLK XLP XLRE XLU XLV XLY
 SMH GDX XBI KRE ITB IYR XOP
 ```
 
-`*` `XLC` has a shorter chain history (~2018+). `RESEARCH_DATA_LAKE.md` calls this "21
-ETFs" but enumerates 22 (the 21 full-history + `XLC`); the integrity audit emits the
-per-ticker first/last chain date that settles the exact count. `load_iv("strikes", …)` /
-`load_chain(…)` raise `NonChainTickerError` for any ticker outside this set.
+`*` `XLC` has a shorter chain history (~2018+); the integrity audit emits the per-ticker
+first/last chain date.
 
 ---
 
 ## Split surface (back-adjustment) — `config/corporate_actions.yaml`
 
-The whole adjustment surface for the chain universe is **7 events** in 10y, verified
+The whole adjustment surface for the legacy 22-ETF partition set is **7 events** in 10y, verified
 against the **raw** lake surfaces (Massive bars / ORATS strikes) 2026-06-03 / 2026-06-08:
 
 | Ticker | Ex-date | Ratio | Kind |

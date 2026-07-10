@@ -19,7 +19,8 @@
 # ----------
 #   ratio   = new_shares : old_shares.  A 2:1 forward split → ``2.0``.
 #             (A reverse 1:N split is ``ratio: <1.0``, e.g. a 1:4 reverse split
-#             → ``0.25``; XOP 2020-03-30 is the one such case in the universe.)
+#             → ``0.25``; XOP 2020-03-30 is the one such case in this file's
+#             covered set — the legacy 22-ETF partition set, not a universe.)
 #   ex_date = first trading day on which the *vendor* close is already quoted
 #             on the post-split (new-share) scale.
 #
