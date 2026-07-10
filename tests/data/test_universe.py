@@ -162,3 +162,132 @@ class TestSeamAndValidation:
         strict = liquid_priced(["MID"], on_date=ON, w=W, bars_loader=_loader_for(panel, []))
         assert loose == {"MID"}
         assert strict == set()
+
+
+# ---------------------------------------------------------------------------
+# resolve_liquid_chain_universe (D-1 wide-universe resolver)
+# ---------------------------------------------------------------------------
+
+
+class _FakeManifestClient:
+    def __init__(self, frame):
+        import io as _io
+
+        buf = _io.BytesIO()
+        frame.to_parquet(buf, index=False)
+        self._blob = buf.getvalue()
+
+    def get_object(self, *, Bucket, Key):  # noqa: N803 - boto3 shape
+        import io as _io
+
+        return {"Body": _io.BytesIO(self._blob)}
+
+
+def _manifest_fixture():
+    return pd.DataFrame(
+        {
+            "ticker": ["BIGCO", "BIGCO", "MIDCO", "TINYCO"],
+            "yyyy": [2024, 2024, 2024, 2024],
+            "mm": [1, 2, 1, 1],
+            "n_days": [21, 20, 21, 21],
+            "n_rows": [90_000, 88_000, 40_000, 900],
+        }
+    )
+
+
+def _bars_for(prices: dict[str, float]):
+
+    days = pd.bdate_range(end="2024-05-31", periods=40)
+
+    def _loader(tickers, *, start, end, **_kw):
+        frames = []
+        for tk in tickers:
+            if tk not in prices:
+                continue
+            frames.append(
+                pd.DataFrame(
+                    {
+                        "trade_date": days,
+                        "ticker": tk,
+                        "close": prices[tk],
+                        "volume": 2_000_000.0,
+                    }
+                )
+            )
+        if not frames:
+            return pd.DataFrame(columns=["close", "volume"]).set_index(
+                pd.MultiIndex.from_arrays([[], []], names=["trade_date", "ticker"])
+            )
+        out = pd.concat(frames, ignore_index=True)
+        return out.set_index(["trade_date", "ticker"]).sort_index()
+
+    return _loader
+
+
+def test_resolver_unions_liquid_names_with_legacy_etfs(tmp_path):
+    from optionsr.data import universe as u
+    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+    out = u.resolve_liquid_chain_universe(
+        on_date=date(2024, 6, 3),
+        cache_path=tmp_path / "cache.json",
+        client_factory=lambda: _FakeManifestClient(_manifest_fixture()),
+        bars_loader=_bars_for({"BIGCO": 50.0, "MIDCO": 5.0, "TINYCO": 100.0}),
+    )
+    assert "BIGCO" in out  # liquid: $50 close, $100M dollar-vol
+    assert "MIDCO" not in out  # fails the $10 close floor
+    assert CHAIN_UNIVERSE <= out  # legacy floor always present
+
+
+def test_resolver_caps_candidates_by_chain_size(tmp_path):
+    from optionsr.data import universe as u
+
+    seen: list[list[str]] = []
+
+    def spy_loader(tickers, **kw):
+        seen.append(list(tickers))
+        return _bars_for({})(tickers, **kw)
+
+    u.resolve_liquid_chain_universe(
+        on_date=date(2024, 6, 3),
+        max_candidates=2,
+        cache_path=None,
+        client_factory=lambda: _FakeManifestClient(_manifest_fixture()),
+        bars_loader=spy_loader,
+    )
+    assert seen[0] == ["BIGCO", "MIDCO"]  # ranked by total n_rows; TINYCO dropped
+
+
+def test_resolver_cache_round_trip(tmp_path):
+    from optionsr.data import universe as u
+
+    cache = tmp_path / "cache.json"
+    calls = {"n": 0}
+
+    def counting_factory():
+        calls["n"] += 1
+        return _FakeManifestClient(_manifest_fixture())
+
+    kw = dict(
+        on_date=date(2024, 6, 3),
+        cache_path=cache,
+        client_factory=counting_factory,
+        bars_loader=_bars_for({"BIGCO": 50.0}),
+    )
+    first = u.resolve_liquid_chain_universe(**kw)
+    second = u.resolve_liquid_chain_universe(**kw)
+    assert first == second
+    assert calls["n"] == 1  # second call served from cache
+
+
+def test_resolver_fails_soft_to_legacy_universe(tmp_path):
+    from optionsr.data import universe as u
+    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+    def boom():
+        raise RuntimeError("no creds")
+
+    out = u.resolve_liquid_chain_universe(
+        on_date=date(2024, 6, 3), cache_path=None, client_factory=boom
+    )
+    assert out == frozenset(CHAIN_UNIVERSE)
