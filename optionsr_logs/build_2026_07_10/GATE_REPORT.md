@@ -101,3 +101,38 @@ halt — nothing degrades silently.
   completed sub-window (per directive O-2) with the survivorship caveat in the
   evidence file.
 - O-3 launches only under its own explicit proceed, as a nohup background job.
+
+---
+
+## GATE 2 RE-CONFIRMATION (2026-07-10 ~12:00 EDT) — first arming budget-halted
+
+Your `proceed GATE 1` + `proceed GATE 2` were executed:
+- **O-3 deep strikes backfill**: chained to launch automatically when O-2
+  completes (serialized to avoid the universe-manifest write race).
+- **Bars deep backfill (2016→2021)**: running now.
+- **Proposal universe widened first** (PR #214): 1,246 liquid_priced single
+  names resolved from the transcoded lake (cached; `liquid_universe.json`).
+- **D-1 armed once** (R6): 3 ephemeral quants spawned zero-seed, researched for
+  real (11+9+9 query_lake calls, cemetery/retest consultations, 3/4/7
+  memo_submit attempts — e.g. "post-jump drift call debit verticals",
+  "inelastic hedging-demand premium condors") — and then **the R4 ceiling
+  halted all three at 1.64M counted tokens / 51 calls with zero admissions.**
+  The cap worked exactly as designed; no runaway, honest halts recorded.
+
+**Overrun vs estimate: >100% → this re-pause (per §7's >50% rule).**
+
+Root causes, all fixed and merged (PR #215):
+1. No prompt caching — the charter-bearing system prompt + tool schemas were
+   re-billed every turn. Now `cache_control: ephemeral` on both; cache reads
+   charged into the ceiling at their ~10% billed weight.
+2. Oversized tool results (60-row samples, 200-entry inventory) — trimmed.
+3. memo_submit rejection reasons were not persisted — the tool log now carries
+   a redacted result preview, so the next cycle's rejects are auditable.
+4. Turns 24→16 + an explicit budget-discipline instruction.
+
+**Revised projection: ~350–700k counted tokens / ~40–70 calls per cycle,
+under the UNCHANGED 120-call / 1.5M-token code ceiling.** Estimated spend:
+single-digit dollars.
+
+**Ask:** reply `proceed GATE 2` once more to authorize ONE re-arm of the
+zero-seed cycle on the fixed stack. Everything else continues autonomously.

@@ -142,3 +142,21 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   launcher (nohup + disown, pgrep guard). PIDs 47201 (O-2) / 47203 (O-1b).
   Safe for the operator to re-run anytime; a terminal-state monitor watches
   for done / R4 HALT / crash.
+
+## 12:00 — GATE ACKs executed; first arming R4-halted; re-confirmation posted
+- proceed GATE 1 + GATE 2 received (operator, ~10:30 EDT).
+- PR #214: proposal universe = chain-bearing ∩ liquid_priced → 1,246 names
+  (resolver validated live; cache optionsr_logs/research/liquid_universe.json).
+- Deep backfills launched per GATE 2: bars 2016→2021 running
+  (bars_deep_backfill.log); O-3 strikes 2007→2021 chained behind O-2
+  completion (o3_transcode.log when it starts; forbid-window guard active).
+- D-1 armed ONCE (arm_d1_once.sh; transcript d1_cycle_transcript.log):
+  3 quants researched zero-seed over the wide universe, 20/27/24 tool calls,
+  repeated memo_submit attempts — halted by the R4 LLM ceiling at 1.64M
+  counted tokens / 51 calls, 0 admissions. Ceiling >50% over estimate →
+  §7 re-pause. Scratchpads + spawn stamps + tool logs preserved under
+  optionsr_logs/research/quant_scratchpads/quant-20260710T153355-*.
+- PR #215 (merged): prompt caching (system+tools, cache reads charged at 10%),
+  sample/inventory trims, result_preview in tool logs, turns 24→16 + budget
+  discipline. Revised projection ~350–700k/cycle under the unchanged ceiling.
+- WAITING: operator `proceed GATE 2` re-confirmation to re-arm ONE cycle.
