@@ -1,9 +1,7 @@
 # LOCK-048 — Quant-Army activation (ephemeral N-quant model) + ORATS strikes-universe expansion
 
-**Status:** STAGED DRAFT — awaiting operator ratification (GATE 1 of the
-2026-07-10 autonomous-loop build). Per D40/D55 the agent stages; the operator
-hand-commits the ratified LOCK into `optionsr_logs/decisions/` and appends its
-hash to `lock_manifest.txt`. This file carries NO authority until then.
+**Status:** RATIFIED — operator hand-commit 2026-07-10 (GATE 1 proceed
+received in-session; staged by the build agent per D40/D55, ratified here).
 
 **Drafted:** 2026-07-10 (build session, D55 commit seam)
 **Number provenance:** LOCK-046 is the highest on disk; LOCK-047 is reserved by
@@ -104,5 +102,5 @@ reference for the Data Validation Doctrine (LOCK-045_amendment_002:127-128,
 
 ## Signatures
 
-- Operator: ____________________ (ratifies by hand-commit per D40/D55)
+- Operator: Charles Lyding — RATIFIED by hand-commit, 2026-07-10
 - Drafted by: build session 2026-07-10 (Claude, D55 seam), staged only.
