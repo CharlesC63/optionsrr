@@ -1,0 +1,1665 @@
+# Stage 3 loop evidence (grep -Hn exact lines)
+
+## Spawn: run_loop_cycle imports / CLI / env / pipeline
+scripts/research/run_loop_cycle.py:19:  over the lake (``EdgeCampaignRunner``) -> the deterministic four-metric gate
+scripts/research/run_loop_cycle.py:20:  decides (``evaluate_gate``, binding) -> on a survivor the three-Opus Board
+scripts/research/run_loop_cycle.py:21:  signs off (``ClaudeBoardReviewer`` x3) -> an edge report is written -> a
+scripts/research/run_loop_cycle.py:22:  survivor self-promotes to ``current_paper`` (paper ONLY).
+scripts/research/run_loop_cycle.py:24:Safety (unchanged): the loop self-promotes to ``current_paper`` ONLY (it passes
+scripts/research/run_loop_cycle.py:25:``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
+scripts/research/run_loop_cycle.py:27:``anthropic`` SDK + ``ANTHROPIC_API_KEY`` in ``~/.optionsrr/.env`` when armed.
+scripts/research/run_loop_cycle.py:54:_CAP_STATE = _RESEARCH_DIR / "promotion_cap_state.json"
+scripts/research/run_loop_cycle.py:60:_REPORTS_DIR = _REPO_ROOT / "optionsr_logs" / "reports"
+scripts/research/run_loop_cycle.py:135:    """{basename: sha256hex} for a ``file://`` artifact (LOCK-002 paper-slot req)."""
+scripts/research/run_loop_cycle.py:150:def _make_promote_fn() -> Callable[..., None]:
+scripts/research/run_loop_cycle.py:151:    """Adapter: the loop calls promote_fn(**kwargs); promote() needs force + sha256.
+scripts/research/run_loop_cycle.py:153:    Loads ``scripts/promote.py`` in-process and calls its ``promote()`` (the sole
+scripts/research/run_loop_cycle.py:154:    registry writer; it commits with its own ``promote.py`` git trailer). The loop
+scripts/research/run_loop_cycle.py:155:    only ever passes ``slot='current_paper'`` + ``initiated_by='research_loop'``,
+scripts/research/run_loop_cycle.py:156:    so ``current_live`` stays unreachable (fail-closed allowlist in promote.py).
+scripts/research/run_loop_cycle.py:158:    promote_mod = _load_script_module(_REPO_ROOT / "scripts" / "promote.py", "_loop_promote_mod")
+scripts/research/run_loop_cycle.py:160:    def _promote(
+scripts/research/run_loop_cycle.py:168:        promoted_by: str | None,
+scripts/research/run_loop_cycle.py:170:        promote_mod.promote(
+scripts/research/run_loop_cycle.py:179:            promoted_by=promoted_by,
+scripts/research/run_loop_cycle.py:182:    return _promote
+scripts/research/run_loop_cycle.py:224:    The count fn (read-before-gate) and the increment fn (after-gate) both target
+scripts/research/run_loop_cycle.py:392:    ``persist.push_failed`` and returns normally — never propagates.
+scripts/research/run_loop_cycle.py:447:    (called at step 0 of each ``run_cycle``) mints a ``CAMP-<hex>`` id and
+scripts/research/run_loop_cycle.py:456:    from optionsr.agents.research.board import ClaudeBoardReviewer
+scripts/research/run_loop_cycle.py:457:    from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
+scripts/research/run_loop_cycle.py:462:    from optionsr.agents.research.reports import write_edge_report
+scripts/research/run_loop_cycle.py:465:    # (step 7) — both within the same run_cycle call.
+scripts/research/run_loop_cycle.py:482:        promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
+scripts/research/run_loop_cycle.py:507:        campaign_runner=EdgeCampaignRunner(
+scripts/research/run_loop_cycle.py:514:        promote_fn=_make_promote_fn(),
+scripts/research/run_loop_cycle.py:525:        report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
+scripts/research/run_loop_cycle.py:535:        # gate_fn defaults to evaluate_gate (lib/afml; no hand-rolled literals).
+scripts/research/run_loop_cycle.py:536:        board_on_every_cycle=os.environ.get("RESEARCH_BOARD_EVERY_CYCLE", "").strip().lower()
+scripts/research/run_loop_cycle.py:575:def main() -> int:
+scripts/research/run_loop_cycle.py:584:        promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
+scripts/research/run_loop_cycle.py:594:    from optionsr.agents.research.loop import run_cycle
+scripts/research/run_loop_cycle.py:599:    # except handler even if the exception escapes before run_cycle returns a
+scripts/research/run_loop_cycle.py:601:    # never fired (e.g. exception thrown before run_cycle entered).
+scripts/research/run_loop_cycle.py:615:        outcome = run_cycle(cfg)
+scripts/research/run_loop_cycle.py:637:        print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
+src/optionsr/agents/research/loop.py:5:the FULL deterministic gate (binding) -> trial manifest +1 -> cemetery-write
+src/optionsr/agents/research/loop.py:6:failures -> on a gate-clearing survivor, unanimous three-Opus Board sign-off ->
+src/optionsr/agents/research/loop.py:7:self-promote to ``current_paper`` (only) + write the auto-promotion record.
+src/optionsr/agents/research/loop.py:10:- the deterministic gate is the binding pass/fail; the Board is only consulted on
+src/optionsr/agents/research/loop.py:12:- the loop self-promotes to ``current_paper`` ONLY (it passes
+src/optionsr/agents/research/loop.py:13:  ``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
+src/optionsr/agents/research/loop.py:14:- the kill file is checked at the top AND mid-cycle; the promotion cap and
+src/optionsr/agents/research/loop.py:26:from optionsr.agents.research.board import run_board, write_auto_promotion_record
+src/optionsr/agents/research/loop.py:29:from optionsr.agents.research.gate import evaluate_gate
+src/optionsr/agents/research/loop.py:31:from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
+src/optionsr/agents/research/loop.py:35:    CampaignResult,
+src/optionsr/agents/research/loop.py:53:# promote_fn signature: (*, slot, key, artifact_uri, metrics, lock_ref,
+src/optionsr/agents/research/loop.py:54:#                         initiated_by, promoted_by) -> None
+src/optionsr/agents/research/loop.py:57:# report_fn signature: (*, hypothesis, campaign, gate, board, outcome,
+src/optionsr/agents/research/loop.py:59:# edge calibration report. The production default binds
+src/optionsr/agents/research/loop.py:60:# reports.write_edge_report to a reports dir; tests inject a recorder.
+src/optionsr/agents/research/loop.py:68:    ``board_on_every_cycle`` (default False) also consults the three-Opus Board on
+src/optionsr/agents/research/loop.py:69:    FAIL / UNDERPOWERED / BLOCKED cycles, report-only (PR-REPORT-UPGRADE-036): the
+src/optionsr/agents/research/loop.py:70:    verdicts enrich the edge report and the CycleOutcome but never feed promotion,
+src/optionsr/agents/research/loop.py:71:    cemetery, anomaly, or halt logic — the deterministic gate stays binding.
+src/optionsr/agents/research/loop.py:76:    campaign_runner: CampaignRunner
+src/optionsr/agents/research/loop.py:78:    promote_fn: PromoteFn
+src/optionsr/agents/research/loop.py:104:    # BLOCKED cycles (not only on a gate ADVANCE), so the auditor / tester / risk
+src/optionsr/agents/research/loop.py:105:    # lenses sharpen those reports too (PR-REPORT-UPGRADE-036). It is REPORT-ONLY:
+src/optionsr/agents/research/loop.py:106:    # an every-cycle Board never feeds the promotion, cemetery, anomaly, or halt
+src/optionsr/agents/research/loop.py:107:    # paths. Default False -> zero behaviour change for existing callers; the gate
+src/optionsr/agents/research/loop.py:109:    board_on_every_cycle: bool = False
+src/optionsr/agents/research/loop.py:111:    # The deterministic gate. Production default routes through lib/afml/gates.py
+src/optionsr/agents/research/loop.py:113:    # loop's promotion/halt logic without crafting gate-passing data.
+src/optionsr/agents/research/loop.py:114:    gate_fn: Callable[[CampaignResult], GateOutcome] = evaluate_gate
+src/optionsr/agents/research/loop.py:119:    # of them today) gates BYTE-IDENTICALLY. Production wires both in
+src/optionsr/agents/research/loop.py:124:    # per config/generated_multiplicity.yaml). Read BEFORE the gate so the current
+src/optionsr/agents/research/loop.py:129:    # AFTER the gate adjudicates it (mirroring trial_increment_fn's position), so
+src/optionsr/agents/research/loop.py:137:    # EVERY campaign writes an edge report (pass / fail / blocked); a
+src/optionsr/agents/research/loop.py:139:    report_fn: ReportFn | None = None
+src/optionsr/agents/research/loop.py:169:        "The deterministic four-metric advancement gate disposes; the Hypothesis "
+src/optionsr/agents/research/loop.py:176:def _board_context(hypothesis: Hypothesis, campaign: CampaignResult, gate: GateOutcome) -> str:
+src/optionsr/agents/research/loop.py:177:    metrics = ", ".join(f"{k}={v:.4f}" for k, v in sorted(gate.metrics.items()))
+src/optionsr/agents/research/loop.py:179:        f"Review sleeve {hypothesis.sleeve_id} (edge {hypothesis.edge_id}) for promotion to "
+src/optionsr/agents/research/loop.py:181:        f"Deterministic gate: {gate.verdict} (advanced={gate.advanced}); metrics: {metrics}\n"
+src/optionsr/agents/research/loop.py:184:        "You may BLOCK but cannot override the deterministic gate."
+src/optionsr/agents/research/loop.py:188:def _every_cycle_board(
+src/optionsr/agents/research/loop.py:191:    campaign: CampaignResult,
+src/optionsr/agents/research/loop.py:192:    gate: GateOutcome | None,
+src/optionsr/agents/research/loop.py:194:    """Report-only Board on a non-advance cycle (``board_on_every_cycle``).
+src/optionsr/agents/research/loop.py:196:    Returns None unless the flag is set. The verdicts enrich the report and the
+src/optionsr/agents/research/loop.py:197:    CycleOutcome only -- they NEVER feed the promotion, cemetery, anomaly, or halt
+src/optionsr/agents/research/loop.py:198:    logic (the gate stays binding; this cannot promote a FAIL).
+src/optionsr/agents/research/loop.py:200:    if not cfg.board_on_every_cycle:
+src/optionsr/agents/research/loop.py:207:    elif gate is not None:
+src/optionsr/agents/research/loop.py:208:        metrics = ", ".join(f"{k}={v:.4f}" for k, v in sorted(gate.metrics.items()))
+src/optionsr/agents/research/loop.py:210:            f"Deterministic gate: {gate.verdict} (advanced={gate.advanced}); metrics: {metrics}. "
+src/optionsr/agents/research/loop.py:211:            "The gate is BINDING; you cannot overturn it."
+src/optionsr/agents/research/loop.py:214:        detail = "No gate result available."
+src/optionsr/agents/research/loop.py:218:        "Sharpen the FAIL / UNDERPOWERED / BLOCKED read. You cannot promote anything here; "
+src/optionsr/agents/research/loop.py:221:    board = run_board(cfg.reviewers, context=context)
+src/optionsr/agents/research/loop.py:222:    for v in board.verdicts:
+src/optionsr/agents/research/loop.py:223:        _log(cfg, "research.board_verdict", campaign.correlation_id, role=v.role, verdict=v.verdict)
+src/optionsr/agents/research/loop.py:224:    return board
+src/optionsr/agents/research/loop.py:228:    cfg: LoopConfig, hypothesis: Hypothesis, gate: GateOutcome, cid: str, dissent: str
+src/optionsr/agents/research/loop.py:234:        f"Sleeve {hypothesis.sleeve_id} cleared the deterministic gate ({gate.verdict}) "
+src/optionsr/agents/research/loop.py:241:    cfg: LoopConfig, hypothesis: Hypothesis, campaign: CampaignResult, cid: str
+src/optionsr/agents/research/loop.py:264:def _write_report(
+src/optionsr/agents/research/loop.py:267:    campaign: CampaignResult,
+src/optionsr/agents/research/loop.py:268:    gate: GateOutcome | None,
+src/optionsr/agents/research/loop.py:269:    board: BoardOutcome | None,
+src/optionsr/agents/research/loop.py:273:    """Write the per-campaign edge report (every campaign, pass / fail / blocked)."""
+src/optionsr/agents/research/loop.py:274:    if cfg.report_fn is None:
+src/optionsr/agents/research/loop.py:276:    path = cfg.report_fn(
+src/optionsr/agents/research/loop.py:279:        gate=gate,
+src/optionsr/agents/research/loop.py:280:        board=board,
+src/optionsr/agents/research/loop.py:285:    _log(cfg, "research.edge_report_written", cid, report_path=str(path), outcome=outcome)
+src/optionsr/agents/research/loop.py:288:def run_cycle(cfg: LoopConfig) -> CycleOutcome:
+src/optionsr/agents/research/loop.py:369:    #     still write the edge report. The gate never runs on a non-"ok" result.
+src/optionsr/agents/research/loop.py:372:        board = _every_cycle_board(cfg, hypothesis, campaign, None)
+src/optionsr/agents/research/loop.py:373:        _write_report(cfg, hypothesis, campaign, None, board, "blocked", cid)
+src/optionsr/agents/research/loop.py:375:        return CycleOutcome(stage="blocked", correlation_id=cid, hypothesis=hypothesis, board=board)
+src/optionsr/agents/research/loop.py:377:    # 5c. PR-GATE-GLOBAL-MULTIPLICITY: a GENERATED edge's gate must deflate
+src/optionsr/agents/research/loop.py:379:    #     grid. Source the effective n_study floor here, BEFORE the gate, and
+src/optionsr/agents/research/loop.py:381:    #     manifest increment lands AFTER the gate (step 7b), mirroring the global
+src/optionsr/agents/research/loop.py:383:    #     gates.py is untouched: only how n_study is SOURCED changes, via the
+src/optionsr/agents/research/loop.py:384:    #     existing stage_b_gate / delta1_oos_verdict n_study/n_trials signatures.
+src/optionsr/agents/research/loop.py:389:        # PR-GEN-MANIFEST-DURABILITY (LOCK-036): the read-before-gate seam runs the
+src/optionsr/agents/research/loop.py:393:        # CRITICAL anomaly and HALT rather than gate against a stale, too-low count.
+src/optionsr/agents/research/loop.py:416:    # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
+src/optionsr/agents/research/loop.py:417:    gate = cfg.gate_fn(campaign)
+src/optionsr/agents/research/loop.py:420:        "research.gate_result",
+src/optionsr/agents/research/loop.py:422:        verdict=gate.verdict,
+src/optionsr/agents/research/loop.py:423:        advanced=gate.advanced,
+src/optionsr/agents/research/loop.py:424:        **{k: round(v, 4) for k, v in gate.metrics.items()},
+src/optionsr/agents/research/loop.py:433:    #     generated-family manifest (its configuration count) AFTER the gate has
+src/optionsr/agents/research/loop.py:436:    #     after the gate (the read at 5c added this cycle synthetically), so the
+src/optionsr/agents/research/loop.py:437:    #     family count the gate saw this cycle and the disk state stay consistent.
+src/optionsr/agents/research/loop.py:447:    if gate.verdict == "FAIL":
+src/optionsr/agents/research/loop.py:450:        # cemetery. The predicate is deterministic (data_coverage); the gate
+src/optionsr/agents/research/loop.py:465:                verdict=gate.verdict,
+src/optionsr/agents/research/loop.py:489:            board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+src/optionsr/agents/research/loop.py:490:            _write_report(cfg, hypothesis, campaign, gate, board, "fail_provisional_data", cid)
+src/optionsr/agents/research/loop.py:495:                gate=gate,
+src/optionsr/agents/research/loop.py:496:                board=board,
+src/optionsr/agents/research/loop.py:504:        board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+src/optionsr/agents/research/loop.py:505:        _write_report(cfg, hypothesis, campaign, gate, board, "gate_fail", cid)
+src/optionsr/agents/research/loop.py:507:            stage="gate_fail", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
+src/optionsr/agents/research/loop.py:510:    if gate.verdict == "UNDERPOWERED":
+src/optionsr/agents/research/loop.py:511:        _log(cfg, "research.gate_underpowered", cid)  # no FAIL, no cemetery (LOCK-027)
+src/optionsr/agents/research/loop.py:512:        board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+src/optionsr/agents/research/loop.py:513:        _write_report(cfg, hypothesis, campaign, gate, board, "gate_underpowered", cid)
+src/optionsr/agents/research/loop.py:515:            stage="gate_underpowered",
+src/optionsr/agents/research/loop.py:518:            gate=gate,
+src/optionsr/agents/research/loop.py:519:            board=board,
+src/optionsr/agents/research/loop.py:522:    # gate.verdict == "ADVANCE": a survivor. ONLY now is the Board consulted, so a
+src/optionsr/agents/research/loop.py:524:    context = _board_context(hypothesis, campaign, gate)
+src/optionsr/agents/research/loop.py:525:    board = run_board(cfg.reviewers, context=context)
+src/optionsr/agents/research/loop.py:526:    for v in board.verdicts:
+src/optionsr/agents/research/loop.py:529:            "research.board_verdict",
+src/optionsr/agents/research/loop.py:533:            report_uri=v.report_uri,
+src/optionsr/agents/research/loop.py:536:    if not board.unanimous_pass:
+src/optionsr/agents/research/loop.py:537:        dissent = ", ".join(f"{v.role}:{v.verdict}" for v in board.dissent)
+src/optionsr/agents/research/loop.py:541:        errored = any(v.errored for v in board.dissent)
+src/optionsr/agents/research/loop.py:542:        cfg.controls.anomaly.record("board_dissent", dissent, critical=errored)
+src/optionsr/agents/research/loop.py:543:        _route_needs_human_review(cfg, hypothesis, gate, cid, dissent)
+src/optionsr/agents/research/loop.py:544:        _write_report(cfg, hypothesis, campaign, gate, board, "board_blocked", cid)
+src/optionsr/agents/research/loop.py:545:        _log(cfg, "research.board_blocked", cid, dissent=dissent, errored=errored)
+src/optionsr/agents/research/loop.py:547:            stage="board_blocked", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
+src/optionsr/agents/research/loop.py:550:    # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, promote.
+src/optionsr/agents/research/loop.py:551:    #    Consume the per-period promotion-cap slot BEFORE the registry write
+src/optionsr/agents/research/loop.py:552:    #    (fail-safe ordering: if promote_fn fails, the cap is over-counted, never
+src/optionsr/agents/research/loop.py:553:    #    under-counted, so a failed write can never let an extra promotion slip).
+src/optionsr/agents/research/loop.py:554:    cfg.controls.record_promotion()
+src/optionsr/agents/research/loop.py:555:    record_path = write_auto_promotion_record(
+src/optionsr/agents/research/loop.py:559:        gate=gate,
+src/optionsr/agents/research/loop.py:560:        board=board,
+src/optionsr/agents/research/loop.py:563:    _log(cfg, "research.auto_promotion_record_written", cid, record_path=str(record_path))
+src/optionsr/agents/research/loop.py:565:    cfg.promote_fn(
+src/optionsr/agents/research/loop.py:569:        metrics=gate.metrics,
+src/optionsr/agents/research/loop.py:572:        promoted_by=f"AUTO-PROMO-{cid}",
+src/optionsr/agents/research/loop.py:574:    cfg.controls.anomaly.record("promotion", hypothesis.sleeve_id)
+src/optionsr/agents/research/loop.py:575:    _write_report(cfg, hypothesis, campaign, gate, board, "promoted", cid)
+src/optionsr/agents/research/loop.py:578:        "research.promotion",
+src/optionsr/agents/research/loop.py:583:        promoted_by=f"AUTO-PROMO-{cid}",
+src/optionsr/agents/research/loop.py:586:        stage="promoted",
+src/optionsr/agents/research/loop.py:589:        gate=gate,
+src/optionsr/agents/research/loop.py:590:        board=board,
+src/optionsr/agents/research/loop.py:591:        promoted=True,
+src/optionsr/agents/research/loop.py:592:        auto_promotion_record=str(record_path),
+scripts/research/smoke_generative_cycle.py:2:"""Operator-run supervised smoke: ONE GENERATIVE cycle (PR-HYP-GEN-049 §5). NOT CI.
+scripts/research/smoke_generative_cycle.py:8:    ORIGINATE edge spec (Claude, generative) -> validate (deterministic) ->
+scripts/research/smoke_generative_cycle.py:27:    PYTHONPATH=src python scripts/research/smoke_generative_cycle.py
+scripts/research/smoke_generative_cycle.py:29:Safety: identical to smoke_one_cycle — the cycle self-promotes to ``current_paper``
+scripts/research/smoke_generative_cycle.py:49:    from run_loop_cycle import (  # type: ignore[import-not-found]
+scripts/research/smoke_generative_cycle.py:61:        print(f"smoke: ABORT -- {exc}", file=sys.stderr)
+scripts/research/smoke_generative_cycle.py:64:    print("smoke: arming ONE supervised GENERATIVE cycle (paper-only; live unreachable)...")
+scripts/research/smoke_generative_cycle.py:66:    # Force the curated backlog empty so the generative branch fires this cycle.
+scripts/research/smoke_one_cycle.py:2:"""Operator-run supervised smoke: ONE real autonomous cycle (Task 7). NOT CI.
+scripts/research/smoke_one_cycle.py:22:    PYTHONPATH=src python scripts/research/smoke_one_cycle.py
+scripts/research/smoke_one_cycle.py:42:    from run_loop_cycle import _ACTIVITY_ROOT, build_loop_config  # type: ignore[import-not-found]
+scripts/research/smoke_one_cycle.py:51:        print(f"smoke: ABORT -- {exc}", file=sys.stderr)
+scripts/research/smoke_one_cycle.py:54:    print("smoke: arming ONE supervised cycle (paper-only; live is unreachable)...")
+scripts/research/smoke_one_cycle.py:82:            f"smoke: CYCLE ERROR -- cid={last_cid[0]} " f"{type(exc).__name__}: {exc}",
+
+## Invent: generated_hypothesis model/tool/data access
+src/optionsr/agents/research/generated_hypothesis.py:1:"""Generative hypothesis mode — the fund proposes its own edges (PR-HYP-GEN-049).
+src/optionsr/agents/research/generated_hypothesis.py:12:admission gate. The model call + the single (syntactic-only) repair pass live on
+src/optionsr/agents/research/generated_hypothesis.py:13:the agent (``hypothesis.py``); everything here is pure/data so the admission gate
+src/optionsr/agents/research/generated_hypothesis.py:16:Zero trading authority is unchanged (Invariant 3 / LOCK-004): the model returns a
+src/optionsr/agents/research/generated_hypothesis.py:19:(data), markdown ``write_text`` (the audit trail), and the next prompt — never an
+src/optionsr/agents/research/generated_hypothesis.py:20:``eval``/``exec``/``os.system`` sink or a shell-meaningful ``subprocess`` argv
+src/optionsr/agents/research/generated_hypothesis.py:21:element (the FABLE5_FULL_AUDIT §7.5 / S7-V5 no-execution invariant, asserted by
+src/optionsr/agents/research/generated_hypothesis.py:22:``tests/agents/research/test_generated_hypothesis.py``). The ``GEN-`` id is
+src/optionsr/agents/research/generated_hypothesis.py:23:regex-pinned so even the one model-authored value that DOES reach a list-form
+src/optionsr/agents/research/generated_hypothesis.py:24:``subprocess`` argv (``log_generated_trial.py --edge-id``) cannot carry a
+src/optionsr/agents/research/generated_hypothesis.py:29:the generated-family multiplicity already applies (LOCK-035/036) — activated here
+src/optionsr/agents/research/generated_hypothesis.py:30:by ``EdgeSpec.generated=True`` flowing through ``hypothesis.params`` to the
+src/optionsr/agents/research/generated_hypothesis.py:36:import itertools
+src/optionsr/agents/research/generated_hypothesis.py:73:    "build_generation_prompt",
+src/optionsr/agents/research/generated_hypothesis.py:85:# model-authored string that reaches a list-form subprocess argv
+src/optionsr/agents/research/generated_hypothesis.py:88:# subprocess is already shell-free (list-form argv) — defense in depth for the
+src/optionsr/agents/research/generated_hypothesis.py:92:# The families an EdgeSpec may declare (mirrors edge_backlog's family constants).
+src/optionsr/agents/research/generated_hypothesis.py:101:# false positive: only prompt-instruction echoes and explicit placeholders.
+src/optionsr/agents/research/generated_hypothesis.py:121:    """A SYNTACTIC failure parsing the model's JSON into a proposal.
+src/optionsr/agents/research/generated_hypothesis.py:126:    column-existence). Substantive rejections never reach the model again.
+src/optionsr/agents/research/generated_hypothesis.py:132:    """Discovery-window distribution summary for a thresholdable lake column.
+src/optionsr/agents/research/generated_hypothesis.py:134:    Materialised from the lake at inventory-build time (never the disjoint OOS
+src/optionsr/agents/research/generated_hypothesis.py:234:    """The strict structured spec the model returns (parsed, never executed)."""
+src/optionsr/agents/research/generated_hypothesis.py:238:    family: str
+src/optionsr/agents/research/generated_hypothesis.py:262:    structure / grid shape / id format) MAY be fed back to the model once.
+src/optionsr/agents/research/generated_hypothesis.py:297:    Loaded from ``config/generated_hypothesis.yaml``; a missing/partial file
+src/optionsr/agents/research/generated_hypothesis.py:355:    """Parse the model's JSON into a :class:`GeneratedEdgeProposal` (strict).
+src/optionsr/agents/research/generated_hypothesis.py:408:            family=str(_require(data, "family", str)),
+src/optionsr/agents/research/generated_hypothesis.py:441:    but the model commonly restates the column as ``"<dataset>.<column>"`` (the
+src/optionsr/agents/research/generated_hypothesis.py:487:    for (x0, y0), (x1, y1) in itertools.pairwise(knots):
+src/optionsr/agents/research/generated_hypothesis.py:540:    """Collapse an operator to its threshold DIRECTION ('gt' | 'lt')."""
+src/optionsr/agents/research/generated_hypothesis.py:561:       generated family would test the same trigger twice — defeating the
+src/optionsr/agents/research/generated_hypothesis.py:637:    trusts the model. Returns a :class:`ValidationOutcome`; on PASS the
+src/optionsr/agents/research/generated_hypothesis.py:639:    runner DIRECTLY (the runner rebuilds it from ``hypothesis.params``;
+src/optionsr/agents/research/generated_hypothesis.py:666:    # -- family (syntactic) ---------------------------------------------------
+src/optionsr/agents/research/generated_hypothesis.py:667:    if proposal.family not in _FAMILIES:
+src/optionsr/agents/research/generated_hypothesis.py:670:                "syntactic", "schema", f"family {proposal.family!r} not in {sorted(_FAMILIES)}"
+src/optionsr/agents/research/generated_hypothesis.py:685:    # -- dataset+column EXIST in the inventory (syntactic; never trust model) --
+src/optionsr/agents/research/generated_hypothesis.py:720:    if any(b <= a for a, b in itertools.pairwise(grid)):
+src/optionsr/agents/research/generated_hypothesis.py:810:        family=proposal.family,
+src/optionsr/agents/research/generated_hypothesis.py:944:    operator-facing backlog shows the autonomous-discovery provenance.
+src/optionsr/agents/research/generated_hypothesis.py:947:    ``hypothesis.params`` directly, never a re-draw of this section.
+src/optionsr/agents/research/generated_hypothesis.py:955:        f"- **Family:** {proposal.family}\n"
+src/optionsr/agents/research/generated_hypothesis.py:995:    raw model text + parse error when it never parsed — so the audit trail survives
+src/optionsr/agents/research/generated_hypothesis.py:1001:    (reusing the activity-log redactor) so model-authored text can never leak a
+src/optionsr/agents/research/generated_hypothesis.py:1039:# inventory builder (production; injectable lake/stat seams for hermetic tests)
+src/optionsr/agents/research/generated_hypothesis.py:1050:    lake_stats_fn: Any,
+src/optionsr/agents/research/generated_hypothesis.py:1059:    ``lake_stats_fn() -> dict[dataset, dict[column, ColumnStats]]`` and
+src/optionsr/agents/research/generated_hypothesis.py:1061:    injectable seams: production binds them to lake/registry samplers
+src/optionsr/agents/research/generated_hypothesis.py:1063:    expensive lake materialisation is cached as ``column_stats.json``; coverage
+src/optionsr/agents/research/generated_hypothesis.py:1079:        for source in (lake_stats_fn(), system_stats_fn()):
+src/optionsr/agents/research/generated_hypothesis.py:1133:# prompt builder (the inventory/charter/cemetery context handed to the model)
+src/optionsr/agents/research/generated_hypothesis.py:1137:def build_generation_prompt(
+src/optionsr/agents/research/generated_hypothesis.py:1147:    """Compose the generative prompt: charter rules + a machine-generated literal
+src/optionsr/agents/research/generated_hypothesis.py:1151:    The model must reply with STRICT JSON matching the GeneratedEdgeProposal
+src/optionsr/agents/research/generated_hypothesis.py:1152:    schema; the deterministic validator does the real admission, so the prompt is
+src/optionsr/agents/research/generated_hypothesis.py:1176:        "You are the OptionsRR discovery quant. ORIGINATE ONE novel, "
+src/optionsr/agents/research/generated_hypothesis.py:1195:        "the generated family and its gate deflates against the cumulative family count — propose "
+src/optionsr/agents/research/generated_hypothesis.py:1201:        '  "family": "vol_pricing|dealer_flow|confluence|system_primary",\n'
+
+## Memo: composer/critique/empirics/literature/charts
+src/optionsr/agents/research/memo/__init__.py:3:Literature (Claude Sonnet) + empirics (numpy/pandas) + charts (matplotlib, Agg) +
+src/optionsr/agents/research/memo/__init__.py:4:critique (the three-Opus Board, framed) -> composed markdown memo. Each layer is
+src/optionsr/agents/research/memo/__init__.py:5:optional: the composer renders an honest "not requested / not computed" line when
+src/optionsr/agents/research/memo/__init__.py:11:from optionsr.agents.research.memo.charts import CHART_NAMES, write_charts
+src/optionsr/agents/research/memo/__init__.py:12:from optionsr.agents.research.memo.composer import compose_memo
+src/optionsr/agents/research/memo/__init__.py:13:from optionsr.agents.research.memo.critique import CritiqueBundle, framing_for, run_critique
+src/optionsr/agents/research/memo/__init__.py:14:from optionsr.agents.research.memo.empirics import EmpiricalSummary, compute_empirics
+src/optionsr/agents/research/memo/__init__.py:15:from optionsr.agents.research.memo.literature import (
+src/optionsr/agents/research/memo/__init__.py:18:    parse_literature_note,
+src/optionsr/agents/research/memo/__init__.py:28:    "compose_memo",
+src/optionsr/agents/research/memo/__init__.py:29:    "compute_empirics",
+src/optionsr/agents/research/memo/__init__.py:31:    "parse_literature_note",
+src/optionsr/agents/research/memo/__init__.py:32:    "run_critique",
+src/optionsr/agents/research/memo/__init__.py:34:    "write_charts",
+src/optionsr/agents/research/memo/charts.py:1:"""Matplotlib chart writer for the quant memo (PR-REPORT-UPGRADE-036).
+src/optionsr/agents/research/memo/charts.py:3:Renders the five memo charts as PNGs next to the markdown. Headless only:
+src/optionsr/agents/research/memo/charts.py:6:regime model pulls it transitively), so this adds no new dependency. Every chart
+src/optionsr/agents/research/memo/charts.py:22:from optionsr.agents.research.memo.empirics import EmpiricalSummary
+src/optionsr/agents/research/memo/charts.py:25:__all__ = ["CHART_NAMES", "write_charts"]
+src/optionsr/agents/research/memo/charts.py:39:def write_charts(
+src/optionsr/agents/research/memo/charts.py:42:    empirics: EmpiricalSummary,
+src/optionsr/agents/research/memo/charts.py:46:    """Write the five memo PNGs into ``out_dir``; return ``{chart_name: path}``.
+src/optionsr/agents/research/memo/charts.py:48:    Paths are the absolute files written (the composer derives the relative
+src/optionsr/agents/research/memo/charts.py:49:    markdown links from the correlation id). All charts use the Agg backend,
+src/optionsr/agents/research/memo/charts.py:61:        "per_ticker_bar": _per_ticker_bar(out_dir, empirics),
+src/optionsr/agents/research/memo/charts.py:62:        "cost_sensitivity": _cost_sensitivity(out_dir, empirics),
+src/optionsr/agents/research/memo/charts.py:66:def _new_ax() -> tuple[plt.Figure, plt.Axes]:
+src/optionsr/agents/research/memo/charts.py:70:def _save(fig: plt.Figure, out_dir: Path, name: str) -> Path:
+src/optionsr/agents/research/memo/charts.py:77:def _empty(out_dir: Path, name: str, title: str) -> Path:
+src/optionsr/agents/research/memo/charts.py:86:def _equity_curve(out_dir: Path, pnls: np.ndarray, oos: np.ndarray, cid: str) -> Path:
+src/optionsr/agents/research/memo/charts.py:113:def _return_histogram(out_dir: Path, pnls: np.ndarray) -> Path:
+src/optionsr/agents/research/memo/charts.py:136:def _drawdown(out_dir: Path, pnls: np.ndarray) -> Path:
+src/optionsr/agents/research/memo/charts.py:151:def _per_ticker_bar(out_dir: Path, empirics: EmpiricalSummary) -> Path:
+src/optionsr/agents/research/memo/charts.py:152:    per = empirics.per_ticker
+src/optionsr/agents/research/memo/charts.py:157:    pooled_std = float(empirics.pnl_distribution.get("std", 0.0))
+src/optionsr/agents/research/memo/charts.py:170:def _cost_sensitivity(out_dir: Path, empirics: EmpiricalSummary) -> Path:
+src/optionsr/agents/research/memo/charts.py:171:    cs = empirics.cost_sensitivity
+src/optionsr/agents/research/memo/composer.py:1:"""Memo composer for the quant memo (PR-REPORT-UPGRADE-036).
+src/optionsr/agents/research/memo/composer.py:4:here -- the literature and Board layers were produced upstream and are only
+src/optionsr/agents/research/memo/composer.py:7:input is None (the charter rule).
+src/optionsr/agents/research/memo/composer.py:22:from optionsr.agents.research.memo.critique import CritiqueBundle
+src/optionsr/agents/research/memo/composer.py:23:from optionsr.agents.research.memo.empirics import EmpiricalSummary
+src/optionsr/agents/research/memo/composer.py:24:from optionsr.agents.research.memo.literature import LiteratureNote
+src/optionsr/agents/research/memo/composer.py:27:__all__ = ["compose_memo"]
+src/optionsr/agents/research/memo/composer.py:58:def _fmt(x: object, places: int = 4) -> str:
+src/optionsr/agents/research/memo/composer.py:66:def _spec_field(hypothesis: Hypothesis, key: str, default: str = "(unspecified)") -> str:
+src/optionsr/agents/research/memo/composer.py:88:def compose_memo(
+src/optionsr/agents/research/memo/composer.py:93:    empirics: EmpiricalSummary | None,
+src/optionsr/agents/research/memo/composer.py:94:    charts: dict[str, Path] | None,
+src/optionsr/agents/research/memo/composer.py:95:    literature: LiteratureNote | None,
+src/optionsr/agents/research/memo/composer.py:96:    critique: CritiqueBundle | None,
+src/optionsr/agents/research/memo/composer.py:104:    out += _executive_summary(hypothesis, gate, empirics, outcome)
+src/optionsr/agents/research/memo/composer.py:106:    out += _literature(literature)
+src/optionsr/agents/research/memo/composer.py:109:    out += _empirics_section(empirics, charts, correlation_id)
+src/optionsr/agents/research/memo/composer.py:110:    out += _bootstrap_section(empirics)
+src/optionsr/agents/research/memo/composer.py:111:    out += _cemetery_section(empirics)
+src/optionsr/agents/research/memo/composer.py:112:    out += _board_section(critique)
+src/optionsr/agents/research/memo/composer.py:118:def _header(hypothesis: Hypothesis, outcome: str, cid: str, now: datetime) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:130:def _executive_summary(
+src/optionsr/agents/research/memo/composer.py:133:    empirics: EmpiricalSummary | None,
+src/optionsr/agents/research/memo/composer.py:142:    if empirics is not None:
+src/optionsr/agents/research/memo/composer.py:143:        lo, point, hi = empirics.sharpe_bootstrap_ci
+src/optionsr/agents/research/memo/composer.py:146:            f"of {empirics.drawdown.get('max_dd', 0.0):.4f}."
+src/optionsr/agents/research/memo/composer.py:157:def _one_line(text: str) -> str:
+src/optionsr/agents/research/memo/composer.py:166:def _mechanism(hypothesis: Hypothesis) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:170:def _literature(literature: LiteratureNote | None) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:172:    if literature is None:
+src/optionsr/agents/research/memo/composer.py:174:    if literature.prior_strength == "weak" and not (
+src/optionsr/agents/research/memo/composer.py:175:        literature.supporting_refs or literature.contradicting_refs
+src/optionsr/agents/research/memo/composer.py:178:    lines.append(f"**Prior strength:** {literature.prior_strength}")
+src/optionsr/agents/research/memo/composer.py:181:    lines += [f"- {r}" for r in literature.supporting_refs] or ["- (none)"]
+src/optionsr/agents/research/memo/composer.py:184:    lines += [f"- {r}" for r in literature.contradicting_refs] or ["- (none)"]
+src/optionsr/agents/research/memo/composer.py:187:    lines += [f"- {r}" for r in literature.analogs] or ["- (none)"]
+src/optionsr/agents/research/memo/composer.py:189:    if literature.ex_ante_summary:
+src/optionsr/agents/research/memo/composer.py:190:        lines += [literature.ex_ante_summary, ""]
+src/optionsr/agents/research/memo/composer.py:194:def _edge_spec(hypothesis: Hypothesis) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:209:def _minbtl_cell(campaign: CampaignResult | None, gate: GateOutcome | None) -> str:
+src/optionsr/agents/research/memo/composer.py:217:def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:247:def _empirics_section(
+src/optionsr/agents/research/memo/composer.py:248:    empirics: EmpiricalSummary | None, charts: dict[str, Path] | None, cid: str
+src/optionsr/agents/research/memo/composer.py:251:    if empirics is None:
+src/optionsr/agents/research/memo/composer.py:254:    def embed(name: str, alt: str) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:255:        if charts is not None and name in charts:
+src/optionsr/agents/research/memo/composer.py:259:    d = empirics.pnl_distribution
+src/optionsr/agents/research/memo/composer.py:277:        f"| max_dd | {_fmt(empirics.drawdown.get('max_dd'))} |",
+src/optionsr/agents/research/memo/composer.py:278:        f"| max_dd_duration_days | {_fmt(empirics.drawdown.get('max_dd_duration_days'), 1)} |",
+src/optionsr/agents/research/memo/composer.py:279:        f"| recovery_days | {_fmt(empirics.drawdown.get('recovery_days'), 1)} |",
+src/optionsr/agents/research/memo/composer.py:289:            for t, s in empirics.per_ticker.items()
+src/optionsr/agents/research/memo/composer.py:293:    if len(empirics.per_ticker) <= 1:
+src/optionsr/agents/research/memo/composer.py:296:            "portfolio bucket, not a fabricated per-name split._",
+src/optionsr/agents/research/memo/composer.py:299:    c = empirics.is_oos_coherence
+src/optionsr/agents/research/memo/composer.py:319:            for mult, val in sorted(empirics.cost_sensitivity.items())
+src/optionsr/agents/research/memo/composer.py:329:        f"| avg_contracts | {_fmt(empirics.capacity_sketch.get('avg_contracts'), 2)} |",
+src/optionsr/agents/research/memo/composer.py:330:        f"| peak_concurrent | {_fmt(empirics.capacity_sketch.get('peak_concurrent'), 1)} |",
+src/optionsr/agents/research/memo/composer.py:331:        f"| est_capacity_usd | {_fmt(empirics.capacity_sketch.get('est_capacity_usd'), 0)} |",
+src/optionsr/agents/research/memo/composer.py:339:def _coherence_reading(c: dict[str, float]) -> str:
+src/optionsr/agents/research/memo/composer.py:351:def _bootstrap_section(empirics: EmpiricalSummary | None) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:353:    if empirics is None:
+src/optionsr/agents/research/memo/composer.py:355:    lo, point, hi = empirics.sharpe_bootstrap_ci
+src/optionsr/agents/research/memo/composer.py:364:def _cemetery_section(empirics: EmpiricalSummary | None) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:366:    nearest = empirics.nearest_cemetery if empirics is not None else None
+src/optionsr/agents/research/memo/composer.py:379:def _board_section(critique: CritiqueBundle | None) -> list[str]:
+src/optionsr/agents/research/memo/composer.py:380:    lines = ["## 8. Board critique", ""]
+src/optionsr/agents/research/memo/composer.py:381:    if critique is None:
+src/optionsr/agents/research/memo/composer.py:383:    if critique.board is None:
+src/optionsr/agents/research/memo/composer.py:386:            f"Board did not run: no reviewers available (framing: {critique.framing}).",
+src/optionsr/agents/research/memo/composer.py:389:    by_role = {v.role: v for v in critique.board.verdicts}
+src/optionsr/agents/research/memo/composer.py:402:    lines += [f"**Unanimous PASS:** {critique.board.unanimous_pass}", ""]
+src/optionsr/agents/research/memo/composer.py:406:def _calibration_section(hypothesis: Hypothesis, outcome: str) -> list[str]:
+src/optionsr/agents/research/memo/critique.py:1:"""Board-critique wrapper for the quant memo (PR-REPORT-UPGRADE-036).
+src/optionsr/agents/research/memo/critique.py:6:hint from the outcome bucket, builds a context that carries the gate verdict +
+src/optionsr/agents/research/memo/critique.py:7:empirics summary, and calls ``board.run_board`` **verbatim** -- it never
+src/optionsr/agents/research/memo/critique.py:15:from dataclasses import dataclass
+src/optionsr/agents/research/memo/critique.py:18:from optionsr.agents.research.memo.empirics import EmpiricalSummary
+src/optionsr/agents/research/memo/critique.py:22:__all__ = ["CritiqueBundle", "framing_for", "run_critique"]
+src/optionsr/agents/research/memo/critique.py:44:@dataclass(frozen=True)
+src/optionsr/agents/research/memo/critique.py:45:class CritiqueBundle:
+src/optionsr/agents/research/memo/critique.py:55:def framing_for(campaign: CampaignResult | None, gate: GateOutcome | None) -> str:
+src/optionsr/agents/research/memo/critique.py:56:    """Map the outcome bucket to a framing hint."""
+src/optionsr/agents/research/memo/critique.py:67:def _context(
+src/optionsr/agents/research/memo/critique.py:72:    empirics: EmpiricalSummary | None,
+src/optionsr/agents/research/memo/critique.py:89:    if empirics is not None:
+src/optionsr/agents/research/memo/critique.py:90:        dist = empirics.pnl_distribution
+src/optionsr/agents/research/memo/critique.py:91:        lo, point, hi = empirics.sharpe_bootstrap_ci
+src/optionsr/agents/research/memo/critique.py:95:            f"max drawdown {empirics.drawdown.get('max_dd', 0.0):.4f}."
+src/optionsr/agents/research/memo/critique.py:104:def run_critique(
+src/optionsr/agents/research/memo/critique.py:109:    empirics: EmpiricalSummary | None,
+src/optionsr/agents/research/memo/critique.py:125:        empirics=empirics,
+src/optionsr/agents/research/memo/empirics.py:1:"""Pure-numpy/pandas empirical analytics for the quant memo (PR-REPORT-UPGRADE-036).
+src/optionsr/agents/research/memo/empirics.py:3:Computes the per-campaign empirical depth layer the thin report lacked: per-ticker
+src/optionsr/agents/research/memo/empirics.py:8:Honesty boundary (the charter rule: never fabricate). ``CampaignResult`` carries
+src/optionsr/agents/research/memo/empirics.py:16:  portfolio bucket keyed by the sleeve id -- not a fabricated per-name split.
+src/optionsr/agents/research/memo/empirics.py:31:from dataclasses import dataclass
+src/optionsr/agents/research/memo/empirics.py:39:__all__ = ["EmpiricalSummary", "compute_empirics"]
+src/optionsr/agents/research/memo/empirics.py:59:@dataclass(frozen=True)
+src/optionsr/agents/research/memo/empirics.py:60:class EmpiricalSummary:
+src/optionsr/agents/research/memo/empirics.py:61:    """Per-campaign empirical summary. All fields are derived, never fabricated.
+src/optionsr/agents/research/memo/empirics.py:63:    ``per_ticker`` is a single portfolio bucket unless the caller passes
+src/optionsr/agents/research/memo/empirics.py:64:    ``event_tickers`` to :func:`compute_empirics`. ``cost_sensitivity`` and
+src/optionsr/agents/research/memo/empirics.py:78:def compute_empirics(
+src/optionsr/agents/research/memo/empirics.py:86:    """Summarise a campaign's raw per-event series into an :class:`EmpiricalSummary`.
+src/optionsr/agents/research/memo/empirics.py:90:    absent it, a single portfolio bucket keyed by the sleeve id is reported.
+src/optionsr/agents/research/memo/empirics.py:109:def _sharpe(xs: np.ndarray) -> float:
+src/optionsr/agents/research/memo/empirics.py:119:def _hit_rate(xs: np.ndarray) -> float:
+src/optionsr/agents/research/memo/empirics.py:125:def _per_ticker(
+src/optionsr/agents/research/memo/empirics.py:131:    portfolio bucket keyed by the sleeve id (CampaignResult has no per-event
+src/optionsr/agents/research/memo/empirics.py:159:def _pnl_distribution(pnls: np.ndarray) -> dict[str, float]:
+src/optionsr/agents/research/memo/empirics.py:185:def _ordered(pnls: np.ndarray, event_times: Sequence[datetime]) -> tuple[np.ndarray, list | None]:
+src/optionsr/agents/research/memo/empirics.py:197:def all_is_datetime(times: Sequence[object]) -> bool:
+src/optionsr/agents/research/memo/empirics.py:201:def _drawdown(pnls: np.ndarray, event_times: Sequence[datetime]) -> dict[str, float]:
+src/optionsr/agents/research/memo/empirics.py:228:    def _span(i0: int, i1: int) -> float:
+src/optionsr/agents/research/memo/empirics.py:243:def _sharpe_bootstrap_ci(pnls: np.ndarray, *, seed: int) -> tuple[float, float, float]:
+src/optionsr/agents/research/memo/empirics.py:274:def _is_oos_coherence(pnls: np.ndarray, oos: np.ndarray) -> dict[str, float]:
+src/optionsr/agents/research/memo/empirics.py:290:def _cost_sensitivity(pnls: np.ndarray, cost_grid: tuple[float, ...]) -> dict[float, float]:
+src/optionsr/agents/research/memo/empirics.py:303:def _capacity_sketch(pnls: np.ndarray, event_times: Sequence[datetime]) -> dict[str, float]:
+src/optionsr/agents/research/memo/empirics.py:327:def _tokens(text: str) -> set[str]:
+src/optionsr/agents/research/memo/empirics.py:333:def _nearest_cemetery(
+src/optionsr/agents/research/memo/literature.py:5:and a one-paragraph ex-ante read. The charter rule is absolute: **never fabricate
+src/optionsr/agents/research/memo/literature.py:10:Lazy-imports ``anthropic`` (an operator dependency, kept out of hermetic CI);
+src/optionsr/agents/research/memo/literature.py:13:used. The pure ``parse_literature_note`` is unit-tested directly.
+src/optionsr/agents/research/memo/literature.py:20:from dataclasses import dataclass, field
+src/optionsr/agents/research/memo/literature.py:25:if TYPE_CHECKING:  # pragma: no cover - typing only (anthropic is an operator dep)
+src/optionsr/agents/research/memo/literature.py:26:    from anthropic import Anthropic
+src/optionsr/agents/research/memo/literature.py:28:__all__ = ["LITERATURE_MODEL", "LiteratureAgent", "LiteratureNote", "parse_literature_note"]
+src/optionsr/agents/research/memo/literature.py:34:@dataclass(frozen=True)
+src/optionsr/agents/research/memo/literature.py:35:class LiteratureNote:
+src/optionsr/agents/research/memo/literature.py:36:    """Grounded literature read. Empty refs + a weak prior is the honest default."""
+src/optionsr/agents/research/memo/literature.py:45:def weak_empty_note() -> LiteratureNote:
+src/optionsr/agents/research/memo/literature.py:56:def _as_str_list(value: object) -> list[str]:
+src/optionsr/agents/research/memo/literature.py:62:def parse_literature_note(text: str) -> LiteratureNote:
+src/optionsr/agents/research/memo/literature.py:63:    """Parse the model's JSON block into a :class:`LiteratureNote` (never raises).
+src/optionsr/agents/research/memo/literature.py:89:class LiteratureAgent:
+src/optionsr/agents/research/memo/literature.py:92:    def __init__(
+src/optionsr/agents/research/memo/literature.py:100:    def summarize(self, hypothesis: Hypothesis) -> LiteratureNote:
+src/optionsr/agents/research/memo/literature.py:107:        return parse_literature_note(text)
+src/optionsr/agents/research/memo/literature.py:109:    def _make_client(self) -> Anthropic:
+src/optionsr/agents/research/memo/literature.py:114:    def _default_client(self) -> Anthropic:  # pragma: no cover - network/operator dep
+src/optionsr/agents/research/memo/literature.py:115:        import anthropic
+src/optionsr/agents/research/memo/literature.py:117:        from optionsr.agents.research.auth import resolve_anthropic_key
+src/optionsr/agents/research/memo/literature.py:119:        return anthropic.Anthropic(api_key=resolve_anthropic_key())
+src/optionsr/agents/research/memo/literature.py:121:    def _prompt(self, hypothesis: Hypothesis) -> str:
+src/optionsr/agents/research/memo/literature.py:123:            "You are grounding a quant trading edge in the published literature. "
+src/optionsr/agents/research/memo/literature.py:138:    def _call(self, client: Anthropic, hypothesis: Hypothesis) -> str:
+
+## Backtest: campaign runner hardwiring and data loaders
+src/optionsr/agents/research/campaign_runner.py:8:- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+src/optionsr/agents/research/campaign_runner.py:11:...over the ORATS backtest lake (``optionsr.data.orats_lake``) + Massive
+src/optionsr/agents/research/campaign_runner.py:75:    "iron_condor": ("_ic_sim", "_default_ic_sim"),
+src/optionsr/agents/research/campaign_runner.py:89:    def __init__(
+src/optionsr/agents/research/campaign_runner.py:147:    def run(self, hypothesis: Hypothesis, *, regime_conditioning: bool) -> CampaignResult:
+src/optionsr/agents/research/campaign_runner.py:256:    def _coverage_report(self, spec: EdgeSpec, coverage_attrs: dict[str, str]) -> dict[str, object]:
+src/optionsr/agents/research/campaign_runner.py:274:    def _run_grid(
+src/optionsr/agents/research/campaign_runner.py:471:    def _write_grid_artifact(
+src/optionsr/agents/research/campaign_runner.py:545:    def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
+src/optionsr/agents/research/campaign_runner.py:605:    def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
+src/optionsr/agents/research/campaign_runner.py:626:                # function — say so instead of the misleading generic text.
+src/optionsr/agents/research/campaign_runner.py:645:    def _blocked_result(
+src/optionsr/agents/research/campaign_runner.py:666:    def _build_triggers(
+src/optionsr/agents/research/campaign_runner.py:676:        loaders set (``orats_lake.iv_fcst_ratio_coverage_end``), keeping the
+src/optionsr/agents/research/campaign_runner.py:682:        instead of the ORATS lake; everything downstream of the loader call —
+src/optionsr/agents/research/campaign_runner.py:690:        rows per day (e.g. ``monies_forecast`` ~725 (expiry, delta-bucket) rows),
+src/optionsr/agents/research/campaign_runner.py:744:    def _slice(self, triggers: Any, window: tuple[dt.date, dt.date]) -> Any:
+src/optionsr/agents/research/campaign_runner.py:752:    def _price(self, spec: EdgeSpec, triggers: Any) -> Any:
+src/optionsr/agents/research/campaign_runner.py:766:        if spec.structure == "iron_condor":
+src/optionsr/agents/research/campaign_runner.py:767:            # Back-compat: the iron-condor sim keeps its ``orats_chain_loader`` /
+src/optionsr/agents/research/campaign_runner.py:771:                orats_chain_loader=chain_loader,
+src/optionsr/agents/research/campaign_runner.py:816:    def _series(self, triggers: Any, pnl_df: Any) -> tuple[list[float], list[float], list[Any]]:
+src/optionsr/agents/research/campaign_runner.py:835:    def _binom_p(self, net_pnls: list[float]) -> float:
+src/optionsr/agents/research/campaign_runner.py:856:    def _write_artifact(
+src/optionsr/agents/research/campaign_runner.py:901:    def _default_iv_loader(self) -> Callable[..., Any]:  # pragma: no cover - network/S3
+src/optionsr/agents/research/campaign_runner.py:902:        from optionsr.data.orats_lake import load_iv
+src/optionsr/agents/research/campaign_runner.py:904:        def _load(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+src/optionsr/agents/research/campaign_runner.py:912:    def _default_system_loader(self) -> Callable[..., Any]:
+src/optionsr/agents/research/campaign_runner.py:922:        def _load(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+src/optionsr/agents/research/campaign_runner.py:930:    def _default_chain_loader(self) -> Callable[[str, dt.date], Any | None]:  # pragma: no cover
+src/optionsr/agents/research/campaign_runner.py:931:        from optionsr.data.orats_lake import load_chain
+src/optionsr/agents/research/campaign_runner.py:933:        def _loader(ticker: str, trade_date: dt.date) -> Any | None:
+src/optionsr/agents/research/campaign_runner.py:944:    def _default_underlying_loader(
+src/optionsr/agents/research/campaign_runner.py:948:        # MUST be raw too (never the split-adjusted dailies). load_massive_panel
+src/optionsr/agents/research/campaign_runner.py:949:        # lives in the strategy_005 loader, NOT optionsr.data.massive (risk 3.1).
+src/optionsr/agents/research/campaign_runner.py:950:        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+src/optionsr/agents/research/campaign_runner.py:951:            load_massive_panel,
+src/optionsr/agents/research/campaign_runner.py:954:        def _loader(ticker: str, on_date: dt.date) -> float | None:
+src/optionsr/agents/research/campaign_runner.py:956:                panel = load_massive_panel([ticker], start=on_date, end=on_date)
+src/optionsr/agents/research/campaign_runner.py:965:    def _default_ic_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:966:        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+src/optionsr/agents/research/campaign_runner.py:967:            simulate_iron_condor_pnl,
+src/optionsr/agents/research/campaign_runner.py:970:        return simulate_iron_condor_pnl
+src/optionsr/agents/research/campaign_runner.py:972:    def _default_dv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:977:    def _default_lc_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:982:    def _default_lp_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:987:    def _default_pdv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:992:    def _default_ccv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:997:    def _default_pcv_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
+src/optionsr/agents/research/campaign_runner.py:1002:    def _default_cost_model(self) -> Any:  # pragma: no cover - io
+src/optionsr/agents/research/campaign_runner.py:1008:def _one_trigger_per_trade_date(triggers: Any) -> Any:
+src/optionsr/agents/research/campaign_runner.py:1014:    (``monies_forecast`` has ~725 (expiry, delta-bucket) rows per ticker-date) emit
+src/optionsr/agents/research/campaign_runner.py:1043:def _lake_long_to_wide_chain(long_df: Any, trade_date: dt.date) -> Any | None:
+src/optionsr/agents/research/campaign_runner.py:1047:    ``bid/ask/mid_iv/delta/expir_date``. The strategy_005 / sleeve-A simulators
+src/optionsr/data/orats_lake.py:8:    s3://optionsrr-orats-569016464204/historical/
+src/optionsr/data/orats_lake.py:9:        {ticker}/{dataset}/yyyy=YYYY/mm=MM/{ticker}_{dataset}_{YYYY-MM}.parquet
+src/optionsr/data/orats_lake.py:11:This module **reads** those already-backfilled parquets — it is the research-side
+src/optionsr/data/orats_lake.py:13:(``orats_cores.py`` et al.) which *materialise* the lake from the ORATS API. It
+src/optionsr/data/orats_lake.py:21:  (``cores dailies hvs ivrank monies_forecast monies_implied strikes summaries``).
+src/optionsr/data/orats_lake.py:22:* :func:`load_chain` — convenience wrapper for ``dataset="strikes"`` (the option
+src/optionsr/data/orats_lake.py:25:**IV scale (the audited foot-gun).** ``cores`` IV columns are vendor *percent*
+src/optionsr/data/orats_lake.py:26:(``atm_iv_30d`` ≈ 10.7) while ``summaries`` / ``strikes`` IV are *decimals*
+src/optionsr/data/orats_lake.py:27:(``iv_30d_smv`` ≈ 0.107, ``mid_iv`` ≈ 0.21). :func:`load_iv` normalises ``cores``
+src/optionsr/data/orats_lake.py:37:* ``strikes`` are **as-traded / RAW** — they track the raw underlying. For moneyness,
+src/optionsr/data/orats_lake.py:42:**Schema caveat.** The dataset column sets and the ``cores`` percent-IV column list
+src/optionsr/data/orats_lake.py:44:the live parquets by the integrity audit (``scripts/audit_research_lake.py``). If the
+src/optionsr/data/orats_lake.py:60:from optionsr.data.historical._orats_base import _get_s3_client
+src/optionsr/data/orats_lake.py:61:from optionsr.ingest.orats.paths import (
+src/optionsr/data/orats_lake.py:78:logger = logging.getLogger("optionsr.data.orats_lake")
+src/optionsr/data/orats_lake.py:81:LAKE_OUT = f"s3://{LAKE_BUCKET}/historical/"
+src/optionsr/data/orats_lake.py:86:        "cores",
+src/optionsr/data/orats_lake.py:92:        "strikes",
+src/optionsr/data/orats_lake.py:93:        "summaries",
+src/optionsr/data/orats_lake.py:97:#: ETFs that carry full option chains (the ``strikes`` dataset). Single names in the
+src/optionsr/data/orats_lake.py:98:#: lake carry ``dailies`` only — requesting ``strikes`` for them raises
+src/optionsr/data/orats_lake.py:103:#: ``strikes`` dataset, so all 22 are admitted here; the integrity audit emits the
+src/optionsr/data/orats_lake.py:113:#: ``cores`` IV columns quoted in vendor percent (÷100 → decimal). Other ``cores``
+src/optionsr/data/orats_lake.py:124:    """Raised when ``strikes`` (the chain) is requested for a non-chain ticker."""
+src/optionsr/data/orats_lake.py:127:def _read_partition_s3(
+src/optionsr/data/orats_lake.py:128:    bucket: str,
+src/optionsr/data/orats_lake.py:132:    """Read one parquet partition from S3, or ``None`` if the key is absent.
+src/optionsr/data/orats_lake.py:139:        resp = client.get_object(Bucket=bucket, Key=key)
+src/optionsr/data/orats_lake.py:143:            logger.debug("lake partition absent: s3://%s/%s", bucket, key)
+src/optionsr/data/orats_lake.py:146:    return pd.read_parquet(io.BytesIO(resp["Body"].read()))
+src/optionsr/data/orats_lake.py:149:def _read_partition_local(path: Path) -> pd.DataFrame | None:
+src/optionsr/data/orats_lake.py:150:    """Read one parquet partition from a local/``file://`` mirror, or ``None``."""
+src/optionsr/data/orats_lake.py:153:    return pd.read_parquet(path)
+src/optionsr/data/orats_lake.py:159:    tmp = cache_path.with_suffix(".parquet.tmp")
+src/optionsr/data/orats_lake.py:160:    df.to_parquet(tmp)
+src/optionsr/data/orats_lake.py:169:            f"orats_lake: {ticker} {dataset} partition missing required column(s) "
+src/optionsr/data/orats_lake.py:174:def _normalize_cores_iv(df: pd.DataFrame) -> pd.DataFrame:
+src/optionsr/data/orats_lake.py:175:    """Divide the vendor-percent ``cores`` IV columns by 100 (→ decimal)."""
+src/optionsr/data/orats_lake.py:188:# change. The on-disk parquet is untouched — this is a read-time enrichment, never
+src/optionsr/data/orats_lake.py:191:# Lake schema (audited 2026-06-08 against SPY/monies_forecast parquets):
+src/optionsr/data/orats_lake.py:211:    else ``NaN`` (caller logs ``orats_lake.iv_fcst_ratio.no_atm``).
+src/optionsr/data/orats_lake.py:244:    ``iv_fcst_ratio = summaries.iv_30d_smv ÷ interp(iv_forecast @ moneyness==50,
+src/optionsr/data/orats_lake.py:248:    percentile rank (0-100), shaped like ``cores.iv_pctile_1y``.
+src/optionsr/data/orats_lake.py:267:            "orats_lake.iv_fcst_ratio.no_atm: %s of %s %s dates lack an ATM(delta=50) "
+src/optionsr/data/orats_lake.py:275:    # 2. 30-day ATM implied IV (already decimal) from summaries over the same window.
+src/optionsr/data/orats_lake.py:276:    summaries = load_iv(
+src/optionsr/data/orats_lake.py:278:        "summaries",
+src/optionsr/data/orats_lake.py:285:    if len(summaries) == 0 or "iv_30d_smv" not in summaries.columns:
+src/optionsr/data/orats_lake.py:287:            "orats_lake.iv_fcst_ratio.no_implied: summaries.iv_30d_smv unavailable for "
+src/optionsr/data/orats_lake.py:296:    imp = summaries[["trade_date", "iv_30d_smv"]].copy()
+src/optionsr/data/orats_lake.py:299:    # Coverage tripwire (S3-V5): warn when summaries implied leg ends before the
+src/optionsr/data/orats_lake.py:301:    summaries_max_ts = pd.to_datetime(imp["trade_date"]).max()
+src/optionsr/data/orats_lake.py:302:    summaries_max_ts = summaries_max_ts.normalize()
+src/optionsr/data/orats_lake.py:303:    summaries_max_date = summaries_max_ts.date()
+src/optionsr/data/orats_lake.py:304:    if summaries_max_date < end:
+src/optionsr/data/orats_lake.py:305:        # Count forecast dates that fall beyond summaries coverage — these are the
+src/optionsr/data/orats_lake.py:309:            int(fcst20.loc[fcst20["_jd"] > summaries_max_ts, "_jd"].nunique())
+src/optionsr/data/orats_lake.py:310:            if fcst_max_jd > summaries_max_ts
+src/optionsr/data/orats_lake.py:314:            "orats_lake.iv_fcst_ratio.coverage_truncated: summaries implied leg for %s ends %s "
+src/optionsr/data/orats_lake.py:317:            summaries_max_date,
+src/optionsr/data/orats_lake.py:344:    out.attrs["iv_fcst_ratio_coverage_end"] = summaries_max_date.isoformat()
+src/optionsr/data/orats_lake.py:355:    cache_dir: Path | None = Path("data/cache/orats_lake"),
+src/optionsr/data/orats_lake.py:357:    client_factory: Callable[[], Any] = _get_s3_client,
+src/optionsr/data/orats_lake.py:363:    concatenates, trims to the exact ``[start, end]`` window, and (for ``cores``,
+src/optionsr/data/orats_lake.py:370:        out_uri: lake root, ``s3://bucket/historical/`` or ``file:///abs/historical-root``.
+src/optionsr/data/orats_lake.py:372:        normalize_iv: divide ``cores`` percent IV columns by 100 (no-op otherwise).
+src/optionsr/data/orats_lake.py:373:        client_factory: zero-arg factory returning a boto3 S3 client (injected in tests).
+src/optionsr/data/orats_lake.py:382:        NonChainTickerError: ``dataset == "strikes"`` for a non-chain ticker.
+src/optionsr/data/orats_lake.py:387:    if dataset == "strikes" and tk not in CHAIN_UNIVERSE:
+src/optionsr/data/orats_lake.py:389:            f"{tk} has no option chain in the lake — the chain (strikes) universe is "
+src/optionsr/data/orats_lake.py:391:            f"'dailies' only. Requested strikes for {tk}."
+src/optionsr/data/orats_lake.py:394:    is_s3, bucket, prefix_base, local_base = parse_out_uri(out_uri)
+src/optionsr/data/orats_lake.py:403:            df = pd.read_parquet(cache_path)
+src/optionsr/data/orats_lake.py:405:            if is_s3:
+src/optionsr/data/orats_lake.py:406:                df = _read_partition_s3(bucket, part.s3_key(prefix_base), client_factory)
+src/optionsr/data/orats_lake.py:409:                df = _read_partition_local(part.local_path(local_base))
+src/optionsr/data/orats_lake.py:418:        logger.info("orats_lake: no %s data for %s over %s..%s", dataset, tk, start, end)
+src/optionsr/data/orats_lake.py:426:    if normalize_iv and dataset == "cores":
+src/optionsr/data/orats_lake.py:427:        out = _normalize_cores_iv(out)
+src/optionsr/data/orats_lake.py:447:    cache_dir: Path | None = Path("data/cache/orats_lake"),
+src/optionsr/data/orats_lake.py:448:    client_factory: Callable[[], Any] = _get_s3_client,
+src/optionsr/data/orats_lake.py:450:    """Read the EOD option chain (``strikes``) for ``ticker`` over ``[start, end]``.
+src/optionsr/data/orats_lake.py:452:    Thin wrapper over :func:`load_iv` with ``dataset="strikes"``; inherits the
+src/optionsr/data/orats_lake.py:457:        "strikes",
+
+## Gate: research gate and AFML thresholds
+src/optionsr/agents/research/gate.py:7:clear BOTH the four-metric Stage-B gate (ADVANCE) AND the mandatory disjoint-OOS
+src/optionsr/agents/research/gate.py:13:from optionsr.agents.research.types import CampaignResult, GateOutcome
+src/optionsr/agents/research/gate.py:25:# Named ship thresholds, imported from lib/afml (display/record only; never a
+src/optionsr/agents/research/gate.py:31:    "sharpe_min": SHIP_SHARPE_MIN,
+src/optionsr/agents/research/gate.py:35:def evaluate_gate(campaign: CampaignResult) -> GateOutcome:
+src/optionsr/agents/research/gate.py:36:    """Route a campaign through the canonical four-metric + disjoint-OOS gates.
+src/optionsr/agents/research/gate.py:38:    Returns a ``GateOutcome`` whose ``advanced`` flag is the only thing that lets
+src/optionsr/agents/research/gate.py:45:        event_times=campaign.event_times,
+src/optionsr/agents/research/gate.py:51:        event_times=campaign.oos_event_times,
+src/optionsr/agents/research/gate.py:60:        reason = "four-metric Stage-B ADVANCE + disjoint-OOS delta-1 SURVIVE"
+src/optionsr/agents/research/gate.py:61:    elif underpowered and stage_b.verdict != "FAIL" and delta1.verdict != "FAIL":
+src/optionsr/agents/research/gate.py:63:        reason = "n_events < minBTL (no FAIL, no cemetery row) per LOCK-027"
+src/optionsr/agents/research/gate.py:65:        verdict = "FAIL"
+src/optionsr/agents/research/gate.py:68:    metrics = {
+src/optionsr/agents/research/gate.py:72:        "net_sharpe": stage_b.net_sharpe,
+src/optionsr/agents/research/gate.py:73:        "n_events": float(stage_b.n_events),
+src/optionsr/agents/research/gate.py:74:        "min_btl_events": stage_b.min_btl_events,
+src/optionsr/agents/research/gate.py:75:        "oos_net_sharpe": delta1.net_sharpe,
+src/optionsr/agents/research/gate.py:80:    return GateOutcome(
+src/optionsr/agents/research/gate.py:86:        metrics=metrics,
+src/optionsr/lib/afml/gates.py:7:than re-implementing the four-metric / minBTL / drift-null logic, which is how
+src/optionsr/lib/afml/gates.py:16:  a minimum-economic-effect leg (mean net ≥ 1 bp/event AND cluster-robust
+src/optionsr/lib/afml/gates.py:19:* **Stage-B advancement gate (§2/§3):** the four-metric ship rule
+src/optionsr/lib/afml/gates.py:21:  advancement, but evaluated only when ``n_events ≥ minBTL`` (else UNDERPOWERED —
+src/optionsr/lib/afml/gates.py:22:  reported, no FAIL, no cemetery). Constant-edge rule-based triggers declare AUC
+src/optionsr/lib/afml/gates.py:23:  and path-IC N/A-by-design rather than ``NaN → FAIL``. Per-event Sharpe is
+src/optionsr/lib/afml/gates.py:24:  annualized by ``√(events/year)`` (the legacy ``√252`` is kept for
+src/optionsr/lib/afml/gates.py:46:from optionsr.lib.afml.dsr import deflated_sharpe
+src/optionsr/lib/afml/gates.py:56:    "STAGE_A_MIN_EFFECT_BPS",
+src/optionsr/lib/afml/gates.py:57:    "STAGE_A_MIN_EVENTS",
+src/optionsr/lib/afml/gates.py:58:    "STAGE_A_MIN_TSTAT",
+src/optionsr/lib/afml/gates.py:62:    "StageBGateResult",
+src/optionsr/lib/afml/gates.py:66:    "events_per_year",
+src/optionsr/lib/afml/gates.py:77:# --- pre-registered thresholds (LOCK-027; defined ONCE, here) -----------------
+src/optionsr/lib/afml/gates.py:82:STAGE_A_MIN_EVENTS = 30
+src/optionsr/lib/afml/gates.py:83:STAGE_A_MIN_EFFECT_BPS = 1.0  # minimum economic effect, basis points per event
+src/optionsr/lib/afml/gates.py:84:STAGE_A_MIN_TSTAT = 2.0  # cluster-robust (Newey-West HAC) t on mean net
+src/optionsr/lib/afml/gates.py:87:TRADING_DAYS_YEAR = 252.0  # legacy annualization basis (sharpe_legacy252)
+src/optionsr/lib/afml/gates.py:92:def _finite(x: object) -> _FloatArray:
+src/optionsr/lib/afml/gates.py:101:def benjamini_hochberg(
+src/optionsr/lib/afml/gates.py:127:def drift_null_prob(fwd_returns: Sequence[float] | _FloatArray) -> float:
+src/optionsr/lib/afml/gates.py:140:def max_overlapping_holds(
+src/optionsr/lib/afml/gates.py:141:    event_positions: Sequence[int] | npt.NDArray[np.int_], hold_bars: int
+src/optionsr/lib/afml/gates.py:143:    """Maximum number of *subsequent* events whose hold windows overlap a given
+src/optionsr/lib/afml/gates.py:144:    event — the overlapping-label autocorrelation horizon used as the Newey-West
+src/optionsr/lib/afml/gates.py:145:    lag (LOCK-027 §1(b)). ``event_positions`` are bar indices; two events overlap
+src/optionsr/lib/afml/gates.py:146:    iff their entry positions differ by ``< hold_bars``. Returns 0 when events
+src/optionsr/lib/afml/gates.py:148:    p = np.sort(np.asarray(event_positions, dtype=np.int64).ravel())
+src/optionsr/lib/afml/gates.py:157:def newey_west_tstat(x: Sequence[float] | _FloatArray, lag: int) -> float:
+src/optionsr/lib/afml/gates.py:184:def _wilson_bounds(successes: int, n: int, z: float) -> tuple[float, float]:
+src/optionsr/lib/afml/gates.py:193:def wilson_score_interval(successes: int, n: int, confidence: float = 0.80) -> tuple[float, float]:
+src/optionsr/lib/afml/gates.py:203:def wilson_upper_bound(successes: int, n: int, confidence: float = 0.80) -> float:
+src/optionsr/lib/afml/gates.py:216:def paper_protocol_kill(
+src/optionsr/lib/afml/gates.py:247:def events_per_year(event_times: Sequence[dt.datetime | dt.date] | pd.Series) -> float:
+src/optionsr/lib/afml/gates.py:248:    """Events-per-year measured on the cell's own event series (LOCK-027 §3).
+src/optionsr/lib/afml/gates.py:250:    Span is first→last event timestamp. Degenerate spans (≤ 0, or < 2 events)
+src/optionsr/lib/afml/gates.py:252:    0DTE cells span ~2 years and resolve to ~72–90 events/yr."""
+src/optionsr/lib/afml/gates.py:253:    if event_times is None:
+src/optionsr/lib/afml/gates.py:255:    ts = pd.to_datetime(pd.Series(list(event_times)), errors="coerce").dropna()
+src/optionsr/lib/afml/gates.py:266:def _annualized_sharpe(arr: _FloatArray, epy: float) -> tuple[float, float]:
+src/optionsr/lib/afml/gates.py:267:    """(honest √(events/yr) Sharpe, legacy √252 Sharpe). Both NaN if std == 0."""
+src/optionsr/lib/afml/gates.py:282:    """Per-cell Stage-A screen statistics. ``bh_fdr_pass`` / ``passed`` are NOT
+src/optionsr/lib/afml/gates.py:285:    n_events: int
+src/optionsr/lib/afml/gates.py:298:def stage_a_screen(
+src/optionsr/lib/afml/gates.py:307:    ``signed_net`` is the per-event signed net return series (direction already
+src/optionsr/lib/afml/gates.py:308:    applied; net of any per-event cost the caller subtracted). ``drift_null`` is
+src/optionsr/lib/afml/gates.py:316:            n_events=0,
+src/optionsr/lib/afml/gates.py:336:    crit_n = n >= STAGE_A_MIN_EVENTS
+src/optionsr/lib/afml/gates.py:338:        mean_net_bps >= STAGE_A_MIN_EFFECT_BPS
+src/optionsr/lib/afml/gates.py:340:        and t_stat >= STAGE_A_MIN_TSTAT
+src/optionsr/lib/afml/gates.py:343:        n_events=n,
+src/optionsr/lib/afml/gates.py:357:def finalize_stage_a_grid(df: pd.DataFrame, *, q: float = BH_FDR_Q) -> pd.DataFrame:
+src/optionsr/lib/afml/gates.py:363:    ``crit_n AND crit_economic AND bh_fdr_pass``. Idempotent: safe to call on a
+src/optionsr/lib/afml/gates.py:369:    bh = benjamini_hochberg(p, q)
+src/optionsr/lib/afml/gates.py:370:    out["bh_fdr_pass"] = bh
+src/optionsr/lib/afml/gates.py:371:    out["passed"] = crit_n & out["crit_economic"].to_numpy(dtype=bool) & bh
+src/optionsr/lib/afml/gates.py:379:class StageBGateResult:
+src/optionsr/lib/afml/gates.py:380:    n_events: int
+src/optionsr/lib/afml/gates.py:383:    net_sharpe: float  # honest √(events/yr)
+src/optionsr/lib/afml/gates.py:384:    sharpe_legacy252: float
+src/optionsr/lib/afml/gates.py:388:    events_per_year: float
+src/optionsr/lib/afml/gates.py:389:    min_btl_events: float
+src/optionsr/lib/afml/gates.py:395:    verdict: str  # "ADVANCE" | "FAIL" | "UNDERPOWERED"
+src/optionsr/lib/afml/gates.py:398:def _auc(y: npt.NDArray[np.int_], score: _FloatArray) -> float:
+src/optionsr/lib/afml/gates.py:399:    from sklearn.metrics import roc_auc_score
+src/optionsr/lib/afml/gates.py:407:def _constant_edge(edges: _FloatArray) -> bool:
+src/optionsr/lib/afml/gates.py:409:    path-IC are undefined by construction (LOCK-027 §2: N/A-by-design, not FAIL)."""
+src/optionsr/lib/afml/gates.py:414:def stage_b_gate(
+src/optionsr/lib/afml/gates.py:418:    event_times: Sequence[dt.datetime | dt.date] | pd.Series | None,
+src/optionsr/lib/afml/gates.py:420:) -> StageBGateResult:
+src/optionsr/lib/afml/gates.py:423:    Four-metric ship rule (AUC ≥ 0.55, path-IC ≥ 0.04, DSR > 0.95, net
+src/optionsr/lib/afml/gates.py:424:    Sharpe > 1.0) evaluated only when ``n_events ≥ minBTL``; below that the
+src/optionsr/lib/afml/gates.py:425:    verdict is UNDERPOWERED (no FAIL, no cemetery). Constant-edge cells declare
+src/optionsr/lib/afml/gates.py:426:    AUC/path-IC N/A-by-design. Per-event Sharpe annualized by √(events/yr) with
+src/optionsr/lib/afml/gates.py:427:    the legacy √252 kept as ``sharpe_legacy252``."""
+src/optionsr/lib/afml/gates.py:435:    epy = events_per_year(event_times) if event_times is not None else TRADING_DAYS_YEAR
+src/optionsr/lib/afml/gates.py:439:        return StageBGateResult(
+src/optionsr/lib/afml/gates.py:460:    net_sharpe, sharpe_legacy252 = _annualized_sharpe(arr, epy)
+src/optionsr/lib/afml/gates.py:473:        float(deflated_sharpe(pd.Series(arr), trial_count=n_study, kurtosis_method="pearson"))
+src/optionsr/lib/afml/gates.py:474:        if n >= STAGE_A_MIN_EVENTS
+src/optionsr/lib/afml/gates.py:477:    min_btl_events = false_strategy_min_backtest_length(
+src/optionsr/lib/afml/gates.py:478:        n_trials=n_study, target_annual_sharpe=SHIP_SHARPE_MIN, periods_per_year=epy
+src/optionsr/lib/afml/gates.py:481:    underpowered = bool(n < STAGE_A_MIN_EVENTS or n < min_btl_events or not np.isfinite(dsr))
+src/optionsr/lib/afml/gates.py:483:        return StageBGateResult(
+src/optionsr/lib/afml/gates.py:487:            net_sharpe,
+src/optionsr/lib/afml/gates.py:488:            sharpe_legacy252,
+src/optionsr/lib/afml/gates.py:493:            min_btl_events,
+src/optionsr/lib/afml/gates.py:502:    sharpe_leg = bool(np.isfinite(net_sharpe) and net_sharpe > SHIP_SHARPE_MIN)
+src/optionsr/lib/afml/gates.py:506:    advanced = bool(sharpe_leg and dsr_leg and auc_leg and pic_leg)
+src/optionsr/lib/afml/gates.py:507:    return StageBGateResult(
+src/optionsr/lib/afml/gates.py:511:        net_sharpe,
+src/optionsr/lib/afml/gates.py:512:        sharpe_legacy252,
+src/optionsr/lib/afml/gates.py:517:        min_btl_events,
+src/optionsr/lib/afml/gates.py:523:        "ADVANCE" if advanced else "FAIL",
+src/optionsr/lib/afml/gates.py:532:    n_events: int
+src/optionsr/lib/afml/gates.py:535:    net_sharpe: float  # honest √(events/yr) on net_stopfill
+src/optionsr/lib/afml/gates.py:536:    sharpe_legacy252: float
+src/optionsr/lib/afml/gates.py:539:    events_per_year: float
+src/optionsr/lib/afml/gates.py:540:    min_btl_events: float
+src/optionsr/lib/afml/gates.py:544:    verdict: str  # "SURVIVE" | "FAIL" | "UNDERPOWERED"
+src/optionsr/lib/afml/gates.py:547:def delta1_oos_verdict(
+src/optionsr/lib/afml/gates.py:551:    event_times: Sequence[dt.datetime | dt.date] | pd.Series | None,
+src/optionsr/lib/afml/gates.py:557:    √(events/yr) Sharpe > 1.0 AND DSR > 0.95)."""
+src/optionsr/lib/afml/gates.py:560:    epy = events_per_year(event_times) if event_times is not None else TRADING_DAYS_YEAR
+src/optionsr/lib/afml/gates.py:562:    net_sharpe, sharpe_legacy252 = _annualized_sharpe(arr, epy)
+src/optionsr/lib/afml/gates.py:565:        float(deflated_sharpe(pd.Series(arr), trial_count=n_trials, kurtosis_method="pearson"))
+src/optionsr/lib/afml/gates.py:566:        if n >= STAGE_A_MIN_EVENTS
+src/optionsr/lib/afml/gates.py:569:    min_btl_events = false_strategy_min_backtest_length(
+src/optionsr/lib/afml/gates.py:570:        n_trials=n_trials, target_annual_sharpe=SHIP_SHARPE_MIN, periods_per_year=epy
+src/optionsr/lib/afml/gates.py:572:    underpowered = bool(n < STAGE_A_MIN_EVENTS or n < min_btl_events)
+src/optionsr/lib/afml/gates.py:577:        and np.isfinite(net_sharpe)
+src/optionsr/lib/afml/gates.py:578:        and net_sharpe > SHIP_SHARPE_MIN
+src/optionsr/lib/afml/gates.py:587:        verdict = "FAIL"
+src/optionsr/lib/afml/gates.py:589:        n_events=n,
+src/optionsr/lib/afml/gates.py:592:        net_sharpe=net_sharpe,
+src/optionsr/lib/afml/gates.py:593:        sharpe_legacy252=sharpe_legacy252,
+src/optionsr/lib/afml/gates.py:596:        events_per_year=epy,
+src/optionsr/lib/afml/gates.py:597:        min_btl_events=min_btl_events,
+
+## Board: seats/Fable/hash log
+src/optionsr/agents/research/board.py:1:"""Unanimous three-Opus Board sign-off + auto-promotion record (LOCK-030 D2/D3).
+src/optionsr/agents/research/board.py:3:On a four-metric-clearing survivor the loop spawns the three Group C Opus
+src/optionsr/agents/research/board.py:5:§6.3). ALL THREE must return PASS (unanimity). The Board is veto-only: it can
+src/optionsr/agents/research/board.py:9:The §16-satisfying artifact for the paper tier is the append-only, hash-logged
+src/optionsr/agents/research/board.py:10:auto-promotion record carrying the three verdicts + report URIs + the gate
+src/optionsr/agents/research/board.py:16:import hashlib
+src/optionsr/agents/research/board.py:35:    "parse_board_verdict",
+src/optionsr/agents/research/board.py:36:    "run_board",
+src/optionsr/agents/research/board.py:41:BOARD_MODEL = "claude-opus-4-8"
+src/optionsr/agents/research/board.py:42:BOARD_ROLE = "board_reviewer"
+src/optionsr/agents/research/board.py:45:def parse_board_verdict(text: str) -> str:
+src/optionsr/agents/research/board.py:51:    never turn a deterministic gate FAIL into a pass (LOCK-030 D3).
+src/optionsr/agents/research/board.py:61:def run_board(reviewers: Mapping[str, BoardReviewer], *, context: str) -> BoardOutcome:
+src/optionsr/agents/research/board.py:62:    """Run the three reviewers independently and aggregate. Unanimity required.
+src/optionsr/agents/research/board.py:72:            verdicts.append(
+src/optionsr/agents/research/board.py:82:            verdicts.append(
+src/optionsr/agents/research/board.py:92:            verdicts.append(
+src/optionsr/agents/research/board.py:104:def write_auto_promotion_record(
+src/optionsr/agents/research/board.py:110:    board: BoardOutcome,
+src/optionsr/agents/research/board.py:113:    """Write the append-only, hash-logged auto-promotion record.
+src/optionsr/agents/research/board.py:115:    The record carries the three Board verdicts + report URIs + the four-metric
+src/optionsr/agents/research/board.py:116:    gate result + the campaign correlation_id. Its sha256 is appended to
+src/optionsr/agents/research/board.py:117:    ``HASHLOG.txt`` (append-only, sha256sum-style) so the signed record is
+src/optionsr/agents/research/board.py:131:        "**Tier:** RESEARCH-RESTART -> current_paper (PAPER ONLY; §16 as amended by LOCK-030)",
+src/optionsr/agents/research/board.py:148:    for v in board.verdicts:
+src/optionsr/agents/research/board.py:149:        lines.append(f"- **{v.role}**: {v.verdict} — {v.report_uri or '(no uri)'}")
+src/optionsr/agents/research/board.py:151:            lines.append(f"  - {v.rationale}")
+src/optionsr/agents/research/board.py:154:        f"**Unanimous PASS:** {board.unanimous_pass}",
+src/optionsr/agents/research/board.py:163:    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+src/optionsr/agents/research/board.py:164:    hashlog = records_dir / "HASHLOG.txt"
+src/optionsr/agents/research/board.py:165:    with hashlog.open("a", encoding="utf-8") as fh:
+src/optionsr/agents/research/board.py:173:    Lazy-imports ``anthropic``; authenticates via ``ANTHROPIC_API_KEY`` from
+src/optionsr/agents/research/board.py:174:    ``~/.optionsrr/.env`` (never logged). Reads the role's ``.claude/agents/*.md``
+src/optionsr/agents/research/board.py:178:    def __init__(
+src/optionsr/agents/research/board.py:191:    def _resolve_models(self) -> tuple[str, str]:  # pragma: no cover - config path
+src/optionsr/agents/research/board.py:192:        """(active, fallback) per the registry claude_models block + feature flag.
+src/optionsr/agents/research/board.py:196:        constant -- behaviour identical to pre-FABLE5 wiring.
+src/optionsr/agents/research/board.py:208:    def _ensure_client(self) -> object:  # pragma: no cover - network path
+src/optionsr/agents/research/board.py:210:            import anthropic
+src/optionsr/agents/research/board.py:212:            from optionsr.agents.research.auth import resolve_anthropic_key
+src/optionsr/agents/research/board.py:214:            self._client = anthropic.Anthropic(api_key=resolve_anthropic_key())
+src/optionsr/agents/research/board.py:217:    def _system_prompt(self, role: str) -> str:  # pragma: no cover - io path
+src/optionsr/agents/research/board.py:225:    def _write_report(self, role: str, verdict: str, text: str) -> str:  # pragma: no cover - io
+src/optionsr/agents/research/board.py:235:    def review(self, *, role: str, context: str) -> BoardVerdict:  # pragma: no cover - network
+src/optionsr/agents/research/board.py:251:        verdict = parse_board_verdict(text)
+src/optionsr/agents/research/board.py:253:        return BoardVerdict(role=role, verdict=verdict, report_uri=report_uri, rationale=text[:500])
+
+## Report/A1/Promote
+src/optionsr/agents/research/reports.py:1:"""Edge calibration report writer (PR-Autonomous-Team-Wiring, Task 4).
+src/optionsr/agents/research/reports.py:3:EVERY campaign writes a report -- pass, fail, or blocked-on-data -- to
+src/optionsr/agents/research/reports.py:4:``optionsr_logs/reports/<edge_id>_<date>.md``. There are now two renderers behind
+src/optionsr/agents/research/reports.py:7:- the **legacy thin** report (the original calibration-log format), emitted when no
+src/optionsr/agents/research/reports.py:13:  writer stays light for callers that only want the thin report).
+src/optionsr/agents/research/reports.py:17:first-class, publishable report.
+src/optionsr/agents/research/reports.py:40:__all__ = ["edge_report_path", "write_edge_report"]
+src/optionsr/agents/research/reports.py:44:    "promoted": "PROMOTED to `current_paper` for forward (paper) calibration.",
+src/optionsr/agents/research/reports.py:52:    "gate_underpowered": "UNDERPOWERED (n_events < minBTL; NOT cemeteried, no promotion).",
+src/optionsr/agents/research/reports.py:58:def edge_report_path(reports_dir: Path, edge_id: str, *, now: datetime | None = None) -> Path:
+src/optionsr/agents/research/reports.py:59:    """Deterministic report path: ``<reports_dir>/<edge_id>_<YYYY-MM-DD>.md``."""
+src/optionsr/agents/research/reports.py:63:    return reports_dir / f"{stem}_{stamp}.md"
+src/optionsr/agents/research/reports.py:66:def _spec_field(hypothesis: Hypothesis, key: str, default: str = "(unspecified)") -> str:
+src/optionsr/agents/research/reports.py:85:def _spec_trigger(spec: object) -> str:
+src/optionsr/agents/research/reports.py:96:def _hit_rate(pnls: list[float]) -> float | None:
+src/optionsr/agents/research/reports.py:102:def _mean(pnls: list[float]) -> float | None:
+src/optionsr/agents/research/reports.py:108:def _fmt(x: float | None, places: int = 4) -> str:
+src/optionsr/agents/research/reports.py:112:def _metric(metrics: Mapping[str, float], key: str) -> float | None:
+src/optionsr/agents/research/reports.py:117:def _minbtl_legacy(campaign: CampaignResult, metrics: Mapping[str, float]) -> str:
+src/optionsr/agents/research/reports.py:129:def write_edge_report(
+src/optionsr/agents/research/reports.py:130:    reports_dir: Path,
+src/optionsr/agents/research/reports.py:139:    # Memo layers (all default None for back-compat -> legacy thin report):
+src/optionsr/agents/research/reports.py:146:    """Write the edge report for one campaign. Returns the path.
+src/optionsr/agents/research/reports.py:148:    With no memo inputs the legacy thin report is written (existing call sites are
+src/optionsr/agents/research/reports.py:153:    reports_dir.mkdir(parents=True, exist_ok=True)
+src/optionsr/agents/research/reports.py:154:    path = edge_report_path(reports_dir, hypothesis.edge_id, now=stamp)
+src/optionsr/agents/research/reports.py:160:        content = _memo_report(
+src/optionsr/agents/research/reports.py:174:        content = _legacy_report(
+src/optionsr/agents/research/reports.py:187:def _memo_report(
+src/optionsr/agents/research/reports.py:201:    """Build the quant memo markdown by composing the upstream layers (lazy imports)."""
+src/optionsr/agents/research/reports.py:244:def _legacy_report(
+src/optionsr/agents/research/reports.py:254:    """The original calibration-log report (byte-compatible with prior call sites)."""
+src/optionsr/agents/research/reports.py:262:        f"# Edge report — {hypothesis.edge_id}",
+src/optionsr/agents/research/reports.py:268:        # PR-HYP-GEN-049: surface generated provenance so the Board/report shows
+src/optionsr/agents/research/reports.py:269:        # origin. Conditional so EVERY curated report stays byte-identical.
+src/optionsr/agents/research/reports.py:328:    # PR-DATA-TRUST-048: the deterministic coverage report, when the runner
+src/optionsr/agents/research/reports.py:352:            lines.append(f"- **{v.role}**: {v.verdict} — {v.report_uri or '(no uri)'}")
+src/optionsr/agents/research/reports.py:362:        "**paper-trading phase** that begins only after promotion to `current_paper`; "
+src/optionsr/agents/research/reports.py:363:        "estimated-vs-realized hit-rate and EV-after-costs are then tracked live (paper) "
+src/optionsr/agents/research/generated_manifest.py:85:def _zero_manifest() -> dict[str, Any]:
+src/optionsr/agents/research/generated_manifest.py:89:def _default_config_path() -> Path:
+src/optionsr/agents/research/generated_manifest.py:94:def load_aggregation_rule(config_path: Path | None = None) -> str:
+src/optionsr/agents/research/generated_manifest.py:99:    raises), mirroring the data_coverage registry's missing-file fail-safe. A
+src/optionsr/agents/research/generated_manifest.py:115:def read_manifest(path: Path) -> dict[str, Any]:
+src/optionsr/agents/research/generated_manifest.py:140:def aggregate(manifest: dict[str, Any], rule: str) -> int:
+src/optionsr/agents/research/generated_manifest.py:151:def _counters_from_ref(repo_root: Path, ref: str, relpath: str) -> dict[str, int] | None:
+src/optionsr/agents/research/generated_manifest.py:175:def committed_high_water(path: Path, *, repo_root: Path) -> dict[str, int] | None:
+src/optionsr/agents/research/generated_manifest.py:205:def check_not_regressed(path: Path, *, repo_root: Path) -> None:
+src/optionsr/agents/research/generated_manifest.py:242:def family_count_including(
+src/optionsr/agents/research/generated_manifest.py:274:def increment_manifest(
+src/optionsr/agents/research/generated_manifest.py:319:def _write_atomic(path: Path, data: dict[str, Any]) -> None:
+scripts/promote.py:1:"""scripts/promote.py — sole legal writer for ``models/registry.yaml``.
+scripts/promote.py:9:``promote.py`` does **not** upload artifacts — it only records the URI.  Both
+scripts/promote.py:15:    python scripts/promote.py \\
+scripts/promote.py:16:        --slot current_paper \\
+scripts/promote.py:26:    python scripts/promote.py \\
+scripts/promote.py:27:        --slot current_paper \\
+scripts/promote.py:35:current_paper   — paper-trading slot; default promotion target
+scripts/promote.py:41:After writing ``models/registry.yaml`` the script creates a git commit whose
+scripts/promote.py:42:message carries the ``X-Promoted-By: promote.py`` trailer required by
+scripts/promote.py:43:``.github/workflows/registry_guard.yml`` (LOCK-002).
+scripts/promote.py:54:registry.
+scripts/promote.py:75:| promoted_at      | ALWAYS preserve (immutable)| preserve                     |
+scripts/promote.py:82:``origin/main``) that touches ``models/registry.yaml``.  If any commit that is
+scripts/promote.py:84:aborts — ``promote.py`` must own the only diff to that file on any given branch.
+scripts/promote.py:89:``current_paper`` or ``current_live`` slots (at least one is required for
+scripts/promote.py:91:the registry entry.  In ``--amend`` mode sha256 entries are merged (existing
+scripts/promote.py:98:TODO(PR-P.2.1.1): stream each S3 artifact through hashlib.sha256 and compare
+scripts/promote.py:104:LOCK-001 (three-group invariants — Infra owns registry write path)
+scripts/promote.py:105:LOCK-002 (``models/registry.yaml`` is the A→B firewall; only promote.py writes)
+scripts/promote.py:129:REGISTRY_PATH = REPO_ROOT / "models" / "registry.yaml"
+scripts/promote.py:130:PROMOTIONS_LOG_DIR = REPO_ROOT / "optionsr_logs" / "promotions"
+scripts/promote.py:132:VALID_SLOTS = {"current_paper", "current_live", "cemetery"}
+scripts/promote.py:135:SHA256_REQUIRED_SLOTS = {"current_paper", "current_live"}
+scripts/promote.py:137:# Per-fold metrics legally storable in registry entries.
+scripts/promote.py:153:def _load_registry() -> dict[str, Any]:
+scripts/promote.py:154:    """Read the current registry YAML.  Returns an empty skeleton if the file
+scripts/promote.py:157:        return {"current_paper": {}, "current_live": {}, "cemetery": {}}
+scripts/promote.py:161:        return {"current_paper": {}, "current_live": {}, "cemetery": {}}
+scripts/promote.py:164:            f"models/registry.yaml top-level must be a mapping, got {type(data).__name__}"
+scripts/promote.py:172:def _write_registry_atomic(data: dict[str, Any]) -> None:
+scripts/promote.py:173:    """Write *data* to ``models/registry.yaml`` atomically via a temp file."""
+scripts/promote.py:176:        dir=REGISTRY_PATH.parent, prefix=".registry_tmp_", suffix=".yaml"
+scripts/promote.py:195:def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+scripts/promote.py:204:def _branch_commits_touching_registry() -> list[str]:
+scripts/promote.py:206:    touched ``models/registry.yaml``.  Returns an empty list if origin/main
+scripts/promote.py:213:        "models/registry.yaml",
+scripts/promote.py:222:def _commit_has_promote_trailer(sha: str) -> bool:
+scripts/promote.py:223:    """Return True if the commit message for *sha* carries the promote.py trailer."""
+scripts/promote.py:229:            "Signed-off-by: promote.py",
+scripts/promote.py:230:            "X-Promoted-By: promote.py",
+scripts/promote.py:236:def _check_registry_ownership() -> None:
+scripts/promote.py:237:    """Abort if any commit on this branch already touched registry.yaml
+scripts/promote.py:238:    without the promote.py trailer — that would mean a foreign writer got in."""
+scripts/promote.py:239:    commits = _branch_commits_touching_registry()
+scripts/promote.py:241:        if not _commit_has_promote_trailer(sha):
+scripts/promote.py:243:                f"ABORT: commit {sha[:12]} modified models/registry.yaml without "
+scripts/promote.py:244:                "an 'X-Promoted-By: promote.py' trailer. "
+scripts/promote.py:245:                "promote.py must be the sole writer on this branch (LOCK-002).",
+scripts/promote.py:251:def _git_commit_registry(key: str, slot: str, mode: str = "create") -> str:
+scripts/promote.py:252:    """Stage models/registry.yaml and commit with the required trailers.
+scripts/promote.py:255:    - ``"create"`` (default): only ``X-Promoted-By: promote.py``
+scripts/promote.py:256:    - ``"force"``: only ``X-Promoted-By: promote.py``
+scripts/promote.py:257:    - ``"amend"``: ``X-Promoted-By: promote.py`` + ``X-Promote-Mode: amend``
+scripts/promote.py:262:    msg = f"promote(registry): {slot}.{key} via scripts/promote.py (LOCK-002)"
+scripts/promote.py:266:        "--trailer=X-Promoted-By: promote.py",
+scripts/promote.py:282:def _validate_artifact_sha256(raw_pairs: list[str]) -> dict[str, str]:
+scripts/promote.py:340:def _write_promotion_log(entry: dict[str, Any]) -> Path:
+scripts/promote.py:342:    ts = entry["promoted_at"].replace(":", "-").replace(".", "-")
+scripts/promote.py:349:def _write_amend_log(
+scripts/promote.py:359:    """Write a dedicated amend-mode promotion log.
+scripts/promote.py:396:def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[str, Any] | None:
+scripts/promote.py:397:    """Return the existing entry at ``registry[slot][key]``, or ``None`` if absent."""
+scripts/promote.py:398:    slot_data: dict[str, Any] = registry.get(slot, {})
+scripts/promote.py:403:# Core promotion logic
+scripts/promote.py:408:    """Raised when a ``current_live`` promotion lacks an explicit human grant (LOCK-030).
+scripts/promote.py:426:def promote(
+scripts/promote.py:436:    promoted_by: str | None = None,
+scripts/promote.py:438:    """Perform a full (create or force-overwrite) promotion end-to-end."""
+scripts/promote.py:448:    #     an explicit human grant is supplied. This fires BEFORE any registry/git
+scripts/promote.py:468:    # 3. Require artifact_sha256 for paper/live slots (LOCK-002).
+scripts/promote.py:477:    # 4. Check that no foreign commit already modified registry.yaml on this branch
+scripts/promote.py:478:    _check_registry_ownership()
+scripts/promote.py:480:    # 5. Load registry
+scripts/promote.py:481:    registry = _load_registry()
+scripts/promote.py:484:    slot_data: dict[str, Any] = registry.setdefault(slot, {})
+scripts/promote.py:493:    promoted_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+scripts/promote.py:497:        "promoted_at": promoted_at,
+scripts/promote.py:507:    if promoted_by:
+scripts/promote.py:508:        entry["promoted_by"] = promoted_by
+scripts/promote.py:512:    registry[slot] = slot_data
+scripts/promote.py:513:    _write_registry_atomic(registry)
+scripts/promote.py:514:    print(f"Wrote {slot}.{key} to models/registry.yaml.")
+scripts/promote.py:518:    sha = _git_commit_registry(key, slot, mode=mode)
+scripts/promote.py:519:    print(f"Committed registry update: {sha[:12]}")
+scripts/promote.py:521:    # 10. Write promotion log
+scripts/promote.py:527:        "promoted_at": promoted_at,
+scripts/promote.py:536:    log_path = _write_promotion_log(log_entry)
+scripts/promote.py:542:def amend(
+scripts/promote.py:552:    """Perform a narrow field-update (amend) on an existing registry entry.
+scripts/promote.py:555:    field — including ``promoted_at`` — is preserved byte-for-byte.
+scripts/promote.py:581:    # 3. Check that no foreign commit already modified registry.yaml on this branch
+scripts/promote.py:582:    _check_registry_ownership()
+scripts/promote.py:584:    # 4. Load registry
+scripts/promote.py:585:    registry = _load_registry()
+scripts/promote.py:588:    existing = _load_existing_entry(registry, slot, key)
+scripts/promote.py:638:    # promoted_at is ALWAYS preserved — remove from updated if someone tried to supply it.
+scripts/promote.py:639:    # (No CLI argument maps to promoted_at, so this is a belt-and-suspenders guard.)
+scripts/promote.py:640:    if "promoted_at" not in fields_preserved and "promoted_at" not in fields_updated:
+scripts/promote.py:641:        fields_preserved.append("promoted_at")
+scripts/promote.py:644:    registry[slot][key] = new_entry
+scripts/promote.py:645:    _write_registry_atomic(registry)
+scripts/promote.py:646:    print(f"Amended {slot}.{key} in models/registry.yaml.")
+scripts/promote.py:649:    sha = _git_commit_registry(key, slot, mode="amend")
+scripts/promote.py:650:    print(f"Committed registry update: {sha[:12]}")
+scripts/promote.py:652:    # 9. Write amend promotion log
+scripts/promote.py:677:def _validate_claude_models_block(block: Any) -> dict[str, Any]:
+scripts/promote.py:709:def set_claude_models(config_path: Path) -> None:
+scripts/promote.py:710:    """Write the ``claude_models`` block into the registry (sole-writer path).
+scripts/promote.py:713:    registry atomically, and commits with the ``X-Promoted-By: promote.py``
+scripts/promote.py:714:    trailer required by ``registry_guard.yml`` (LOCK-002). Model-routing config
+scripts/promote.py:715:    only -- never touches the current_paper / current_live / cemetery slots.
+scripts/promote.py:724:    _check_registry_ownership()
+scripts/promote.py:725:    registry = _load_registry()
+scripts/promote.py:726:    registry["claude_models"] = block
+scripts/promote.py:727:    _write_registry_atomic(registry)
+scripts/promote.py:728:    print("Wrote claude_models block to models/registry.yaml.")
+scripts/promote.py:731:    msg = "promote(registry): claude_models routing config via scripts/promote.py (LOCK-002)"
+scripts/promote.py:734:        "--trailer=X-Promoted-By: promote.py",
+scripts/promote.py:740:    print(f"Committed registry update: {sha[:12]}")
+scripts/promote.py:742:    log_path = _write_promotion_log(
+scripts/promote.py:748:            "promoted_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+scripts/promote.py:762:def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+scripts/promote.py:765:            "Sole legal writer for models/registry.yaml (LOCK-002). "
+scripts/promote.py:766:            "Emits an 'X-Promoted-By: promote.py' git trailer recognised by registry_guard.yml."
+scripts/promote.py:774:        help="Registry slot to promote into. Required unless --set-claude-models.",
+scripts/promote.py:789:            "feature_flag + pricing) into models/registry.yaml from a YAML config "
+scripts/promote.py:790:            "file. Mutually exclusive with the slot/key promotion flow. The write "
+scripts/promote.py:800:        "promote.py does not upload; it only records the URI. "
+scripts/promote.py:813:        help="LOCK file that authorises this registry write. "
+scripts/promote.py:824:            "Repeatable. Required for current_paper and current_live slots in "
+scripts/promote.py:842:            "other field (including promoted_at) is preserved. "
+scripts/promote.py:858:            "Repeatable. Key must be in ALLOWED_PER_FOLD_METRICS (see promote.py source). "
+scripts/promote.py:872:            "reach current_paper."
+scripts/promote.py:876:        "--promoted-by",
+scripts/promote.py:877:        dest="promoted_by",
+scripts/promote.py:879:        help="Provenance reference recorded in the registry entry (e.g. an auto-promotion record id).",
+scripts/promote.py:884:def main(argv: list[str] | None = None) -> int:
+scripts/promote.py:1013:            promote(
+scripts/promote.py:1023:                promoted_by=args.promoted_by,
+
+## Paper/L1-L6 broker ladder
+src/optionsr/agents/broker/__init__.py:4:``TastytradeAdapter`` (cert sandbox; LOCK-028) and ``AlpacaAdapter`` (paper
+src/optionsr/agents/broker/__init__.py:10:* L1 ``IntentNode`` -- the deterministic entry of the ladder (§A3/§A5/§A7):
+src/optionsr/agents/broker/__init__.py:11:  drains HARD-tier exits and live-allowlisted strategy intents into ordered
+src/optionsr/agents/broker/__init__.py:12:  ``IntentBatch`` shapes for downstream L2/L3/L4.
+src/optionsr/agents/broker/__init__.py:13:* L2 ``SizingNode`` -- takes an unsized ``OrderSpec`` and returns a sized one via
+src/optionsr/agents/broker/__init__.py:15:  which wraps L5's reader into L2's richer ``AccountSnapshot`` (with a YAML-fixture
+src/optionsr/agents/broker/__init__.py:17:* L3 ``RiskNode`` -- approve-or-reject over the sized ``OrderSpec`` (§A3, D17):
+src/optionsr/agents/broker/__init__.py:18:  evaluates the operator-configured pre-trade checks against the read-only L5
+src/optionsr/agents/broker/__init__.py:20:* L5 reconciliation ledger ``state.db`` -- ``ReconciliationWriter`` is the sole
+src/optionsr/agents/broker/__init__.py:22:  other consumer (L1/L2/L3/L6/Reporting) uses.
+src/optionsr/agents/broker/__init__.py:23:* L6 ``HardMonitor`` -- the post-trade kill arm (§A7, D19): deterministic drift
+src/optionsr/agents/broker/__init__.py:25:  HARD-tier exit ``OrderSpec`` files into ``exit_queue/`` for L1 to drain.
+src/optionsr/agents/broker/__init__.py:35:from optionsr.agents.broker.alpaca_adapter import AlpacaAdapter
+src/optionsr/agents/broker/__init__.py:39:    resolve_alpaca_credentials,
+src/optionsr/agents/broker/__init__.py:70:from optionsr.agents.broker.tastytrade_adapter import TastytradeAdapter
+src/optionsr/agents/broker/__init__.py:106:    "resolve_alpaca_credentials",
+src/optionsr/agents/broker/account_state.py:1:"""Read-only account-state snapshot for the L2 Sizing node (LOCK-029 §A6).
+src/optionsr/agents/broker/account_state.py:3:L2 needs current equity / cash / positions to size notional- and Kelly-based
+src/optionsr/agents/broker/account_state.py:4:orders. Those live in L5's reconciliation ledger ``state.db``. **L2 never
+src/optionsr/agents/broker/account_state.py:5:writes** -- L5's sole-writer process owns every read-write open of the db (§A6);
+src/optionsr/agents/broker/account_state.py:8:L5 ships the canonical read surface
+src/optionsr/agents/broker/account_state.py:12:bound to one ``account_id``, and maps L5's ``AccountState`` into L2's richer
+src/optionsr/agents/broker/account_state.py:13:frozen :class:`AccountSnapshot` -- exactly the seam L5 reserved ("L2's richer
+src/optionsr/agents/broker/account_state.py:16:Because L1/L2/L5 were parallel-eligible (§A11), ``state.db`` may be absent when
+src/optionsr/agents/broker/account_state.py:17:L2 runs (the file is git-ignored and built by ``scripts/init_state_db.py``); in
+src/optionsr/agents/broker/account_state.py:19:(``config/runtime/account_state_fixture.yaml``) so L2 stays self-contained and
+src/optionsr/agents/broker/account_state.py:51:# state.db is co-located with the broker modules (matches L5's canonical path).
+src/optionsr/agents/broker/account_state.py:55:class AccountSnapshot(BaseModel):
+src/optionsr/agents/broker/account_state.py:67:class AccountStateReader(Protocol):
+src/optionsr/agents/broker/account_state.py:68:    """The read-only seam L2 depends on; any reader implementing it is injectable."""
+src/optionsr/agents/broker/account_state.py:70:    def snapshot(self) -> AccountSnapshot: ...
+src/optionsr/agents/broker/account_state.py:73:class ReconciliationAccountReader:
+src/optionsr/agents/broker/account_state.py:74:    """Wrap L5's read-only ``ReconciliationReader`` into an :class:`AccountSnapshot`.
+src/optionsr/agents/broker/account_state.py:77:    ``state.db`` is absent (pre-L5 / fresh checkout), logging the substitution.
+src/optionsr/agents/broker/account_state.py:79:    L5's reader.
+src/optionsr/agents/broker/account_state.py:82:    def __init__(
+src/optionsr/agents/broker/account_state.py:95:        # committed state each cycle, like L1/L3. immutable=True is for frozen
+src/optionsr/agents/broker/account_state.py:100:    def snapshot(self) -> AccountSnapshot:
+src/optionsr/agents/broker/account_state.py:106:    def _read_db(self) -> AccountSnapshot:
+src/optionsr/agents/broker/account_state.py:111:            # L5 raises KeyError when the account has no balance row; surface it
+src/optionsr/agents/broker/account_state.py:123:    def _read_fixture(self) -> AccountSnapshot:
+src/optionsr/agents/broker/alpaca_adapter.py:1:"""Alpaca paper-trading broker adapter (LOCK-029 amendment-1 §A1/§A3/§A4/§A11).
+src/optionsr/agents/broker/alpaca_adapter.py:3:Sibling to :mod:`optionsr.agents.broker.tastytrade_adapter`. Implements the same
+src/optionsr/agents/broker/alpaca_adapter.py:4:``BrokerAdapter`` contract (``optionsr.contracts``) over Alpaca's **paper** venue
+src/optionsr/agents/broker/alpaca_adapter.py:6:NO ``alpaca-py`` dependency: the REST/WS surface is written directly behind an
+src/optionsr/agents/broker/alpaca_adapter.py:12:Load-bearing safety (mirrors LOCK-028's cert boundary): ``place_order`` and
+src/optionsr/agents/broker/alpaca_adapter.py:13:``cancel_order`` hard-assert ``env == "paper"`` and raise ``LiveTradingNotEnabled``
+src/optionsr/agents/broker/alpaca_adapter.py:16:module. The only Alpaca venue this adapter speaks to is the paper venue.
+src/optionsr/agents/broker/alpaca_adapter.py:18:Asset classes (§A4): equities + multi-leg options (Alpaca paper accepts up to
+src/optionsr/agents/broker/alpaca_adapter.py:22:those contracts remain on the tastytrade venue.
+src/optionsr/agents/broker/alpaca_adapter.py:40:    resolve_alpaca_credentials,
+src/optionsr/agents/broker/alpaca_adapter.py:43:from optionsr.agents.broker.symbology import is_occ21, occ21_to_alpaca
+src/optionsr/agents/broker/alpaca_adapter.py:49:_ACTOR = "alpaca_adapter"
+src/optionsr/agents/broker/alpaca_adapter.py:52:# --- paper-venue endpoints (hardcoded; NO live endpoints anywhere) ----------
+src/optionsr/agents/broker/alpaca_adapter.py:53:# Only paper-/data-/stream-prefixed Alpaca hosts are referenced below; the live
+src/optionsr/agents/broker/alpaca_adapter.py:56:_REST_BASE = "https://paper-api.alpaca.markets/v2"
+src/optionsr/agents/broker/alpaca_adapter.py:57:_DATA_BASE = "https://data.alpaca.markets/v2"
+src/optionsr/agents/broker/alpaca_adapter.py:58:_OPTIONS_DATA_BASE = "https://data.alpaca.markets/v1beta1"
+src/optionsr/agents/broker/alpaca_adapter.py:59:_WS_EQUITY_QUOTES = "wss://stream.data.alpaca.markets/v2/{feed}"
+src/optionsr/agents/broker/alpaca_adapter.py:60:_WS_OPTIONS_INDICATIVE = "wss://stream.data.alpaca.markets/v1beta1/indicative"
+src/optionsr/agents/broker/alpaca_adapter.py:61:_WS_TRADE_UPDATES = "wss://paper-api.alpaca.markets/stream"
+src/optionsr/agents/broker/alpaca_adapter.py:63:# Cash-settled index option roots that Alpaca paper does not list. Detected by
+src/optionsr/agents/broker/alpaca_adapter.py:64:# OCC root so we can reject before touching the network (they route to tastytrade).
+src/optionsr/agents/broker/alpaca_adapter.py:67:_ROUTE_REJECT_MSG = "Cash-settled index options route to tastytrade; Alpaca paper rejects."
+src/optionsr/agents/broker/alpaca_adapter.py:114:class _BrokerGateway(Protocol):
+src/optionsr/agents/broker/alpaca_adapter.py:117:    Mirrors the tastytrade adapter's ``_BrokerGateway`` so the same hermetic
+src/optionsr/agents/broker/alpaca_adapter.py:121:    async def get_account_numbers(self) -> list[str]: ...
+src/optionsr/agents/broker/alpaca_adapter.py:122:    async def get_balances(self, account: str) -> dict[str, Any]: ...
+src/optionsr/agents/broker/alpaca_adapter.py:123:    async def get_positions(self, account: str) -> list[dict[str, Any]]: ...
+src/optionsr/agents/broker/alpaca_adapter.py:124:    async def get_option_chain(self, symbol: str, expiration: date) -> list[dict[str, Any]]: ...
+src/optionsr/agents/broker/alpaca_adapter.py:125:    async def submit_order(
+src/optionsr/agents/broker/alpaca_adapter.py:128:    async def cancel_order(self, account: str, order_id: str) -> None: ...
+src/optionsr/agents/broker/alpaca_adapter.py:129:    def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]: ...
+src/optionsr/agents/broker/alpaca_adapter.py:130:    def stream_account(self, account: str) -> AsyncIterator[AccountEvent]: ...
+src/optionsr/agents/broker/alpaca_adapter.py:136:def _occ_root(occ_symbol: str) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:143:def _assert_routable(order: OrderSpec) -> None:
+src/optionsr/agents/broker/alpaca_adapter.py:144:    """Reject orders Alpaca paper cannot route (cash-settled index options)."""
+src/optionsr/agents/broker/alpaca_adapter.py:150:def _alpaca_symbol(occ_symbol: str) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:152:    return occ21_to_alpaca(occ_symbol) if is_occ21(occ_symbol) else occ_symbol
+src/optionsr/agents/broker/alpaca_adapter.py:155:def _build_order_payload(order: OrderSpec) -> dict[str, Any]:
+src/optionsr/agents/broker/alpaca_adapter.py:159:    follows the tastytrade convention -- **negative = debit (you pay), positive =
+src/optionsr/agents/broker/alpaca_adapter.py:177:            "symbol": _alpaca_symbol(leg.occ_symbol),
+src/optionsr/agents/broker/alpaca_adapter.py:189:            "symbol": _alpaca_symbol(leg.occ_symbol),
+src/optionsr/agents/broker/alpaca_adapter.py:206:def _map_alpaca_status(raw: Any) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:215:def _parse_rfc3339(ts: str) -> datetime:
+src/optionsr/agents/broker/alpaca_adapter.py:224:def _quote_from_msg(msg: dict[str, Any]) -> Quote:
+src/optionsr/agents/broker/alpaca_adapter.py:240:def _type_from_event(event: str) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:245:def _account_event_from_msg(
+src/optionsr/agents/broker/alpaca_adapter.py:274:def _new_cid(prefix: str) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:279:class AlpacaAdapter:
+src/optionsr/agents/broker/alpaca_adapter.py:280:    """``BrokerAdapter`` implementation for the Alpaca paper venue.
+src/optionsr/agents/broker/alpaca_adapter.py:282:    ``env`` is fixed at construction and must be ``"paper"``. ``data_feed``
+src/optionsr/agents/broker/alpaca_adapter.py:283:    selects the market-data feed (``"iex"`` is free / paper-default; ``"sip"``
+src/optionsr/agents/broker/alpaca_adapter.py:287:    def __init__(
+src/optionsr/agents/broker/alpaca_adapter.py:297:        if env != "paper":
+src/optionsr/agents/broker/alpaca_adapter.py:298:            raise ValueError(f"AlpacaAdapter env must be 'paper', got {env!r}")
+src/optionsr/agents/broker/alpaca_adapter.py:299:        # Cross-validate the paper gate (self._env) against the credential venue
+src/optionsr/agents/broker/alpaca_adapter.py:316:    def from_env(
+src/optionsr/agents/broker/alpaca_adapter.py:318:        env: Literal["paper"] = "paper",
+src/optionsr/agents/broker/alpaca_adapter.py:325:        """Build an adapter resolving Alpaca paper credentials from env / ``.env``."""
+src/optionsr/agents/broker/alpaca_adapter.py:326:        creds = resolve_alpaca_credentials(env, environ=environ, dotfile=dotfile)
+src/optionsr/agents/broker/alpaca_adapter.py:336:    def _gw(self) -> _BrokerGateway:
+src/optionsr/agents/broker/alpaca_adapter.py:346:    def _log(self, event: str, *, correlation_id: str, **fields: Any) -> None:
+src/optionsr/agents/broker/alpaca_adapter.py:357:    def _assert_paper(self, operation: str, *, correlation_id: str) -> None:
+src/optionsr/agents/broker/alpaca_adapter.py:358:        """The paper boundary. No bypass: reads the construction-time env only."""
+src/optionsr/agents/broker/alpaca_adapter.py:359:        if self._env != "paper":
+src/optionsr/agents/broker/alpaca_adapter.py:364:                reason="env is not 'paper'; no live-order path exists (LOCK-029 amendment-1)",
+src/optionsr/agents/broker/alpaca_adapter.py:367:                f"{operation} blocked: env={self._env!r} is not 'paper'. The Alpaca "
+src/optionsr/agents/broker/alpaca_adapter.py:368:                "adapter trades the paper venue only (LOCK-029 amendment-1); there is "
+src/optionsr/agents/broker/alpaca_adapter.py:374:    async def get_accounts(self) -> list[str]:
+src/optionsr/agents/broker/alpaca_adapter.py:380:    async def get_balances(self, account: str) -> dict[str, Any]:
+src/optionsr/agents/broker/alpaca_adapter.py:385:    async def get_positions(self, account: str) -> list[dict[str, Any]]:
+src/optionsr/agents/broker/alpaca_adapter.py:391:    async def get_option_chain(self, symbol: str, expiration: date) -> list[dict[str, Any]]:
+src/optionsr/agents/broker/alpaca_adapter.py:401:    # -- order surface (paper-only; LiveTradingNotEnabled otherwise) ----------
+src/optionsr/agents/broker/alpaca_adapter.py:403:    async def place_order(self, account: str, order: OrderSpec) -> OrderResult:
+src/optionsr/agents/broker/alpaca_adapter.py:405:        # Enforce the paper boundary BEFORE any gateway/network interaction.
+src/optionsr/agents/broker/alpaca_adapter.py:406:        self._assert_paper("place_order", correlation_id=cid)
+src/optionsr/agents/broker/alpaca_adapter.py:441:    async def cancel_order(self, account: str, order_id: str) -> None:
+src/optionsr/agents/broker/alpaca_adapter.py:443:        self._assert_paper("cancel_order", correlation_id=cid)
+src/optionsr/agents/broker/alpaca_adapter.py:456:    def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
+src/optionsr/agents/broker/alpaca_adapter.py:461:    async def _iter_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
+src/optionsr/agents/broker/alpaca_adapter.py:465:    def stream_account(self, account: str) -> AsyncIterator[AccountEvent]:
+src/optionsr/agents/broker/alpaca_adapter.py:470:    async def _iter_account(self, account: str) -> AsyncIterator[AccountEvent]:
+src/optionsr/agents/broker/alpaca_adapter.py:481:class _AlpacaHttpxGateway:
+src/optionsr/agents/broker/alpaca_adapter.py:482:    """Translates the contract surface to direct Alpaca paper REST/WS calls."""
+src/optionsr/agents/broker/alpaca_adapter.py:484:    def __init__(
+src/optionsr/agents/broker/alpaca_adapter.py:491:    def _headers(self) -> dict[str, str]:  # pragma: no cover - network path
+src/optionsr/agents/broker/alpaca_adapter.py:497:    async def get_account_numbers(self) -> list[str]:  # pragma: no cover - network path
+src/optionsr/agents/broker/alpaca_adapter.py:506:    async def get_balances(self, account: str) -> dict[str, Any]:  # pragma: no cover
+src/optionsr/agents/broker/alpaca_adapter.py:515:    async def get_positions(self, account: str) -> list[dict[str, Any]]:  # pragma: no cover
+src/optionsr/agents/broker/alpaca_adapter.py:524:    async def get_option_chain(
+src/optionsr/agents/broker/alpaca_adapter.py:541:    async def submit_order(
+src/optionsr/agents/broker/alpaca_adapter.py:546:        # dry_run is a no-op on the paper venue (the whole venue is a sandbox);
+src/optionsr/agents/broker/alpaca_adapter.py:555:            status=_map_alpaca_status(body["status"]),  # type: ignore[arg-type]
+src/optionsr/agents/broker/alpaca_adapter.py:560:    async def cancel_order(self, account: str, order_id: str) -> None:  # pragma: no cover
+src/optionsr/agents/broker/alpaca_adapter.py:567:    async def stream_quotes(
+src/optionsr/agents/broker/alpaca_adapter.py:587:    async def stream_account(
+src/optionsr/agents/broker/config.py:10:    tastytrade prod   TT_ENV, TT_CLIENT_ID, TT_CLIENT_SECRET, TT_REFRESH_TOKEN
+src/optionsr/agents/broker/config.py:11:    tastytrade cert   TT_CERT_CLIENT_ID, TT_CERT_CLIENT_SECRET, TT_CERT_REFRESH_TOKEN
+src/optionsr/agents/broker/config.py:12:    alpaca paper      ALPACA_PAPER_API_KEY, ALPACA_PAPER_API_SECRET
+src/optionsr/agents/broker/config.py:16:``BrokerEnv`` spans both venues: ``"cert"``/``"prod"`` are the tastytrade
+src/optionsr/agents/broker/config.py:17:environments (LOCK-028); ``"paper"`` is the Alpaca paper venue (LOCK-029
+src/optionsr/agents/broker/config.py:34:    "resolve_alpaca_credentials",
+src/optionsr/agents/broker/config.py:38:BrokerEnv = Literal["cert", "paper", "prod"]
+src/optionsr/agents/broker/config.py:54:# Alpaca paper venue (LOCK-029 amendment-1 §A4). One API key/secret pair; the
+src/optionsr/agents/broker/config.py:55:# venue is hardcoded to paper in the adapter (no live Alpaca path exists).
+src/optionsr/agents/broker/config.py:63:class TastytradeCredentials:
+src/optionsr/agents/broker/config.py:71:    def __repr__(self) -> str:  # never leak token material
+src/optionsr/agents/broker/config.py:78:class AlpacaCredentials:
+src/optionsr/agents/broker/config.py:79:    """Resolved Alpaca paper API key/secret. Redacts on repr/str.
+src/optionsr/agents/broker/config.py:81:    ``env`` is ``"paper"`` only -- there is no live Alpaca path. A wider env
+src/optionsr/agents/broker/config.py:85:    env: Literal["paper"]
+src/optionsr/agents/broker/config.py:89:    def __repr__(self) -> str:  # never leak token material
+src/optionsr/agents/broker/config.py:95:def load_dotenv_value(path: Path, key: str) -> str | None:
+src/optionsr/agents/broker/config.py:124:def _resolve_value(
+src/optionsr/agents/broker/config.py:139:def resolve_credentials(
+src/optionsr/agents/broker/config.py:152:    if env not in ("cert", "prod"):
+src/optionsr/agents/broker/config.py:153:        raise ValueError(f"env must be 'cert' or 'prod', got {env!r}")
+src/optionsr/agents/broker/config.py:159:    var_map = _CERT_VARS if env == "cert" else _PROD_VARS
+src/optionsr/agents/broker/config.py:171:            f"Missing tastytrade {env} credentials: {', '.join(sorted(missing))}. "
+src/optionsr/agents/broker/config.py:184:def resolve_alpaca_credentials(
+src/optionsr/agents/broker/config.py:185:    env: Literal["paper"] = "paper",
+src/optionsr/agents/broker/config.py:190:    """Resolve the Alpaca paper key/secret from process env then a ``.env``.
+src/optionsr/agents/broker/config.py:195:    field -- never proceeds with partial credentials. Only ``env="paper"`` is
+src/optionsr/agents/broker/config.py:198:    if env != "paper":
+src/optionsr/agents/broker/config.py:199:        raise ValueError(f"Alpaca env must be 'paper', got {env!r}")
+src/optionsr/agents/broker/config.py:216:            f"Missing Alpaca paper credentials: {', '.join(sorted(missing))}. "
+src/optionsr/agents/broker/config.py:222:        env="paper",
+src/optionsr/agents/broker/errors.py:4:``cancel_order`` raise it whenever the adapter env is not ``"cert"``. There is no
+src/optionsr/agents/broker/errors.py:20:class BrokerError(RuntimeError):
+src/optionsr/agents/broker/errors.py:21:    """Base class for broker adapter errors."""
+src/optionsr/agents/broker/errors.py:24:class BrokerAuthError(BrokerError):
+src/optionsr/agents/broker/errors.py:28:class LiveTradingNotEnabled(BrokerError):
+src/optionsr/agents/broker/errors.py:29:    """Raised when an order op is attempted outside the cert sandbox (LOCK-028).
+src/optionsr/agents/broker/errors.py:32:    hard-assert ``env == "cert"`` and raise this otherwise; enabling live order
+src/optionsr/agents/broker/errors.py:37:class SizingError(BrokerError):
+src/optionsr/agents/broker/errors.py:38:    """Raised by the L2 Sizing node when an order cannot be sized (LOCK-040 D2).
+src/optionsr/agents/broker/errors.py:48:class AccountStateError(BrokerError):
+src/optionsr/agents/broker/errors.py:51:    The read-only ``SqliteAccountStateReader`` raises this when neither L5's
+src/optionsr/agents/broker/errors.py:54:    L2 is a pure reader.
+src/optionsr/agents/broker/intent.py:1:"""L1 Intent node — deterministic entry of the broker ladder (LOCK-029 amd-1).
+src/optionsr/agents/broker/intent.py:3:L1 is the entry node of the execution ladder. Each ``emit()`` cycle it produces
+src/optionsr/agents/broker/intent.py:4:one :class:`IntentBatch` of broker-agnostic ``OrderSpec`` shapes, ready for L2
+src/optionsr/agents/broker/intent.py:5:sizing -> L3 risk -> L4 broker. It reads two on-disk inputs and nothing else:
+src/optionsr/agents/broker/intent.py:10:2. **Live-allowlisted strategy intents**, sourced through a
+src/optionsr/agents/broker/intent.py:12:   every strategy id in ``config/runtime/strategy_allowlist.yaml``. L1 only
+src/optionsr/agents/broker/intent.py:13:   *reads* that allowlist; ``scripts/promote.py`` is its sole writer (§A5).
+src/optionsr/agents/broker/intent.py:20:L1 opens no live-order path: it materialises ``OrderSpec`` instances and never
+src/optionsr/agents/broker/intent.py:21:talks to a broker. Sizing, risk and routing live downstream (L2/L3/L4).
+src/optionsr/agents/broker/intent.py:62:# L1 is venue-agnostic: it is pre-routing, so it has no cert/prod/paper env.
+src/optionsr/agents/broker/intent.py:70:class IntentError(BrokerError):
+src/optionsr/agents/broker/intent.py:71:    """Raised when L1 cannot start: a missing or malformed strategy allowlist."""
+src/optionsr/agents/broker/intent.py:74:class IntentBatch(BaseModel):
+src/optionsr/agents/broker/intent.py:75:    """One L1 emission: ordered ``OrderSpec`` shapes, exits before new intents."""
+src/optionsr/agents/broker/intent.py:84:    def all_orders(self) -> list[OrderSpec]:
+src/optionsr/agents/broker/intent.py:89:class IntentNode:
+src/optionsr/agents/broker/intent.py:90:    """Deterministic L1 ladder entry. Reads on-disk inputs, emits an IntentBatch."""
+src/optionsr/agents/broker/intent.py:92:    def __init__(
+src/optionsr/agents/broker/intent.py:96:        allowlist_path: Path,
+src/optionsr/agents/broker/intent.py:102:        self._allowlist_path = allowlist_path
+src/optionsr/agents/broker/intent.py:109:    def emit(self) -> IntentBatch:
+src/optionsr/agents/broker/intent.py:110:        """Drain exits, load allowlisted intents, emit one ordered batch.
+src/optionsr/agents/broker/intent.py:135:        # Phase 2: load allowlisted strategy intents. A raise here (bad allowlist
+src/optionsr/agents/broker/intent.py:137:        paper_ids, live_ids = self._load_allowlist()
+src/optionsr/agents/broker/intent.py:139:        tier_counts: dict[str, int] = {"paper": 0, "live": 0}
+src/optionsr/agents/broker/intent.py:142:            *((sid, "paper") for sid in paper_ids),
+src/optionsr/agents/broker/intent.py:197:    def _load_allowlist(self) -> tuple[list[str], list[str]]:
+src/optionsr/agents/broker/intent.py:198:        """Parse + validate the live allowlist into (paper_ids, live_ids).
+src/optionsr/agents/broker/intent.py:200:        ``scripts/promote.py`` is the sole writer (§A5); L1 only reads. A
+src/optionsr/agents/broker/intent.py:201:        malformed allowlist fails loud rather than silently degrading.
+src/optionsr/agents/broker/intent.py:203:        path = self._allowlist_path
+src/optionsr/agents/broker/intent.py:205:            raise IntentError(f"strategy_allowlist.yaml not found at {path}")
+src/optionsr/agents/broker/intent.py:208:            raise IntentError(f"strategy_allowlist.yaml at {path} is not a mapping")
+src/optionsr/agents/broker/intent.py:214:        for key in ("paper", "live"):
+src/optionsr/agents/broker/intent.py:216:                raise IntentError(f"strategy_allowlist.yaml missing required '{key}:' key")
+src/optionsr/agents/broker/intent.py:217:        paper = _coerce_id_list(raw["paper"], "paper")
+src/optionsr/agents/broker/intent.py:219:        _assert_no_duplicates(paper, "paper")
+src/optionsr/agents/broker/intent.py:221:        both = set(paper) & set(live)
+src/optionsr/agents/broker/intent.py:225:                f"strategy {sid} in both paper: and live: "
+src/optionsr/agents/broker/intent.py:228:        return paper, live
+src/optionsr/agents/broker/intent.py:230:    def _write_error_sibling(self, path: Path, header: str, exc: BaseException) -> None:
+src/optionsr/agents/broker/intent.py:236:    def _log_exit_error(self, path: Path, reason: str, correlation_id: str) -> None:
+src/optionsr/agents/broker/intent.py:244:    def _log(self, event: str, *, correlation_id: str, **fields: Any) -> None:
+src/optionsr/agents/broker/intent.py:256:def _coerce_id_list(value: Any, key: str) -> list[str]:
+src/optionsr/agents/broker/intent.py:257:    """A present-but-empty tier (``paper:`` with no value) reads as an empty list."""
+src/optionsr/agents/broker/intent.py:270:def _assert_no_duplicates(ids: list[str], key: str) -> None:
+src/optionsr/agents/broker/intent_strategy_loader.py:1:"""Strategy-spec loaders for the L1 Intent node (LOCK-029 amendment-1 §A3).
+src/optionsr/agents/broker/intent_strategy_loader.py:3:The Intent node (``optionsr.agents.broker.intent``) reads live-allowlisted
+src/optionsr/agents/broker/intent_strategy_loader.py:23:# A strategy lives in exactly one allowlist tier. The tier drives routing
+src/optionsr/agents/broker/intent_strategy_loader.py:24:# downstream (L4); it is never carried on the OrderSpec itself.
+src/optionsr/agents/broker/intent_strategy_loader.py:25:Tier = Literal["paper", "live"]
+src/optionsr/agents/broker/intent_strategy_loader.py:29:class StrategyLoader(Protocol):
+src/optionsr/agents/broker/intent_strategy_loader.py:32:    Mirrors the ``_BrokerGateway`` Protocol used by the tastytrade / Alpaca
+src/optionsr/agents/broker/intent_strategy_loader.py:38:    def load_intents(self, strategy_id: str, as_of: datetime, tier: Tier) -> list[OrderSpec]: ...
+src/optionsr/agents/broker/intent_strategy_loader.py:41:class FileStrategyLoader:
+src/optionsr/agents/broker/intent_strategy_loader.py:49:    passes each strategy's allowlist tier) but does not affect the on-disk path:
+src/optionsr/agents/broker/intent_strategy_loader.py:51:    is L4's decision.
+src/optionsr/agents/broker/intent_strategy_loader.py:54:    def __init__(self, *, strategies_root: Path) -> None:
+src/optionsr/agents/broker/intent_strategy_loader.py:57:    def load_intents(self, strategy_id: str, as_of: datetime, tier: Tier) -> list[OrderSpec]:
+src/optionsr/agents/broker/monitor.py:1:"""L6 HARD-tier Monitor -- drift / mismatch -> exit ``OrderSpec`` files (D19; §A7).
+src/optionsr/agents/broker/monitor.py:3:L6 is the post-trade kill arm of the runtime trading ladder (LOCK-029 amd-1
+src/optionsr/agents/broker/monitor.py:6:against the read-only L5 ledger. Its ONLY ladder-facing output is the §A7
+src/optionsr/agents/broker/monitor.py:9:``<timestamp>_<strategy>_<uuid>.json``. L1 drains the queue FIRST each cycle
+src/optionsr/agents/broker/monitor.py:10:and the exit flows L1 -> L2 -> L3 -> L4 like any other order. L6 never submits
+src/optionsr/agents/broker/monitor.py:11:to L4 directly and never bypasses L3.
+src/optionsr/agents/broker/monitor.py:71:# which have no single owning strategy (L5 positions carry no strategy column).
+src/optionsr/agents/broker/monitor.py:80:class MonitorError(BrokerError):
+src/optionsr/agents/broker/monitor.py:81:    """Raised when L6 cannot arm or cannot safely emit (fail closed, D19).
+src/optionsr/agents/broker/monitor.py:84:    observing while disarmed, an unreadable L5 ledger, a fractional position or
+src/optionsr/agents/broker/monitor.py:86:    reconciliation sweep missing a quote for an affected symbol. L6 never
+src/optionsr/agents/broker/monitor.py:95:class DriftDetector(Protocol):
+src/optionsr/agents/broker/monitor.py:99:    def update(self, value: float) -> bool: ...
+src/optionsr/agents/broker/monitor.py:102:class CusumDetector:
+src/optionsr/agents/broker/monitor.py:111:    def __init__(self, *, threshold: float, drift: float) -> None:
+src/optionsr/agents/broker/monitor.py:121:    def update(self, value: float) -> bool:
+src/optionsr/agents/broker/monitor.py:127:class PageHinkleyDetector:
+src/optionsr/agents/broker/monitor.py:135:    def __init__(self, *, threshold: float, delta: float) -> None:
+src/optionsr/agents/broker/monitor.py:149:    def update(self, value: float) -> bool:
+src/optionsr/agents/broker/monitor.py:162:class SprtDetector:
+src/optionsr/agents/broker/monitor.py:170:    def __init__(self, *, mu0: float, mu1: float, sigma: float, alpha: float, beta: float) -> None:
+src/optionsr/agents/broker/monitor.py:188:    def update(self, value: float) -> bool:
+src/optionsr/agents/broker/monitor.py:203:class PositionsReader(Protocol):
+src/optionsr/agents/broker/monitor.py:204:    """The read-only slice of L5's ``ReconciliationReader`` L6 depends on (§A6)."""
+src/optionsr/agents/broker/monitor.py:206:    def positions(self, account_id: str) -> dict[str, Decimal]: ...
+src/optionsr/agents/broker/monitor.py:209:class HardMonitor:
+src/optionsr/agents/broker/monitor.py:210:    """Deterministic L6 kill arm: drift or mismatch -> §A7 exit-queue files.
+src/optionsr/agents/broker/monitor.py:219:    def __init__(
+src/optionsr/agents/broker/monitor.py:243:        # Symbols with an exit already queued this session. L5 positions are
+src/optionsr/agents/broker/monitor.py:248:        # limit: per-instance only -- §A7's single-L6-writer design is what
+src/optionsr/agents/broker/monitor.py:254:    def armed(self) -> bool:
+src/optionsr/agents/broker/monitor.py:257:    def arm(self) -> None:
+src/optionsr/agents/broker/monitor.py:260:        L6 only READS the kill/halt flags; clearing them is operator-only.
+src/optionsr/agents/broker/monitor.py:274:            raise MonitorError(f"refusing to arm: L5 ledger unreadable: {exc}") from exc
+src/optionsr/agents/broker/monitor.py:282:    def disarm(self) -> None:
+src/optionsr/agents/broker/monitor.py:286:    def _halt_reason(self) -> str | None:
+src/optionsr/agents/broker/monitor.py:293:    def _preflight(self) -> None:
+src/optionsr/agents/broker/monitor.py:304:    def observe(
+src/optionsr/agents/broker/monitor.py:369:    def check_reconciliation(
+src/optionsr/agents/broker/monitor.py:375:        """Diff broker-reported positions against the L5 ledger; exit mismatches.
+src/optionsr/agents/broker/monitor.py:387:        prefix -- those files are valid exits L1 will drain; the raise is loud
+src/optionsr/agents/broker/monitor.py:445:    def _prepare_exit(
+src/optionsr/agents/broker/monitor.py:486:    def _land_exit(self, *, strategy_label: str, spec: OrderSpec) -> Path:
+src/optionsr/agents/broker/monitor.py:489:        Temp name ends in ``.tmp`` (never ``.json``) so L1's ``*.json`` glob can
+src/optionsr/agents/broker/monitor.py:492:        L1's drain order. A duplicate final name (a frozen clock plus a
+src/optionsr/agents/broker/monitor.py:518:    def _read_positions(self) -> dict[str, Decimal]:
+src/optionsr/agents/broker/monitor.py:522:            raise MonitorError(f"L5 ledger read failed: {exc}") from exc
+src/optionsr/agents/broker/monitor.py:524:    def _clear_filled_pending(self, positions: Mapping[str, Decimal]) -> None:
+src/optionsr/agents/broker/monitor.py:528:    def _log(self, event: str, **fields: Any) -> None:
+src/optionsr/agents/broker/reconciliation.py:4:(§A6). Every other consumer (L1 intent, L3 risk, L6 monitor, Reporting,
+src/optionsr/agents/broker/reconciliation.py:26:methods -- is a follow-up once L4 paper traffic exists.
+src/optionsr/agents/broker/reconciliation.py:74:class ReconciliationError(BrokerError):
+src/optionsr/agents/broker/reconciliation.py:78:def register_migration(from_version: int, to_version: int, fn: MigrationFn) -> None:
+src/optionsr/agents/broker/reconciliation.py:83:def _connect_rw(db_path: Path) -> sqlite3.Connection:
+src/optionsr/agents/broker/reconciliation.py:102:class ReconciliationWriter:
+src/optionsr/agents/broker/reconciliation.py:110:    def __init__(
+src/optionsr/agents/broker/reconciliation.py:128:    def _c(self) -> sqlite3.Connection:
+src/optionsr/agents/broker/reconciliation.py:137:    def close(self) -> None:
+src/optionsr/agents/broker/reconciliation.py:144:    def __enter__(self) -> ReconciliationWriter:
+src/optionsr/agents/broker/reconciliation.py:149:    def __exit__(
+src/optionsr/agents/broker/reconciliation.py:159:    def init_schema(self) -> None:
+src/optionsr/agents/broker/reconciliation.py:175:    def current_version(self) -> int:
+src/optionsr/agents/broker/reconciliation.py:184:    def migrate(self, from_version: int, to_version: int) -> None:
+src/optionsr/agents/broker/reconciliation.py:224:    def upsert_account(
+src/optionsr/agents/broker/reconciliation.py:247:    def record_balance(self, snap: BalanceSnapshot) -> None:
+src/optionsr/agents/broker/reconciliation.py:269:    def upsert_position(
+src/optionsr/agents/broker/reconciliation.py:299:    def record_order(
+src/optionsr/agents/broker/reconciliation.py:349:    def record_fill(
+src/optionsr/agents/broker/reconciliation.py:389:    def _require_nonempty(value: Any, field: str) -> None:
+src/optionsr/agents/broker/reconciliation.py:394:def init_state_db(db_path: Path = _CANONICAL_PATH) -> int:
+src/optionsr/agents/broker/reconciliation_reader.py:4:this module: L1 intent, L3 risk, L6 monitor, Reporting, and the advancement-gate
+src/optionsr/agents/broker/reconciliation_reader.py:11:``-shm`` file. Leave it ``False`` (the default) for L1/L3, which reopen each cycle
+src/optionsr/agents/broker/reconciliation_reader.py:36:# Working (non-terminal) order statuses -- what "open orders" means to L1/L3.
+src/optionsr/agents/broker/reconciliation_reader.py:41:class AccountState:
+src/optionsr/agents/broker/reconciliation_reader.py:44:    L5-local return shape; L2's ``AccountSnapshot`` wraps it once that PR lands
+src/optionsr/agents/broker/reconciliation_reader.py:45:    (Wave alpha forbids L5 importing from L2).
+src/optionsr/agents/broker/reconciliation_reader.py:56:class ReconciliationReader:
+src/optionsr/agents/broker/reconciliation_reader.py:59:    def __init__(self, db_path: Path = _CANONICAL_PATH, *, immutable: bool = False) -> None:
+src/optionsr/agents/broker/reconciliation_reader.py:63:    def _uri(self) -> str:
+src/optionsr/agents/broker/reconciliation_reader.py:70:    def _connect(self) -> Iterator[sqlite3.Connection]:
+src/optionsr/agents/broker/reconciliation_reader.py:80:    def positions(self, account_id: str) -> dict[str, Decimal]:
+src/optionsr/agents/broker/reconciliation_reader.py:98:    def snapshot(self, account_id: str) -> AccountState:
+src/optionsr/agents/broker/reconciliation_reader.py:126:    def open_orders(self, account_id: str, strategy_id: str | None = None) -> list[dict[str, Any]]:
+src/optionsr/agents/broker/reconciliation_reader.py:147:    def paper_evidence(self, strategy_id: str, since: datetime) -> dict[str, Any]:
+src/optionsr/agents/broker/reconciliation_schema.py:40:# The two venues the ladder knows about (LOCK-029 amendment-1): Alpaca paper and
+src/optionsr/agents/broker/reconciliation_schema.py:41:# the tastytrade cert sandbox. Kept in sync with the ``accounts.venue`` CHECK.
+src/optionsr/agents/broker/reconciliation_schema.py:42:BALANCE_VENUES: tuple[str, ...] = ("alpaca_paper", "tastytrade_cert")
+src/optionsr/agents/broker/reconciliation_schema.py:60:def decimal_to_text(value: Decimal) -> str:
+src/optionsr/agents/broker/reconciliation_schema.py:72:def text_to_decimal(text: str) -> Decimal:
+src/optionsr/agents/broker/reconciliation_schema.py:77:def iso_utc(moment: datetime) -> str:
+src/optionsr/agents/broker/reconciliation_schema.py:91:# Value objects exchanged with the writer/reader. These are L5-local (the
+src/optionsr/agents/broker/reconciliation_schema.py:92:# Wave-alpha charter forbids an upstream dependency on L1/L2); L2's richer
+src/optionsr/agents/broker/reconciliation_schema.py:94:# once it lands, rather than L5 importing from L2.
+src/optionsr/agents/broker/reconciliation_schema.py:97:class BalanceSnapshot:
+src/optionsr/agents/broker/reconciliation_schema.py:123:    venue TEXT NOT NULL CHECK (venue IN ('alpaca_paper','tastytrade_cert')),
+src/optionsr/agents/broker/reconciliation_schema.py:199:VenueLiteral = Literal["alpaca_paper", "tastytrade_cert"]
+src/optionsr/agents/broker/risk.py:1:"""L3 Risk node -- sized ``OrderSpec`` -> approve-or-reject, never rewrite (D17).
+src/optionsr/agents/broker/risk.py:3:L3 is the third node of the runtime trading ladder (LOCK-029 amd-1 §A3). It
+src/optionsr/agents/broker/risk.py:4:takes the sized ``OrderSpec`` produced by L2, evaluates the operator-configured
+src/optionsr/agents/broker/risk.py:5:pre-trade checks (MASTER_PLAN_v2 §2 L3 row: position limits, sleeve cap, Greeks
+src/optionsr/agents/broker/risk.py:7:the read-only L5 ledger, and either returns a :class:`RiskDecision` wrapping the
+src/optionsr/agents/broker/risk.py:18:  portfolio VaR have none in the L5 v1 schema -- no Greeks, marks, or
+src/optionsr/agents/broker/risk.py:26:stdlib + pydantic + yaml, on-disk inputs only (the limits yaml + L5
+src/optionsr/agents/broker/risk.py:31:Scope guards: L3 READS the operator-supplied kill/halt flag paths and never
+src/optionsr/agents/broker/risk.py:34:gating stays at L4 (``LiveTradingNotEnabled``); advancement-gate constants live
+src/optionsr/agents/broker/risk.py:71:# The full MASTER_PLAN_v2 §2 L3 check roster, in deterministic evaluation order.
+src/optionsr/agents/broker/risk.py:81:# Declared checks with NO data source in the L5 v1 schema (no Greeks, marks, or
+src/optionsr/agents/broker/risk.py:87:class RiskError(BrokerError):
+src/optionsr/agents/broker/risk.py:88:    """Raised when L3 cannot evaluate an order -- fail closed (LOCK-029 amd-1 §A3).
+src/optionsr/agents/broker/risk.py:92:    unreadable L5 ledger, and a check enabled without a data source. A check
+src/optionsr/agents/broker/risk.py:93:    that cannot run does not pass -- an order L3 cannot positively approve
+src/optionsr/agents/broker/risk.py:98:class RiskRejected(RiskError):  # noqa: N818 -- a verdict, not a malfunction (cf. LiveTradingNotEnabled)
+src/optionsr/agents/broker/risk.py:105:    def __init__(self, *, check: str, reason: str, observed: str, limit: str) -> None:
+src/optionsr/agents/broker/risk.py:114:class LedgerReader(Protocol):
+src/optionsr/agents/broker/risk.py:115:    """The read-only L5 seam L3 depends on (LOCK-029 amd-1 §A6).
+src/optionsr/agents/broker/risk.py:118:    injectable. L3 never opens the ledger read-write.
+src/optionsr/agents/broker/risk.py:121:    def positions(self, account_id: str) -> dict[str, Decimal]: ...
+src/optionsr/agents/broker/risk.py:123:    def open_orders(
+src/optionsr/agents/broker/risk.py:128:class RiskDecision(BaseModel):
+src/optionsr/agents/broker/risk.py:147:class RiskNode:
+src/optionsr/agents/broker/risk.py:150:    def __init__(
+src/optionsr/agents/broker/risk.py:166:    def review(self, sized: OrderSpec, *, strategy_id: str) -> RiskDecision:
+src/optionsr/agents/broker/risk.py:194:                        f"{name} is enabled but has no data source in the L5 v1 "
+src/optionsr/agents/broker/risk.py:227:    def _check_flag_file(self, limits: dict[str, Any], key: str) -> None:
+src/optionsr/agents/broker/risk.py:271:    def _check_position_limits(
+src/optionsr/agents/broker/risk.py:304:    def _check_sleeve_cap(
+src/optionsr/agents/broker/risk.py:338:    def _check_regulatory_limits(
+src/optionsr/agents/broker/risk.py:372:    def _load_limits(self) -> dict[str, Any]:
+src/optionsr/agents/broker/risk.py:412:    def _require_int(cfg: dict[str, Any], check: str, key: str) -> int:
+src/optionsr/agents/broker/risk.py:424:    def _require_decimal(cfg: dict[str, Any], check: str, key: str) -> Decimal:
+src/optionsr/agents/broker/risk.py:444:    def _parse_working_spec(row: dict[str, Any]) -> OrderSpec:
+src/optionsr/agents/broker/risk.py:449:                "L5 working-order row is missing spec_json; cannot bound pending "
+src/optionsr/agents/broker/risk.py:455:            raise RiskError(f"L5 working-order spec_json failed to parse: {exc}") from exc
+src/optionsr/agents/broker/risk.py:457:    def _read_ledger(self, what: str, read: Callable[[], Any]) -> Any:
+src/optionsr/agents/broker/risk.py:462:            raise RiskError(f"L5 ledger read failed ({what}): {exc}") from exc
+src/optionsr/agents/broker/risk.py:465:    def _log(self, event: str, *, strategy_id: str, **fields: Any) -> None:
+src/optionsr/agents/broker/risk_rules.py:1:"""Pure pre-trade risk-check math for the L3 Risk node (LOCK-029 amd-1 §A3, D17).
+src/optionsr/agents/broker/risk_rules.py:21:symbol. No mark, Greek, or portfolio data exists in the L5 v1 schema; checks
+src/optionsr/agents/broker/risk_rules.py:47:class Breach:
+src/optionsr/agents/broker/risk_rules.py:55:def order_deltas(legs: Iterable[OrderLeg]) -> dict[str, Decimal]:
+src/optionsr/agents/broker/risk_rules.py:59:    the L5 ledger's signed-quantity convention. Legs of one order net together
+src/optionsr/agents/broker/risk_rules.py:71:def resulting_positions(
+src/optionsr/agents/broker/risk_rules.py:84:def pending_exposure(
+src/optionsr/agents/broker/risk_rules.py:108:def position_limit_breaches(
+src/optionsr/agents/broker/risk_rules.py:140:def order_package_count(legs: Iterable[OrderLeg]) -> int:
+src/optionsr/agents/broker/risk_rules.py:145:def order_notional_estimate(
+src/optionsr/agents/broker/sizing.py:1:"""L2 Sizing node -- unsized ``OrderSpec`` -> sized ``OrderSpec`` (LOCK-029 §A3).
+src/optionsr/agents/broker/sizing.py:3:L2 is the second node of the runtime trading ladder. It takes the unsized
+src/optionsr/agents/broker/sizing.py:4:``OrderSpec`` produced by L1 (legs present, ``OrderLeg.quantity`` a placeholder),
+src/optionsr/agents/broker/sizing.py:7:field is each ``OrderLeg.quantity``. Its output is the input to L3 Risk.
+src/optionsr/agents/broker/sizing.py:81:class SizingResult(BaseModel):
+src/optionsr/agents/broker/sizing.py:98:class SizingNode:
+src/optionsr/agents/broker/sizing.py:101:    def __init__(
+src/optionsr/agents/broker/sizing.py:117:    def size(
+src/optionsr/agents/broker/sizing.py:167:    def _fixed_contracts(
+src/optionsr/agents/broker/sizing.py:174:    def _fixed_notional(
+src/optionsr/agents/broker/sizing.py:197:    def _kelly_capped(
+src/optionsr/agents/broker/sizing.py:239:    def _load_edge_stats(self, strategy_id: str) -> tuple[float, float]:
+src/optionsr/agents/broker/sizing.py:254:    def _kelly_cap(self) -> Decimal:
+src/optionsr/agents/broker/sizing.py:272:    def _rebuild(unsized: OrderSpec, quantities: tuple[int, ...]) -> OrderSpec:
+src/optionsr/agents/broker/sizing.py:287:    def _log_applied(
+src/optionsr/agents/broker/sizing.py:306:def _require_decimal(params: dict[str, Any], key: str) -> Decimal:
+src/optionsr/agents/broker/sizing.py:312:def _optional_decimal(params: dict[str, Any], key: str) -> Decimal | None:
+src/optionsr/agents/broker/sizing.py:318:def _to_decimal(value: Any, key: str) -> Decimal:
+src/optionsr/agents/broker/sizing.py:334:def _to_int(params: dict[str, Any], key: str, *, requirer: str) -> int:
+src/optionsr/agents/broker/sizing_rules.py:1:"""Pure sizing-rule math for the L2 Sizing node (LOCK-029 amendment-1 §A3).
+src/optionsr/agents/broker/sizing_rules.py:46:class SizingOutcome:
+src/optionsr/agents/broker/sizing_rules.py:61:def _ratios_or_raise(ratios: Sequence[int]) -> tuple[int, ...]:
+src/optionsr/agents/broker/sizing_rules.py:76:def size_fixed_contracts(ratios: Sequence[int], *, contracts: int) -> SizingOutcome:
+src/optionsr/agents/broker/sizing_rules.py:89:def size_fixed_notional(
+src/optionsr/agents/broker/sizing_rules.py:139:def kelly_fraction(mean: float, var: float) -> float:
+src/optionsr/agents/broker/sizing_rules.py:151:def apply_kelly_cap(fraction: float, cap: float) -> float:
+src/optionsr/agents/broker/symbology.py:41:    "occ21_to_alpaca",
+src/optionsr/agents/broker/symbology.py:53:class OptionParts:
+src/optionsr/agents/broker/symbology.py:62:def _norm_right(right: str) -> str:
+src/optionsr/agents/broker/symbology.py:71:def _as_decimal(strike: Decimal | int | float | str) -> Decimal:
+src/optionsr/agents/broker/symbology.py:76:def occ_strike(strike: Decimal | int | float | str) -> str:
+src/optionsr/agents/broker/symbology.py:91:def dxlink_strike(strike: Decimal | int | float | str) -> str:
+src/optionsr/agents/broker/symbology.py:104:def occ_symbol(
+src/optionsr/agents/broker/symbology.py:120:def parse_occ(occ: str) -> OptionParts:
+src/optionsr/agents/broker/symbology.py:137:def dxlink_symbol(
+src/optionsr/agents/broker/symbology.py:148:def is_occ21(symbol: str) -> bool:
+src/optionsr/agents/broker/symbology.py:161:def occ21_to_alpaca(occ: str) -> str:
+src/optionsr/agents/broker/symbology.py:166:    field used in orders): ``"AAPL  250117C00150000"`` -> ``"AAPL250117C00150000"``.
+src/optionsr/agents/broker/symbology.py:175:def is_third_friday(d: date) -> bool:
+src/optionsr/agents/broker/symbology.py:180:def spx_root(expiration: date) -> str:
+src/optionsr/agents/broker/symbology.py:190:def resolve_symbols(
+src/optionsr/agents/broker/tastytrade_adapter.py:1:"""tastytrade broker adapter (LOCK-028).
+src/optionsr/agents/broker/tastytrade_adapter.py:4:``tastytrade`` SDK. The SDK is NOT a resolved project dependency (it requires
+src/optionsr/agents/broker/tastytrade_adapter.py:9:``env == "cert"`` and raise ``LiveTradingNotEnabled`` otherwise. There is NO flag,
+src/optionsr/agents/broker/tastytrade_adapter.py:16:``tastytrade``.
+src/optionsr/agents/broker/tastytrade_adapter.py:34:_ACTOR = "tastytrade_adapter"
+src/optionsr/agents/broker/tastytrade_adapter.py:37:# Contract leg action -> tastytrade OrderAction StrEnum value.
+src/optionsr/agents/broker/tastytrade_adapter.py:46:class _BrokerGateway(Protocol):
+src/optionsr/agents/broker/tastytrade_adapter.py:49:    async def get_account_numbers(self) -> list[str]: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:50:    async def get_balances(self, account: str) -> dict[str, Any]: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:51:    async def get_positions(self, account: str) -> list[dict[str, Any]]: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:52:    async def get_option_chain(self, symbol: str, expiration: date) -> list[dict[str, Any]]: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:53:    async def submit_order(
+src/optionsr/agents/broker/tastytrade_adapter.py:56:    async def cancel_order(self, account: str, order_id: str) -> None: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:57:    def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:58:    def stream_account(self, account: str) -> AsyncIterator[AccountEvent]: ...
+src/optionsr/agents/broker/tastytrade_adapter.py:61:def _new_cid(prefix: str) -> str:
+src/optionsr/agents/broker/tastytrade_adapter.py:66:class TastytradeAdapter:
+src/optionsr/agents/broker/tastytrade_adapter.py:69:    def __init__(
+src/optionsr/agents/broker/tastytrade_adapter.py:78:        if env not in ("cert", "prod"):
+src/optionsr/agents/broker/tastytrade_adapter.py:79:            raise ValueError(f"env must be 'cert' or 'prod', got {env!r}")
+src/optionsr/agents/broker/tastytrade_adapter.py:80:        # Cross-validate the cert gate (self._env) against the SDK live/test
+src/optionsr/agents/broker/tastytrade_adapter.py:81:        # switch (credentials.env) so the two can never disagree: an env=="cert"
+src/optionsr/agents/broker/tastytrade_adapter.py:97:    def from_env(
+src/optionsr/agents/broker/tastytrade_adapter.py:107:        ``env`` defaults to ``$TT_ENV`` and then to ``"cert"`` (the safe default).
+src/optionsr/agents/broker/tastytrade_adapter.py:112:        resolved_env: BrokerEnv = env or _coerce_env(src.get("TT_ENV", "cert"))
+src/optionsr/agents/broker/tastytrade_adapter.py:118:    def _gw(self) -> _BrokerGateway:
+src/optionsr/agents/broker/tastytrade_adapter.py:128:    def _log(self, event: str, *, correlation_id: str, **fields: Any) -> None:
+src/optionsr/agents/broker/tastytrade_adapter.py:139:    def _assert_cert(self, operation: str, *, correlation_id: str) -> None:
+src/optionsr/agents/broker/tastytrade_adapter.py:141:        if self._env != "cert":
+src/optionsr/agents/broker/tastytrade_adapter.py:146:                reason="env is not 'cert'; no live-order path exists (LOCK-028)",
+src/optionsr/agents/broker/tastytrade_adapter.py:149:                f"{operation} blocked: env={self._env!r} is not 'cert'. There is no "
+src/optionsr/agents/broker/tastytrade_adapter.py:154:    # -- read surface (allowed in cert and prod) ------------------------------
+src/optionsr/agents/broker/tastytrade_adapter.py:156:    async def get_accounts(self) -> list[str]:
+src/optionsr/agents/broker/tastytrade_adapter.py:162:    async def get_balances(self, account: str) -> dict[str, Any]:
+src/optionsr/agents/broker/tastytrade_adapter.py:167:    async def get_positions(self, account: str) -> list[dict[str, Any]]:
+src/optionsr/agents/broker/tastytrade_adapter.py:173:    async def get_option_chain(self, symbol: str, expiration: date) -> list[dict[str, Any]]:
+src/optionsr/agents/broker/tastytrade_adapter.py:183:    # -- order surface (cert-only; LiveTradingNotEnabled otherwise) -----------
+src/optionsr/agents/broker/tastytrade_adapter.py:185:    async def place_order(self, account: str, order: OrderSpec) -> OrderResult:
+src/optionsr/agents/broker/tastytrade_adapter.py:188:        self._assert_cert("place_order", correlation_id=cid)
+src/optionsr/agents/broker/tastytrade_adapter.py:212:    async def cancel_order(self, account: str, order_id: str) -> None:
+src/optionsr/agents/broker/tastytrade_adapter.py:214:        self._assert_cert("cancel_order", correlation_id=cid)
+src/optionsr/agents/broker/tastytrade_adapter.py:223:    # -- streaming surface (allowed in cert and prod) -------------------------
+src/optionsr/agents/broker/tastytrade_adapter.py:227:    def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
+src/optionsr/agents/broker/tastytrade_adapter.py:232:    async def _iter_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
+src/optionsr/agents/broker/tastytrade_adapter.py:236:    def stream_account(self, account: str) -> AsyncIterator[AccountEvent]:
+src/optionsr/agents/broker/tastytrade_adapter.py:241:    async def _iter_account(self, account: str) -> AsyncIterator[AccountEvent]:
+src/optionsr/agents/broker/tastytrade_adapter.py:246:def _coerce_env(value: str) -> BrokerEnv:
+src/optionsr/agents/broker/tastytrade_adapter.py:248:    if v in ("cert", "prod"):
+src/optionsr/agents/broker/tastytrade_adapter.py:250:    raise ValueError(f"TT_ENV must be 'cert' or 'prod', got {value!r}")
+src/optionsr/agents/broker/tastytrade_adapter.py:254:# Production gateway. Lazy-imports tastytrade; never imported by hermetic tests.
+src/optionsr/agents/broker/tastytrade_adapter.py:257:class _SdkGateway:
+src/optionsr/agents/broker/tastytrade_adapter.py:258:    """Translates the contract surface to the real tastytrade SDK calls."""
+src/optionsr/agents/broker/tastytrade_adapter.py:260:    def __init__(self, credentials: TastytradeCredentials) -> None:
+src/optionsr/agents/broker/tastytrade_adapter.py:262:            import tastytrade  # noqa: F401
+src/optionsr/agents/broker/tastytrade_adapter.py:265:                "The 'tastytrade' SDK is not installed. It is pinned tastytrade>=12.4,<13 "
+src/optionsr/agents/broker/tastytrade_adapter.py:268:                "Install it (e.g. `pip install 'tastytrade>=12.4,<13'`) before running "
+src/optionsr/agents/broker/tastytrade_adapter.py:274:    def _ensure_session(self) -> Any:  # pragma: no cover - network path
+src/optionsr/agents/broker/tastytrade_adapter.py:276:            from tastytrade import Session
+src/optionsr/agents/broker/tastytrade_adapter.py:281:                is_test=(self._creds.env == "cert"),
+src/optionsr/agents/broker/tastytrade_adapter.py:285:    async def get_account_numbers(self) -> list[str]:  # pragma: no cover - network path
+src/optionsr/agents/broker/tastytrade_adapter.py:286:        from tastytrade import Account
+src/optionsr/agents/broker/tastytrade_adapter.py:291:    async def _account(self, account: str) -> Any:  # pragma: no cover - network path
+src/optionsr/agents/broker/tastytrade_adapter.py:292:        from tastytrade import Account
+src/optionsr/agents/broker/tastytrade_adapter.py:296:    async def get_balances(self, account: str) -> dict[str, Any]:  # pragma: no cover
+src/optionsr/agents/broker/tastytrade_adapter.py:301:    async def get_positions(self, account: str) -> list[dict[str, Any]]:  # pragma: no cover
+src/optionsr/agents/broker/tastytrade_adapter.py:306:    async def get_option_chain(
+src/optionsr/agents/broker/tastytrade_adapter.py:309:        from tastytrade.instruments import NestedOptionChain
+src/optionsr/agents/broker/tastytrade_adapter.py:327:    async def submit_order(
+src/optionsr/agents/broker/tastytrade_adapter.py:332:        from tastytrade.instruments import Option
+src/optionsr/agents/broker/tastytrade_adapter.py:333:        from tastytrade.order import NewOrder, OrderAction, OrderTimeInForce, OrderType
+src/optionsr/agents/broker/tastytrade_adapter.py:358:    async def cancel_order(self, account: str, order_id: str) -> None:  # pragma: no cover
+src/optionsr/agents/broker/tastytrade_adapter.py:362:    async def stream_quotes(
+src/optionsr/agents/broker/tastytrade_adapter.py:368:        from tastytrade import DXLinkStreamer
+src/optionsr/agents/broker/tastytrade_adapter.py:369:        from tastytrade.dxfeed import Quote as DxQuote
+src/optionsr/agents/broker/tastytrade_adapter.py:383:    async def stream_account(
+src/optionsr/agents/broker/tastytrade_adapter.py:388:        from tastytrade import Account, AlertStreamer
+src/optionsr/agents/broker/tastytrade_adapter.py:389:        from tastytrade.order import PlacedOrder
+src/optionsr/agents/broker/tastytrade_adapter.py:403:def _map_status(raw: Any) -> str:  # pragma: no cover - network path
+src/optionsr/agents/monitor.py:6:On every paper-trade bar, ``on_paper_trade_bar`` reads the live regime
+src/optionsr/agents/monitor.py:14:implemented in this PR; the ``on_paper_trade_bar`` hook carries only the
+src/optionsr/agents/monitor.py:55:# TODO(regime_v0_2_0): when a second regime artifact ships, glob regime_v* and
+src/optionsr/agents/monitor.py:62:class BarEvent(Protocol):
+src/optionsr/agents/monitor.py:63:    """Per-bar event from the paper-trade runtime.
+src/optionsr/agents/monitor.py:72:    def timestamp(self) -> datetime: ...
+src/optionsr/agents/monitor.py:76:class _MinimalBar:
+src/optionsr/agents/monitor.py:87:class MonitorAgent:
+src/optionsr/agents/monitor.py:90:    Per-bar entry point: ``on_paper_trade_bar(bar)``.  On every bar, the
+src/optionsr/agents/monitor.py:96:    registry slot is read (default ``"current_paper"``).  This makes it
+src/optionsr/agents/monitor.py:100:    Subclasses may override ``on_paper_trade_bar`` to inject additional
+src/optionsr/agents/monitor.py:104:    def __init__(self, *, slot: str = "current_paper") -> None:
+src/optionsr/agents/monitor.py:112:    def _get_live_regime_last_fold_agreement(
+src/optionsr/agents/monitor.py:146:    def on_paper_trade_bar(self, bar: BarEvent) -> None:
+src/optionsr/agents/monitor.py:147:        """Per-bar hook called by the paper-trade runtime.  Emits the
+src/optionsr/agents/monitor.py:165:           to ``regime_v0_1_0`` with a ``TODO(regime_v0_2_0)`` comment above.
+config/runtime/strategy_allowlist.yaml:1:# Live strategy allowlist for the L1 Intent node (LOCK-029 amendment-1 §A5).
+config/runtime/strategy_allowlist.yaml:4:# The L1 Intent node (src/optionsr/agents/broker/intent.py) READS this file once
+config/runtime/strategy_allowlist.yaml:8:# routing (L4): paper -> Alpaca paper venue, live -> tastytrade (human-gated
+config/runtime/strategy_allowlist.yaml:9:# behind LOCK-029). L1 records the tier per emitted intent but never carries it
+config/runtime/strategy_allowlist.yaml:12:paper: []
+config/runtime/risk_limits.yaml:1:# L3 Risk node — operator-supplied pre-trade limits (LOCK-029 amendment-1 §A3; D17).
+config/runtime/risk_limits.yaml:3:# NULL SCAFFOLD — FAIL CLOSED. Every value below ships null. The L3 RiskNode
+config/runtime/risk_limits.yaml:14:# File PRESENT -> L3 rejects every order (RiskRejected); a path that cannot be
+config/runtime/risk_limits.yaml:20:# greeks_budget / portfolio_var ship DISABLED: the L5 v1 ledger schema carries
+config/runtime/risk_limits.yaml:39:    enabled: false # NO L5 v1 data source; enabling fails closed (RiskError)
+config/runtime/risk_limits.yaml:41:    enabled: false # NO L5 v1 data source; enabling fails closed (RiskError)
+scripts/broker/verify_quotes.py:5:stats. This is also the Phase-3 paper-fill quote-source smoke test. It NEVER
+scripts/broker/verify_quotes.py:7:reads). Requires the tastytrade SDK installed and prod credentials in the
+scripts/broker/verify_quotes.py:28:async def _run(seconds: int) -> int:
+scripts/broker/verify_quotes.py:72:def main(argv: list[str] | None = None) -> int:
+scripts/broker/verify_sandbox.py:4:Exercises the full order lifecycle against the tastytrade CERT sandbox
+scripts/broker/verify_sandbox.py:5:(api.cert.tastyworks.com): accounts, balances, fetch a chain, place a 1-lot
+scripts/broker/verify_sandbox.py:12:plumbing only; it is NEVER a paper-protocol record (LOCK-028). Requires the
+scripts/broker/verify_sandbox.py:13:tastytrade SDK installed and CERT credentials in the environment / git-ignored .env.
+scripts/broker/verify_sandbox.py:36:def _checklist_line(ok: bool, label: str, detail: str = "") -> bool:
+scripts/broker/verify_sandbox.py:41:def _next_friday(start: date) -> date:
+scripts/broker/verify_sandbox.py:46:async def _run(symbol: str, seconds: int) -> int:
+scripts/broker/verify_sandbox.py:47:    adapter = TastytradeAdapter.from_env("cert")
+scripts/broker/verify_sandbox.py:51:        env="cert",
+scripts/broker/verify_sandbox.py:126:        env="cert",
+scripts/broker/verify_sandbox.py:135:def main(argv: list[str] | None = None) -> int:
+scripts/broker/verify_sandbox.py:138:        "--symbol", default="SPY", help="Underlying (SPX, or SPY if cert lacks SPX)."
+
+## State hygiene: cemetery/retest/backlog paths
+src/optionsr/agents/research/cemetery.py:23:# All 14 v1 cemetery columns (cemetery_entry.v1.json). The 4 optional outcome
+src/optionsr/agents/research/cemetery.py:34:def dead_signal_ids(
+src/optionsr/agents/research/cemetery.py:35:    cemetery_path: Path,
+src/optionsr/agents/research/cemetery.py:40:    retest_queue_path: Path | None = None,
+src/optionsr/agents/research/cemetery.py:53:    1. an operator-merged entry for it exists in ``data/cemetery_lifts.yaml``
+src/optionsr/agents/research/cemetery.py:55:    2. the entry's ``retest_condition`` evaluates covered against the CURRENT
+src/optionsr/agents/research/cemetery.py:58:    3. the signal has a retest-queue entry (``retest_queue_path``) — a lifted
+src/optionsr/agents/research/cemetery.py:59:       edge re-arms THROUGH the queue, never straight to runnable; and
+src/optionsr/agents/research/cemetery.py:67:    if not cemetery_path.is_file():
+src/optionsr/agents/research/cemetery.py:71:    df = pd.read_parquet(cemetery_path)
+src/optionsr/agents/research/cemetery.py:104:            retest_queue_path=retest_queue_path,
+src/optionsr/agents/research/cemetery.py:110:def _lifted_ids(
+src/optionsr/agents/research/cemetery.py:115:    retest_queue_path: Path | None,
+src/optionsr/agents/research/cemetery.py:123:    from optionsr.agents.research.retest_queue import load_retest_entries
+src/optionsr/agents/research/cemetery.py:131:    queued_ids = (
+src/optionsr/agents/research/cemetery.py:132:        {e.get("edge_id") for e in load_retest_entries(retest_queue_path)}
+src/optionsr/agents/research/cemetery.py:133:        if retest_queue_path is not None
+src/optionsr/agents/research/cemetery.py:146:        if sig not in queued_ids:
+src/optionsr/agents/research/cemetery.py:147:            continue  # never straight to runnable: the lift requires a queue entry
+src/optionsr/agents/research/cemetery.py:152:        cond = entry.get("retest_condition")
+src/optionsr/agents/research/cemetery.py:178:def write_failed_cells(
+src/optionsr/agents/research/cemetery.py:179:    cemetery_path: Path,
+src/optionsr/agents/research/cemetery.py:185:    """Append one cemetery row per FAIL cell, preserving the existing schema.
+src/optionsr/agents/research/cemetery.py:208:            "s3_certificate_path": f"s3://optionsr-cemetery/{cell.signal_id}/death_certificate.json",
+src/optionsr/agents/research/cemetery.py:214:    if cemetery_path.is_file():
+src/optionsr/agents/research/cemetery.py:215:        existing = pd.read_parquet(cemetery_path)
+src/optionsr/agents/research/cemetery.py:226:    cemetery_path.parent.mkdir(parents=True, exist_ok=True)
+src/optionsr/agents/research/cemetery.py:227:    out.to_parquet(cemetery_path, index=False)
+src/optionsr/agents/research/cemetery.py:231:def _reason(cell: CampaignCell) -> str:
+src/optionsr/agents/research/cemetery.py:236:def _parse_date(raw: object) -> date | None:
+src/optionsr/agents/research/cemetery.py:248:def _add_trading_days(start: date, n: int) -> date:
+src/optionsr/agents/research/retest_queue.py:1:"""The retest queue — FAIL-PROVISIONAL (data coverage) parking (PR-DATA-TRUST-048).
+src/optionsr/agents/research/retest_queue.py:6:is an artifact pending retest, not a falsification. The queue is append-only
+src/optionsr/agents/research/retest_queue.py:7:markdown (``optionsr_logs/research/retest_queue.md``) with one fenced YAML block
+src/optionsr/agents/research/retest_queue.py:10:Provisional is NOT free-to-re-propose: :func:`pending_retest_edge_ids` returns
+src/optionsr/agents/research/retest_queue.py:11:every entry whose retest condition is NOT yet met against the CURRENT coverage
+src/optionsr/agents/research/retest_queue.py:13:same mechanism as the cemetery skip). When a harvest PR closes the recorded
+src/optionsr/agents/research/retest_queue.py:32:    "append_retest_entry",
+src/optionsr/agents/research/retest_queue.py:33:    "load_retest_entries",
+src/optionsr/agents/research/retest_queue.py:34:    "pending_retest_edge_ids",
+src/optionsr/agents/research/retest_queue.py:37:_HEADER = """# Retest queue — FAIL-PROVISIONAL (data coverage)
+src/optionsr/agents/research/retest_queue.py:41:cemeteried; NOT re-proposable until each entry's retest condition is met
+src/optionsr/agents/research/retest_queue.py:43:re-arms queued edges automatically on the next cycle). The gate verdicts
+src/optionsr/agents/research/retest_queue.py:44:recorded here STAND as measured — this queue changes their DISPOSITION only.
+src/optionsr/agents/research/retest_queue.py:51:def append_retest_entry(
+src/optionsr/agents/research/retest_queue.py:52:    queue_path: Path,
+src/optionsr/agents/research/retest_queue.py:63:    queued_by: str,
+src/optionsr/agents/research/retest_queue.py:66:    """Append one FAIL-PROVISIONAL entry (creates the queue with its header)."""
+src/optionsr/agents/research/retest_queue.py:69:    queue_path.parent.mkdir(parents=True, exist_ok=True)
+src/optionsr/agents/research/retest_queue.py:70:    if not queue_path.exists():
+src/optionsr/agents/research/retest_queue.py:71:        queue_path.write_text(_HEADER, encoding="utf-8")
+src/optionsr/agents/research/retest_queue.py:78:        "queued_at": now.date().isoformat(),
+src/optionsr/agents/research/retest_queue.py:79:        "queued_by": queued_by,
+src/optionsr/agents/research/retest_queue.py:81:        "retest_condition": {
+src/optionsr/agents/research/retest_queue.py:90:        f"\n## {edge_id} — {correlation_id} — queued {now.date().isoformat()}\n\n"
+src/optionsr/agents/research/retest_queue.py:93:    with queue_path.open("a", encoding="utf-8") as fh:
+src/optionsr/agents/research/retest_queue.py:95:    return queue_path
+src/optionsr/agents/research/retest_queue.py:98:def load_retest_entries(queue_path: Path) -> list[dict[str, object]]:
+src/optionsr/agents/research/retest_queue.py:102:    fail-safe skip (:func:`pending_retest_edge_ids`) survives a corrupted
+src/optionsr/agents/research/retest_queue.py:104:    if not Path(queue_path).is_file():
+src/optionsr/agents/research/retest_queue.py:108:    text = Path(queue_path).read_text(encoding="utf-8")
+src/optionsr/agents/research/retest_queue.py:124:def _preceding_heading_id(text: str, block_start: int) -> str | None:
+src/optionsr/agents/research/retest_queue.py:133:def pending_retest_edge_ids(
+src/optionsr/agents/research/retest_queue.py:134:    queue_path: Path,
+src/optionsr/agents/research/retest_queue.py:139:    """Edge ids whose retest condition is NOT yet met (the loop SKIPS these).
+src/optionsr/agents/research/retest_queue.py:142:    entry's recorded ``retest_condition`` (datasets x universe x window) against
+src/optionsr/agents/research/retest_queue.py:149:    for entry in load_retest_entries(queue_path):
+src/optionsr/agents/research/retest_queue.py:151:        cond = entry.get("retest_condition")
+src/optionsr/agents/research/edge_backlog.py:1:"""The options EDGE-DESIGN backlog (PR-Autonomous-Team-Wiring).
+src/optionsr/agents/research/edge_backlog.py:62:# continuous system_score. The system PRs add their own backlog entries; this
+src/optionsr/agents/research/edge_backlog.py:92:# orats_lake.CHAIN_UNIVERSE by tests/agents/research/test_edge_backlog.py —
+src/optionsr/agents/research/edge_backlog.py:110:class EdgeSpec:
+src/optionsr/agents/research/edge_backlog.py:182:    def __post_init__(self) -> None:
+src/optionsr/agents/research/edge_backlog.py:215:    def trigger_display(self) -> str:
+src/optionsr/agents/research/edge_backlog.py:227:    def blocked(self) -> bool:
+src/optionsr/agents/research/edge_backlog.py:231:    def blocked_reason(self) -> str:
+src/optionsr/agents/research/edge_backlog.py:249:# The 12 framework edges (seed backlog). Mechanisms are one-sentence stand-ins;
+src/optionsr/agents/research/edge_backlog.py:287:        # committed EDGE_BACKLOG.md header order by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:340:        # by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:394:        # header order by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:652:def seed_edge_ids() -> list[str]:
+src/optionsr/agents/research/edge_backlog.py:653:    """The canonical seed-backlog edge ids, in proposal order."""
+src/optionsr/agents/research/edge_backlog.py:657:def spec_for(edge_id: str) -> EdgeSpec | None:
+src/optionsr/agents/research/edge_backlog.py:662:def effective_readiness(spec: EdgeSpec) -> str:
+src/optionsr/agents/research/edge_backlog.py:690:def load_edge_ids(path: Path | str, *, fallback: Sequence[str] | None = None) -> list[str]:
+src/optionsr/agents/research/edge_backlog.py:694:    machine list the loop passes as ``backlog``. Falls back to the in-code
+src/optionsr/agents/research/edge_backlog.py:697:    backlog.
+scripts/research/run_loop_cycle.py:65:_CEMETERY_PATH = _REPO_ROOT / "data" / "cemetery.parquet"
+scripts/research/run_loop_cycle.py:69:# the retest queue is the loop's append-only FAIL-PROVISIONAL parking.
+scripts/research/run_loop_cycle.py:70:_CEMETERY_LIFTS_PATH = _REPO_ROOT / "data" / "cemetery_lifts.yaml"
+scripts/research/run_loop_cycle.py:72:_RETEST_QUEUE_PATH = _RESEARCH_DIR / "retest_queue.md"
+scripts/research/run_loop_cycle.py:98:def _date_env(name: str, default: dt.date) -> dt.date:
+scripts/research/run_loop_cycle.py:117:def _is_armed() -> bool:
+scripts/research/run_loop_cycle.py:124:def _load_script_module(path: Path, name: str) -> Any:
+scripts/research/run_loop_cycle.py:134:def _artifact_sha256(artifact_uri: str) -> dict[str, str]:
+scripts/research/run_loop_cycle.py:150:def _make_promote_fn() -> Callable[..., None]:
+scripts/research/run_loop_cycle.py:160:    def _promote(
+scripts/research/run_loop_cycle.py:185:def _make_trial_increment_fn(cid_holder: list[str] | None = None) -> Callable[[], int]:
+scripts/research/run_loop_cycle.py:200:    def _increment() -> int:
+scripts/research/run_loop_cycle.py:220:def _make_generated_family_seams() -> tuple[Callable[[int], int], Callable[..., int]]:
+scripts/research/run_loop_cycle.py:245:    def _count(local_grid_size: int) -> int:
+scripts/research/run_loop_cycle.py:253:    def _increment(*, grid_size: int, edge_id: str = "", correlation_id: str = "") -> int:
+scripts/research/run_loop_cycle.py:276:def _generative_armed() -> bool:
+scripts/research/run_loop_cycle.py:286:def _read_global_trial_count() -> int:
+scripts/research/run_loop_cycle.py:297:def _make_inventory_fn() -> Callable[[], Any]:
+scripts/research/run_loop_cycle.py:306:    def _column_stats(series: Any) -> Any:
+scripts/research/run_loop_cycle.py:319:    def _lake_stats() -> dict[str, dict[str, Any]]:
+scripts/research/run_loop_cycle.py:344:    def _system_stats() -> dict[str, dict[str, Any]]:
+scripts/research/run_loop_cycle.py:370:    def _inventory() -> Any:
+scripts/research/run_loop_cycle.py:387:def _push_evidence_ref(*, correlation_id: str = "prereg-push") -> None:
+scripts/research/run_loop_cycle.py:410:def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
+scripts/research/run_loop_cycle.py:413:    def _commit(path: Path, message: str) -> None:
+scripts/research/run_loop_cycle.py:436:def build_loop_config(*, enabled: bool) -> LoopConfig:
+scripts/research/run_loop_cycle.py:459:    from optionsr.agents.research.edge_backlog import load_edge_ids
+scripts/research/run_loop_cycle.py:468:    def _cid_factory() -> str:
+scripts/research/run_loop_cycle.py:492:            backlog_path=_BACKLOG_PATH,
+scripts/research/run_loop_cycle.py:500:            backlog_append_path=_BACKLOG_PATH,
+scripts/research/run_loop_cycle.py:516:        backlog=load_edge_ids(_BACKLOG_PATH),
+scripts/research/run_loop_cycle.py:518:        cemetery_path=_CEMETERY_PATH,
+scripts/research/run_loop_cycle.py:519:        cemetery_lifts_path=_CEMETERY_LIFTS_PATH,
+scripts/research/run_loop_cycle.py:521:        retest_queue_path=_RETEST_QUEUE_PATH,
+scripts/research/run_loop_cycle.py:541:def _mirror_after_cycle(correlation_id: str) -> None:
+scripts/research/run_loop_cycle.py:542:    """Best-effort S3 mirror of research artifacts after a cycle completes.
+scripts/research/run_loop_cycle.py:575:def main() -> int:
+scripts/research/run_loop_cycle.py:607:    def _capturing_factory() -> str:
+scripts/research/run_loop_cycle.py:639:    # Mirror evidence artifacts to S3 (best-effort; failure never changes return value).
+docs/architecture/autonomous_loop.md:14:   `EDGE_RESEARCH_CHARTER` backlog. **A proposal with no mechanism statement is dropped**
+docs/architecture/autonomous_loop.md:16:3. **Cemetery check** — skip dead cells (`data/cemetery.parquet`).
+docs/architecture/autonomous_loop.md:26:8. **Dispositions:** FAIL → cemetery-write the failures; UNDERPOWERED → no FAIL, no
+docs/architecture/autonomous_loop.md:27:   cemetery; ADVANCE → the Board.
+docs/architecture/autonomous_loop.md:82:### The retest queue — part of the ORATS-resume checklist (PR-DATA-TRUST-048)
+docs/architecture/autonomous_loop.md:85:`optionsr_logs/research/retest_queue.md` (`FAIL-PROVISIONAL (data coverage)`, ledger
+docs/architecture/autonomous_loop.md:86:event `research.fail_provisional_data`) instead of the cemetery — the deterministic
+docs/architecture/autonomous_loop.md:89:cemetery-skip mechanism) until their recorded gaps close. UNKNOWN coverage buries
+docs/architecture/autonomous_loop.md:93:**On ORATS resumption, the retest queue re-arms itself — the checklist is:**
+docs/architecture/autonomous_loop.md:99:3. **Conditions met → queued edges re-arm automatically next cycle** — no further
+docs/architecture/autonomous_loop.md:100:   operator action: `pending_retest_edge_ids` drops every entry whose recorded
+docs/architecture/autonomous_loop.md:102:   completed data. Sanctioned cemetery lifts (`data/cemetery_lifts.yaml`,
+docs/architecture/autonomous_loop.md:104:   THROUGH the queue, never straight to runnable.
+docs/architecture/autonomous_loop.md:128:`agents/research/edge_backlog.py`). `EdgeCampaignRunner` builds the exact trigger event series
+docs/architecture/autonomous_loop.md:152:`research.auto_promotion_record_written`, `research.cemetery_write`, `research.promotion`),
+docs/architecture/autonomous_loop.md:197:| `RESEARCH_MIRROR_DISABLED` | unset | Set `1`/`true`/`yes` (case-insensitive) to skip S3 mirror. See `docs/architecture/persistence.md`. |
+docs/architecture/autonomous_loop.md:219:- **`RESEARCH_MIRROR_DISABLED`** — disables the post-cycle S3 mirror in
+docs/architecture/autonomous_loop.md:221:  See `docs/architecture/persistence.md` for full details, S3 layout, and the

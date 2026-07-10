@@ -1,0 +1,67 @@
+# Stage 3 full-read audit
+     651 scripts/research/run_loop_cycle.py
+e0195dcb858e66b7aece6c0d079ada90fd1f5e3fb71fd6e0d3f6595a566b6e03  scripts/research/run_loop_cycle.py
+MISSING scripts/research/smoke_run_loop.py
+    1217 src/optionsr/agents/research/generated_hypothesis.py
+a1fc78caf6517e3da1d2335717a30007539b4176d2b71bf1f9bfebfe5fb6aeb9  src/optionsr/agents/research/generated_hypothesis.py
+    1081 src/optionsr/agents/research/campaign_runner.py
+471a7bedb091e55b816f6c63cf647de779b11855a5ed05bef2b92e6f0a60d1ca  src/optionsr/agents/research/campaign_runner.py
+      88 src/optionsr/agents/research/gate.py
+b7b74adc1075bbbc6cde940ca5d784d01fe6f90180a28ac59f0846815f13f37e  src/optionsr/agents/research/gate.py
+     602 src/optionsr/lib/afml/gates.py
+00e187c5c1ca94c5d38e739a233f8ca793600f1a80503ecf446011083f91dd3e  src/optionsr/lib/afml/gates.py
+     253 src/optionsr/agents/research/board.py
+28f0bd39486d859d6b8221ad4e5b0a316524e89fbd5695c713d2e960c0868fb1  src/optionsr/agents/research/board.py
+     368 src/optionsr/agents/research/reports.py
+897f8c53d3f82f7fb127bc105f70a950c78d9fe7993240faf4e936c18390f336  src/optionsr/agents/research/reports.py
+MISSING src/optionsr/agents/research/promote.py
+     464 src/optionsr/data/orats_lake.py
+cadbdf216057aa94f8f51c1089871fc3ffbbbb5a051d14314444041e86d97b57  src/optionsr/data/orats_lake.py
+      14 src/optionsr/lib/buckets.py
+bd421854ef12627d0b06b02884bb867b34c7ade8fbb0e6adcf870c72263c3696  src/optionsr/lib/buckets.py
+      35 src/optionsr/agents/research/memo/__init__.py
+37630bb0af568457a27046752f2ca5243f5f232c50a24a6aa08fb0243747f412  src/optionsr/agents/research/memo/__init__.py
+     182 src/optionsr/agents/research/memo/charts.py
+7b7404a8c6ea417b20cb56e2b959356a17c8969be7511a82f53769003cfe1508  src/optionsr/agents/research/memo/charts.py
+     419 src/optionsr/agents/research/memo/composer.py
+65304495d081ffae7bf404402d229fab282caa68bc70ca8853a7eb876412977e  src/optionsr/agents/research/memo/composer.py
+     129 src/optionsr/agents/research/memo/critique.py
+284a44725f197e09ec51cc86947e70634fba464b7f55772c2730cb4fc5b10a24  src/optionsr/agents/research/memo/critique.py
+     370 src/optionsr/agents/research/memo/empirics.py
+47a534f6bf8c5191a74d997fa08fe433a015e55b9c44c12c559a81367345f5f3  src/optionsr/agents/research/memo/empirics.py
+     144 src/optionsr/agents/research/memo/literature.py
+1369600058b7ccd8e58691fca1395207a07f3f7e90b1806faf0499ceee123f3c  src/optionsr/agents/research/memo/literature.py
+     108 src/optionsr/agents/broker/__init__.py
+528b9fca6f2d60a145d8af15e4048623a82325bf46f8834aea2a2d5a8903eac8  src/optionsr/agents/broker/__init__.py
+     142 src/optionsr/agents/broker/account_state.py
+826801530ac85956506fbb3fdb67202dd10ea4f23d6ac08ad82588c66a8b6dc2  src/optionsr/agents/broker/account_state.py
+     607 src/optionsr/agents/broker/alpaca_adapter.py
+c3cd4a226a0641a790df95fb10ace22745138a7213f15b9578b7001011211642  src/optionsr/agents/broker/alpaca_adapter.py
+     225 src/optionsr/agents/broker/config.py
+025fe6d8881e8b2b361d008bef23a40c387a472668487c23ca7978a96bd61e96  src/optionsr/agents/broker/config.py
+      55 src/optionsr/agents/broker/errors.py
+234ca34ab71993187ac91de7854601feb2e73dfddda6a4eb342bba7e0f2ef62a  src/optionsr/agents/broker/errors.py
+     275 src/optionsr/agents/broker/intent.py
+ac6f1be573dfab34629b7fe50eee15131eb31a6497784df02237064a2dac0a7b  src/optionsr/agents/broker/intent.py
+      68 src/optionsr/agents/broker/intent_strategy_loader.py
+54e32e33d64d5a7580845c5fab9433cdece6163c3b19b061e72e6a3807654887  src/optionsr/agents/broker/intent_strategy_loader.py
+     539 src/optionsr/agents/broker/monitor.py
+10f0fc4a2f0acfb47043b6f852323f0d940dcfa4030b522bf4d4c853c93fbe39  src/optionsr/agents/broker/monitor.py
+     403 src/optionsr/agents/broker/reconciliation.py
+dffeabcdcccdedcf35cf3701e449a70b03875c6b6b6fccdd253e9312e9af57dc  src/optionsr/agents/broker/reconciliation.py
+     185 src/optionsr/agents/broker/reconciliation_reader.py
+3d54aa342eea80d3da50e896a21c0cb8814adae650dd090c5dd51ebdd7fa429f  src/optionsr/agents/broker/reconciliation_reader.py
+     199 src/optionsr/agents/broker/reconciliation_schema.py
+235aff5dfbc207392760c83530ba27ee0eb1caace48221592c53a19b0932fc01  src/optionsr/agents/broker/reconciliation_schema.py
+     477 src/optionsr/agents/broker/risk.py
+cb0fd4e77da2878ed1f040519f8466df6b0fda8e1b672b7f2188abce034e6578  src/optionsr/agents/broker/risk.py
+     161 src/optionsr/agents/broker/risk_rules.py
+8629613e102327f94c954ce68504b862d26196b46bd670c72508430fda36d9d6  src/optionsr/agents/broker/risk_rules.py
+     340 src/optionsr/agents/broker/sizing.py
+576f08265e505d5a4b7900fee8f498605924f84790e9b6d63930e790461a56d6  src/optionsr/agents/broker/sizing.py
+     161 src/optionsr/agents/broker/sizing_rules.py
+4575ac53fa5c2b447389843b03bc2d6f0f7a3ae073aadcd3b2cb6baf60533531  src/optionsr/agents/broker/sizing_rules.py
+     209 src/optionsr/agents/broker/symbology.py
+18d8392946b8524b79dbae313b88df76efbdb901d4895ebb727121834b24178d  src/optionsr/agents/broker/symbology.py
+     413 src/optionsr/agents/broker/tastytrade_adapter.py
+37cfadfa6e63fa21a58d980f51b7858e90fb9eaa004256cb6ba2948aceb3cfd2  src/optionsr/agents/broker/tastytrade_adapter.py

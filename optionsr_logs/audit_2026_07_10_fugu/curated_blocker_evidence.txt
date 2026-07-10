@@ -1,0 +1,1152 @@
+# Curated blocker evidence (grep -Hn, S1-ready)
+
+## B1 Loop disabled/operator-armed/generative separately off
+scripts/research/run_loop_cycle.py:2:"""One autonomous research-loop cycle (PR-Autonomous-Team-Wiring). SHIPS DISABLED.
+scripts/research/run_loop_cycle.py:5:it). It is **disabled by default**: the loop never self-arms. Arming is a
+scripts/research/run_loop_cycle.py:8:  1. create the enable flag:   touch optionsr_logs/research/ENABLED
+scripts/research/run_loop_cycle.py:27:``anthropic`` SDK + ``ANTHROPIC_API_KEY`` in ``~/.optionsrr/.env`` when armed.
+scripts/research/run_loop_cycle.py:277:    """Whether generative mode is armed (PR-HYP-GEN-049).
+scripts/research/run_loop_cycle.py:280:    model flag — the operator arms self-proposing edges EXPLICITLY. Default OFF ->
+scripts/research/run_loop_cycle.py:283:    return os.environ.get("HYPOTHESIS_GENERATIVE", "").strip().lower() in ("1", "true", "yes")
+scripts/research/run_loop_cycle.py:485:    # PR-HYP-GEN-049: generative mode is armed by HYPOTHESIS_GENERATIVE only
+
+## B2 Zero-DTE charter/backlog hardcoded in production loop
+scripts/research/run_loop_cycle.py:56:_BACKLOG_PATH = _RESEARCH_DIR / "EDGE_BACKLOG.md"
+scripts/research/run_loop_cycle.py:57:_CHARTER_PATH = _REPO_ROOT / "docs" / "zero_dte" / "EDGE_RESEARCH_CHARTER.md"
+src/optionsr/agents/research/hypothesis.py:3:The quant agent draws the next edge from the EDGE_BACKLOG (the options
+src/optionsr/agents/research/hypothesis.py:8:dropped (returns ``None`` -> skip), per the EDGE_RESEARCH_CHARTER rule:
+src/optionsr/agents/research/edge_backlog.py:14:``optionsr_logs/research/EDGE_BACKLOG.md``. Each :class:`EdgeSpec` carries the
+src/optionsr/agents/research/edge_backlog.py:251:# persists, the falsifiable prediction) at prereg time per EDGE_RESEARCH_CHARTER.
+src/optionsr/agents/research/edge_backlog.py:287:        # committed EDGE_BACKLOG.md header order by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:339:        # Position pinned equal to the committed EDGE_BACKLOG.md header order
+src/optionsr/agents/research/edge_backlog.py:393:        # proposal order and is pinned equal to the committed EDGE_BACKLOG.md
+src/optionsr/agents/research/edge_backlog.py:691:    """Parse the ``EDGE-NN-...`` ids from the EDGE_BACKLOG.md headers.
+
+## B3 Hermes registry active but no physical quant directory/charter
+quants/_registry.yaml:3:  - id: hermes
+quants/_registry.yaml:4:    authority_class: llm_advisory
+quants/_registry.yaml:7:    status: active
+# find -Hn equivalent physical quants
+quants/.DS_Store
+quants/_registry.yaml
+quants/_template/README.md.template
+quants/_template/charter.yaml.template
+quants/_template/memos/.gitkeep
+quants/_template/soft_signals/.gitkeep
+quants/_template/strategies/.gitkeep
+
+## B4 Campaign runner hardwired to S005/retired sleeves and no generic sim
+src/optionsr/agents/research/campaign_runner.py:8:- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+src/optionsr/agents/research/campaign_runner.py:9:- ``optionsr.sleeves.A.debit_vertical_sim`` (long premium) + its ``CostModel``
+src/optionsr/agents/research/campaign_runner.py:74:_SIM_DISPATCH: dict[str, tuple[str, str]] = {
+src/optionsr/agents/research/campaign_runner.py:83:_STRUCTURES_WITH_ENGINE: frozenset[str] = frozenset(_SIM_DISPATCH)
+src/optionsr/agents/research/campaign_runner.py:763:        override_attr, default_attr = _SIM_DISPATCH[spec.structure]
+src/optionsr/agents/research/campaign_runner.py:950:        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+src/optionsr/agents/research/campaign_runner.py:966:        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+src/optionsr/agents/research/campaign_runner.py:967:            simulate_iron_condor_pnl,
+src/optionsr/agents/research/campaign_runner.py:970:        return simulate_iron_condor_pnl
+src/optionsr/agents/research/campaign_runner.py:973:        from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:975:        return simulate_debit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:978:        from optionsr.sleeves.A.long_call_sim import simulate_long_call_pnl
+src/optionsr/agents/research/campaign_runner.py:980:        return simulate_long_call_pnl
+src/optionsr/agents/research/campaign_runner.py:983:        from optionsr.sleeves.A.long_put_sim import simulate_long_put_pnl
+src/optionsr/agents/research/campaign_runner.py:985:        return simulate_long_put_pnl
+src/optionsr/agents/research/campaign_runner.py:988:        from optionsr.sleeves.A.put_debit_vertical_sim import simulate_put_debit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:990:        return simulate_put_debit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:993:        from optionsr.sleeves.A.call_credit_vertical_sim import simulate_call_credit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:995:        return simulate_call_credit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:998:        from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:1000:        return simulate_put_credit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:1003:        from optionsr.sleeves.A.debit_vertical_sim import CostModel
+tests/agents/research/test_dispatch_table.py:3:(1) ``_SIM_DISPATCH`` and ``_STRUCTURES_WITH_ENGINE`` stay in lock-step and every
+tests/agents/research/test_dispatch_table.py:21:    _SIM_DISPATCH,
+tests/agents/research/test_dispatch_table.py:37:    assert _STRUCTURES_WITH_ENGINE == frozenset(_SIM_DISPATCH)
+tests/agents/research/test_dispatch_table.py:39:    assert set(_SIM_DISPATCH) == {"iron_condor", "debit_vertical", *NEW_STRUCTURES}
+tests/agents/research/test_dispatch_table.py:47:    for structure, (override_attr, default_attr) in _SIM_DISPATCH.items():
+tests/agents/research/test_dispatch_table.py:208:    from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+tests/agents/research/test_dispatch_table.py:214:        return simulate_debit_vertical_pnl(triggers, **kwargs)  # type: ignore[arg-type]
+tests/agents/research/test_dispatch_table.py:268:    from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+tests/agents/research/test_dispatch_table.py:274:        return simulate_put_credit_vertical_pnl(triggers, **kwargs)  # type: ignore[arg-type]
+tests/sleeves/test_spec.py:171:        ({"structures": ["calendar", "iron_condor"]}, "no wired campaign engine"),
+tests/sleeves/test_spec.py:172:        ({"structures": ["butterfly"]}, "no wired campaign engine"),
+
+## B5 ORATS loader bucket/path assumptions vs current bucket layout
+src/optionsr/data/orats_lake.py:8:    s3://optionsrr-orats-569016464204/historical/
+src/optionsr/data/orats_lake.py:9:        {ticker}/{dataset}/yyyy=YYYY/mm=MM/{ticker}_{dataset}_{YYYY-MM}.parquet
+src/optionsr/data/orats_lake.py:11:This module **reads** those already-backfilled parquets — it is the research-side
+src/optionsr/data/orats_lake.py:12:read path, distinct from the REST API-fetch clients under ``data/historical/``
+src/optionsr/data/orats_lake.py:21:  (``cores dailies hvs ivrank monies_forecast monies_implied strikes summaries``).
+src/optionsr/data/orats_lake.py:22:* :func:`load_chain` — convenience wrapper for ``dataset="strikes"`` (the option
+src/optionsr/data/orats_lake.py:26:(``atm_iv_30d`` ≈ 10.7) while ``summaries`` / ``strikes`` IV are *decimals*
+src/optionsr/data/orats_lake.py:37:* ``strikes`` are **as-traded / RAW** — they track the raw underlying. For moneyness,
+src/optionsr/data/orats_lake.py:44:the live parquets by the integrity audit (``scripts/audit_research_lake.py``). If the
+src/optionsr/data/orats_lake.py:70:    "DATASETS",
+src/optionsr/data/orats_lake.py:74:    "load_chain",
+src/optionsr/data/orats_lake.py:81:LAKE_OUT = f"s3://{LAKE_BUCKET}/historical/"
+src/optionsr/data/orats_lake.py:84:DATASETS: frozenset[str] = frozenset(
+src/optionsr/data/orats_lake.py:92:        "strikes",
+src/optionsr/data/orats_lake.py:97:#: ETFs that carry full option chains (the ``strikes`` dataset). Single names in the
+src/optionsr/data/orats_lake.py:98:#: lake carry ``dailies`` only — requesting ``strikes`` for them raises
+src/optionsr/data/orats_lake.py:103:#: ``strikes`` dataset, so all 22 are admitted here; the integrity audit emits the
+src/optionsr/data/orats_lake.py:124:    """Raised when ``strikes`` (the chain) is requested for a non-chain ticker."""
+src/optionsr/data/orats_lake.py:132:    """Read one parquet partition from S3, or ``None`` if the key is absent.
+src/optionsr/data/orats_lake.py:143:            logger.debug("lake partition absent: s3://%s/%s", bucket, key)
+src/optionsr/data/orats_lake.py:146:    return pd.read_parquet(io.BytesIO(resp["Body"].read()))
+src/optionsr/data/orats_lake.py:150:    """Read one parquet partition from a local/``file://`` mirror, or ``None``."""
+src/optionsr/data/orats_lake.py:153:    return pd.read_parquet(path)
+src/optionsr/data/orats_lake.py:159:    tmp = cache_path.with_suffix(".parquet.tmp")
+src/optionsr/data/orats_lake.py:160:    df.to_parquet(tmp)
+src/optionsr/data/orats_lake.py:188:# change. The on-disk parquet is untouched — this is a read-time enrichment, never
+src/optionsr/data/orats_lake.py:191:# Lake schema (audited 2026-06-08 against SPY/monies_forecast parquets):
+src/optionsr/data/orats_lake.py:368:        dataset: one of :data:`DATASETS`.
+src/optionsr/data/orats_lake.py:370:        out_uri: lake root, ``s3://bucket/historical/`` or ``file:///abs/historical-root``.
+src/optionsr/data/orats_lake.py:380:        ValueError: ``dataset`` not in :data:`DATASETS`, or a partition is missing an
+src/optionsr/data/orats_lake.py:382:        NonChainTickerError: ``dataset == "strikes"`` for a non-chain ticker.
+src/optionsr/data/orats_lake.py:385:    if dataset not in DATASETS:
+src/optionsr/data/orats_lake.py:386:        raise ValueError(f"unknown dataset {dataset!r}; expected one of {sorted(DATASETS)}")
+src/optionsr/data/orats_lake.py:387:    if dataset == "strikes" and tk not in CHAIN_UNIVERSE:
+src/optionsr/data/orats_lake.py:389:            f"{tk} has no option chain in the lake — the chain (strikes) universe is "
+src/optionsr/data/orats_lake.py:391:            f"'dailies' only. Requested strikes for {tk}."
+src/optionsr/data/orats_lake.py:403:            df = pd.read_parquet(cache_path)
+src/optionsr/data/orats_lake.py:441:def load_chain(
+src/optionsr/data/orats_lake.py:450:    """Read the EOD option chain (``strikes``) for ``ticker`` over ``[start, end]``.
+src/optionsr/data/orats_lake.py:452:    Thin wrapper over :func:`load_iv` with ``dataset="strikes"``; inherits the
+src/optionsr/data/orats_lake.py:457:        "strikes",
+src/optionsr/lib/buckets.py:10:# other code imports OPTIONSRR_RESEARCH_BUCKET from here.
+src/optionsr/lib/buckets.py:11:OPTIONSRR_RESEARCH_BUCKET: str = os.environ.get(
+src/optionsr/lib/buckets.py:12:    "OPTIONSRR_RESEARCH_BUCKET",
+src/optionsr/data/query_lake.py:49:from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/data/query_lake.py:66:DEFAULT_S3_BUCKET = OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/data/query_lake.py:73:    "orats-strikes/by-ticker/",
+src/optionsr/data/query_lake.py:139:    def _read_parquet(self, s3_key: str) -> pd.DataFrame:
+src/optionsr/data/query_lake.py:152:            return pd.read_parquet(cache_path)
+src/optionsr/data/query_lake.py:163:        return pd.read_parquet(io.BytesIO(obj["Body"].read()))
+src/optionsr/data/query_lake.py:175:            return pd.read_parquet(cache_path)
+src/optionsr/data/query_lake.py:179:        """Return (s3_key, cache_path|None, served_from) for an orats-strikes partition."""
+src/optionsr/data/query_lake.py:180:        s3_key = f"orats-strikes/by-ticker/{ticker}/{trade_date.year}.parquet"
+src/optionsr/data/query_lake.py:188:        import pyarrow.parquet as pq
+src/optionsr/data/query_lake.py:209:        self, substrate: str = "orats-strikes", *, now: datetime | None = None
+src/optionsr/data/query_lake.py:265:            frames.append(self._read_parquet(f"massive-stocks/by-ticker/{ticker}/{yr}.parquet"))
+src/optionsr/data/query_lake.py:281:            frames.append(self._read_parquet(f"massive-indices/by-symbol/{symbol}/{yr}.parquet"))
+src/optionsr/data/query_lake.py:291:    def strikes(
+src/optionsr/data/query_lake.py:298:        """Read ORATS strikes chain for ticker on trade_date.
+src/optionsr/data/query_lake.py:303:        df = self._strikes_raw(ticker, trade_date)
+src/optionsr/data/query_lake.py:315:    def _strikes_raw(self, ticker: str, trade_date: date) -> pd.DataFrame:
+src/optionsr/data/query_lake.py:316:        df = self._read_parquet(f"orats-strikes/by-ticker/{ticker}/{trade_date.year}.parquet")
+src/optionsr/data/query_lake.py:358:        df = self._strikes_raw(ticker, trade_date)
+src/optionsr/data/query_lake.py:388:        df = self._strikes_raw(ticker, trade_date)
+src/optionsr/data/query_lake.py:427:            df = self._read_cache_only(f"orats-strikes/by-ticker/{ticker}/{yr}.parquet")
+src/optionsr/data/query_lake.py:467:                f"no cached orats-strikes partition for {ticker} {trade_date.year}; "
+src/optionsr/data/query_lake.py:486:            "source": "orats-strikes",
+# S3 top-level/prefix sample
+# S3 bucket layout probe (read/list only)
+## aws version
+aws-cli/2.34.25 Python/3.14.3 Darwin/25.5.0 source/arm64
+## canonical bucket top-level
+                           PRE _manifests/
+                           PRE massive-stocks/
+                           PRE massive/
+                           PRE orats/
+## recursive first 300
+2026-07-05 19:32:00      75715 _manifests/ingest_703_indices_2026-07-05.json
+2026-07-06 10:03:53     525969 _manifests/ingest_703_orats_2026-07-06.json
+2026-07-04 10:57:36    1344076 _manifests/ingest_703_stocks_2026-07-04.json
+2026-07-06 22:03:15        219 _manifests/massive-stocks.sha256
+2026-07-06 22:03:01  148153709 massive-stocks/corpactions/dividends.parquet
+2026-07-06 20:38:09    2180768 massive-stocks/corpactions/splits.parquet
+2026-07-04 13:43:52      76440 massive/us_indices/day_aggs_v1/2023/02/2023-02-14.csv.gz
+2026-07-04 13:43:55     343035 massive/us_indices/day_aggs_v1/2023/02/2023-02-15.csv.gz
+2026-07-04 13:43:54     338919 massive/us_indices/day_aggs_v1/2023/02/2023-02-16.csv.gz
+2026-07-04 13:43:56     340055 massive/us_indices/day_aggs_v1/2023/02/2023-02-17.csv.gz
+2026-07-04 13:43:55     248435 massive/us_indices/day_aggs_v1/2023/02/2023-02-20.csv.gz
+2026-07-04 13:43:55     330049 massive/us_indices/day_aggs_v1/2023/02/2023-02-21.csv.gz
+2026-07-04 13:43:59     346309 massive/us_indices/day_aggs_v1/2023/02/2023-02-22.csv.gz
+2026-07-04 13:44:02     346978 massive/us_indices/day_aggs_v1/2023/02/2023-02-23.csv.gz
+2026-07-04 13:43:55     329849 massive/us_indices/day_aggs_v1/2023/02/2023-02-24.csv.gz
+2026-07-04 13:43:54     340609 massive/us_indices/day_aggs_v1/2023/02/2023-02-27.csv.gz
+2026-07-04 13:43:56     344216 massive/us_indices/day_aggs_v1/2023/02/2023-02-28.csv.gz
+2026-07-04 13:43:54     343119 massive/us_indices/day_aggs_v1/2023/03/2023-03-01.csv.gz
+2026-07-04 13:43:55     344182 massive/us_indices/day_aggs_v1/2023/03/2023-03-02.csv.gz
+2026-07-04 13:43:55     338097 massive/us_indices/day_aggs_v1/2023/03/2023-03-03.csv.gz
+2026-07-04 13:43:55     348530 massive/us_indices/day_aggs_v1/2023/03/2023-03-06.csv.gz
+2026-07-04 13:43:55     348907 massive/us_indices/day_aggs_v1/2023/03/2023-03-07.csv.gz
+2026-07-04 13:43:56     354504 massive/us_indices/day_aggs_v1/2023/03/2023-03-08.csv.gz
+2026-07-04 13:43:57     354384 massive/us_indices/day_aggs_v1/2023/03/2023-03-09.csv.gz
+2026-07-04 13:44:01     345474 massive/us_indices/day_aggs_v1/2023/03/2023-03-10.csv.gz
+2026-07-04 13:43:55     352550 massive/us_indices/day_aggs_v1/2023/03/2023-03-13.csv.gz
+
+## B6 Gate four thresholds and multiplicity fail-closed
+src/optionsr/lib/afml/gates.py:77:# --- pre-registered thresholds (LOCK-027; defined ONCE, here) -----------------
+src/optionsr/agents/research/gate.py:25:# Named ship thresholds, imported from lib/afml (display/record only; never a
+src/optionsr/agents/research/generated_manifest.py:17:* **read-before-gate** — :func:`family_count_including` reads the on-disk count
+src/optionsr/agents/research/generated_manifest.py:45:    "GeneratedManifestResetError",
+src/optionsr/agents/research/generated_manifest.py:49:    "family_count_including",
+src/optionsr/agents/research/generated_manifest.py:58:# Board ratifies). This is a methodology selector, not a gate threshold literal.
+src/optionsr/agents/research/generated_manifest.py:72:class GeneratedManifestResetError(RuntimeError):
+src/optionsr/agents/research/generated_manifest.py:208:    Raises :class:`GeneratedManifestResetError` if EITHER working-tree counter is
+src/optionsr/agents/research/generated_manifest.py:231:        raise GeneratedManifestResetError(
+src/optionsr/agents/research/generated_manifest.py:242:def family_count_including(
+src/optionsr/agents/research/generated_manifest.py:258:    When ``repo_root`` is given (production), the fail-closed monotonic guard
+src/optionsr/agents/research/generated_manifest.py:260:    below the committed high-water mark raises :class:`GeneratedManifestResetError`
+src/optionsr/agents/research/generated_manifest.py:289:    added synthetically by :func:`family_count_including`); the NEXT generated
+scripts/research/run_loop_cycle.py:156:    so ``current_live`` stays unreachable (fail-closed allowlist in promote.py).
+scripts/research/run_loop_cycle.py:220:def _make_generated_family_seams() -> tuple[Callable[[int], int], Callable[..., int]]:
+scripts/research/run_loop_cycle.py:235:      ``GeneratedManifestResetError``, which the loop turns into a critical-anomaly
+scripts/research/run_loop_cycle.py:246:        return generated_manifest.family_count_including(
+scripts/research/run_loop_cycle.py:473:    _gen_count, _gen_increment = _make_generated_family_seams()
+scripts/research/run_loop_cycle.py:531:        generated_family_count_fn=_gen_count,
+
+## B7 Board reviewer Fable/three seats/hash log
+scripts/research/run_loop_cycle.py:20:  decides (``evaluate_gate``, binding) -> on a survivor the three-Opus Board
+scripts/research/run_loop_cycle.py:21:  signs off (``ClaudeBoardReviewer`` x3) -> an edge report is written -> a
+scripts/research/run_loop_cycle.py:37:import hashlib
+scripts/research/run_loop_cycle.py:69:# the retest queue is the loop's append-only FAIL-PROVISIONAL parking.
+scripts/research/run_loop_cycle.py:140:            digest = hashlib.sha256(p.read_bytes()).hexdigest()
+scripts/research/run_loop_cycle.py:142:    # Non-file artifact: hash the URI string so the required-sha invariant holds.
+scripts/research/run_loop_cycle.py:144:        artifact_uri.rsplit("/", 1)[-1] or "artifact": hashlib.sha256(
+scripts/research/run_loop_cycle.py:388:    """Best-effort push of HEAD to the append-only evidence branch.
+scripts/research/run_loop_cycle.py:424:            # After a successful commit, push to the append-only evidence branch
+scripts/research/run_loop_cycle.py:456:    from optionsr.agents.research.board import ClaudeBoardReviewer
+scripts/research/run_loop_cycle.py:475:    reviewers = {
+scripts/research/run_loop_cycle.py:476:        role: ClaudeBoardReviewer(agent_prompt_dir=_AGENT_PROMPT_DIR, audits_dir=_AUDITS_DIR)
+scripts/research/run_loop_cycle.py:477:        for role in ("auditor", "tester", "risk")
+scripts/research/run_loop_cycle.py:500:            backlog_append_path=_BACKLOG_PATH,
+scripts/research/run_loop_cycle.py:536:        board_on_every_cycle=os.environ.get("RESEARCH_BOARD_EVERY_CYCLE", "").strip().lower()
+src/optionsr/agents/research/board.py:1:"""Unanimous three-Opus Board sign-off + auto-promotion record (LOCK-030 D2/D3).
+src/optionsr/agents/research/board.py:3:On a four-metric-clearing survivor the loop spawns the three Group C Opus
+src/optionsr/agents/research/board.py:9:The §16-satisfying artifact for the paper tier is the append-only, hash-logged
+src/optionsr/agents/research/board.py:10:auto-promotion record carrying the three verdicts + report URIs + the gate
+src/optionsr/agents/research/board.py:16:import hashlib
+src/optionsr/agents/research/board.py:34:    "ClaudeBoardReviewer",
+src/optionsr/agents/research/board.py:35:    "parse_board_verdict",
+src/optionsr/agents/research/board.py:36:    "run_board",
+src/optionsr/agents/research/board.py:42:BOARD_ROLE = "board_reviewer"
+src/optionsr/agents/research/board.py:45:def parse_board_verdict(text: str) -> str:
+src/optionsr/agents/research/board.py:61:def run_board(reviewers: Mapping[str, BoardReviewer], *, context: str) -> BoardOutcome:
+src/optionsr/agents/research/board.py:62:    """Run the three reviewers independently and aggregate. Unanimity required.
+src/optionsr/agents/research/board.py:72:            verdicts.append(
+src/optionsr/agents/research/board.py:82:            verdicts.append(
+src/optionsr/agents/research/board.py:92:            verdicts.append(
+src/optionsr/agents/research/board.py:110:    board: BoardOutcome,
+src/optionsr/agents/research/board.py:113:    """Write the append-only, hash-logged auto-promotion record.
+src/optionsr/agents/research/board.py:115:    The record carries the three Board verdicts + report URIs + the four-metric
+src/optionsr/agents/research/board.py:116:    gate result + the campaign correlation_id. Its sha256 is appended to
+src/optionsr/agents/research/board.py:117:    ``HASHLOG.txt`` (append-only, sha256sum-style) so the signed record is
+src/optionsr/agents/research/board.py:146:        "## Three-Opus Board sign-off (unanimous PASS required)",
+src/optionsr/agents/research/board.py:148:    for v in board.verdicts:
+src/optionsr/agents/research/board.py:149:        lines.append(f"- **{v.role}**: {v.verdict} — {v.report_uri or '(no uri)'}")
+src/optionsr/agents/research/board.py:151:            lines.append(f"  - {v.rationale}")
+src/optionsr/agents/research/board.py:154:        f"**Unanimous PASS:** {board.unanimous_pass}",
+src/optionsr/agents/research/board.py:157:        "`current_live` requires a future live-risk LOCK + human Opus signatures + operator merge.",
+src/optionsr/agents/research/board.py:163:    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+src/optionsr/agents/research/board.py:164:    hashlog = records_dir / "HASHLOG.txt"
+src/optionsr/agents/research/board.py:165:    with hashlog.open("a", encoding="utf-8") as fh:
+src/optionsr/agents/research/board.py:170:class ClaudeBoardReviewer:
+src/optionsr/agents/research/board.py:171:    """Production reviewer: one Opus Board agent calling Claude headless.
+src/optionsr/agents/research/board.py:251:        verdict = parse_board_verdict(text)
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:19:1. **Fable 5 was decommissioned then reactivated.** During the decommissioning period, PR #160 was drafted to repoint hypothesis_agent + board_reviewer from Fable 5 → Opus 4.8. On 2026-07-03 Anthropic reactivated Fable 5; PR #187 flipped `FABLE5_HYPOTHESIS` and `FABLE5_BOARD` feature-flag defaults `false → true`, and PR #160 was superseded by PR #187 (closed as no-longer-needed).
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:22:This amendment closes both. It does **not** modify LOCK-040's per-quant operational charter, LOCK-040 am-001's research governance, or the L1–L6 runtime trading stack. It codifies runtime model authority for the three research-loop roles as doctrine, so subsequent model transitions (upgrades, decommissioning, emergency fallbacks) are gated by LOCK-amendment rather than by silent flag edits.
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:34:The three research-loop roles are bound to Fable 5 as **primary**, Opus 4.8 as **fallback**, per the following table. This table is the doctrine source of truth; `config/claude_models.yaml` and `models/registry.yaml` are the operational reflection generated via `scripts/promote.py` (LOCK-002 sole-writer discipline).
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:39:| `board_reviewer` | `claude-fable-5` | `claude-opus-4-8` | `FABLE5_BOARD` | `true` | Board review of submitted hypotheses; three-model concurrence per LOCK-040 |
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:42:**Effective behavior:** all three roles call Fable 5 on every generative or review run with no operator flag flip required. Silent fallback to Opus 4.8 is permitted **only** on Anthropic API outage or Fable 5 decommissioning event; any such fallback must be logged to `optionsr_logs/audits/model_fallback_<YYYY-MM-DD>.md` with reason and duration.
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:44:**Audit-log durability note:** `optionsr_logs/audits/` is currently gitignored (`.git/info/exclude:27`). Fallback logs written there are ephemeral working-copy artifacts, not durable evidence. For any fallback event material to advancement-gate decisions or strategy provenance, the operator must ALSO capture the event in a committed decision artifact (`optionsr_logs/decisions/<yyyy-mm-dd>_model_fallback.md` or an appended entry to the standing status log). This preserves D40-scoped durability for material events; the ignored audit log remains for high-frequency operational noise.
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:46:**Doctrine authority:** this table. Any change to primary/fallback/flag-default for any of the three roles requires a LOCK-040 amendment (am-003 or later), not a config-file edit. `scripts/promote.py` is the only writer to the yaml files (LOCK-002).
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:63:- **Decommission-with-no-successor** (Anthropic sunsets Fable 5 with no replacement yet available) is a HALT condition for the research loop. The operator drafts an emergency am-N repointing all three roles to Opus 4.8 (or the then-current best available Anthropic model) as both primary AND documented-degradation fallback, with a K-entry opened for successor identification.
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:90:Upon ratification, append to `optionsr_logs/decisions/lock_manifest.txt`:
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:121:- **PR #160** — superseded by PR #187; historical record of decommissioning-era Opus repoint.
+docs/architecture/autonomous_loop.md:4:unanimous three-Opus Board sign-off → **self-promote to `current_paper`** → self-launch
+docs/architecture/autonomous_loop.md:28:9. **Survivor → unanimous three-Opus Board sign-off** → write the auto-promotion record →
+docs/architecture/autonomous_loop.md:33:The **deterministic recompute + the four-metric gate is the binding pass/fail**. The three
+docs/architecture/autonomous_loop.md:35:are **veto-only**: all three must PASS (unanimity, per §6.3), but they can **never** turn a
+docs/architecture/autonomous_loop.md:41:Manual §16 requires three Opus signatures before paper entry. LOCK-030 amends §16 **for the
+docs/architecture/autonomous_loop.md:42:`current_paper` tier only** so those three signatures may be produced **autonomously** by
+docs/architecture/autonomous_loop.md:43:the loop's Board agents. The signed record is the append-only, **hash-logged**
+docs/architecture/autonomous_loop.md:45:(three verdicts + report URIs + gate result + correlation id; sha256 in `HASHLOG.txt`).
+docs/architecture/autonomous_loop.md:46:`current_live` is carved OUT: it keeps human Opus signatures + operator merge + a future
+docs/architecture/autonomous_loop.md:114:`EdgeCampaignRunner`, three `ClaudeBoardReviewer`, the edge-report writer, and a `promote.py`
+docs/architecture/autonomous_loop.md:126:across three sources: vol-pricing (ORATS lake), dealer-flow (UW GEX/flow), and multi-signal
+docs/architecture/autonomous_loop.md:141:The Hypothesis agent and the three Board reviewers call Claude headless and authenticate via
+docs/architecture/autonomous_loop.md:151:`research.campaign_launched`, `research.gate_result`, `research.board_verdict`,
+docs/architecture/autonomous_loop.md:199:| `RESEARCH_BOARD_EVERY_CYCLE` | unset (off) | Set `1`/`true`/`yes` (case-insensitive) to run the three-Opus Board on every cycle — including FAIL/UNDERPOWERED/BLOCKED outcomes — for richer reports. **Cost: ~3 Opus calls/cycle.** Board is still report-only; the deterministic gate stays binding. Wired via `build_loop_config` in `run_loop_cycle.py`. |
+
+## B8 A1 report ownership/promote path
+scripts/research/run_loop_cycle.py:22:  survivor self-promotes to ``current_paper`` (paper ONLY).
+scripts/research/run_loop_cycle.py:24:Safety (unchanged): the loop self-promotes to ``current_paper`` ONLY (it passes
+scripts/research/run_loop_cycle.py:25:``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
+scripts/research/run_loop_cycle.py:68:# coverage registry are operator/harvest-PR-merged (the loop only READS them);
+scripts/research/run_loop_cycle.py:79:# PR-HYP-GEN-049 generative-mode seams. The registry (durable GEN--id ->
+scripts/research/run_loop_cycle.py:150:def _make_promote_fn() -> Callable[..., None]:
+scripts/research/run_loop_cycle.py:151:    """Adapter: the loop calls promote_fn(**kwargs); promote() needs force + sha256.
+scripts/research/run_loop_cycle.py:153:    Loads ``scripts/promote.py`` in-process and calls its ``promote()`` (the sole
+scripts/research/run_loop_cycle.py:154:    registry writer; it commits with its own ``promote.py`` git trailer). The loop
+scripts/research/run_loop_cycle.py:155:    only ever passes ``slot='current_paper'`` + ``initiated_by='research_loop'``,
+scripts/research/run_loop_cycle.py:156:    so ``current_live`` stays unreachable (fail-closed allowlist in promote.py).
+scripts/research/run_loop_cycle.py:158:    promote_mod = _load_script_module(_REPO_ROOT / "scripts" / "promote.py", "_loop_promote_mod")
+scripts/research/run_loop_cycle.py:160:    def _promote(
+scripts/research/run_loop_cycle.py:168:        promoted_by: str | None,
+scripts/research/run_loop_cycle.py:170:        promote_mod.promote(
+scripts/research/run_loop_cycle.py:176:            force=True,
+scripts/research/run_loop_cycle.py:179:            promoted_by=promoted_by,
+scripts/research/run_loop_cycle.py:182:    return _promote
+scripts/research/run_loop_cycle.py:302:    (reads the registry yaml). Samplers fail SOFT (a dataset that cannot load is
+scripts/research/run_loop_cycle.py:347:        from optionsr.sleeves.registry import (
+scripts/research/run_loop_cycle.py:380:            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+scripts/research/run_loop_cycle.py:462:    from optionsr.agents.research.reports import write_edge_report
+scripts/research/run_loop_cycle.py:498:            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+scripts/research/run_loop_cycle.py:499:            generated_registry_path=_GENERATED_EDGES_REGISTRY,
+scripts/research/run_loop_cycle.py:511:            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+scripts/research/run_loop_cycle.py:514:        promote_fn=_make_promote_fn(),
+scripts/research/run_loop_cycle.py:520:        coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+scripts/research/run_loop_cycle.py:525:        report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
+scripts/research/run_loop_cycle.py:637:        print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
+src/optionsr/agents/research/reports.py:40:__all__ = ["edge_report_path", "write_edge_report"]
+src/optionsr/agents/research/reports.py:44:    "promoted": "PROMOTED to `current_paper` for forward (paper) calibration.",
+src/optionsr/agents/research/reports.py:129:def write_edge_report(
+src/optionsr/agents/research/reports.py:362:        "**paper-trading phase** that begins only after promotion to `current_paper`; "
+scripts/promote.py:1:"""scripts/promote.py — sole legal writer for ``models/registry.yaml``.
+scripts/promote.py:9:``promote.py`` does **not** upload artifacts — it only records the URI.  Both
+scripts/promote.py:15:    python scripts/promote.py \\
+scripts/promote.py:16:        --slot current_paper \\
+scripts/promote.py:26:    python scripts/promote.py \\
+scripts/promote.py:27:        --slot current_paper \\
+scripts/promote.py:35:current_paper   — paper-trading slot; default promotion target
+scripts/promote.py:36:current_live    — live slot; requires Board PASS + Charles approval upstream
+scripts/promote.py:41:After writing ``models/registry.yaml`` the script creates a git commit whose
+scripts/promote.py:42:message carries the ``X-Promoted-By: promote.py`` trailer required by
+scripts/promote.py:43:``.github/workflows/registry_guard.yml`` (LOCK-002).
+scripts/promote.py:54:registry.
+scripts/promote.py:75:| promoted_at      | ALWAYS preserve (immutable)| preserve                     |
+scripts/promote.py:82:``origin/main``) that touches ``models/registry.yaml``.  If any commit that is
+scripts/promote.py:84:aborts — ``promote.py`` must own the only diff to that file on any given branch.
+scripts/promote.py:89:``current_paper`` or ``current_live`` slots (at least one is required for
+scripts/promote.py:91:the registry entry.  In ``--amend`` mode sha256 entries are merged (existing
+scripts/promote.py:104:LOCK-001 (three-group invariants — Infra owns registry write path)
+scripts/promote.py:105:LOCK-002 (``models/registry.yaml`` is the A→B firewall; only promote.py writes)
+scripts/promote.py:129:REGISTRY_PATH = REPO_ROOT / "models" / "registry.yaml"
+scripts/promote.py:132:VALID_SLOTS = {"current_paper", "current_live", "cemetery"}
+scripts/promote.py:135:SHA256_REQUIRED_SLOTS = {"current_paper", "current_live"}
+scripts/promote.py:137:# Per-fold metrics legally storable in registry entries.
+scripts/promote.py:153:def _load_registry() -> dict[str, Any]:
+scripts/promote.py:154:    """Read the current registry YAML.  Returns an empty skeleton if the file
+scripts/promote.py:157:        return {"current_paper": {}, "current_live": {}, "cemetery": {}}
+scripts/promote.py:161:        return {"current_paper": {}, "current_live": {}, "cemetery": {}}
+scripts/promote.py:164:            f"models/registry.yaml top-level must be a mapping, got {type(data).__name__}"
+scripts/promote.py:172:def _write_registry_atomic(data: dict[str, Any]) -> None:
+scripts/promote.py:173:    """Write *data* to ``models/registry.yaml`` atomically via a temp file."""
+scripts/promote.py:176:        dir=REGISTRY_PATH.parent, prefix=".registry_tmp_", suffix=".yaml"
+scripts/promote.py:204:def _branch_commits_touching_registry() -> list[str]:
+scripts/promote.py:206:    touched ``models/registry.yaml``.  Returns an empty list if origin/main
+scripts/promote.py:213:        "models/registry.yaml",
+scripts/promote.py:222:def _commit_has_promote_trailer(sha: str) -> bool:
+scripts/promote.py:223:    """Return True if the commit message for *sha* carries the promote.py trailer."""
+scripts/promote.py:229:            "Signed-off-by: promote.py",
+scripts/promote.py:230:            "X-Promoted-By: promote.py",
+scripts/promote.py:236:def _check_registry_ownership() -> None:
+scripts/promote.py:237:    """Abort if any commit on this branch already touched registry.yaml
+scripts/promote.py:238:    without the promote.py trailer — that would mean a foreign writer got in."""
+scripts/promote.py:239:    commits = _branch_commits_touching_registry()
+scripts/promote.py:241:        if not _commit_has_promote_trailer(sha):
+scripts/promote.py:243:                f"ABORT: commit {sha[:12]} modified models/registry.yaml without "
+scripts/promote.py:244:                "an 'X-Promoted-By: promote.py' trailer. "
+scripts/promote.py:245:                "promote.py must be the sole writer on this branch (LOCK-002).",
+scripts/promote.py:251:def _git_commit_registry(key: str, slot: str, mode: str = "create") -> str:
+scripts/promote.py:252:    """Stage models/registry.yaml and commit with the required trailers.
+scripts/promote.py:255:    - ``"create"`` (default): only ``X-Promoted-By: promote.py``
+scripts/promote.py:256:    - ``"force"``: only ``X-Promoted-By: promote.py``
+scripts/promote.py:257:    - ``"amend"``: ``X-Promoted-By: promote.py`` + ``X-Promote-Mode: amend``
+scripts/promote.py:262:    msg = f"promote(registry): {slot}.{key} via scripts/promote.py (LOCK-002)"
+scripts/promote.py:266:        "--trailer=X-Promoted-By: promote.py",
+scripts/promote.py:342:    ts = entry["promoted_at"].replace(":", "-").replace(".", "-")
+scripts/promote.py:396:def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[str, Any] | None:
+scripts/promote.py:397:    """Return the existing entry at ``registry[slot][key]``, or ``None`` if absent."""
+scripts/promote.py:398:    slot_data: dict[str, Any] = registry.get(slot, {})
+scripts/promote.py:408:    """Raised when a ``current_live`` promotion lacks an explicit human grant (LOCK-030).
+scripts/promote.py:410:    ``current_live`` (real capital) is human-gated and **fails closed**: it is
+scripts/promote.py:414:    ``initiated_by="research_loop"`` and so can NEVER reach ``current_live``;
+scripts/promote.py:420:# ALLOWLIST (fail closed): only an explicit human grant may reach current_live.
+scripts/promote.py:426:def promote(
+scripts/promote.py:436:    promoted_by: str | None = None,
+scripts/promote.py:447:    # 1b. current_live fails closed (LOCK-030): rejected for ANY initiator unless
+scripts/promote.py:448:    #     an explicit human grant is supplied. This fires BEFORE any registry/git
+scripts/promote.py:449:    #     side effect. The loop passes initiated_by="research_loop" (never a grant),
+scripts/promote.py:450:    #     so it can never reach current_live; an unspecified caller (None) is also
+scripts/promote.py:452:    if slot == "current_live" and initiated_by not in _LIVE_GRANT_INITIATORS:
+scripts/promote.py:454:            f"current_live requires an explicit human grant "
+scripts/promote.py:457:            "operator merge. No autonomous initiator may reach current_live. LOCK-030."
+scripts/promote.py:477:    # 4. Check that no foreign commit already modified registry.yaml on this branch
+scripts/promote.py:478:    _check_registry_ownership()
+scripts/promote.py:480:    # 5. Load registry
+scripts/promote.py:481:    registry = _load_registry()
+scripts/promote.py:484:    slot_data: dict[str, Any] = registry.setdefault(slot, {})
+scripts/promote.py:493:    promoted_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+scripts/promote.py:497:        "promoted_at": promoted_at,
+scripts/promote.py:507:    if promoted_by:
+scripts/promote.py:508:        entry["promoted_by"] = promoted_by
+scripts/promote.py:512:    registry[slot] = slot_data
+scripts/promote.py:513:    _write_registry_atomic(registry)
+scripts/promote.py:514:    print(f"Wrote {slot}.{key} to models/registry.yaml.")
+scripts/promote.py:518:    sha = _git_commit_registry(key, slot, mode=mode)
+scripts/promote.py:519:    print(f"Committed registry update: {sha[:12]}")
+scripts/promote.py:527:        "promoted_at": promoted_at,
+scripts/promote.py:552:    """Perform a narrow field-update (amend) on an existing registry entry.
+scripts/promote.py:555:    field — including ``promoted_at`` — is preserved byte-for-byte.
+scripts/promote.py:581:    # 3. Check that no foreign commit already modified registry.yaml on this branch
+scripts/promote.py:582:    _check_registry_ownership()
+scripts/promote.py:584:    # 4. Load registry
+scripts/promote.py:585:    registry = _load_registry()
+scripts/promote.py:588:    existing = _load_existing_entry(registry, slot, key)
+scripts/promote.py:638:    # promoted_at is ALWAYS preserved — remove from updated if someone tried to supply it.
+scripts/promote.py:639:    # (No CLI argument maps to promoted_at, so this is a belt-and-suspenders guard.)
+scripts/promote.py:640:    if "promoted_at" not in fields_preserved and "promoted_at" not in fields_updated:
+scripts/promote.py:641:        fields_preserved.append("promoted_at")
+scripts/promote.py:644:    registry[slot][key] = new_entry
+scripts/promote.py:645:    _write_registry_atomic(registry)
+scripts/promote.py:646:    print(f"Amended {slot}.{key} in models/registry.yaml.")
+scripts/promote.py:649:    sha = _git_commit_registry(key, slot, mode="amend")
+scripts/promote.py:650:    print(f"Committed registry update: {sha[:12]}")
+scripts/promote.py:710:    """Write the ``claude_models`` block into the registry (sole-writer path).
+scripts/promote.py:713:    registry atomically, and commits with the ``X-Promoted-By: promote.py``
+scripts/promote.py:714:    trailer required by ``registry_guard.yml`` (LOCK-002). Model-routing config
+scripts/promote.py:715:    only -- never touches the current_paper / current_live / cemetery slots.
+scripts/promote.py:724:    _check_registry_ownership()
+scripts/promote.py:725:    registry = _load_registry()
+scripts/promote.py:726:    registry["claude_models"] = block
+scripts/promote.py:727:    _write_registry_atomic(registry)
+scripts/promote.py:728:    print("Wrote claude_models block to models/registry.yaml.")
+scripts/promote.py:731:    msg = "promote(registry): claude_models routing config via scripts/promote.py (LOCK-002)"
+scripts/promote.py:734:        "--trailer=X-Promoted-By: promote.py",
+scripts/promote.py:740:    print(f"Committed registry update: {sha[:12]}")
+scripts/promote.py:748:            "promoted_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+scripts/promote.py:765:            "Sole legal writer for models/registry.yaml (LOCK-002). "
+scripts/promote.py:766:            "Emits an 'X-Promoted-By: promote.py' git trailer recognised by registry_guard.yml."
+scripts/promote.py:774:        help="Registry slot to promote into. Required unless --set-claude-models.",
+scripts/promote.py:789:            "feature_flag + pricing) into models/registry.yaml from a YAML config "
+scripts/promote.py:800:        "promote.py does not upload; it only records the URI. "
+scripts/promote.py:813:        help="LOCK file that authorises this registry write. "
+scripts/promote.py:824:            "Repeatable. Required for current_paper and current_live slots in "
+scripts/promote.py:842:            "other field (including promoted_at) is preserved. "
+scripts/promote.py:858:            "Repeatable. Key must be in ALLOWED_PER_FOLD_METRICS (see promote.py source). "
+scripts/promote.py:869:            "Caller identity for provenance (LOCK-030). current_live fails closed: "
+scripts/promote.py:872:            "reach current_paper."
+scripts/promote.py:876:        "--promoted-by",
+scripts/promote.py:877:        dest="promoted_by",
+scripts/promote.py:879:        help="Provenance reference recorded in the registry entry (e.g. an auto-promotion record id).",
+scripts/promote.py:1013:            promote(
+scripts/promote.py:1023:                promoted_by=args.promoted_by,
+src/optionsr/agents/broker/account_state.py:16:Because L1/L2/L5 were parallel-eligible (§A11), ``state.db`` may be absent when
+src/optionsr/agents/broker/alpaca_adapter.py:1:"""Alpaca paper-trading broker adapter (LOCK-029 amendment-1 §A1/§A3/§A4/§A11).
+src/optionsr/agents/broker/intent.py:13:   *reads* that allowlist; ``scripts/promote.py`` is its sole writer (§A5).
+src/optionsr/agents/broker/intent.py:200:        ``scripts/promote.py`` is the sole writer (§A5); L1 only reads. A
+src/optionsr/agents/broker/monitor.py:21:sub-LOCK (LOCK-029 amd-1 §A10: new single-writer artifact).
+src/optionsr/agents/broker/reconciliation.py:67:# Migration registry: (from_version, to_version) -> callable that mutates an open
+src/optionsr/agents/broker/reconciliation.py:79:    """Register a migration in the process-global registry (idempotent overwrite)."""
+src/optionsr/agents/broker/reconciliation.py:117:        # Snapshot the registry (or an injected one for hermetic migration tests)
+src/optionsr/agents/broker/reconciliation_reader.py:153:        from the ``TEXT`` columns); the real gate arithmetic lives in promote.py,
+
+## B9 Broker L1-L6 partial/missing and paper adapter config
+docs/architecture/optionsrr_arch_2b_live.dot:3:  label=<<B>Diagram 2b — Commit &amp; Run side</B><BR/><FONT POINT-SIZE="12">Institutional L1–L6 stack (broker BUILT · risk.py MISSING · L1/L2/L4/L6 UNBUILT)</FONT><BR/><FONT POINT-SIZE="12">Operator squash-merge (via Cursor) → promote → L1..L6 → brokers; A2/B1/B2 reports loop back to operator</FONT><BR/><FONT POINT-SIZE="10" COLOR="#5f3dc4">v2 · 2026-07-03 · reflects audit checkpoint OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md</FONT>>;
+docs/architecture/optionsrr_arch_2b_live.dot:17:    label=<<FONT COLOR="#7a3a02">⑥ LIVE TRACK — Institutional L1..L6 (src/optionsr/agents/ · mixed state)</FONT>>;
+docs/architecture/optionsrr_arch_2b_live.dot:20:    L1 [label=<L1 · Signal generation<BR/>per-strategy live scan<BR/><FONT COLOR="#a03a02">UNBUILT · orchestrator missing<BR/>signals/S_*/ substrate present</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:21:    L2 [label=<L2 · Portfolio construction<BR/>sizing · vol-target · sleeve caps<BR/><FONT COLOR="#a37200">PARTIAL · sizing.py + sizing_rules.py BUILT<BR/>sleeve caps + vol-target UNBUILT</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:22:    L3 [label=<L3 · Pre-trade risk<BR/>limits · NBBO · margin<BR/><FONT COLOR="#a03a02">UNBUILT · risk.py DOES NOT EXIST<BR/>PR-L3-Risk-001 pending (D17)</FONT>>, shape=box, style="filled,bold", fillcolor="#ffec99", color="#c92a2a", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:23:    L4 [label=<L4 · Execution<BR/>routing · fill mgmt<BR/><FONT COLOR="#0b7a0b">BUILT · alpaca_adapter (24KB)<BR/>tastytrade_adapter (17KB)<BR/>intent.py · symbology · exit_queue</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:24:    L5 [label=<L5 · Position-keeping<BR/>+ reconciliation<BR/><FONT COLOR="#0b7a0b">BUILT · reconciliation.py (16KB)<BR/>reader + schema + account_state</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:25:    L6 [label=<L6 · HARD-tier Monitor<BR/>halts · kill switch<BR/><FONT COLOR="#a37200">PARTIAL · monitor.py (188 lines)<BR/>SOFT-tier only · HARD-tier D19 pending</FONT>>, shape=box, style="filled,bold", fillcolor="#ffec99", color="#c92a2a", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:29:  alpaca [label=<Alpaca<BR/>paper<BR/><FONT COLOR="#0b7a0b">wired via alpaca_adapter.py</FONT>>, shape=cylinder, style=filled, fillcolor="#fff3bf"];
+docs/architecture/optionsrr_arch_2b_live.dot:30:  tt     [label=<tastytrade<BR/>cert sandbox<BR/>(live post-A2)<BR/><FONT COLOR="#0b7a0b">hard-asserts cert · LOCK-028</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#fff3bf"];
+docs/architecture/optionsrr_arch_2b_live.dot:71:  from_2a -> promote [color="#c92a2a", penwidth=2, label="paper auth"];
+docs/architecture/optionsrr_arch_2b_live.dot:72:  promote -> L1 [color="#7a3a02", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:73:  L1 -> L2;
+docs/architecture/optionsrr_arch_2b_live.dot:74:  L2 -> L3;
+docs/architecture/optionsrr_arch_2b_live.dot:75:  L3 -> L4;
+docs/architecture/optionsrr_arch_2b_live.dot:76:  L4 -> L5;
+docs/architecture/optionsrr_arch_2b_live.dot:77:  L5 -> L6 [style=dotted, label="state"];
+docs/architecture/optionsrr_arch_2b_live.dot:78:  L6 -> L4 [color="#c92a2a", style=dashed, label="halt"];
+docs/architecture/optionsrr_arch_2b_live.dot:81:  L4 -> alpaca [label="paper orders"];
+docs/architecture/optionsrr_arch_2b_live.dot:82:  L4 -> tt [style=dashed, label="live orders\n(post-A2)"];
+docs/architecture/optionsrr_arch_2b_live.dot:83:  alpaca -> L5 [style=dotted, label="fills"];
+docs/architecture/optionsrr_arch_2b_live.dot:84:  tt -> L5 [style=dotted, label="fills"];
+docs/architecture/optionsrr_arch_2b_live.dot:87:  L5 -> regime [color="#495057", style=dotted, label="state"];
+docs/architecture/optionsrr_arch_2b_live.dot:90:  // Reports (from L5/L6 → operator)
+docs/architecture/optionsrr_arch_2b_live.dot:91:  L5 -> r_a2 [color="#0ca678", style=dashed, label="paper evidence\nsufficient"];
+docs/architecture/optionsrr_arch_2b_live.dot:92:  L5 -> r_b1 [color="#0ca678", style=dotted, label="positions, P&amp;L"];
+docs/architecture/optionsrr_arch_2b_live.dot:93:  L5 -> r_b2 [color="#0ca678", style=dotted, label="weekly rollup"];
+docs/architecture/optionsrr_arch_2b_live.dot:94:  L6 -> r_b1 [color="#495057", style=dotted, label="drift events"];
+docs/architecture/optionsrr_arch_2b_live.dot:109:  L6 -> op_halt [color="#c92a2a", style=dashed, label="KILL"];
+docs/architecture/optionsrr_arch_2b_live.dot:110:  op_halt -> L4 [color="#c92a2a", style=dashed, label="manual clear"];
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:6:**Amends:** LOCK-029 (Broker stack closure; tastytrade-only; httpx unification path) — 2026-06-20
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:7:**Authority:** Master Plan v2 §6.2.1 (umbrella structure), §6.4 step 6 (amendments as separate manifest entries), §6.6 (LOCK-029-umbrella sequence to first paper trade), §8.6 (deferred questions resolved here at LOCK-029-draft-time)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:16:trading stack** (L1–L6 ladder + Reporting Agent + broker adapters). The
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:18:the present broker-stack steady state (tastytrade-only, cert-sandbox, httpx
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:32:> 3. `agents/broker/` code accretes; sub-LOCKs L3/L4/L5/L6 ratified as warranted (LOCK-044+)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:33:> 4. First **equity-only** strategy promotes to paper on Massive bars lake
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:46:| **L1 Intent** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:47:| **L2 Sizing** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:48:| **L3 Risk** | deterministic | unbuilt (`risk.py` empty) |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:49:| **L4 Execution — tastytrade cert adapter** | deterministic | built (LOCK-028) |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:50:| **L4 Execution — Alpaca paper adapter** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:51:| **L5 Reconciliation** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:52:| **L6 HARD-tier Monitor** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:56:SOFT-tier under LOCK-040 D2) is a separate observer; it is not part of L1–L6
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:63:L1→L2→L3→L4→L5→L6→Reporting. Modification of the authority class requires
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:73:├── tastytrade_adapter.py        (LOCK-028)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:74:├── alpaca_adapter.py            (A1, unbuilt)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:75:├── intent.py                    (L1, unbuilt)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:76:├── sizing.py                    (L2, unbuilt)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:77:├── risk.py                      (L3, exists empty)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:78:├── reconciliation.py            (L5, unbuilt)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:79:├── monitor.py                   (L6 HARD, unbuilt)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:80:├── state.db                     (L5 reconciliation store — see A6)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:81:└── exit_queue/                  (L6→L1 exit handoff — see A7)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:90:├── a1_pre_paper.py
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:107:multi-leg payload from L1 to L4 unchanged; only the strategy's `OrderSpec.legs`
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:117:allow-list** at `config/runtime/strategy_allowlist.yaml` (single writer:
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:122:- `paper:` — strategies routed to Alpaca paper adapter
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:123:- `live:` — strategies routed to tastytrade cert sandbox adapter (cert-only
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:128:strategy from research → `paper:`. Operator squash-merge of A2 (after the
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:129:paper-evidence window) promotes from `paper:` → `live:`. Both squash-merges
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:134:**Resolution of §8.6 Q1:** L5 reconciliation store is **sqlite at
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:137:- **Sole writer:** L5 reconciliation (`reconciliation.py`)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:138:- **Readers:** L1 (current positions), L3 (risk limits), L6 (open-position
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:139:  HARD-tier checks), Reporting Agent (B1/B2 P&L), `promote.py` (paper-evidence
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:141:- **Schema:** versioned via `schema_version` table; migrations land as
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:142:  sub-LOCK if the schema changes shape
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:148:### A7 — L6 exit path
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:150:**Resolution of §8.6 Q2:** L6 writes HARD-tier exits to a **file-based exit
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:153:- L6 produces exit `OrderSpec` files using atomic write (`tmp/` + rename)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:154:- L1 on every cycle: **drain `exit_queue/` first**, then read strategy
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:157:- The exit `OrderSpec` flows L1 → L2 → L3 → L4 like any other order; the
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:160:### A8 — L6 market-data source
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:162:**Resolution of §8.6 Q3:** L6 receives quotes via the **broker adapter's
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:167:- L6 subscribes to the quote stream for tickers in open positions
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:170:- For Alpaca paper: Alpaca's paper-tier quote stream is the L6 source for
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:171:  paper strategies; for tastytrade cert: tastytrade's quote stream. Both are
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:180:| **A1 pre-paper** | Gate ADVANCE + Board unanimous PASS | Gate verdict JSON, prereg, audit reports | `optionsr_logs/reports/promotion/<strategy>/A1.md` |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:181:| **A2 pre-live** | Paper-evidence window clears | A1 + paper-window state.db + drift events + reconciliation | `optionsr_logs/reports/promotion/<strategy>/A2.md` |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:187:gate paper and live promotion respectively. B1/B2 are advisory reads — no
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:200:- A second broker adapter is added (Alpaca paper adapter is named in A1 but
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:201:  its single-writer / cert-equivalent boundary is a sub-LOCK candidate)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:210:The umbrella does **not** mandate a strict build order for L1–L6, but the
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:213:1. **L4 Alpaca paper adapter** (sibling to existing tastytrade cert adapter)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:214:2. **L3 Risk** (file exists empty; needs sizing input to risk-check)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:215:3. **L1 Intent** + **L2 Sizing** (parallelizable; both produce `OrderSpec` shapes)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:216:4. **L5 Reconciliation** + sqlite schema
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:217:5. **L6 HARD-tier Monitor** + exit_queue
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:218:6. **Reporting Agent** (A1 first — gates the first paper promotion)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:230:- Does **NOT** alter LOCK-029 D1–D11 closure content. Today's tastytrade-only
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:231:  + cert-only + httpx-ordering invariants stay verbatim.
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:236:  schemas are pre-wired (A4); options data is a separate operator decision.
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:240:  ladder. LOCK-030 D2 (self-promote to `current_paper` only) remains binding.
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:262:becomes un-recorded, which means future L1–L6 work loses its constitutional
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:291:The first Claude Code Lead PR after ratify is **L4 Alpaca paper adapter** —
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:293:Subsequent PRs walk L3 → L1+L2 → L5 → L6 → Reporting (A1) → first equity
+src/optionsr/agents/broker/__init__.py:4:``TastytradeAdapter`` (cert sandbox; LOCK-028) and ``AlpacaAdapter`` (paper
+src/optionsr/agents/broker/__init__.py:10:* L1 ``IntentNode`` -- the deterministic entry of the ladder (§A3/§A5/§A7):
+src/optionsr/agents/broker/__init__.py:12:  ``IntentBatch`` shapes for downstream L2/L3/L4.
+src/optionsr/agents/broker/__init__.py:13:* L2 ``SizingNode`` -- takes an unsized ``OrderSpec`` and returns a sized one via
+src/optionsr/agents/broker/__init__.py:15:  which wraps L5's reader into L2's richer ``AccountSnapshot`` (with a YAML-fixture
+src/optionsr/agents/broker/__init__.py:17:* L3 ``RiskNode`` -- approve-or-reject over the sized ``OrderSpec`` (§A3, D17):
+src/optionsr/agents/broker/__init__.py:18:  evaluates the operator-configured pre-trade checks against the read-only L5
+src/optionsr/agents/broker/__init__.py:20:* L5 reconciliation ledger ``state.db`` -- ``ReconciliationWriter`` is the sole
+src/optionsr/agents/broker/__init__.py:22:  other consumer (L1/L2/L3/L6/Reporting) uses.
+src/optionsr/agents/broker/__init__.py:23:* L6 ``HardMonitor`` -- the post-trade kill arm (§A7, D19): deterministic drift
+src/optionsr/agents/broker/__init__.py:25:  HARD-tier exit ``OrderSpec`` files into ``exit_queue/`` for L1 to drain.
+src/optionsr/agents/broker/__init__.py:35:from optionsr.agents.broker.alpaca_adapter import AlpacaAdapter
+src/optionsr/agents/broker/__init__.py:39:    resolve_alpaca_credentials,
+src/optionsr/agents/broker/__init__.py:70:from optionsr.agents.broker.tastytrade_adapter import TastytradeAdapter
+src/optionsr/agents/broker/__init__.py:106:    "resolve_alpaca_credentials",
+src/optionsr/agents/broker/account_state.py:1:"""Read-only account-state snapshot for the L2 Sizing node (LOCK-029 §A6).
+src/optionsr/agents/broker/account_state.py:3:L2 needs current equity / cash / positions to size notional- and Kelly-based
+src/optionsr/agents/broker/account_state.py:4:orders. Those live in L5's reconciliation ledger ``state.db``. **L2 never
+src/optionsr/agents/broker/account_state.py:5:writes** -- L5's sole-writer process owns every read-write open of the db (§A6);
+src/optionsr/agents/broker/account_state.py:8:L5 ships the canonical read surface
+src/optionsr/agents/broker/account_state.py:10:opened ``mode=ro``) plus the six-table schema. Rather than re-implement a reader
+src/optionsr/agents/broker/account_state.py:11:or assume a schema, :class:`ReconciliationAccountReader` **wraps** that reader,
+src/optionsr/agents/broker/account_state.py:12:bound to one ``account_id``, and maps L5's ``AccountState`` into L2's richer
+src/optionsr/agents/broker/account_state.py:13:frozen :class:`AccountSnapshot` -- exactly the seam L5 reserved ("L2's richer
+src/optionsr/agents/broker/account_state.py:16:Because L1/L2/L5 were parallel-eligible (§A11), ``state.db`` may be absent when
+src/optionsr/agents/broker/account_state.py:17:L2 runs (the file is git-ignored and built by ``scripts/init_state_db.py``); in
+src/optionsr/agents/broker/account_state.py:19:(``config/runtime/account_state_fixture.yaml``) so L2 stays self-contained and
+src/optionsr/agents/broker/account_state.py:51:# state.db is co-located with the broker modules (matches L5's canonical path).
+src/optionsr/agents/broker/account_state.py:68:    """The read-only seam L2 depends on; any reader implementing it is injectable."""
+src/optionsr/agents/broker/account_state.py:74:    """Wrap L5's read-only ``ReconciliationReader`` into an :class:`AccountSnapshot`.
+src/optionsr/agents/broker/account_state.py:77:    ``state.db`` is absent (pre-L5 / fresh checkout), logging the substitution.
+src/optionsr/agents/broker/account_state.py:79:    L5's reader.
+src/optionsr/agents/broker/account_state.py:95:        # committed state each cycle, like L1/L3. immutable=True is for frozen
+src/optionsr/agents/broker/account_state.py:111:            # L5 raises KeyError when the account has no balance row; surface it
+src/optionsr/agents/broker/alpaca_adapter.py:1:"""Alpaca paper-trading broker adapter (LOCK-029 amendment-1 §A1/§A3/§A4/§A11).
+src/optionsr/agents/broker/alpaca_adapter.py:3:Sibling to :mod:`optionsr.agents.broker.tastytrade_adapter`. Implements the same
+src/optionsr/agents/broker/alpaca_adapter.py:4:``BrokerAdapter`` contract (``optionsr.contracts``) over Alpaca's **paper** venue
+src/optionsr/agents/broker/alpaca_adapter.py:6:NO ``alpaca-py`` dependency: the REST/WS surface is written directly behind an
+src/optionsr/agents/broker/alpaca_adapter.py:12:Load-bearing safety (mirrors LOCK-028's cert boundary): ``place_order`` and
+src/optionsr/agents/broker/alpaca_adapter.py:13:``cancel_order`` hard-assert ``env == "paper"`` and raise ``LiveTradingNotEnabled``
+src/optionsr/agents/broker/alpaca_adapter.py:16:module. The only Alpaca venue this adapter speaks to is the paper venue.
+src/optionsr/agents/broker/alpaca_adapter.py:18:Asset classes (§A4): equities + multi-leg options (Alpaca paper accepts up to
+src/optionsr/agents/broker/alpaca_adapter.py:22:those contracts remain on the tastytrade venue.
+src/optionsr/agents/broker/alpaca_adapter.py:40:    resolve_alpaca_credentials,
+src/optionsr/agents/broker/alpaca_adapter.py:43:from optionsr.agents.broker.symbology import is_occ21, occ21_to_alpaca
+src/optionsr/agents/broker/alpaca_adapter.py:49:_ACTOR = "alpaca_adapter"
+src/optionsr/agents/broker/alpaca_adapter.py:52:# --- paper-venue endpoints (hardcoded; NO live endpoints anywhere) ----------
+src/optionsr/agents/broker/alpaca_adapter.py:53:# Only paper-/data-/stream-prefixed Alpaca hosts are referenced below; the live
+src/optionsr/agents/broker/alpaca_adapter.py:56:_REST_BASE = "https://paper-api.alpaca.markets/v2"
+src/optionsr/agents/broker/alpaca_adapter.py:57:_DATA_BASE = "https://data.alpaca.markets/v2"
+src/optionsr/agents/broker/alpaca_adapter.py:58:_OPTIONS_DATA_BASE = "https://data.alpaca.markets/v1beta1"
+src/optionsr/agents/broker/alpaca_adapter.py:59:_WS_EQUITY_QUOTES = "wss://stream.data.alpaca.markets/v2/{feed}"
+src/optionsr/agents/broker/alpaca_adapter.py:60:_WS_OPTIONS_INDICATIVE = "wss://stream.data.alpaca.markets/v1beta1/indicative"
+src/optionsr/agents/broker/alpaca_adapter.py:61:_WS_TRADE_UPDATES = "wss://paper-api.alpaca.markets/stream"
+src/optionsr/agents/broker/alpaca_adapter.py:63:# Cash-settled index option roots that Alpaca paper does not list. Detected by
+src/optionsr/agents/broker/alpaca_adapter.py:64:# OCC root so we can reject before touching the network (they route to tastytrade).
+src/optionsr/agents/broker/alpaca_adapter.py:67:_ROUTE_REJECT_MSG = "Cash-settled index options route to tastytrade; Alpaca paper rejects."
+src/optionsr/agents/broker/alpaca_adapter.py:117:    Mirrors the tastytrade adapter's ``_BrokerGateway`` so the same hermetic
+src/optionsr/agents/broker/alpaca_adapter.py:144:    """Reject orders Alpaca paper cannot route (cash-settled index options)."""
+src/optionsr/agents/broker/alpaca_adapter.py:150:def _alpaca_symbol(occ_symbol: str) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:152:    return occ21_to_alpaca(occ_symbol) if is_occ21(occ_symbol) else occ_symbol
+src/optionsr/agents/broker/alpaca_adapter.py:159:    follows the tastytrade convention -- **negative = debit (you pay), positive =
+src/optionsr/agents/broker/alpaca_adapter.py:177:            "symbol": _alpaca_symbol(leg.occ_symbol),
+src/optionsr/agents/broker/alpaca_adapter.py:189:            "symbol": _alpaca_symbol(leg.occ_symbol),
+src/optionsr/agents/broker/alpaca_adapter.py:206:def _map_alpaca_status(raw: Any) -> str:
+src/optionsr/agents/broker/alpaca_adapter.py:280:    """``BrokerAdapter`` implementation for the Alpaca paper venue.
+src/optionsr/agents/broker/alpaca_adapter.py:282:    ``env`` is fixed at construction and must be ``"paper"``. ``data_feed``
+src/optionsr/agents/broker/alpaca_adapter.py:283:    selects the market-data feed (``"iex"`` is free / paper-default; ``"sip"``
+src/optionsr/agents/broker/alpaca_adapter.py:297:        if env != "paper":
+src/optionsr/agents/broker/alpaca_adapter.py:298:            raise ValueError(f"AlpacaAdapter env must be 'paper', got {env!r}")
+src/optionsr/agents/broker/alpaca_adapter.py:299:        # Cross-validate the paper gate (self._env) against the credential venue
+src/optionsr/agents/broker/alpaca_adapter.py:318:        env: Literal["paper"] = "paper",
+src/optionsr/agents/broker/alpaca_adapter.py:325:        """Build an adapter resolving Alpaca paper credentials from env / ``.env``."""
+src/optionsr/agents/broker/alpaca_adapter.py:326:        creds = resolve_alpaca_credentials(env, environ=environ, dotfile=dotfile)
+src/optionsr/agents/broker/alpaca_adapter.py:357:    def _assert_paper(self, operation: str, *, correlation_id: str) -> None:
+src/optionsr/agents/broker/alpaca_adapter.py:358:        """The paper boundary. No bypass: reads the construction-time env only."""
+src/optionsr/agents/broker/alpaca_adapter.py:359:        if self._env != "paper":
+src/optionsr/agents/broker/alpaca_adapter.py:364:                reason="env is not 'paper'; no live-order path exists (LOCK-029 amendment-1)",
+src/optionsr/agents/broker/alpaca_adapter.py:367:                f"{operation} blocked: env={self._env!r} is not 'paper'. The Alpaca "
+src/optionsr/agents/broker/alpaca_adapter.py:368:                "adapter trades the paper venue only (LOCK-029 amendment-1); there is "
+src/optionsr/agents/broker/alpaca_adapter.py:401:    # -- order surface (paper-only; LiveTradingNotEnabled otherwise) ----------
+src/optionsr/agents/broker/alpaca_adapter.py:405:        # Enforce the paper boundary BEFORE any gateway/network interaction.
+src/optionsr/agents/broker/alpaca_adapter.py:406:        self._assert_paper("place_order", correlation_id=cid)
+src/optionsr/agents/broker/alpaca_adapter.py:443:        self._assert_paper("cancel_order", correlation_id=cid)
+src/optionsr/agents/broker/alpaca_adapter.py:482:    """Translates the contract surface to direct Alpaca paper REST/WS calls."""
+src/optionsr/agents/broker/alpaca_adapter.py:546:        # dry_run is a no-op on the paper venue (the whole venue is a sandbox);
+src/optionsr/agents/broker/alpaca_adapter.py:555:            status=_map_alpaca_status(body["status"]),  # type: ignore[arg-type]
+src/optionsr/agents/broker/config.py:10:    tastytrade prod   TT_ENV, TT_CLIENT_ID, TT_CLIENT_SECRET, TT_REFRESH_TOKEN
+src/optionsr/agents/broker/config.py:11:    tastytrade cert   TT_CERT_CLIENT_ID, TT_CERT_CLIENT_SECRET, TT_CERT_REFRESH_TOKEN
+src/optionsr/agents/broker/config.py:12:    alpaca paper      ALPACA_PAPER_API_KEY, ALPACA_PAPER_API_SECRET
+src/optionsr/agents/broker/config.py:16:``BrokerEnv`` spans both venues: ``"cert"``/``"prod"`` are the tastytrade
+src/optionsr/agents/broker/config.py:17:environments (LOCK-028); ``"paper"`` is the Alpaca paper venue (LOCK-029
+src/optionsr/agents/broker/config.py:34:    "resolve_alpaca_credentials",
+src/optionsr/agents/broker/config.py:38:BrokerEnv = Literal["cert", "paper", "prod"]
+src/optionsr/agents/broker/config.py:54:# Alpaca paper venue (LOCK-029 amendment-1 §A4). One API key/secret pair; the
+src/optionsr/agents/broker/config.py:55:# venue is hardcoded to paper in the adapter (no live Alpaca path exists).
+src/optionsr/agents/broker/config.py:79:    """Resolved Alpaca paper API key/secret. Redacts on repr/str.
+src/optionsr/agents/broker/config.py:81:    ``env`` is ``"paper"`` only -- there is no live Alpaca path. A wider env
+src/optionsr/agents/broker/config.py:85:    env: Literal["paper"]
+src/optionsr/agents/broker/config.py:152:    if env not in ("cert", "prod"):
+src/optionsr/agents/broker/config.py:153:        raise ValueError(f"env must be 'cert' or 'prod', got {env!r}")
+src/optionsr/agents/broker/config.py:159:    var_map = _CERT_VARS if env == "cert" else _PROD_VARS
+src/optionsr/agents/broker/config.py:171:            f"Missing tastytrade {env} credentials: {', '.join(sorted(missing))}. "
+src/optionsr/agents/broker/config.py:184:def resolve_alpaca_credentials(
+src/optionsr/agents/broker/config.py:185:    env: Literal["paper"] = "paper",
+src/optionsr/agents/broker/config.py:190:    """Resolve the Alpaca paper key/secret from process env then a ``.env``.
+src/optionsr/agents/broker/config.py:195:    field -- never proceeds with partial credentials. Only ``env="paper"`` is
+src/optionsr/agents/broker/config.py:198:    if env != "paper":
+src/optionsr/agents/broker/config.py:199:        raise ValueError(f"Alpaca env must be 'paper', got {env!r}")
+src/optionsr/agents/broker/config.py:216:            f"Missing Alpaca paper credentials: {', '.join(sorted(missing))}. "
+src/optionsr/agents/broker/config.py:222:        env="paper",
+src/optionsr/agents/broker/errors.py:4:``cancel_order`` raise it whenever the adapter env is not ``"cert"``. There is no
+src/optionsr/agents/broker/errors.py:29:    """Raised when an order op is attempted outside the cert sandbox (LOCK-028).
+src/optionsr/agents/broker/errors.py:32:    hard-assert ``env == "cert"`` and raise this otherwise; enabling live order
+src/optionsr/agents/broker/errors.py:38:    """Raised by the L2 Sizing node when an order cannot be sized (LOCK-040 D2).
+src/optionsr/agents/broker/errors.py:51:    The read-only ``SqliteAccountStateReader`` raises this when neither L5's
+src/optionsr/agents/broker/errors.py:53:    an unexpected schema version. It is never raised to hide a write attempt --
+src/optionsr/agents/broker/errors.py:54:    L2 is a pure reader.
+src/optionsr/agents/broker/intent.py:1:"""L1 Intent node — deterministic entry of the broker ladder (LOCK-029 amd-1).
+src/optionsr/agents/broker/intent.py:3:L1 is the entry node of the execution ladder. Each ``emit()`` cycle it produces
+src/optionsr/agents/broker/intent.py:4:one :class:`IntentBatch` of broker-agnostic ``OrderSpec`` shapes, ready for L2
+src/optionsr/agents/broker/intent.py:5:sizing -> L3 risk -> L4 broker. It reads two on-disk inputs and nothing else:
+src/optionsr/agents/broker/intent.py:12:   every strategy id in ``config/runtime/strategy_allowlist.yaml``. L1 only
+src/optionsr/agents/broker/intent.py:20:L1 opens no live-order path: it materialises ``OrderSpec`` instances and never
+src/optionsr/agents/broker/intent.py:21:talks to a broker. Sizing, risk and routing live downstream (L2/L3/L4).
+src/optionsr/agents/broker/intent.py:62:# L1 is venue-agnostic: it is pre-routing, so it has no cert/prod/paper env.
+src/optionsr/agents/broker/intent.py:71:    """Raised when L1 cannot start: a missing or malformed strategy allowlist."""
+src/optionsr/agents/broker/intent.py:75:    """One L1 emission: ordered ``OrderSpec`` shapes, exits before new intents."""
+src/optionsr/agents/broker/intent.py:90:    """Deterministic L1 ladder entry. Reads on-disk inputs, emits an IntentBatch."""
+src/optionsr/agents/broker/intent.py:137:        paper_ids, live_ids = self._load_allowlist()
+src/optionsr/agents/broker/intent.py:139:        tier_counts: dict[str, int] = {"paper": 0, "live": 0}
+src/optionsr/agents/broker/intent.py:142:            *((sid, "paper") for sid in paper_ids),
+src/optionsr/agents/broker/intent.py:198:        """Parse + validate the live allowlist into (paper_ids, live_ids).
+src/optionsr/agents/broker/intent.py:200:        ``scripts/promote.py`` is the sole writer (§A5); L1 only reads. A
+src/optionsr/agents/broker/intent.py:205:            raise IntentError(f"strategy_allowlist.yaml not found at {path}")
+src/optionsr/agents/broker/intent.py:208:            raise IntentError(f"strategy_allowlist.yaml at {path} is not a mapping")
+src/optionsr/agents/broker/intent.py:209:        if raw.get("schema_version") != _ALLOWLIST_SCHEMA_VERSION:
+src/optionsr/agents/broker/intent.py:211:                "schema_version mismatch: expected "
+src/optionsr/agents/broker/intent.py:212:                f"{_ALLOWLIST_SCHEMA_VERSION}, got {raw.get('schema_version')!r}"
+src/optionsr/agents/broker/intent.py:214:        for key in ("paper", "live"):
+src/optionsr/agents/broker/intent.py:216:                raise IntentError(f"strategy_allowlist.yaml missing required '{key}:' key")
+src/optionsr/agents/broker/intent.py:217:        paper = _coerce_id_list(raw["paper"], "paper")
+src/optionsr/agents/broker/intent.py:219:        _assert_no_duplicates(paper, "paper")
+src/optionsr/agents/broker/intent.py:221:        both = set(paper) & set(live)
+src/optionsr/agents/broker/intent.py:225:                f"strategy {sid} in both paper: and live: "
+src/optionsr/agents/broker/intent.py:228:        return paper, live
+src/optionsr/agents/broker/intent.py:257:    """A present-but-empty tier (``paper:`` with no value) reads as an empty list."""
+src/optionsr/agents/broker/intent_strategy_loader.py:1:"""Strategy-spec loaders for the L1 Intent node (LOCK-029 amendment-1 §A3).
+src/optionsr/agents/broker/intent_strategy_loader.py:24:# downstream (L4); it is never carried on the OrderSpec itself.
+src/optionsr/agents/broker/intent_strategy_loader.py:25:Tier = Literal["paper", "live"]
+src/optionsr/agents/broker/intent_strategy_loader.py:32:    Mirrors the ``_BrokerGateway`` Protocol used by the tastytrade / Alpaca
+src/optionsr/agents/broker/intent_strategy_loader.py:51:    is L4's decision.
+src/optionsr/agents/broker/monitor.py:1:"""L6 HARD-tier Monitor -- drift / mismatch -> exit ``OrderSpec`` files (D19; §A7).
+src/optionsr/agents/broker/monitor.py:3:L6 is the post-trade kill arm of the runtime trading ladder (LOCK-029 amd-1
+src/optionsr/agents/broker/monitor.py:6:against the read-only L5 ledger. Its ONLY ladder-facing output is the §A7
+src/optionsr/agents/broker/monitor.py:9:``<timestamp>_<strategy>_<uuid>.json``. L1 drains the queue FIRST each cycle
+src/optionsr/agents/broker/monitor.py:10:and the exit flows L1 -> L2 -> L3 -> L4 like any other order. L6 never submits
+src/optionsr/agents/broker/monitor.py:11:to L4 directly and never bypasses L3.
+src/optionsr/agents/broker/monitor.py:71:# which have no single owning strategy (L5 positions carry no strategy column).
+src/optionsr/agents/broker/monitor.py:81:    """Raised when L6 cannot arm or cannot safely emit (fail closed, D19).
+src/optionsr/agents/broker/monitor.py:84:    observing while disarmed, an unreadable L5 ledger, a fractional position or
+src/optionsr/agents/broker/monitor.py:86:    reconciliation sweep missing a quote for an affected symbol. L6 never
+src/optionsr/agents/broker/monitor.py:204:    """The read-only slice of L5's ``ReconciliationReader`` L6 depends on (§A6)."""
+src/optionsr/agents/broker/monitor.py:210:    """Deterministic L6 kill arm: drift or mismatch -> §A7 exit-queue files.
+src/optionsr/agents/broker/monitor.py:243:        # Symbols with an exit already queued this session. L5 positions are
+src/optionsr/agents/broker/monitor.py:248:        # limit: per-instance only -- §A7's single-L6-writer design is what
+src/optionsr/agents/broker/monitor.py:260:        L6 only READS the kill/halt flags; clearing them is operator-only.
+src/optionsr/agents/broker/monitor.py:274:            raise MonitorError(f"refusing to arm: L5 ledger unreadable: {exc}") from exc
+src/optionsr/agents/broker/monitor.py:375:        """Diff broker-reported positions against the L5 ledger; exit mismatches.
+src/optionsr/agents/broker/monitor.py:387:        prefix -- those files are valid exits L1 will drain; the raise is loud
+src/optionsr/agents/broker/monitor.py:489:        Temp name ends in ``.tmp`` (never ``.json``) so L1's ``*.json`` glob can
+src/optionsr/agents/broker/monitor.py:492:        L1's drain order. A duplicate final name (a frozen clock plus a
+src/optionsr/agents/broker/monitor.py:522:            raise MonitorError(f"L5 ledger read failed: {exc}") from exc
+src/optionsr/agents/broker/reconciliation.py:4:(§A6). Every other consumer (L1 intent, L3 risk, L6 monitor, Reporting,
+src/optionsr/agents/broker/reconciliation.py:20:* **Versioned** -- a ``schema_version`` row carries the current version; the
+src/optionsr/agents/broker/reconciliation.py:24:This PR ships the schema + write surface only. The reconciliation *driver* -- the
+src/optionsr/agents/broker/reconciliation.py:26:methods -- is a follow-up once L4 paper traffic exists.
+src/optionsr/agents/broker/reconciliation.py:40:from optionsr.agents.broker.reconciliation_schema import (
+src/optionsr/agents/broker/reconciliation.py:69:# framework does (a future schema-shape change opens a sub-LOCK per §A6).
+src/optionsr/agents/broker/reconciliation.py:75:    """Raised on a schema-version mismatch or an absent migration path."""
+src/optionsr/agents/broker/reconciliation.py:157:    # -- schema ---------------------------------------------------------------
+src/optionsr/agents/broker/reconciliation.py:159:    def init_schema(self) -> None:
+src/optionsr/agents/broker/reconciliation.py:160:        """Create every table/index and stamp ``schema_version`` = current.
+src/optionsr/agents/broker/reconciliation.py:163:        the version row mean repeated calls leave a single ``schema_version`` row
+src/optionsr/agents/broker/reconciliation.py:171:                "INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (?, ?);",
+src/optionsr/agents/broker/reconciliation.py:176:        """Return the highest applied schema version (0 if uninitialised)."""
+src/optionsr/agents/broker/reconciliation.py:178:            row = self._c.execute("SELECT MAX(version) AS v FROM schema_version;").fetchone()
+src/optionsr/agents/broker/reconciliation.py:180:            return 0  # schema_version table does not exist yet
+src/optionsr/agents/broker/reconciliation.py:185:        """Advance the schema from ``from_version`` to ``to_version``.
+src/optionsr/agents/broker/reconciliation.py:203:                f"db is at schema version {current}, cannot apply migration "
+src/optionsr/agents/broker/reconciliation.py:214:                "INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (?, ?);",
+src/optionsr/agents/broker/reconciliation.py:398:    ``schema_version`` = current, and returns the applied schema version. Safe to
+src/optionsr/agents/broker/reconciliation.py:402:        writer.init_schema()
+src/optionsr/agents/broker/reconciliation_reader.py:4:this module: L1 intent, L3 risk, L6 monitor, Reporting, and the advancement-gate
+src/optionsr/agents/broker/reconciliation_reader.py:11:``-shm`` file. Leave it ``False`` (the default) for L1/L3, which reopen each cycle
+src/optionsr/agents/broker/reconciliation_reader.py:26:from optionsr.agents.broker.reconciliation_schema import iso_utc, text_to_decimal
+src/optionsr/agents/broker/reconciliation_reader.py:36:# Working (non-terminal) order statuses -- what "open orders" means to L1/L3.
+src/optionsr/agents/broker/reconciliation_reader.py:44:    L5-local return shape; L2's ``AccountSnapshot`` wraps it once that PR lands
+src/optionsr/agents/broker/reconciliation_reader.py:45:    (Wave alpha forbids L5 importing from L2).
+src/optionsr/agents/broker/reconciliation_reader.py:147:    def paper_evidence(self, strategy_id: str, since: datetime) -> dict[str, Any]:
+src/optionsr/agents/broker/reconciliation_schema.py:1:"""Reconciliation ledger schema (LOCK-029 amendment-1 §A6).
+src/optionsr/agents/broker/reconciliation_schema.py:3:Pure, side-effect-free schema surface for ``state.db``: the v1 DDL strings, the
+src/optionsr/agents/broker/reconciliation_schema.py:4:canonical schema version, the ``Decimal``-as-``TEXT`` codec, and the small
+src/optionsr/agents/broker/reconciliation_schema.py:14:finite ``Decimal``). Every monetary/quantity column in the schema is ``TEXT`` and
+src/optionsr/agents/broker/reconciliation_schema.py:36:# Current schema version. Bumped only by a migration (and, per §A6, a sub-LOCK
+src/optionsr/agents/broker/reconciliation_schema.py:37:# that changes the schema's shape). v1 is the shipped baseline.
+src/optionsr/agents/broker/reconciliation_schema.py:40:# The two venues the ladder knows about (LOCK-029 amendment-1): Alpaca paper and
+src/optionsr/agents/broker/reconciliation_schema.py:41:# the tastytrade cert sandbox. Kept in sync with the ``accounts.venue`` CHECK.
+src/optionsr/agents/broker/reconciliation_schema.py:42:BALANCE_VENUES: tuple[str, ...] = ("alpaca_paper", "tastytrade_cert")
+src/optionsr/agents/broker/reconciliation_schema.py:91:# Value objects exchanged with the writer/reader. These are L5-local (the
+src/optionsr/agents/broker/reconciliation_schema.py:92:# Wave-alpha charter forbids an upstream dependency on L1/L2); L2's richer
+src/optionsr/agents/broker/reconciliation_schema.py:94:# once it lands, rather than L5 importing from L2.
+src/optionsr/agents/broker/reconciliation_schema.py:114:CREATE TABLE IF NOT EXISTS schema_version (
+src/optionsr/agents/broker/reconciliation_schema.py:123:    venue TEXT NOT NULL CHECK (venue IN ('alpaca_paper','tastytrade_cert')),
+src/optionsr/agents/broker/reconciliation_schema.py:199:VenueLiteral = Literal["alpaca_paper", "tastytrade_cert"]
+src/optionsr/agents/broker/risk.py:1:"""L3 Risk node -- sized ``OrderSpec`` -> approve-or-reject, never rewrite (D17).
+src/optionsr/agents/broker/risk.py:3:L3 is the third node of the runtime trading ladder (LOCK-029 amd-1 §A3). It
+src/optionsr/agents/broker/risk.py:4:takes the sized ``OrderSpec`` produced by L2, evaluates the operator-configured
+src/optionsr/agents/broker/risk.py:5:pre-trade checks (MASTER_PLAN_v2 §2 L3 row: position limits, sleeve cap, Greeks
+src/optionsr/agents/broker/risk.py:7:the read-only L5 ledger, and either returns a :class:`RiskDecision` wrapping the
+src/optionsr/agents/broker/risk.py:18:  portfolio VaR have none in the L5 v1 schema -- no Greeks, marks, or
+src/optionsr/agents/broker/risk.py:26:stdlib + pydantic + yaml, on-disk inputs only (the limits yaml + L5
+src/optionsr/agents/broker/risk.py:31:Scope guards: L3 READS the operator-supplied kill/halt flag paths and never
+src/optionsr/agents/broker/risk.py:34:gating stays at L4 (``LiveTradingNotEnabled``); advancement-gate constants live
+src/optionsr/agents/broker/risk.py:71:# The full MASTER_PLAN_v2 §2 L3 check roster, in deterministic evaluation order.
+src/optionsr/agents/broker/risk.py:81:# Declared checks with NO data source in the L5 v1 schema (no Greeks, marks, or
+src/optionsr/agents/broker/risk.py:88:    """Raised when L3 cannot evaluate an order -- fail closed (LOCK-029 amd-1 §A3).
+src/optionsr/agents/broker/risk.py:92:    unreadable L5 ledger, and a check enabled without a data source. A check
+src/optionsr/agents/broker/risk.py:93:    that cannot run does not pass -- an order L3 cannot positively approve
+src/optionsr/agents/broker/risk.py:115:    """The read-only L5 seam L3 depends on (LOCK-029 amd-1 §A6).
+src/optionsr/agents/broker/risk.py:118:    injectable. L3 never opens the ledger read-write.
+src/optionsr/agents/broker/risk.py:194:                        f"{name} is enabled but has no data source in the L5 v1 "
+src/optionsr/agents/broker/risk.py:195:                        "schema (no Greeks/marks/portfolio aggregates); fail closed. "
+src/optionsr/agents/broker/risk.py:385:        if raw.get("schema_version") != _LIMITS_SCHEMA_VERSION:
+src/optionsr/agents/broker/risk.py:387:                "risk_limits.yaml schema_version mismatch: expected "
+src/optionsr/agents/broker/risk.py:388:                f"{_LIMITS_SCHEMA_VERSION}, got {raw.get('schema_version')!r}"
+src/optionsr/agents/broker/risk.py:449:                "L5 working-order row is missing spec_json; cannot bound pending "
+src/optionsr/agents/broker/risk.py:455:            raise RiskError(f"L5 working-order spec_json failed to parse: {exc}") from exc
+src/optionsr/agents/broker/risk.py:462:            raise RiskError(f"L5 ledger read failed ({what}): {exc}") from exc
+src/optionsr/agents/broker/risk_rules.py:1:"""Pure pre-trade risk-check math for the L3 Risk node (LOCK-029 amd-1 §A3, D17).
+src/optionsr/agents/broker/risk_rules.py:21:symbol. No mark, Greek, or portfolio data exists in the L5 v1 schema; checks
+src/optionsr/agents/broker/risk_rules.py:59:    the L5 ledger's signed-quantity convention. Legs of one order net together
+src/optionsr/agents/broker/sizing.py:1:"""L2 Sizing node -- unsized ``OrderSpec`` -> sized ``OrderSpec`` (LOCK-029 §A3).
+src/optionsr/agents/broker/sizing.py:3:L2 is the second node of the runtime trading ladder. It takes the unsized
+src/optionsr/agents/broker/sizing.py:4:``OrderSpec`` produced by L1 (legs present, ``OrderLeg.quantity`` a placeholder),
+src/optionsr/agents/broker/sizing.py:7:field is each ``OrderLeg.quantity``. Its output is the input to L3 Risk.
+src/optionsr/agents/broker/sizing_rules.py:1:"""Pure sizing-rule math for the L2 Sizing node (LOCK-029 amendment-1 §A3).
+src/optionsr/agents/broker/symbology.py:41:    "occ21_to_alpaca",
+src/optionsr/agents/broker/symbology.py:161:def occ21_to_alpaca(occ: str) -> str:
+src/optionsr/agents/broker/symbology.py:166:    field used in orders): ``"AAPL  250117C00150000"`` -> ``"AAPL250117C00150000"``.
+src/optionsr/agents/broker/tastytrade_adapter.py:1:"""tastytrade broker adapter (LOCK-028).
+src/optionsr/agents/broker/tastytrade_adapter.py:4:``tastytrade`` SDK. The SDK is NOT a resolved project dependency (it requires
+src/optionsr/agents/broker/tastytrade_adapter.py:9:``env == "cert"`` and raise ``LiveTradingNotEnabled`` otherwise. There is NO flag,
+src/optionsr/agents/broker/tastytrade_adapter.py:16:``tastytrade``.
+src/optionsr/agents/broker/tastytrade_adapter.py:34:_ACTOR = "tastytrade_adapter"
+src/optionsr/agents/broker/tastytrade_adapter.py:37:# Contract leg action -> tastytrade OrderAction StrEnum value.
+src/optionsr/agents/broker/tastytrade_adapter.py:78:        if env not in ("cert", "prod"):
+src/optionsr/agents/broker/tastytrade_adapter.py:79:            raise ValueError(f"env must be 'cert' or 'prod', got {env!r}")
+src/optionsr/agents/broker/tastytrade_adapter.py:80:        # Cross-validate the cert gate (self._env) against the SDK live/test
+src/optionsr/agents/broker/tastytrade_adapter.py:81:        # switch (credentials.env) so the two can never disagree: an env=="cert"
+src/optionsr/agents/broker/tastytrade_adapter.py:107:        ``env`` defaults to ``$TT_ENV`` and then to ``"cert"`` (the safe default).
+src/optionsr/agents/broker/tastytrade_adapter.py:112:        resolved_env: BrokerEnv = env or _coerce_env(src.get("TT_ENV", "cert"))
+src/optionsr/agents/broker/tastytrade_adapter.py:139:    def _assert_cert(self, operation: str, *, correlation_id: str) -> None:
+src/optionsr/agents/broker/tastytrade_adapter.py:141:        if self._env != "cert":
+src/optionsr/agents/broker/tastytrade_adapter.py:146:                reason="env is not 'cert'; no live-order path exists (LOCK-028)",
+src/optionsr/agents/broker/tastytrade_adapter.py:149:                f"{operation} blocked: env={self._env!r} is not 'cert'. There is no "
+src/optionsr/agents/broker/tastytrade_adapter.py:154:    # -- read surface (allowed in cert and prod) ------------------------------
+src/optionsr/agents/broker/tastytrade_adapter.py:183:    # -- order surface (cert-only; LiveTradingNotEnabled otherwise) -----------
+src/optionsr/agents/broker/tastytrade_adapter.py:188:        self._assert_cert("place_order", correlation_id=cid)
+src/optionsr/agents/broker/tastytrade_adapter.py:214:        self._assert_cert("cancel_order", correlation_id=cid)
+src/optionsr/agents/broker/tastytrade_adapter.py:223:    # -- streaming surface (allowed in cert and prod) -------------------------
+src/optionsr/agents/broker/tastytrade_adapter.py:248:    if v in ("cert", "prod"):
+src/optionsr/agents/broker/tastytrade_adapter.py:250:    raise ValueError(f"TT_ENV must be 'cert' or 'prod', got {value!r}")
+src/optionsr/agents/broker/tastytrade_adapter.py:254:# Production gateway. Lazy-imports tastytrade; never imported by hermetic tests.
+src/optionsr/agents/broker/tastytrade_adapter.py:258:    """Translates the contract surface to the real tastytrade SDK calls."""
+src/optionsr/agents/broker/tastytrade_adapter.py:262:            import tastytrade  # noqa: F401
+src/optionsr/agents/broker/tastytrade_adapter.py:265:                "The 'tastytrade' SDK is not installed. It is pinned tastytrade>=12.4,<13 "
+src/optionsr/agents/broker/tastytrade_adapter.py:268:                "Install it (e.g. `pip install 'tastytrade>=12.4,<13'`) before running "
+src/optionsr/agents/broker/tastytrade_adapter.py:276:            from tastytrade import Session
+src/optionsr/agents/broker/tastytrade_adapter.py:281:                is_test=(self._creds.env == "cert"),
+src/optionsr/agents/broker/tastytrade_adapter.py:286:        from tastytrade import Account
+src/optionsr/agents/broker/tastytrade_adapter.py:292:        from tastytrade import Account
+src/optionsr/agents/broker/tastytrade_adapter.py:309:        from tastytrade.instruments import NestedOptionChain
+src/optionsr/agents/broker/tastytrade_adapter.py:332:        from tastytrade.instruments import Option
+src/optionsr/agents/broker/tastytrade_adapter.py:333:        from tastytrade.order import NewOrder, OrderAction, OrderTimeInForce, OrderType
+src/optionsr/agents/broker/tastytrade_adapter.py:368:        from tastytrade import DXLinkStreamer
+src/optionsr/agents/broker/tastytrade_adapter.py:369:        from tastytrade.dxfeed import Quote as DxQuote
+src/optionsr/agents/broker/tastytrade_adapter.py:388:        from tastytrade import Account, AlertStreamer
+src/optionsr/agents/broker/tastytrade_adapter.py:389:        from tastytrade.order import PlacedOrder
+config/runtime/strategy_allowlist.yaml:1:# Live strategy allowlist for the L1 Intent node (LOCK-029 amendment-1 §A5).
+config/runtime/strategy_allowlist.yaml:4:# The L1 Intent node (src/optionsr/agents/broker/intent.py) READS this file once
+config/runtime/strategy_allowlist.yaml:8:# routing (L4): paper -> Alpaca paper venue, live -> tastytrade (human-gated
+config/runtime/strategy_allowlist.yaml:9:# behind LOCK-029). L1 records the tier per emitted intent but never carries it
+config/runtime/strategy_allowlist.yaml:11:schema_version: 1
+config/runtime/strategy_allowlist.yaml:12:paper: []
+
+## B10 State hygiene non-empty cemetery/backlog/retest
+optionsr_logs/research/EDGE_BACKLOG.md:1:# EDGE_BACKLOG — the options EDGE-DESIGN framework (PR-Autonomous-Team-Wiring)
+optionsr_logs/research/EDGE_BACKLOG.md:5:(NO live)." This backlog is the seed the autonomous Hypothesis agent draws from
+optionsr_logs/research/EDGE_BACKLOG.md:7:`src/optionsr/agents/research/edge_backlog.py` (the machine-readable `EdgeSpec`
+optionsr_logs/research/EDGE_BACKLOG.md:32:The **cemetery guard stays** (never re-test a buried edge). **Every edge gets a
+optionsr_logs/research/EDGE_BACKLOG.md:61:  EDGE-03), or the trigger needs an enrichment the runner does not yet compute →
+optionsr_logs/research/EDGE_BACKLOG.md:62:  logged to `discovery_inbox` until the engine lands. (EDGE-01's derived
+optionsr_logs/research/EDGE_BACKLOG.md:63:  `iv_fcst_ratio` was unblocked this way by PR-EDGE-01-derived-columns.)
+optionsr_logs/research/EDGE_BACKLOG.md:67:## EDGE-01-ivfcst-revert-short — IV/Forecast mean-reversion (short premium)
+optionsr_logs/research/EDGE_BACKLOG.md:73:  PR-EDGE-01-threshold-tune) — `iv_fcst_ratio` is a **read-time derived column**
+optionsr_logs/research/EDGE_BACKLOG.md:74:  (PR-EDGE-01-derived-columns): `summaries.iv_30d_smv ÷ iv_forecast` at the ATM
+optionsr_logs/research/EDGE_BACKLOG.md:81:## EDGE-13-squeeze-ultra-system — Squeeze-Ultra system primary (H3)
+optionsr_logs/research/EDGE_BACKLOG.md:104:## EDGE-14-raf-full-system — RAF-full exhaustion system primary (H2)
+optionsr_logs/research/EDGE_BACKLOG.md:107:  `raf_full` ∈ `SYSTEM_SCORES`) · *queued directly after EDGE-13, ahead of the
+optionsr_logs/research/EDGE_BACKLOG.md:130:## EDGE-15-weekly-wires-system — Weekly-Wires-L1L2 system primary (H2)
+optionsr_logs/research/EDGE_BACKLOG.md:133:  `weekly_wires` ∈ `SYSTEM_SCORES`) · *queued directly after EDGE-14: the
+optionsr_logs/research/EDGE_BACKLOG.md:159:## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol
+optionsr_logs/research/EDGE_BACKLOG.md:169:## EDGE-03-termstructure-calendar — term-structure inversion → calendar
+optionsr_logs/research/EDGE_BACKLOG.md:177:## EDGE-04-skew-credit-spread — skew steepening vs positioning
+optionsr_logs/research/EDGE_BACKLOG.md:187:## EDGE-05-netgamma-flip — net-γ regime flip → vol expansion
+optionsr_logs/research/EDGE_BACKLOG.md:194:## EDGE-06-putwall-hold — put-wall hold (sell into support)
+optionsr_logs/research/EDGE_BACKLOG.md:201:## EDGE-07-callwall-break — call-wall break (gamma squeeze)
+optionsr_logs/research/EDGE_BACKLOG.md:208:## EDGE-08-charm-direction — charm-imbalance direction
+optionsr_logs/research/EDGE_BACKLOG.md:216:## EDGE-09-triple-cheap-long — triple-cheap long premium (vol at a floor)
+optionsr_logs/research/EDGE_BACKLOG.md:226:## EDGE-10-triple-rich-ic — triple-rich iron condor (vol stacked rich)
+optionsr_logs/research/EDGE_BACKLOG.md:236:## EDGE-11-postevent-shortvol — post-event short-vol carry
+optionsr_logs/research/EDGE_BACKLOG.md:244:## EDGE-12-repeated-hits-gex — repeated-hits-at-wall + GEX confluence
+optionsr_logs/research/EDGE_BACKLOG.md:256:per cycle. FAIL is a first-class, publishable report. Live capital is never
+optionsr_logs/research/retest_queue.md:1:# Retest queue — FAIL-PROVISIONAL (data coverage)
+optionsr_logs/research/retest_queue.md:3:Edges whose gate FAIL was measured on windows overlapping KNOWN data gaps
+optionsr_logs/research/retest_queue.md:5:cemeteried; NOT re-proposable until each entry's retest condition is met
+optionsr_logs/research/retest_queue.md:11:## EDGE-01-ivfcst-revert-short — CAMP-8c8e3317c8814544 — queued 2026-06-12
+optionsr_logs/research/retest_queue.md:14:edge_id: EDGE-01-ivfcst-revert-short
+optionsr_logs/research/retest_queue.md:15:sleeve_id: EDGE-01-ivfcst-revert-short
+optionsr_logs/research/retest_queue.md:17:verdict: FAIL
+optionsr_logs/research/retest_queue.md:18:stamped: FAIL-PROVISIONAL (data coverage)
+optionsr_logs/research/retest_queue.md:29:retest_condition:
+optionsr_logs/research/retest_queue.md:38:    burial is lifted via data/cemetery_lifts.yaml when this condition is met.
+optionsr_logs/research/retest_queue.md:41:## EDGE-13-squeeze-ultra-system — CAMP-538f35fab7cb44d6 — queued 2026-06-12
+optionsr_logs/research/retest_queue.md:44:edge_id: EDGE-13-squeeze-ultra-system
+optionsr_logs/research/retest_queue.md:45:sleeve_id: EDGE-13-squeeze-ultra-system
+optionsr_logs/research/retest_queue.md:47:verdict: FAIL
+optionsr_logs/research/retest_queue.md:48:stamped: FAIL-PROVISIONAL (data coverage)
+optionsr_logs/research/retest_queue.md:59:retest_condition:
+optionsr_logs/research/retest_queue.md:65:    completed data. The #156 grid FAIL (no BH survivor; best-sampled cell
+optionsr_logs/research/retest_queue.md:67:    changes its DISPOSITION only: its declared OOS window shares EDGE-01's
+optionsr_logs/research/retest_queue.md:70:    superseded by this retest routing (it is NOT cemeteried as of this
+optionsr_logs/discovery_inbox.md:5:- [2026-06-08] EDGE-01-ivfcst-revert-short (sleeve EDGE-01-ivfcst-revert-short, cid CAMP-f0413fb8125f4aaa): blocked_on_data — trigger column monies_forecast.iv_fcst_ratio not in the lake for any ticker in ['SPY', 'QQQ', 'IWM', 'DIA']: blocked-on-data
+optionsr_logs/discovery_inbox.md:6:- [2026-06-08] EDGE-01-ivfcst-revert-short (sleeve EDGE-01-ivfcst-revert-short, cid CAMP-b7ab015053ae42c0): blocked_on_data — trigger column monies_forecast.iv_fcst_ratio not in the lake for any ticker in ['SPY', 'QQQ', 'IWM', 'DIA']: blocked-on-data
+data/cemetery_lifts.yaml:1:# OptionsRR — Sanctioned cemetery moratorium lifts (PR-DATA-TRUST-048)
+data/cemetery_lifts.yaml:5:#   tests/agents/research/test_cemetery_lifts.py).
+data/cemetery_lifts.yaml:6:# Semantics (cemetery.dead_signal_ids): a lift takes effect ONLY when ALL hold —
+data/cemetery_lifts.yaml:8:#   2. its retest_condition evaluates covered against config/data_coverage.yaml
+data/cemetery_lifts.yaml:10:#   3. the signal has a retest-queue entry in
+data/cemetery_lifts.yaml:11:#      optionsr_logs/research/retest_queue.md (a lifted edge re-arms THROUGH
+data/cemetery_lifts.yaml:21:  - signal_id: EDGE-01-ivfcst-revert-short
+data/cemetery_lifts.yaml:31:      2025-04-04). The FAIL was measured on partially-covered data — an
+data/cemetery_lifts.yaml:33:    retest_condition:
+src/optionsr/agents/research/cemetery.py:3:Check before proposing (skip cells still under moratorium) and write FAIL cells
+src/optionsr/agents/research/cemetery.py:4:after the gate. Only ``verdict == "FAIL"`` cells are buried -- UNDERPOWERED /
+src/optionsr/agents/research/cemetery.py:23:# All 14 v1 cemetery columns (cemetery_entry.v1.json). The 4 optional outcome
+src/optionsr/agents/research/cemetery.py:24:# columns are set to schema-safe values for a research-loop FAIL (it never traded
+src/optionsr/agents/research/cemetery.py:35:    cemetery_path: Path,
+src/optionsr/agents/research/cemetery.py:40:    retest_queue_path: Path | None = None,
+src/optionsr/agents/research/cemetery.py:53:    1. an operator-merged entry for it exists in ``data/cemetery_lifts.yaml``
+src/optionsr/agents/research/cemetery.py:55:    2. the entry's ``retest_condition`` evaluates covered against the CURRENT
+src/optionsr/agents/research/cemetery.py:58:    3. the signal has a retest-queue entry (``retest_queue_path``) — a lifted
+src/optionsr/agents/research/cemetery.py:67:    if not cemetery_path.is_file():
+src/optionsr/agents/research/cemetery.py:71:    df = pd.read_parquet(cemetery_path)
+src/optionsr/agents/research/cemetery.py:104:            retest_queue_path=retest_queue_path,
+src/optionsr/agents/research/cemetery.py:115:    retest_queue_path: Path | None,
+src/optionsr/agents/research/cemetery.py:123:    from optionsr.agents.research.retest_queue import load_retest_entries
+src/optionsr/agents/research/cemetery.py:132:        {e.get("edge_id") for e in load_retest_entries(retest_queue_path)}
+src/optionsr/agents/research/cemetery.py:133:        if retest_queue_path is not None
+src/optionsr/agents/research/cemetery.py:152:        cond = entry.get("retest_condition")
+src/optionsr/agents/research/cemetery.py:179:    cemetery_path: Path,
+src/optionsr/agents/research/cemetery.py:185:    """Append one cemetery row per FAIL cell, preserving the existing schema.
+src/optionsr/agents/research/cemetery.py:189:    failed = [c for c in cells if c.verdict == "FAIL"]
+src/optionsr/agents/research/cemetery.py:208:            "s3_certificate_path": f"s3://optionsr-cemetery/{cell.signal_id}/death_certificate.json",
+src/optionsr/agents/research/cemetery.py:214:    if cemetery_path.is_file():
+src/optionsr/agents/research/cemetery.py:215:        existing = pd.read_parquet(cemetery_path)
+src/optionsr/agents/research/cemetery.py:226:    cemetery_path.parent.mkdir(parents=True, exist_ok=True)
+src/optionsr/agents/research/cemetery.py:227:    out.to_parquet(cemetery_path, index=False)
+src/optionsr/agents/research/cemetery.py:233:    return f"gate FAIL (research_loop): {metrics}" if metrics else "gate FAIL (research_loop)"
+src/optionsr/agents/research/retest_queue.py:1:"""The retest queue — FAIL-PROVISIONAL (data coverage) parking (PR-DATA-TRUST-048).
+src/optionsr/agents/research/retest_queue.py:3:When the deterministic gate FAILs a campaign whose windows overlap KNOWN data
+src/optionsr/agents/research/retest_queue.py:6:is an artifact pending retest, not a falsification. The queue is append-only
+src/optionsr/agents/research/retest_queue.py:7:markdown (``optionsr_logs/research/retest_queue.md``) with one fenced YAML block
+src/optionsr/agents/research/retest_queue.py:10:Provisional is NOT free-to-re-propose: :func:`pending_retest_edge_ids` returns
+src/optionsr/agents/research/retest_queue.py:11:every entry whose retest condition is NOT yet met against the CURRENT coverage
+src/optionsr/agents/research/retest_queue.py:13:same mechanism as the cemetery skip). When a harvest PR closes the recorded
+src/optionsr/agents/research/retest_queue.py:32:    "append_retest_entry",
+src/optionsr/agents/research/retest_queue.py:33:    "load_retest_entries",
+src/optionsr/agents/research/retest_queue.py:34:    "pending_retest_edge_ids",
+src/optionsr/agents/research/retest_queue.py:37:_HEADER = """# Retest queue — FAIL-PROVISIONAL (data coverage)
+src/optionsr/agents/research/retest_queue.py:39:Edges whose gate FAIL was measured on windows overlapping KNOWN data gaps
+src/optionsr/agents/research/retest_queue.py:41:cemeteried; NOT re-proposable until each entry's retest condition is met
+src/optionsr/agents/research/retest_queue.py:51:def append_retest_entry(
+src/optionsr/agents/research/retest_queue.py:66:    """Append one FAIL-PROVISIONAL entry (creates the queue with its header)."""
+src/optionsr/agents/research/retest_queue.py:77:        "stamped": "FAIL-PROVISIONAL (data coverage)",
+src/optionsr/agents/research/retest_queue.py:81:        "retest_condition": {
+src/optionsr/agents/research/retest_queue.py:98:def load_retest_entries(queue_path: Path) -> list[dict[str, object]]:
+src/optionsr/agents/research/retest_queue.py:102:    fail-safe skip (:func:`pending_retest_edge_ids`) survives a corrupted
+src/optionsr/agents/research/retest_queue.py:133:def pending_retest_edge_ids(
+src/optionsr/agents/research/retest_queue.py:139:    """Edge ids whose retest condition is NOT yet met (the loop SKIPS these).
+src/optionsr/agents/research/retest_queue.py:142:    entry's recorded ``retest_condition`` (datasets x universe x window) against
+src/optionsr/agents/research/retest_queue.py:149:    for entry in load_retest_entries(queue_path):
+src/optionsr/agents/research/retest_queue.py:151:        cond = entry.get("retest_condition")
+src/optionsr/agents/research/edge_backlog.py:1:"""The options EDGE-DESIGN backlog (PR-Autonomous-Team-Wiring).
+src/optionsr/agents/research/edge_backlog.py:62:# continuous system_score. The system PRs add their own backlog entries; this
+src/optionsr/agents/research/edge_backlog.py:92:# orats_lake.CHAIN_UNIVERSE by tests/agents/research/test_edge_backlog.py —
+src/optionsr/agents/research/edge_backlog.py:161:    # DTE policy rides here on its seed-table entry (e.g. EDGE-13's etched
+src/optionsr/agents/research/edge_backlog.py:162:    # ~30 DTE; EDGE-15's etched 7-14 weekly band).
+src/optionsr/agents/research/edge_backlog.py:177:    # cumulative generated-family multiplicity (LOCK-035), not just this edge's
+src/optionsr/agents/research/edge_backlog.py:180:    generated: bool = False
+src/optionsr/agents/research/edge_backlog.py:249:# The 12 framework edges (seed backlog). Mechanisms are one-sentence stand-ins;
+src/optionsr/agents/research/edge_backlog.py:256:            edge_id="EDGE-01-ivfcst-revert-short",
+src/optionsr/agents/research/edge_backlog.py:259:            # RUNNABLE again as of PR-EDGE-01-derived-columns: `iv_fcst_ratio` is now
+src/optionsr/agents/research/edge_backlog.py:277:            # discovery hits / 53,865 raw OOS hits. See PR-EDGE-01-threshold-tune.
+src/optionsr/agents/research/edge_backlog.py:284:        # Queued directly after EDGE-01 (cemeteried until 2027-05-27), ahead of
+src/optionsr/agents/research/edge_backlog.py:287:        # committed EDGE_BACKLOG.md header order by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:289:            edge_id="EDGE-13-squeeze-ultra-system",
+src/optionsr/agents/research/edge_backlog.py:337:        # Queued directly after EDGE-13, ahead of the generic seeds (the
+src/optionsr/agents/research/edge_backlog.py:340:        # by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:342:            edge_id="EDGE-14-raf-full-system",
+src/optionsr/agents/research/edge_backlog.py:391:        # Queued directly after EDGE-14: the third LOCK-034 D2 system
+src/optionsr/agents/research/edge_backlog.py:394:        # header order by test_edge_backlog.py.
+src/optionsr/agents/research/edge_backlog.py:396:            edge_id="EDGE-15-weekly-wires-system",
+src/optionsr/agents/research/edge_backlog.py:448:            edge_id="EDGE-02-ivpctile-extreme-short",
+src/optionsr/agents/research/edge_backlog.py:467:            edge_id="EDGE-03-termstructure-calendar",
+src/optionsr/agents/research/edge_backlog.py:484:            edge_id="EDGE-04-skew-credit-spread",
+src/optionsr/agents/research/edge_backlog.py:503:            edge_id="EDGE-05-netgamma-flip",
+src/optionsr/agents/research/edge_backlog.py:520:            edge_id="EDGE-06-putwall-hold",
+src/optionsr/agents/research/edge_backlog.py:540:            edge_id="EDGE-07-callwall-break",
+src/optionsr/agents/research/edge_backlog.py:557:            edge_id="EDGE-08-charm-direction",
+src/optionsr/agents/research/edge_backlog.py:577:            edge_id="EDGE-09-triple-cheap-long",
+src/optionsr/agents/research/edge_backlog.py:596:            edge_id="EDGE-10-triple-rich-ic",
+src/optionsr/agents/research/edge_backlog.py:615:            edge_id="EDGE-11-postevent-shortvol",
+src/optionsr/agents/research/edge_backlog.py:632:            edge_id="EDGE-12-repeated-hits-gex",
+src/optionsr/agents/research/edge_backlog.py:653:    """The canonical seed-backlog edge ids, in proposal order."""
+src/optionsr/agents/research/edge_backlog.py:687:_HEADER_RE = re.compile(r"^#{2,3}\s+(EDGE-\d{2}-[a-z0-9-]+)\b", re.IGNORECASE)
+src/optionsr/agents/research/edge_backlog.py:691:    """Parse the ``EDGE-NN-...`` ids from the EDGE_BACKLOG.md headers.
+src/optionsr/agents/research/edge_backlog.py:694:    machine list the loop passes as ``backlog``. Falls back to the in-code
+src/optionsr/agents/research/edge_backlog.py:697:    backlog.
+# cemetery parquet probe
+# Cemetery parquet quick probe
+exists True size 13380
+rows 17 cols ['trace_id', 'schema_version', 'emitted_at', 'signal_id', 'sleeve_id', 'retirement_date', 'retirement_reason', 'moratorium_until_date', 'triggering_detector', 's3_certificate_path', 'final_sharpe_252d', 'total_live_trades', 'total_pnl', 'final_kelly_tier']
+                                                   trace_id schema_version                       emitted_at                                                   signal_id                   sleeve_id retirement_date                                                                                                                                                                                                                                               retirement_reason moratorium_until_date       triggering_detector                                                       s3_certificate_path  final_sharpe_252d  total_live_trades   total_pnl final_kelly_tier
+       0dte_KdeSupportResistance_long_OPEN_5_debit_vertical              1 2026-06-04T09:02:43.405599+00:00        0dte_KdeSupportResistance_long_OPEN_5_debit_vertical                       _0DTE      2026-06-04                                                                                                                                                                                             0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                                                                                   -15.046851                180  -96.233356                0
+      0dte_KdeSupportResistance_long_OPEN_5_credit_vertical              1 2026-06-04T09:02:43.405599+00:00       0dte_KdeSupportResistance_long_OPEN_5_credit_vertical                       _0DTE      2026-06-04                                                                                                                                                                                             0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                                                                                   -18.063494                180 -142.633413                0
+      0dte_KdeSupportResistance_long_OPEN_60_debit_vertical              1 2026-06-04T09:02:43.405599+00:00       0dte_KdeSupportResistance_long_OPEN_60_debit_vertical                       _0DTE      2026-06-04                                                                                                                                                                                             0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                                                                                    -4.268168                180  -54.394251                0
+     0dte_KdeSupportResistance_long_OPEN_60_credit_vertical              1 2026-06-04T09:02:43.405599+00:00      0dte_KdeSupportResistance_long_OPEN_60_credit_vertical                       _0DTE      2026-06-04                                                                                                                                                                                             0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                                                                                    -9.561910                180 -142.345956                0
+0dte_delta1_MomentumContinuation_15m_OPEN_long_cellA_hold15              1 2026-06-05T01:25:48.977805+00:00 0dte_delta1_MomentumContinuation_15m_OPEN_long_cellA_hold15                       _0DTE      2026-06-05                                                                                                                  OOS delta-1 MomCont trial FAIL (cell A, hold 15m): OOS net Sharpe=-0.642 DSR=0.073 binom_p=0.4483 at N_trial3=2; MomCont-delta-1 family CLOSED                       run_delta1_momcont_oos.py                                                                                    -0.642120                532   -0.036460                0
+0dte_delta1_MomentumContinuation_15m_OPEN_long_cellB_hold60              1 2026-06-05T01:25:48.977805+00:00 0dte_delta1_MomentumContinuation_15m_OPEN_long_cellB_hold60                       _0DTE      2026-06-05                                                                                                                   OOS delta-1 MomCont trial FAIL (cell B, hold 60m): OOS net Sharpe=0.010 DSR=0.307 binom_p=0.3167 at N_trial3=2; MomCont-delta-1 family CLOSED                       run_delta1_momcont_oos.py                                                                                     0.009733                532    0.000858                0
+               0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h30              1 2026-06-08T04:58:05.953969+00:00                0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h30                       _0DTE      2026-06-08            IC-screen near-miss OOS FAIL (EmaFibStack/MIDDAY/h30): binom_p(drift-null)=0.7062 t_stat=-3.067 net_Sharpe=-1.219 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -1.218828               3587   -0.233122                0
+               0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00                0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h60                       _0DTE      2026-06-08             IC-screen near-miss OOS FAIL (EmaFibStack/MIDDAY/h60): binom_p(drift-null)=0.713 t_stat=-2.025 net_Sharpe=-0.870 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -0.869557               3587   -0.211566                0
+        0dte_nearmiss_KdeSupportResistance_5m_long_OPEN_h30              1 2026-06-08T04:58:05.953969+00:00         0dte_nearmiss_KdeSupportResistance_5m_long_OPEN_h30                       _0DTE      2026-06-08       IC-screen near-miss OOS FAIL (KdeSupportResistance/OPEN/h30): binom_p(drift-null)=0.04069 t_stat=0.785 net_Sharpe=0.401 DSR=0.328 crit_binom=True crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                     0.400570                670    0.047622                0
+                 0dte_nearmiss_GannSwing_5m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00                  0dte_nearmiss_GannSwing_5m_long_MIDDAY_h60                       _0DTE      2026-06-08              IC-screen near-miss OOS FAIL (GannSwing/MIDDAY/h60): binom_p(drift-null)=0.6464 t_stat=-1.995 net_Sharpe=-0.721 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -0.720577               5988   -0.259577                0
+      0dte_nearmiss_ChandeAdaptiveDonchian_5m_long_OPEN_h15              1 2026-06-08T04:58:05.953969+00:00       0dte_nearmiss_ChandeAdaptiveDonchian_5m_long_OPEN_h15                       _0DTE      2026-06-08   IC-screen near-miss OOS FAIL (ChandeAdaptiveDonchian/OPEN/h15): binom_p(drift-null)=0.1458 t_stat=-0.499 net_Sharpe=-0.223 DSR=0.015 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -0.222632               3297   -0.044825                0
+    0dte_nearmiss_ChandeAdaptiveDonchian_5m_long_MIDDAY_h30              1 2026-06-08T04:58:05.953969+00:00     0dte_nearmiss_ChandeAdaptiveDonchian_5m_long_MIDDAY_h30                       _0DTE      2026-06-08  IC-screen near-miss OOS FAIL (ChandeAdaptiveDonchian/MIDDAY/h30): binom_p(drift-null)=0.937 t_stat=-3.878 net_Sharpe=-1.922 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -1.921527               8670   -0.621812                0
+    0dte_nearmiss_ChandeAdaptiveDonchian_5m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00     0dte_nearmiss_ChandeAdaptiveDonchian_5m_long_MIDDAY_h60                       _0DTE      2026-06-08 IC-screen near-miss OOS FAIL (ChandeAdaptiveDonchian/MIDDAY/h60): binom_p(drift-null)=0.8444 t_stat=-2.053 net_Sharpe=-1.248 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -1.247532               8670   -0.505792                0
+                   0dte_nearmiss_MaLines_5m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00                    0dte_nearmiss_MaLines_5m_long_MIDDAY_h60                       _0DTE      2026-06-08                IC-screen near-miss OOS FAIL (MaLines/MIDDAY/h60): binom_p(drift-null)=0.4265 t_stat=-1.326 net_Sharpe=-0.552 DSR=0.001 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -0.551834               3765   -0.134019                0
+             0dte_nearmiss_C1_confluence_3m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00              0dte_nearmiss_C1_confluence_3m_long_MIDDAY_h60                       _0DTE      2026-06-08       IC-screen near-miss OOS FAIL (C1_confluence@3m/MIDDAY/h60): binom_p(drift-null)=0.4366 t_stat=-2.086 net_Sharpe=-0.787 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -0.787343               5483   -0.241159                0
+                    0dte_nearmiss_C2_mtf_3m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00                     0dte_nearmiss_C2_mtf_3m_long_MIDDAY_h60                       _0DTE      2026-06-08              IC-screen near-miss OOS FAIL (C2_mtf@3m/MIDDAY/h60): binom_p(drift-null)=0.3479 t_stat=-2.527 net_Sharpe=-0.908 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                                                                                    -0.907970               3847   -0.206322                0
+                       b8d36478-ff4f-4019-9772-1f92130c80cb              1 2026-06-09T22:02:36.095121+00:00                                 EDGE-01-ivfcst-revert-short EDGE-01-ivfcst-revert-short      2026-06-09                                                                                                                                                                                     gate FAIL (research_loop): n_events_discovery=21.0000, n_events_oos=86.0000            2027-05-27             research_loop s3://optionsr-cemetery/EDGE-01-ivfcst-revert-short/death_certificate.json                NaN                  0         NaN             None
+
+## B11 Runtime import/smoke failure with mandated uv command
+# Targeted smoke/import probes
+## run_loop disabled preflight
+Traceback (most recent call last):
+  File "/Users/charleslyding/Documents/Projects/optionsrr/scripts/research/run_loop_cycle.py", line 651, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/Users/charleslyding/Documents/Projects/optionsrr/scripts/research/run_loop_cycle.py", line 576, in main
+    from optionsr.agents.research.controls import SafetyControls
+ModuleNotFoundError: No module named 'optionsr'
+
+## import critical modules
+ERR optionsr.agents.research.loop ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.generated_hypothesis ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.campaign_runner ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.gate ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.lib.afml.gates ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.board ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.reports ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.data.orats_lake ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.intent ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.sizing ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.risk ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.alpaca_adapter ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.tastytrade_adapter ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.reconciliation ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.monitor ModuleNotFoundError No module named 'optionsr'
+
+## git status after probes
+ M PROGRESS.md
+?? optionsr_logs/audit_2026_07_10_fugu/
+?? optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md
+?? optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md
+?? optionsr_logs/memos/PR-CLEAN-003_body.md
+?? optionsr_logs/memos/PR-L3-Risk-001_body.md
+?? optionsr_logs/memos/PR-L6-Monitor-001_body.md
+?? optionsr_logs/memos/PR-WaveBeta-init-exports.patch
+?? optionsr_logs/memos/WaveBeta_review_2026-07-08.md
+
+## Retired substrate direct evidence
+docs/master_plan/MASTER_PLAN_v2.md:88:3. **Build-time guilds vs. runtime agents are separate populations, and the
+docs/master_plan/MASTER_PLAN_v2.md:90:   Hypothesis Agent.** Four guilds (Quants A/B/C, Devs-Platform, Devs-Infra,
+docs/master_plan/MASTER_PLAN_v2.md:92:   via `.claude/guild_allowlists.yaml`. They do not run in production. The
+docs/master_plan/MASTER_PLAN_v2.md:97:   infrastructure), and LOCK-042 (retirement of guild-authored research
+docs/master_plan/MASTER_PLAN_v2.md:103:   The guild builds infrastructure for the army; the guild does not do quant
+docs/master_plan/MASTER_PLAN_v2.md:165:  to the army are the Charter system (5 files — SHARED + H0/H1/H2/H3) and
+docs/master_plan/MASTER_PLAN_v2.md:264:   - **Quant Runner** (guild-built, deterministic). Spawns N quants per
+docs/master_plan/MASTER_PLAN_v2.md:345:   immutability, + 4 amendments). The four holding-period books (H0 0DTE,
+docs/master_plan/MASTER_PLAN_v2.md:346:   H1 2–4 day, H2 weekly, H3 position) are `book:` field values carried on
+docs/master_plan/MASTER_PLAN_v2.md:393:A research cycle begins when the **Quant Runner** (③, guild-built,
+docs/master_plan/MASTER_PLAN_v2.md:397:- A **book assignment** (round-robin across H1, H2, H3 — H0 remains data-blocked under LOCK-034 D1)
+docs/master_plan/MASTER_PLAN_v2.md:420:0DTE charter — the codebase is not broken in the interim.
+docs/master_plan/MASTER_PLAN_v2.md:429:1. **Scope mismatch.** The charter is 0DTE-specific (capacity bound "≥10 SPX
+docs/master_plan/MASTER_PLAN_v2.md:431:   research books are H1/H2/H3 (LOCK-034 D1), because H0 is data-blocked.
+docs/master_plan/MASTER_PLAN_v2.md:432:   A quant assigned to H1/H2/H3 is therefore reading H0 guidance while proposing
+docs/master_plan/MASTER_PLAN_v2.md:433:   non-H0 edges.
+docs/master_plan/MASTER_PLAN_v2.md:434:2. **Missing per-book charters.** No charter exists for H1 (2–4 day),
+docs/master_plan/MASTER_PLAN_v2.md:435:   H2 (weekly), or H3 (position 2–8 weeks). These books each have different
+docs/master_plan/MASTER_PLAN_v2.md:454:| `docs/charters/EDGE_CHARTER_H0_0DTE.md` | Renamed from existing zero_dte file; remains data-blocked until H0 substrate exists | EXISTS (needs rename + scope-trim) |
+docs/master_plan/MASTER_PLAN_v2.md:455:| `docs/charters/EDGE_CHARTER_H1_2_4day.md` | H1-specific mechanism backlog, counterparties, capacity bound, structures | UNBUILT |
+docs/master_plan/MASTER_PLAN_v2.md:456:| `docs/charters/EDGE_CHARTER_H2_weekly.md` | H2-specific | UNBUILT |
+docs/master_plan/MASTER_PLAN_v2.md:457:| `docs/charters/EDGE_CHARTER_H3_position.md` | H3-specific | UNBUILT |
+docs/master_plan/MASTER_PLAN_v2.md:463:This rework is the **LOCK-040** workstream. Authoring the H1/H2/H3 charters
+docs/master_plan/MASTER_PLAN_v2.md:477:   guild-assigned; the quant decides based on charter + seed + its own reading.
+docs/master_plan/MASTER_PLAN_v2.md:500:the memo's declared metrics, not against a guild-chosen set. This is the
+docs/master_plan/MASTER_PLAN_v2.md:728:suffered to date — the most recent being the guild authoring `family_allowlist`,
+docs/master_plan/MASTER_PLAN_v2.md:730:properly the quants' work, not the guild's.
+docs/master_plan/MASTER_PLAN_v2.md:739:The guild builds and maintains the system's infrastructure. It does not run
+docs/master_plan/MASTER_PLAN_v2.md:744:- **The operator** (Charles) — sole human in the guild
+docs/master_plan/MASTER_PLAN_v2.md:746:  operator, scoped by `.claude/guild_allowlists.yaml`
+docs/master_plan/MASTER_PLAN_v2.md:748:**Sub-guilds (file-ownership boundaries enforced by allowlist):**
+docs/master_plan/MASTER_PLAN_v2.md:757:**What the guild builds:**
+docs/master_plan/MASTER_PLAN_v2.md:764:- The Board (3-model advisory — Fable 5 per LOCK-040 am-002; runtime-resident but guild-authored prompt and persona definitions)
+docs/master_plan/MASTER_PLAN_v2.md:770:**What the guild does NOT do** (constitutional prohibitions per Charter §2.1):
+docs/master_plan/MASTER_PLAN_v2.md:782:the deterministic runtime stack's (operational decisions). When the guild does
+docs/master_plan/MASTER_PLAN_v2.md:783:them, the system stops being autonomous and becomes a guild-curated panel.
+docs/master_plan/MASTER_PLAN_v2.md:785:**Authority boundary:** the guild's commits are bounded by LOCK-038 (LLM
+docs/master_plan/MASTER_PLAN_v2.md:807:when LOCK-041 (army infra) + LOCK-042 (retirement of guild-authored research
+docs/master_plan/MASTER_PLAN_v2.md:810:existing 0DTE charter; it is the placeholder, not the design.
+docs/master_plan/MASTER_PLAN_v2.md:889:| Guild | Operator + Claude-in-IDE under allowlists | PR work only | Operator-ratified per PR | LOCK-038, guild_allowlists.yaml |
+docs/master_plan/MASTER_PLAN_v2.md:1322:| **LOCK-042** | **Retirement of guild-authored research constraints** (`family_allowlist`, `_MECHANISM_MIN_CHARS`, `RUNNABLE INVENTORY`, single-Hypothesis-Agent path in `agents/research/hypothesis.py` + `generated_hypothesis.py`). | Charter v1.1 §7 | ACTIVE |
+docs/master_plan/MASTER_PLAN_v2.md:1534:**IB / ib_async:** retired per LOCK-028. Broker substrate is tastytrade
+docs/master_plan/MASTER_PLAN_v2.md:1632:guild:
+docs/master_plan/MASTER_PLAN_v2.md:1940:**There are no live strategies.** No strategy has cleared the §5 advancement gate, and none is wired into a (non-existent) L1–L6 ladder. The only strategy directory that ever held code, `strategy_005_vrp_ic_index`, was deprecated under LOCK-026 — it did not work, and the data underneath it was incomplete; it is treated as archaeology and not as a live or pending strategy.
+docs/master_plan/MASTER_PLAN_v2.md:2006:| IB / `ib_async` | retired under LOCK-028 |
+docs/master_plan/MASTER_PLAN_v2.md:2135:| Guild allow/deny enforced on every PR | `.claude/hooks/guild-check.sh` | `.claude/hooks/` |
+docs/master_plan/MASTER_PLAN_v2.md:2174:- Use IB / `ib_async` / `ib_insync`. Retired under LOCK-028.
+docs/master_plan/MASTER_PLAN_v2.md:2219:| Work | Ratify LOCK-040 (per-quant charter, folds LOCK-038) → LOCK-041 (Army infra) → LOCK-042 (retire guild-authored research). |
+docs/master_plan/MASTER_PLAN_v2.md:2420:- IB / `ib_async` retirement. Closed.
+docs/master_plan/MASTER_PLAN_v2.md:2452:| D03 | Four sub-guilds (Quant Army runtime research, deterministic, hybrid, LLM-advisory, operator). | §4 | new |
+docs/master_plan/MASTER_PLAN_v2.md:2505:| D56 | Intrinio permanently retired; substrate locked to ORATS + Massive-stocks + Massive-indices in `optionsrr-703-research-569016464204` | Intrinio permanently retired per operator ruling 2026-07-08 (no revival path). LOCK-043 header status → RETIRED from current `DRAFT v2`; LOCK-043 Amendment 001 → VOIDED from ACTIVE; §6 ledger currently records LOCK-043 PAUSED. The six named Intrinio artifacts — `scripts/backfill_intrinio_security_master.py`, `scripts/backfill_intrinio_indices.py`, `scripts/backfill_intrinio_fundamentals.py`, `scripts/backfill_intrinio_stocks.py`, `scripts/backfill_intrinio_options.py`, `scripts/query_intrinio.py` — plus `compute_regime_state.py` are doctrine-only references that were **never implemented in git history**; nothing needs archive beyond existing doctrine history. The only real Intrinio artifact found in history is `data/static/intrinio_sector_allowlist.yml`, not the dead `config/` path. `src/optionsr/data/query_lake.py` (21,580 B) is reaffirmed sole substrate facade for ORATS Strikes + Massive stocks + Massive indices from `s3://optionsrr-703-research-569016464204/`; affirms D38/D44, no bypass. No live market-data feed and no live-order path exist; validation is historical backtest + tastytrade cert-sandbox / Alpaca paper until MP v3. Citations: optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:8; optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:3; docs/master_plan/MASTER_PLAN_v2.md:1333; optionsr_logs/memos/fugu_audit_RESCOPE_ORATS.md:14; optionsr_logs/memos/OptionsRR_BuildCampaign_RESCOPE_v2.md:56; docs/master_plan/MASTER_PLAN_v2.md:1620; src/optionsr/lib/buckets.py:13; src/optionsr/data/query_lake.py:2; docs/master_plan/MASTER_PLAN_v2.md:2469; docs/master_plan/MASTER_PLAN_v2.md:2471 | RATIFIED |
+docs/master_plan/MASTER_PLAN_v2.md:2601:| 2026-06-25 | **PR-CI-BASELINE-001 merged as PR #172 → `main@19b4a95b`.** Restores 4 broken CI workflows (lock_integrity / universe_lock / guild_hook / pytest) via 3 commits: `a688ed4` RC-1 manifest append (PR-CI-BASELINE-001_Lead prompt sha256 line), `8038c34` RC-2 universe.yaml revert (drop pr-ci-baseline-001 ticker drift), `71b44f4` RC-3 CLAUDE.md guild allowlist section. All 15 workflows GREEN on PR; all 8 workflows GREEN on main post-merge. fugu-executed (sakana fugu via codex CLI; 47m25s wall). M0 phase complete. | PR #172 merge commit `19b4a95b` on `main`. |
+docs/master_plan/MASTER_PLAN_v2.md:2610:| 2026-07-03 | **Δ18.2b applied — §2.3 clusters 7/3/8 truth-up.** Regime EOD feature surface recorded ACTIVE per LOCK-046 (PR #177 · `8eecc31`, manifest entry 152), advisory-only until L1–L6 complete; "hybrid LLM layers deferred" retained for Monitor only. src-layout paths corrected (`agents/…` → `src/optionsr/agents/…`) in clusters 7 and 3. Charter system recorded LOCK-tier (LOCK-040 + am-001 + LOCK-034 + LOCK-023 + 4 amendments); H0–H3 are `book:` field values on hypotheses, not `docs/charters/` files. | Δ Patch 2026-07-03 Δ18.2b (this commit); audit checkpoint §2.3 Drifts 1–3 + §2.4 Ahead-3. |
+docs/master_plan/MASTER_PLAN_v2.md:2670:PR-GOV-001 (LOCK-042 allowlist drift), PR-GOV-002 (UW token name drift),
+docs/master_plan/MASTER_PLAN_v2.md:2671:PR-GOV-003 (TradingState IBKR remnant), PR-DEP-001 (scikit-learn pyproject
+optionsr_logs/decisions/LOCK-028.md:9:`CLAUDE.md` broker hard-rule line, and `pyproject.toml` (IBKR/ib_async retirement).
+optionsr_logs/decisions/LOCK-028.md:23:### D1 — Broker change to tastytrade; IBKR/`ib_async` retired
+optionsr_logs/decisions/LOCK-028.md:26:Interactive Brokers integration and the `ib_async` SDK are **RETIRED**. The dead
+optionsr_logs/decisions/LOCK-028.md:101:The original OptionsRR charter assumed Interactive Brokers via `ib_async`. The operator
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:1:# LOCK-042 — Retire guild-as-org-unit
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:3:**Status:** ACTIVE (operator self-ratified per Master Plan v2 §14.3; enforcement at `44d38c6`; D7.1–D7.7 satisfied; D11 clarifies two senses of "guild")
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:6:**Supersedes:** the `Quants Guild` / `Devs Platform` / `Devs Infra` / `Devs Runtime` organizational scheme used in `CLAUDE.md`, `docs/guilds/`, and `config/*.yaml` headers prior to LOCK-040.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:9:**Forward-referenced by:** LOCK-040 §"Supersedes" and LOCK-040 §"Out of scope" both name LOCK-042 as the formal retirement of guild-authored research.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:15:The pre-LOCK-040 development model organized contributors into four "guilds":
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:18:those guilds as the unit of authority.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:23:that physically isolates each quant's write_scope. The guild abstraction no longer
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:27:LOCK-042 retires the guild abstraction in **live config** only. The
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:29:board reports that mention guilds) is left untouched per LOCK-009 immutability.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:40:2. `docs/guilds/quants.md`, `docs/guilds/devs.md`
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:44:All other guild mentions live in `optionsr_logs/**` and are **immutable history**.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:49:`docs/guilds/quants.md` and `docs/guilds/devs.md` are **moved** (not deleted) to
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:50:`optionsr_logs/archive/guilds/`. Each receives a banner inserted at the top:
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:54:> guild-as-org-unit scheme. The live authority model is defined by LOCK-040
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:59:After the move, `docs/guilds/` is removed (empty directory).
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:66:- Drop the four guild names (`Quants`, `Devs Platform`, `Devs Infra`, `Devs Runtime`)
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:92:The three live config files carry `Owner:` headers that name a guild:
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:108:removes the dangling guild reference. No semantic shift in who may write.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:128:guild exists in those trees (verified by survey — only `docs/guilds/` carries
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:135:| D7.1 | `grep -rni "guild" CLAUDE.md config/ memory/glossary.md` (the surfaces LOCK-042 modified) returns only the glossary's `RETIRED by LOCK-042` pointer line. `docs/master_plan/**` is intentionally excluded — per D11, "guild as build-time population" is a live Master Plan concept untouched by LOCK-042. `optionsr_logs/archive/guilds/` is also excluded as immutable archive history. |
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:136:| D7.2 | `docs/guilds/` does not exist. `optionsr_logs/archive/guilds/quants.md` and `optionsr_logs/archive/guilds/devs.md` both exist and both start with the D2 banner. |
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:140:| D7.6 | `optionsr_logs/decisions/lock_manifest.txt` has a `LOCK-042_retire_guilds.md` line with this file's SHA-256. |
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:141:| D7.7 | LOCK-040's forward references to LOCK-042 are now satisfied (LOCK-040 §"Supersedes" line stating the implicit guild-authored research model is "formally retired by LOCK-042"). No textual change to LOCK-040 needed — it already anticipated this. |
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:146:  guild artifacts. They concern the research pipeline (a process, not an org unit)
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:148:- The phrase "guild" in historical handoffs, audits, board reports, and prior LOCK
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:152:  was named "guild").
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:157:two archived doctrine files remain in `optionsr_logs/archive/guilds/` after revert
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:158:(immutable archive); the revert simply restores their old copies in `docs/guilds/`.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:167:1. Move `docs/guilds/{quants,devs}.md` → `optionsr_logs/archive/guilds/` with banners (D2)
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:171:5. Append `LOCK-042_retire_guilds.md` line to `lock_manifest.txt` (D7.6)
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:174:### D11 — Scope clarification: two senses of "guild"
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:176:The word **guild** appears in this project with two distinct meanings. LOCK-042 retires only the first; the second is untouched.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:178:**Sense 1 — Guild as research-authority unit (RETIRED by LOCK-042).** The pre-LOCK-040 enforcement scheme that named four guilds (Quants, Devs Platform, Devs Infra, Devs Runtime) as the unit of file-ownership authority in `CLAUDE.md §"Guild allow/deny"`, the two `docs/guilds/*.md` doctrine documents, the three `config/*.yaml` `Owner:` headers, and the `memory/glossary.md` "Guilds" entry. This sense is what LOCK-040 §"Supersedes" refers to as "the implicit guild-authored research model". LOCK-042 retires it. The replacement is the per-quant charter (LOCK-040) plus per-quant worktree write_scope enforcement (LOCK-041).
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:180:**Sense 2 — Guild as build-time population (STILL LIVE, untouched by LOCK-042).** Master Plan v2 §4.1 ("Build-time: the Guild") and QuantArmyCharter v1.1 §2.1 ("Guild (build-time)") use "guild" to name the build-time population — the operator plus Claude-in-IDE working through PRs — as distinct from the runtime Quant Army population. This sense names a population at a point in the system lifecycle, not a file-ownership authority. LOCK-042 does **not** touch `docs/master_plan/MASTER_PLAN_v2.md` or `docs/master_plan/QuantArmyCharter_v1_1.md`. The sub-guild table in Master Plan v2 §4.1 (Quants A/B/C, Devs-Platform, Devs-Infra, Devs-Runtime with their file-ownership scopes) continues to describe build-time PR-allowlist boundaries inside `.claude/guild_allowlists.yaml`, which is a separate enforcement surface from the per-quant runtime write_scope retired here.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:182:The two senses can co-exist because they operate at different points in the lifecycle: Sense 1 governed who could edit which file *in research PRs against the legacy guild scheme*; Sense 2 governs who is in the room at build time vs. who runs at runtime. LOCK-040 + LOCK-041 replace Sense 1 entirely. Sense 2 is doctrine, not enforcement, and outlives LOCK-042.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:192:LOCK-040 and LOCK-041. Retiring the guild abstraction here is the final step in
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:193:the LOCK-040 → LOCK-041 → LOCK-042 trilogy that replaces the implicit guild model
+optionsr_logs/decisions/LOCK-034_charter_v2.md:37:## D1 — Sleeve taxonomy v2: four holding-period books; the chart-timeframe roster is RETIRED
+optionsr_logs/decisions/LOCK-034_charter_v2.md:39:The 12 sleeves (A, A-195, A2, B1, B3, MR, QB, I39, I78, 0DTE, D, M) were keyed to visual
+optionsr_logs/decisions/LOCK-034_charter_v2.md:47:| **H0 — 0DTE** | intraday | 0DTE-Dir · 0DTE-PC · MOMO-intraday* · TM-expert* | data-blocked (intraday options data future) |
+optionsr_logs/decisions/LOCK-034_charter_v2.md:48:| **H1 — 2–4 day** | 1–4 days | Layups · Monster-MOMO* · RAF-fast · Mean-Reversion | RESEARCH |
+optionsr_logs/decisions/LOCK-034_charter_v2.md:49:| **H2 — weekly** | ~1–2 weeks | Weekly-Wires-L1L2 · RAF-full · Dip-Buy | RESEARCH |
+optionsr_logs/decisions/LOCK-034_charter_v2.md:50:| **H3 — position** | 2–8 weeks | Squeeze-Ultra · True-Momentum · VRP-Condors · Trend-Continuation + Macro-Overlay | RESEARCH |
+optionsr_logs/decisions/LOCK-034_charter_v2.md:58:A, A-195, A2, B1, B3, MR, QB, I39, I78, 0DTE, D, M → `RETIRED-BY-LOCK-034`. This is
+optionsr_logs/decisions/LOCK-034_charter_v2.md:65:only by LOCK; directory layout `src/optionsr/sleeves/{H0,H1,H2,H3}/<system>/`; registry
+optionsr_logs/decisions/LOCK-034_charter_v2.md:93:resumes, **forward capture is mandatory from day one** (0DTE-capture-store pattern) so UW
+optionsr_logs/decisions/LOCK-034_charter_v2.md:118:`feature_registry/strategy_charter_v2/{H0,H1,H2,H3}/<system>.yaml`, etched under the same
+optionsr_logs/decisions/LOCK-034_charter_v2.md:137:   walls, zero-gamma, max pain, net premium tide — seeded from the SPX 0DTE gamma dashboard.

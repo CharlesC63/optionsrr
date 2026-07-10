@@ -1,0 +1,1177 @@
+# K46 four-probe evidence
+
+## pattern: ib_async
+### src/
+### scripts/
+### tests/
+### configs+docs
+docs/master_plan/MASTER_PLAN_v2.md:1534:**IB / ib_async:** retired per LOCK-028. Broker substrate is tastytrade
+docs/master_plan/MASTER_PLAN_v2.md:2006:| IB / `ib_async` | retired under LOCK-028 |
+docs/master_plan/MASTER_PLAN_v2.md:2174:- Use IB / `ib_async` / `ib_insync`. Retired under LOCK-028.
+docs/master_plan/MASTER_PLAN_v2.md:2420:- IB / `ib_async` retirement. Closed.
+docs/lessons.md:21:## L05 — `ib_async`, never `ib_insync`
+docs/lessons.md:23:The library is `ib_async`. `ib_insync` is unmaintained and will be silently rejected by import-linter and CI. This is a one-line lesson because it is a one-line failure mode that has cost real time before. Lead-Runtime owns broker integration and will reject any PR that touches `ib_insync` regardless of how the rest of the diff looks.
+docs/architecture/broker.md:3:OptionsRR executes through **tastytrade** (tastyware SDK). IBKR / `ib_async` is
+docs/architecture/AUTONOMOUS_FOUNDATION_ROADMAP.md:21:  broker amendment (IBKR/`ib_async` → tastytrade), `BrokerAdapter` stable contract,
+docs/architecture/AUTONOMOUS_FOUNDATION_ROADMAP.md:75:favorable for verticals. Consequences: `ib_async` rule retired with IBKR (the
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:65:- **PR-Docs-Tastytrade-Pivot** (added per audit): amend `docs/architecture/three_groups.md` and `docs/manual/OptionsRR_CLAUDE_MANUAL.md §6` to replace `ib_async` with `tastytrade` for the Execution Agent and Lead-Runtime broker integration. Closes the LOCK-028 documentation drift surfaced by the audit.
+docs/architecture/three_groups.md:31:| **Lead-Runtime** | `src/optionsr/agents/` (runtime nodes), broker integration (tastytrade live charter per LOCK-028; Alpaca paper venue per LOCK-034 D4; `ib_async`/IBKR retired) |
+docs/architecture/three_groups.md:44:| **Execution Agent** | rules + slippage model | **Paper:** Alpaca paper venue (LOCK-034 D4, paper keys only). **Live:** tastytrade per LOCK-028, reachable only behind the reserved LOCK-029 live-risk charter. `ib_async`/IBKR retired; **never** `ib_insync` |
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:6:  1. The Execution Agent still uses `ib_async` in the `Group B` specifications of `docs/manual/OptionsRR_CLAUDE_MANUAL.md` and `docs/architecture/three_groups.md`, while `AUTONOMOUS_FOUNDATION_ROADMAP.md` and `optionsrr_autonomy_plan.md` state a pivot to `tastytrade`. The plan does not explicitly instruct the correction of the outdated documentation.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:16:  - Phase A4.2 specifies `Execution Agent on tastytrade cert sandbox only`, aligning with Phase 1 of `AUTONOMOUS_FOUNDATION_ROADMAP.md` (`LOCK-028 broker amendment (IBKR/ib_async -> tastytrade)`).
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:17:  - However, `docs/architecture/three_groups.md` and `OptionsRR_CLAUDE_MANUAL.md` still list `Execution Agent` using `ib_async`, and Lead-Runtime owning `broker integration (ib_async)`.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:18:- **Required Changes**: Add a step in Phase A0 or A1 to explicitly amend `docs/architecture/three_groups.md` and `OptionsRR_CLAUDE_MANUAL.md` to reflect `tastytrade` instead of `ib_async`, resolving the LOCK-028 conflict.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:69:  - `ib_async` is still present in canonical `three_groups.md` and `OptionsRR_CLAUDE_MANUAL.md`, contradicting the `tastytrade` pivot.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:82:- **PR-Docs-Tastytrade-Pivot**: Amend `docs/architecture/three_groups.md` and `docs/manual/OptionsRR_CLAUDE_MANUAL.md` to replace `ib_async` with `tastytrade` for the Execution Agent and Lead-Runtime, completing the LOCK-028 documentation alignment.
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:34:> - **§6.2 / §15 broker + infra rows naming `ib_async`/IBKR** → retired by LOCK-028.
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:452:| **Execution Agent** | rules + slippage model, `ib_async` | IBKR order routing; **never** `ib_insync` |
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:687:  - IBKR Market Data via ib_async (live underlying ticks/quotes)
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:1196:- `ib_async`. Never `ib_insync`.
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:1303:Data costs separate (target ~$200/mo): ORATS Advanced Live Intraday, Unusual Whales, IBKR Market Data (live equity ticks/quotes via `ib_async`, no separate vendor). API keys in AWS Secrets Manager under `optionsr/prod/<vendor>/token` (`orats`, `unusual_whales`).
+docs/handoffs/PR-E.md:41:- **Never use `ib_insync`** — always `ib_async`. (Not relevant in this PR but worth re-stating.)
+docs/handoffs/PR-P_phase8.md:384:- **Broker (if any code path needs it):** `ib_async` only, never `ib_insync`.
+.claude/agents/lead-infra.md:23:- Data vendors: ORATS + Unusual Whales **only**. Never Polygon, Massive, or ThetaData. Live broker integration is IBKR via `ib_async` only (never `ib_insync`).
+.claude/agents/lead-runtime.md:3:description: Devs Guild Lead-Runtime — owns the LangGraph runtime nodes in src/optionsr/agents/ and broker integration via ib_async. Use to build or modify the six runtime nodes (Orchestrator, Regime, Hypothesis, Signal Research, Risk, Execution, Monitor) or anything touching IBKR order routing. Phase 8 Step 8.4 is your primary near-term task — build src/optionsr/agents/regime.py. NOT for the regime MODEL (Quants Lead-C), contracts/CI (lead-platform), or infra (lead-infra).
+.claude/agents/lead-runtime.md:17:  - **Execution Agent** — slippage model + IBKR order routing via `ib_async`.
+.claude/agents/lead-runtime.md:20:- Broker integration: `ib_async` only. **Never** `ib_insync`.
+
+## pattern: interactive.?broker
+### src/
+### scripts/
+### tests/
+### configs+docs
+config/costs.yaml:14:# https://www.interactivebrokers.com/en/pricing/commissions-options.php
+config/costs.yaml:74:# - IBKR pricing: https://www.interactivebrokers.com/en/pricing/commissions-options.php
+
+## pattern: intrinio
+### src/
+### scripts/
+### tests/
+### configs+docs
+docs/master_plan/MASTER_PLAN_v2.md:1614:| `s3://optionsrr-intrinio-569016464204/stocks/` | `scripts/backfill_intrinio_stocks.py` | LOCK-043 |
+docs/master_plan/MASTER_PLAN_v2.md:1615:| `s3://optionsrr-intrinio-569016464204/options/` | `scripts/backfill_intrinio_options.py` | LOCK-043 |
+docs/master_plan/MASTER_PLAN_v2.md:1616:| `s3://optionsrr-intrinio-569016464204/indices/` | `scripts/backfill_intrinio_indices.py` | LOCK-043 |
+docs/master_plan/MASTER_PLAN_v2.md:1618:| `s3://optionsrr-intrinio-569016464204/security_master/` | `scripts/backfill_intrinio_security_master.py` | LOCK-043 am-1 |
+docs/master_plan/MASTER_PLAN_v2.md:1619:| `s3://optionsrr-intrinio-569016464204/fundamentals/` | `scripts/backfill_intrinio_fundamentals.py` | LOCK-043 am-1 |
+docs/master_plan/MASTER_PLAN_v2.md:1620:| `data/static/intrinio_sector_allowlist.yml` | Operator PR + LOCK amendment (taxonomy_version bump) | LOCK-043 am-1 |
+docs/master_plan/MASTER_PLAN_v2.md:1721:reference dataset at `s3://optionsrr-intrinio-569016464204/security_master/`,
+docs/master_plan/MASTER_PLAN_v2.md:1723:`scripts/backfill_intrinio_security_master.py`. Columns include FIGI /
+docs/master_plan/MASTER_PLAN_v2.md:1729:`query_intrinio.is_financial_sector` and `query_intrinio.is_real_estate_sector`.
+docs/master_plan/MASTER_PLAN_v2.md:1736:`s3://optionsrr-intrinio-569016464204/fundamentals/`. Sole writer:
+docs/master_plan/MASTER_PLAN_v2.md:1737:`scripts/backfill_intrinio_fundamentals.py`. **In scope:** standardized
+docs/master_plan/MASTER_PLAN_v2.md:1750:**§7.11.c — Sector-allowlist YAML (binding).** `data/static/intrinio_sector_allowlist.yml`
+docs/master_plan/MASTER_PLAN_v2.md:1763:at the `query_intrinio` gate level:
+docs/master_plan/MASTER_PLAN_v2.md:1773:A hypothesis file that imports `query_intrinio_options` before step 2's first
+docs/master_plan/MASTER_PLAN_v2.md:1774:snapshot lands, or `query_intrinio_fundamentals` before step 2 lands, fails
+docs/master_plan/MASTER_PLAN_v2.md:2480:| D31 | Intrinio is the sanctioned research-time substrate at `s3://optionsrr-intrinio-569016464204` for stocks (immediate, from bulk CSV), options (immediate, via API backfill), and index series (VIX/SPX/VVIX/SKEW). | LOCK-043 §I.stocks, §I.options, §I.index | new (LOCK-043) |
+docs/master_plan/MASTER_PLAN_v2.md:2482:| D33 | `query_intrinio` is the sole read interface for the Intrinio lake; the advancement gate rejects strategies that import `query_intrinio` inside `src/optionsr/ladder/`. | LOCK-043 §Q | new (LOCK-043) |
+docs/master_plan/MASTER_PLAN_v2.md:2485:| D36 | US Security Master sanctioned as research-time canonical reference dataset at `s3://optionsrr-intrinio-…/security_master/`, snapshot-versioned by date with point-in-time integrity. Resolves the ticker→FIGI→SECURITY_ID resolution gap, K26 sector lookup precursor, and the options-universe pre-filter dependency. Sole writer: `scripts/backfill_intrinio_security_master.py`. Gate enforcement on financials/real-estate splits operates on the `(sector, industry_category, industry_group, legacy_industry_category)` quadruple via the pinned allowlists in `data/static/intrinio_sector_allowlist.yml`. | LOCK-043 am-1 §I.security_master | new (LOCK-043 am-1) |
+docs/master_plan/MASTER_PLAN_v2.md:2486:| D37 | US Fundamentals sanctioned in *limited scope* at `s3://optionsrr-intrinio-…/fundamentals/`: standardized income/BS/CF statements, 130+ calculated ratios & metrics, company metadata (SIC, sector, industry, employees), IPO history. As-reported, insider, 13F, raw filing text, XBRL searchable notes, aggregate-by-SIC, FRED series, news, and press releases are explicitly **out of scope** under am-1; future inclusion requires a chartered hypothesis cite and a new LOCK amendment. Sole writer: `scripts/backfill_intrinio_fundamentals.py`. Subscription gate K31 cleared at drafting (Intrinio MCP probe 2026-06-23 returned HTTP 200 on `get_standardized_financials`). | LOCK-043 am-1 §I.fundamentals | new (LOCK-043 am-1) |
+docs/master_plan/MASTER_PLAN_v2.md:2505:| D56 | Intrinio permanently retired; substrate locked to ORATS + Massive-stocks + Massive-indices in `optionsrr-703-research-569016464204` | Intrinio permanently retired per operator ruling 2026-07-08 (no revival path). LOCK-043 header status → RETIRED from current `DRAFT v2`; LOCK-043 Amendment 001 → VOIDED from ACTIVE; §6 ledger currently records LOCK-043 PAUSED. The six named Intrinio artifacts — `scripts/backfill_intrinio_security_master.py`, `scripts/backfill_intrinio_indices.py`, `scripts/backfill_intrinio_fundamentals.py`, `scripts/backfill_intrinio_stocks.py`, `scripts/backfill_intrinio_options.py`, `scripts/query_intrinio.py` — plus `compute_regime_state.py` are doctrine-only references that were **never implemented in git history**; nothing needs archive beyond existing doctrine history. The only real Intrinio artifact found in history is `data/static/intrinio_sector_allowlist.yml`, not the dead `config/` path. `src/optionsr/data/query_lake.py` (21,580 B) is reaffirmed sole substrate facade for ORATS Strikes + Massive stocks + Massive indices from `s3://optionsrr-703-research-569016464204/`; affirms D38/D44, no bypass. No live market-data feed and no live-order path exist; validation is historical backtest + tastytrade cert-sandbox / Alpaca paper until MP v3. Citations: optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:8; optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:3; docs/master_plan/MASTER_PLAN_v2.md:1333; optionsr_logs/memos/fugu_audit_RESCOPE_ORATS.md:14; optionsr_logs/memos/OptionsRR_BuildCampaign_RESCOPE_v2.md:56; docs/master_plan/MASTER_PLAN_v2.md:1620; src/optionsr/lib/buckets.py:13; src/optionsr/data/query_lake.py:2; docs/master_plan/MASTER_PLAN_v2.md:2469; docs/master_plan/MASTER_PLAN_v2.md:2471 | RATIFIED |
+docs/master_plan/MASTER_PLAN_v2.md:2537:| K23 | Yang-Zhang volatility indicator re-pinning against `query_intrinio` output. | Indicator library is substrate-agnostic by design; pinned tests reference fixed datasets. | **Before `compute_regime_state.py` runs for the first time on Intrinio** (gated by runtime guard). |
+docs/master_plan/MASTER_PLAN_v2.md:2544:| K30 | Deferred fundamentals components under am-1: as-reported financial statements, insider transactions, 13F institutional holdings, raw 10-K/10-Q/8-K filing text, XBRL searchable notes, aggregate-by-SIC pre-rollups, FRED economic series, news, press releases. | Not on the L1–L6 critical path; storage and API rate cost without identified research demand. | A chartered hypothesis cites the deferred component as a required input. Resolution path: a new LOCK amendment registers the additional component, names a sole writer, extends `query_intrinio`, and ratifies in a single commit (no piecemeal additions). |
+docs/master_plan/MASTER_PLAN_v2.md:2545:| K32 | Intrinio classification allowlists (financials + real-estate split, GICS-40/60 equivalents) pinned at am-1 ratification in `data/static/intrinio_sector_allowlist.yml` (`taxonomy_version: 1`). Allowlists: `financials_industry_categories = [Banking, Insurance, Trading]`; `real_estate_membership` predicate = `industry_group == "REIT" OR legacy_industry_category == "Real Estate"`; `financials_ticker_whitelist = [V, MA, PYPL, SPGI]` (K32-W operator-judgment for GICS-40 names Intrinio mis-buckets under Services); `intentional_exclusions = [UNH]` (health insurance, GICS-35, known gate mis-inclusion). | Intrinio may add new `industry_category` values, rename existing ones, or shift bucket boundaries between snapshots; the gate would silently re-bucket strategies if the allowlist drifted. Pinning at YAML + LOCK keeps drift observable. | A snapshot delivers an `industry_category` value not in the current allowlist, OR a chartered hypothesis cites a ticker outside the whitelist that the operator believes Intrinio mis-buckets. Each amendment bumps `taxonomy_version` in the YAML. |
+docs/master_plan/MASTER_PLAN_v2.md:2596:| 2026-06-23 | LOCK-043 amendment-001 ratified (US Security Master + US Fundamentals selective scope + sector-allowlist YAML self-pin). Three commits on top of `2e9732e`: `67d843f` (ratify LOCK + YAML + manifest), `69dc88d` (YAML self-pin `pinned_at_commit: 67d843f`), `26582f0` (manifest format fix — basename-only two-column sha256sum convention restored by fugu mid-ratification). Manifest entry 149. LOCK sha256 `9af5a52cb9085431ca1b7b85a306e37cb850024465abe3acb8e592e198d44c98`. YAML sha256 `96009a05b48aee0c9c46de8d93556868efd244c9e709827f0e40c0af9c3fb9b3`. K31 cleared at drafting (Intrinio MCP probe `get_standardized_financials("AAPL-income_statement-2023-FY")` returned HTTP 200; active US Fundamentals subscription confirmed; K31 not migrated to §14.2). K32 allowlists pinned in `data/static/intrinio_sector_allowlist.yml` `taxonomy_version: 1`. D36, D37 → §14.1. K30, K32 (re-scoped), K33 → §14.2. | `26582f0` on `main`. |
+docs/master_plan/MASTER_PLAN_v2.md:2629:~~D31–D35 and K19–K29 are drafted in `LOCK-043_intrinio_substrate_and_regime_service.md`
+docs/master_plan/MASTER_PLAN_v2.md:2646:| D36 | US Security Master sanctioned as research-time canonical reference dataset at `s3://optionsrr-intrinio-…/security_master/`, snapshot-versioned by date, point-in-time integrity. Resolves the ticker→FIGI→SECURITY_ID resolution gap, K26 sector lookup precursor, and the options-universe pre-filter dependency. Sole writer: `scripts/backfill_intrinio_security_master.py`. | LOCK-043 am-1 §I.security_master |
+docs/master_plan/MASTER_PLAN_v2.md:2647:| D37 | US Fundamentals sanctioned in *limited scope* at `s3://optionsrr-intrinio-…/fundamentals/`: standardized income/BS/CF statements, 130+ calculated ratios & metrics, company metadata (SIC, sector, industry, employees), IPO history. As-reported, insider, 13F, raw filing text, XBRL searchable notes, aggregate-by-SIC, FRED series, news, and press releases are explicitly **out of scope** under am-1; future inclusion requires a chartered hypothesis cite. Sole writer: `scripts/backfill_intrinio_fundamentals.py`. | LOCK-043 am-1 §I.fundamentals |
+docs/master_plan/MASTER_PLAN_v2.md:2662:entry citing rationale; the order itself is enforced by `query_intrinio`
+docs/master_plan/MASTER_PLAN_v2.md:2663:at the gate level (a hypothesis citing `query_intrinio_options` before
+
+## pattern: optionsrr-research-lake
+### src/
+src/optionsr/ingest/massive_bars/paths.py:5:    s3://optionsrr-research-lake/
+src/optionsr/ingest/massive_indices/paths.py:5:    s3://optionsrr-research-lake/
+src/optionsr/lib/buckets.py:7:# Successor to optionsrr-research-lake (deleted 2026-07-04 00:47:52 EDT).
+### scripts/
+scripts/backfill_massive_indices.py:4:``s3://optionsrr-research-lake/massive-indices/by-symbol/{SYM}/{YYYY}.parquet``.
+scripts/upload_orats_bulk.py:5:``optionsrr-research-lake``, deleted 2026-07-04 — LOCK-045 am-003).
+scripts/backfill_massive_bars.py:8:``s3://optionsrr-research-lake/massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet``
+### tests/
+### configs+docs
+docs/runbooks/M1.1_massive_topup.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+docs/runbooks/M1.1_massive_topup.md:9:Target bucket: `s3://optionsrr-research-lake`
+docs/runbooks/M1.1_massive_topup.md:10:Bars prefix: `s3://optionsrr-research-lake/massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`
+docs/runbooks/M1.1_massive_topup.md:11:Corpactions prefix: `s3://optionsrr-research-lake/massive-stocks/corpactions/{splits,dividends}.parquet`
+docs/runbooks/M1.1_massive_topup.md:12:Manifest: `s3://optionsrr-research-lake/_manifests/massive-stocks.sha256`
+docs/runbooks/M1.1_massive_topup.md:45:any write, and runs `HeadBucket` on `optionsrr-research-lake`. If the bucket is
+docs/runbooks/M1.1_massive_topup.md:117:aws s3 cp s3://optionsrr-research-lake/_manifests/massive-stocks.sha256 - | head
+docs/runbooks/M1.1_massive_topup.md:118:aws s3 cp s3://optionsrr-research-lake/_manifests/massive-stocks.sha256 - | wc -l
+docs/runbooks/M1.1_massive_topup.md:127:aws s3 ls s3://optionsrr-research-lake/massive-stocks/by-ticker/ | head -20
+docs/runbooks/M1.1_massive_topup.md:131:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.1_massive_topup.md:136:aws s3 ls s3://optionsrr-research-lake/massive-stocks/corpactions/
+docs/runbooks/M1.2_massive_indices.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+docs/runbooks/M1.2_massive_indices.md:13:- Bucket: `s3://optionsrr-research-lake`
+docs/runbooks/M1.2_massive_indices.md:28:aws s3api head-bucket --bucket optionsrr-research-lake --profile optionsrr
+docs/runbooks/M1.2_massive_indices.md:104:aws s3 ls s3://optionsrr-research-lake/massive-indices/by-symbol/ --profile optionsrr | head -10
+docs/runbooks/M1.2_massive_indices.md:111:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.2_massive_indices.md:119:aws s3 cp s3://optionsrr-research-lake/_manifests/massive-indices.sha256 - --profile optionsrr | head
+docs/runbooks/M1.2_massive_indices.md:126:aws s3 ls s3://optionsrr-research-lake/massive-indices/by-symbol/ --recursive --profile optionsrr \
+docs/runbooks/M1.0_orats_bulk_upload.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+docs/runbooks/M1.0_orats_bulk_upload.md:9:Target bucket: `s3://optionsrr-research-lake`
+docs/runbooks/M1.0_orats_bulk_upload.md:10:Target raw prefix: `s3://optionsrr-research-lake/orats-strikes/raw/`
+docs/runbooks/M1.0_orats_bulk_upload.md:11:Manifest: `s3://optionsrr-research-lake/_manifests/orats-strikes-raw.sha256`
+docs/runbooks/M1.0_orats_bulk_upload.md:12:Companion docs prefix: `s3://optionsrr-research-lake/orats-strikes/_docs/`
+docs/runbooks/M1.0_orats_bulk_upload.md:78:aws s3 ls s3://optionsrr-research-lake/ --region us-east-1 >/dev/null || true
+docs/runbooks/M1.0_orats_bulk_upload.md:94:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:121:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:131:INFO upload_orats_bulk bucket_exists bucket=optionsrr-research-lake
+docs/runbooks/M1.0_orats_bulk_upload.md:132:INFO upload_orats_bulk versioning_enabled bucket=optionsrr-research-lake
+docs/runbooks/M1.0_orats_bulk_upload.md:133:INFO upload_orats_bulk public_access_block_ok bucket=optionsrr-research-lake
+docs/runbooks/M1.0_orats_bulk_upload.md:134:INFO upload_orats_bulk encryption_ok bucket=optionsrr-research-lake algorithm=AES256
+docs/runbooks/M1.0_orats_bulk_upload.md:151:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:181:   s3://optionsrr-research-lake/orats-strikes/_docs/ORATS_Strikes_Description_1.1.docx
+docs/runbooks/M1.0_orats_bulk_upload.md:187:   s3://optionsrr-research-lake/_manifests/orats-strikes-raw.sha256
+docs/runbooks/M1.0_orats_bulk_upload.md:222:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:252:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:275:aws s3 ls s3://optionsrr-research-lake/orats-strikes/raw/ \
+docs/runbooks/M1.0_orats_bulk_upload.md:291:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:314:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:330:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:383:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:416:S3 raw prefix: s3://optionsrr-research-lake/orats-strikes/raw/
+docs/runbooks/M1.0_orats_bulk_upload.md:451:aws s3api head-bucket --bucket optionsrr-research-lake --region us-east-1
+docs/runbooks/M1.0_orats_bulk_upload.md:486:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:503:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:520:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:534:  --bucket optionsrr-research-lake \
+docs/runbooks/M1.0_orats_bulk_upload.md:543:  --bucket optionsrr-research-lake \
+docs/master_plan/MASTER_PLAN_v2.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+docs/master_plan/MASTER_PLAN_v2.md:1334:| **LOCK-045** | **Research Lake substrate topology, facade contract, and cache freshness SLA.** Single bucket `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON, SSE-S3); IAM split (MacBook RW / Mac mini R-only); `src/optionsr/data/query_lake.py` facade is the only permitted reader; Mac mini Parquet cache (UNIVERSE_134 × last 2y) refreshed by launchd daemon, current by 08:30 ET each weekday; raw zips + transcoded per-ticker Parquet (Snappy, sorted, idempotent); earnings-aware features dropped from v1 facade (OD-A — deferred to v2 backlog). Supersedes LOCK-012 ORATS-bucket and LOCK-014 Massive-carve-out for the research-lake substrate. Ratified 2026-06-26 at `81bc4fe`; manifest entry 151. | ORATS bulk delivered 2026-06-25 + OD-A/B/C/D resolutions | ACTIVE |
+docs/master_plan/MASTER_PLAN_v2.md:1705:`s3://optionsrr-research-lake/` under LOCK-045 substrate topology and accessed
+docs/master_plan/MASTER_PLAN_v2.md:1809:| Raw archive | `s3://optionsrr-research-lake/orats-strikes/raw/` | Original zip (immutable, idempotent provenance manifest) | `scripts/upload_orats_bulk.py` (one-shot M1.0); daily `scripts/orats_daily_ingest.py` (M1.5) | Audit only — never read by quant code |
+docs/master_plan/MASTER_PLAN_v2.md:1810:| Transcoded | `s3://optionsrr-research-lake/orats-strikes/by-ticker/{TICKER}/year=YYYY/{TICKER}_strikes_YYYY.parquet` | Per-ticker per-year Snappy Parquet, sorted by (trade_date, expiration, strike, call_put) | `scripts/transcode_orats_to_parquet.py` (M1.5, idempotent) | `src/optionsr/data/query_lake.py` facade |
+docs/master_plan/MASTER_PLAN_v2.md:1928:| Index data | Massive indices PENDING (M1.2 — `backfill_massive_indices.py` sole-writer to `s3://optionsrr-research-lake/massive-indices/by-symbol/`). |
+docs/master_plan/MASTER_PLAN_v2.md:1929:| Research lake (M1.x) | `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON) — substrate-prefix layout under LOCK-045: `orats-strikes/{raw,by-ticker}/`, `massive-stocks/by-ticker/`, `massive-indices/by-symbol/`. |
+docs/master_plan/MASTER_PLAN_v2.md:2487:| D38 | **Research substrate v1 is locked to ORATS bulk + Massive bars + Massive indices**, hosted in single bucket `s3://optionsrr-research-lake/` (us-east-1, Intelligent-Tiering, versioning ON), accessed exclusively through `src/optionsr/data/query_lake.py` facade. Topology: S3 truth + Mac mini R-only Parquet cache (UNIVERSE_134 × last 2y) refreshed by `scripts/sync_lake_cache.py` launchd daemon to be current by 08:30 ET each weekday. No direct `boto3.client('s3')` calls permitted outside the LOCK-045 §8 allowlist. | §7.12, LOCK-045 | new (LOCK-045) |
+docs/master_plan/MASTER_PLAN_v2.md:2493:| D44 | **OD-D: Single bucket + facade** — one S3 bucket `optionsrr-research-lake` (substrate-prefix isolation, not bucket-per-substrate); single `src/optionsr/data/query_lake.py` Python facade is the only permitted access path. No direct `boto3.client(s3)` outside LOCK-045 §8 allowlist (`query_lake.py`, `sync_lake_cache.py`, `backfill_massive_bars.py`, `backfill_massive_indices.py`, `transcode_orats_to_parquet.py`, `upload_orats_bulk.py`). CI guardrail enforces. | LOCK-045 §3, §6, §8 | new (LOCK-045) |
+docs/master_plan/MASTER_PLAN_v2.md:2494:| D45 | **M1.0 ORATS bulk upload infra landed at `011aacd` (PR #174, merged 2026-06-26).** Upload script `scripts/upload_orats_bulk.py` + IAM bootstrap + S3 lifecycle JSON + `_manifests/orats-strikes-raw.sha256` writer. Destination prefix `s3://optionsrr-research-lake/orats-strikes/raw/`. Provenance file: `proposed_doctrine_updates.md` (drained by PR-DOC-001). Operator data upload (175 GB, 4,905 zips) tracked separately as M1.0 OPERATOR DATA todo. | §7.12, LOCK-045 §3.1, §4.1 | new (M1.0) |
+docs/master_plan/MASTER_PLAN_v2.md:2495:| D46 | **M1.1 Massive equities daily-bars top-up writer landed at `0258670` (PR #175, merged 2026-06-26).** `scripts/backfill_massive_bars.py` redirected sole-writer to `s3://optionsrr-research-lake/massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`; corpactions at `massive-stocks/corpactions/{splits,dividends}.parquet`; manifest at `_manifests/massive-stocks.sha256`; storage class `INTELLIGENT_TIERING` set at PutObject time (Path A / K42 inherited). Legacy bucket `s3://optionsrr-massive-bars-569016464204` ORPHANED (operator decides decommission timing — separate cleanup PR). | §7.12, LOCK-045 §3.1; D11 superseded for research-lake substrate purposes | new (M1.1) |
+docs/master_plan/MASTER_PLAN_v2.md:2496:| D47 | **M1.2 Massive indices sole-writer landed at `4a5cfd8` (PR #176, merged 2026-06-26).** `scripts/backfill_massive_indices.py` writes to `s3://optionsrr-research-lake/massive-indices/by-symbol/{SYM}/{YYYY}.parquet`; manifest at `_manifests/massive-indices.sha256`; `^` prefix preserved literally in S3 keys; vendor `I:` → universe `^` mapping via existing `optionsr.ingest.massive.pullers`; ~26 symbols across 3 tiers; storage class `INTELLIGENT_TIERING` set at PutObject time (Path A / K42 inherited). Legacy `s3://optionsrr-data-569016464204/historical/massive/indices/` ORPHANED (not modified by this PR; future cleanup PR). | §7.12, LOCK-045 §3.1 | new (M1.2) |
+docs/master_plan/MASTER_PLAN_v2.md:2498:| D49 | M1.0 ORATS bulk operator data upload complete | ORATS bulk raw upload ratified complete: 4,903 raw zips, 181,467,844,379 bytes / 169.0 GiB, 2007-01-03 → 2026-06-24, `scripts/upload_orats_bulk.py` reference run ~5h / ~85 Mbps, L21/L22 banked. Active substrate bucket is `s3://optionsrr-703-research-569016464204/`, superseding stale `optionsrr-research-lake` wording. Citations: optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md:326; docs/lessons.md:31; docs/lessons.md:33; optionsr_logs/archaeology/doctrine_memos/OptionsRR_ProjectLedger_2026-06-30.md:141; docs/master_plan/MASTER_PLAN_v2.md:3-6; src/optionsr/lib/buckets.py:13 | RATIFIED |
+docs/master_plan/MASTER_PLAN_v2.md:2598:| 2026-06-25 | **ORATS bulk EOD Strikes DELIVERED.** 175 GB, 4,905 zips (`ORATS_SMV_Strikes_YYYYMMDD.zip`), coverage 2007-01-03 → 2026-06-24, 39 fields per row incl. smoothSmvVol/extVol/full Greeks. Staged at `/Users/charleslyding/Desktop/ORATS_Historical_Bulk/` on MacBook Pro M3 Max. Next-day delivery cadence verified (2026-06-24 file delivered 09:04 ET 2026-06-25). Companion spec doc `ORATS Strikes Description 1.1.docx` delivered alongside. M1.0 upload to `s3://optionsrr-research-lake/orats-strikes/raw/` pending under LOCK-045 inscription. | ORATS delivery email 2026-06-25 09:04 ET |
+docs/master_plan/MASTER_PLAN_v2.md:2605:| 2026-06-26 | **M1.1 Massive equities daily-bars top-up merged as PR #175 → `main@0258670`.** `scripts/backfill_massive_bars.py` redirected sole-writer to `s3://optionsrr-research-lake/massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`. Path A storage-class assignment enforced at PutObject on bars + corpactions. M1.2 (indices) unblocked. Legacy `s3://optionsrr-massive-bars-569016464204` bucket ORPHANED. | PR #175 merge commit `0258670` on `main`. |
+docs/lessons.md:134:(including `optionsrr-research-lake`, the M1.0/M1.1/M1.2 substrate). LOCK-045
+docs/lessons.md:135:am-002 was ratified 2026-07-04 assuming `optionsrr-research-lake` still
+docs/handoffs/PR-P_phase8.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+
+## pattern: optionsrr-data-
+### src/
+src/optionsr/ingest/massive/paths.py:5:    s3://optionsrr-data-569016464204/historical/massive/
+src/optionsr/ingest/massive/__init__.py:9:    s3://optionsrr-data-569016464204/historical/massive/indices/...
+src/optionsr/ingest/massive/__init__.py:10:    s3://optionsrr-data-569016464204/historical/massive/equities/...
+src/optionsr/sleeves/_regime/features.py:9:``s3://optionsrr-data-569016464204/historical/`` on 2026-05-19 post
+src/optionsr/lib/persist.py:3:Mirrors research evidence to ``s3://optionsrr-data-569016464204/research_mirror/``
+src/optionsr/data/historical/vix_slope.py:9:    s3://optionsrr-data-569016464204/historical/VIX/
+src/optionsr/data/historical/vix_slope.py:54:    s3://optionsrr-data-569016464204/historical/{ticker}/vix_slope_{start}_{end}.parquet
+src/optionsr/data/historical/uw_darkpool.py:25:  - S3:    s3://optionsrr-data-569016464204/historical/{ticker}/
+src/optionsr/data/historical/__init__.py:19:S3 other data bucket: ``optionsrr-data-569016464204`` (IBKR equity bars, etc.).
+src/optionsr/data/historical/uw_gex.py:29:  - S3:    s3://optionsrr-data-569016464204/historical/{ticker}/
+### scripts/
+scripts/backfill_massive.py:5:    s3://optionsrr-data-569016464204/historical/massive/
+scripts/backfill_massive.py:183:# S3 helpers — destination bucket (optionsrr-data-*); lazy boto3 import
+scripts/backfill_massive.py:188:    """Return a boto3 S3 client for the *destination* bucket (optionsrr-data-*)."""
+scripts/persist/mirror_research_artifacts.py:5:``s3://optionsrr-data-569016464204/research_mirror/<hostname>/...``
+### tests/
+tests/lib/test_persist.py:418:        raise ConnectionError(f"Access denied: key={secret_key} bucket=optionsrr-data-123")
+### configs+docs
+config/universe_v2.yaml:15:#   Massive: s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/...
+config/universe_v2.yaml:16:#            s3://optionsrr-data-569016464204/historical/massive/equities/{TICKER}/...
+config/universe_v2.yaml:238:# Path: s3://optionsrr-data-569016464204/historical/massive/indices/{^TICKER}/
+docs/master_plan/MASTER_PLAN_v2.md:2496:| D47 | **M1.2 Massive indices sole-writer landed at `4a5cfd8` (PR #176, merged 2026-06-26).** `scripts/backfill_massive_indices.py` writes to `s3://optionsrr-research-lake/massive-indices/by-symbol/{SYM}/{YYYY}.parquet`; manifest at `_manifests/massive-indices.sha256`; `^` prefix preserved literally in S3 keys; vendor `I:` → universe `^` mapping via existing `optionsr.ingest.massive.pullers`; ~26 symbols across 3 tiers; storage class `INTELLIGENT_TIERING` set at PutObject time (Path A / K42 inherited). Legacy `s3://optionsrr-data-569016464204/historical/massive/indices/` ORPHANED (not modified by this PR; future cleanup PR). | §7.12, LOCK-045 §3.1 | new (M1.2) |
+docs/architecture/data_dictionary.md:23:| `optionsrr-data-569016464204` | underlying daily bars (equities + indices) | `historical/massive/{equities\|indices}/{TICKER}/yyyy=YYYY/mm=MM/{TICKER}_{ac}_{YYYY-MM}.parquet` |
+docs/architecture/data_dictionary.md:59:## Underlying bars — `optionsrr-data-…/historical/massive/`
+docs/architecture/persistence.md:36:Bucket: `s3://optionsrr-703-research-569016464204` (canonical per LOCK-045 am-003; predecessor `optionsrr-data-569016464204` deleted 2026-07-04).
+docs/architecture/RESEARCH_DATA_LAKE.md:15:## `optionsrr-data-569016464204` — underlying daily bars
+docs/handoffs/PR-P_phase8.md:303:- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_cores_summaries_*.parquet`
+docs/handoffs/PR-P_phase8.md:304:- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_gex_real_*.parquet`
+docs/handoffs/PR-P_phase8.md:305:- `s3://optionsrr-data-569016464204/historical/VIX/vix_slope_*.parquet`
+docs/handoffs/PR-P_phase8.md:306:- Verify: `python -m optionsr.data.historical verify s3://optionsrr-data-569016464204/historical/`
+docs/handoffs/PR-P_phase8.md:365:- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_cores_*.parquet`
+docs/handoffs/PR-P_phase8.md:366:- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_gex_proxy_*.parquet`
+docs/handoffs/PR-P_phase8.md:367:- `s3://optionsrr-data-569016464204/historical/{SPY,VIX}/orats_darkpool_proxy_*.parquet`
+docs/handoffs/PR-P_phase8.md:373:- `s3://optionsrr-data-569016464204/historical/SPY/` and `.../VIX/` carry the parquet files for ORATS cores+summaries, ORATS GEX proxy, and ORATS dark-pool proxy across 2010-01-01..2026-05-01.
+docs/handoffs/PR-P_phase8.md:374:- Verify via: `python -m optionsr.data.historical verify s3://optionsrr-data-569016464204/historical/`.
+
+## pattern: strategy_005
+### src/
+src/optionsr/agents/research/campaign_runner.py:8:- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+src/optionsr/agents/research/campaign_runner.py:949:        # lives in the strategy_005 loader, NOT optionsr.data.massive (risk 3.1).
+src/optionsr/agents/research/campaign_runner.py:950:        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+src/optionsr/agents/research/campaign_runner.py:966:        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+src/optionsr/agents/research/campaign_runner.py:1047:    ``bid/ask/mid_iv/delta/expir_date``. The strategy_005 / sleeve-A simulators
+src/optionsr/sleeves/_bars.py:8:over the ``strategy_005`` Massive panel loader's monthly-partition cache
+src/optionsr/sleeves/_bars.py:65:    from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import MassiveLoadError
+src/optionsr/sleeves/A/debit_vertical_sim.py:4:repo has an iron-condor sim (``strategies/strategy_005_vrp_ic_index/
+src/optionsr/dashboard/backend/agents/market_data.py:14:2. IV metrics are read **directly from parquet** out of the strategy_005
+src/optionsr/data/adjusted.py:20:* **RAW** (:func:`optionsr.strategies.strategy_005_vrp_ic_index.massive_loader.load_massive_panel`).
+src/optionsr/data/adjusted.py:50:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+src/optionsr/data/adjusted.py:298:    :func:`optionsr.strategies.strategy_005_vrp_ic_index.massive_loader.load_massive_panel`
+### scripts/
+scripts/audit_research_lake.py:55:    from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+scripts/eod_backtester_greenlight.py:3:Runs the strategy_005 AFML pipeline END-TO-END off the **EOD S3 research
+scripts/eod_backtester_greenlight.py:5:the existing ``scripts/strategy_005/run_lock_018_gate.py --live`` runner uses —
+scripts/eod_backtester_greenlight.py:73:from optionsr.strategies.strategy_005_vrp_ic_index import (
+scripts/eod_backtester_greenlight.py:78:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_label import (
+scripts/eod_backtester_greenlight.py:81:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+scripts/eod_backtester_greenlight.py:84:from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+scripts/eod_backtester_greenlight.py:87:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+scripts/eod_backtester_greenlight.py:634:        label_name = "strategy_005_eod_greenlight_iron_condor"
+scripts/eod_backtester_greenlight.py:658:            sleeve="strategy_005_vrp_ic_index",
+scripts/eod_backtester_greenlight.py:667:    # Card grade for strategy_005 is triple-stack (triple_stack in card).
+scripts/sleeve_A/prewarm_chains.py:4:build_events.py) and pulls each chain via the strategy_005 chain_loader,
+scripts/sleeve_A/prewarm_chains.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.chain_loader import load_chain
+scripts/sleeve_A/run_underlying_diagnostic.py:48:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+scripts/sleeve_A/run_beta_alpha_diagnostic.py:51:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+scripts/sleeve_A/run_campaign.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.chain_loader import make_cached_chain_loader
+scripts/sleeve_A/run_campaign.py:26:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import load_massive_panel
+scripts/sleeve_A/run_campaign.py:27:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+scripts/sleeve_A/build_events.py:17:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+### tests/
+tests/strategies/test_strategy_005_live_panel.py:17:from optionsr.strategies.strategy_005_vrp_ic_index import live_panel
+tests/strategies/test_strategy_005_live_panel.py:18:from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_live_panel.py:22:from optionsr.strategies.strategy_005_vrp_ic_index.live_panel import (
+tests/strategies/test_strategy_005_live_panel.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.universe import (
+tests/strategies/test_strategy_005_extractors.py:132:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:153:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:169:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:187:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:205:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:224:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:239:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:259:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:279:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_gate_smoke.py:3:Runs ``scripts/strategy_005/run_lock_018_gate.py --synthetic`` as a
+tests/strategies/test_strategy_005_gate_smoke.py:26:_SCRIPT = _REPO_ROOT / "scripts" / "strategy_005" / "run_lock_018_gate.py"
+tests/strategies/test_strategy_005_meta_labeler.py:8:from optionsr.strategies.strategy_005_vrp_ic_index import build_meta_labeler
+tests/strategies/test_strategy_005_l1_features.py:1:"""Tests for ``strategy_005_vrp_ic_index.l1_features``.
+tests/strategies/test_strategy_005_l1_features.py:15:from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+tests/strategies/test_strategy_005_band_sensitivity_record.py:11:from scripts.strategy_005.band_sensitivity_sweep import (
+tests/strategies/test_strategy_005_training_matrix.py:12:from optionsr.strategies.strategy_005_vrp_ic_index import (
+tests/strategies/test_strategy_005_training_matrix.py:16:from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:11:_CARD_PATH = _REPO_ROOT / "feature_registry" / "feature_cards" / "strategy_005_vrp_ic_index.yaml"
+tests/strategies/test_strategy_005_card_runtime_consistency.py:21:    assert card["strategy_id"] == "strategy_005_vrp_ic_index"
+tests/strategies/test_strategy_005_card_runtime_consistency.py:36:    from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:48:    from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:57:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:67:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:78:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:88:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:99:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_massive_loader.py:1:"""Tests for ``strategy_005_vrp_ic_index.massive_loader``.
+tests/strategies/test_strategy_005_massive_loader.py:21:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+tests/strategies/test_strategy_005_sensitivity_record.py:11:from scripts.strategy_005.sensitivity_sweep import (
+tests/strategies/test_strategy_005_sensitivity_sweep.py:9:from scripts.strategy_005 import sensitivity_sweep as sweep
+tests/strategies/test_strategy_005_sensitivity_sweep.py:10:from scripts.strategy_005.sensitivity_sweep import (
+tests/strategies/test_strategy_005_sensitivity_sweep.py:116:    assert (tmp_path / "diagnostics" / f"strategy_005_vrp_sensitivity_{today}.json").is_file()
+tests/strategies/test_strategy_005_orats_loader.py:21:from optionsr.strategies.strategy_005_vrp_ic_index import orats_loader
+tests/strategies/test_strategy_005_orats_loader.py:22:from optionsr.strategies.strategy_005_vrp_ic_index.orats_loader import (
+tests/strategies/test_strategy_005_orats_loader.py:23:    build_panels_for_strategy_005,
+tests/strategies/test_strategy_005_orats_loader.py:147:def test_build_panels_for_strategy_005_shape(mock_orats, tmp_path: Path) -> None:
+tests/strategies/test_strategy_005_orats_loader.py:151:    summaries, ivrank = build_panels_for_strategy_005(raw)
+tests/strategies/test_strategy_005_orats_loader.py:168:    summ, iv = build_panels_for_strategy_005(pd.DataFrame())
+tests/strategies/test_strategy_005_orats_loader.py:185:    summ, iv = build_panels_for_strategy_005(panel)
+tests/strategies/test_strategy_005_primary_rule.py:37:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:49:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:61:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:72:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:83:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:93:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:110:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_band_sensitivity.py:7:from scripts.strategy_005.band_sensitivity_sweep import (
+tests/dashboard/test_import_boundary.py:66:    # The canonical bar loader chain (optionsr.data.adjusted -> strategy_005
+tests/dashboard/test_import_boundary.py:67:    # massive_loader) executes the strategy_005 package __init__, whose eager
+tests/data/test_lake_conventions.py:66:        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+### configs+docs
+config/feature_slots.yml:66:  strategy_005_vrp_ic_index:
+docs/master_plan/MASTER_PLAN_v2.md:1940:**There are no live strategies.** No strategy has cleared the §5 advancement gate, and none is wired into a (non-existent) L1–L6 ladder. The only strategy directory that ever held code, `strategy_005_vrp_ic_index`, was deprecated under LOCK-026 — it did not work, and the data underneath it was incomplete; it is treated as archaeology and not as a live or pending strategy.
+docs/architecture/RESEARCH_DATA_LAKE.md:53:   (VRP, IC, term-structure, skew, vol-carry) — the strategy_005 VRP/IC family is
+
+## pattern: vrp_ic
+### src/
+src/optionsr/agents/research/campaign_runner.py:8:- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+src/optionsr/agents/research/campaign_runner.py:950:        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+src/optionsr/agents/research/campaign_runner.py:966:        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+src/optionsr/sleeves/_bars.py:65:    from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import MassiveLoadError
+src/optionsr/sleeves/A/debit_vertical_sim.py:4:repo has an iron-condor sim (``strategies/strategy_005_vrp_ic_index/
+src/optionsr/data/adjusted.py:20:* **RAW** (:func:`optionsr.strategies.strategy_005_vrp_ic_index.massive_loader.load_massive_panel`).
+src/optionsr/data/adjusted.py:50:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+src/optionsr/data/adjusted.py:298:    :func:`optionsr.strategies.strategy_005_vrp_ic_index.massive_loader.load_massive_panel`
+### scripts/
+scripts/audit_research_lake.py:55:    from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+scripts/eod_backtester_greenlight.py:73:from optionsr.strategies.strategy_005_vrp_ic_index import (
+scripts/eod_backtester_greenlight.py:78:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_label import (
+scripts/eod_backtester_greenlight.py:81:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+scripts/eod_backtester_greenlight.py:84:from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+scripts/eod_backtester_greenlight.py:87:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+scripts/eod_backtester_greenlight.py:658:            sleeve="strategy_005_vrp_ic_index",
+scripts/sleeve_A/prewarm_chains.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.chain_loader import load_chain
+scripts/sleeve_A/run_underlying_diagnostic.py:48:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+scripts/sleeve_A/run_beta_alpha_diagnostic.py:51:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+scripts/sleeve_A/run_campaign.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.chain_loader import make_cached_chain_loader
+scripts/sleeve_A/run_campaign.py:26:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import load_massive_panel
+scripts/sleeve_A/run_campaign.py:27:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+scripts/sleeve_A/build_events.py:17:from optionsr.strategies.strategy_005_vrp_ic_index.universe import PILOT_UNIVERSE_23
+### tests/
+tests/strategies/test_strategy_005_live_panel.py:17:from optionsr.strategies.strategy_005_vrp_ic_index import live_panel
+tests/strategies/test_strategy_005_live_panel.py:18:from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_live_panel.py:22:from optionsr.strategies.strategy_005_vrp_ic_index.live_panel import (
+tests/strategies/test_strategy_005_live_panel.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.universe import (
+tests/strategies/test_strategy_005_extractors.py:132:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:153:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:169:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:187:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:205:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:224:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:239:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:259:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:279:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_meta_labeler.py:8:from optionsr.strategies.strategy_005_vrp_ic_index import build_meta_labeler
+tests/strategies/test_strategy_005_l1_features.py:1:"""Tests for ``strategy_005_vrp_ic_index.l1_features``.
+tests/strategies/test_strategy_005_l1_features.py:15:from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+tests/strategies/test_strategy_005_training_matrix.py:12:from optionsr.strategies.strategy_005_vrp_ic_index import (
+tests/strategies/test_strategy_005_training_matrix.py:16:from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:11:_CARD_PATH = _REPO_ROOT / "feature_registry" / "feature_cards" / "strategy_005_vrp_ic_index.yaml"
+tests/strategies/test_strategy_005_card_runtime_consistency.py:21:    assert card["strategy_id"] == "strategy_005_vrp_ic_index"
+tests/strategies/test_strategy_005_card_runtime_consistency.py:36:    from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:48:    from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:57:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:67:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:78:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:88:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:99:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_massive_loader.py:1:"""Tests for ``strategy_005_vrp_ic_index.massive_loader``.
+tests/strategies/test_strategy_005_massive_loader.py:21:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+tests/strategies/test_strategy_005_orats_loader.py:21:from optionsr.strategies.strategy_005_vrp_ic_index import orats_loader
+tests/strategies/test_strategy_005_orats_loader.py:22:from optionsr.strategies.strategy_005_vrp_ic_index.orats_loader import (
+tests/strategies/test_strategy_005_primary_rule.py:37:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:49:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:61:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:72:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:83:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:93:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:110:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/data/test_lake_conventions.py:66:        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+### configs+docs
+config/feature_slots.yml:66:  strategy_005_vrp_ic_index:
+docs/master_plan/MASTER_PLAN_v2.md:1940:**There are no live strategies.** No strategy has cleared the §5 advancement gate, and none is wired into a (non-existent) L1–L6 ladder. The only strategy directory that ever held code, `strategy_005_vrp_ic_index`, was deprecated under LOCK-026 — it did not work, and the data underneath it was incomplete; it is treated as archaeology and not as a live or pending strategy.
+
+## pattern: iron_condor
+### src/
+src/optionsr/agents/research/campaign_runner.py:8:- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+src/optionsr/agents/research/campaign_runner.py:75:    "iron_condor": ("_ic_sim", "_default_ic_sim"),
+src/optionsr/agents/research/campaign_runner.py:766:        if spec.structure == "iron_condor":
+src/optionsr/agents/research/campaign_runner.py:966:        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+src/optionsr/agents/research/campaign_runner.py:967:            simulate_iron_condor_pnl,
+src/optionsr/agents/research/campaign_runner.py:970:        return simulate_iron_condor_pnl
+src/optionsr/agents/research/edge_backlog.py:135:    structure: str  # "iron_condor" | "debit_vertical" | "calendar"
+src/optionsr/agents/research/edge_backlog.py:279:            structure="iron_condor",
+src/optionsr/agents/research/edge_backlog.py:461:            structure="iron_condor",
+src/optionsr/agents/research/edge_backlog.py:497:            structure="iron_condor",
+src/optionsr/agents/research/edge_backlog.py:532:            # PR-SIM-01: was iron_condor; the real mechanic is selling PUT premium
+src/optionsr/agents/research/edge_backlog.py:609:            structure="iron_condor",
+src/optionsr/agents/research/edge_backlog.py:627:            structure="iron_condor",
+src/optionsr/agents/research/edge_backlog.py:644:            structure="iron_condor",
+src/optionsr/sleeves/A/debit_vertical_sim.py:5:iron_condor_sim.py``) but **no directional option-expression sim**. This
+src/optionsr/sleeves/A/debit_vertical_sim.py:12:It deliberately mirrors ``iron_condor_sim.py``'s shape: a pure pricing
+src/optionsr/sleeves/_spec.py:59:        "iron_condor",
+### scripts/
+scripts/eod_backtester_greenlight.py:36:pipeline (``simulate_iron_condor_pnl`` →
+scripts/eod_backtester_greenlight.py:37:``build_training_matrix_from_iron_condor`` → ``walk_forward`` →
+scripts/eod_backtester_greenlight.py:78:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_label import (
+scripts/eod_backtester_greenlight.py:79:    build_training_matrix_from_iron_condor,
+scripts/eod_backtester_greenlight.py:81:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+scripts/eod_backtester_greenlight.py:82:    simulate_iron_condor_pnl,
+scripts/eod_backtester_greenlight.py:263:    Output (the contract ``simulate_iron_condor_pnl`` / ``_pick_*`` consume):
+scripts/eod_backtester_greenlight.py:488:    pnl_df, skips_df = simulate_iron_condor_pnl(
+scripts/eod_backtester_greenlight.py:532:    matrix = build_training_matrix_from_iron_condor(panel, trigger, pnl_df)
+scripts/eod_backtester_greenlight.py:634:        label_name = "strategy_005_eod_greenlight_iron_condor"
+scripts/eod_backtester_greenlight.py:818:        "iron_condor_sim": {
+scripts/eod_backtester_greenlight.py:876:                "skip_pct": results["iron_condor_sim"]["skip_pct"],
+### tests/
+tests/agents/research/test_generated_hypothesis.py:121:        "structure": "iron_condor",
+tests/agents/research/test_generated_hypothesis.py:417:        structure="iron_condor",
+tests/agents/research/test_generated_hypothesis.py:460:        structure="iron_condor",
+tests/agents/research/test_generated_hypothesis.py:555:    assert spec.structure == "iron_condor"
+tests/agents/research/test_generated_hypothesis.py:569:            structure="iron_condor",
+tests/agents/research/test_edge_backlog.py:54:            "iron_condor",
+tests/agents/research/test_edge_backlog.py:122:    assert spec.structure == "iron_condor"
+tests/agents/research/test_edge_backlog.py:161:        structure="iron_condor",
+tests/agents/research/test_dispatch_table.py:39:    assert set(_SIM_DISPATCH) == {"iron_condor", "debit_vertical", *NEW_STRUCTURES}
+tests/agents/research/test_system_campaign_e2e.py:43:    "structures": ["iron_condor"],
+tests/agents/research/test_system_campaign_e2e.py:113:    assert spec.primary_structure == "iron_condor"
+tests/agents/research/test_reports.py:29:        params={"trigger": "cores.iv_pctile_1y > 95", "structure": "iron_condor"},
+tests/agents/research/test_campaign_runner_coverage.py:61:        "structure": "iron_condor",
+tests/agents/research/memo/test_composer.py:54:            "structure": "iron_condor",
+tests/agents/research/memo/snapshots/full_memo.md:37:| structure | iron_condor |
+tests/agents/research/test_campaign_runner_system_seam.py:39:    "structure": "iron_condor",
+tests/agents/research/test_reports_upgrade.py:53:            "structure": "iron_condor",
+tests/agents/research/test_campaign_runner_grid.py:95:            "structure": "iron_condor",
+tests/agents/research/test_campaign_runner_grid.py:172:  "structure": "iron_condor",
+tests/agents/research/test_campaign_runner_grid.py:254:            "structure": "iron_condor",
+tests/agents/research/test_campaign_runner_grid.py:451:        "structure": "iron_condor",
+tests/agents/research/test_campaign_runner.py:41:    # EDGE-02 (iv_pctile_1y > 95, iron_condor) — runnable with a known column.
+tests/agents/research/test_campaign_runner.py:150:    # EDGE-06 is iron_condor structure, dealer_flow family: gex available -> not
+tests/agents/broker/test_alpaca_adapter.py:171:def _iron_condor() -> OrderSpec:
+tests/agents/broker/test_alpaca_adapter.py:343:def test_four_leg_iron_condor_payload() -> None:
+tests/agents/broker/test_alpaca_adapter.py:344:    payload = _build_order_payload(_iron_condor())
+tests/sleeves/test_spec.py:35:    "structures": ["iron_condor", "calendar"],
+tests/sleeves/test_spec.py:55:    assert spec.primary_structure == "iron_condor"
+tests/sleeves/test_spec.py:171:        ({"structures": ["calendar", "iron_condor"]}, "no wired campaign engine"),
+tests/sims/test_zero_dte_pricer.py:129:def test_iron_condor_converges_to_settlement_into_the_close():
+### configs+docs
+docs/architecture/autonomous_loop.md:130:the edge's structure by **reusing the proven simulators** — `iron_condor_sim`
+
+## pattern: zero_dte
+### src/
+src/optionsr/indicators/tsp/flow_panel.py:206:    def zero_dte(cls) -> FlowPanel:
+src/optionsr/lib/afml/gates.py:6:(``optionsr.sims.zero_dte_study.*``) calls the functions in this module rather
+src/optionsr/data/intraday.py:305:                "run scripts/zero_dte/backfill_massive_intraday.py first"
+src/optionsr/data/intraday.py:315:                "docs/zero_dte/DATA_FOUNDATION.md for the basis-risk caveat."
+src/optionsr/data/intraday.py:321:                "run scripts/zero_dte/backfill_intraday.py (UW) or "
+src/optionsr/sims/zero_dte_pricer.py:15:forward-capture (``scripts/zero_dte/capture_spx.py``) has something to be
+src/optionsr/sims/zero_dte_pricer.py:31:``scripts/zero_dte/validate_pricer.py`` once captured chains accrue — it is NOT
+src/optionsr/sims/zero_dte_costs.py:4:captured ORATS/UW 0DTE chain snapshots (`data/capture/zero_dte/chain`), with a
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:41:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:50:from optionsr.sims.zero_dte_study.oos_trial import (
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:54:from optionsr.sims.zero_dte_study.stage_a import run_stage_a
+src/optionsr/sims/zero_dte_study/scoreboard.py:27:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/scoreboard.py:32:from optionsr.sims.zero_dte_study.regime import RegimeModel
+src/optionsr/sims/zero_dte_study/scoreboard.py:33:from optionsr.sims.zero_dte_study.stage_a import WINDOWS
+src/optionsr/sims/zero_dte_study/scoreboard.py:34:from optionsr.sims.zero_dte_study.triggers import (
+src/optionsr/sims/zero_dte_study/confluence.py:33:from optionsr.sims.zero_dte_study.stage_a import WINDOWS, run_stage_a
+src/optionsr/sims/zero_dte_study/confluence.py:34:from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+src/optionsr/sims/zero_dte_study/confluence.py:36:LOGGER = logging.getLogger("optionsr.sims.zero_dte_study.confluence")
+src/optionsr/sims/zero_dte_study/oos_trial.py:30:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/oos_trial.py:35:from optionsr.sims.zero_dte_study.stage_a import run_stage_a
+src/optionsr/sims/zero_dte_study/oos_trial.py:36:from optionsr.sims.zero_dte_study.triggers import build_all_triggers
+src/optionsr/sims/zero_dte_study/structure_pnl.py:4:Reuses the study-1 machinery ONLY (``zero_dte_pricer`` + ``zero_dte_costs`` + the 39
+src/optionsr/sims/zero_dte_study/structure_pnl.py:22:from optionsr.sims.zero_dte_costs import (
+src/optionsr/sims/zero_dte_study/structure_pnl.py:28:from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure, year_fraction_to_close
+src/optionsr/sims/zero_dte_study/structure_pnl.py:29:from optionsr.sims.zero_dte_study.stage_b import (
+src/optionsr/sims/zero_dte_study/structure_pnl.py:86:    chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
+src/optionsr/sims/zero_dte_study/structure_pnl.py:88:        pd.read_parquet(sorted(Path("data/capture/zero_dte/spot").glob("date=*.parquet"))[0])[
+src/optionsr/sims/zero_dte_study/stage_a.py:38:from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+src/optionsr/sims/zero_dte_study/__init__.py:8:``scripts/zero_dte/run_signal_study.py``.
+src/optionsr/sims/zero_dte_study/__init__.py:11:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/__init__.py:26:from optionsr.sims.zero_dte_study.stage_a import HOLDS, WINDOWS, StageACell, run_stage_a
+src/optionsr/sims/zero_dte_study/__init__.py:27:from optionsr.sims.zero_dte_study.stage_b import (
+src/optionsr/sims/zero_dte_study/__init__.py:34:from optionsr.sims.zero_dte_study.tier_f import (
+src/optionsr/sims/zero_dte_study/__init__.py:40:from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+src/optionsr/sims/zero_dte_study/excursion.py:22:from optionsr.sims.zero_dte_study.regime import RegimeModel
+src/optionsr/sims/zero_dte_study/excursion.py:23:from optionsr.sims.zero_dte_study.stage_a import WINDOWS
+src/optionsr/sims/zero_dte_study/stage_b.py:5:the **frozen prior-EOD ORATS smile** (`zero_dte_pricer`) + the spread-crossing
+src/optionsr/sims/zero_dte_study/stage_b.py:27:from optionsr.sims.zero_dte_costs import CostModel
+src/optionsr/sims/zero_dte_study/stage_b.py:28:from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure, year_fraction_to_close
+src/optionsr/sims/zero_dte_study/tier_f.py:58:# CAPTURE-STORE NOTE: the capture store (scripts/zero_dte/capture_spx.py) does NOT
+src/optionsr/sims/zero_dte_study/tier_f.py:73:    zero_dte: float | None  # None if is_0dte column absent
+src/optionsr/sims/zero_dte_study/tier_f.py:250:                zero_dte=_rolling_sum_at_last(dte0_s, w) if dte0_s is not None else None,
+src/optionsr/sims/zero_dte_study/tier_f.py:987:        is_0dte = bool(record.get("is_zero_dte") or record.get("is_0dte") or False)
+### scripts/
+scripts/research/run_loop_cycle.py:57:_CHARTER_PATH = _REPO_ROOT / "docs" / "zero_dte" / "EDGE_RESEARCH_CHARTER.md"
+scripts/zero_dte/validate_pricer.py:10:Usage: PYTHONPATH=src .venv/bin/python scripts/zero_dte/validate_pricer.py
+scripts/zero_dte/validate_pricer.py:20:from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure
+scripts/zero_dte/validate_pricer.py:22:CAPTURE = "data/capture/zero_dte"
+scripts/zero_dte/validate_pricer.py:36:        print("no captured chains yet — run scripts/zero_dte/capture_spx.py first.")
+scripts/zero_dte/run_excursion_exit.py:10:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_excursion_exit.py
+scripts/zero_dte/run_excursion_exit.py:21:from optionsr.sims.zero_dte_study.confluence import (
+scripts/zero_dte/run_excursion_exit.py:28:from optionsr.sims.zero_dte_study.excursion import (
+scripts/zero_dte/run_excursion_exit.py:33:from optionsr.sims.zero_dte_study.regime import build_regime_model, daily_from_intraday
+scripts/zero_dte/run_excursion_exit.py:34:from optionsr.sims.zero_dte_study.scoreboard import (
+scripts/zero_dte/run_excursion_exit.py:38:from optionsr.sims.zero_dte_study.triggers import build_all_triggers
+scripts/zero_dte/run_excursion_exit.py:40:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_excursion_exit.py:156:    from optionsr.sims.zero_dte_study.structure_pnl import summarize, translate
+scripts/zero_dte/backfill_massive_intraday.py:15:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/backfill_massive_intraday.py \
+scripts/zero_dte/backfill_intraday.py:9:Usage: PYTHONPATH=src .venv/bin/python scripts/zero_dte/backfill_intraday.py
+scripts/zero_dte/run_nearmiss_oos.py:13:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_nearmiss_oos.py
+scripts/zero_dte/run_nearmiss_oos.py:24:from optionsr.sims.zero_dte_study.nearmiss_oos import (
+scripts/zero_dte/run_nearmiss_oos.py:29:from optionsr.sims.zero_dte_study.oos_trial import QUARANTINE_START
+scripts/zero_dte/run_nearmiss_oos.py:31:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/capture_spx.py:5:``docs/zero_dte/CAPTURE_SETUP.md``) fires it every 30 min RTH and once at/after
+scripts/zero_dte/capture_spx.py:21:Output: append-only partitioned parquet under ``data/capture/zero_dte/<table>/
+scripts/zero_dte/capture_spx.py:27:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py [--eod] [--strike-pct 0.05]
+scripts/zero_dte/capture_spx.py:44:LOGGER = logging.getLogger("zero_dte.capture")
+scripts/zero_dte/capture_spx.py:45:ROOT = Path("data/capture/zero_dte")
+scripts/zero_dte/run_delta1_momcont_oos.py:12:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_delta1_momcont_oos.py
+scripts/zero_dte/run_delta1_momcont_oos.py:23:from optionsr.sims.zero_dte_study.confluence import resample_ohlcv_1m, to_indexed
+scripts/zero_dte/run_delta1_momcont_oos.py:24:from optionsr.sims.zero_dte_study.oos_trial import (
+scripts/zero_dte/run_delta1_momcont_oos.py:31:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/generate_trade_assistant.py:10:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_trade_assistant.py
+scripts/zero_dte/generate_marketstate.py:14:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_marketstate.py
+scripts/zero_dte/generate_marketstate.py:145:    from optionsr.sims.zero_dte_study.regime import build_regime_model, daily_from_intraday
+scripts/zero_dte/run_scoreboard.py:9:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_scoreboard.py
+scripts/zero_dte/run_scoreboard.py:19:from optionsr.sims.zero_dte_study.confluence import (
+scripts/zero_dte/run_scoreboard.py:26:from optionsr.sims.zero_dte_study.regime import build_regime_model, daily_from_intraday
+scripts/zero_dte/run_scoreboard.py:27:from optionsr.sims.zero_dte_study.scoreboard import (
+scripts/zero_dte/run_scoreboard.py:33:OUT_CSV = Path("optionsr_logs/zero_dte_study/indicator_scoreboard.csv")
+scripts/zero_dte/run_scoreboard.py:34:OUT_MD = Path("docs/zero_dte/INDICATOR_SCOREBOARD.md")
+scripts/zero_dte/generate_tos_levels.py:9:TOS once each morning (the 60-second routine is in ``docs/zero_dte/DISCRETIONARY_PLAYBOOK.md``).
+scripts/zero_dte/generate_tos_levels.py:27:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py \
+scripts/zero_dte/generate_tos_levels.py:44:CAPTURE_ROOT = Path("data/capture/zero_dte")
+scripts/zero_dte/run_signal_study.py:6:``optionsr_logs/zero_dte_study/``, appends FAILs to ``data/cemetery.parquet``, and
+scripts/zero_dte/run_signal_study.py:11:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_signal_study.py
+scripts/zero_dte/run_signal_study.py:23:from optionsr.sims.zero_dte_costs import calibrate_cost_model
+scripts/zero_dte/run_signal_study.py:24:from optionsr.sims.zero_dte_study.stage_a import HOLDS, WINDOWS, run_stage_a
+scripts/zero_dte/run_signal_study.py:25:from optionsr.sims.zero_dte_study.stage_b import run_stage_b
+scripts/zero_dte/run_signal_study.py:26:from optionsr.sims.zero_dte_study.triggers import build_all_triggers
+scripts/zero_dte/run_signal_study.py:28:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_signal_study.py:148:    chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
+scripts/zero_dte/run_signal_study.py:150:        pd.read_parquet(sorted(Path("data/capture/zero_dte/spot").glob("date=*.parquet"))[0])[
+scripts/zero_dte/probe_massive.py:10:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/probe_massive.py
+scripts/zero_dte/verify_capture_fired.py:11:writing anything. See docs/zero_dte/CAPTURE_SETUP.md.
+scripts/zero_dte/verify_capture_fired.py:13:Usage:  python scripts/zero_dte/verify_capture_fired.py [BASELINE_RUN_COUNT]
+scripts/zero_dte/verify_capture_fired.py:23:MANIFEST = Path("data/capture/zero_dte/capture_manifest.json")
+scripts/zero_dte/verify_capture_fired.py:54:            f"See docs/zero_dte/CAPTURE_SETUP.md. Verify with: launchctl list | grep optionsrr"
+scripts/zero_dte/run_confluence_study.py:6:``optionsr_logs/zero_dte_study/``, appends Stage-B FAILs to ``data/cemetery.parquet``,
+scripts/zero_dte/run_confluence_study.py:17:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_confluence_study.py
+scripts/zero_dte/run_confluence_study.py:29:from optionsr.sims.zero_dte_costs import calibrate_cost_model
+scripts/zero_dte/run_confluence_study.py:30:from optionsr.sims.zero_dte_study.confluence import (
+scripts/zero_dte/run_confluence_study.py:41:from optionsr.sims.zero_dte_study.stage_b import run_stage_b
+scripts/zero_dte/run_confluence_study.py:43:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_confluence_study.py:141:    chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
+scripts/zero_dte/run_confluence_study.py:143:        pd.read_parquet(sorted(Path("data/capture/zero_dte/spot").glob("date=*.parquet"))[0])[
+### tests/
+tests/indicators/tsp/test_flow_panel.py:232:    def test_zero_dte_preset_filters_to_0dte_only(self) -> None:
+tests/indicators/tsp/test_flow_panel.py:240:        res = FlowPanel.zero_dte().compute(_frame(rows), spot=spot, as_of=TS)
+tests/indicators/tsp/test_flow_panel.py:471:        res = FlowPanel.zero_dte()  # nothing is 0DTE here
+tests/zero_dte/test_capture_candles.py:4:``scripts/zero_dte/capture_spx.py``: the Massive bar field mapping and the
+tests/zero_dte/test_capture_candles.py:17:_CAP_PATH = Path(__file__).resolve().parents[2] / "scripts" / "zero_dte" / "capture_spx.py"
+tests/zero_dte/test_generate_studies.py:12:_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "zero_dte"
+tests/zero_dte/test_capture_darkpool.py:3:Covers the new ``darkpool`` partition added to ``scripts/zero_dte/capture_spx.py``:
+tests/zero_dte/test_capture_darkpool.py:21:_CAP_PATH = Path(__file__).resolve().parents[2] / "scripts" / "zero_dte" / "capture_spx.py"
+tests/zero_dte/test_generate_tos_levels.py:1:"""Hermetic tests for scripts/zero_dte/generate_tos_levels.py.
+tests/zero_dte/test_generate_tos_levels.py:20:_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "zero_dte" / "generate_tos_levels.py"
+tests/sims/test_zero_dte_costs.py:8:from optionsr.sims.zero_dte_costs import TICK, CostModel, calibrate_cost_model
+tests/sims/test_zero_dte_pricer.py:16:from optionsr.sims.zero_dte_pricer import (
+tests/sims/zero_dte_study/test_excursion_exit.py:16:from optionsr.sims.zero_dte_pricer import Smile, price_structure, year_fraction_to_close
+tests/sims/zero_dte_study/test_excursion_exit.py:17:from optionsr.sims.zero_dte_study.excursion import (
+tests/sims/zero_dte_study/test_excursion_exit.py:21:from optionsr.sims.zero_dte_study.structure_pnl import (
+tests/sims/zero_dte_study/test_tier_f.py:15:from optionsr.sims.zero_dte_study.tier_f import (
+tests/sims/zero_dte_study/test_tier_f.py:227:        assert line.zero_dte is not None
+tests/sims/zero_dte_study/test_tier_f.py:232:        assert result.windows[0].zero_dte is None
+tests/sims/zero_dte_study/test_tier_f.py:801:        from optionsr.sims.zero_dte_study.tier_f import greek_flow_from_uw
+tests/sims/zero_dte_study/test_tier_f.py:814:                            "is_zero_dte": True,
+tests/sims/zero_dte_study/test_tier_f.py:826:        from optionsr.sims.zero_dte_study.tier_f import greek_flow_from_uw
+tests/sims/zero_dte_study/test_tier_f.py:838:        from optionsr.sims.zero_dte_study.tier_f import greek_flow_from_uw
+tests/sims/zero_dte_study/test_tier_f.py:859:        from optionsr.sims.zero_dte_study.tier_f import greek_flow_from_uw
+tests/sims/zero_dte_study/test_tier_f.py:880:        from optionsr.sims.zero_dte_study.tier_f import greek_flow_from_uw
+tests/sims/zero_dte_study/test_tier_f.py:902:        from optionsr.sims.zero_dte_study.tier_f import greek_flow_from_uw
+tests/sims/zero_dte_study/test_stage_a.py:14:from optionsr.sims.zero_dte_study.stage_a import (
+tests/sims/zero_dte_study/test_oos_trial.py:17:from optionsr.sims.zero_dte_study.oos_trial import (
+tests/sims/zero_dte_study/test_stage_b.py:11:from optionsr.sims.zero_dte_costs import CostModel
+tests/sims/zero_dte_study/test_stage_b.py:12:from optionsr.sims.zero_dte_pricer import Smile
+tests/sims/zero_dte_study/test_stage_b.py:13:from optionsr.sims.zero_dte_study.stage_b import (
+tests/sims/zero_dte_study/test_nearmiss_oos.py:17:from optionsr.sims.zero_dte_study.nearmiss_oos import (
+tests/sims/zero_dte_study/test_nearmiss_oos.py:27:from optionsr.sims.zero_dte_study.oos_trial import QUARANTINE_START
+tests/sims/zero_dte_study/test_nearmiss_oos.py:179:    from optionsr.sims.zero_dte_study.confluence import resample_ohlcv_1m, to_indexed
+tests/sims/zero_dte_study/test_nearmiss_oos.py:180:    from optionsr.sims.zero_dte_study.nearmiss_oos import FRAME_MIN
+tests/sims/zero_dte_study/test_confluence.py:18:from optionsr.sims.zero_dte_study.confluence import (
+tests/sims/zero_dte_study/test_confluence.py:32:from optionsr.sims.zero_dte_study.stage_a import WINDOWS
+tests/sims/zero_dte_study/test_confluence.py:33:from optionsr.sims.zero_dte_study.triggers import TriggerSignals
+tests/sims/zero_dte_study/test_scoreboard.py:17:from optionsr.sims.zero_dte_study.confluence import _hold_excursion
+tests/sims/zero_dte_study/test_scoreboard.py:18:from optionsr.sims.zero_dte_study.regime import (
+tests/sims/zero_dte_study/test_scoreboard.py:26:from optionsr.sims.zero_dte_study.scoreboard import (
+tests/sims/zero_dte_study/test_scoreboard.py:119:        from optionsr.sims.zero_dte_study.regime import trend_bin as tb
+### configs+docs
+docs/master_plan/MASTER_PLAN_v2.md:425:Today there is one charter file, `docs/zero_dte/EDGE_RESEARCH_CHARTER.md`
+docs/master_plan/MASTER_PLAN_v2.md:454:| `docs/charters/EDGE_CHARTER_H0_0DTE.md` | Renamed from existing zero_dte file; remains data-blocked until H0 substrate exists | EXISTS (needs rename + scope-trim) |
+docs/master_plan/QuantArmyCharter_v1_1.md:172:| `docs/charters/EDGE_CHARTER_H0_0DTE.md` | Renamed from existing `docs/zero_dte/EDGE_RESEARCH_CHARTER.md`; remains data-blocked until H0 substrate exists | EXISTS (needs rename + scope-trim) |
+docs/master_plan/QuantArmyCharter_v1_1.md:309:| 0DTE-only charter coupling | `docs/zero_dte/EDGE_RESEARCH_CHARTER.md` as sole charter | Replaced by 5-file charter system (§4) |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:132:   PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:313:| Levels generator | Daily KDE S/R + flip/walls/max-pain → dated `.ts` + CSV | `PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:314:| `OptionsRR_MarketState` | Layer-1 regime header (regenerate when cuts/date change) | `scripts/zero_dte/generate_marketstate.py` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:315:| `OptionsRR_TradeAssistant` | Entry → target/stop lines + minute counters + alerts | `scripts/zero_dte/generate_trade_assistant.py` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:317:| Indicator scoreboard | Per-regime descriptive rankings (29,450 cells) | `docs/zero_dte/INDICATOR_SCOREBOARD.md` + CSV |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:318:| Exit playbook | The §5 pages in full detail | `docs/zero_dte/EXIT_PLAYBOOK.md` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:319:| Chart loadout | Exact keep/remove lists per chart | `docs/zero_dte/CHART_LOADOUT.md` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:320:| Daily driver | The one-page routine | `docs/zero_dte/DAILY_DRIVER.md` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:59:   `PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py`
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:57:(`docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md` §5). These overlays are **Tier-F and
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:104:**1-tick ($0.05) per-leg-per-side floor** (`src/optionsr/sims/zero_dte_costs.py`, LOCK-005
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:120:PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py   # --as-of YYYY-MM-DD optional
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:177:  (`optionsr.sims.zero_dte_study.tier_f`) alongside the week's `trades.csv` rows, and re-tally
+docs/zero_dte/DAILY_DRIVER.md:107:PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py   # --as-of YYYY-MM-DD optional
+docs/zero_dte/DATA_FOUNDATION.md:46:    `scripts/zero_dte/backfill_massive_intraday.py`. Store layout:
+docs/zero_dte/DATA_FOUNDATION.md:86:`scripts/zero_dte/capture_spx.py` (see `CAPTURE_SETUP.md`) appends, per snapshot:
+docs/zero_dte/DATA_FOUNDATION.md:90:close. Append-only partitioned parquet under `data/capture/zero_dte/<table>/
+docs/zero_dte/DATA_FOUNDATION.md:113:2. **0DTE option pricing → frozen prior-EOD smile** (`optionsr.sims.zero_dte_pricer`).
+docs/zero_dte/DATA_FOUNDATION.md:123:`scripts/zero_dte/validate_pricer.py` reprices captured legs with the frozen
+docs/zero_dte/CAPTURE_SETUP.md:3:`scripts/zero_dte/capture_spx.py` captures **one snapshot per invocation**. The scheduler
+docs/zero_dte/CAPTURE_SETUP.md:17:> (`data/capture/zero_dte/capture_manifest.json` → `clock_start`). The scheduler keeps it
+docs/zero_dte/CAPTURE_SETUP.md:68:cp scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist ~/Library/LaunchAgents/
+docs/zero_dte/CAPTURE_SETUP.md:69:cp scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist      ~/Library/LaunchAgents/
+docs/zero_dte/CAPTURE_SETUP.md:81:PYTHONPATH=src .venv/bin/python -c "import json;m=json.load(open('data/capture/zero_dte/capture_manifest.json'));print('runs',len(m['runs']),'last',m['last_run'])"
+docs/zero_dte/CAPTURE_SETUP.md:100:cp scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist ~/Library/LaunchAgents/
+docs/zero_dte/CAPTURE_SETUP.md:112:# 30,0 10-15 * * 1-5  cd <repo> && PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py            >> ...
+docs/zero_dte/CAPTURE_SETUP.md:113:# 30   9     * * 1-5  cd <repo> && PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py            >> ...
+docs/zero_dte/CAPTURE_SETUP.md:114:# 5    16    * * 1-5  cd <repo> && PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py --eod      >> ...
+docs/zero_dte/CAPTURE_SETUP.md:117:`scripts/zero_dte/verify_capture_fired.py [BASELINE]` is a stdlib-only self-test that reads the
+docs/zero_dte/CAPTURE_SETUP.md:126:data/capture/zero_dte/
+docs/zero_dte/CAPTURE_SETUP.md:136:The GEX + chain partitions feed `scripts/zero_dte/generate_tos_levels.py`, which derives the
+docs/zero_dte/CAPTURE_SETUP.md:138:levels study — see `docs/zero_dte/DISCRETIONARY_PLAYBOOK.md`.
+docs/zero_dte/CAPTURE_SETUP.md:141:`scripts/zero_dte/backfill_massive_intraday.py` → `data/cache/intraday_massive/`, read via
+docs/zero_dte/CAPTURE_SETUP.md:156:PYTHONPATH=src .venv/bin/python -c "import json; m=json.load(open('data/capture/zero_dte/capture_manifest.json')); print('clock_start', m['clock_start'], '| runs', len(m['runs']), '| last', m['last_run'])"
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:34:| **UW (probed + docs)** | Market/sector/ETF Tide (net ask-side − bid-side premium, 1m); Net Prem Ticks (per-ticker, incl. `net_delta`); **greek-flow** (`/stock/{t}/greek-flow[,/{expiry}]`: per-minute dir delta/vega flow = HIRO-equivalent, pre-aggregated); **spot-exposures** (1-min GEX/VEX/CEX, OI- *and* volume- *and* directionalized-volume-based); GEX by strike/expiry (+charm/vanna); zero-dte net flow; flow alerts (sweep/floor/rules); per-trade tape w/ side tags; OI change; max pain; dark pool | GEX assumption **dealers short calls, long puts** (opposite of SpotGamma's index DDOI — documented disagreement worth remembering); side = bid/ask proximity, mid excluded | `/zero-dte` dashboard; `expiration=zero_dte` filter; per-expiry greek flow & spot-GEX; ticker GEX page shows a **"Volatility Regime: Dampening/Amplifying" badge + closest-levels-by-proximity + 0DTE GEX share + gamma decay ladder** (the guidance pattern to copy) |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:83:`net-flow/expiry?expiration=zero_dte`; `flow-per-strike-intraday`; `oi-change`.
+docs/lessons.md:75:~80 phantom ` 2.`-suffixed sibling files including source, `__pycache__`, parked code, and `data/capture/zero_dte/gex/date=2026-06-08 2.parquet` (real data). Root cause: iCloud sync collision resolution. `.gitignore` guard staged in `stash@{0}`. Long-term cure is moving the repo out of `~/Documents/`.
+
+## pattern: 0dte
+### src/
+src/optionsr/indicators/tsp/flow_panel.py:132:    include_0dte: bool = False
+src/optionsr/indicators/tsp/flow_panel.py:212:        return cls(FlowPanelParams(min_dte=0, max_dte=0, include_0dte=True))
+src/optionsr/indicators/tsp/flow_panel.py:332:        is_0dte = dte_round == 0
+src/optionsr/indicators/tsp/flow_panel.py:333:        if not p.include_0dte:
+src/optionsr/indicators/tsp/flow_panel.py:334:            keep &= ~is_0dte
+src/optionsr/indicators/tsp/flow_panel.py:490:            "include_0dte": p.include_0dte,
+src/optionsr/sleeves/H0/__init__.py:7:Each system lives in its own subpackage (e.g. ``H0/0dte_dir/``) added by its
+src/optionsr/sims/zero_dte_study/structure_pnl.py:37:_SMILE_CACHE = Path("data/cache/orats_0dte_smiles")
+src/optionsr/sims/zero_dte_study/stage_b.py:11:and cached to ``data/cache/orats_0dte_smiles/`` (gitignored). `ORATS_BASE_URL` is
+src/optionsr/sims/zero_dte_study/stage_b.py:30:_SMILE_CACHE = Path("data/cache/orats_0dte_smiles")
+src/optionsr/sims/zero_dte_study/tier_f.py:73:    zero_dte: float | None  # None if is_0dte column absent
+src/optionsr/sims/zero_dte_study/tier_f.py:199:            Optional columns: ``is_0dte`` (bool), ``right`` ('C'/'P').
+src/optionsr/sims/zero_dte_study/tier_f.py:225:    has_0dte = "is_0dte" in df.columns
+src/optionsr/sims/zero_dte_study/tier_f.py:240:    dte0_s = _make_ts_series(df["is_0dte"].astype(bool)) if has_0dte else None
+src/optionsr/sims/zero_dte_study/tier_f.py:919:        timestamp, side_sign, delta, size, spot, [is_0dte], [right]
+src/optionsr/sims/zero_dte_study/tier_f.py:933:        ``spot``, ``is_0dte``.  Empty DataFrame if the endpoint returns no rows.
+src/optionsr/sims/zero_dte_study/tier_f.py:968:        return pd.DataFrame(columns=["timestamp", "side_sign", "delta", "size", "spot", "is_0dte"])
+src/optionsr/sims/zero_dte_study/tier_f.py:987:        is_0dte = bool(record.get("is_zero_dte") or record.get("is_0dte") or False)
+src/optionsr/sims/zero_dte_study/tier_f.py:1009:                "is_0dte": is_0dte,
+src/optionsr/sims/zero_dte_study/tier_f.py:1014:        return pd.DataFrame(columns=["timestamp", "side_sign", "delta", "size", "spot", "is_0dte"])
+### scripts/
+scripts/zero_dte/run_nearmiss_oos.py:47:            f"0dte_nearmiss_{c['indicator']}_{c['frame']}_{c['direction']}_"
+scripts/zero_dte/run_delta1_momcont_oos.py:43:        sid = f"0dte_delta1_MomentumContinuation_15m_OPEN_long_cell{c['cell']}_hold{c['hold_min']}"
+scripts/zero_dte/run_signal_study.py:107:            f"0dte_{c['indicator']}_{c['direction']}_{c['window']}_{c['hold_min']}_{c['structure']}"
+scripts/zero_dte/run_confluence_study.py:197:        sid = f"0dte_conf_{c['indicator']}_{c['direction']}_{c['window']}_{c['hold_min']}_{c['structure']}"
+### tests/
+tests/indicators/tsp/test_flow_panel.py:232:    def test_zero_dte_preset_filters_to_0dte_only(self) -> None:
+tests/indicators/tsp/test_flow_panel.py:248:    def test_default_preset_drops_0dte(self) -> None:
+tests/signals/S_IV/conftest.py:67:    return _load_fixture("strikes_SPY_30dte.json")
+tests/signals/S_IV/test_features_compute.py:148:def test_f5_smirk_30dte(strikes_payload: dict) -> None:
+tests/fixtures/lake/_build_synthetic_lake.py:9:``tests/signals/S_IV/fixtures/strikes_SPY_30dte.json`` (smvVol, extSmvVol,
+tests/sims/zero_dte_study/test_tier_f.py:42:    is_0dte: list[bool] | None = None,
+tests/sims/zero_dte_study/test_tier_f.py:54:    if is_0dte is not None:
+tests/sims/zero_dte_study/test_tier_f.py:55:        data["is_0dte"] = is_0dte
+tests/sims/zero_dte_study/test_tier_f.py:221:    def test_0dte_line_when_column_present(self) -> None:
+tests/sims/zero_dte_study/test_tier_f.py:223:        df = _make_flow_df(n_rows=n, is_0dte=[True] * 5 + [False] * 5)
+tests/sims/zero_dte_study/test_tier_f.py:229:    def test_0dte_line_absent_when_column_missing(self) -> None:
+tests/sims/zero_dte_study/test_tier_f.py:769:            is_0dte=[True] * 20 + [False] * 15,
+tests/sims/zero_dte_study/test_tier_f.py:823:        assert result["is_0dte"].iloc[0] == True  # noqa: E712 — numpy.bool_ is not `True` identity
+tests/sims/zero_dte_study/test_tier_f.py:898:        for col in ["timestamp", "side_sign", "delta", "size", "spot", "is_0dte"]:
+### configs+docs
+docs/indicators/originals/ORIGINALS_simplertrading.md:9:be a setting or a better combination to have edge trading 0dte but of course I dont want
+docs/sleeves/catalog.md:75:  H0/   0dte_dir/  0dte_pc/  momo_intraday/  tm_expert/
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:299:  delta1_spy/delta1_mes/0dte_call/0dte_vertical/skip; `notes` carries the regime page,
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:167:  | `structure` | `delta1_spy` / `delta1_mes` / `0dte_call` / `0dte_vertical` / `skip` |
+docs/zero_dte/DAILY_DRIVER.md:175:- `structure`: `delta1_spy` / `delta1_mes` / `0dte_call` / `0dte_vertical` / `skip`
+
+## pattern: agents/swarm
+### src/
+src/optionsr/agents/research/autoroute.py:83:    "`agents/swarm/**`",
+src/optionsr/agents/research/autoroute.py:611:        "- No edits to `lib/afml/**`, `models/registry.yaml`, `agents/swarm/**`, or `infra/**`."
+src/optionsr/agents/swarm/guild_check.py:42:# repo root = .../<repo>/src/optionsr/agents/swarm/guild_check.py -> parents[4]
+### scripts/
+### tests/
+tests/swarm/test_guild_check.py:17:        ("lead-a", "src/optionsr/agents/swarm/queue.py", False),  # Quants deny agents/**
+tests/swarm/test_guild_check.py:21:        ("lead-platform", "src/optionsr/agents/swarm/queue.py", True),  # carve-out
+tests/swarm/test_guild_check.py:24:        ("lead-runtime", "src/optionsr/agents/swarm/queue.py", False),  # swarm = platform
+tests/swarm/test_allowlists_match_claude_md.py:76:    # The agents/swarm carve-out is intentionally NOT in CLAUDE.md; it must live
+tests/swarm/test_allowlists_match_claude_md.py:80:    assert "src/optionsr/agents/swarm/**" in carve
+tests/swarm/test_allowlists_match_claude_md.py:81:    assert not _claude_has("src/optionsr/agents/swarm/**")  # genuinely an addition
+tests/fixtures/autoroute/expected_PR-AUTO-CAMP-14b3bce9484748dc.md:53:- `agents/swarm/**`
+tests/fixtures/autoroute/expected_PR-AUTO-CAMP-14b3bce9484748dc.md:60:- No edits to `lib/afml/**`, `models/registry.yaml`, `agents/swarm/**`, or `infra/**`.
+### configs+docs
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:35:| A | Quants Lead-A/B/C autonomous spawn | ❌ | No `src/optionsr/agents/swarm/` orchestrator; today's "Lead" is one Claude Code session played by hand |
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:74:Build `src/optionsr/agents/swarm/` per the spec:
+docs/architecture/swarm_runbook.md:17:| WorkOrder schema | `src/optionsr/agents/swarm/work_order.py` |
+docs/architecture/swarm_runbook.md:18:| File queue (+ `HASHLOG.txt`) | `src/optionsr/agents/swarm/queue.py` → `optionsr_logs/work_orders/` |
+docs/architecture/swarm_runbook.md:19:| Lead launcher | `src/optionsr/agents/swarm/launcher.py` |
+docs/architecture/swarm_runbook.md:20:| Guild allow-list matcher | `src/optionsr/agents/swarm/guild_check.py` |
+docs/architecture/swarm_runbook.md:30:owns the swarm package (`agents/swarm`, a documented **carve-out**).
+.claude/guild_allowlists.yaml:52:      - "src/optionsr/agents/swarm/**"
+.claude/guild_allowlists.yaml:74:      - "src/optionsr/agents/swarm/**"      # swarm infra = Lead-Platform (carve-out)
+
+## pattern: guild
+### src/
+src/optionsr/agents/swarm/queue.py:12:guild may claim its order.
+src/optionsr/agents/swarm/queue.py:49:    """A guild tried to claim a WorkOrder routed to a different guild."""
+src/optionsr/agents/swarm/queue.py:101:    def peek(self, guild: Guild | None = None) -> WorkOrder | None:
+src/optionsr/agents/swarm/queue.py:102:        """The oldest still-``queued`` order (optionally for one guild), or None.
+src/optionsr/agents/swarm/queue.py:114:            if guild is not None and wo.guild != guild:
+src/optionsr/agents/swarm/queue.py:123:        """Atomically claim a queued order for ``owner`` (its guild).
+src/optionsr/agents/swarm/queue.py:125:        Raises :class:`GuildMismatchError` if ``owner`` is not the order's guild,
+src/optionsr/agents/swarm/queue.py:130:        if owner != wo.guild:
+src/optionsr/agents/swarm/queue.py:132:                f"{owner!r} may not claim WorkOrder {work_order_id} routed to {wo.guild!r}"
+src/optionsr/agents/swarm/queue.py:163:        A guild that hits an allow-list wall self-reports here with a
+src/optionsr/agents/swarm/queue.py:164:        ``requires_other_guild`` reason rather than touching foreign paths.
+src/optionsr/agents/swarm/queue.py:184:def peek(guild: Guild | None = None) -> WorkOrder | None:
+src/optionsr/agents/swarm/queue.py:185:    return _DEFAULT.peek(guild)
+src/optionsr/agents/swarm/dispatch.py:3:Polls the WorkOrder queue and spawns a Lead for each unclaimed order whose guild
+src/optionsr/agents/swarm/dispatch.py:4:is free (≤ 1 Lead per guild). Everything is logged to
+src/optionsr/agents/swarm/dispatch.py:77:    """Return True if the guild lock at *lock* is stale.
+src/optionsr/agents/swarm/dispatch.py:123:def _guild_busy(
+src/optionsr/agents/swarm/dispatch.py:124:    guild: str,
+src/optionsr/agents/swarm/dispatch.py:130:    """Return True iff a live guild lock exists for *guild*.
+src/optionsr/agents/swarm/dispatch.py:135:    lock = lock_dir / f"{guild}.lock"
+src/optionsr/agents/swarm/dispatch.py:153:                correlation_id=guild,
+src/optionsr/agents/swarm/dispatch.py:154:                guild=guild,
+src/optionsr/agents/swarm/dispatch.py:173:    """One dispatch pass: for each free guild, claim+spawn its oldest queued order.
+src/optionsr/agents/swarm/dispatch.py:184:    for guild in GUILDS:
+src/optionsr/agents/swarm/dispatch.py:185:        if _guild_busy(guild, lock_dir, log_path=log_path):
+src/optionsr/agents/swarm/dispatch.py:187:        wo = q.peek(guild)
+src/optionsr/agents/swarm/dispatch.py:191:            result = spawn(guild, wo.id, worktree_root=worktree_root, queue=q, dry_run=dry_run)
+src/optionsr/agents/swarm/dispatch.py:196:            _log(f"{now} DRY dispatch {guild} {wo.id}: {result.command_preview()}", log_path)
+src/optionsr/agents/swarm/dispatch.py:198:            _log(f"{now} dispatch {guild} {wo.id}", log_path)
+src/optionsr/agents/swarm/__init__.py:5:works inside its own git worktree under a per-guild path allow-list (enforced by
+src/optionsr/agents/swarm/__init__.py:6:``.claude/hooks/guild-check.sh``), and opens a PR — **never** self-merging.
+src/optionsr/agents/swarm/__init__.py:9:launcher, and the guild-allow-list checker. Wiring the research loop to *emit*
+src/optionsr/agents/swarm/spawn.py:42:        wo.guild,
+src/optionsr/agents/swarm/spawn.py:61:    queue.claim(wo.id, wo.guild)
+src/optionsr/agents/swarm/spawn.py:62:    print(f"spawned {wo.guild} Lead for {wo.id} (pid {result.pid})")
+src/optionsr/agents/swarm/work_order.py:29:# The six swarm guild identities. lead-a/b/c are the Quants sub-leads (they share
+src/optionsr/agents/swarm/work_order.py:31:# are the Devs leads. Mirrored in ``.claude/guild_allowlists.yaml``.
+src/optionsr/agents/swarm/work_order.py:66:    """One unit of swarm work, routed to exactly one guild.
+src/optionsr/agents/swarm/work_order.py:68:    ``owner_lead`` MUST equal ``guild`` (the lead that owns a guild *is* that
+src/optionsr/agents/swarm/work_order.py:69:    guild for routing purposes); a mismatch is a construction error. ``result``
+src/optionsr/agents/swarm/work_order.py:79:    guild: Guild
+src/optionsr/agents/swarm/work_order.py:89:    def _owner_matches_guild(self) -> WorkOrder:
+src/optionsr/agents/swarm/work_order.py:90:        if self.owner_lead != self.guild:
+src/optionsr/agents/swarm/work_order.py:92:                f"owner_lead {self.owner_lead!r} must match guild {self.guild!r}"
+src/optionsr/agents/swarm/work_order.py:103:        field, wrong type, or owner/guild mismatch."""
+src/optionsr/agents/swarm/launcher.py:1:"""Spawn a guild Lead as an autonomous Claude Code subprocess.
+src/optionsr/agents/swarm/launcher.py:4:- ``ACTIVE_GUILD`` exported (the guild hook reads it),
+src/optionsr/agents/swarm/launcher.py:8:  self-merge", and the requires-other-guild escape hatch.
+src/optionsr/agents/swarm/launcher.py:10:Concurrency: ≤ 1 Lead per guild (an ``O_EXCL`` lock under
+src/optionsr/agents/swarm/launcher.py:11:``optionsr_logs/work_orders/_locks/<guild>.lock``).
+src/optionsr/agents/swarm/launcher.py:28:from optionsr.agents.swarm.guild_check import load_allowlists
+src/optionsr/agents/swarm/launcher.py:41:_GUILD_HOOK = _REPO_ROOT / ".claude" / "hooks" / "guild-check.sh"
+src/optionsr/agents/swarm/launcher.py:86:# the per-worktree guild-check.sh hook gates pre-commit/pre-push by allowlist,
+src/optionsr/agents/swarm/launcher.py:92:    """A Lead for this guild is already active (the guild lock is held)."""
+src/optionsr/agents/swarm/launcher.py:99:    guild: str
+src/optionsr/agents/swarm/launcher.py:113:def _guild_role(guild: str, allowlists: dict[str, dict[str, object]]) -> str:
+src/optionsr/agents/swarm/launcher.py:114:    spec = allowlists.get(guild, {})
+src/optionsr/agents/swarm/launcher.py:116:    return str(role) if role else guild
+src/optionsr/agents/swarm/launcher.py:120:    guild: str, wo: WorkOrder, allowlists: dict[str, dict[str, object]] | None = None
+src/optionsr/agents/swarm/launcher.py:122:    """The guild-pinning system prompt (A1.2 + the A1.4 no-merge clause)."""
+src/optionsr/agents/swarm/launcher.py:124:    if guild not in al:
+src/optionsr/agents/swarm/launcher.py:125:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:126:    spec = al[guild]
+src/optionsr/agents/swarm/launcher.py:129:    role = _guild_role(guild, al)
+src/optionsr/agents/swarm/launcher.py:134:            f"You are {guild} ({role}), an autonomous Lead in the OptionsRR build swarm.",
+src/optionsr/agents/swarm/launcher.py:149:            f"   optionsr.agents.swarm.queue.fail({wo.id!r}, 'requires_other_guild: <path> -> <guild>')",
+src/optionsr/agents/swarm/launcher.py:150:            "   and state which guild must take it.",
+src/optionsr/agents/swarm/launcher.py:187:    guild: str,
+src/optionsr/agents/swarm/launcher.py:199:    if guild not in GUILDS:
+src/optionsr/agents/swarm/launcher.py:200:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:201:    system_prompt = build_system_prompt(guild, wo, allowlists)
+src/optionsr/agents/swarm/launcher.py:220:    env["ACTIVE_GUILD"] = guild  # the hook reads this
+src/optionsr/agents/swarm/launcher.py:230:        guild=guild,
+src/optionsr/agents/swarm/launcher.py:244:def _acquire_guild_lock(guild: str, lock_dir: Path, work_order_id: str = "") -> Path:
+src/optionsr/agents/swarm/launcher.py:246:    lock = lock_dir / f"{guild}.lock"
+src/optionsr/agents/swarm/launcher.py:257:        raise GuildBusyError(f"a {guild} Lead is already active ({lock})") from exc
+src/optionsr/agents/swarm/launcher.py:277:def _install_guild_hook(worktree: Path) -> None:
+src/optionsr/agents/swarm/launcher.py:278:    """Install the guild hook as the worktree's pre-commit/pre-push (worktree-scoped).
+src/optionsr/agents/swarm/launcher.py:306:    guild: str,
+src/optionsr/agents/swarm/launcher.py:320:    spawned); otherwise acquires the guild lock, creates the worktree, installs
+src/optionsr/agents/swarm/launcher.py:323:    if guild not in GUILDS:
+src/optionsr/agents/swarm/launcher.py:324:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:328:    worktree = Path(worktree_root) / f"lead-{guild}-{short}"
+src/optionsr/agents/swarm/launcher.py:329:    branch = f"lead/{guild}/{short}"
+src/optionsr/agents/swarm/launcher.py:332:        guild,
+src/optionsr/agents/swarm/launcher.py:343:    _acquire_guild_lock(guild, q.root / "_locks", wo.id)
+src/optionsr/agents/swarm/launcher.py:345:    _install_guild_hook(worktree)
+src/optionsr/agents/swarm/guild_check.py:1:"""Per-guild path allow-list enforcement (the swarm firewall).
+src/optionsr/agents/swarm/guild_check.py:3:A spawned Lead runs with ``ACTIVE_GUILD`` set; ``.claude/hooks/guild-check.sh``
+src/optionsr/agents/swarm/guild_check.py:14:    python -m optionsr.agents.swarm.guild_check [PATH ...]        # explicit paths
+src/optionsr/agents/swarm/guild_check.py:15:    python -m optionsr.agents.swarm.guild_check --staged          # git diff --cached
+src/optionsr/agents/swarm/guild_check.py:16:    python -m optionsr.agents.swarm.guild_check --push [BASE]      # vs origin/main
+src/optionsr/agents/swarm/guild_check.py:18:Exit 0 = all changed paths allowed; exit 1 = a violation (or no/unknown guild).
+src/optionsr/agents/swarm/guild_check.py:42:# repo root = .../<repo>/src/optionsr/agents/swarm/guild_check.py -> parents[4]
+src/optionsr/agents/swarm/guild_check.py:52:    return _REPO_ROOT / ".claude" / "guild_allowlists.yaml"
+src/optionsr/agents/swarm/guild_check.py:58:    guilds = data.get("guilds", {})
+src/optionsr/agents/swarm/guild_check.py:59:    if not isinstance(guilds, dict):
+src/optionsr/agents/swarm/guild_check.py:60:        raise ValueError(f"{path_str}: top-level 'guilds' mapping missing or malformed")
+src/optionsr/agents/swarm/guild_check.py:61:    return guilds
+src/optionsr/agents/swarm/guild_check.py:65:    """Load and cache the guild → {allow, deny, carveouts} mapping."""
+src/optionsr/agents/swarm/guild_check.py:98:def is_allowed(path: str, guild_spec: dict[str, Any]) -> bool:
+src/optionsr/agents/swarm/guild_check.py:100:    allow = list(guild_spec.get("allow", [])) + list(guild_spec.get("carveouts", []))
+src/optionsr/agents/swarm/guild_check.py:101:    deny = list(guild_spec.get("deny", []))
+src/optionsr/agents/swarm/guild_check.py:108:    guild: str, paths: list[str], allowlists: GuildAllowlists | None = None
+src/optionsr/agents/swarm/guild_check.py:110:    """Return the subset of ``paths`` the ``guild`` may NOT write. Raises
+src/optionsr/agents/swarm/guild_check.py:111:    ``KeyError`` for an unknown guild (the caller maps that to a hard fail)."""
+src/optionsr/agents/swarm/guild_check.py:113:    if guild not in al:
+src/optionsr/agents/swarm/guild_check.py:114:        raise KeyError(guild)
+src/optionsr/agents/swarm/guild_check.py:115:    spec = al[guild]
+src/optionsr/agents/swarm/guild_check.py:129:    parser = argparse.ArgumentParser(prog="guild-check", description=__doc__)
+src/optionsr/agents/swarm/guild_check.py:134:    parser.add_argument("--allowlists", default=None, help="override guild_allowlists.yaml path")
+src/optionsr/agents/swarm/guild_check.py:137:    guild = os.environ.get("ACTIVE_GUILD", "").strip()
+src/optionsr/agents/swarm/guild_check.py:138:    if not guild:
+src/optionsr/agents/swarm/guild_check.py:143:    if guild not in allowlists:
+src/optionsr/agents/swarm/guild_check.py:145:            f"BLOCKED: ACTIVE_GUILD={guild} is not a known guild (closed-by-default)",
+src/optionsr/agents/swarm/guild_check.py:155:    bad = violations_for(guild, paths, allowlists)
+src/optionsr/agents/swarm/guild_check.py:158:            print(f"BLOCKED: guild={guild} attempted to write {p}", file=sys.stderr)
+src/optionsr/agents/monitor.py:66:    ``agents/`` can use ``isinstance`` checks without cross-guild contract
+### scripts/
+scripts/swarm/clear_stale_locks.py:2:"""Operator utility: list and remove stale guild locks.
+scripts/swarm/clear_stale_locks.py:4:Stale locks are guild concurrency locks
+scripts/swarm/clear_stale_locks.py:5:(``optionsr_logs/work_orders/_locks/<guild>.lock``) that are either:
+scripts/swarm/clear_stale_locks.py:42:    """Return (is_stale, reason) for a guild lock file."""
+scripts/swarm/clear_stale_locks.py:80:        description="List and optionally remove stale swarm guild locks.",
+scripts/swarm/clear_stale_locks.py:86:        help=f"Directory containing guild .lock files (default: {_DEFAULT_LOCK_DIR})",
+scripts/swarm/clear_stale_locks.py:117:        # Only inspect guild locks (e.g. lead-a.lock), not wo-<id>.lock claim locks.
+scripts/swarm/clear_stale_locks.py:133:        print("no stale guild locks found")
+### tests/
+tests/swarm/test_dispatch.py:18:    _guild_busy,
+tests/swarm/test_dispatch.py:52:def _enqueue(q: WorkOrderQueue, guild: str, created: str) -> WorkOrder:
+tests/swarm/test_dispatch.py:55:        guild=guild,
+tests/swarm/test_dispatch.py:56:        owner_lead=guild,  # type: ignore[arg-type]
+tests/swarm/test_dispatch.py:64:def test_dispatch_once_fans_out_to_free_guilds(tmp_path: Path) -> None:
+tests/swarm/test_dispatch.py:65:    # Use a dispatch that records (guild, id) and never really spawns.
+tests/swarm/test_dispatch.py:71:    def fake_spawn(guild: str, wo_id: str, **kw: object) -> None:
+tests/swarm/test_dispatch.py:72:        calls.append((guild, wo_id))
+tests/swarm/test_dispatch.py:87:def test_dispatch_skips_busy_guild(tmp_path: Path) -> None:
+tests/swarm/test_dispatch.py:88:    """A fresh guild lock (live PID, recent mtime) must block dispatch."""
+tests/swarm/test_dispatch.py:123:    """A lock older than TTL must be reaped and the guild reported free."""
+tests/swarm/test_dispatch.py:135:    busy = _guild_busy("lead-a", lock_dir, ttl_hours=0.5, log_path=tmp_path / "d.log")
+tests/swarm/test_dispatch.py:169:    busy = _guild_busy("lead-b", lock_dir, ttl_hours=24.0, log_path=tmp_path / "d.log")
+tests/swarm/test_dispatch.py:175:    """A fresh lock with a live PID must report the guild as busy."""
+tests/swarm/test_dispatch.py:190:    busy = _guild_busy("lead-c", lock_dir, ttl_hours=12.0, log_path=tmp_path / "d.log")
+tests/swarm/test_dispatch.py:202:    busy = _guild_busy("lead-d", lock_dir, ttl_hours=12.0, log_path=tmp_path / "d.log")
+tests/swarm/test_dispatch.py:218:    busy = _guild_busy("lead-e", lock_dir, ttl_hours=1.0, log_path=tmp_path / "d.log")
+tests/swarm/test_dispatch.py:258:        spawn=lambda guild, wo_id, **kw: calls.append(guild) or None,
+tests/swarm/test_launcher_activity_root.py:22:def _wo(guild: str = "lead-platform") -> WorkOrder:
+tests/swarm/test_launcher_activity_root.py:26:        guild=guild,
+tests/swarm/test_launcher_activity_root.py:27:        owner_lead=guild,
+tests/swarm/test_launcher_activity_root.py:135:    monkeypatch.setattr(launcher_mod, "_acquire_guild_lock", lambda *a, **k: None)
+tests/swarm/test_launcher_activity_root.py:137:    monkeypatch.setattr(launcher_mod, "_install_guild_hook", lambda *a, **k: None)
+tests/swarm/test_work_order.py:15:        guild="lead-platform",
+tests/swarm/test_work_order.py:31:def test_owner_must_match_guild() -> None:
+tests/swarm/test_work_order.py:32:    with pytest.raises(ValidationError, match="must match guild"):
+tests/swarm/test_work_order.py:33:        _wo(guild="lead-a", owner_lead="lead-b")
+tests/swarm/test_work_order.py:36:def test_six_guilds_are_the_swarm_identities() -> None:
+tests/swarm/test_work_order.py:48:        '{"kind":"bug_report","guild":"lead-a","owner_lead":"lead-a",'
+tests/swarm/test_work_order.py:62:    moved = wo.with_status("failed", failure_reason="requires_other_guild: infra/ -> lead-infra")
+tests/swarm/test_work_order.py:65:    assert moved.failure_reason and "requires_other_guild" in moved.failure_reason
+tests/swarm/test_queue.py:20:def _wo(guild: str = "lead-platform", **kw: object) -> WorkOrder:
+tests/swarm/test_queue.py:22:        kind="spec_amend", guild=guild, owner_lead=guild, source_correlation_id="t", **kw  # type: ignore[arg-type]
+tests/swarm/test_queue.py:46:def test_peek_orders_by_created_at_and_filters_by_guild(tmp_path: Path) -> None:
+tests/swarm/test_queue.py:48:    early = _wo(guild="lead-a", created_at="2026-06-09T01:00:00Z")
+tests/swarm/test_queue.py:49:    late = _wo(guild="lead-a", created_at="2026-06-09T09:00:00Z")
+tests/swarm/test_queue.py:50:    other = _wo(guild="lead-platform", created_at="2026-06-09T00:00:00Z")
+tests/swarm/test_queue.py:70:def test_claim_rejects_wrong_guild(tmp_path: Path) -> None:
+tests/swarm/test_queue.py:72:    wo = _wo(guild="lead-a")
+tests/swarm/test_queue.py:103:    failed = q.fail(wo.id, "requires_other_guild: infra/x.tf -> lead-infra")
+tests/swarm/test_queue.py:105:    assert "requires_other_guild" in (failed.failure_reason or "")
+tests/swarm/test_guild_check.py:1:"""Hermetic tests for the guild path-allow-list matcher (Phase A1.3)."""
+tests/swarm/test_guild_check.py:7:from optionsr.agents.swarm import guild_check as gc
+tests/swarm/test_guild_check.py:13:    "guild,path,allowed",
+tests/swarm/test_guild_check.py:28:def test_path_matching(guild: str, path: str, allowed: bool) -> None:
+tests/swarm/test_guild_check.py:29:    assert (gc.violations_for(guild, [path], _AL) == []) is allowed
+tests/swarm/test_guild_check.py:32:def test_unknown_guild_raises() -> None:  # case 5 (lib level)
+tests/swarm/test_guild_check.py:44:def test_main_unset_active_guild_blocks(monkeypatch: pytest.MonkeyPatch) -> None:  # case 4
+tests/swarm/test_guild_check.py:49:def test_main_unknown_guild_blocks(monkeypatch: pytest.MonkeyPatch) -> None:  # case 5 (CLI)
+tests/swarm/test_launcher.py:19:def _wo(guild: str = "lead-platform") -> WorkOrder:
+tests/swarm/test_launcher.py:21:        kind="spec_amend", payload={"x": 1}, guild=guild, owner_lead=guild,
+tests/swarm/test_launcher.py:26:def test_system_prompt_pins_guild_allowlist_and_rules() -> None:
+tests/swarm/test_launcher.py:34:    assert "requires_other_guild" in sp
+tests/swarm/test_launcher.py:37:def test_invocation_is_headless_with_active_guild() -> None:
+tests/swarm/test_launcher.py:58:def test_unknown_guild_rejected() -> None:
+tests/swarm/test_launcher.py:93:    monkeypatch.setattr(launcher_mod, "_acquire_guild_lock", lambda *a, **k: None)
+tests/swarm/test_launcher.py:95:    monkeypatch.setattr(launcher_mod, "_install_guild_hook", lambda *a, **k: None)
+tests/swarm/test_merge_prevention.py:23:        kind="bug_report", guild="lead-runtime", owner_lead="lead-runtime",
+tests/swarm/test_allowlists_match_claude_md.py:1:"""CI check (A1.3): guild_allowlists.yaml is a faithful mirror of CLAUDE.md.
+tests/swarm/test_allowlists_match_claude_md.py:5:(b) the YAML guild they map to carries them — catching drift in either file.
+tests/swarm/test_allowlists_match_claude_md.py:13:from optionsr.agents.swarm import guild_check as gc
+tests/swarm/test_allowlists_match_claude_md.py:18:# CLAUDE.md-derived path globs, by the guild(s) they map to.
+tests/swarm/test_allowlists_match_claude_md.py:39:def test_six_guilds_present() -> None:
+tests/swarm/test_allowlists_match_claude_md.py:84:def test_claude_md_has_guild_section() -> None:
+### configs+docs
+docs/master_plan/MASTER_PLAN_v2.md:88:3. **Build-time guilds vs. runtime agents are separate populations, and the
+docs/master_plan/MASTER_PLAN_v2.md:90:   Hypothesis Agent.** Four guilds (Quants A/B/C, Devs-Platform, Devs-Infra,
+docs/master_plan/MASTER_PLAN_v2.md:92:   via `.claude/guild_allowlists.yaml`. They do not run in production. The
+docs/master_plan/MASTER_PLAN_v2.md:97:   infrastructure), and LOCK-042 (retirement of guild-authored research
+docs/master_plan/MASTER_PLAN_v2.md:103:   The guild builds infrastructure for the army; the guild does not do quant
+docs/master_plan/MASTER_PLAN_v2.md:264:   - **Quant Runner** (guild-built, deterministic). Spawns N quants per
+docs/master_plan/MASTER_PLAN_v2.md:393:A research cycle begins when the **Quant Runner** (③, guild-built,
+docs/master_plan/MASTER_PLAN_v2.md:477:   guild-assigned; the quant decides based on charter + seed + its own reading.
+docs/master_plan/MASTER_PLAN_v2.md:500:the memo's declared metrics, not against a guild-chosen set. This is the
+docs/master_plan/MASTER_PLAN_v2.md:728:suffered to date — the most recent being the guild authoring `family_allowlist`,
+docs/master_plan/MASTER_PLAN_v2.md:730:properly the quants' work, not the guild's.
+docs/master_plan/MASTER_PLAN_v2.md:739:The guild builds and maintains the system's infrastructure. It does not run
+docs/master_plan/MASTER_PLAN_v2.md:744:- **The operator** (Charles) — sole human in the guild
+docs/master_plan/MASTER_PLAN_v2.md:746:  operator, scoped by `.claude/guild_allowlists.yaml`
+docs/master_plan/MASTER_PLAN_v2.md:748:**Sub-guilds (file-ownership boundaries enforced by allowlist):**
+docs/master_plan/MASTER_PLAN_v2.md:757:**What the guild builds:**
+docs/master_plan/MASTER_PLAN_v2.md:764:- The Board (3-model advisory — Fable 5 per LOCK-040 am-002; runtime-resident but guild-authored prompt and persona definitions)
+docs/master_plan/MASTER_PLAN_v2.md:770:**What the guild does NOT do** (constitutional prohibitions per Charter §2.1):
+docs/master_plan/MASTER_PLAN_v2.md:782:the deterministic runtime stack's (operational decisions). When the guild does
+docs/master_plan/MASTER_PLAN_v2.md:783:them, the system stops being autonomous and becomes a guild-curated panel.
+docs/master_plan/MASTER_PLAN_v2.md:785:**Authority boundary:** the guild's commits are bounded by LOCK-038 (LLM
+docs/master_plan/MASTER_PLAN_v2.md:807:when LOCK-041 (army infra) + LOCK-042 (retirement of guild-authored research
+docs/master_plan/MASTER_PLAN_v2.md:889:| Guild | Operator + Claude-in-IDE under allowlists | PR work only | Operator-ratified per PR | LOCK-038, guild_allowlists.yaml |
+docs/master_plan/MASTER_PLAN_v2.md:1322:| **LOCK-042** | **Retirement of guild-authored research constraints** (`family_allowlist`, `_MECHANISM_MIN_CHARS`, `RUNNABLE INVENTORY`, single-Hypothesis-Agent path in `agents/research/hypothesis.py` + `generated_hypothesis.py`). | Charter v1.1 §7 | ACTIVE |
+docs/master_plan/MASTER_PLAN_v2.md:1632:guild:
+docs/master_plan/MASTER_PLAN_v2.md:2135:| Guild allow/deny enforced on every PR | `.claude/hooks/guild-check.sh` | `.claude/hooks/` |
+docs/master_plan/MASTER_PLAN_v2.md:2219:| Work | Ratify LOCK-040 (per-quant charter, folds LOCK-038) → LOCK-041 (Army infra) → LOCK-042 (retire guild-authored research). |
+docs/master_plan/MASTER_PLAN_v2.md:2452:| D03 | Four sub-guilds (Quant Army runtime research, deterministic, hybrid, LLM-advisory, operator). | §4 | new |
+docs/master_plan/MASTER_PLAN_v2.md:2601:| 2026-06-25 | **PR-CI-BASELINE-001 merged as PR #172 → `main@19b4a95b`.** Restores 4 broken CI workflows (lock_integrity / universe_lock / guild_hook / pytest) via 3 commits: `a688ed4` RC-1 manifest append (PR-CI-BASELINE-001_Lead prompt sha256 line), `8038c34` RC-2 universe.yaml revert (drop pr-ci-baseline-001 ticker drift), `71b44f4` RC-3 CLAUDE.md guild allowlist section. All 15 workflows GREEN on PR; all 8 workflows GREEN on main post-merge. fugu-executed (sakana fugu via codex CLI; 47m25s wall). M0 phase complete. | PR #172 merge commit `19b4a95b` on `main`. |
+docs/master_plan/QuantArmyCharter_v1_1.md:15:OptionsRR was originally conceived as an **army of LLM quants**, not as a guild
+docs/master_plan/QuantArmyCharter_v1_1.md:16:building a single Hypothesis Agent that the guild itself half-quants for. The
+docs/master_plan/QuantArmyCharter_v1_1.md:19:M3 pipeline are all examples of **the guild doing the quants' jobs**.
+docs/master_plan/QuantArmyCharter_v1_1.md:25:- What the guild builds *for* quants
+docs/master_plan/QuantArmyCharter_v1_1.md:26:- What the guild does *not* build (because it would be quant work)
+docs/master_plan/QuantArmyCharter_v1_1.md:42:The **guild** is the population of humans (the operator) plus Claude-in-IDE
+docs/master_plan/QuantArmyCharter_v1_1.md:43:working through PRs. The guild's job is to build and maintain the *infrastructure*
+docs/master_plan/QuantArmyCharter_v1_1.md:57:The guild **does not**:
+docs/master_plan/QuantArmyCharter_v1_1.md:85:- Construct any features it needs (these features live in its memo, not in a guild-curated library)
+docs/master_plan/QuantArmyCharter_v1_1.md:99:## 3 — The contracts between guild and army
+docs/master_plan/QuantArmyCharter_v1_1.md:106:The guild guarantees that the following deterministic tools exist, are versioned,
+docs/master_plan/QuantArmyCharter_v1_1.md:123:The guild publishes one or more Edge Research Charters (see §4). Each charter
+docs/master_plan/QuantArmyCharter_v1_1.md:135:The guild guarantees that any memo submitted via `memo.submit` will be:
+docs/master_plan/QuantArmyCharter_v1_1.md:146:guild does not modify it, re-window it, or apply post-hoc metric substitutions.
+docs/master_plan/QuantArmyCharter_v1_1.md:193:Each research cycle, the **Quant Runner** (guild-built, deterministic) spawns
+docs/master_plan/QuantArmyCharter_v1_1.md:301:When LOCK-041 (Quant Army infrastructure) lands, the following guild-authored
+docs/master_plan/QuantArmyCharter_v1_1.md:306:| `family_allowlist` | `agents/research/generated_hypothesis.py` (~line 85) | Guild enumerating valid hypothesis families is guild-doing-quant-work |
+docs/master_plan/QuantArmyCharter_v1_1.md:312:These retirements are tracked under **LOCK-042** (Retirement of guild-authored
+docs/master_plan/QuantArmyCharter_v1_1.md:331:ambitious mode and the one most damaged by the current guild-authored
+docs/master_plan/QuantArmyCharter_v1_1.md:341:- **Quant specialization personas** (vol / microstructure / dealer-flow / cross-section) — quants self-declare today; whether the guild ever publishes recommended persona templates is a future question
+docs/master_plan/QuantArmyCharter_v1_1.md:354:- **Master Plan v2 §1** — third asymmetry (guilds vs agents) gets a one-paragraph amendment naming the army explicitly
+docs/master_plan/QuantArmyCharter_v1_1.md:361:  - **LOCK-042** Retirement of guild-authored research constraints
+docs/architecture/autonomous_loop.md:228:### Stale guild lock cleanup
+docs/architecture/autonomous_loop.md:230:If the swarm dispatcher was interrupted with active guild locks, the 0-byte lock
+docs/architecture/AUTONOMOUS_FOUNDATION_ROADMAP.md:41:**Dev agents (build/maintain — the existing guild lanes):**
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:37:| A | Allow-list enforcement via hooks | 🟡 | `.claude/hooks/ship-rule-check.sh` exists; per-guild path enforcement does not |
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:77:- Typed dataclass: `WorkOrder(id, kind, payload, guild, owner_lead, source_correlation_id, created_at, status)`.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:85:- Hooks (`.claude/hooks/guild-check.sh`) enforce the path allow-list as a pre-commit guard.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:86:- Concurrency cap: ≤ 1 Lead per guild active at a time (sleeve subagents under a Lead can fan out).
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:88:**A1.3 — Per-guild hook enforcement**
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:89:- Pre-commit hook (`.claude/hooks/guild-check.sh`) reads `git diff --name-only` and rejects writes outside the active guild's allow-list. Lead-Platform editing `sleeves/**` should hard-fail at commit time, not at PR review.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:90:- **Active-guild identity** (added per audit): the Lead spawner in A1.2 MUST export `ACTIVE_GUILD=<role>` (one of `lead-a`, `lead-b`, `lead-c`, `lead-platform`, `lead-infra`, `lead-runtime`) into the subprocess environment. The hook reads `$ACTIVE_GUILD`, looks up the allow-list from `CLAUDE.md`, and exits non-zero on any diff path outside that allow-list. Missing/unknown `ACTIVE_GUILD` is also a hard-fail (closed-by-default).
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:91:- **Test coverage gate**: ship `tests/hooks/test_guild_check.sh` exercising at least: (a) Lead-A touching `infra/` rejected, (b) Lead-Infra touching `sleeves/` rejected, (c) Lead-Platform touching `lib/afml/` accepted, (d) unset `ACTIVE_GUILD` rejected. Hook tests run in CI and must pass before Phase A1 merges.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09.md:181:- **Hook enforcement is the firewall.** If the per-guild allow-list hooks fail, a Lead could write outside its guild. Bash-test every hook before Phase A1 lands.
+docs/architecture/swarm_runbook.md:5:per-guild path allow-list, and **opens a PR — never self-merging**. This page is
+docs/architecture/swarm_runbook.md:20:| Guild allow-list matcher | `src/optionsr/agents/swarm/guild_check.py` |
+docs/architecture/swarm_runbook.md:21:| Guild allow-lists (mirror of `CLAUDE.md`) | `.claude/guild_allowlists.yaml` |
+docs/architecture/swarm_runbook.md:22:| Pre-commit/push hook | `.claude/hooks/guild-check.sh` |
+docs/architecture/swarm_runbook.md:50:      guild='lead-platform', owner_lead='lead-platform',
+docs/architecture/swarm_runbook.md:56:# 3. Real dispatch pass (≤ 1 Lead per guild; logs to optionsr_logs/swarm/dispatch.log):
+docs/architecture/swarm_runbook.md:60:A spawned Lead runs `claude -p` with `--append-system-prompt` pinning its guild,
+docs/architecture/swarm_runbook.md:63:guild's allow-list **hard-fails** at commit time.
+docs/architecture/swarm_runbook.md:96:- The guild hook is **closed-by-default**: a missing/unknown `ACTIVE_GUILD`
+docs/architecture/swarm_runbook.md:101:- A Lead that needs a path outside its guild must **fail** its WorkOrder with a
+docs/architecture/swarm_runbook.md:102:  `requires_other_guild` reason rather than reach across the line.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:7:  2. The Hook-Enforced Guild Allow-Lists check in Phase A1 (A1.3) does not explicitly describe *how* it determines the active guild to correctly apply the pre-commit guard, as well as test coverage for the hooks before A1 lands (as called out in §4 of the plan).
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:51:  - Phase A1.3 specifies a pre-commit hook (`.claude/hooks/guild-check.sh`) but does not detail how the active guild is passed to the hook.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:53:- **Required Changes**: Modify A1.3 to specify that the active guild is exported as an environment variable (`ACTIVE_GUILD`) by the Lead Spawner, which the hook reads. Also, explicitly add the bash-testing of the hook to Phase A1.3.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:67:  - Active guild identity passing mechanism to pre-commit hook is undefined.
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:87:**A1.3 - Per-guild hook enforcement**
+docs/architecture/AUTONOMY_CONSOLIDATION_PLAN_2026-06-09_AUDIT.md:88:- Pre-commit hook (`.claude/hooks/guild-check.sh`) that reads `git diff --name-only` and rejects writes outside the active guild's allow-list. 
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:33:> - **§6.1 guild sleeve ownership** → Leads own books (see `three_groups.md`).
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:560:│   ├── guilds/{quants.md, devs.md}
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:750:mkdir -p docs/{architecture,guilds,sleeves,signals,indicators/proposals}
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:790:**Step 2.2** `[USER]` Write `docs/guilds/quants.md` with the Quants Guild allow/deny lists from §6.1.
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:792:**Step 2.3** `[USER]` Write `docs/guilds/devs.md` with Lead-Platform / Lead-Infra / Lead-Runtime ownership from §6.1.
+docs/manual/OptionsRR_CLAUDE_MANUAL.md:810:git commit -m "docs: constitution (architecture, guilds, sleeves, signals, indicators, lessons, CLAUDE.md)"
+docs/handoffs/PR-P_2_1_promote_sha256.md:5:**LOCK refs:** LOCK-001 (guild invariants), LOCK-002 (registry write-path).
+.claude/agents/lead-b.md:3:description: Quants Guild Lead-B — Mean reversion & quick fade. Owns strategy sleeves B3, MR, QB, D and signal sleeves S-DP, S-SM. Spawns per-sleeve Opus quant subagents in parallel worktrees. Active after Phase 9 Sleeve A template lands (Phase 11). NOT for trend/continuation (lead-a), intraday/macro (lead-c), runtime (lead-runtime), or platform/infra (Devs guild).
+.claude/agents/lead-b.md:83:Source of truth: `docs/manual/OptionsRR_CLAUDE_MANUAL.md` §5, §6.1, §11, and `docs/guilds/quants.md`.
+.claude/agents/lead-infra.md:3:description: Devs Guild Lead-Infra — owns Terraform infrastructure, AWS resources, secrets management, and the registry write path. Use for anything touching infra/, AWS (S3 buckets, IAM, Secrets Manager), broker/data-vendor credentials, scripts/promote.py, or models/registry.yaml. NOT for contracts/CI (use lead-platform), runtime nodes (use lead-runtime), or strategy code (Quants guild).
+.claude/agents/lead-infra.md:68:Source of truth: `docs/manual/OptionsRR_CLAUDE_MANUAL.md` §6.1 and `docs/guilds/devs.md`.
+.claude/agents/lead-platform.md:3:description: Devs Guild Lead-Platform — owns contracts, lib, build system, CI, and hooks. Use for anything touching @stable_contract types, pyproject.toml, ruff/mypy config, GitHub Actions workflows, pre-commit hooks, or import-linter rules. NOT for runtime nodes (use lead-runtime), infra (use lead-infra), or strategy/signal/indicator code (Quants guild only).
+.claude/agents/lead-platform.md:62:Source of truth: `docs/manual/OptionsRR_CLAUDE_MANUAL.md` §6.1 and `docs/guilds/devs.md`.
+.claude/agents/lead-c.md:3:description: Quants Guild Lead-C — Intraday & macro. Owns strategy sleeves I39, I78, 0DTE, M and signal sleeves S-GEX, S-NETP. ALSO builds the Regime Agent MODEL in Phase 8 Step 8.1 (4-state HMM + LightGBM twin on 6-vector regime input). Spawns per-sleeve Opus quant subagents in parallel worktrees. NOT for trend/continuation (lead-a), mean-reversion (lead-b), runtime nodes (lead-runtime), or platform/infra (Devs guild).
+.claude/agents/lead-c.md:105:Source of truth: `docs/manual/OptionsRR_CLAUDE_MANUAL.md` §5, §6.1, §10 (Phase 8 Step 8.1 + Phase 10), and `docs/guilds/quants.md`.
+.claude/agents/lead-runtime.md:83:Source of truth: `docs/manual/OptionsRR_CLAUDE_MANUAL.md` §6.1, §6.2, §10 (Phase 8), and `docs/guilds/devs.md`.
+.claude/agents/lead-a.md:3:description: Quants Guild Lead-A — Trend & continuation. Owns strategy sleeves A, A-195, A2, B1 and signal sleeves S-IV, S-FLOW. Phase 9 Sleeve A is your primary near-term task — build the first end-to-end strategy sleeve in worktrees/sleeve-A-v0.1.0/. Spawns per-sleeve Opus quant subagents in parallel worktrees. NOT for mean-reversion sleeves (lead-b), intraday/macro sleeves (lead-c), runtime nodes (lead-runtime), or platform/infra (Devs guild).
+.claude/agents/lead-a.md:101:Source of truth: `docs/manual/OptionsRR_CLAUDE_MANUAL.md` §5, §6.1, §10 (Phase 9), and `docs/guilds/quants.md`.
+.claude/guild_allowlists.yaml:1:# Machine-readable mirror of CLAUDE.md §Guild allow/deny — the per-guild path
+.claude/guild_allowlists.yaml:2:# allow-lists the swarm hook (.claude/hooks/guild-check.sh) enforces.
+.claude/guild_allowlists.yaml:17:# separately by the drift test); `tests/**` is a universal addition (every guild
+.claude/guild_allowlists.yaml:20:guilds:
+
+## pattern: quants/hermes
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: hermes
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/A
+### src/
+src/optionsr/indicators/__init__.py:10:    ``sleeves/A/*``) keep computing byte-identically; nothing new may depend on
+src/optionsr/sleeves/H2/weekly_wires/spec.yaml:72:# this PR: sleeves/A/put_credit_vertical_sim.py joins the None-defaulting
+src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml:75:# sleeves/A/debit_vertical_sim.py; the sim's frozen 0.50/0.30, 18-28 DTE
+src/optionsr/sleeves/_common/sim_helpers.py:3:Extracted from ``sleeves/A/debit_vertical_sim.py`` so the Sleeve-A directional /
+### scripts/
+### tests/
+tests/swarm/test_guild_check.py:15:        ("lead-a", "src/optionsr/sleeves/A.py", True),
+tests/swarm/test_guild_check.py:18:        ("lead-infra", "src/optionsr/sleeves/A.py", False),  # case 2
+### configs+docs
+
+## pattern: sleeves/A2
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/A_195
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/B1
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/B3
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/D
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/I39
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/I78
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/M
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/MR
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/QB
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: sleeves/_0DTE
+### src/
+### scripts/
+### tests/
+### configs+docs
+
+## pattern: S_FLOW_meta
+### src/
+src/optionsr/pipeline/backfill.py:57:        ``tests/sleeves/S_FLOW_meta/conftest.py`` — in-memory
+src/optionsr/sleeves/S_FLOW_meta/config.yaml:1:# S_FLOW_meta — Phase-8 meta-labeler config (PR-M).
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:1:"""S_FLOW_meta sleeve — Phase-8 proof-of-concept meta-labeler (PR-M).
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:3:The "meta" in S_FLOW_meta refers to **meta-features** — f8 and f9 are
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:17:from optionsr.sleeves.S_FLOW_meta.model import SFlowMetaModel
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:18:from optionsr.sleeves.S_FLOW_meta.universe import resolve_all_s_flow_eligible
+src/optionsr/sleeves/S_FLOW_meta/model.py:33:    """Read and validate ``S_FLOW_meta/config.yaml``.
+src/optionsr/sleeves/S_FLOW_meta/model.py:65:    ``S_FLOW_meta/config.yaml`` via :func:`_load_default_config`).
+src/optionsr/sleeves/A/meta_labeler.py:3:Mirrors ``sleeves/S_FLOW_meta/model.py`` (same frozen hyperparameters loaded
+src/optionsr/sleeves/A/meta_labeler.py:6:``bull_aligned``-onset side-model — not S_FLOW_meta's 3-class triple-barrier
+src/optionsr/sleeves/A/config.yaml:1:# Sleeve-A (Strategy 006) meta-labeler config — mirrors S_FLOW_meta/config.yaml
+src/optionsr/sleeves/A/config.yaml:5:# S_FLOW_meta's multi:softprob num_class=3 (which exists because that sleeve's
+### scripts/
+scripts/eod_backtester_greenlight.py:95:# S_FLOW_meta/config.yaml (model.seed). No other stochastic component exists in
+scripts/compute_ship_metrics.py:35:from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel
+scripts/compute_ship_metrics.py:42:# — mirrors tests/sleeves/S_FLOW_meta/test_integration.py:243-246.
+scripts/compute_ship_metrics.py:44:    "S_FLOW_meta": SFlowMetaModel,
+scripts/compute_ship_metrics.py:81:            from optionsr.sleeves.S_FLOW_meta import resolve_all_s_flow_eligible
+scripts/compute_ship_metrics.py:124:    parser.add_argument("--sleeve", required=True, help="sleeve name (e.g. S_FLOW_meta)")
+### tests/
+tests/pipeline/test_ship_metrics.py:293:        sleeve="S_FLOW_meta",
+tests/pipeline/test_ship_metrics.py:311:        sleeve="S_FLOW_meta",
+tests/pipeline/test_models.py:207:        sleeve="S_FLOW_meta",
+tests/pipeline/test_models.py:271:            sleeve="S_FLOW_meta",
+tests/strategies/test_strategy_005_meta_labeler.py:7:from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel
+tests/strategies/test_strategy_005_meta_labeler.py:15:        "Strategy 005 must mirror the S_FLOW_meta XGBoost template; "
+tests/sleeves/S_FLOW_meta/test_model.py:21:from optionsr.sleeves.S_FLOW_meta.model import SFlowMetaModel
+tests/sleeves/S_FLOW_meta/conftest.py:1:"""Synthetic fixtures for S_FLOW_meta integration tests (PR-M).
+tests/sleeves/S_FLOW_meta/test_integration.py:1:"""End-to-end integration tests for S_FLOW_meta (PR-M).
+tests/sleeves/S_FLOW_meta/test_integration.py:30:from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel, resolve_all_s_flow_eligible
+tests/sleeves/S_FLOW_meta/test_integration.py:250:        sleeve="S_FLOW_meta",
+tests/sleeves/S_FLOW_meta/test_integration.py:258:    assert ship_report.sleeve == "S_FLOW_meta"
+tests/scripts/conftest.py:2:chain helpers from tests/sleeves/S_FLOW_meta/conftest.py.
+tests/scripts/conftest.py:16:from tests.sleeves.S_FLOW_meta.conftest import (
+tests/scripts/test_compute_ship_metrics.py:73:            "S_FLOW_meta",
+tests/scripts/test_compute_ship_metrics.py:128:    assert payload["sleeve"] == "S_FLOW_meta"
+tests/scripts/test_compute_ship_metrics.py:175:            "S_FLOW_meta",
+tests/scripts/test_compute_ship_metrics.py:215:            "S_FLOW_meta",
+### configs+docs
+docs/design/phase8.md:84:**Status: PARTIAL.** Directories exist for `A`, `A2`, `A_195`, `B1`, `B3`, `D`, `I39`, `I78`, `M`, `MR`, `QB`, `_0DTE`, `_regime` — but these are **strategy** sleeves (consumers), not signal sleeves. Phase 8 ships the *meta-labeler*, which is a per-signal-sleeve concept, not a per-strategy-sleeve concept. The `ship-rule.yml` "detect which sleeves changed" step currently scans `src/optionsr/sleeves/*/` — Phase 8 must extend this to also scan `src/optionsr/signals/*/`, or pivot the meta-labeler under `src/optionsr/sleeves/`. **Recommended: ship the meta-labeler under `src/optionsr/sleeves/` per signal sleeve (e.g. `sleeves/S_FLOW_meta/`), so `ship-rule.yml`'s existing sleeve discovery works unchanged.**
+docs/design/phase8.md:96:| `src/optionsr/sleeves/S_<X>_meta/__init__.py`     | One meta-labeler per signal sleeve (proof-of-concept: `S_FLOW_meta` only in Phase 8) |
+docs/design/phase8.md:104:| `tests/sleeves/S_FLOW_meta/test_model.py`         | Meta-labeler fits & scores on a synthetic fixture |
+docs/design/phase8.md:170:  "sleeve": "S_FLOW_meta",
+docs/design/phase8.md:550:    # _meta suffix because the meta-labeler lives in sleeves/S_FLOW_meta/ even when triggered by signals/S_FLOW/ changes
+docs/design/phase8.md:559:## 10. The proof-of-concept meta-labeler — `src/optionsr/sleeves/S_FLOW_meta/`
+docs/design/phase8.md:615:| **PR-M** | S_FLOW_meta sleeve | `sleeves/S_FLOW_meta/*`, `tests/sleeves/S_FLOW_meta/*` | Yes — but ship-rule is still a no-op until PR-N lands the CLI |
+docs/design/phase8.md:652:optionsr.sleeves.S_FLOW_meta CAN import from:
+docs/design/phase8.md:675:3. **Universe scope for PR-M.** ✅ **Full 113-ticker universe**, filtered by `signal_eligibility_defaults` from `config/universe.yaml`. For S_FLOW this is ~99 eligible tickers (excludes optionsrr_macro and optionsrr_index_vol buckets). The `ALL_S_FLOW_ELIGIBLE` resolver in `sleeves/S_FLOW_meta/config.yaml` does this lookup.
+docs/design/phase8.md:682:7. **`n_trials` accounting.** PR-M = 1 trial. Each subsequent config edit on `S_FLOW_meta/config.yaml` increments `n_trials` if and only if the edit changes a hyperparam that affects fit (not e.g. `cost_bps`, which is post-fit). PR-O flipping to hard mode does NOT count as a trial — it's a threshold change, not a model change. The provenance is recorded per-PR in the ship-run JSON.
+docs/design/phase8.md:693:- [ ] `optionsr_logs/ship_runs/S_FLOW_meta-pr-*.json` exists for the merging PR-O and shows `ship_rule.passed: true` AND `ship_rule.mode == "hard"` AND `ship_rule.cost_bps == 5.0`.
+docs/design/phase8.md:694:- [ ] `tests/pipeline/` and `tests/sleeves/S_FLOW_meta/` together add ≥ 30 new tests; total `uv run pytest` count is ≥ 555.
+docs/handoffs/PR-O.md:51:python scripts/compute_ship_metrics.py --sleeve S_FLOW_meta || echo "expected: hard-mode thresholds apply"
+docs/handoffs/PR-N.md:90:  --sleeve SLEEVE              [required] sleeve name, e.g. S_FLOW_meta
+docs/handoffs/PR-N.md:400:| **ship-rule** | **green — FIRST REAL RUN against S_FLOW_meta in soft mode** |
+docs/handoffs/PR-N.md:418:S_FLOW_meta sleeve. PR-O (≤7 days from merge) reverts the one-line
+docs/handoffs/PR-N.md:556:    `tests/sleeves/S_FLOW_meta/test_integration.py:243-246` pattern
+docs/handoffs/PR-N.md:558:    Sole entry for Phase 8 PoC is `"S_FLOW_meta": SFlowMetaModel`.
+docs/handoffs/PR-N.md:595:- ship-rule CI passes against S_FLOW_meta in hard mode (cost_bps=5.0,
+docs/handoffs/PR-N.md:597:  S_FLOW_meta's PoC alpha doesn't survive hard thresholds — surface and
+docs/handoffs/PR-M.md:1:# PR-M — Phase 8 S_FLOW_meta sleeve (proof-of-concept meta-labeler)
+docs/handoffs/PR-M.md:5:> The "meta" in `S_FLOW_meta` is **meta-features** — f8 and f9 are
+docs/handoffs/PR-M.md:35:ls src/optionsr/sleeves/             # expect: A, A2, ..., M, MR, QB, _0DTE, _regime (no S_FLOW_meta yet)
+docs/handoffs/PR-M.md:36:ls tests/sleeves/                    # expect: __init__.py only (no S_FLOW_meta yet)
+docs/handoffs/PR-M.md:52:src/optionsr/sleeves/S_FLOW_meta/__init__.py             # NEW — package init + re-exports
+docs/handoffs/PR-M.md:53:src/optionsr/sleeves/S_FLOW_meta/model.py                # NEW — XGBoost wrapper (~120 LOC)
+docs/handoffs/PR-M.md:54:src/optionsr/sleeves/S_FLOW_meta/config.yaml             # NEW — frozen hyperparams (per §10)
+docs/handoffs/PR-M.md:55:src/optionsr/sleeves/S_FLOW_meta/universe.py             # NEW — ALL_S_FLOW_ELIGIBLE resolver (~80 LOC)
+docs/handoffs/PR-M.md:57:tests/sleeves/S_FLOW_meta/__init__.py                    # NEW — empty
+docs/handoffs/PR-M.md:58:tests/sleeves/S_FLOW_meta/conftest.py                    # NEW — SyntheticUWReplayClient fixture (~120 LOC)
+docs/handoffs/PR-M.md:59:tests/sleeves/S_FLOW_meta/test_model.py                  # NEW — XGBoost unit tests (~80 LOC)
+docs/handoffs/PR-M.md:60:tests/sleeves/S_FLOW_meta/test_integration.py            # NEW — end-to-end chain (~180 LOC)
+docs/handoffs/PR-M.md:75:  ignore (`optionsr.sleeves.S_FLOW_meta -> optionsr.pipeline`) was
+docs/handoffs/PR-M.md:78:  ignore *active* (S_FLOW_meta now exists and DOES import from
+docs/handoffs/PR-M.md:88:### 3.1 `sleeves/S_FLOW_meta/model.py`
+docs/handoffs/PR-M.md:127:### 3.2 `sleeves/S_FLOW_meta/config.yaml`
+docs/handoffs/PR-M.md:155:### 3.3 `sleeves/S_FLOW_meta/universe.py`
+docs/handoffs/PR-M.md:191:      * SyntheticUWReplayClient (tests/sleeves/S_FLOW_meta/conftest.py)
+docs/handoffs/PR-M.md:251:2. **`sleeves/S_FLOW_meta/__init__.py`** + **`config.yaml`**. Empty
+docs/handoffs/PR-M.md:253:3. **`sleeves/S_FLOW_meta/universe.py`**. Implement
+docs/handoffs/PR-M.md:257:4. **`sleeves/S_FLOW_meta/model.py`**. Implement `SFlowMetaModel`.
+docs/handoffs/PR-M.md:356:### `tests/sleeves/S_FLOW_meta/test_model.py` (5 tests)
+docs/handoffs/PR-M.md:366:### `tests/sleeves/S_FLOW_meta/test_integration.py` (4 tests)
+docs/handoffs/PR-M.md:414:uv run ruff check src/optionsr/sleeves/S_FLOW_meta/ \
+docs/handoffs/PR-M.md:416:                  tests/sleeves/S_FLOW_meta/
+docs/handoffs/PR-M.md:417:uv run ruff format --check src/optionsr/sleeves/S_FLOW_meta/ \
+docs/handoffs/PR-M.md:419:                           tests/sleeves/S_FLOW_meta/
+docs/handoffs/PR-M.md:420:uv run pytest tests/sleeves/S_FLOW_meta/ -v          # expect 9 passed (5 model + 4 integration)
+docs/handoffs/PR-M.md:426:If `lint-imports` flags the `S_FLOW_meta -> pipeline` import as
+docs/handoffs/PR-M.md:434:feat(sleeves): PR-M — Phase 8 S_FLOW_meta sleeve (synthetic PoC)
+docs/handoffs/PR-M.md:436:- New src/optionsr/sleeves/S_FLOW_meta/ package: model.py (XGBoost
+docs/handoffs/PR-M.md:472:- 6 contracts kept (Contract 5's `S_FLOW_meta -> pipeline` ignore
+docs/handoffs/PR-M.md:482:`S_FLOW_meta` is a 3-class XGBoost classifier of PR-I's triple-barrier
+docs/handoffs/PR-M.md:576:`tests/sleeves/S_FLOW_meta/` ships TWO test files:
+docs/handoffs/PR-M.md:592:`tests/sleeves/S_FLOW_meta/test_model.py` as a deliverable.
+docs/handoffs/pr-ci-hygiene.md:177:> PR-M | S_FLOW_meta sleeve | ... | Yes — but ship-rule is still a

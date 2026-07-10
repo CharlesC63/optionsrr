@@ -1,0 +1,168 @@
+# Stage 3 candidate files
+FOUND scripts/research/run_loop_cycle.py
+     651 scripts/research/run_loop_cycle.py
+MISSING scripts/research/smoke_run_loop.py
+FOUND src/optionsr/agents/research/generated_hypothesis.py
+    1217 src/optionsr/agents/research/generated_hypothesis.py
+FOUND src/optionsr/agents/research/campaign_runner.py
+    1081 src/optionsr/agents/research/campaign_runner.py
+FOUND src/optionsr/agents/research/gate.py
+      88 src/optionsr/agents/research/gate.py
+FOUND src/optionsr/lib/afml/gates.py
+     602 src/optionsr/lib/afml/gates.py
+FOUND src/optionsr/agents/research/board.py
+     253 src/optionsr/agents/research/board.py
+FOUND src/optionsr/agents/research/reports.py
+     368 src/optionsr/agents/research/reports.py
+MISSING src/optionsr/agents/research/promote.py
+FOUND src/optionsr/data/orats_lake.py
+     464 src/optionsr/data/orats_lake.py
+FOUND src/optionsr/lib/buckets.py
+      14 src/optionsr/lib/buckets.py
+## agents/research tree
+src/optionsr/agents/research/__init__.py
+src/optionsr/agents/research/__pycache__/__init__.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/__init__.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/auth.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/auth.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/autoroute.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/board.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/board.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/campaign_runner.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/campaign_runner.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/cemetery.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/controls.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/controls.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/data_coverage.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/data_coverage.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/edge_backlog.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/edge_backlog.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/gate.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/gate.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/generated_hypothesis.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/generated_manifest.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/hypothesis.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/loop.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/protocols.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/protocols.cpython-314.pyc
+src/optionsr/agents/research/__pycache__/reports.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/retest_queue.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/types.cpython-312.pyc
+src/optionsr/agents/research/__pycache__/types.cpython-314.pyc
+src/optionsr/agents/research/auth.py
+src/optionsr/agents/research/autoroute.py
+src/optionsr/agents/research/board.py
+src/optionsr/agents/research/campaign_runner.py
+src/optionsr/agents/research/cemetery.py
+src/optionsr/agents/research/controls.py
+src/optionsr/agents/research/data_coverage.py
+src/optionsr/agents/research/edge_backlog.py
+src/optionsr/agents/research/gate.py
+src/optionsr/agents/research/generated_hypothesis.py
+src/optionsr/agents/research/generated_manifest.py
+src/optionsr/agents/research/hypothesis.py
+src/optionsr/agents/research/loop.py
+src/optionsr/agents/research/memo/__init__.py
+src/optionsr/agents/research/memo/__pycache__/__init__.cpython-312.pyc
+src/optionsr/agents/research/memo/__pycache__/charts.cpython-312.pyc
+src/optionsr/agents/research/memo/__pycache__/composer.cpython-312.pyc
+src/optionsr/agents/research/memo/__pycache__/critique.cpython-312.pyc
+src/optionsr/agents/research/memo/__pycache__/empirics.cpython-312.pyc
+src/optionsr/agents/research/memo/__pycache__/literature.cpython-312.pyc
+src/optionsr/agents/research/memo/charts.py
+src/optionsr/agents/research/memo/composer.py
+src/optionsr/agents/research/memo/critique.py
+src/optionsr/agents/research/memo/empirics.py
+src/optionsr/agents/research/memo/literature.py
+src/optionsr/agents/research/protocols.py
+src/optionsr/agents/research/reports.py
+src/optionsr/agents/research/retest_queue.py
+src/optionsr/agents/research/types.py
+## agents/broker tree
+src/optionsr/agents/broker/__init__.py
+src/optionsr/agents/broker/__pycache__/__init__.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/__init__.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/account_state.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/account_state.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/alpaca_adapter.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/alpaca_adapter.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/config.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/config.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/errors.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/errors.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/intent.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/intent.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/intent_strategy_loader.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/intent_strategy_loader.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/monitor.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/monitor.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/reconciliation.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/reconciliation.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/reconciliation_reader.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/reconciliation_reader.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/reconciliation_schema.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/reconciliation_schema.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/risk.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/risk.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/risk_rules.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/risk_rules.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/sizing.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/sizing.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/sizing_rules.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/sizing_rules.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/symbology.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/symbology.cpython-314.pyc
+src/optionsr/agents/broker/__pycache__/tastytrade_adapter.cpython-312.pyc
+src/optionsr/agents/broker/__pycache__/tastytrade_adapter.cpython-314.pyc
+src/optionsr/agents/broker/account_state.py
+src/optionsr/agents/broker/alpaca_adapter.py
+src/optionsr/agents/broker/config.py
+src/optionsr/agents/broker/errors.py
+src/optionsr/agents/broker/exit_queue/.gitkeep
+src/optionsr/agents/broker/exit_queue/processed/.gitkeep
+src/optionsr/agents/broker/intent.py
+src/optionsr/agents/broker/intent_strategy_loader.py
+src/optionsr/agents/broker/monitor.py
+src/optionsr/agents/broker/reconciliation.py
+src/optionsr/agents/broker/reconciliation_reader.py
+src/optionsr/agents/broker/reconciliation_schema.py
+src/optionsr/agents/broker/risk.py
+src/optionsr/agents/broker/risk_rules.py
+src/optionsr/agents/broker/sizing.py
+src/optionsr/agents/broker/sizing_rules.py
+src/optionsr/agents/broker/symbology.py
+src/optionsr/agents/broker/tastytrade_adapter.py
+## top-level agent monitors
+src/optionsr/agents/__pycache__/monitor.cpython-312.pyc
+src/optionsr/agents/__pycache__/monitor.cpython-314.pyc
+src/optionsr/agents/broker/__init__.py
+src/optionsr/agents/broker/account_state.py
+src/optionsr/agents/broker/alpaca_adapter.py
+src/optionsr/agents/broker/config.py
+src/optionsr/agents/broker/errors.py
+src/optionsr/agents/broker/intent.py
+src/optionsr/agents/broker/intent_strategy_loader.py
+src/optionsr/agents/broker/monitor.py
+src/optionsr/agents/broker/reconciliation.py
+src/optionsr/agents/broker/reconciliation_reader.py
+src/optionsr/agents/broker/reconciliation_schema.py
+src/optionsr/agents/broker/risk.py
+src/optionsr/agents/broker/risk_rules.py
+src/optionsr/agents/broker/sizing.py
+src/optionsr/agents/broker/sizing_rules.py
+src/optionsr/agents/broker/symbology.py
+src/optionsr/agents/broker/tastytrade_adapter.py
+src/optionsr/agents/monitor.py
+src/optionsr/agents/research/loop.py
+src/optionsr/agents/research/reports.py
+## script research tree
+scripts/research/__pycache__/run_loop_cycle.cpython-312.pyc
+scripts/research/__pycache__/smoke_one_cycle.cpython-312.pyc
+scripts/research/autoroute_daemon.py
+scripts/research/com.optionsrr.research-loop.plist.disabled
+scripts/research/run_loop_cycle.py
+scripts/research/smoke_generative_cycle.py
+scripts/research/smoke_one_cycle.py
+## config files relevant
+config/runtime/risk_limits.yaml
+config/runtime/strategy_allowlist.yaml

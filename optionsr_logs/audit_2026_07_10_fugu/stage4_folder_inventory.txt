@@ -1,0 +1,578 @@
+# Stage 4 folder and data evidence
+
+## top-level directories
+.
+./.claude
+./.claude/agents
+./.claude/hooks
+./.claude/skills
+./.grimp_cache
+./.import_linter_cache
+./.mypy_cache
+./.mypy_cache/3.12
+./.pytest_cache
+./.pytest_cache/v
+./.ruff_cache
+./.ruff_cache/0.14.14
+./.ruff_cache/0.6.9
+./.vscode
+./__pycache__
+./config
+./config/runtime
+./data
+./data/audits
+./data/cache
+./data/capture
+./data/manifests
+./data/paper
+./data/tos
+./docs
+./docs/architecture
+./docs/data
+./docs/design
+./docs/handoffs
+./docs/indicators
+./docs/infra
+./docs/manual
+./docs/master_plan
+./docs/runbooks
+./docs/signals
+./docs/sleeves
+./docs/zero_dte
+./feature_registry
+./feature_registry/cards
+./feature_registry/feature_cards
+./feature_registry/per_ticker
+./feature_registry/strategy_charter
+./feature_registry/strategy_charter_v2
+./infra
+./infra/iam
+./infra/lifecycle
+./memory
+./memory/projects
+./models
+./optionsr_logs
+./optionsr_logs/activity
+./optionsr_logs/archaeology
+./optionsr_logs/archive
+./optionsr_logs/audit_2026_07_10_fugu
+./optionsr_logs/audits
+./optionsr_logs/board_reports
+./optionsr_logs/checkpoints
+./optionsr_logs/decisions
+./optionsr_logs/diagnostics
+./optionsr_logs/handoffs
+./optionsr_logs/local_state_backup_2026-06-12
+./optionsr_logs/memos
+./optionsr_logs/policies
+./optionsr_logs/pr-q.4.1
+./optionsr_logs/probes
+./optionsr_logs/promotions
+./optionsr_logs/prompts
+./optionsr_logs/reports
+./optionsr_logs/research
+./optionsr_logs/runs
+./optionsr_logs/runtime
+./optionsr_logs/ship_runs
+./optionsr_logs/sleeve_A_trend_metalabel
+./optionsr_logs/smokes
+./optionsr_logs/swarm
+./optionsr_logs/verdicts
+./optionsr_logs/work_orders
+./optionsr_logs/zero_dte_study
+./quants
+./quants/_template
+./scripts
+./scripts/__pycache__
+./scripts/audit
+./scripts/broker
+./scripts/dashboard
+./scripts/indicator_verification
+./scripts/persist
+./scripts/regime_validation
+./scripts/research
+./scripts/sleeve_A
+./scripts/swarm
+./scripts/zero_dte
+./src
+./src/__pycache__
+./src/optionsr
+./tests
+./tests/__pycache__
+./tests/afml
+./tests/agents
+./tests/contracts
+./tests/dashboard
+./tests/data
+./tests/features
+./tests/fixtures
+./tests/golden
+./tests/governance
+./tests/hooks
+./tests/indicators
+./tests/integration
+./tests/io
+./tests/lib
+./tests/pipeline
+./tests/promotion
+./tests/quants
+./tests/registry
+./tests/runtime
+./tests/scripts
+./tests/signals
+./tests/sims
+./tests/sleeves
+./tests/strategies
+./tests/swarm
+./tests/zero_dte
+./v72_workflow
+./worktrees
+
+## folder file counts
+src/optionsr/data 59
+src/optionsr/indicators 168
+src/optionsr/signals 96
+src/optionsr/validation 1
+src/optionsr/sleeves 106
+src/optionsr/strategies 6
+src/optionsr/sims 34
+scripts 122
+tests 947
+config 17
+.claude 24
+models 1
+feature_registry 258
+worktrees 0
+docs 60
+
+## sleeves directories
+src/optionsr/sleeves
+src/optionsr/sleeves/A
+src/optionsr/sleeves/A/__pycache__
+src/optionsr/sleeves/A2
+src/optionsr/sleeves/A_195
+src/optionsr/sleeves/B1
+src/optionsr/sleeves/B3
+src/optionsr/sleeves/D
+src/optionsr/sleeves/H0
+src/optionsr/sleeves/H0/__pycache__
+src/optionsr/sleeves/H1
+src/optionsr/sleeves/H1/__pycache__
+src/optionsr/sleeves/H2
+src/optionsr/sleeves/H2/__pycache__
+src/optionsr/sleeves/H2/raf_full
+src/optionsr/sleeves/H2/weekly_wires
+src/optionsr/sleeves/H3
+src/optionsr/sleeves/H3/__pycache__
+src/optionsr/sleeves/H3/squeeze_ultra
+src/optionsr/sleeves/I39
+src/optionsr/sleeves/I78
+src/optionsr/sleeves/M
+src/optionsr/sleeves/MR
+src/optionsr/sleeves/QB
+src/optionsr/sleeves/S_FLOW_meta
+src/optionsr/sleeves/S_FLOW_meta/__pycache__
+src/optionsr/sleeves/_0DTE
+src/optionsr/sleeves/__pycache__
+src/optionsr/sleeves/_common
+src/optionsr/sleeves/_common/__pycache__
+src/optionsr/sleeves/_regime
+src/optionsr/sleeves/_regime/__pycache__
+
+## strategies directories
+src/optionsr/strategies
+src/optionsr/strategies/__pycache__
+
+## sims/zero_dte directories
+scripts/zero_dte/__init__.py
+scripts/zero_dte/__pycache__/capture_spx.cpython-312.pyc
+scripts/zero_dte/__pycache__/generate_marketstate.cpython-312.pyc
+scripts/zero_dte/__pycache__/generate_tos_levels.cpython-312.pyc
+scripts/zero_dte/__pycache__/generate_trade_assistant.cpython-312.pyc
+scripts/zero_dte/backfill_intraday.py
+scripts/zero_dte/backfill_massive_intraday.py
+scripts/zero_dte/capture_spx.py
+scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist
+scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist
+scripts/zero_dte/generate_marketstate.py
+scripts/zero_dte/generate_tos_levels.py
+scripts/zero_dte/generate_trade_assistant.py
+scripts/zero_dte/probe_massive.py
+scripts/zero_dte/run_confluence_study.py
+scripts/zero_dte/run_delta1_momcont_oos.py
+scripts/zero_dte/run_excursion_exit.py
+scripts/zero_dte/run_nearmiss_oos.py
+scripts/zero_dte/run_scoreboard.py
+scripts/zero_dte/run_signal_study.py
+scripts/zero_dte/validate_pricer.py
+scripts/zero_dte/verify_capture_fired.py
+src/optionsr/sims/.DS_Store
+src/optionsr/sims/__init__.py
+src/optionsr/sims/__pycache__/__init__.cpython-312.pyc
+src/optionsr/sims/__pycache__/__init__.cpython-314.pyc
+src/optionsr/sims/__pycache__/zero_dte_costs.cpython-312.pyc
+src/optionsr/sims/__pycache__/zero_dte_pricer.cpython-312.pyc
+src/optionsr/sims/zero_dte_costs.py
+src/optionsr/sims/zero_dte_pricer.py
+src/optionsr/sims/zero_dte_study/__init__.py
+src/optionsr/sims/zero_dte_study/__pycache__/__init__.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/__init__.cpython-314.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/confluence.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/confluence.cpython-314.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/excursion.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/nearmiss_oos.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/oos_trial.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/regime.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/scoreboard.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/stage_a.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/stage_b.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/structure_pnl.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/tier_f.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/triggers.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/confluence.py
+src/optionsr/sims/zero_dte_study/excursion.py
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py
+src/optionsr/sims/zero_dte_study/oos_trial.py
+src/optionsr/sims/zero_dte_study/regime.py
+src/optionsr/sims/zero_dte_study/scoreboard.py
+src/optionsr/sims/zero_dte_study/stage_a.py
+src/optionsr/sims/zero_dte_study/stage_b.py
+src/optionsr/sims/zero_dte_study/structure_pnl.py
+src/optionsr/sims/zero_dte_study/tier_f.py
+src/optionsr/sims/zero_dte_study/triggers.py
+
+## indicators directories
+src/optionsr/indicators/.DS_Store
+src/optionsr/indicators/__init__.py
+src/optionsr/indicators/__pycache__/__init__.cpython-310.pyc
+src/optionsr/indicators/__pycache__/__init__.cpython-311.pyc
+src/optionsr/indicators/__pycache__/__init__.cpython-312.pyc
+src/optionsr/indicators/__pycache__/__init__.cpython-314.pyc
+src/optionsr/indicators/__pycache__/_base.cpython-310.pyc
+src/optionsr/indicators/__pycache__/_base.cpython-311.pyc
+src/optionsr/indicators/__pycache__/_base.cpython-312.pyc
+src/optionsr/indicators/__pycache__/_base.cpython-314.pyc
+src/optionsr/indicators/__pycache__/b3_ensemble.cpython-310.pyc
+src/optionsr/indicators/__pycache__/b3_ensemble.cpython-311.pyc
+src/optionsr/indicators/__pycache__/b3_ensemble.cpython-312.pyc
+src/optionsr/indicators/__pycache__/b3_ensemble.cpython-314.pyc
+src/optionsr/indicators/__pycache__/disp.cpython-312.pyc
+src/optionsr/indicators/__pycache__/ema_fib_stack.cpython-310.pyc
+src/optionsr/indicators/__pycache__/ema_fib_stack.cpython-311.pyc
+src/optionsr/indicators/__pycache__/ema_fib_stack.cpython-312.pyc
+src/optionsr/indicators/__pycache__/ema_fib_stack.cpython-314.pyc
+src/optionsr/indicators/__pycache__/hi_lo_pro.cpython-310.pyc
+src/optionsr/indicators/__pycache__/hi_lo_pro.cpython-311.pyc
+src/optionsr/indicators/__pycache__/hi_lo_pro.cpython-312.pyc
+src/optionsr/indicators/__pycache__/hi_lo_pro.cpython-314.pyc
+src/optionsr/indicators/__pycache__/momentum_continuation.cpython-310.pyc
+src/optionsr/indicators/__pycache__/momentum_continuation.cpython-311.pyc
+src/optionsr/indicators/__pycache__/momentum_continuation.cpython-312.pyc
+src/optionsr/indicators/__pycache__/momentum_continuation.cpython-314.pyc
+src/optionsr/indicators/__pycache__/price_channels.cpython-312.pyc
+src/optionsr/indicators/__pycache__/quant_pivots.cpython-310.pyc
+src/optionsr/indicators/__pycache__/quant_pivots.cpython-311.pyc
+src/optionsr/indicators/__pycache__/quant_pivots.cpython-312.pyc
+src/optionsr/indicators/__pycache__/quant_pivots.cpython-314.pyc
+src/optionsr/indicators/__pycache__/ready_aim_fire.cpython-310.pyc
+src/optionsr/indicators/__pycache__/ready_aim_fire.cpython-311.pyc
+src/optionsr/indicators/__pycache__/ready_aim_fire.cpython-312.pyc
+src/optionsr/indicators/__pycache__/ready_aim_fire.cpython-314.pyc
+src/optionsr/indicators/__pycache__/regime_axes.cpython-312.pyc
+src/optionsr/indicators/__pycache__/regime_axes.cpython-314.pyc
+src/optionsr/indicators/__pycache__/reversal_signals.cpython-310.pyc
+src/optionsr/indicators/__pycache__/reversal_signals.cpython-311.pyc
+src/optionsr/indicators/__pycache__/reversal_signals.cpython-312.pyc
+src/optionsr/indicators/__pycache__/reversal_signals.cpython-314.pyc
+src/optionsr/indicators/__pycache__/s_skew.cpython-312.pyc
+src/optionsr/indicators/__pycache__/squeeze_ultra.cpython-310.pyc
+src/optionsr/indicators/__pycache__/squeeze_ultra.cpython-311.pyc
+src/optionsr/indicators/__pycache__/squeeze_ultra.cpython-312.pyc
+src/optionsr/indicators/__pycache__/squeeze_ultra.cpython-314.pyc
+src/optionsr/indicators/__pycache__/ten_x_bars.cpython-310.pyc
+src/optionsr/indicators/__pycache__/ten_x_bars.cpython-311.pyc
+src/optionsr/indicators/__pycache__/ten_x_bars.cpython-312.pyc
+src/optionsr/indicators/__pycache__/ten_x_bars.cpython-314.pyc
+src/optionsr/indicators/__pycache__/ts_vrp.cpython-312.pyc
+src/optionsr/indicators/__pycache__/ts_vrp.cpython-314.pyc
+src/optionsr/indicators/_base.py
+src/optionsr/indicators/b3_ensemble.py
+src/optionsr/indicators/disp.py
+src/optionsr/indicators/ema_fib_stack.py
+src/optionsr/indicators/hi_lo_pro.py
+src/optionsr/indicators/momentum_continuation.py
+src/optionsr/indicators/price_channels.py
+src/optionsr/indicators/quant_pivots.py
+src/optionsr/indicators/ready_aim_fire.py
+src/optionsr/indicators/regime_axes.py
+src/optionsr/indicators/reversal_signals.py
+src/optionsr/indicators/s_skew.py
+src/optionsr/indicators/squeeze_ultra.py
+src/optionsr/indicators/ten_x_bars.py
+src/optionsr/indicators/tos/__init__.py
+src/optionsr/indicators/tos/__pycache__/__init__.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/__init__.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/__init__.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/_primitives.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/_primitives.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/_primitives.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/ema_fib_stack.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/ema_fib_stack.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/ema_fib_stack.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/hilo_elite.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/hilo_elite.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/hilo_elite.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/holb_lohb.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/holb_lohb.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/holb_lohb.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/momentum_continuation.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/momentum_continuation.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/momentum_continuation.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/momentum_reversal.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/momentum_reversal.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/momentum_reversal.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/quant_pivots.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/quant_pivots.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/quant_pivots.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/ready_aim_fire.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/ready_aim_fire.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/ready_aim_fire.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/sam_cloud.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/sam_cloud.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/sam_cloud.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/squeeze_ultra.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/squeeze_ultra.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/squeeze_ultra.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/swing_levels.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/swing_levels.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/swing_levels.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/ten_x_bars.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/ten_x_bars.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/ten_x_bars.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/true_momentum.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/true_momentum.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/true_momentum.cpython-314.pyc
+src/optionsr/indicators/tos/__pycache__/true_momentum_score.cpython-310.pyc
+src/optionsr/indicators/tos/__pycache__/true_momentum_score.cpython-312.pyc
+src/optionsr/indicators/tos/__pycache__/true_momentum_score.cpython-314.pyc
+src/optionsr/indicators/tos/_primitives.py
+src/optionsr/indicators/tos/ema_fib_stack.py
+src/optionsr/indicators/tos/hilo_elite.py
+src/optionsr/indicators/tos/holb_lohb.py
+src/optionsr/indicators/tos/momentum_continuation.py
+src/optionsr/indicators/tos/momentum_reversal.py
+src/optionsr/indicators/tos/quant_pivots.py
+src/optionsr/indicators/tos/ready_aim_fire.py
+src/optionsr/indicators/tos/sam_cloud.py
+src/optionsr/indicators/tos/squeeze_ultra.py
+src/optionsr/indicators/tos/swing_levels.py
+src/optionsr/indicators/tos/ten_x_bars.py
+src/optionsr/indicators/tos/true_momentum.py
+src/optionsr/indicators/tos/true_momentum_score.py
+src/optionsr/indicators/ts_vrp.py
+src/optionsr/indicators/tsp/__init__.py
+src/optionsr/indicators/tsp/__pycache__/__init__.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/__init__.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/__init__.cpython-314.pyc
+src/optionsr/indicators/tsp/__pycache__/_common.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/_common.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/_common.cpython-314.pyc
+src/optionsr/indicators/tsp/__pycache__/chande_adaptive_donchian.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/chande_adaptive_donchian.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/chande_adaptive_donchian.cpython-314.pyc
+src/optionsr/indicators/tsp/__pycache__/daily_pivots.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/daily_pivots.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/dark_pool_levels.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/dark_pool_levels.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/flow_panel.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/flow_panel.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/gann_swing.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/gann_swing.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/harmonic_patterns.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/harmonic_patterns.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/harmonic_patterns.cpython-314.pyc
+src/optionsr/indicators/tsp/__pycache__/kde_support_resistance.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/kde_support_resistance.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/ma_lines.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/ma_lines.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/maec.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/maec.cpython-312.pyc
+src/optionsr/indicators/tsp/__pycache__/turtle.cpython-310.pyc
+src/optionsr/indicators/tsp/__pycache__/turtle.cpython-312.pyc
+src/optionsr/indicators/tsp/_common.py
+src/optionsr/indicators/tsp/chande_adaptive_donchian.py
+src/optionsr/indicators/tsp/daily_pivots.py
+src/optionsr/indicators/tsp/dark_pool_levels.py
+src/optionsr/indicators/tsp/flow_panel.py
+src/optionsr/indicators/tsp/gann_swing.py
+src/optionsr/indicators/tsp/harmonic_patterns.py
+src/optionsr/indicators/tsp/kde_support_resistance.py
+src/optionsr/indicators/tsp/ma_lines.py
+src/optionsr/indicators/tsp/maec.py
+src/optionsr/indicators/tsp/turtle.py
+
+## signals directories
+src/optionsr/signals/S_DP/__init__.py
+src/optionsr/signals/S_DP/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/S_DP/__pycache__/_common.cpython-312.pyc
+src/optionsr/signals/S_DP/__pycache__/client.cpython-312.pyc
+src/optionsr/signals/S_DP/__pycache__/f12.cpython-312.pyc
+src/optionsr/signals/S_DP/__pycache__/features.cpython-312.pyc
+src/optionsr/signals/S_DP/_common.py
+src/optionsr/signals/S_DP/client.py
+src/optionsr/signals/S_DP/f12.py
+src/optionsr/signals/S_DP/features.py
+src/optionsr/signals/S_DP/spec.yaml
+src/optionsr/signals/S_FLOW/__init__.py
+src/optionsr/signals/S_FLOW/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/S_FLOW/__pycache__/_common.cpython-312.pyc
+src/optionsr/signals/S_FLOW/__pycache__/client.cpython-312.pyc
+src/optionsr/signals/S_FLOW/__pycache__/f8.cpython-312.pyc
+src/optionsr/signals/S_FLOW/__pycache__/f9.cpython-312.pyc
+src/optionsr/signals/S_FLOW/__pycache__/features.cpython-312.pyc
+src/optionsr/signals/S_FLOW/_common.py
+src/optionsr/signals/S_FLOW/client.py
+src/optionsr/signals/S_FLOW/f8.py
+src/optionsr/signals/S_FLOW/f9.py
+src/optionsr/signals/S_FLOW/features.py
+src/optionsr/signals/S_FLOW/spec.yaml
+src/optionsr/signals/S_GEX/__init__.py
+src/optionsr/signals/S_GEX/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/S_GEX/__pycache__/_common.cpython-312.pyc
+src/optionsr/signals/S_GEX/__pycache__/client.cpython-312.pyc
+src/optionsr/signals/S_GEX/__pycache__/f6.cpython-312.pyc
+src/optionsr/signals/S_GEX/__pycache__/f7.cpython-312.pyc
+src/optionsr/signals/S_GEX/__pycache__/features.cpython-312.pyc
+src/optionsr/signals/S_GEX/_common.py
+src/optionsr/signals/S_GEX/client.py
+src/optionsr/signals/S_GEX/f6.py
+src/optionsr/signals/S_GEX/f7.py
+src/optionsr/signals/S_GEX/features.py
+src/optionsr/signals/S_GEX/spec.yaml
+src/optionsr/signals/S_IV/__init__.py
+src/optionsr/signals/S_IV/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/_common.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/client.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f1.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f2.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f3.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f4.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f5.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f5a.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f5b.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f5c.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f5d.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/f5e.cpython-312.pyc
+src/optionsr/signals/S_IV/__pycache__/features.cpython-312.pyc
+src/optionsr/signals/S_IV/_common.py
+src/optionsr/signals/S_IV/client.py
+src/optionsr/signals/S_IV/f1.py
+src/optionsr/signals/S_IV/f2.py
+src/optionsr/signals/S_IV/f3.py
+src/optionsr/signals/S_IV/f4.py
+src/optionsr/signals/S_IV/f5.py
+src/optionsr/signals/S_IV/f5a.py
+src/optionsr/signals/S_IV/f5b.py
+src/optionsr/signals/S_IV/f5c.py
+src/optionsr/signals/S_IV/f5d.py
+src/optionsr/signals/S_IV/f5e.py
+src/optionsr/signals/S_IV/features.py
+src/optionsr/signals/S_IV/spec.yaml
+src/optionsr/signals/S_NETP/__init__.py
+src/optionsr/signals/S_NETP/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/S_NETP/__pycache__/_common.cpython-312.pyc
+src/optionsr/signals/S_NETP/__pycache__/client.cpython-312.pyc
+src/optionsr/signals/S_NETP/__pycache__/f10.cpython-312.pyc
+src/optionsr/signals/S_NETP/__pycache__/f11.cpython-312.pyc
+src/optionsr/signals/S_NETP/__pycache__/features.cpython-312.pyc
+src/optionsr/signals/S_NETP/_common.py
+src/optionsr/signals/S_NETP/client.py
+src/optionsr/signals/S_NETP/f10.py
+src/optionsr/signals/S_NETP/f11.py
+src/optionsr/signals/S_NETP/features.py
+src/optionsr/signals/S_NETP/spec.yaml
+src/optionsr/signals/S_SM/__init__.py
+src/optionsr/signals/S_SM/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/S_SM/__pycache__/_common.cpython-312.pyc
+src/optionsr/signals/S_SM/__pycache__/client.cpython-312.pyc
+src/optionsr/signals/S_SM/__pycache__/f13.cpython-312.pyc
+src/optionsr/signals/S_SM/__pycache__/features.cpython-312.pyc
+src/optionsr/signals/S_SM/_common.py
+src/optionsr/signals/S_SM/client.py
+src/optionsr/signals/S_SM/f13.py
+src/optionsr/signals/S_SM/features.py
+src/optionsr/signals/S_SM/spec.yaml
+src/optionsr/signals/__init__.py
+src/optionsr/signals/__pycache__/__init__.cpython-312.pyc
+src/optionsr/signals/__pycache__/__init__.cpython-314.pyc
+src/optionsr/signals/__pycache__/_persistence.cpython-312.pyc
+src/optionsr/signals/__pycache__/_persistence.cpython-314.pyc
+src/optionsr/signals/_persistence.py
+
+## tests top categories
+   1 tests/
+  12 tests/afml/
+   1 tests/agents/
+  17 tests/agents/broker/
+  29 tests/agents/research/
+   2 tests/agents/
+   2 tests/contracts/
+   9 tests/dashboard/
+   1 tests/data/
+  15 tests/data/historical/
+  10 tests/data/marketstate/
+  19 tests/data/
+   2 tests/features/
+   1 tests/fixtures/lake/
+   1 tests/golden/
+   1 tests/governance/
+  16 tests/indicators/
+  18 tests/indicators/tos/
+  13 tests/indicators/tsp/
+   1 tests/integration/
+   3 tests/io/
+   7 tests/lib/
+  10 tests/pipeline/
+   2 tests/promotion/
+   4 tests/quants/
+   7 tests/registry/
+   2 tests/runtime/
+  16 tests/scripts/
+   4 tests/signals/S_DP/
+   4 tests/signals/S_FLOW/
+   4 tests/signals/S_GEX/
+   5 tests/signals/S_IV/
+   4 tests/signals/S_NETP/
+   4 tests/signals/S_SM/
+   2 tests/signals/
+   3 tests/sims/
+  10 tests/sims/zero_dte_study/
+   6 tests/sleeves/A/
+   9 tests/sleeves/H2/
+   5 tests/sleeves/H3/
+   4 tests/sleeves/S_FLOW_meta/
+   1 tests/sleeves/
+   8 tests/sleeves/_regime/
+   3 tests/sleeves/
+  17 tests/strategies/
+  17 tests/swarm/
+   7 tests/
+   5 tests/zero_dte/
+
+## docs top categories
+   2 docs/
+  13 docs/architecture/
+   1 docs/data/
+   2 docs/design/
+   8 docs/handoffs/
+   4 docs/indicators/
+   3 docs/indicators/originals/
+   2 docs/infra/
+   1 docs/
+   1 docs/manual/
+   2 docs/master_plan/
+   1 docs/
+   3 docs/runbooks/
+   1 docs/signals/
+   1 docs/sleeves/
+  11 docs/zero_dte/

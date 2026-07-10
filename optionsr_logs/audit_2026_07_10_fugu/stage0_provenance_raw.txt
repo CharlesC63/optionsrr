@@ -1,0 +1,39 @@
+# Stage 0 Provenance
+## start head
+f498da4
+## git status --short
+ M PROGRESS.md
+?? optionsr_logs/audit_2026_07_10_fugu/
+?? optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md
+?? optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md
+?? optionsr_logs/memos/PR-CLEAN-003_body.md
+?? optionsr_logs/memos/PR-L3-Risk-001_body.md
+?? optionsr_logs/memos/PR-L6-Monitor-001_body.md
+?? optionsr_logs/memos/PR-WaveBeta-init-exports.patch
+?? optionsr_logs/memos/WaveBeta_review_2026-07-08.md
+## anchor existence
+FOUND docs/master_plan/MASTER_PLAN_v2.md
+FOUND docs/master_plan/QuantArmyCharter_v1_1.md
+FOUND docs/architecture/optionsrr_arch_2a_research.dot
+FOUND docs/architecture/optionsrr_arch_2b_live.dot
+FOUND docs/architecture/autonomous_loop.md
+FOUND docs/architecture/broker.md
+FOUND docs/architecture/three_groups.md
+FOUND optionsr_logs/decisions/LOCK-028.md
+FOUND optionsr_logs/decisions/LOCK-029_broker_stack_closure.md
+FOUND optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md
+FOUND optionsr_logs/decisions/LOCK-034_charter_v2.md
+FOUND optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md
+FOUND optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md
+FOUND optionsr_logs/decisions/LOCK-040_per_quant_charter.md
+FOUND optionsr_logs/decisions/LOCK-040_amendment_001_research_governance.md
+FOUND optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md
+FOUND optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md
+FOUND optionsr_logs/decisions/LOCK-042_retire_guilds.md
+FOUND optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md
+FOUND optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md
+FOUND optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md
+FOUND optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md
+FOUND optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md
+FOUND optionsr_logs/decisions/LOCK-046_regime_feature_surface.md
+FOUND src/optionsr/lib/buckets.py

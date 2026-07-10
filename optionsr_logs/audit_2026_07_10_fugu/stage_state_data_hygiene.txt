@@ -1,0 +1,378 @@
+# Data/state hygiene and bounded duplicate probes
+
+## git status before data probes
+ M PROGRESS.md
+?? optionsr_logs/audit_2026_07_10_fugu/
+?? optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md
+?? optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md
+?? optionsr_logs/memos/PR-CLEAN-003_body.md
+?? optionsr_logs/memos/PR-L3-Risk-001_body.md
+?? optionsr_logs/memos/PR-L6-Monitor-001_body.md
+?? optionsr_logs/memos/PR-WaveBeta-init-exports.patch
+?? optionsr_logs/memos/WaveBeta_review_2026-07-08.md
+
+## local state files
+-rw-r--r--  1 charleslyding  staff  13380 Jun 12 09:27 data/cemetery.parquet
+      26 data/cemetery.parquet
+-rw-r--r--  1 charleslyding  staff  2120 Jun 12 09:27 data/cemetery_lifts.yaml
+      40 data/cemetery_lifts.yaml
+-rw-r--r--  1 charleslyding  staff  14989 Jun 20 16:16 optionsr_logs/research/EDGE_BACKLOG.md
+     257 optionsr_logs/research/EDGE_BACKLOG.md
+-rw-r--r--  1 charleslyding  staff  3001 Jun 12 09:27 optionsr_logs/research/retest_queue.md
+      72 optionsr_logs/research/retest_queue.md
+-rw-r--r--@ 1 charleslyding  staff  730 Jun 23 19:10 optionsr_logs/discovery_inbox.md
+       6 optionsr_logs/discovery_inbox.md
+-rw-r--r--@ 1 charleslyding  staff  443 Jun 23 19:10 optionsr_logs/research/generated_edges.json
+      23 optionsr_logs/research/generated_edges.json
+-rw-r--r--@ 1 charleslyding  staff  2804 Jun 23 19:10 optionsr_logs/research/generated_rejections.jsonl
+       1 optionsr_logs/research/generated_rejections.jsonl
+-rw-r--r--@ 1 charleslyding  staff  6338 Jun 23 19:10 optionsr_logs/research/column_stats.json
+     296 optionsr_logs/research/column_stats.json
+-rw-r--r--@ 1 charleslyding  staff  20 Jun 23 19:10 optionsr_logs/research/generation_cadence.json
+       0 optionsr_logs/research/generation_cadence.json
+-rw-r--r--@ 1 charleslyding  staff  354 Jun 17 08:02 optionsr_logs/generated_trial_manifest.json
+      15 optionsr_logs/generated_trial_manifest.json
+-rw-r--r--@ 1 charleslyding  staff  1932 Jun 13 18:33 optionsr_logs/trial_manifest.json
+      77 optionsr_logs/trial_manifest.json
+
+## state file heads
+### optionsr_logs/research/EDGE_BACKLOG.md
+# EDGE_BACKLOG — the options EDGE-DESIGN framework (PR-Autonomous-Team-Wiring)
+
+**Operator directive (2026-06-08):** "switch the loop ON — Claude quant/dev/Board
+agents research options EDGES over the backtest lake → validate → report → paper
+(NO live)." This backlog is the seed the autonomous Hypothesis agent draws from
+and refines. It is the human-readable mirror of
+`src/optionsr/agents/research/edge_backlog.py` (the machine-readable `EdgeSpec`
+table the deterministic engine consumes); keep the two in sync.
+
+## What an edge is
+
+An **edge = a recurring options mispricing that pays after costs.** The quant
+agent proposes edge hypotheses across three mispricing sources. TOS indicators
+are ONE *confirmation-signal* family within this — not the whole substrate.
+
+1. **Vol-pricing edges (ORATS lake):** IV/Fcst mean-reversion (>1.15 short
+   premium / <0.85 long premium); `iv_pctile_1y` extremes (>95 short-vol);
+   term-structure inversion → calendars (iv30 > iv60); skew/slope steepening vs
+   positioning.
+2. **Dealer-flow edges (Unusual Whales GEX/flow):** call-wall break (gamma
+   squeeze) & put-wall hold; net-γ regime flip → vol expansion; charm-imbalance
+   direction; repeated-hits-at-wall + GEX confluence.
+3. **Behavioral / multi-signal confluence:** triple-cheap (long-premium) &
+   triple-rich (short-premium) stacks; post-event vol-carry.
+
+**Boundaries:** exclude `src/optionsr/indicators/tsp/` (TrendSpider) entirely.
+**0DTE / intraday-charm / time-of-day edges are the deferred "next frontier"
+(0DTE paused)** — research EOD/swing edges for now. Data = the ORATS backtest
+lake + Massive underlying bars + (when captured) the UW GEX/flow history. An edge
+whose trigger data is NOT in the historical store is logged to
+`optionsr_logs/discovery_inbox.md` (blocked-on-capture) rather than half-tested.
+The **cemetery guard stays** (never re-test a buried edge). **Every edge gets a
+written report, pass or fail.**
+
+## The operationalize template (each `Hypothesis` carries this)
+
+A `Hypothesis` is a fully-specified edge, not a vibe:
+
+- **mechanism** — one sentence: WHY the mispricing exists (vol mistake / dealer
+  mechanic / behavioral). REQUIRED — no mechanism ⇒ no campaign (enforced by
+  `Hypothesis.__post_init__`).
+- **trigger** — exact ORATS/UW query + threshold (`dataset`, `trigger_column`,
+  `trigger_op`, `trigger_threshold`).
+- **confirmation** — which other signal family must agree (a TOS indicator or a
+  GEX state slots in HERE).
+- **structure** — exact options trade (`iron_condor` | `debit_vertical` |
+  `calendar`; DTE, short/long deltas, width).
+- **stops/targets** — precise (e.g. STOP −50% debit, SCALE +55%, force-close 5 DTE).
+- **sample_target** — instances before claiming an edge (≥25). The forward
+  25+-instance calibration is the **paper-trading phase** that begins only after
+  promotion to `current_paper`; the historical gate is necessary, not sufficient.
+
+## Readiness legend
+
+- **runnable** — trigger data is in the ORATS backtest lake AND a simulator
+  (iron-condor / debit-vertical) is wired → a full historical gate run.
+- **blocked-on-data** — UW dealer-flow / GEX history / event calendar not in the
+  historical store → logged to `discovery_inbox`, never cemeteried.
+- **blocked-on-engine** — the raw data exists but the engine cannot build the
+  trigger or structure: no simulator is wired for the structure (calendars, e.g.
+  EDGE-03), or the trigger needs an enrichment the runner does not yet compute →
+  logged to `discovery_inbox` until the engine lands. (EDGE-01's derived
+  `iv_fcst_ratio` was unblocked this way by PR-EDGE-01-derived-columns.)
+
+---
+
+## EDGE-01-ivfcst-revert-short — IV/Forecast mean-reversion (short premium)
+
+- **family:** vol-pricing · **readiness:** runnable
+- **mechanism:** implied IV well above the ORATS forecast → stretched vol risk
+  premium; hedgers overpay for convexity and mean reversion pays the seller.
+- **trigger:** `monies_forecast.iv_fcst_ratio > 1.15` (ORATS-canonical rich level;
+  PR-EDGE-01-threshold-tune) — `iv_fcst_ratio` is a **read-time derived column**
+  (PR-EDGE-01-derived-columns): `summaries.iv_30d_smv ÷ iv_forecast` at the ATM
+  (`moneyness==50`) point, interpolated to 20 DTE. Not stored in the lake; attached
+  by `load_iv`.
+- **confirmation:** `iv_pctile_1y` elevated agrees with the rich read.
+- **structure:** iron_condor (30Δ short / 16Δ wing, 25–45 DTE)
+- **stops:** STOP −200% credit; SCALE +50% credit; force-close 5 DTE · **sample_target:** 25
+
+### optionsr_logs/research/retest_queue.md
+# Retest queue — FAIL-PROVISIONAL (data coverage)
+
+Edges whose gate FAIL was measured on windows overlapping KNOWN data gaps
+(PR-DATA-TRUST-048; `DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md`). NOT
+cemeteried; NOT re-proposable until each entry's retest condition is met
+against `config/data_coverage.yaml` (harvest PRs close the gaps; the loop
+re-arms queued edges automatically on the next cycle). The gate verdicts
+recorded here STAND as measured — this queue changes their DISPOSITION only.
+Append-only; entries are retired by the re-run campaign's own report.
+
+## EDGE-01-ivfcst-revert-short — CAMP-8c8e3317c8814544 — queued 2026-06-12
+
+```yaml
+edge_id: EDGE-01-ivfcst-revert-short
+sleeve_id: EDGE-01-ivfcst-revert-short
+correlation_id: CAMP-8c8e3317c8814544
+verdict: FAIL
+stamped: FAIL-PROVISIONAL (data coverage)
+queued_at: "2026-06-12"
+queued_by: DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md
+gaps:
+- id: orats-iv-fcst-ratio-blind-tail
+  dataset: monies_forecast
+  source: PR-LOOP-HARDEN-039 coverage tripwire; FABLE5_FULL_AUDIT_2026-06-09.md S3-V5/S4-V12
+  gap_start: "2025-05-01"
+  gap_end: "2025-06-30"
+  overlap:
+    oos: ["2025-05-01", "2025-06-30"]
+retest_condition:
+  datasets: [monies_forecast, summaries]
+  universe: [SPY, QQQ, IWM, DIA]
+  window: ["2024-07-01", "2025-06-30"]
+  human: >-
+    forecast+summaries coverage >= 2025-06-30 -> re-run the FULL campaign
+    (discovery 2023-01-01..2024-06-30, OOS 2024-07-01..2025-06-30) on
+    completed data. Blind tail measured: 41 NYSE sessions (43 weekdays) of
+    the declared OOS window; discovery window 0. Buried 2026-06-09; the
+    burial is lifted via data/cemetery_lifts.yaml when this condition is met.
+```
+
+## EDGE-13-squeeze-ultra-system — CAMP-538f35fab7cb44d6 — queued 2026-06-12
+
+```yaml
+edge_id: EDGE-13-squeeze-ultra-system
+sleeve_id: EDGE-13-squeeze-ultra-system
+correlation_id: CAMP-538f35fab7cb44d6
+verdict: FAIL
+stamped: FAIL-PROVISIONAL (data coverage)
+queued_at: "2026-06-12"
+queued_by: DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md
+gaps:
+- id: orats-summaries-2025-05-06
+  dataset: summaries
+  source: FABLE5_FULL_AUDIT_2026-06-09.md S3-V5; RESTRUCTURE_PLAN_2026-06-09.md
+  gap_start: "2025-05-01"
+  gap_end: "2025-06-30"
+  overlap:
+    oos: ["2025-05-01", "2025-06-30"]
+retest_condition:
+  datasets: [monies_forecast, summaries]
+  universe: [SPY, QQQ, IWM, DIA]
+  window: ["2024-07-01", "2025-06-30"]
+  human: >-
+    forecast+summaries coverage >= 2025-06-30 -> re-run the FULL campaign on
+    completed data. The #156 grid FAIL (no BH survivor; best-sampled cell
+    thr=50: 127 discovery / 93 OOS events) STANDS as reported — this entry
+    changes its DISPOSITION only: its declared OOS window shares EDGE-01's
+    blind tail (the ORATS lake is incomplete 2025-05-01..2025-06-30, 41 NYSE
+    sessions / 43 weekdays), so any pre-harvest loop burial of this edge is
+    superseded by this retest routing (it is NOT cemeteried as of this
+    record; no lift entry is needed unless a burial row appears).
+```
+### optionsr_logs/discovery_inbox.md
+# Discovery inbox — edges blocked on data/engine capture
+
+Edges whose trigger data is not in the historical store (or whose structure has no simulator wired). NOT cemeteried — eligible again once the data/engine lands.
+
+- [2026-06-08] EDGE-01-ivfcst-revert-short (sleeve EDGE-01-ivfcst-revert-short, cid CAMP-f0413fb8125f4aaa): blocked_on_data — trigger column monies_forecast.iv_fcst_ratio not in the lake for any ticker in ['SPY', 'QQQ', 'IWM', 'DIA']: blocked-on-data
+- [2026-06-08] EDGE-01-ivfcst-revert-short (sleeve EDGE-01-ivfcst-revert-short, cid CAMP-b7ab015053ae42c0): blocked_on_data — trigger column monies_forecast.iv_fcst_ratio not in the lake for any ticker in ['SPY', 'QQQ', 'IWM', 'DIA']: blocked-on-data
+### data/cemetery_lifts.yaml
+# OptionsRR — Sanctioned cemetery moratorium lifts (PR-DATA-TRUST-048)
+# Owner: operator. This file is merged ONLY by the operator via a decision
+#   record in optionsr_logs/decisions/ — the research loop READS it and has NO
+#   write path to it (hermetically asserted by
+#   tests/agents/research/test_cemetery_lifts.py).
+# Semantics (cemetery.dead_signal_ids): a lift takes effect ONLY when ALL hold —
+#   1. the entry exists here (lifted_by = the ratifying decision record);
+#   2. its retest_condition evaluates covered against config/data_coverage.yaml
+#      (harvest PRs close the gaps);
+#   3. the signal has a retest-queue entry in
+#      optionsr_logs/research/retest_queue.md (a lifted edge re-arms THROUGH
+#      the queue, never straight to runnable);
+#   4. the burial's retirement_date <= burials_on_or_before (a lift sanctions
+#      specific past blind-data burials; a future burial on completed data
+#      stands and is NOT lifted — no bury/lift churn).
+schema_version: "1.0"
+last_updated: "2026-06-12"
+owner: "operator"
+
+lifts:
+  - signal_id: EDGE-01-ivfcst-revert-short
+    lifted_by: DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md
+    burials_on_or_before: "2026-06-09"
+    reason: >-
+      Buried 2026-06-09 (moratorium to 2027-05-27) on a campaign whose declared
+      OOS window ran to 2025-06-30, but the 039 tripwire and
+      FABLE5_FULL_AUDIT_2026-06-09.md S3-V5/S4-V12 prove the iv_fcst_ratio
+      trigger was structurally blind for the final 41 NYSE sessions
+      (43 weekdays, 2025-05-01..2025-06-30): the summaries implied leg ends
+      2025-04-30, so NaN > 1.15 can never fire (last observed OOS trigger
+      2025-04-04). The FAIL was measured on partially-covered data — an
+      artifact, not a falsification.
+    retest_condition:
+      datasets: [monies_forecast, summaries]
+      universe: [SPY, QQQ, IWM, DIA]
+      window: ["2024-07-01", "2025-06-30"]
+      human: >-
+        forecast+summaries coverage >= 2025-06-30 -> re-run the FULL campaign
+        (discovery 2023-01-01..2024-06-30, OOS 2024-07-01..2025-06-30) on
+        completed data; the gate disposes fresh.
+### optionsr_logs/research/generated_edges.json
+{
+  "entries": [
+    {
+      "admitted_at": "2026-06-17T11:38:37Z",
+      "correlation_id": "GEN-5852d58de564",
+      "dataset": "hvs",
+      "edge_id": "GEN-hv5-overshoot-vrp",
+      "structure": "put_credit_vertical",
+      "trigger_column": "hv_5d",
+      "trigger_op": ">",
+      "trigger_threshold_grid": [
+        0.14,
+        0.16,
+        0.18,
+        0.2,
+        0.22
+      ],
+      "universe": [
+        "SPY"
+      ]
+    }
+  ]
+}
+### optionsr_logs/research/generated_rejections.jsonl
+{"correlation_id": "GEN-54722dffbefc", "kinds": ["substantive"], "proposal": {"confirmation": "Enter only when hv_5d > threshold AND hv_5d exceeds hv_30d (short-horizon realized above the longer realized horizon, confirming a transient spike rather than a regime shift); execute at next session open after the trigger bar closes.", "dataset": "hvs", "edge_id": "GEN-hv5-realized-shock-fade", "expected_events_per_year": [12.0, 40.0], "family": "vol_pricing", "long_delta": 0.1, "mechanism": "(1) Economic mechanism: hv_5d measures 5-day realized volatility, which spikes sharply on transient liquidity events (single-session gaps, headline-driven flush days) far faster than 30/60/90d realized or implied vol can. When hv_5d jumps well above its own median and above the longer realized horizons, the spot path has already absorbed the shock; option implied vol on the 30-45 DTE tenor stays elevated for a session or two as demand for protection lingers, then reverts as the realized path calms. Selling defined-risk premium into that lingering elevation harvests the gap between a transient realized spike and the slower-decaying implied term structure. (2) Losing side: portfolio hedgers and risk-parity/vol-target funds who MUST buy or hold downside protection immediately after a realized-vol shock regardless of price \u2014 their mandate forces mechanical de-risking and protection rolls right when short-dated realized has already peaked. They transact anyway because the rebalancing is rules-based, not value-based. (3) Persistence: the flow is mandate-driven and recurs on every shock; the counterparty premium cannot be arbitraged away because the hedgers are price-insensitive and the window is brief and noisy enough to deter capacity-constrained vol arbs, while defined-risk verticals keep the trade inside the LOCK-027 cost model. (4) Falsifiable prediction: entries triggered when hv_5d exceeds elevated thresholds will show positive net expectancy on a put credit vertical over the subsequent 30-45 DTE relative to the drift-null; if the post-shock realized path does NOT calm (continuation regime), expectancy collapses and the edge fails the deflated gate.", "sample_target": 25, "short_delta": 0.25, "stops": "Hard stop at 2x net credit received (debit to close); time-stop exit at 7 calendar days held if neither profit target nor stop hit; profit target at 50% of net credit captured.", "structure": "put_credit_vertical", "target_dte": null, "target_dte_high": 45, "target_dte_low": 30, "title": "Short-horizon realized-vol shock fades into term-structure mean reversion", "trigger_column": "hv_5d", "trigger_op": ">", "trigger_threshold_grid": [0.14, 0.16, 0.18, 0.2, 0.22], "universe": ["SPY"]}, "reasons": ["moratorium_overlap"], "repaired": false, "ts": "2026-06-17T12:03:29Z"}
+### optionsr_logs/research/generation_cadence.json
+{"propose_calls": 2}### optionsr_logs/generated_trial_manifest.json
+{
+  "history": [
+    {
+      "correlation_id": "CAMP-79d2166eae224002",
+      "edge_id": "GEN-ivfcst-realized-undershoot",
+      "git_commit": "060767a66424e4ca159485db72e5dc217d3f87bb",
+      "grid_size": 5,
+      "n_campaigns": 1,
+      "n_configurations": 5,
+      "ts": "2026-06-16T12:59:08Z"
+    }
+  ],
+  "n_campaigns": 1,
+  "n_configurations": 5
+}
+### optionsr_logs/trial_manifest.json
+{
+  "n": 12,
+  "history": [
+    {
+      "n": 1,
+      "ts": "2026-06-04T09:10:02Z",
+      "git_commit": "379a71681c617f8f5a968ce81b96cb2d7c484943",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 2,
+      "ts": "2026-06-04T23:35:28Z",
+      "git_commit": "2b6cfc60bd83f58d9fe48f5aa446329217871fe9",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 3,
+      "ts": "2026-06-05T01:29:52Z",
+      "git_commit": "08d8ea9473658ba81542d92b17d48e363a07bb19",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 4,
+      "ts": "2026-06-08T04:59:02Z",
+      "git_commit": "14122b6770b2b999c35c98dfb3e1d4f76be7643f",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 5,
+      "ts": "2026-06-09T22:02:36Z",
+      "git_commit": "16dc92481ba89bcb314ebef21f9f70cf97912843",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 6,
+      "ts": "2026-06-10T16:21:05Z",
+      "git_commit": "c23058f1207081b15c6859d65fb89e36e2fcceec",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 7,
+      "ts": "2026-06-11T13:28:55Z",
+      "git_commit": "f97e4ccb2d63eea38453075ca3cf32c3cbbd3346",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 8,
+      "ts": "2026-06-11T22:43:33Z",
+      "git_commit": "69ce167579ed9b4bd7514dcb05cfabff5967c592",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 9,
+      "ts": "2026-06-11T22:50:28Z",
+      "git_commit": "53ada3348d48d1ef3b57b2891d5a9b03fea865ec",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 10,
+      "ts": "2026-06-11T22:51:35Z",
+      "git_commit": "6777659fabaa78c8c41ee47b8a6bed9682975239",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 11,
+      "ts": "2026-06-12T14:00:48Z",
+      "git_commit": "99e02ff181e61f9b3d8d15e8a18d08f18ea021aa",
+      "caller": "log_trial.py"
+    },
+    {
+      "n": 12,
+      "ts": "2026-06-13T07:31:41Z",
+      "git_commit": "25855c273e3cf340579db574c157dffc7d63e484",
+      "caller": "log_trial.py"
+    }
+  ]
+}
+
+## parquet summaries via uv python
+### data/cemetery.parquet
+{'rows': 17, 'cols': ['trace_id', 'schema_version', 'emitted_at', 'signal_id', 'sleeve_id', 'retirement_date', 'retirement_reason', 'moratorium_until_date', 'triggering_detector', 's3_certificate_path', 'final_sharpe_252d', 'total_live_trades', 'total_pnl', 'final_kelly_tier']}
+                                                   trace_id schema_version                       emitted_at                                                   signal_id sleeve_id retirement_date                                                                                                                                                                                                                                         retirement_reason moratorium_until_date       triggering_detector s3_certificate_path  final_sharpe_252d  total_live_trades   total_pnl final_kelly_tier
+       0dte_KdeSupportResistance_long_OPEN_5_debit_vertical              1 2026-06-04T09:02:43.405599+00:00        0dte_KdeSupportResistance_long_OPEN_5_debit_vertical     _0DTE      2026-06-04                                                                                                                                                                                       0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                             -15.046851                180  -96.233356                0
+      0dte_KdeSupportResistance_long_OPEN_5_credit_vertical              1 2026-06-04T09:02:43.405599+00:00       0dte_KdeSupportResistance_long_OPEN_5_credit_vertical     _0DTE      2026-06-04                                                                                                                                                                                       0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                             -18.063494                180 -142.633413                0
+      0dte_KdeSupportResistance_long_OPEN_60_debit_vertical              1 2026-06-04T09:02:43.405599+00:00       0dte_KdeSupportResistance_long_OPEN_60_debit_vertical     _0DTE      2026-06-04                                                                                                                                                                                       0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                              -4.268168                180  -54.394251                0
+     0dte_KdeSupportResistance_long_OPEN_60_credit_vertical              1 2026-06-04T09:02:43.405599+00:00      0dte_KdeSupportResistance_long_OPEN_60_credit_vertical     _0DTE      2026-06-04                                                                                                                                                                                       0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844                             run_signal_study.py                              -9.561910                180 -142.345956                0
+0dte_delta1_MomentumContinuation_15m_OPEN_long_cellA_hold15              1 2026-06-05T01:25:48.977805+00:00 0dte_delta1_MomentumContinuation_15m_OPEN_long_cellA_hold15     _0DTE      2026-06-05                                                                                                            OOS delta-1 MomCont trial FAIL (cell A, hold 15m): OOS net Sharpe=-0.642 DSR=0.073 binom_p=0.4483 at N_trial3=2; MomCont-delta-1 family CLOSED                       run_delta1_momcont_oos.py                              -0.642120                532   -0.036460                0
+0dte_delta1_MomentumContinuation_15m_OPEN_long_cellB_hold60              1 2026-06-05T01:25:48.977805+00:00 0dte_delta1_MomentumContinuation_15m_OPEN_long_cellB_hold60     _0DTE      2026-06-05                                                                                                             OOS delta-1 MomCont trial FAIL (cell B, hold 60m): OOS net Sharpe=0.010 DSR=0.307 binom_p=0.3167 at N_trial3=2; MomCont-delta-1 family CLOSED                       run_delta1_momcont_oos.py                               0.009733                532    0.000858                0
+               0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h30              1 2026-06-08T04:58:05.953969+00:00                0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h30     _0DTE      2026-06-08      IC-screen near-miss OOS FAIL (EmaFibStack/MIDDAY/h30): binom_p(drift-null)=0.7062 t_stat=-3.067 net_Sharpe=-1.219 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                              -1.218828               3587   -0.233122                0
+               0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00                0dte_nearmiss_EmaFibStack_5m_long_MIDDAY_h60     _0DTE      2026-06-08       IC-screen near-miss OOS FAIL (EmaFibStack/MIDDAY/h60): binom_p(drift-null)=0.713 t_stat=-2.025 net_Sharpe=-0.870 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                              -0.869557               3587   -0.211566                0
+        0dte_nearmiss_KdeSupportResistance_5m_long_OPEN_h30              1 2026-06-08T04:58:05.953969+00:00         0dte_nearmiss_KdeSupportResistance_5m_long_OPEN_h30     _0DTE      2026-06-08 IC-screen near-miss OOS FAIL (KdeSupportResistance/OPEN/h30): binom_p(drift-null)=0.04069 t_stat=0.785 net_Sharpe=0.401 DSR=0.328 crit_binom=True crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                               0.400570                670    0.047622                0
+                 0dte_nearmiss_GannSwing_5m_long_MIDDAY_h60              1 2026-06-08T04:58:05.953969+00:00                  0dte_nearmiss_GannSwing_5m_long_MIDDAY_h60     _0DTE      2026-06-08        IC-screen near-miss OOS FAIL (GannSwing/MIDDAY/h60): binom_p(drift-null)=0.6464 t_stat=-1.995 net_Sharpe=-0.721 DSR=0.000 crit_binom=False crit_economic=False crit_bh=False crit_advance=False at N_trial4=10; delta-1 SPY OOS edge not confirmed                             run_nearmiss_oos.py                              -0.720577               5988   -0.259577                0
+
+## bounded large/data files inventory

@@ -1,0 +1,27 @@
+# Git log follow retired-window probes
+### src/optionsr/agents/swarm/dispatch.py
+86f2a0e fix(review): JSON guild-lock writer in launcher + non-dict JSON guard in stale-lock checks
+1ef84bc fix(swarm): dispatcher guild-lock TTL, dead-PID liveness, queue-scoped lock dir
+9fff6ee feat(swarm): bootstrap Group A swarm orchestration (Phase A1) (#130)
+### src/optionsr/sims/zero_dte_study/__init__.py
+51cbf34 PR-0DTE-Confluence-Study — pre-registered SPY-signal confluence study (3m/5m/15m) + MomentumContinuation completion (Stage-A FAIL) (#112)
+cbae93b PR-0DTE-Signal-Study — pre-registered SPX 0DTE scalp study (Tier-H FAIL; Tier-F registered) (#110)
+### scripts/zero_dte/capture_spx.py
+653f7ea PR-0DTE-Data-Expansion — Massive intraday backfill + capture candles partition (#109)
+86e603f feat(0dte): SPY dark-pool partition for the SPX 0DTE capture daemon (#108)
+acec8ea feat(0dte): SPX 0DTE data foundation — capture clock + intraday loader + pricer (#106)
+### src/optionsr/indicators/tsp/flow_panel.py
+f60ffba PR-TrendSpider-Indicators — clean-room TrendSpider indicator substrate (tsp) + intraday branches (#107)
+### src/optionsr/indicators/tsp/dark_pool_levels.py
+f60ffba PR-TrendSpider-Indicators — clean-room TrendSpider indicator substrate (tsp) + intraday branches (#107)
+### config/costs.yaml
+44d38c6 lock(LOCK-042): enforcement — archive docs/guilds/, rewrite CLAUDE.md §authority, relabel config owners, retire glossary entry (D2–D5)
+3735d65 chore: bootstrap repo skeleton + carry-forward (9 indicators, costs, cemetery)
+### docs/manual/OptionsRR_CLAUDE_MANUAL.md
+d5cf9c5 docs(charter): Charter v2 - holding-period books, system primaries, Alpaca paper venue, discretionary branch (LOCK-034) (#146)
+9ca646f PR-Validation-Recalibration — fix the false-negative machinery (LOCK-027 engine/data fixes) (#115)
+9956847 PR-P.2.4: Governance batch — LOCK-001 carve-out + pyproject ownership + LOCK-006 §3 wording (#46)
+0712446 docs: land OptionsRR_CLAUDE_MANUAL.md as project constitution
+### .claude/agents/lead-runtime.md
+51b122d PR-P.2.3.b.1: Lead-Runtime persona — force-push policy + LOCK-007 reviewer rule (#45)
+43d9b46 chore(phase8): add 9 dev-agent personas, PR-O handoff, gitignore worktrees/

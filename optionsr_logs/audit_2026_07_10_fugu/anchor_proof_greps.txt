@@ -1,0 +1,179 @@
+# Anchor proof-of-read grep -Hn lines
+docs/master_plan/MASTER_PLAN_v2.md:8:**Signed off:** 2026-06-21 (Phase A; §14.3 conditions 1–4 met)
+docs/master_plan/MASTER_PLAN_v2.md:9:**Last canonical update:** 2026-07-07 (Δ22.A text reconciliation; running log of all updates in §14.5)
+docs/master_plan/MASTER_PLAN_v2.md:10:**Status:** Binding (per §14.3). Amendments after this revision require a new LOCK or a v3 master plan.
+docs/master_plan/MASTER_PLAN_v2.md:43:| LOCK-043 amendment-001 ratified (Security Master + Fundamentals selective) | `67d843f` → `69dc88d` → `26582f0` | LOCK-043 am-1 | S07 §7.6 + new §7.11; S14 D36/D37 + K30/K32/K33; §14.5 status log |
+docs/master_plan/MASTER_PLAN_v2.md:47:## §1 — Thesis
+docs/master_plan/QuantArmyCharter_v1_1.md:1:# OptionsRR — Quant Army Charter
+docs/master_plan/QuantArmyCharter_v1_1.md:18:`RUNNABLE INVENTORY`, the 0DTE-only Edge Research Charter, and the single-agent
+docs/master_plan/QuantArmyCharter_v1_1.md:73:- The Edge Research Charter for the book it is working in
+docs/master_plan/QuantArmyCharter_v1_1.md:121:### 3.2 — Charter contract
+docs/master_plan/QuantArmyCharter_v1_1.md:123:The guild publishes one or more Edge Research Charters (see §4). Each charter
+docs/architecture/optionsrr_arch_2a_research.dot:1:digraph OptionsRR_2a_research {
+docs/architecture/optionsrr_arch_2a_research.dot:3:  label=<<B>Diagram 2a — Research &amp; Approve side (Quant Army)</B><BR/><FONT POINT-SIZE="12">lake → N parallel Fable 5 quants → memos → gate → Fable 5 board → A1 → operator squash-merge via Cursor</FONT><BR/><FONT POINT-SIZE="10" COLOR="#5f3dc4">v2 · 2026-07-03 · reflects audit checkpoint OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md</FONT>>;
+docs/architecture/optionsrr_arch_2a_research.dot:23:    label=<<FONT COLOR="#5c4700">⑧ PRIOR-ART STATE (research/)</FONT>>;
+docs/architecture/optionsrr_arch_2a_research.dot:42:    lock040     [label=<LOCK-040<BR/>per_quant_charter<BR/>+ am-001 research_governance<BR/><FONT COLOR="#0b7a0b">BUILT · CONSTITUTIONAL</FONT>>, shape=note, style=filled, fillcolor="#fcc2d7"];
+docs/architecture/optionsrr_arch_2a_research.dot:50:    label=<<FONT COLOR="#3b1d8f">③ QUANT ARMY (LOCK-041 quant_worktree_infra · research/ BUILT)</FONT>>;
+docs/architecture/optionsrr_arch_2b_live.dot:1:digraph OptionsRR_2b_live {
+docs/architecture/optionsrr_arch_2b_live.dot:16:  subgraph cluster_live {
+docs/architecture/optionsrr_arch_2b_live.dot:20:    L1 [label=<L1 · Signal generation<BR/>per-strategy live scan<BR/><FONT COLOR="#a03a02">UNBUILT · orchestrator missing<BR/>signals/S_*/ substrate present</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:30:  tt     [label=<tastytrade<BR/>cert sandbox<BR/>(live post-A2)<BR/><FONT COLOR="#0b7a0b">hard-asserts cert · LOCK-028</FONT>>, shape=cylinder, style="filled,dashed", fillcolor="#fff3bf"];
+docs/architecture/optionsrr_arch_2b_live.dot:43:    r_a2 [label=<A2 pre-live<BR/>(once per strategy)<BR/><FONT COLOR="#a37200">TEMPLATE PENDING</FONT>>, shape=note, style=filled, fillcolor="#c3fae8"];
+docs/architecture/autonomous_loop.md:1:# Autonomous research loop (LOCK-030)
+docs/architecture/autonomous_loop.md:6:(real capital) is **PROHIBITED to the loop** and stays human-gated. **There is no
+docs/architecture/autonomous_loop.md:9:## The cycle (`src/optionsr/agents/research/loop.py::run_cycle`)
+docs/architecture/autonomous_loop.md:42:`current_paper` tier only** so those three signatures may be produced **autonomously** by
+docs/architecture/autonomous_loop.md:43:the loop's Board agents. The signed record is the append-only, **hash-logged**
+docs/architecture/broker.md:1:# Broker integration — tastytrade (LOCK-028)
+docs/architecture/broker.md:16:| `optionsr.contracts.BrokerAdapter` | `@stable_contract` Protocol (mypy --strict surface). |
+docs/architecture/broker.md:18:| `optionsr.agents.broker.TastytradeAdapter` | Adapter over the pinned SDK; cert enforcement + logging. |
+docs/architecture/broker.md:19:| `optionsr.agents.broker.symbology` | OCC + DXLink symbol construction (SPX/SPXW/SPY/XSP). |
+docs/architecture/broker.md:20:| `optionsr.agents.broker.config` | Credential resolution (env -> git-ignored `.env`), redacting repr. |
+docs/architecture/broker.md:22:| `scripts/broker/verify_sandbox.py` | Operator-run cert order-plumbing checklist. |
+docs/architecture/broker.md:23:| `scripts/broker/verify_quotes.py` | Operator-run prod read-only quote smoke test. |
+docs/architecture/broker.md:58:from optionsr.agents.broker import TastytradeAdapter
+docs/architecture/three_groups.md:5:OptionsRR runs on three groups. Each group has a fixed scope, a fixed model class, and a fixed write-allow list. There is no cross-talk except via the three legal interfaces.
+docs/architecture/three_groups.md:31:| **Lead-Runtime** | `src/optionsr/agents/` (runtime nodes), broker integration (tastytrade live charter per LOCK-028; Alpaca paper venue per LOCK-034 D4; `ib_async`/IBKR retired) |
+docs/architecture/three_groups.md:44:| **Execution Agent** | rules + slippage model | **Paper:** Alpaca paper venue (LOCK-034 D4, paper keys only). **Live:** tastytrade per LOCK-028, reachable only behind the reserved LOCK-029 live-risk charter. `ib_async`/IBKR retired; **never** `ib_insync` |
+optionsr_logs/decisions/LOCK-028.md:9:`CLAUDE.md` broker hard-rule line, and `pyproject.toml` (IBKR/ib_async retirement).
+optionsr_logs/decisions/LOCK-028.md:23:### D1 — Broker change to tastytrade; IBKR/`ib_async` retired
+optionsr_logs/decisions/LOCK-028.md:26:Interactive Brokers integration and the `ib_async` SDK are **RETIRED**. The dead
+optionsr_logs/decisions/LOCK-028.md:101:The original OptionsRR charter assumed Interactive Brokers via `ib_async`. The operator
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:16:trading stack** (L1–L6 ladder + Reporting Agent + broker adapters). The
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:32:> 3. `agents/broker/` code accretes; sub-LOCKs L3/L4/L5/L6 ratified as warranted (LOCK-044+)
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:46:| **L1 Intent** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:47:| **L2 Sizing** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:48:| **L3 Risk** | deterministic | unbuilt (`risk.py` empty) |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:49:| **L4 Execution — tastytrade cert adapter** | deterministic | built (LOCK-028) |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:50:| **L4 Execution — Alpaca paper adapter** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:51:| **L5 Reconciliation** | deterministic | unbuilt |
+optionsr_logs/decisions/LOCK-034_charter_v2.md:9:NO code, NO gate constants, NO contracts.py, NO registry slots, NO LOCK file edits.
+optionsr_logs/decisions/LOCK-034_charter_v2.md:29:   four-metric gate → Board sign-off → **paper trading (Alpaca)** → eventually **live trading
+optionsr_logs/decisions/LOCK-034_charter_v2.md:30:   (tastytrade, human-gated behind the reserved LOCK-029 live-risk charter)** — running
+optionsr_logs/decisions/LOCK-034_charter_v2.md:37:## D1 — Sleeve taxonomy v2: four holding-period books; the chart-timeframe roster is RETIRED
+optionsr_logs/decisions/LOCK-034_charter_v2.md:42:now four **holding-period books**, keyed to expected trade duration (which is what actually
+optionsr_logs/decisions/LOCK-034_charter_v2.md:43:determines structure, DTE, exits, and the gate's √(events/yr) annualization basis):
+optionsr_logs/decisions/LOCK-034_charter_v2.md:54:canonical gate continues to annualize per-event Sharpe by √(events/yr) (LOCK-027 §3,
+optionsr_logs/decisions/LOCK-034_charter_v2.md:73:`system_score` column whose threshold is a gridded, BH-FDR-controlled campaign parameter.
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:1:# LOCK-036 — The generated-family counter must be git-durable, monotonic, and fail-closed
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:5:**Status:** ACTIVE (mechanism + fail-closed default; ratified by the three-Opus Board on the
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:16:**Tagline (commit):** LOCK-036 — generated counter is git-durable, monotonic, fail-closed
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:26:counter that floors a GENERATED edge's effective `n_study` (`n_study = max(local_grid,
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:31:volume. The deflation is only as honest as the counter is durable.
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:35:### D1 — The counter is git-durable under a sole writer (mirror LOCK-011)
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:43:and the push. It is the SEPARATE counter from the global manifest — `log_trial.py` and
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:50:`X-Generated-Trial-Logged-By: log_generated_trial.py` trailer fails the check. The manifest is only
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:58:working-tree counter is below that committed mark — a reset / fresh clone / drift —
+optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md:68:all proceed. A present-but-corrupt manifest still raises (LOCK-035 honest-failure-over-undercount).
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:1:# LOCK-038 — folded into LOCK-040
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:5:**Folded into:** [LOCK-040 — Per-quant charter rule (and LLM authority boundary, folded)](LOCK-040_per_quant_charter.md), §D6.
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:7:The LLM authority boundary draft that lived in workspace as
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:8:`LOCK-038_llm_authority_boundary.md` was never ratified standalone. Its content
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:9:is absorbed verbatim in intent into LOCK-040 §D6 (LLM authority boundary):
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:21:canonical pointer to where its content lives. The LOCK-040 manifest line
+optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md:25:**Reference:** Master Plan v2 §6 D09; LOCK-040 §D8 (last bullet).
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:1:# LOCK-040 — Per-quant charter rule (and LLM authority boundary, folded)
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:6:**Folds:** LOCK-038 (LLM authority boundary, never ratified standalone). LOCK-038's content
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:10:**Scope:** `quants/**` (new directory), `optionsr_logs/decisions/LOCK-040.md`,
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:11:`scripts/lint_quant_charter.py` (new), `.claude/hooks/quant-charter-check.sh` (new),
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:18:**Tagline (commit):** LOCK-040 — per-quant charter rule + LLM authority boundary folded
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:26:Master Plan v2 settles the Quant Army as the runtime-research authority model and retires
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:27:guild-authored research (LOCK-042 will close the retirement). Before any quant can be
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:28:instantiated under LOCK-041, the rule that **every instantiated quant carries its own
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:29:charter** must be binding. Without LOCK-040, a quant's authority class (deterministic /
+optionsr_logs/decisions/LOCK-040_per_quant_charter.md:30:hybrid / LLM-advisory / operator) is implicit, the LLM authority boundary (LOCK-038) is
+optionsr_logs/decisions/LOCK-040_amendment_001_research_governance.md:7:**Authority:** Master Plan v2 §4 (Quant Army populations), §5 (advancement gate), §8 (decisions & debt). LOCK-040 establishes the Quant Army as three peer quants with equal authority; this amendment governs *what they research and how they prove it*, leaving the per-quant operational charter (worktrees, branches, sign-offs) untouched.
+optionsr_logs/decisions/LOCK-040_amendment_001_research_governance.md:16:LOCK-040 established three peer quants (Q-A, Q-B, Q-C) with equal authority to submit strategies through the advancement gate. The charter is silent on three structural questions that the build is about to force:
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:1:# LOCK-040 Amendment 002 — Fable 5 Reactivation: Runtime Model Authority for Research-Loop Roles
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:9:**Supporting evidence:** PR #187 (merged as `6746c76a7bb4fdd3cd9b06b0d9e0e6047769f34d`, 2026-07-03 16:58 EDT); PR #160 superseded by PR #187 (not GitHub auto-close — "Supersedes" is not an auto-close keyword; PR #160 closed manually or via merge of #187); Anthropic API smoke-test 2026-07-03; `OptionsRR_Checkpoint_2026-07-03.md` (four-orchestrator handoff)
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:19:1. **Fable 5 was decommissioned then reactivated.** During the decommissioning period, PR #160 was drafted to repoint hypothesis_agent + board_reviewer from Fable 5 → Opus 4.8. On 2026-07-03 Anthropic reactivated Fable 5; PR #187 flipped `FABLE5_HYPOTHESIS` and `FABLE5_BOARD` feature-flag defaults `false → true`, and PR #160 was superseded by PR #187 (closed as no-longer-needed).
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:20:2. **PR #187 was the first post-D55 PR-flow merge**, applying doctrine (D55 sole commit seam via Cursor) that had not yet been captured in any LOCK-*. Without a doctrine anchor, the *policy* (who can invoke Fable 5, under what conditions, with what fallback) drifts back into operational flag files that lack D40 protection scope.
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:24:The user correction of record — **"fable 5 is claude anthropic and the most powerful model"** — is treated as the doctrinal statement of Fable 5's status; this amendment expresses that status operationally.
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:34:The three research-loop roles are bound to Fable 5 as **primary**, Opus 4.8 as **fallback**, per the following table. This table is the doctrine source of truth; `config/claude_models.yaml` and `models/registry.yaml` are the operational reflection generated via `scripts/promote.py` (LOCK-002 sole-writer discipline).
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:38:| `hypothesis_agent` | `claude-fable-5` | `claude-opus-4-8` | `FABLE5_HYPOTHESIS` | `true` | Generative hypothesis authoring for Q-A/Q-B/Q-C |
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:39:| `board_reviewer` | `claude-fable-5` | `claude-opus-4-8` | `FABLE5_BOARD` | `true` | Board review of submitted hypotheses; three-model concurrence per LOCK-040 |
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:40:| `audit_agent` | `claude-fable-5` | `claude-opus-4-8` | (already default `true` since PR #145) | `true` | Post-run audit of strategy artifacts |
+optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:42:**Effective behavior:** all three roles call Fable 5 on every generative or review run with no operator flag flip required. Silent fallback to Opus 4.8 is permitted **only** on Anthropic API outage or Fable 5 decommissioning event; any such fallback must be logged to `optionsr_logs/audits/model_fallback_<YYYY-MM-DD>.md` with reason and duration.
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:1:# LOCK-041 — Quant army infrastructure (git worktree per quant)
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:6:**Depends on:** LOCK-040 (per-quant charter rule; authority classes; write_scope contract).
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:8:**Amends:** none. Additive infrastructure.
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:9:**Scope:** `quants/_template/**`, `quants/_registry.yaml`, `scripts/new_quant.sh`,
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:10:`scripts/lint_quant_registry.py`, `.claude/hooks/quant-write-scope-check.sh`,
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:11:`.github/workflows/quant_write_scope.yml`, `optionsr_logs/decisions/LOCK-041.md`.
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:17:LOCK-040 ratified the charter rule (every quant has `charter.yaml` declaring
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:19:quant's code lives, *how* their work reaches `main`, or *what* enforces
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:25:- (b) git worktree per quant
+optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:26:- (c) fork per quant
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:1:# LOCK-042 — Retire guild-as-org-unit
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:3:**Status:** ACTIVE (operator self-ratified per Master Plan v2 §14.3; enforcement at `44d38c6`; D7.1–D7.7 satisfied; D11 clarifies two senses of "guild")
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:6:**Supersedes:** the `Quants Guild` / `Devs Platform` / `Devs Infra` / `Devs Runtime` organizational scheme used in `CLAUDE.md`, `docs/guilds/`, and `config/*.yaml` headers prior to LOCK-040.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:9:**Forward-referenced by:** LOCK-040 §"Supersedes" and LOCK-040 §"Out of scope" both name LOCK-042 as the formal retirement of guild-authored research.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:15:The pre-LOCK-040 development model organized contributors into four "guilds":
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:18:those guilds as the unit of authority.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:23:that physically isolates each quant's write_scope. The guild abstraction no longer
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:27:LOCK-042 retires the guild abstraction in **live config** only. The
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:29:board reports that mention guilds) is left untouched per LOCK-009 immutability.
+optionsr_logs/decisions/LOCK-042_retire_guilds.md:35:### D1 — Scope of retirement
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:1:# LOCK-043 — Intrinio Interim Research Substrate, Regime Classifier Service, and Live-Substrate Dormancy
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:8:**Status:** RETIRED (permanent, no revival path; superseded by D56 on 2026-07-08)
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:15:**Trigger:** Operator pivot 2026-06-23 to Intrinio-primary research substrate for cost reasons; ORATS and Massive subscriptions paused. This trigger **supersedes** the original §7.8 wording ("Massive options + indices ingest event"); the original trigger is now a historical artifact, not an alternative path.
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:29:The operator has paused both ORATS and Massive subscriptions for cost reasons and pivoted to Intrinio as the primary data source for the OptionsRR research substrate. The pivot is **research-only** — live trading remains paused as it was before this LOCK, and the L1–L6 ladder is not rewired. The Quant Army needs a sanctioned dataset to author memos and run backtests; without LOCK-043 the bucket is unwritable per §7.6 of the master plan (every substrate artifact requires a LOCK with a sole writer).
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:36:| **I.stocks** | Intrinio EOD stocks bucket + ingest correctness rules |
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:37:| **I.options** | Intrinio EOD options API backfill path |
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:42:This is the largest substrate change since LOCK-029 named the Massive bars lake as canonical. Three independent adversarial reviewers (governance, ingest, quant) examined the v1 draft; their union of 12 blockers is resolved in this v2 text.
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:92:When a proxy is retired to canonical (LOCK-043 amendment), the gate re-validates all existing memos against the new axis definition. Memos that empirically relied on proxy-specific behavior must be re-submitted; the gate does not auto-promote.
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:100:### I.stocks — Intrinio EOD Stocks Sanction (immediate)
+optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:104:**Source dataset:** Intrinio US Composite EOD (`stock_prices_uscomp_since_2020-01-24_file-{1..27}.csv`), 27 CSVs, ~3.9 GB uncompressed, ~22.25M rows, 2020-01-24 through 2026-06-22, est. ~32K tickers (broader than Massive due to OTC + preferreds + warrants inclusion).
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:7:**Amends:** LOCK-043 — adds a selective Intrinio security-master, company-classification, and standardized-fundamentals sanction.
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:8:**Folds:** Intrinio MCP probe `am-1` (2026-06-23): `/securities/AAPL`, `/companies/AAPL`, `/fundamentals/AAPL-income_statement-2023-FY/standardized_financials`; follow-up sector taxonomy probes over financials/REIT and non-financial representative universes.
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:15:LOCK-043 sanctioned Intrinio as the interim research substrate but did not yet pin the exact security-master and fundamentals fields that downstream code may rely on. This amendment ratifies the narrow field surface verified through the Intrinio MCP probe on 2026-06-23 and records the observed sector/industry taxonomy needed to distinguish financials from REITs while Intrinio exposes SIC-division-style sectors rather than GICS sectors.
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:218:The K31 subscription-gate probe for `/fundamentals/AAPL-income_statement-2023-FY/standardized_financials` returned data and did **not** return 401/403. The first three returned standardized rows were:
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:226:Selective standardized-fundamentals reads are therefore sanctioned for research use through Intrinio MCP/tooling, subject to these constraints:
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:232:5. Any later 401/403 on standardized financials reopens K31 and must be recorded as substrate debt before new fundamentals-dependent research is chartered.
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:242:| `optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md` | Human-readable LOCK amendment ratification record. |
+optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:251:- **K31:** If standardized financials later return 401/403, pause fundamentals-dependent research and record the subscription gap.
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:6:> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:24:LOCK-045 inscribes the **substrate topology** for OptionsRR's research lake and the **facade contract** all quant + agent code MUST use to access it. It is the canonical authority for:
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:27:2. **How** data is laid out (single bucket, prefix-isolated substrates, dual-format upload)
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:46:| **OD-D** | Single bucket + facade | §3 (bucket), §6 (facade), §8 (CI guardrails) |
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:56:**Bucket:** `s3://optionsrr-research-lake/`
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:59:**Versioning:** ENABLED on the bucket (cheap forensic recovery)
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:61:**Encryption:** SSE-S3 (AES-256) bucket default
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:71:**Cache path:** `~/.optionsrr/lake-cache/`
+optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md:74:**Refresh mechanism:** `scripts/sync_lake_cache.py` daemon, managed by `launchd` plist `com.optionsrr.lake-cache-sync.plist`
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:4:> `optionsrr-research-lake` (and other legacy buckets) in this document are
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:12:**Authority:** Operator ruling 2026-07-04 ("proceed — push authorized" sequence, Item 3: vendor-mirror bucket carve-out); PR-INGEST-703-001 Lead prompt
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:25:renamed to `LOCK-045_amendment_003_vendor_mirror_bucket.md` before
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:32:PR-INGEST-703-001 creates a **verbatim vendor-mirror S3 bucket**
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:34:holding byte-identical copies of three vendor datasets: Massive stocks
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:38:LOCK-045 OD-D established a **single-bucket doctrine** for the research
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:40:bucket, to minimize IAM/lifecycle/CloudTrail surface area (§4.2). A second
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:41:bucket therefore requires an explicit doctrine carve-out, not a silent
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:44:**Why a separate bucket rather than a prefix in the lake:** the mirror
+optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md:45:tier is (a) verbatim vendor bytes with no transcode/curation — mixing it
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:10:The S3 bucket `optionsrr-research-lake` — named as the research substrate in
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:13:legacy buckets. The successor substrate is
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:14:**`optionsrr-703-research-569016464204`**, created 2026-07-04 01:29:16 EDT and
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:30:- 01:29:16 `optionsrr-703-research-569016464204`
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:34:1. **Canonical bucket name:** `optionsrr-703-research-569016464204`.
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:35:2. **Symbolic access:** all Python code MUST reference the bucket via
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:36:   `optionsr.lib.buckets.OPTIONSRR_RESEARCH_BUCKET`. Literal
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:37:   `optionsrr-703-research-569016464204` is a lint failure **except**:
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:38:   (a) `src/optionsr/lib/buckets.py` (source of truth for the default),
+optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md:44:   045 body, 045 am-002) retain their original bucket names as ratified.
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:6:**Supersedes / amends:** none (additive — preserves LOCK-003 `RegimeState`, LOCK-006 `regime_v0_1_0`, LOCK-015 `MarketState` v1.2.0 byte-for-byte)
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:11:- `LOCK-045_research_lake_substrate_and_facade.md` (§6.2 facade for regime inputs)
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:20:Regime Feature Surface (Role 2), and ratifies the **two-role + one-snapshot
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:21:reconciliation** of the three regime-coded artifacts that previously coexisted
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:27:authority for the discrete regime label.
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:37:| Q3 | Runtime artifact path | **`optionsr_logs/runtime/regime-state.json`** (gitignored; directory created by this PR). |
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:38:| Q4 | Axis-math layer | **`indicators/regime_axes.py`** (RESCOPE-v2 forward-compat #1; precedent `indicators/b3_ensemble.py`). |
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:49:| **Role 1 — Classifier (preserved)** | `agents/regime.py` HMM+LightGBM `regime_v0_1_0` | `RegimeState` 5-label + distribution | LOCK-003, LOCK-006 | Untouched; sole authority for the M2.3 Risk veto label. |
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:50:| **Role 2 — EOD Regime Feature Surface (new)** | `indicators/regime_axes.py` (math) + `agents/regime_features.py` (orchestration + writer) | `RegimeFeatures` + `RegimeSnapshot`, serialized to `optionsr_logs/runtime/regime-state.json` | **LOCK-046** | Ships v1 in PR-REGIME-001. |
+optionsr_logs/decisions/LOCK-046_regime_feature_surface.md:51:| **Card (rewrite-renamed)** | `feature_registry/cards/regime_state.yaml` → `regime_features.yaml` | n/a | n/a | Renamed to remove confusability with the locked `RegimeState`. |
+src/optionsr/lib/buckets.py:9:# in src/** or scripts/** where the literal bucket name may appear; all
+src/optionsr/lib/buckets.py:10:# other code imports OPTIONSRR_RESEARCH_BUCKET from here.
+src/optionsr/lib/buckets.py:11:OPTIONSRR_RESEARCH_BUCKET: str = os.environ.get(
+src/optionsr/lib/buckets.py:12:    "OPTIONSRR_RESEARCH_BUCKET",
+src/optionsr/lib/buckets.py:13:    "optionsrr-703-research-569016464204",

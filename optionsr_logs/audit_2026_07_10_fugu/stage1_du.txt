@@ -1,0 +1,62 @@
+# du -sh capture
+8.7G	data
+5.9G	optionsr_logs
+4.0K	models
+1.1M	feature_registry
+  0B	worktrees
+116K	.claude
+ 20K	quants
+8.4M	src
+1.6M	scripts
+ 17M	tests
+ 92K	config
+1.2M	docs
+# candidate capture dirs
+./.grimp_cache
+./.import_linter_cache
+./.mypy_cache
+./.pytest_cache
+./.pytest_cache/v/cache
+./.ruff_cache
+./__pycache__
+./data
+./data/cache
+./data/cache/massive_lake
+./data/cache/orats_lake
+./data/capture
+./docs/data
+./scripts/__pycache__
+./scripts/indicator_verification/__pycache__
+./scripts/research/__pycache__
+./scripts/sleeve_A/__pycache__
+./scripts/swarm/__pycache__
+./scripts/zero_dte/__pycache__
+./src/__pycache__
+./src/optionsr/__pycache__
+./src/optionsr/data
+./tests/__pycache__
+./tests/afml/__pycache__
+./tests/agents/__pycache__
+./tests/contracts/__pycache__
+./tests/dashboard/__pycache__
+./tests/data
+./tests/data/__pycache__
+./tests/features/__pycache__
+./tests/fixtures/lake
+./tests/governance/__pycache__
+./tests/indicators/__pycache__
+./tests/integration/__pycache__
+./tests/io/__pycache__
+./tests/lib/__pycache__
+./tests/pipeline/__pycache__
+./tests/promotion/__pycache__
+./tests/quants/__pycache__
+./tests/registry/__pycache__
+./tests/runtime/__pycache__
+./tests/scripts/__pycache__
+./tests/signals/__pycache__
+./tests/sims/__pycache__
+./tests/sleeves/__pycache__
+./tests/strategies/__pycache__
+./tests/swarm/__pycache__
+./tests/zero_dte/__pycache__

@@ -9063,3 +9063,126 @@ green. NO COMMITS — operator holds the D55 seam.
   write sets disjoint; verified `git apply --check` clean).
 - **STOPPED before A1 reporting** per operator instruction. PR-REPORTING-A1
   awaits both Wave-β merges.
+
+## 2026-07-09 — PR-CLEAN-003-AMEND (session: gate 10 transitive S005 files + prune 2 baseline entries) — HALTED AT PROBE 4, NO COMMIT
+
+**Scope executed (worktree `optionsrr-worktrees/clean-003`, branch
+`pr/clean-003-manifest-orphans` @ 4596c09):** both spec edits applied and left
+UNCOMMITTED per the Probe-4 stop condition.
+
+- `conftest.py`: 10 entries appended to `collect_ignore_glob`
+  (conftest.py:41-50) — dispatch_table, import_boundary, H2 raf/weekly_wires,
+  H3 squeeze_ultra, sleeves/test_bars, strategy_005 card_runtime/extractors/
+  gate_smoke/primary_rule. Existing 16 entries preserved, appended block
+  alphabetized.
+- `tests/test_lake_access_allowlist.py`: 2 stale entries pruned from
+  `BASELINE_PREEXISTING` (verify_massive_coverage.py, strategy_005 massive_loader.py).
+
+### Probes
+- Probe 1 ✅ exactly 2 files (+10/−2). Probe 2 ✅ 10 hits. Probe 3 ✅ 0 hits.
+- Collection ✅ 3476 tests, zero errors (STOP-5 clear).
+- Probe 4 ❌ **6 failed**, 3456 passed, 14 skipped → HALT per spec; no commit,
+  no push.
+
+### Probe-4 disposition — all 6 pre-existing local-env, none PR-introduced
+- Main-tree parity run (main @ b9ceac3, pre-amend): identical 6 failures.
+- 5× `tests/scripts/test_compute_ship_metrics.py`: subprocess `import optionsr`
+  fails because the venv editable `.pth` carries macOS UF_HIDDEN (flags=32832);
+  Python 3.12 `site.addpackage()` skips hidden .pth. Affects BOTH main-tree and
+  worktree venvs (uv-created); CI (ubuntu) unaffected — absent from PR #197 CI
+  FAILED list. Local repair would be `chflags nohidden` on the .pth (out of scope).
+- 1× `tests/data/test_lake_conventions.py::TestConventionsLive` — CI-skipped
+  (needs `optionsrr` AWS profile) but runs locally; imports retired
+  `strategy_005_vrp_ic_index.massive_loader` at tests/data/test_lake_conventions.py:66.
+  **11th transitive S005 casualty missed by the Ask-4 bucket** — latent local-only;
+  flagged for follow-up, not added (outside stated 10-entry scope).
+
+### CI arithmetic (ground truth from run 29052166407)
+PR #197's 43 CI failures dedupe to 42 subtests across exactly the 10 gated files
+**plus** `test_lake_access_allowlist.py::test_baseline_entries_still_exist_or_are_pruned`
+(fixed by the 2-entry prune). Amend addresses all 43; predicted CI post-amend: green.
+
+### Pending (operator ACK required)
+- `git -c commit.gpgSign=false commit -am "PR-CLEAN-003 amend: gate 10 transitive
+  S005 files + prune 2 stale baseline entries"` → push →
+  `gh pr checks 197 --watch`.
+
+### Files touched
+- Worktree: `conftest.py`, `tests/test_lake_access_allowlist.py` (uncommitted).
+- Main tree: `PROGRESS.md` (this entry). Worktree `.venv` synced
+  (`uv sync --extra dev`, gitignored) to execute Probe 4.
+
+**PR-CLEAN-003-AMEND LANDED (2026-07-09, same session, post baseline-diff verification):**
+Operator-directed 5-step baseline diff proved the Probe-4 claim, unlocking the
+commit ceremony.
+
+- Step 1 amend set: 6 FAILED (stable across two runs — 5× compute_ship_metrics
+  subprocess-import, 1× lake_conventions live). `/tmp/failed_amend.txt`.
+- Step 2 deviation (documented): literal b9ceac3 baseline INTERRUPTS at
+  collection (16 errors, 0 tests run, vacuous FAILED set) because main's
+  conftest has no `collect_ignore_glob`; reran with
+  `--continue-on-collection-errors` → 49 FAILED + 16 collection errors,
+  matching the historical local baseline. `/tmp/failed_baseline.txt`.
+- Step 4 verdict: **SAFE** — new-in-amend set EMPTY (`comm -13` = ∅); amend's 6
+  is a strict subset of baseline's 49; the 43 removed = 42 subtests across the
+  10 gated files + `test_baseline_entries_still_exist_or_are_pruned`, matching
+  PR #197's CI FAILED list one-for-one.
+- Step 5: committed `56180c1` on `pr/clean-003-manifest-orphans`, pushed
+  (4596c09..56180c1), watched PR #197: **19/19 checks green** — pytest pass in
+  2m51s (was 43 failed). Main CI unblock objective achieved pending merge.
+- Still open (flagged, not actioned): 11th transitive S005 casualty
+  `tests/data/test_lake_conventions.py:66` (CI-skipped, local-only red);
+  UF_HIDDEN on venv editable `.pth` breaks subprocess `import optionsr`
+  locally on both trees (`chflags nohidden` would repair; operator's call).
+
+**WAVE-β-REBASE-CASCADE COMPLETE (2026-07-09, same session):** operator-ACK'd
+cascade executed end-to-end, zero conflicts, zero red checks.
+
+- Stage 1: main synced b9ceac3 → fad6f5e (#197 squash).
+- Stage 2: pr/l3-risk-001 rebased c31f94f → ca17c8f (1 commit, clean),
+  force-with-lease pushed; PR #195 checks 19/19 green (pytest 2m59s).
+- Stage 3: pr/l6-monitor-001 rebased 8b0a8e5 → e2dd63b (1 commit, clean),
+  force-with-lease pushed; PR #196 checks 19/19 green (pytest 2m56s).
+- Stage 4: #195 squash-merged → main b808e79; #196 squash-merged → main
+  67e44f7; both branches deleted.
+- Stage 5: init-exports patch applied clean (--check pass); patch touched ONLY
+  src/optionsr/agents/broker/__init__.py (+25) → single commit f498da4
+  (Commit 2 skipped per spec conditional — no test/glue files in patch).
+  Staging anchored to the patch file list, NOT `git diff --name-only`
+  (dirty PROGRESS.md excluded). Pre-push validation: broker seam imports OK
+  (PYTHONPATH=src per known UF_HIDDEN .pth env issue) + 362 broker tests pass
+  in 6.12s. Pushed 67e44f7..f498da4.
+- Four-probe: (1) main = f498da4→67e44f7→b808e79→fad6f5e ✅; (2) no open
+  l3-risk/l6-monitor/clean-003 PRs ✅; (3) SEAM OK risk+monitor ✅;
+  (4) main CI on f498da4: 12/12 push-triggered workflows success (incl.
+  pytest) ✅.
+- §14.5 block drafted and emitted to operator (D40: decisions/** operator-only).
+- Wave β is now fully landed on main. PR-REPORTING-A1 unblocked.
+
+**PR-CLEAN-004 IMPACT SCOPE PROBE COMPLETE (2026-07-09, same session, read-only):**
+Report at /tmp/pr_clean_004_impact.md. Method: all bucket probes inline + 22-agent
+classification workflow (12 classify → 9 adversarial verify → completeness critic,
+wf_15c8233a-155, 0 errors). ZERO repo writes (this PROGRESS entry excepted, per hook).
+
+- NO HALT: no working live consumer contradicts a retirement — but headline finding
+  reshapes CLEAN-004: S005 deletion orphaned TWO shared utilities still needed by live
+  code (massive_loader → adjusted.py:50/campaign_runner.py:950/_bars.py:65/
+  audit_research_lake.py:55; iron_condor_sim → campaign_runner.py:966 via SIM_ATTRS :75).
+  CLEAN-004 = REHOME + delete sweep, not delete-only.
+- Delete set (verified): eod_backtester_greenlight.py + 5 scripts/sleeve_A runners +
+  14 DIRECT-S005 test files = 20 files, 3,801 lines measured.
+- Surgical set: ~16 files (adjusted.py repoint preserving __all__ re-exports heals
+  dashboard+lake_audit for free; 7/12 revive-candidate gated tests heal from that one fix).
+- Intrinio: code fully ALREADY-GONE; residue = .cursorrules:23 PAUSED→RETIRED,
+  MP v2 :251/:1333 vs :2505 contradiction, arch .dot node.
+- UW: uw_gex.py historical backfill UN-deprecated in cli.py (ALL_SOURCES :67,
+  DEPRECATED_SOURCES :74 omits it) — direct live-only doctrine conflict; 5 edge_backlog
+  uw_gex blocked_on_data hypotheses permanently stuck; no live_only key exists anywhere.
+- Retired-lock census corrected (spec regex missed bold format): exactly LOCK-043
+  RETIRED + am-1 VOIDED; zero code refs to retired locks.
+- Critic extras: .claude/agents/lead-infra.md:23 ("never Massive", ib_async/IBKR) worst
+  agent-confusion risk; docs residue in autonomous_loop.md:130/data_dictionary.md:62/
+  RESEARCH_DATA_LAKE.md:53; debit_vertical_sim.py:4-12 docstring.
+- 12 operator questions enumerated in report §Open questions (rehome target + guild
+  ownership, iron_condor fate, parking-intent override, uw_gex disposition, interim
+  H-book test ungate, etc.).

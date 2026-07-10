@@ -1,0 +1,1571 @@
+# Stage 4 exact grep evidence
+
+## Quant registry / hermes physical absence probes
+quants/_registry.yaml:2:quants:
+quants/_registry.yaml:3:  - id: hermes
+quants/_registry.yaml:4:    authority_class: llm_advisory
+quants/_template/README.md.template:7:See `charter.yaml`. Authority class governs what this quant may write to.
+quants/_template/README.md.template:16:~/Documents/Projects/optionsrr-quants/<ID>/
+quants/_template/README.md.template:25:`write_scope` declared in `charter.yaml`. Default scope:
+quants/_template/README.md.template:27:- `quants/<ID>/**`
+quants/_template/README.md.template:31:Anything else needs an operator PR + LOCK amending your charter.
+quants/_template/README.md.template:53:- `strategies/` — only for `hybrid` and `deterministic` quants; LLM-advisory
+quants/_template/README.md.template:54:  quants do not commit strategy code.
+quants/_template/charter.yaml.template:1:# quants/<ID>/charter.yaml — per-quant charter (LOCK-040 §D2 schema)
+quants/_template/charter.yaml.template:9:# charter unless you also bump LOCK_REF to a new LOCK record. The lint
+quants/_template/charter.yaml.template:10:# enforces immutability of {quant_id, authority_class, created_at, lock_ref}.
+quants/_template/charter.yaml.template:14:authority_class: llm_advisory  # one of: llm_advisory | hybrid | deterministic
+quants/_template/charter.yaml.template:17:charter_version: "1.1"
+quants/_template/charter.yaml.template:20:  - "quants/<ID>/**"
+# find quants files
+quants/.DS_Store
+quants/_registry.yaml
+quants/_template/README.md.template
+quants/_template/charter.yaml.template
+quants/_template/memos/.gitkeep
+quants/_template/soft_signals/.gitkeep
+quants/_template/strategies/.gitkeep
+
+## MP v2 current doctrine lines for done/bucket/retirements
+docs/master_plan/MASTER_PLAN_v2.md:6:> `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
+docs/master_plan/MASTER_PLAN_v2.md:144:paper trading, drift monitoring, regime tagging — runs on its own.
+docs/master_plan/MASTER_PLAN_v2.md:164:  operator's squash-merge that authorizes paper trading. Constitutional inputs
+docs/master_plan/MASTER_PLAN_v2.md:165:  to the army are the Charter system (5 files — SHARED + H0/H1/H2/H3) and
+docs/master_plan/MASTER_PLAN_v2.md:243:   (`s3://optionsrr-703-research-569016464204` per LOCK-045 am-003; single
+docs/master_plan/MASTER_PLAN_v2.md:345:   immutability, + 4 amendments). The four holding-period books (H0 0DTE,
+docs/master_plan/MASTER_PLAN_v2.md:346:   H1 2–4 day, H2 weekly, H3 position) are `book:` field values carried on
+docs/master_plan/MASTER_PLAN_v2.md:397:- A **book assignment** (round-robin across H1, H2, H3 — H0 remains data-blocked under LOCK-034 D1)
+docs/master_plan/MASTER_PLAN_v2.md:420:0DTE charter — the codebase is not broken in the interim.
+docs/master_plan/MASTER_PLAN_v2.md:429:1. **Scope mismatch.** The charter is 0DTE-specific (capacity bound "≥10 SPX
+docs/master_plan/MASTER_PLAN_v2.md:431:   research books are H1/H2/H3 (LOCK-034 D1), because H0 is data-blocked.
+docs/master_plan/MASTER_PLAN_v2.md:432:   A quant assigned to H1/H2/H3 is therefore reading H0 guidance while proposing
+docs/master_plan/MASTER_PLAN_v2.md:433:   non-H0 edges.
+docs/master_plan/MASTER_PLAN_v2.md:434:2. **Missing per-book charters.** No charter exists for H1 (2–4 day),
+docs/master_plan/MASTER_PLAN_v2.md:435:   H2 (weekly), or H3 (position 2–8 weeks). These books each have different
+docs/master_plan/MASTER_PLAN_v2.md:454:| `docs/charters/EDGE_CHARTER_H0_0DTE.md` | Renamed from existing zero_dte file; remains data-blocked until H0 substrate exists | EXISTS (needs rename + scope-trim) |
+docs/master_plan/MASTER_PLAN_v2.md:455:| `docs/charters/EDGE_CHARTER_H1_2_4day.md` | H1-specific mechanism backlog, counterparties, capacity bound, structures | UNBUILT |
+docs/master_plan/MASTER_PLAN_v2.md:456:| `docs/charters/EDGE_CHARTER_H2_weekly.md` | H2-specific | UNBUILT |
+docs/master_plan/MASTER_PLAN_v2.md:457:| `docs/charters/EDGE_CHARTER_H3_position.md` | H3-specific | UNBUILT |
+docs/master_plan/MASTER_PLAN_v2.md:463:This rework is the **LOCK-040** workstream. Authoring the H1/H2/H3 charters
+docs/master_plan/MASTER_PLAN_v2.md:548:Even a unanimous Board approve does not authorize paper trading; the operator
+docs/master_plan/MASTER_PLAN_v2.md:621:This is paper trading. The strategy now runs daily without operator
+docs/master_plan/MASTER_PLAN_v2.md:720:- **Build-time population** — the **Guild**. Acts during PR work. Does not
+docs/master_plan/MASTER_PLAN_v2.md:737:### 4.1 — Build-time: the Guild
+docs/master_plan/MASTER_PLAN_v2.md:750:| Guild | Scope | Examples of files |
+docs/master_plan/MASTER_PLAN_v2.md:810:existing 0DTE charter; it is the placeholder, not the design.
+docs/master_plan/MASTER_PLAN_v2.md:889:| Guild | Operator + Claude-in-IDE under allowlists | PR work only | Operator-ratified per PR | LOCK-038, guild_allowlists.yaml |
+docs/master_plan/MASTER_PLAN_v2.md:905:| Guild | Operator + Claude-in-IDE workflow operational; allowlists enforced | — | — |
+docs/master_plan/MASTER_PLAN_v2.md:1013:post-promotion check that fires when a paper-traded strategy's live hit-rate
+docs/master_plan/MASTER_PLAN_v2.md:1279:  against the existing Massive bars lake. Reaches paper trading on the same
+docs/master_plan/MASTER_PLAN_v2.md:1327:reaching paper trading, since they govern how memos are authored.
+docs/master_plan/MASTER_PLAN_v2.md:1405:written and ratified, no strategy may reach paper trading, regardless of
+docs/master_plan/MASTER_PLAN_v2.md:1652:paper trading.
+docs/master_plan/MASTER_PLAN_v2.md:1940:**There are no live strategies.** No strategy has cleared the §5 advancement gate, and none is wired into a (non-existent) L1–L6 ladder. The only strategy directory that ever held code, `strategy_005_vrp_ic_index`, was deprecated under LOCK-026 — it did not work, and the data underneath it was incomplete; it is treated as archaeology and not as a live or pending strategy.
+docs/master_plan/MASTER_PLAN_v2.md:1982:| Guild-authored research retirement | queued as LOCK-042 |
+docs/master_plan/MASTER_PLAN_v2.md:2135:| Guild allow/deny enforced on every PR | `.claude/hooks/guild-check.sh` | `.claude/hooks/` |
+docs/master_plan/MASTER_PLAN_v2.md:2498:| D49 | M1.0 ORATS bulk operator data upload complete | ORATS bulk raw upload ratified complete: 4,903 raw zips, 181,467,844,379 bytes / 169.0 GiB, 2007-01-03 → 2026-06-24, `scripts/upload_orats_bulk.py` reference run ~5h / ~85 Mbps, L21/L22 banked. Active substrate bucket is `s3://optionsrr-703-research-569016464204/`, superseding stale `optionsrr-research-lake` wording. Citations: optionsr_logs/archaeology/doctrine_memos/OptionsRR_MasterPlan_DeltaPatch_2026-06-30.md:326; docs/lessons.md:31; docs/lessons.md:33; optionsr_logs/archaeology/doctrine_memos/OptionsRR_ProjectLedger_2026-06-30.md:141; docs/master_plan/MASTER_PLAN_v2.md:3-6; src/optionsr/lib/buckets.py:13 | RATIFIED |
+docs/master_plan/MASTER_PLAN_v2.md:2505:| D56 | Intrinio permanently retired; substrate locked to ORATS + Massive-stocks + Massive-indices in `optionsrr-703-research-569016464204` | Intrinio permanently retired per operator ruling 2026-07-08 (no revival path). LOCK-043 header status → RETIRED from current `DRAFT v2`; LOCK-043 Amendment 001 → VOIDED from ACTIVE; §6 ledger currently records LOCK-043 PAUSED. The six named Intrinio artifacts — `scripts/backfill_intrinio_security_master.py`, `scripts/backfill_intrinio_indices.py`, `scripts/backfill_intrinio_fundamentals.py`, `scripts/backfill_intrinio_stocks.py`, `scripts/backfill_intrinio_options.py`, `scripts/query_intrinio.py` — plus `compute_regime_state.py` are doctrine-only references that were **never implemented in git history**; nothing needs archive beyond existing doctrine history. The only real Intrinio artifact found in history is `data/static/intrinio_sector_allowlist.yml`, not the dead `config/` path. `src/optionsr/data/query_lake.py` (21,580 B) is reaffirmed sole substrate facade for ORATS Strikes + Massive stocks + Massive indices from `s3://optionsrr-703-research-569016464204/`; affirms D38/D44, no bypass. No live market-data feed and no live-order path exist; validation is historical backtest + tastytrade cert-sandbox / Alpaca paper until MP v3. Citations: optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md:8; optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md:3; docs/master_plan/MASTER_PLAN_v2.md:1333; optionsr_logs/memos/fugu_audit_RESCOPE_ORATS.md:14; optionsr_logs/memos/OptionsRR_BuildCampaign_RESCOPE_v2.md:56; docs/master_plan/MASTER_PLAN_v2.md:1620; src/optionsr/lib/buckets.py:13; src/optionsr/data/query_lake.py:2; docs/master_plan/MASTER_PLAN_v2.md:2469; docs/master_plan/MASTER_PLAN_v2.md:2471 | RATIFIED |
+docs/master_plan/MASTER_PLAN_v2.md:2610:| 2026-07-03 | **Δ18.2b applied — §2.3 clusters 7/3/8 truth-up.** Regime EOD feature surface recorded ACTIVE per LOCK-046 (PR #177 · `8eecc31`, manifest entry 152), advisory-only until L1–L6 complete; "hybrid LLM layers deferred" retained for Monitor only. src-layout paths corrected (`agents/…` → `src/optionsr/agents/…`) in clusters 7 and 3. Charter system recorded LOCK-tier (LOCK-040 + am-001 + LOCK-034 + LOCK-023 + 4 amendments); H0–H3 are `book:` field values on hypotheses, not `docs/charters/` files. | Δ Patch 2026-07-03 Δ18.2b (this commit); audit checkpoint §2.3 Drifts 1–3 + §2.4 Ahead-3. |
+docs/master_plan/MASTER_PLAN_v2.md:2614:| 2026-07-05 | **LOCK-045 amendment-003 ratified (Bucket Successor Rename) — PR #188 merged.** Active substrate renamed to `s3://optionsrr-703-research-569016464204`; all code refs routed through `OPTIONSRR_RESEARCH_BUCKET` (`00960c4`, `94464a5`); successor notes added to legacy bucket references doc-wide (`e54c96b`); ceremony-guarded files reverted to pinned bytes (`cbec246`, `214b95d`); am-002 factual inconsistency registered (`09977a3`); L42 banked (`b6e3abf`). | PR #188 merge `534f63a` on `main`; manifest entry. |
+
+## Architecture 2a/2b verdict lines
+docs/architecture/optionsrr_arch_2a_research.dot:3:  label=<<B>Diagram 2a — Research &amp; Approve side (Quant Army)</B><BR/><FONT POINT-SIZE="12">lake → N parallel Fable 5 quants → memos → gate → Fable 5 board → A1 → operator squash-merge via Cursor</FONT><BR/><FONT POINT-SIZE="10" COLOR="#5f3dc4">v2 · 2026-07-03 · reflects audit checkpoint OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md</FONT>>;
+docs/architecture/optionsrr_arch_2a_research.dot:14:    massive_bars  [label=<Massive bars<BR/>24,897 tickers · 2016-2026<BR/>OHLCV + transactions<BR/><FONT COLOR="#0b7a0b">BUILT · survivorship-clean</FONT>>, shape=cylinder, style=filled, fillcolor="#dbe4ff"];
+docs/architecture/optionsrr_arch_2a_research.dot:25:    cemetery    [label=<cemetery.py<BR/>dead hypotheses<BR/><FONT COLOR="#0b7a0b">BUILT</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2a_research.dot:26:    retest_q    [label=<retest_queue.py<BR/>excluded retests<BR/><FONT COLOR="#0b7a0b">BUILT</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2a_research.dot:27:    backlog     [label=<edge_backlog.py<BR/>curated seeds<BR/><FONT COLOR="#0b7a0b">BUILT</FONT>>, shape=note, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2a_research.dot:35:    mining [label=<Mining engine<BR/>flow · dark pool<BR/>gamma · vol surface · scanners<BR/><FONT COLOR="#a03a02">UNBUILT</FONT>>, shape=box, style="filled,dashed", fillcolor="#ffd8a8"];
+docs/architecture/optionsrr_arch_2a_research.dot:42:    lock040     [label=<LOCK-040<BR/>per_quant_charter<BR/>+ am-001 research_governance<BR/><FONT COLOR="#0b7a0b">BUILT · CONSTITUTIONAL</FONT>>, shape=note, style=filled, fillcolor="#fcc2d7"];
+docs/architecture/optionsrr_arch_2a_research.dot:50:    label=<<FONT COLOR="#3b1d8f">③ QUANT ARMY (LOCK-041 quant_worktree_infra · research/ BUILT)</FONT>>;
+docs/architecture/optionsrr_arch_2a_research.dot:53:    runner [label=<Quant Runner (loop.py)<BR/>det · spawns N Fable 5 quants/cycle<BR/>N=3 starting · concurrency-capped<BR/><FONT COLOR="#0b7a0b">BUILT · LOCK-030 D1-D3</FONT>>, shape=box, style="filled,bold", fillcolor="#d0bfff", penwidth=2];
+docs/architecture/optionsrr_arch_2a_research.dot:58:      q1 [label=<Quant #1 (Fable 5)<BR/>book: H1/H2/H3<BR/>mode: M1/M2/M3/M4>, shape=box, style=filled, fillcolor="#e5dbff"];
+docs/architecture/optionsrr_arch_2a_research.dot:59:      q2 [label=<Quant #2<BR/>(Fable 5)>, shape=box, style=filled, fillcolor="#e5dbff"];
+docs/architecture/optionsrr_arch_2a_research.dot:60:      qn [label=<Quant #N<BR/>(Fable 5)<BR/>…>, shape=box, style=filled, fillcolor="#e5dbff"];
+docs/architecture/optionsrr_arch_2a_research.dot:73:    memos     [label=<N memos<BR/>(pre-registered<BR/>test plans)<BR/><FONT COLOR="#0b7a0b">memo/ BUILT</FONT>>, shape=note, style=filled, fillcolor="#d0bfff"];
+docs/architecture/optionsrr_arch_2a_research.dot:74:    campaign  [label=<Campaign Runner<BR/>det · runs each memo's<BR/>pre-reg plan<BR/><FONT COLOR="#0b7a0b">campaign_runner.py BUILT</FONT>>, shape=box, style=filled, fillcolor="#d0bfff"];
+docs/architecture/optionsrr_arch_2a_research.dot:75:    gate      [label=<GATE<BR/>4-metric + Wilson<BR/>+ Disjoint-OOS Council<BR/>det forever · per memo<BR/><FONT COLOR="#0b7a0b">gate.py BUILT · LOCK-030 D3</FONT>>, shape=box, style="filled,bold", fillcolor="#b197fc", penwidth=2];
+docs/architecture/optionsrr_arch_2a_research.dot:76:    board     [label=<3-Fable-5 Board<BR/>Auditor · Tester · Risk<BR/>unanimity · veto-only<BR/><FONT COLOR="#0b7a0b">board.py BUILT · LOCK-030 D2</FONT>>, shape=box, style=filled, fillcolor="#e5dbff"];
+docs/architecture/optionsrr_arch_2a_research.dot:77:    a1        [label=<A1<BR/>pre-paper<BR/>report<BR/>per memo<BR/><FONT COLOR="#a37200">reports.py present<BR/>A1 template TBD</FONT>>, shape=note, style="filled,bold", fillcolor="#c3fae8", color="#0ca678", penwidth=2];
+docs/architecture/optionsrr_arch_2a_research.dot:85:    op_read   [label=<Charles reads A1<BR/>from optionsr_logs/reports/>, shape=ellipse, style=filled, fillcolor="#ffe3e3"];
+docs/architecture/optionsrr_arch_2a_research.dot:96:    op_ratify [label=<Squash-merge<BR/>→ paper auth<BR/>FINAL COMMIT<BR/><FONT COLOR="#0b7a0b">via Cursor (D55)</FONT>>, shape=ellipse, style="filled,bold", fillcolor="#ffc9c9", penwidth=2];
+docs/architecture/optionsrr_arch_2a_research.dot:132:  // Quants use tools
+docs/architecture/optionsrr_arch_2a_research.dot:138:  // Quants → memo.submit
+docs/architecture/optionsrr_arch_2a_research.dot:154:  op_ratify -> exit_to_2b [color="#c92a2a", penwidth=2, label="paper auth\n(continues in 2b)"];
+docs/architecture/optionsrr_arch_2b_live.dot:3:  label=<<B>Diagram 2b — Commit &amp; Run side</B><BR/><FONT POINT-SIZE="12">Institutional L1–L6 stack (broker BUILT · risk.py MISSING · L1/L2/L4/L6 UNBUILT)</FONT><BR/><FONT POINT-SIZE="12">Operator squash-merge (via Cursor) → promote → L1..L6 → brokers; A2/B1/B2 reports loop back to operator</FONT><BR/><FONT POINT-SIZE="10" COLOR="#5f3dc4">v2 · 2026-07-03 · reflects audit checkpoint OptionsRR_Checkpoint_2026-07-03_ArchitectureAudit.md</FONT>>;
+docs/architecture/optionsrr_arch_2b_live.dot:13:  promote [label=<scripts/promote.py<BR/>(1032 lines · BUILT)<BR/>fail-closed counter<BR/>LOCK-036 · X-Promoted-By trailer<BR/><FONT COLOR="#0b7a0b">det forever · LOCK-002 sole writer</FONT>>, shape=box, style="filled,bold", fillcolor="#ffe066", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:17:    label=<<FONT COLOR="#7a3a02">⑥ LIVE TRACK — Institutional L1..L6 (src/optionsr/agents/ · mixed state)</FONT>>;
+docs/architecture/optionsrr_arch_2b_live.dot:20:    L1 [label=<L1 · Signal generation<BR/>per-strategy live scan<BR/><FONT COLOR="#a03a02">UNBUILT · orchestrator missing<BR/>signals/S_*/ substrate present</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:21:    L2 [label=<L2 · Portfolio construction<BR/>sizing · vol-target · sleeve caps<BR/><FONT COLOR="#a37200">PARTIAL · sizing.py + sizing_rules.py BUILT<BR/>sleeve caps + vol-target UNBUILT</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:22:    L3 [label=<L3 · Pre-trade risk<BR/>limits · NBBO · margin<BR/><FONT COLOR="#a03a02">UNBUILT · risk.py DOES NOT EXIST<BR/>PR-L3-Risk-001 pending (D17)</FONT>>, shape=box, style="filled,bold", fillcolor="#ffec99", color="#c92a2a", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:23:    L4 [label=<L4 · Execution<BR/>routing · fill mgmt<BR/><FONT COLOR="#0b7a0b">BUILT · alpaca_adapter (24KB)<BR/>tastytrade_adapter (17KB)<BR/>intent.py · symbology · exit_queue</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:24:    L5 [label=<L5 · Position-keeping<BR/>+ reconciliation<BR/><FONT COLOR="#0b7a0b">BUILT · reconciliation.py (16KB)<BR/>reader + schema + account_state</FONT>>, shape=box, style=filled, fillcolor="#ffec99"];
+docs/architecture/optionsrr_arch_2b_live.dot:25:    L6 [label=<L6 · HARD-tier Monitor<BR/>halts · kill switch<BR/><FONT COLOR="#a37200">PARTIAL · monitor.py (188 lines)<BR/>SOFT-tier only · HARD-tier D19 pending</FONT>>, shape=box, style="filled,bold", fillcolor="#ffec99", color="#c92a2a", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:29:  alpaca [label=<Alpaca<BR/>paper<BR/><FONT COLOR="#0b7a0b">wired via alpaca_adapter.py</FONT>>, shape=cylinder, style=filled, fillcolor="#fff3bf"];
+docs/architecture/optionsrr_arch_2b_live.dot:71:  from_2a -> promote [color="#c92a2a", penwidth=2, label="paper auth"];
+docs/architecture/optionsrr_arch_2b_live.dot:72:  promote -> L1 [color="#7a3a02", penwidth=2];
+docs/architecture/optionsrr_arch_2b_live.dot:73:  L1 -> L2;
+docs/architecture/optionsrr_arch_2b_live.dot:74:  L2 -> L3;
+docs/architecture/optionsrr_arch_2b_live.dot:75:  L3 -> L4;
+docs/architecture/optionsrr_arch_2b_live.dot:76:  L4 -> L5;
+docs/architecture/optionsrr_arch_2b_live.dot:77:  L5 -> L6 [style=dotted, label="state"];
+docs/architecture/optionsrr_arch_2b_live.dot:78:  L6 -> L4 [color="#c92a2a", style=dashed, label="halt"];
+docs/architecture/optionsrr_arch_2b_live.dot:81:  L4 -> alpaca [label="paper orders"];
+docs/architecture/optionsrr_arch_2b_live.dot:82:  L4 -> tt [style=dashed, label="live orders\n(post-A2)"];
+docs/architecture/optionsrr_arch_2b_live.dot:83:  alpaca -> L5 [style=dotted, label="fills"];
+docs/architecture/optionsrr_arch_2b_live.dot:84:  tt -> L5 [style=dotted, label="fills"];
+docs/architecture/optionsrr_arch_2b_live.dot:87:  L5 -> regime [color="#495057", style=dotted, label="state"];
+docs/architecture/optionsrr_arch_2b_live.dot:90:  // Reports (from L5/L6 → operator)
+docs/architecture/optionsrr_arch_2b_live.dot:91:  L5 -> r_a2 [color="#0ca678", style=dashed, label="paper evidence\nsufficient"];
+docs/architecture/optionsrr_arch_2b_live.dot:92:  L5 -> r_b1 [color="#0ca678", style=dotted, label="positions, P&amp;L"];
+docs/architecture/optionsrr_arch_2b_live.dot:93:  L5 -> r_b2 [color="#0ca678", style=dotted, label="weekly rollup"];
+docs/architecture/optionsrr_arch_2b_live.dot:94:  L6 -> r_b1 [color="#495057", style=dotted, label="drift events"];
+docs/architecture/optionsrr_arch_2b_live.dot:109:  L6 -> op_halt [color="#c92a2a", style=dashed, label="KILL"];
+docs/architecture/optionsrr_arch_2b_live.dot:110:  op_halt -> L4 [color="#c92a2a", style=dashed, label="manual clear"];
+
+## Config bucket references
+src/optionsr/pipeline/backfill.py:61:      * ``S3UWReplayClient`` — reads
+src/optionsr/pipeline/backfill.py:62:        ``s3://optionsr-uw/snapshots/...``.
+src/optionsr/pipeline/backfill.py:69:    Synthetic and S3 implementations satisfy it without importing
+src/optionsr/indicators/tsp/flow_panel.py:49:  buckets keyed by :func:`_dte_bucket`, and ``byStrike`` with a per-strike
+src/optionsr/indicators/tsp/flow_panel.py:70:    - ``top_expiries`` (DataFrame: bucket, vol, calls, puts, pc, prem);
+src/optionsr/indicators/tsp/flow_panel.py:138:def _dte_bucket(d: float) -> str:
+src/optionsr/indicators/tsp/flow_panel.py:139:    """Map a DTE to its expiry bucket (ground truth ``dteBucket``, lines 191-198).
+src/optionsr/indicators/tsp/flow_panel.py:351:        out["bucket"] = out["dte"].map(_dte_bucket)
+src/optionsr/indicators/tsp/flow_panel.py:358:        """``byExpiry`` buckets (script lines 296-301, 322-334).
+src/optionsr/indicators/tsp/flow_panel.py:360:        One row per DTE bucket with vol (size), call/put size split, premium, and
+src/optionsr/indicators/tsp/flow_panel.py:361:        the per-bucket PUT/CALL ratio.
+src/optionsr/indicators/tsp/flow_panel.py:366:        grp = work.groupby("bucket", sort=False)
+src/optionsr/indicators/tsp/flow_panel.py:383:        ITM/OTM status string, and the dominant expiry bucket — the bucket with
+src/optionsr/indicators/tsp/flow_panel.py:399:        # Dominant expiry bucket per strike: max premium, first-wins on ties.
+src/optionsr/indicators/tsp/flow_panel.py:400:        dom_prem = work.groupby(["strike", "bucket"], sort=False)["premium"].sum().reset_index()
+src/optionsr/indicators/tsp/flow_panel.py:402:        dom_map = dom_prem.loc[dom_idx].set_index("strike")["bucket"].to_dict()
+src/optionsr/indicators/tsp/flow_panel.py:458:        empty_exp = pd.DataFrame(columns=["bucket", "vol", "calls", "puts", "prem", "pc"])
+src/optionsr/indicators/tsp/_common.py:189:    ``R3 = H + 2(P - L)``  ``S3 = L - 2(H - P)``
+src/optionsr/indicators/tsp/_common.py:206:        "S3": lo - 2.0 * (h - p),
+src/optionsr/indicators/tsp/daily_pivots.py:22:  emit only the canonical, deterministic **levels** (P, R1-R3, S1-S3). The
+src/optionsr/indicators/tsp/daily_pivots.py:33:    R3 = H + 2(P - L)    S3 = L - 2(H - P)
+src/optionsr/indicators/tsp/daily_pivots.py:144:        s3 = _s("s3", piv["S3"])
+src/optionsr/indicators/tos/true_momentum_score.py:12:  higher-timeframe (WEEK) momentum oscillator scored into discrete buckets.
+src/optionsr/indicators/tos/hilo_elite.py:97:        72.36,  # OS3
+src/optionsr/ingest/massive/paths.py:1:"""S3 + filesystem path helpers for the Massive v2 backfill (LOCK-014).
+src/optionsr/ingest/massive/paths.py:5:    s3://optionsrr-data-569016464204/historical/massive/
+src/optionsr/ingest/massive/paths.py:9:The ``^`` prefix is preserved literally for index tickers — S3 accepts
+src/optionsr/ingest/massive/paths.py:21:from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/ingest/massive/paths.py:24:CANONICAL_OUT = f"s3://{CANONICAL_BUCKET}/historical/massive/"
+src/optionsr/ingest/massive/paths.py:50:        """Full S3 key under ``{prefix_base}/<relative_dir>/<filename>``."""
+src/optionsr/ingest/massive/paths.py:89:    """Parse ``s3://bucket/prefix/`` or ``file:///abs/path/`` into parts."""
+src/optionsr/ingest/massive/paths.py:90:    if out_uri.startswith("s3://"):
+src/optionsr/ingest/massive/paths.py:91:        without_scheme = out_uri[len("s3://") :]
+src/optionsr/ingest/massive/paths.py:92:        bucket, _, prefix = without_scheme.partition("/")
+src/optionsr/ingest/massive/paths.py:93:        return True, bucket, prefix.rstrip("/"), None
+src/optionsr/ingest/massive/pullers.py:1:"""Massive S3 flat-file pullers — daily OHLCV aggregates (LOCK-014 v2).
+src/optionsr/ingest/massive/pullers.py:3:Pivot from REST API to S3 flat-file mode (PR-Q.2.1).  Charles's creds are
+src/optionsr/ingest/massive/pullers.py:4:S3 Access Key + Secret for the Massive flat-files bucket, not a REST bearer
+src/optionsr/ingest/massive/pullers.py:11:    s3://flatfiles/us_indices/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+src/optionsr/ingest/massive/pullers.py:12:    s3://flatfiles/us_stocks_sip/day_aggs_v1/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz
+src/optionsr/ingest/massive/pullers.py:25:``resolve_vendor_ticker`` handles the mapping; S3 keys contain plain universe
+src/optionsr/ingest/massive/pullers.py:31:  2. Env vars: ``MASSIVE_S3_ACCESS_KEY`` + ``MASSIVE_S3_SECRET_KEY``.
+src/optionsr/ingest/massive/pullers.py:58:MASSIVE_S3_ENDPOINT = "https://files.massive.com"
+src/optionsr/ingest/massive/pullers.py:59:MASSIVE_S3_BUCKET = "flatfiles"
+src/optionsr/ingest/massive/pullers.py:61:# S3 prefix for each asset class (day aggregates v1, discovered 2026-05-21)
+src/optionsr/ingest/massive/pullers.py:62:MASSIVE_S3_PREFIX_INDICES = "us_indices/day_aggs_v1"
+src/optionsr/ingest/massive/pullers.py:63:MASSIVE_S3_PREFIX_EQUITIES = "us_stocks_sip/day_aggs_v1"
+src/optionsr/ingest/massive/pullers.py:68:    "indices": MASSIVE_S3_PREFIX_INDICES,
+src/optionsr/ingest/massive/pullers.py:69:    "equities": MASSIVE_S3_PREFIX_EQUITIES,
+src/optionsr/ingest/massive/pullers.py:83:    2. Env vars: ``MASSIVE_S3_ACCESS_KEY`` + ``MASSIVE_S3_SECRET_KEY``
+src/optionsr/ingest/massive/pullers.py:112:        logger.debug("AWS SM lookup failed for Massive S3 creds: %s", exc)
+src/optionsr/ingest/massive/pullers.py:115:    env_ak = os.environ.get("MASSIVE_S3_ACCESS_KEY", "").strip()
+src/optionsr/ingest/massive/pullers.py:116:    env_sk = os.environ.get("MASSIVE_S3_SECRET_KEY", "").strip()
+src/optionsr/ingest/massive/pullers.py:130:        file_ak = kv.get("MASSIVE_S3_ACCESS_KEY", "").strip()
+src/optionsr/ingest/massive/pullers.py:131:        file_sk = kv.get("MASSIVE_S3_SECRET_KEY", "").strip()
+src/optionsr/ingest/massive/pullers.py:136:        "No Massive S3 credentials found. Tried:\n"
+src/optionsr/ingest/massive/pullers.py:139:        "  2. Env vars MASSIVE_S3_ACCESS_KEY + MASSIVE_S3_SECRET_KEY\n"
+src/optionsr/ingest/massive/pullers.py:140:        f"  3. {env_file} (keys: MASSIVE_S3_ACCESS_KEY, MASSIVE_S3_SECRET_KEY)"
+src/optionsr/ingest/massive/pullers.py:145:# S3 client factory
+src/optionsr/ingest/massive/pullers.py:150:    """Return a boto3 S3 client for path-style addressing against MASSIVE_S3_ENDPOINT.
+src/optionsr/ingest/massive/pullers.py:153:    AWS bucket; virtual-hosted-style would route to ``flatfiles.files.massive.com``
+src/optionsr/ingest/massive/pullers.py:161:        endpoint_url=MASSIVE_S3_ENDPOINT,
+src/optionsr/ingest/massive/pullers.py:175:    """Return the S3 key for the flat-file CSV for ``asset_class`` on date ``d``.
+src/optionsr/ingest/massive/pullers.py:285:    """Download and parse one day's flat-file from the Massive S3 bucket.
+src/optionsr/ingest/massive/pullers.py:287:    Downloads ``s3://flatfiles/{prefix}/{YYYY}/{MM}/{YYYY-MM-DD}.csv.gz``,
+src/optionsr/ingest/massive/pullers.py:292:        client: A boto3 S3 client configured via ``make_massive_s3_client``.
+src/optionsr/ingest/massive/pullers.py:315:    logger.debug("pulling Massive flat file s3://%s/%s", MASSIVE_S3_BUCKET, key)
+src/optionsr/ingest/massive/pullers.py:318:        resp = client.get_object(Bucket=MASSIVE_S3_BUCKET, Key=key)  # type: ignore[union-attr]
+src/optionsr/ingest/massive/pullers.py:325:                f"s3://{MASSIVE_S3_BUCKET}/{key}"
+src/optionsr/ingest/massive/pullers.py:378:    "MASSIVE_S3_ENDPOINT",
+src/optionsr/ingest/massive/pullers.py:379:    "MASSIVE_S3_BUCKET",
+src/optionsr/ingest/massive/pullers.py:380:    "MASSIVE_S3_PREFIX_INDICES",
+src/optionsr/ingest/massive/pullers.py:381:    "MASSIVE_S3_PREFIX_EQUITIES",
+src/optionsr/ingest/massive/__init__.py:7:Sole writer: ``scripts/backfill_massive.py``. Target bucket carve-out:
+src/optionsr/ingest/massive/__init__.py:9:    s3://optionsrr-data-569016464204/historical/massive/indices/...
+src/optionsr/ingest/massive/__init__.py:10:    s3://optionsrr-data-569016464204/historical/massive/equities/...
+src/optionsr/ingest/massive/__init__.py:13:LOCK-012); ORATS bucket (``optionsrr-orats-...``) is unaffected.
+src/optionsr/ingest/massive/schemas.py:7:  - the S3 prefix carve-out (``historical/massive/{asset_class}/...``)
+src/optionsr/ingest/massive/schemas.py:8:  - the flat-file S3 prefix within the Massive ``flatfiles`` bucket
+src/optionsr/ingest/massive/schemas.py:20:``s3_prefix`` reflecting the pivot from REST to S3 flat-file mode.
+src/optionsr/ingest/massive/schemas.py:37:    s3_prefix: str  # flat-file prefix within the Massive ``flatfiles`` bucket
+src/optionsr/ingest/__init__.py:3:Sole-writer modules under this package target the canonical S3 buckets
+src/optionsr/ingest/__init__.py:5:signal, indicator, agent, or runtime code may write to those buckets;
+src/optionsr/ingest/massive_bars/ingest.py:91:    """Write one lake object. On S3, set ``StorageClass`` at PutObject time.
+src/optionsr/ingest/massive_bars/ingest.py:98:    is_s3, bucket, _, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_bars/ingest.py:101:            raise RuntimeError("S3 lake_uri requires a dest_client")
+src/optionsr/ingest/massive_bars/ingest.py:104:                dest_client, bucket=bucket, key=key, body=data, storage_class=storage_class
+src/optionsr/ingest/massive_bars/ingest.py:107:            dest_client.put_object(Bucket=bucket, Key=key, Body=data)
+src/optionsr/ingest/massive_bars/ingest.py:116:    is_s3, bucket, _, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_bars/ingest.py:121:            dest_client.head_object(Bucket=bucket, Key=key)
+src/optionsr/ingest/massive_bars/ingest.py:133:    Classifies "missing" strictly by the structured S3 ``Error.Code`` (never a
+src/optionsr/ingest/massive_bars/ingest.py:134:    free-text substring) so a throttle / permission / wrong-bucket error
+src/optionsr/ingest/massive_bars/ingest.py:137:    is_s3, bucket, _, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_bars/ingest.py:142:            resp = dest_client.get_object(Bucket=bucket, Key=key)
+src/optionsr/ingest/massive_bars/ingest.py:247:                source_client, cfg.source_bucket, cfg.day_aggs_prefix, year, month
+src/optionsr/ingest/massive_bars/ingest.py:256:                    day = src.download_day_frame(source_client, cfg.source_bucket, key)
+src/optionsr/ingest/massive_bars/ingest.py:433:    is_s3, bucket, prefix_base, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_bars/ingest.py:439:            raise RuntimeError("S3 lake_uri requires a dest_client")
+src/optionsr/ingest/massive_bars/ingest.py:443:            for page in paginator.paginate(Bucket=bucket, Prefix=full_pref):
+src/optionsr/ingest/massive_bars/ingest.py:509:    M1.0 ORATS pattern). Writes/verifies via read-back on S3.
+src/optionsr/ingest/massive_bars/config.py:3:Single source of truth for the destination bucket/region, the lake prefixes, the
+src/optionsr/ingest/massive_bars/config.py:5:The reader and the ingest job both read this so the bucket name lives in exactly
+src/optionsr/ingest/massive_bars/config.py:18:from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/ingest/massive_bars/config.py:29:    bucket: str
+src/optionsr/ingest/massive_bars/config.py:35:    source_bucket: str
+src/optionsr/ingest/massive_bars/config.py:44:        """Canonical destination lake root (``s3://<bucket>``)."""
+src/optionsr/ingest/massive_bars/config.py:45:        return f"s3://{self.bucket}"
+src/optionsr/ingest/massive_bars/config.py:66:        bucket=str(lake.get("bucket", OPTIONSRR_RESEARCH_BUCKET)),
+src/optionsr/ingest/massive_bars/config.py:72:        source_bucket=str(source.get("bucket", "flatfiles")),
+src/optionsr/ingest/massive_bars/paths.py:1:"""S3 + filesystem path helpers for the Massive bars-only lake.
+src/optionsr/ingest/massive_bars/paths.py:5:    s3://optionsrr-research-lake/
+src/optionsr/ingest/massive_bars/paths.py:31:#: Top-level prefixes under the lake bucket (LOCK-045 §4.1). These constants are
+src/optionsr/ingest/massive_bars/paths.py:55:    SIP symbols use ``.`` (class shares, ``BRK.B``) which is valid in both S3
+src/optionsr/ingest/massive_bars/paths.py:82:        """Full S3 key — ``massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet``.
+src/optionsr/ingest/massive_bars/paths.py:85:        relative dir); a non-empty base is honoured for nested buckets /
+src/optionsr/ingest/massive_bars/paths.py:109:    bucket / ``file://`` root lands the manifest at the same relative position
+src/optionsr/ingest/massive_bars/paths.py:124:    """Parse ``s3://bucket/prefix`` or ``file:///abs/root`` into parts.
+src/optionsr/ingest/massive_bars/paths.py:126:    Returns ``(is_s3, bucket, prefix_base, local_base)`` — only one of
+src/optionsr/ingest/massive_bars/paths.py:127:    ``bucket`` / ``local_base`` is meaningful per the ``is_s3`` flag.
+src/optionsr/ingest/massive_bars/paths.py:129:    if lake_uri.startswith("s3://"):
+src/optionsr/ingest/massive_bars/paths.py:130:        without_scheme = lake_uri[len("s3://") :]
+src/optionsr/ingest/massive_bars/paths.py:131:        bucket, _, prefix = without_scheme.partition("/")
+src/optionsr/ingest/massive_bars/paths.py:132:        return True, bucket, prefix.rstrip("/"), None
+src/optionsr/ingest/massive_bars/__init__.py:5:dedicated S3 bucket, plus a corporate-actions reference (splits + dividends)
+src/optionsr/ingest/massive_bars/__init__.py:11:bucket): different bucket, different partition granularity, different universe
+src/optionsr/ingest/massive_bars/source.py:1:"""Vendor-side I/O for the Massive bars lake: flat-files (S3) + corp actions (REST).
+src/optionsr/ingest/massive_bars/source.py:6:* **Source flat-files** — Massive's own S3 (``files.massive.com``) with the
+src/optionsr/ingest/massive_bars/source.py:7:  ``MASSIVE_S3_*`` keys (read-only vendor creds).
+src/optionsr/ingest/massive_bars/source.py:11:The **destination** bars bucket lives in the OptionsRR AWS account and uses the
+src/optionsr/ingest/massive_bars/source.py:55:    """boto3 client for the Massive vendor flat-file bucket (read-only)."""
+src/optionsr/ingest/massive_bars/source.py:60:    ak = env.get("MASSIVE_S3_ACCESS_KEY")
+src/optionsr/ingest/massive_bars/source.py:61:    sk = env.get("MASSIVE_S3_SECRET_KEY")
+src/optionsr/ingest/massive_bars/source.py:63:        raise RuntimeError("MASSIVE_S3_ACCESS_KEY / MASSIVE_S3_SECRET_KEY missing from env")
+src/optionsr/ingest/massive_bars/source.py:67:        endpoint_url=env.get("MASSIVE_S3_ENDPOINT", endpoint),
+src/optionsr/ingest/massive_bars/source.py:77:    """boto3 client for the OptionsRR-owned destination bars bucket."""
+src/optionsr/ingest/massive_bars/source.py:93:    bucket: str,
+src/optionsr/ingest/massive_bars/source.py:110:    dest_client.put_object(Bucket=bucket, Key=key, Body=body, StorageClass=storage_class, **extra)
+src/optionsr/ingest/massive_bars/source.py:114:    client: Any, bucket: str, day_aggs_prefix: str, year: int, month: int
+src/optionsr/ingest/massive_bars/source.py:120:    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+src/optionsr/ingest/massive_bars/source.py:138:def download_day_frame(client: Any, bucket: str, key: str) -> pd.DataFrame:
+src/optionsr/ingest/massive_bars/source.py:145:    obj = client.get_object(Bucket=bucket, Key=key)
+src/optionsr/ingest/orats/paths.py:1:"""S3 + filesystem path helpers for the v2 ORATS backfill (LOCK-009 v2).
+src/optionsr/ingest/orats/paths.py:3:Partition layout (canonical, LOCK-012 bucket)::
+src/optionsr/ingest/orats/paths.py:5:    s3://optionsrr-orats-569016464204/historical/
+src/optionsr/ingest/orats/paths.py:21:from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/ingest/orats/paths.py:24:CANONICAL_OUT = f"s3://{CANONICAL_BUCKET}/historical/"
+src/optionsr/ingest/orats/paths.py:43:        """Path segment under the bucket prefix root (no leading slash)."""
+src/optionsr/ingest/orats/paths.py:47:        """Full S3 key under ``{prefix_base}/<relative_dir>/<filename>``."""
+src/optionsr/ingest/orats/paths.py:80:    """Top-level S3 prefix for a (ticker, source) pair, no month partition.
+src/optionsr/ingest/orats/paths.py:89:    """Parse ``s3://bucket/prefix/`` or ``file:///abs/path/`` into parts.
+src/optionsr/ingest/orats/paths.py:92:        (is_s3, bucket, prefix_base, local_base) — only one of
+src/optionsr/ingest/orats/paths.py:93:        ``bucket`` / ``local_base`` is meaningful per the ``is_s3`` flag.
+src/optionsr/ingest/orats/paths.py:95:    if out_uri.startswith("s3://"):
+src/optionsr/ingest/orats/paths.py:96:        without_scheme = out_uri[len("s3://") :]
+src/optionsr/ingest/orats/paths.py:97:        bucket, _, prefix = without_scheme.partition("/")
+src/optionsr/ingest/orats/paths.py:98:        return True, bucket, prefix.rstrip("/"), None
+src/optionsr/ingest/orats/pullers.py:7:Pullers do NOT write to S3 — that responsibility lives in the backfill
+src/optionsr/ingest/orats/pullers.py:628:    ``strikes`` (``per_day``) redirects to a presigned S3 URL; the
+src/optionsr/ingest/orats/pullers.py:700:            # Cached at (ticker, source) level via S3 skip-if-exists — writing
+src/optionsr/ingest/orats/manifest.py:4:co-located in the same S3 prefix. The manifest records:
+src/optionsr/ingest/orats/__init__.py:8:                          script reserves their S3 prefixes in dry-run
+src/optionsr/ingest/orats/__init__.py:12:may produce objects under ``s3://optionsrr-orats-569016464204/historical/``.
+src/optionsr/ingest/orats/schemas.py:20:same bucket via a separate, post-Q.3 PR.
+src/optionsr/ingest/orats/schemas.py:196:        # in the parquet on S3. Declared here only so a dtype check is honest if they
+src/optionsr/ingest/massive_indices/ingest.py:72:    S3 Parquet writes route through :func:`source.put_lake_object` so Path A
+src/optionsr/ingest/massive_indices/ingest.py:76:    is_s3, bucket, _, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_indices/ingest.py:79:            raise RuntimeError("S3 lake_uri requires a dest_client")
+src/optionsr/ingest/massive_indices/ingest.py:83:                bucket=bucket,
+src/optionsr/ingest/massive_indices/ingest.py:89:            dest_client.put_object(Bucket=bucket, Key=key, Body=data)
+src/optionsr/ingest/massive_indices/ingest.py:99:    is_s3, bucket, _, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_indices/ingest.py:104:            resp = dest_client.get_object(Bucket=bucket, Key=key)
+src/optionsr/ingest/massive_indices/ingest.py:266:    is_s3, bucket, prefix_base, local_base = parse_lake_uri(lake_uri)
+src/optionsr/ingest/massive_indices/ingest.py:271:            raise RuntimeError("S3 lake_uri requires a dest_client")
+src/optionsr/ingest/massive_indices/ingest.py:274:        for page in paginator.paginate(Bucket=bucket, Prefix=full_pref):
+src/optionsr/ingest/massive_indices/config.py:17:from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/ingest/massive_indices/config.py:29:    bucket: str
+src/optionsr/ingest/massive_indices/config.py:36:    source_bucket: str
+src/optionsr/ingest/massive_indices/config.py:44:        """Canonical destination lake root (``s3://<bucket>``)."""
+src/optionsr/ingest/massive_indices/config.py:45:        return f"s3://{self.bucket}"
+src/optionsr/ingest/massive_indices/config.py:73:        bucket=str(lake.get("bucket", OPTIONSRR_RESEARCH_BUCKET)),
+src/optionsr/ingest/massive_indices/config.py:80:        source_bucket=str(source.get("bucket", "flatfiles")),
+src/optionsr/ingest/massive_indices/paths.py:1:"""S3 + filesystem path helpers for the Massive indices lake.
+src/optionsr/ingest/massive_indices/paths.py:5:    s3://optionsrr-research-lake/
+src/optionsr/ingest/massive_indices/paths.py:13:literally in S3 keys (for example ``^VIX``).
+src/optionsr/ingest/massive_indices/paths.py:22:#: Top-level prefix under the lake bucket (LOCK-045 §4.1). The YAML
+src/optionsr/ingest/massive_indices/paths.py:58:        """Full S3 key: ``massive-indices/by-symbol/{SYM}/{YYYY}.parquet``."""
+src/optionsr/ingest/massive_indices/paths.py:88:    """Parse ``s3://bucket/prefix`` or ``file:///abs/root`` into parts.
+src/optionsr/ingest/massive_indices/paths.py:90:    Returns ``(is_s3, bucket, prefix_base, local_base)``. Only one of ``bucket``
+src/optionsr/ingest/massive_indices/paths.py:93:    if lake_uri.startswith("s3://"):
+src/optionsr/ingest/massive_indices/paths.py:94:        without_scheme = lake_uri[len("s3://") :]
+src/optionsr/ingest/massive_indices/paths.py:95:        bucket, _, prefix = without_scheme.partition("/")
+src/optionsr/ingest/massive_indices/paths.py:96:        return True, bucket, prefix.rstrip("/"), None
+src/optionsr/ingest/massive_indices/source.py:15:    """Return a Massive flat-file S3 client using the legacy credential resolver."""
+src/optionsr/ingest/massive_indices/source.py:23:    """boto3 S3 client for the OptionsRR-owned destination research lake."""
+src/optionsr/ingest/massive_indices/source.py:39:    bucket: str,
+src/optionsr/ingest/massive_indices/source.py:56:    client.put_object(Bucket=bucket, Key=key, Body=body, StorageClass=storage_class, **extra)
+src/optionsr/signals/S_DP/spec.yaml:40:  bucket: optionsr-uw
+src/optionsr/signals/S_IV/spec.yaml:9:#     Redis 15-min TTL; S3 snapshot bucket optionsrr-orats.
+src/optionsr/signals/S_IV/spec.yaml:38:    snapshot: true                     # S3 parquet every 15 min
+src/optionsr/signals/S_IV/spec.yaml:68:  bucket: "optionsrr-orats"
+src/optionsr/signals/S_IV/client.py:48:    persisted to ``s3://optionsrr-orats/snapshots/{ticker}/{tradeDate}/{HH}{MM}.parquet``
+src/optionsr/signals/S_IV/client.py:50:    fire-and-forget; an S3 outage does NOT fail the live fetch path.
+src/optionsr/signals/S_IV/client.py:58:          Redis + S3 entirely.
+src/optionsr/signals/S_IV/client.py:65:    * §10 Phase 7 (one PR per signal sleeve; Redis + S3 in the sleeve PR)
+src/optionsr/signals/S_IV/client.py:97:S3_SNAPSHOT_BUCKET = "optionsrr-orats"  # §15
+src/optionsr/signals/S_IV/client.py:253:    """Minimal snapshot interface — S3-compatible subset.
+src/optionsr/signals/S_IV/client.py:255:    Production injects an S3-backed snapshotter that writes parquet to
+src/optionsr/signals/S_IV/client.py:256:    ``s3://optionsrr-orats/...``.  Tests inject a no-op or filesystem stub.
+src/optionsr/signals/S_IV/client.py:291:    """No-op snapshotter — used when S3 is unavailable or disabled."""
+src/optionsr/signals/S_IV/client.py:304:class S3Snapshotter:
+src/optionsr/signals/S_IV/client.py:306:    ``s3://optionsrr-orats/snapshots/{ticker}/{trade_date}/{HH}{MM}.parquet``.
+src/optionsr/signals/S_IV/client.py:312:    def __init__(self, bucket: str = S3_SNAPSHOT_BUCKET) -> None:
+src/optionsr/signals/S_IV/client.py:313:        self.bucket = bucket
+src/optionsr/signals/S_IV/client.py:327:            logger.warning("S3 client init failed: %s", exc)
+src/optionsr/signals/S_IV/client.py:353:            client.put_object(Bucket=self.bucket, Key=key, Body=buf.getvalue())
+src/optionsr/signals/S_IV/client.py:355:            logger.warning("S3 snapshot failed (%s/%s): %s", ticker, endpoint, exc)
+src/optionsr/signals/S_IV/__init__.py:25:    S3Snapshotter,
+src/optionsr/signals/S_IV/__init__.py:37:    "S3Snapshotter",
+src/optionsr/signals/S_FLOW/spec.yaml:7:  volume-weighted Kyle's-lambda slope - the same alerts are bucketed
+src/optionsr/signals/S_FLOW/spec.yaml:54:  bucket: optionsr-uw
+src/optionsr/signals/S_FLOW/spec.yaml:84:      flow).  NaN when fewer than 5 1-min buckets have both spot[b] and
+src/optionsr/signals/S_FLOW/spec.yaml:89:#   * Alert bucketed to  floor(created_at, '1min')  UTC
+src/optionsr/signals/S_FLOW/spec.yaml:91:#     buckets missing either spot are SKIPPED (not zero-filled, not
+src/optionsr/signals/S_FLOW/_common.py:38:  * Alert is bucketed to ``floor(created_at, '1min')`` UTC.
+src/optionsr/signals/S_FLOW/_common.py:39:  * For f9 a bucket needs BOTH ``spot[b]`` and ``spot[b + 1min]``
+src/optionsr/signals/S_FLOW/_common.py:40:    present; buckets missing either spot are SKIPPED (not zero-filled,
+src/optionsr/signals/S_FLOW/_common.py:53:    a bogus 1-min bucket to f9.
+src/optionsr/signals/S_FLOW/_common.py:80:    "aggregate_buckets",
+src/optionsr/signals/S_FLOW/_common.py:214:def aggregate_buckets(
+src/optionsr/signals/S_FLOW/_common.py:217:    """Sum (signed_imbalance, total_premium) into 1-min buckets.
+src/optionsr/signals/S_FLOW/_common.py:219:    Returns ``{bucket_start_dt -> (signed_flow_sum, total_premium_sum)}``
+src/optionsr/signals/S_FLOW/_common.py:222:    buckets: dict[dt.datetime, tuple[float, float]] = {}
+src/optionsr/signals/S_FLOW/_common.py:225:        sf, tp = buckets.get(key, (0.0, 0.0))
+src/optionsr/signals/S_FLOW/_common.py:226:        buckets[key] = (
+src/optionsr/signals/S_FLOW/_common.py:230:    return buckets
+src/optionsr/signals/S_FLOW/__init__.py:13:                                premium, regressed on 1-min buckets)
+src/optionsr/signals/S_FLOW/f9.py:1:"""f9 - ``vwks`` - volume-weighted Kyle's-lambda slope on 1-min buckets.
+src/optionsr/signals/S_FLOW/f9.py:20:buckets by flooring ``created_at`` to the minute.  For each bucket
+src/optionsr/signals/S_FLOW/f9.py:39:  * fewer than 5 buckets survive the spot-availability filter, OR
+src/optionsr/signals/S_FLOW/f9.py:59:    aggregate_buckets,
+src/optionsr/signals/S_FLOW/f9.py:67:# Minimum bucket count to evaluate a slope (handoff PR-E spec).
+src/optionsr/signals/S_FLOW/f9.py:94:    buckets = aggregate_buckets(alerts)
+src/optionsr/signals/S_FLOW/f9.py:99:    for bucket_start, (sf, _tp) in sorted(buckets.items()):
+src/optionsr/signals/S_FLOW/f9.py:100:        bucket_end = bucket_start + BUCKET_SIZE
+src/optionsr/signals/S_FLOW/f9.py:101:        s_start = spot.get(bucket_start)
+src/optionsr/signals/S_FLOW/f9.py:102:        s_end = spot.get(bucket_end)
+src/optionsr/signals/S_NETP/spec.yaml:37:  bucket: optionsr-uw
+src/optionsr/signals/S_GEX/spec.yaml:49:  bucket: optionsr-uw
+src/optionsr/signals/S_SM/spec.yaml:42:  bucket: optionsr-uw
+src/optionsr/agents/research/cemetery.py:208:            "s3_certificate_path": f"s3://optionsr-cemetery/{cell.signal_id}/death_certificate.json",
+src/optionsr/agents/research/campaign_runner.py:690:        rows per day (e.g. ``monies_forecast`` ~725 (expiry, delta-bucket) rows),
+src/optionsr/agents/research/campaign_runner.py:901:    def _default_iv_loader(self) -> Callable[..., Any]:  # pragma: no cover - network/S3
+src/optionsr/agents/research/campaign_runner.py:1014:    (``monies_forecast`` has ~725 (expiry, delta-bucket) rows per ticker-date) emit
+src/optionsr/agents/research/memo/composer.py:296:            "portfolio bucket, not a fabricated per-name split._",
+src/optionsr/agents/research/memo/empirics.py:16:  portfolio bucket keyed by the sleeve id -- not a fabricated per-name split.
+src/optionsr/agents/research/memo/empirics.py:63:    ``per_ticker`` is a single portfolio bucket unless the caller passes
+src/optionsr/agents/research/memo/empirics.py:90:    absent it, a single portfolio bucket keyed by the sleeve id is reported.
+src/optionsr/agents/research/memo/empirics.py:131:    portfolio bucket keyed by the sleeve id (CampaignResult has no per-event
+src/optionsr/agents/research/memo/critique.py:6:hint from the outcome bucket, builds a context that carries the gate verdict +
+src/optionsr/agents/research/memo/critique.py:56:    """Map the outcome bucket to a framing hint."""
+src/optionsr/agents/regime.py:3:Loads the v0.1.0 HMM + LightGBM + standardiser artifacts from S3 via the
+src/optionsr/agents/regime.py:32:re-fit.  The S3 ``model_card.md`` artifact is sha256-pinned in the registry and
+src/optionsr/agents/regime.py:156:    """Split ``s3://bucket/prefix/hmm.pkl`` → (bucket, 'prefix/')."""
+src/optionsr/agents/regime.py:157:    assert artifact_uri.startswith("s3://"), f"Unexpected URI scheme: {artifact_uri}"
+src/optionsr/agents/regime.py:158:    without_scheme = artifact_uri[len("s3://") :]
+src/optionsr/agents/regime.py:159:    bucket, key = without_scheme.split("/", 1)
+src/optionsr/agents/regime.py:162:    return bucket, prefix
+src/optionsr/agents/regime.py:196:            "The S3 artifact bundle may be corrupted or tampered with."
+src/optionsr/agents/regime.py:204:    s3_client: Any, bucket: str, prefix: str, name: str, sha_map: dict[str, str]
+src/optionsr/agents/regime.py:206:    """Download one artifact from S3, verify sha256 against registry, return raw bytes."""
+src/optionsr/agents/regime.py:208:    resp = s3_client.get_object(Bucket=bucket, Key=key)
+src/optionsr/agents/regime.py:215:    """Download all 6 artifacts from S3, verify sha256s, return bundle.
+src/optionsr/agents/regime.py:227:    bucket, prefix = _s3_base_prefix(artifact_uri)
+src/optionsr/agents/regime.py:231:    logger.info("Loading regime v0.1.0 artifacts from s3://%s/%s", bucket, prefix)
+src/optionsr/agents/regime.py:234:    hmm_bytes = _download_artifact(s3, bucket, prefix, "hmm.pkl", sha_map)
+src/optionsr/agents/regime.py:235:    lgb_txt = _download_artifact(s3, bucket, prefix, "lightgbm.txt", sha_map)
+src/optionsr/agents/regime.py:236:    scaler_bytes = _download_artifact(s3, bucket, prefix, "standardizer.pkl", sha_map)
+src/optionsr/agents/regime.py:237:    spec_bytes = _download_artifact(s3, bucket, prefix, "spec.yaml", sha_map)
+src/optionsr/agents/regime.py:238:    _ = _download_artifact(s3, bucket, prefix, "model_card.md", sha_map)
+src/optionsr/agents/regime.py:239:    _ = _download_artifact(s3, bucket, prefix, "cpcv_results.parquet", sha_map)
+src/optionsr/agents/regime.py:553:    Loads the artifact bundle from S3 on first call (cached for process
+src/optionsr/agents/REGIME_SERVE_DECODE_NOTES.md:72:## Model card (S3 artifact) — deferred
+src/optionsr/agents/REGIME_SERVE_DECODE_NOTES.md:74:The deployed `model_card.md` is an S3 artifact whose sha256 is pinned in
+src/optionsr/agents/REGIME_SERVE_DECODE_NOTES.md:77:re-fit). These runtime notes therefore live in-lane; **fold them into the S3 model card's
+src/optionsr/agents/regime_features.py:18:with no S3/network dependency. The classifier is likewise an optional injected
+src/optionsr/sleeves/_regime/spec.yaml:9:# This file is uploaded verbatim into the S3 artifact bundle alongside the
+src/optionsr/sleeves/_regime/spec.yaml:86:# canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003
+src/optionsr/sleeves/_regime/spec.yaml:89:artifacts_uri: s3://optionsrr-703-research-569016464204/_regime/v0.1.0/
+src/optionsr/sleeves/_regime/__init__.py:18:Stage 2 / Step 8.4) loads artifacts from S3 via the registry; this module
+src/optionsr/sleeves/_regime/features.py:9:``s3://optionsrr-data-569016464204/historical/`` on 2026-05-19 post
+src/optionsr/sleeves/_regime/features.py:83:from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
+src/optionsr/sleeves/_regime/features.py:85:# Default S3 URIs (account 569016464204, region us-east-1; canonical bucket
+src/optionsr/sleeves/_regime/features.py:132:    """Read a single parquet from S3 (or local file) into a DataFrame.
+src/optionsr/sleeves/_regime/features.py:135:    fixtures (``file://`` or plain local paths) and production S3.
+src/optionsr/sleeves/_regime/features.py:144:    bucket: str,
+src/optionsr/sleeves/_regime/features.py:148:    """Build the six canonical S3 URIs for the LOCK-006 7-vector inputs."""
+src/optionsr/sleeves/_regime/features.py:149:    base = f"s3://{bucket}/{prefix}"
+src/optionsr/sleeves/_regime/features.py:284:    bucket: str = DEFAULT_BUCKET,
+src/optionsr/sleeves/_regime/features.py:294:    bucket / prefix / window:
+src/optionsr/sleeves/_regime/features.py:295:        Compose the default S3 URIs.  Ignored if ``uris`` is provided.
+
+## Live-only UW indicators and signals evidence
+src/optionsr/indicators/tsp/flow_panel.py:82:spot/chain/gex/tide). The UW adapter therefore pulls live and **fails loud**
+src/optionsr/indicators/tsp/flow_panel.py:98:    from optionsr.data.uw import UwClient
+src/optionsr/indicators/tsp/flow_panel.py:520:# there is nothing local to read — the adapter pulls live from Unusual Whales.
+src/optionsr/indicators/tsp/flow_panel.py:653:    client: UwClient | None = None,
+src/optionsr/indicators/tsp/flow_panel.py:661:    missing data raises (via :class:`~optionsr.data.uw.UwClient`); it never
+src/optionsr/indicators/tsp/flow_panel.py:663:    test that needs a live token.
+src/optionsr/indicators/tsp/flow_panel.py:668:        client: an injected :class:`UwClient` (tests pass a fake/None). When
+src/optionsr/indicators/tsp/flow_panel.py:679:    from optionsr.data.uw import UwClient as _UwClient
+src/optionsr/indicators/tsp/flow_panel.py:687:        else _UwClient(
+src/optionsr/indicators/tsp/dark_pool_levels.py:50:integration (it may attempt a live UW pull and compare against this golden within
+src/optionsr/indicators/tsp/dark_pool_levels.py:99:    from optionsr.data.uw import UwClient
+src/optionsr/indicators/tsp/dark_pool_levels.py:299:    UW field names (verified live; see :mod:`optionsr.signals.S_DP._common`):
+src/optionsr/indicators/tsp/dark_pool_levels.py:342:    client: UwClient | None = None,
+src/optionsr/indicators/tsp/dark_pool_levels.py:345:    """Pull live dark-pool prints from UW and rank them as MobyTick levels.
+src/optionsr/indicators/tsp/dark_pool_levels.py:376:    from optionsr.data.uw import UwClient as _UwClient
+src/optionsr/indicators/tsp/dark_pool_levels.py:382:    uw = client if client is not None else _UwClient(allowed_endpoints=[endpoint], sleeve="tsp_dp")
+src/optionsr/signals/S_FLOW/client.py:33:from optionsr.data.uw import (
+src/optionsr/signals/S_FLOW/client.py:37:    UwClient,
+src/optionsr/signals/S_FLOW/client.py:72:        self._client = UwClient(**kwargs)
+src/optionsr/signals/S_DP/client.py:25:from optionsr.data.uw import (
+src/optionsr/signals/S_DP/client.py:29:    UwClient,
+src/optionsr/signals/S_DP/client.py:65:        self._client = UwClient(**kwargs)
+src/optionsr/signals/S_GEX/client.py:25:from optionsr.data.uw import (
+src/optionsr/signals/S_GEX/client.py:29:    UwClient,
+src/optionsr/signals/S_GEX/client.py:65:        self._client = UwClient(**kwargs)
+src/optionsr/signals/S_NETP/client.py:22:from optionsr.data.uw import (
+src/optionsr/signals/S_NETP/client.py:26:    UwClient,
+src/optionsr/signals/S_NETP/client.py:62:        self._client = UwClient(**kwargs)
+src/optionsr/signals/S_SM/client.py:24:from optionsr.data.uw import (
+src/optionsr/signals/S_SM/client.py:28:    UwClient,
+src/optionsr/signals/S_SM/client.py:64:        self._client = UwClient(**kwargs)
+
+## Retired sleeves exact directories/imports
+src/optionsr/pipeline/backfill.py:57:        ``tests/sleeves/S_FLOW_meta/conftest.py`` — in-memory
+src/optionsr/indicators/quant_pivots.py:14:    upSD         = StDev(up, calculationPeriod) * H2L2_SD
+src/optionsr/indicators/quant_pivots.py:16:    H1 = periodOpen + (aveUp / 100) * periodOpen
+src/optionsr/indicators/quant_pivots.py:17:    H2 = periodOpen + ((aveUp + upSD) / 100) * periodOpen
+src/optionsr/indicators/quant_pivots.py:41:    H2/L2 sit at +/-1 SD beyond the average move). Per the source:
+src/optionsr/indicators/quant_pivots.py:42:    "H2 break = >1 SD beyond average up move = trend extension regime".
+src/optionsr/indicators/quant_pivots.py:73:            constructing H2/L2 levels. Default 1.0 per TOS source.
+src/optionsr/indicators/quant_pivots.py:86:        the actual H1/H2/L1/L2 levels.
+src/optionsr/indicators/quant_pivots.py:149:        # Primary "values" output: just the period_open. The H1/H2/L1/L2
+src/optionsr/indicators/tos/quant_pivots.py:30:    upSD    = StDev(up,     calculationPeriod) * k     # k = H2L2_StandardDeviations
+src/optionsr/indicators/tos/quant_pivots.py:34:    H1 = O + (aveUp           / 100) * O
+src/optionsr/indicators/tos/quant_pivots.py:35:    H2 = O + ((aveUp + upSD)   / 100) * O
+src/optionsr/indicators/tos/quant_pivots.py:63:above_h2    : 1.0 where the daily close > H2 (TOS ``ScanH2``), else 0.0.
+src/optionsr/indicators/tos/quant_pivots.py:67:above_h1, below_l1 : 1.0 where daily close >, < H1 / L1 (TOS ``ScanH1``/``ScanL1``).
+src/optionsr/indicators/tos/quant_pivots.py:72:band: ``+2`` close>H2, ``+1`` close>H1, ``-1`` close<L1, ``-2`` close<L2,
+src/optionsr/indicators/tos/quant_pivots.py:102:            H2 / L2 outer bands. TOS ``H2L2_StandardDeviations`` = 1.0.
+src/optionsr/agents/research/autoroute.py:95:_REVIEWER_H1_RE = re.compile(r"(?i)board review[^\n]*?\b(auditor|tester|risk)\b")
+src/optionsr/agents/research/autoroute.py:209:    m = _REVIEWER_H1_RE.search(text)
+src/optionsr/agents/research/campaign_runner.py:9:- ``optionsr.sleeves.A.debit_vertical_sim`` (long premium) + its ``CostModel``
+src/optionsr/agents/research/campaign_runner.py:973:        from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:978:        from optionsr.sleeves.A.long_call_sim import simulate_long_call_pnl
+src/optionsr/agents/research/campaign_runner.py:983:        from optionsr.sleeves.A.long_put_sim import simulate_long_put_pnl
+src/optionsr/agents/research/campaign_runner.py:988:        from optionsr.sleeves.A.put_debit_vertical_sim import simulate_put_debit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:993:        from optionsr.sleeves.A.call_credit_vertical_sim import simulate_call_credit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:998:        from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+src/optionsr/agents/research/campaign_runner.py:1003:        from optionsr.sleeves.A.debit_vertical_sim import CostModel
+src/optionsr/agents/research/memo/composer.py:5:rendered. Emits the nine required H2 sections in order; every layer degrades to an
+src/optionsr/agents/research/edge_backlog.py:290:            title="Squeeze-Ultra system primary (H3 position book)",
+src/optionsr/agents/research/edge_backlog.py:299:                "sleeves/H3/squeeze_ultra/spec.yaml (etched, hash-pinned)."
+src/optionsr/agents/research/edge_backlog.py:338:        # system-campaign priority block): the H2 RAF-full system campaign.
+src/optionsr/agents/research/edge_backlog.py:343:            title="RAF-full exhaustion system primary (H2 weekly book)",
+src/optionsr/agents/research/edge_backlog.py:353:                "sleeves/H2/raf_full/spec.yaml (etched, hash-pinned)."
+src/optionsr/agents/research/edge_backlog.py:392:        # campaign (H2 weekly book). Position in this dict is the md-fallback
+src/optionsr/agents/research/edge_backlog.py:397:            title="Weekly-Wires-L1L2 system primary (H2 weekly book)",
+src/optionsr/agents/research/edge_backlog.py:407:                "sleeves/H2/weekly_wires/spec.yaml (etched, hash-pinned)."
+src/optionsr/agents/broker/monitor.py:165:    Accumulates the log-likelihood ratio; trips (accepts H1 = drift) when it
+src/optionsr/agents/broker/monitor.py:166:    crosses ``log((1 - beta) / alpha)`` and restarts the test (accepts H0) at
+src/optionsr/agents/broker/monitor.py:195:            self._llr = 0.0  # accept H0; restart the sequential test
+src/optionsr/sleeves/H2/weekly_wires/spec.yaml:1:# Weekly-Wires-L1L2 system spec — H2 weekly book (PR-SYS-WIRES-046).
+src/optionsr/sleeves/H2/weekly_wires/spec.yaml:9:# tests/sleeves/H2/test_weekly_wires_components.py). Validated by
+src/optionsr/sleeves/H2/weekly_wires/spec.yaml:11:# feature_registry/strategy_charter_v2/H2/weekly_wires.yaml
+src/optionsr/sleeves/H2/weekly_wires/spec.yaml:19:book: H2
+src/optionsr/sleeves/H2/weekly_wires/spec.yaml:26:# .CHAIN_UNIVERSE by tests/sleeves/H2/test_weekly_wires_spec.py (single
+src/optionsr/sleeves/H2/weekly_wires/__init__.py:1:"""Weekly-Wires-L1L2 system sleeve — H2 weekly book (PR-SYS-WIRES-046).
+src/optionsr/sleeves/H2/weekly_wires/__init__.py:14:  ``feature_registry/strategy_charter_v2/H2/weekly_wires.yaml``, hash-pinned
+src/optionsr/sleeves/H2/weekly_wires/__init__.py:21:Tests live under ``tests/sleeves/H2/`` (the repo-wide ``testpaths`` root, so
+src/optionsr/sleeves/H2/weekly_wires/features.py:17:   deck params: averaging 30, ``H2L2_SD = 1.0``):
+src/optionsr/sleeves/H2/weekly_wires/features.py:36:Both properties are pinned by ``tests/sleeves/H2/test_weekly_wires_components.py``.
+src/optionsr/sleeves/H2/weekly_wires/features.py:44:``tests/sleeves/H2/test_weekly_wires_truncation.py`` (planted-look-ahead
+src/optionsr/sleeves/H2/weekly_wires/primary_model.py:42:from optionsr.sleeves.H2.weekly_wires.features import FEATURE_COLUMNS, compute_features
+src/optionsr/sleeves/H2/raf_full/spec.yaml:1:# RAF-full system spec — H2 weekly book (PR-SYS-RAF-047).
+src/optionsr/sleeves/H2/raf_full/spec.yaml:9:# (tests/sleeves/H2/test_raf_full_components.py): the deck's own textbook
+src/optionsr/sleeves/H2/raf_full/spec.yaml:14:# feature_registry/strategy_charter_v2/H2/raf_full.yaml
+src/optionsr/sleeves/H2/raf_full/spec.yaml:22:# RAF-fast (the H1 short-hold variant) is its own later PR.
+src/optionsr/sleeves/H2/raf_full/spec.yaml:25:book: H2
+src/optionsr/sleeves/H2/raf_full/spec.yaml:32:# .CHAIN_UNIVERSE by tests/sleeves/H2/test_raf_full_spec.py (single
+src/optionsr/sleeves/H2/raf_full/__init__.py:1:"""RAF-full exhaustion system sleeve — H2 weekly book (PR-SYS-RAF-047).
+src/optionsr/sleeves/H2/raf_full/__init__.py:10:— the deck's sell-side mirror is a future system variant (RAF-fast, the H1
+src/optionsr/sleeves/H2/raf_full/__init__.py:17:  ``feature_registry/strategy_charter_v2/H2/raf_full.yaml``, hash-pinned
+src/optionsr/sleeves/H2/raf_full/__init__.py:25:Tests live under ``tests/sleeves/H2/`` (the repo-wide ``testpaths`` root, so
+src/optionsr/sleeves/H2/raf_full/features.py:30:   (pinned by tests/sleeves/H2/test_raf_full_components.py).
+src/optionsr/sleeves/H2/raf_full/features.py:36:truncation-invariance bar by ``tests/sleeves/H2/test_raf_full_truncation.py``
+src/optionsr/sleeves/H2/raf_full/primary_model.py:16:is pinned by ``tests/sleeves/H2/test_raf_full_components.py`` (the mandatory
+src/optionsr/sleeves/H2/raf_full/primary_model.py:40:from optionsr.sleeves.H2.raf_full.features import FEATURE_COLUMNS, compute_features
+src/optionsr/sleeves/H2/__init__.py:1:"""H2 — the weekly book (~1-2 week expected hold). LOCK-034 D1 layout.
+src/optionsr/sleeves/H2/__init__.py:6:Each system lives in its own subpackage (e.g. ``H2/weekly_wires/``) added by
+src/optionsr/sleeves/H2/__init__.py:10:``feature_registry/strategy_charter_v2/H2/``.
+src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml:1:# Squeeze-Ultra system spec — H3 position book (PR-SYS-SQUEEZE-043).
+src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml:10:# feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
+src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml:17:book: H3
+src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml:24:# .CHAIN_UNIVERSE by tests/sleeves/H3/test_squeeze_ultra_spec.py (single
+src/optionsr/sleeves/H3/squeeze_ultra/__init__.py:1:"""Squeeze-Ultra system sleeve — H3 position book (PR-SYS-SQUEEZE-043).
+src/optionsr/sleeves/H3/squeeze_ultra/__init__.py:13:  ``feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml``, hash-pinned
+src/optionsr/sleeves/H3/squeeze_ultra/__init__.py:20:Tests live under ``tests/sleeves/H3/`` (the repo-wide ``testpaths`` root, so
+src/optionsr/sleeves/H3/squeeze_ultra/features.py:28:truncation-invariance bar by ``tests/sleeves/H3/test_squeeze_ultra_truncation.py``
+src/optionsr/sleeves/H3/squeeze_ultra/primary_model.py:36:from optionsr.sleeves.H3.squeeze_ultra.features import FEATURE_COLUMNS, compute_features
+src/optionsr/sleeves/H3/__init__.py:1:"""H3 — the position book (2-8 week expected hold). LOCK-034 D1 layout.
+src/optionsr/sleeves/H3/__init__.py:8:Each system lives in its own subpackage (e.g. ``H3/squeeze_ultra/``) added by
+src/optionsr/sleeves/H3/__init__.py:12:``feature_registry/strategy_charter_v2/H3/``.
+src/optionsr/sleeves/registry.py:17:function under the system's H-book package (``sleeves/H0..H3/<system>/``).
+src/optionsr/sleeves/registry.py:51:    """Lazy shim for the H3 Squeeze-Ultra score (PR-SYS-SQUEEZE-043).
+src/optionsr/sleeves/registry.py:57:    from optionsr.sleeves.H3.squeeze_ultra.primary_model import score_frame
+src/optionsr/sleeves/registry.py:63:    """Lazy shim for the H2 RAF-full score (PR-SYS-RAF-047).
+src/optionsr/sleeves/registry.py:69:    from optionsr.sleeves.H2.raf_full.primary_model import score_frame
+src/optionsr/sleeves/registry.py:75:    """Lazy shim for the H2 Weekly-Wires score (PR-SYS-WIRES-046).
+src/optionsr/sleeves/registry.py:81:    from optionsr.sleeves.H2.weekly_wires.primary_model import score_frame
+src/optionsr/sleeves/registry.py:89:    "squeeze_ultra": _squeeze_ultra_score_frame,  # H3 (PR-SYS-SQUEEZE-043)
+src/optionsr/sleeves/registry.py:90:    "raf_full": _raf_full_score_frame,  # H2 (PR-SYS-RAF-047)
+src/optionsr/sleeves/registry.py:91:    "weekly_wires": _weekly_wires_score_frame,  # H2 (PR-SYS-WIRES-046)
+src/optionsr/sleeves/S_FLOW_meta/config.yaml:1:# S_FLOW_meta — Phase-8 meta-labeler config (PR-M).
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:1:"""S_FLOW_meta sleeve — Phase-8 proof-of-concept meta-labeler (PR-M).
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:3:The "meta" in S_FLOW_meta refers to **meta-features** — f8 and f9 are
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:17:from optionsr.sleeves.S_FLOW_meta.model import SFlowMetaModel
+src/optionsr/sleeves/S_FLOW_meta/__init__.py:18:from optionsr.sleeves.S_FLOW_meta.universe import resolve_all_s_flow_eligible
+src/optionsr/sleeves/S_FLOW_meta/model.py:33:    """Read and validate ``S_FLOW_meta/config.yaml``.
+src/optionsr/sleeves/S_FLOW_meta/model.py:65:    ``S_FLOW_meta/config.yaml`` via :func:`_load_default_config`).
+src/optionsr/sleeves/A/meta_labeler.py:3:Mirrors ``sleeves/S_FLOW_meta/model.py`` (same frozen hyperparameters loaded
+src/optionsr/sleeves/A/meta_labeler.py:6:``bull_aligned``-onset side-model — not S_FLOW_meta's 3-class triple-barrier
+src/optionsr/sleeves/A/config.yaml:1:# Sleeve-A (Strategy 006) meta-labeler config — mirrors S_FLOW_meta/config.yaml
+src/optionsr/sleeves/A/config.yaml:5:# S_FLOW_meta's multi:softprob num_class=3 (which exists because that sleeve's
+src/optionsr/sleeves/A/config.yaml:17:n_trials: 2          # H1, H2 — DSR/minBTL deflate against N=2
+src/optionsr/sleeves/A/campaign.py:8:* **H0 (control)** — take every bull_aligned-onset event (raw v2 side-model,
+src/optionsr/sleeves/A/campaign.py:10:* **H1 / H2 (promotable, N=2)** — XGBoost binary take/pass over the feature
+src/optionsr/sleeves/A/campaign.py:43:from optionsr.sleeves.A.meta_labeler import SleeveAMetaLabeler
+src/optionsr/sleeves/A/campaign.py:152:    """H0 control: take ALL events (raw v2 side-model, no meta-labeler)."""
+src/optionsr/sleeves/A/campaign.py:172:        name="H0_baseline",
+src/optionsr/sleeves/A/campaign.py:376:    """Run one meta-labeling hypothesis (H1/H2) through CPCV + the LOCK-025 gate.
+src/optionsr/sleeves/_spec.py:4:``spec.yaml`` next to its score function (``sleeves/H0..H3/<system>/``); the
+src/optionsr/sleeves/_spec.py:46:_BOOKS = frozenset({"H0", "H1", "H2", "H3"})
+src/optionsr/sleeves/H1/__init__.py:1:"""H1 — the 2-4 day book (1-4 day expected hold). LOCK-034 D1 layout.
+src/optionsr/sleeves/H1/__init__.py:8:Each system lives in its own subpackage (e.g. ``H1/layups/``) added by its
+src/optionsr/sleeves/H1/__init__.py:12:``feature_registry/strategy_charter_v2/H1/``.
+src/optionsr/sleeves/H0/__init__.py:1:"""H0 — the 0DTE book (intraday expected hold). LOCK-034 D1 layout.
+src/optionsr/sleeves/H0/__init__.py:7:Each system lives in its own subpackage (e.g. ``H0/0dte_dir/``) added by its
+src/optionsr/sleeves/H0/__init__.py:11:``feature_registry/strategy_charter_v2/H0/``.
+src/optionsr/lib/afml/minbtl.py:4:number of observations needed to reject the null hypothesis ``H0: SR* <= 0``
+src/optionsr/lib/afml/minbtl.py:5:in favour of ``H1: SR* > target_sharpe`` given an observed Sharpe and the
+scripts/eod_backtester_greenlight.py:95:# S_FLOW_meta/config.yaml (model.seed). No other stochastic component exists in
+scripts/sleeve_A/run_underlying_diagnostic.py:4:writes no LOCK, adds 0 promotable trials. Re-runs the EXACT 006 H1 primary +
+scripts/sleeve_A/run_underlying_diagnostic.py:12:    `features.py` H1 set (94 indicator sub-parts + 7 S-IV; NO GEX).
+scripts/sleeve_A/run_underlying_diagnostic.py:21:    ONLY at trial_count=2 (apples-to-apples with 006 H1) — a "pass" here is NOT
+scripts/sleeve_A/run_underlying_diagnostic.py:37:from optionsr.sleeves.A.campaign import (
+scripts/sleeve_A/run_underlying_diagnostic.py:42:from optionsr.sleeves.A.events import (
+scripts/sleeve_A/run_underlying_diagnostic.py:47:from optionsr.sleeves.A.features import build_feature_matrix
+scripts/sleeve_A/run_underlying_diagnostic.py:130:    # 3. H1 feature set (94 indicator sub-parts + 7 S-IV; NO GEX).
+scripts/sleeve_A/run_beta_alpha_diagnostic.py:33:from optionsr.sleeves.A.beta_alpha import (
+scripts/sleeve_A/run_beta_alpha_diagnostic.py:42:from optionsr.sleeves.A.events import (
+scripts/sleeve_A/run_campaign.py:1:"""Run the Sleeve-A (Strategy 006) v2 meta-label campaign: H0, H1 (and H2 if GEX).
+scripts/sleeve_A/run_campaign.py:5:-> H0 baseline + H1/H2 CPCV gate runs. Writes artifacts to
+scripts/sleeve_A/run_campaign.py:22:from optionsr.sleeves.A.campaign import run_baseline, run_meta_hypothesis
+scripts/sleeve_A/run_campaign.py:23:from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+scripts/sleeve_A/run_campaign.py:24:from optionsr.sleeves.A.features import build_feature_matrix
+scripts/sleeve_A/run_campaign.py:57:    ap.add_argument("--with-h2", action="store_true", help="also run H2 (needs GEX features)")
+scripts/sleeve_A/run_campaign.py:112:    # --- 3. Optional GEX features (H2) --------------------------------------
+scripts/sleeve_A/run_campaign.py:135:        f"\nH0: n={h0.n_events} win%={h0.win_rate_all:.3f} sharpe={h0.post_cost_sharpe:.3f} dsr={h0.dsr:.4f}"
+scripts/sleeve_A/run_campaign.py:140:        "H1_indicators_siv",
+scripts/sleeve_A/run_campaign.py:150:        f"H1: n={h1.n_events} taken={h1.n_taken} auc={h1.auc} sharpe={h1.post_cost_sharpe:.3f} "
+scripts/sleeve_A/run_campaign.py:156:            "H2_indicators_siv_gex",
+scripts/sleeve_A/run_campaign.py:166:            f"H2: n={h2.n_events} taken={h2.n_taken} auc={h2.auc} sharpe={h2.post_cost_sharpe:.3f} "
+scripts/sleeve_A/build_events.py:16:from optionsr.sleeves.A.events import attach_triple_barrier_exits, compute_bull_onset_events
+scripts/compute_ship_metrics.py:35:from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel
+scripts/compute_ship_metrics.py:42:# — mirrors tests/sleeves/S_FLOW_meta/test_integration.py:243-246.
+scripts/compute_ship_metrics.py:44:    "S_FLOW_meta": SFlowMetaModel,
+scripts/compute_ship_metrics.py:81:            from optionsr.sleeves.S_FLOW_meta import resolve_all_s_flow_eligible
+scripts/compute_ship_metrics.py:124:    parser.add_argument("--sleeve", required=True, help="sleeve name (e.g. S_FLOW_meta)")
+scripts/lint_quant_charter.py:191:            "required H1 missing: '# Quant Charter — <quant_id>'"
+tests/pipeline/test_ship_metrics.py:293:        sleeve="S_FLOW_meta",
+tests/pipeline/test_ship_metrics.py:311:        sleeve="S_FLOW_meta",
+tests/pipeline/test_models.py:207:        sleeve="S_FLOW_meta",
+tests/pipeline/test_models.py:271:            sleeve="S_FLOW_meta",
+tests/swarm/test_guild_check.py:15:        ("lead-a", "src/optionsr/sleeves/A.py", True),
+tests/swarm/test_guild_check.py:18:        ("lead-infra", "src/optionsr/sleeves/A.py", False),  # case 2
+tests/strategies/test_strategy_005_meta_labeler.py:7:from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel
+tests/strategies/test_strategy_005_meta_labeler.py:15:        "Strategy 005 must mirror the S_FLOW_meta XGBoost template; "
+tests/strategies/test_strategy_005_sensitivity_sweep.py:61:    assert v.hypothesis == "H1_regime"
+tests/strategies/test_strategy_005_sensitivity_sweep.py:71:    assert v.hypothesis == "H2_calibration"
+tests/strategies/test_strategy_005_sensitivity_sweep.py:81:    assert v.hypothesis == "H3_universe"
+tests/indicators/tos/test_quant_pivots.py:157:    # H2 >= H1 >= O >= L1 >= L2 (sd term is non-negative)
+tests/indicators/tos/test_quant_pivots.py:187:    # position: +2 if >H2, else +1 if >H1, -1 if <L1, -2 if <L2, else 0; NaN warm-up
+tests/indicators/test_quant_pivots.py:59:        # H2 >= H1 >= period_open >= L1 >= L2 by construction (positive
+tests/indicators/test_quant_pivots.py:84:        # With sd_mult=2.0, H2 should sit further from H1 than at default.
+tests/indicators/test_quant_pivots.py:99:        # gap is independent. So with sd=0 we expect H2 == H1.
+tests/indicators/test_quant_pivots.py:110:        # Perturbing today's high/low/close MUST NOT change today's H1/H2/L1/L2,
+tests/agents/research/test_loop_team_wiring.py:101:        hypothesis_id="H1",
+tests/agents/research/test_loop_team_wiring.py:111:        hypothesis_id="H1",
+tests/agents/research/test_edge_backlog.py:219:    must match sleeves/H3/squeeze_ultra/spec.yaml (the amended grid
+tests/agents/research/test_edge_backlog.py:247:    sleeves/H3/squeeze_ultra/spec.yaml pre-registers buy ~Δ40 / sell ~Δ20 at
+tests/agents/research/test_edge_backlog.py:270:    """The H2 RAF-full system_primary backlog entry mirrors its pre-registered spec.
+tests/agents/research/test_edge_backlog.py:274:    must match sleeves/H2/raf_full/spec.yaml (grid [50, 55, 60, 65, 70] from
+tests/agents/research/test_edge_backlog.py:300:    sleeves/H2/raf_full/spec.yaml pre-registers an OTM call debit spread,
+tests/agents/research/test_edge_backlog.py:324:    sleeves/H2/weekly_wires/spec.yaml pre-registers short ~|Δ|0.30 /
+tests/agents/research/test_edge_backlog.py:346:    # system-PR order: EDGE-01 (moratorium), EDGE-13 (H3 squeeze), EDGE-14
+tests/agents/research/test_edge_backlog.py:347:    # (H2 RAF-full), EDGE-15 (H2 weekly wires), then the generic seeds.
+tests/agents/research/test_campaign_runner_dedup.py:150:            hypothesis_id="H1",
+tests/agents/research/test_dispatch_table.py:208:    from optionsr.sleeves.A.debit_vertical_sim import simulate_debit_vertical_pnl
+tests/agents/research/test_dispatch_table.py:268:    from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+tests/agents/research/test_cemetery_lifts.py:207:        hypothesis_id="H1",
+tests/agents/research/test_cemetery_lifts.py:217:                hypothesis_id="H1",
+tests/agents/research/test_system_campaign_e2e.py:36:    "book": "H1",
+tests/agents/research/test_loop.py:97:        hypothesis_id="H1",
+tests/agents/research/test_loop.py:107:        hypothesis_id="H1",
+tests/agents/research/test_reports.py:24:        hypothesis_id="H1",
+tests/agents/research/test_reports.py:35:        hypothesis_id="H1",
+tests/agents/research/test_board.py:86:        hypothesis_id="H1", sleeve_id="A", edge_id="edge-2", mechanism="vrp persists", as_of=_NOW
+tests/agents/research/memo/test_charts.py:63:        hypothesis_id="H0",
+tests/agents/research/memo/test_empirics.py:104:        hypothesis_id="H0",
+tests/agents/research/test_campaign_runner_system_seam.py:46:        hypothesis_id="H1",
+tests/agents/research/test_reports_upgrade.py:5:chart_dir. Asserts the report file exists, carries all nine H2 sections, and that
+tests/agents/research/test_loop_coverage_routing.py:101:        hypothesis_id="H1",
+tests/agents/research/test_loop_coverage_routing.py:111:        hypothesis_id="H1",
+tests/agents/research/test_campaign_runner.py:32:        hypothesis_id="H1",
+tests/sleeves/H2/test_weekly_wires_e2e.py:3:The REAL pre-registered spec (sleeves/H2/weekly_wires/spec.yaml — a
+tests/sleeves/H2/test_weekly_wires_e2e.py:38:from optionsr.sleeves.H2.weekly_wires.primary_model import score_frame
+tests/sleeves/H2/test_weekly_wires_e2e.py:41:_SLEEVE_SPEC = _REPO_ROOT / "src/optionsr/sleeves/H2/weekly_wires/spec.yaml"
+tests/sleeves/H2/test_raf_full_truncation.py:20:from optionsr.sleeves.H2.raf_full.features import FEATURE_COLUMNS, compute_features
+tests/sleeves/H2/test_raf_full_truncation.py:21:from optionsr.sleeves.H2.raf_full.primary_model import compose_score
+tests/sleeves/H2/test_raf_full_e2e.py:3:The REAL pre-registered spec (sleeves/H2/raf_full/spec.yaml — a threshold
+tests/sleeves/H2/test_raf_full_e2e.py:31:from optionsr.sleeves.H2.raf_full.primary_model import score_frame
+tests/sleeves/H2/test_raf_full_e2e.py:34:_SLEEVE_SPEC = _REPO_ROOT / "src/optionsr/sleeves/H2/raf_full/spec.yaml"
+tests/sleeves/H2/test_raf_full_components.py:17:from optionsr.sleeves.H2.raf_full.features import (
+tests/sleeves/H2/test_raf_full_components.py:23:from optionsr.sleeves.H2.raf_full.primary_model import compose_score
+tests/sleeves/H2/test_weekly_wires_spec.py:5:``feature_registry/strategy_charter_v2/H2/``, and a SHA-256 pin in
+tests/sleeves/H2/test_weekly_wires_spec.py:22:from optionsr.sleeves.H2.weekly_wires.primary_model import (
+tests/sleeves/H2/test_weekly_wires_spec.py:30:_SLEEVE_SPEC = _REPO_ROOT / "src/optionsr/sleeves/H2/weekly_wires/spec.yaml"
+tests/sleeves/H2/test_weekly_wires_spec.py:31:_ETCHED = _REPO_ROOT / "feature_registry/strategy_charter_v2/H2/weekly_wires.yaml"
+tests/sleeves/H2/test_weekly_wires_spec.py:38:    assert spec.book == "H2"
+tests/sleeves/H2/test_weekly_wires_spec.py:67:    assert _ETCHED.exists(), "etch the spec under feature_registry/strategy_charter_v2/H2/"
+tests/sleeves/H2/test_weekly_wires_spec.py:75:        if match and match.group(2).endswith("strategy_charter_v2/H2/weekly_wires.yaml"):
+tests/sleeves/H2/test_raf_full_spec.py:4:copy under ``feature_registry/strategy_charter_v2/H2/`` is byte-identical and
+tests/sleeves/H2/test_raf_full_spec.py:19:from optionsr.sleeves.H2.raf_full.primary_model import SCORE_COLUMNS, WEIGHTS
+tests/sleeves/H2/test_raf_full_spec.py:23:_SLEEVE_SPEC = _REPO_ROOT / "src/optionsr/sleeves/H2/raf_full/spec.yaml"
+tests/sleeves/H2/test_raf_full_spec.py:24:_ETCHED = _REPO_ROOT / "feature_registry/strategy_charter_v2/H2/raf_full.yaml"
+tests/sleeves/H2/test_raf_full_spec.py:31:    assert spec.book == "H2"
+tests/sleeves/H2/test_raf_full_spec.py:67:        if m and m.group(2).endswith("strategy_charter_v2/H2/raf_full.yaml"):
+tests/sleeves/H2/test_raf_full_spec.py:93:    from optionsr.sleeves.H2.raf_full.primary_model import score_frame
+tests/sleeves/H2/test_weekly_wires_truncation.py:21:from optionsr.sleeves.H2.weekly_wires.features import FEATURE_COLUMNS, compute_features
+tests/sleeves/H2/test_weekly_wires_truncation.py:22:from optionsr.sleeves.H2.weekly_wires.primary_model import compose_score
+tests/sleeves/H2/test_weekly_wires_truncation.py:204:    import optionsr.sleeves.H2.weekly_wires.features as feat
+tests/sleeves/H2/test_weekly_wires_components.py:19:from optionsr.sleeves.H2.weekly_wires.features import (
+tests/sleeves/H2/test_weekly_wires_components.py:27:from optionsr.sleeves.H2.weekly_wires.primary_model import compose_score
+tests/sleeves/H3/test_squeeze_ultra_e2e.py:3:The REAL pre-registered spec (sleeves/H3/squeeze_ultra/spec.yaml — since
+tests/sleeves/H3/test_squeeze_ultra_e2e.py:31:from optionsr.sleeves.H3.squeeze_ultra.primary_model import score_frame
+tests/sleeves/H3/test_squeeze_ultra_e2e.py:34:_SLEEVE_SPEC = _REPO_ROOT / "src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml"
+tests/sleeves/H3/test_squeeze_ultra_spec.py:4:copy under ``feature_registry/strategy_charter_v2/H3/`` is byte-identical and
+tests/sleeves/H3/test_squeeze_ultra_spec.py:19:from optionsr.sleeves.H3.squeeze_ultra.primary_model import SCORE_COLUMNS, WEIGHTS
+tests/sleeves/H3/test_squeeze_ultra_spec.py:23:_SLEEVE_SPEC = _REPO_ROOT / "src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml"
+tests/sleeves/H3/test_squeeze_ultra_spec.py:24:_ETCHED = _REPO_ROOT / "feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml"
+tests/sleeves/H3/test_squeeze_ultra_spec.py:31:    assert spec.book == "H3"
+tests/sleeves/H3/test_squeeze_ultra_spec.py:69:        if m and m.group(2).endswith("strategy_charter_v2/H3/squeeze_ultra.yaml"):
+tests/sleeves/H3/test_squeeze_ultra_spec.py:95:    from optionsr.sleeves.H3.squeeze_ultra.primary_model import score_frame
+tests/sleeves/H3/test_squeeze_ultra_components.py:15:from optionsr.sleeves.H3.squeeze_ultra.features import (
+tests/sleeves/H3/test_squeeze_ultra_components.py:22:from optionsr.sleeves.H3.squeeze_ultra.primary_model import compose_score
+tests/sleeves/H3/test_squeeze_ultra_truncation.py:20:from optionsr.sleeves.H3.squeeze_ultra.features import FEATURE_COLUMNS, compute_features
+tests/sleeves/H3/test_squeeze_ultra_truncation.py:21:from optionsr.sleeves.H3.squeeze_ultra.primary_model import compose_score
+tests/sleeves/test_spec.py:28:    "book": "H1",
+tests/sleeves/test_spec.py:51:    assert spec.book == "H1"
+tests/sleeves/test_spec.py:59:        spec.book = "H2"  # type: ignore[misc]
+tests/sleeves/test_spec.py:200:    for book in ("H0", "H1", "H2", "H3"):
+tests/sleeves/S_FLOW_meta/test_model.py:21:from optionsr.sleeves.S_FLOW_meta.model import SFlowMetaModel
+tests/sleeves/S_FLOW_meta/conftest.py:1:"""Synthetic fixtures for S_FLOW_meta integration tests (PR-M).
+tests/sleeves/S_FLOW_meta/test_integration.py:1:"""End-to-end integration tests for S_FLOW_meta (PR-M).
+tests/sleeves/S_FLOW_meta/test_integration.py:30:from optionsr.sleeves.S_FLOW_meta import SFlowMetaModel, resolve_all_s_flow_eligible
+tests/sleeves/S_FLOW_meta/test_integration.py:250:        sleeve="S_FLOW_meta",
+tests/sleeves/S_FLOW_meta/test_integration.py:258:    assert ship_report.sleeve == "S_FLOW_meta"
+tests/sleeves/A/test_debit_vertical_sim.py:16:from optionsr.sleeves.A.debit_vertical_sim import (
+tests/sleeves/A/test_beta_alpha.py:8:from optionsr.sleeves.A.beta_alpha import (
+tests/sleeves/A/test_new_sims_smoke.py:19:from optionsr.sleeves.A.call_credit_vertical_sim import (
+tests/sleeves/A/test_new_sims_smoke.py:23:from optionsr.sleeves.A.long_call_sim import LongCallSimSkip, simulate_long_call_pnl
+tests/sleeves/A/test_new_sims_smoke.py:24:from optionsr.sleeves.A.long_put_sim import LongPutSimSkip, simulate_long_put_pnl
+tests/sleeves/A/test_new_sims_smoke.py:25:from optionsr.sleeves.A.put_credit_vertical_sim import (
+tests/sleeves/A/test_new_sims_smoke.py:29:from optionsr.sleeves.A.put_debit_vertical_sim import (
+tests/sleeves/A/test_campaign.py:8:from optionsr.sleeves.A.campaign import (
+tests/sleeves/A/test_campaign.py:43:    assert res.name == "H0_baseline"
+tests/sleeves/A/test_campaign.py:56:        "H1_test", feats, win, ret, _events(n), trial_count=2, compute_importance=False
+tests/sleeves/A/test_campaign.py:58:    assert res.name == "H1_test"
+tests/sleeves/A/test_events.py:8:from optionsr.sleeves.A.events import attach_triple_barrier_exits, compute_bull_onset_events
+tests/sleeves/A/test_meta_labeler.py:8:from optionsr.sleeves.A.meta_labeler import SleeveAMetaLabeler
+tests/scripts/conftest.py:2:chain helpers from tests/sleeves/S_FLOW_meta/conftest.py.
+tests/scripts/conftest.py:16:from tests.sleeves.S_FLOW_meta.conftest import (
+tests/scripts/test_compute_ship_metrics.py:73:            "S_FLOW_meta",
+tests/scripts/test_compute_ship_metrics.py:128:    assert payload["sleeve"] == "S_FLOW_meta"
+tests/scripts/test_compute_ship_metrics.py:175:            "S_FLOW_meta",
+tests/scripts/test_compute_ship_metrics.py:215:            "S_FLOW_meta",
+tests/registry/test_promote.py:436:_H1 = "74127b253b593cf1e46818eea79d7e4a3c8d2e4deb97eae16211f9204ba9bdf6"
+tests/registry/test_promote.py:437:_H2 = "f3a8ca132da02466f150f27d45aacc367dfe1a7978e4d50e61e63e028afbbba4"
+tests/registry/test_promote.py:438:_H3 = "67252e05509295fbfa3e23a519d10392bea19f532df5beafc38c3780fbbb8d67"
+tests/registry/test_promote.py:557:                f"model.joblib={_H1}",
+tests/registry/test_promote.py:558:                f"model.joblib={_H2}",
+tests/registry/test_promote.py:570:        promote_mod._validate_artifact_sha256([f"sub/model.joblib={_H1}"])
+tests/registry/test_promote.py:582:        "hmm.pkl": _H1,
+tests/registry/test_promote.py:583:        "lightgbm.txt": _H2,
+tests/registry/test_promote.py:584:        "standardizer.pkl": _H3,
+tests/registry/test_promote.py:600:    assert entry["artifact_sha256"]["hmm.pkl"] == _H1
+tests/registry/test_promote.py:601:    assert entry["artifact_sha256"]["lightgbm.txt"] == _H2
+tests/registry/test_promote.py:602:    assert entry["artifact_sha256"]["standardizer.pkl"] == _H3
+tests/registry/test_promote.py:710:        artifact_sha256={"hmm.pkl": _H1, "lightgbm.txt": _H2},
+tests/registry/test_promote.py:728:        artifact_sha256={"standardizer.pkl": _H3},
+tests/registry/test_promote.py:734:    assert after["artifact_sha256"]["standardizer.pkl"] == _H3
+tests/registry/test_promote.py:736:    assert after["artifact_sha256"]["hmm.pkl"] == _H1
+tests/registry/test_promote.py:737:    assert after["artifact_sha256"]["lightgbm.txt"] == _H2
+tests/registry/test_promote.py:861:        f"      a.pkl: {_H1}\n"
+tests/registry/test_promote.py:862:        f"      b.pkl: {_H2}\n"
+tests/registry/test_promote.py:889:        artifact_sha256={"a.pkl": _H3, "c.pkl": _H3},
+tests/registry/test_promote.py:894:    assert sha["a.pkl"] == _H3  # updated
+tests/registry/test_promote.py:895:    assert sha["b.pkl"] == _H2  # preserved (not mentioned)
+tests/registry/test_promote.py:896:    assert sha["c.pkl"] == _H3  # new
+tests/registry/test_promote.py:1007:        artifact_sha256={"extra.pkl": _H3},
+tests/registry/test_promote.py:1017:            f"extra.pkl={_H3}",
+tests/registry/test_promote.py:1127:        artifact_sha256={"hmm.pkl": _H1},
+tests/registry/test_promote.py:1223:        artifact_sha256={"hmm.pkl": _H1},
+tests/data/test_secret_scan.py:23:_FAKE_AKIA = "AKIA" + "ABCDEFGH12345678"
+docs/design/phase8.md:84:**Status: PARTIAL.** Directories exist for `A`, `A2`, `A_195`, `B1`, `B3`, `D`, `I39`, `I78`, `M`, `MR`, `QB`, `_0DTE`, `_regime` — but these are **strategy** sleeves (consumers), not signal sleeves. Phase 8 ships the *meta-labeler*, which is a per-signal-sleeve concept, not a per-strategy-sleeve concept. The `ship-rule.yml` "detect which sleeves changed" step currently scans `src/optionsr/sleeves/*/` — Phase 8 must extend this to also scan `src/optionsr/signals/*/`, or pivot the meta-labeler under `src/optionsr/sleeves/`. **Recommended: ship the meta-labeler under `src/optionsr/sleeves/` per signal sleeve (e.g. `sleeves/S_FLOW_meta/`), so `ship-rule.yml`'s existing sleeve discovery works unchanged.**
+docs/design/phase8.md:96:| `src/optionsr/sleeves/S_<X>_meta/__init__.py`     | One meta-labeler per signal sleeve (proof-of-concept: `S_FLOW_meta` only in Phase 8) |
+docs/design/phase8.md:104:| `tests/sleeves/S_FLOW_meta/test_model.py`         | Meta-labeler fits & scores on a synthetic fixture |
+docs/design/phase8.md:170:  "sleeve": "S_FLOW_meta",
+docs/design/phase8.md:550:    # _meta suffix because the meta-labeler lives in sleeves/S_FLOW_meta/ even when triggered by signals/S_FLOW/ changes
+docs/design/phase8.md:559:## 10. The proof-of-concept meta-labeler — `src/optionsr/sleeves/S_FLOW_meta/`
+docs/design/phase8.md:615:| **PR-M** | S_FLOW_meta sleeve | `sleeves/S_FLOW_meta/*`, `tests/sleeves/S_FLOW_meta/*` | Yes — but ship-rule is still a no-op until PR-N lands the CLI |
+docs/design/phase8.md:652:optionsr.sleeves.S_FLOW_meta CAN import from:
+docs/design/phase8.md:675:3. **Universe scope for PR-M.** ✅ **Full 113-ticker universe**, filtered by `signal_eligibility_defaults` from `config/universe.yaml`. For S_FLOW this is ~99 eligible tickers (excludes optionsrr_macro and optionsrr_index_vol buckets). The `ALL_S_FLOW_ELIGIBLE` resolver in `sleeves/S_FLOW_meta/config.yaml` does this lookup.
+
+## Guild files exact
+src/optionsr/agents/swarm/queue.py:12:guild may claim its order.
+src/optionsr/agents/swarm/queue.py:21:from optionsr.agents.swarm.work_order import Guild, WorkOrder
+src/optionsr/agents/swarm/queue.py:26:    "GuildMismatchError",
+src/optionsr/agents/swarm/queue.py:48:class GuildMismatchError(RuntimeError):
+src/optionsr/agents/swarm/queue.py:49:    """A guild tried to claim a WorkOrder routed to a different guild."""
+src/optionsr/agents/swarm/queue.py:101:    def peek(self, guild: Guild | None = None) -> WorkOrder | None:
+src/optionsr/agents/swarm/queue.py:102:        """The oldest still-``queued`` order (optionally for one guild), or None.
+src/optionsr/agents/swarm/queue.py:114:            if guild is not None and wo.guild != guild:
+src/optionsr/agents/swarm/queue.py:123:        """Atomically claim a queued order for ``owner`` (its guild).
+src/optionsr/agents/swarm/queue.py:125:        Raises :class:`GuildMismatchError` if ``owner`` is not the order's guild,
+src/optionsr/agents/swarm/queue.py:130:        if owner != wo.guild:
+src/optionsr/agents/swarm/queue.py:131:            raise GuildMismatchError(
+src/optionsr/agents/swarm/queue.py:132:                f"{owner!r} may not claim WorkOrder {work_order_id} routed to {wo.guild!r}"
+src/optionsr/agents/swarm/queue.py:163:        A guild that hits an allow-list wall self-reports here with a
+src/optionsr/agents/swarm/queue.py:164:        ``requires_other_guild`` reason rather than touching foreign paths.
+src/optionsr/agents/swarm/queue.py:184:def peek(guild: Guild | None = None) -> WorkOrder | None:
+src/optionsr/agents/swarm/queue.py:185:    return _DEFAULT.peek(guild)
+src/optionsr/agents/swarm/dispatch.py:3:Polls the WorkOrder queue and spawns a Lead for each unclaimed order whose guild
+src/optionsr/agents/swarm/dispatch.py:4:is free (≤ 1 Lead per guild). Everything is logged to
+src/optionsr/agents/swarm/dispatch.py:25:from optionsr.agents.swarm.launcher import GuildBusyError, LeadInvocation, spawn_lead
+src/optionsr/agents/swarm/dispatch.py:27:from optionsr.agents.swarm.work_order import GUILDS
+src/optionsr/agents/swarm/dispatch.py:44:# Guild lock TTL: a lock older than this (in hours) is considered stale regardless
+src/optionsr/agents/swarm/dispatch.py:77:    """Return True if the guild lock at *lock* is stale.
+src/optionsr/agents/swarm/dispatch.py:123:def _guild_busy(
+src/optionsr/agents/swarm/dispatch.py:124:    guild: str,
+src/optionsr/agents/swarm/dispatch.py:130:    """Return True iff a live guild lock exists for *guild*.
+src/optionsr/agents/swarm/dispatch.py:135:    lock = lock_dir / f"{guild}.lock"
+src/optionsr/agents/swarm/dispatch.py:153:                correlation_id=guild,
+src/optionsr/agents/swarm/dispatch.py:154:                guild=guild,
+src/optionsr/agents/swarm/dispatch.py:173:    """One dispatch pass: for each free guild, claim+spawn its oldest queued order.
+src/optionsr/agents/swarm/dispatch.py:184:    for guild in GUILDS:
+src/optionsr/agents/swarm/dispatch.py:185:        if _guild_busy(guild, lock_dir, log_path=log_path):
+src/optionsr/agents/swarm/dispatch.py:187:        wo = q.peek(guild)
+src/optionsr/agents/swarm/dispatch.py:191:            result = spawn(guild, wo.id, worktree_root=worktree_root, queue=q, dry_run=dry_run)
+src/optionsr/agents/swarm/dispatch.py:192:        except GuildBusyError:
+src/optionsr/agents/swarm/dispatch.py:196:            _log(f"{now} DRY dispatch {guild} {wo.id}: {result.command_preview()}", log_path)
+src/optionsr/agents/swarm/dispatch.py:198:            _log(f"{now} dispatch {guild} {wo.id}", log_path)
+src/optionsr/agents/swarm/__init__.py:5:works inside its own git worktree under a per-guild path allow-list (enforced by
+src/optionsr/agents/swarm/__init__.py:6:``.claude/hooks/guild-check.sh``), and opens a PR — **never** self-merging.
+src/optionsr/agents/swarm/__init__.py:9:launcher, and the guild-allow-list checker. Wiring the research loop to *emit*
+src/optionsr/agents/swarm/__init__.py:24:from optionsr.agents.swarm.work_order import GUILDS, WorkOrder
+src/optionsr/agents/swarm/__init__.py:27:    "GUILDS",
+src/optionsr/agents/swarm/spawn.py:7:``ACTIVE_GUILD`` in the env, without creating a worktree or spawning anything.
+src/optionsr/agents/swarm/spawn.py:42:        wo.guild,
+src/optionsr/agents/swarm/spawn.py:57:        print(f"# env ACTIVE_GUILD={result.env.get('ACTIVE_GUILD')}")
+src/optionsr/agents/swarm/spawn.py:61:    queue.claim(wo.id, wo.guild)
+src/optionsr/agents/swarm/spawn.py:62:    print(f"spawned {wo.guild} Lead for {wo.id} (pid {result.pid})")
+src/optionsr/agents/swarm/work_order.py:22:    "GUILDS",
+src/optionsr/agents/swarm/work_order.py:23:    "Guild",
+src/optionsr/agents/swarm/work_order.py:29:# The six swarm guild identities. lead-a/b/c are the Quants sub-leads (they share
+src/optionsr/agents/swarm/work_order.py:31:# are the Devs leads. Mirrored in ``.claude/guild_allowlists.yaml``.
+src/optionsr/agents/swarm/work_order.py:32:Guild = Literal["lead-a", "lead-b", "lead-c", "lead-platform", "lead-infra", "lead-runtime"]
+src/optionsr/agents/swarm/work_order.py:33:GUILDS: tuple[Guild, ...] = (
+src/optionsr/agents/swarm/work_order.py:66:    """One unit of swarm work, routed to exactly one guild.
+src/optionsr/agents/swarm/work_order.py:68:    ``owner_lead`` MUST equal ``guild`` (the lead that owns a guild *is* that
+src/optionsr/agents/swarm/work_order.py:69:    guild for routing purposes); a mismatch is a construction error. ``result``
+src/optionsr/agents/swarm/work_order.py:79:    guild: Guild
+src/optionsr/agents/swarm/work_order.py:89:    def _owner_matches_guild(self) -> WorkOrder:
+src/optionsr/agents/swarm/work_order.py:90:        if self.owner_lead != self.guild:
+src/optionsr/agents/swarm/work_order.py:92:                f"owner_lead {self.owner_lead!r} must match guild {self.guild!r}"
+src/optionsr/agents/swarm/work_order.py:103:        field, wrong type, or owner/guild mismatch."""
+src/optionsr/agents/swarm/launcher.py:1:"""Spawn a guild Lead as an autonomous Claude Code subprocess.
+src/optionsr/agents/swarm/launcher.py:4:- ``ACTIVE_GUILD`` exported (the guild hook reads it),
+src/optionsr/agents/swarm/launcher.py:8:  self-merge", and the requires-other-guild escape hatch.
+src/optionsr/agents/swarm/launcher.py:10:Concurrency: ≤ 1 Lead per guild (an ``O_EXCL`` lock under
+src/optionsr/agents/swarm/launcher.py:11:``optionsr_logs/work_orders/_locks/<guild>.lock``).
+src/optionsr/agents/swarm/launcher.py:28:from optionsr.agents.swarm.guild_check import load_allowlists
+src/optionsr/agents/swarm/launcher.py:30:from optionsr.agents.swarm.work_order import GUILDS, WorkOrder
+src/optionsr/agents/swarm/launcher.py:33:    "GuildBusyError",
+src/optionsr/agents/swarm/launcher.py:41:_GUILD_HOOK = _REPO_ROOT / ".claude" / "hooks" / "guild-check.sh"
+src/optionsr/agents/swarm/launcher.py:86:# the per-worktree guild-check.sh hook gates pre-commit/pre-push by allowlist,
+src/optionsr/agents/swarm/launcher.py:91:class GuildBusyError(RuntimeError):
+src/optionsr/agents/swarm/launcher.py:92:    """A Lead for this guild is already active (the guild lock is held)."""
+src/optionsr/agents/swarm/launcher.py:99:    guild: str
+src/optionsr/agents/swarm/launcher.py:110:        return f"ACTIVE_GUILD={self.env.get('ACTIVE_GUILD')} " + " ".join(shown)
+src/optionsr/agents/swarm/launcher.py:113:def _guild_role(guild: str, allowlists: dict[str, dict[str, object]]) -> str:
+src/optionsr/agents/swarm/launcher.py:114:    spec = allowlists.get(guild, {})
+src/optionsr/agents/swarm/launcher.py:116:    return str(role) if role else guild
+src/optionsr/agents/swarm/launcher.py:120:    guild: str, wo: WorkOrder, allowlists: dict[str, dict[str, object]] | None = None
+src/optionsr/agents/swarm/launcher.py:122:    """The guild-pinning system prompt (A1.2 + the A1.4 no-merge clause)."""
+src/optionsr/agents/swarm/launcher.py:124:    if guild not in al:
+src/optionsr/agents/swarm/launcher.py:125:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:126:    spec = al[guild]
+src/optionsr/agents/swarm/launcher.py:129:    role = _guild_role(guild, al)
+src/optionsr/agents/swarm/launcher.py:134:            f"You are {guild} ({role}), an autonomous Lead in the OptionsRR build swarm.",
+src/optionsr/agents/swarm/launcher.py:149:            f"   optionsr.agents.swarm.queue.fail({wo.id!r}, 'requires_other_guild: <path> -> <guild>')",
+src/optionsr/agents/swarm/launcher.py:150:            "   and state which guild must take it.",
+src/optionsr/agents/swarm/launcher.py:187:    guild: str,
+src/optionsr/agents/swarm/launcher.py:199:    if guild not in GUILDS:
+src/optionsr/agents/swarm/launcher.py:200:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:201:    system_prompt = build_system_prompt(guild, wo, allowlists)
+src/optionsr/agents/swarm/launcher.py:220:    env["ACTIVE_GUILD"] = guild  # the hook reads this
+src/optionsr/agents/swarm/launcher.py:230:        guild=guild,
+src/optionsr/agents/swarm/launcher.py:244:def _acquire_guild_lock(guild: str, lock_dir: Path, work_order_id: str = "") -> Path:
+src/optionsr/agents/swarm/launcher.py:246:    lock = lock_dir / f"{guild}.lock"
+src/optionsr/agents/swarm/launcher.py:257:        raise GuildBusyError(f"a {guild} Lead is already active ({lock})") from exc
+src/optionsr/agents/swarm/launcher.py:277:def _install_guild_hook(worktree: Path) -> None:
+src/optionsr/agents/swarm/launcher.py:278:    """Install the guild hook as the worktree's pre-commit/pre-push (worktree-scoped).
+src/optionsr/agents/swarm/launcher.py:289:        hook.write_text(f'#!/usr/bin/env bash\nexec "{_GUILD_HOOK}" {mode}\n', encoding="utf-8")
+src/optionsr/agents/swarm/launcher.py:306:    guild: str,
+src/optionsr/agents/swarm/launcher.py:320:    spawned); otherwise acquires the guild lock, creates the worktree, installs
+src/optionsr/agents/swarm/launcher.py:323:    if guild not in GUILDS:
+src/optionsr/agents/swarm/launcher.py:324:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:328:    worktree = Path(worktree_root) / f"lead-{guild}-{short}"
+src/optionsr/agents/swarm/launcher.py:329:    branch = f"lead/{guild}/{short}"
+src/optionsr/agents/swarm/launcher.py:332:        guild,
+src/optionsr/agents/swarm/launcher.py:343:    _acquire_guild_lock(guild, q.root / "_locks", wo.id)
+src/optionsr/agents/swarm/launcher.py:345:    _install_guild_hook(worktree)
+src/optionsr/agents/swarm/guild_check.py:1:"""Per-guild path allow-list enforcement (the swarm firewall).
+src/optionsr/agents/swarm/guild_check.py:3:A spawned Lead runs with ``ACTIVE_GUILD`` set; ``.claude/hooks/guild-check.sh``
+src/optionsr/agents/swarm/guild_check.py:8:**Closed-by-default:** a missing or unknown ``ACTIVE_GUILD`` is a hard fail. The
+src/optionsr/agents/swarm/guild_check.py:14:    python -m optionsr.agents.swarm.guild_check [PATH ...]        # explicit paths
+src/optionsr/agents/swarm/guild_check.py:15:    python -m optionsr.agents.swarm.guild_check --staged          # git diff --cached
+src/optionsr/agents/swarm/guild_check.py:16:    python -m optionsr.agents.swarm.guild_check --push [BASE]      # vs origin/main
+src/optionsr/agents/swarm/guild_check.py:18:Exit 0 = all changed paths allowed; exit 1 = a violation (or no/unknown guild).
+src/optionsr/agents/swarm/guild_check.py:35:    "GuildAllowlists",
+src/optionsr/agents/swarm/guild_check.py:42:# repo root = .../<repo>/src/optionsr/agents/swarm/guild_check.py -> parents[4]
+src/optionsr/agents/swarm/guild_check.py:45:GuildAllowlists = dict[str, dict[str, Any]]
+src/optionsr/agents/swarm/guild_check.py:49:    env = os.environ.get("GUILD_ALLOWLISTS")
+src/optionsr/agents/swarm/guild_check.py:52:    return _REPO_ROOT / ".claude" / "guild_allowlists.yaml"
+src/optionsr/agents/swarm/guild_check.py:56:def _load_cached(path_str: str) -> GuildAllowlists:
+src/optionsr/agents/swarm/guild_check.py:58:    guilds = data.get("guilds", {})
+src/optionsr/agents/swarm/guild_check.py:59:    if not isinstance(guilds, dict):
+src/optionsr/agents/swarm/guild_check.py:60:        raise ValueError(f"{path_str}: top-level 'guilds' mapping missing or malformed")
+src/optionsr/agents/swarm/guild_check.py:61:    return guilds
+src/optionsr/agents/swarm/guild_check.py:64:def load_allowlists(path: Path | str | None = None) -> GuildAllowlists:
+src/optionsr/agents/swarm/guild_check.py:65:    """Load and cache the guild → {allow, deny, carveouts} mapping."""
+src/optionsr/agents/swarm/guild_check.py:98:def is_allowed(path: str, guild_spec: dict[str, Any]) -> bool:
+src/optionsr/agents/swarm/guild_check.py:100:    allow = list(guild_spec.get("allow", [])) + list(guild_spec.get("carveouts", []))
+src/optionsr/agents/swarm/guild_check.py:101:    deny = list(guild_spec.get("deny", []))
+src/optionsr/agents/swarm/guild_check.py:108:    guild: str, paths: list[str], allowlists: GuildAllowlists | None = None
+src/optionsr/agents/swarm/guild_check.py:110:    """Return the subset of ``paths`` the ``guild`` may NOT write. Raises
+src/optionsr/agents/swarm/guild_check.py:111:    ``KeyError`` for an unknown guild (the caller maps that to a hard fail)."""
+src/optionsr/agents/swarm/guild_check.py:113:    if guild not in al:
+src/optionsr/agents/swarm/guild_check.py:114:        raise KeyError(guild)
+src/optionsr/agents/swarm/guild_check.py:115:    spec = al[guild]
+src/optionsr/agents/swarm/guild_check.py:129:    parser = argparse.ArgumentParser(prog="guild-check", description=__doc__)
+src/optionsr/agents/swarm/guild_check.py:134:    parser.add_argument("--allowlists", default=None, help="override guild_allowlists.yaml path")
+src/optionsr/agents/swarm/guild_check.py:137:    guild = os.environ.get("ACTIVE_GUILD", "").strip()
+src/optionsr/agents/swarm/guild_check.py:138:    if not guild:
+src/optionsr/agents/swarm/guild_check.py:139:        print("BLOCKED: ACTIVE_GUILD not set (closed-by-default)", file=sys.stderr)
+src/optionsr/agents/swarm/guild_check.py:143:    if guild not in allowlists:
+src/optionsr/agents/swarm/guild_check.py:145:            f"BLOCKED: ACTIVE_GUILD={guild} is not a known guild (closed-by-default)",
+src/optionsr/agents/swarm/guild_check.py:155:    bad = violations_for(guild, paths, allowlists)
+src/optionsr/agents/swarm/guild_check.py:158:            print(f"BLOCKED: guild={guild} attempted to write {p}", file=sys.stderr)
+src/optionsr/agents/swarm/queue.py:12:guild may claim its order.
+src/optionsr/agents/swarm/queue.py:21:from optionsr.agents.swarm.work_order import Guild, WorkOrder
+src/optionsr/agents/swarm/queue.py:26:    "GuildMismatchError",
+src/optionsr/agents/swarm/queue.py:48:class GuildMismatchError(RuntimeError):
+src/optionsr/agents/swarm/queue.py:49:    """A guild tried to claim a WorkOrder routed to a different guild."""
+src/optionsr/agents/swarm/queue.py:101:    def peek(self, guild: Guild | None = None) -> WorkOrder | None:
+src/optionsr/agents/swarm/queue.py:102:        """The oldest still-``queued`` order (optionally for one guild), or None.
+src/optionsr/agents/swarm/queue.py:114:            if guild is not None and wo.guild != guild:
+src/optionsr/agents/swarm/queue.py:123:        """Atomically claim a queued order for ``owner`` (its guild).
+src/optionsr/agents/swarm/queue.py:125:        Raises :class:`GuildMismatchError` if ``owner`` is not the order's guild,
+src/optionsr/agents/swarm/queue.py:130:        if owner != wo.guild:
+src/optionsr/agents/swarm/queue.py:131:            raise GuildMismatchError(
+src/optionsr/agents/swarm/queue.py:132:                f"{owner!r} may not claim WorkOrder {work_order_id} routed to {wo.guild!r}"
+src/optionsr/agents/swarm/queue.py:163:        A guild that hits an allow-list wall self-reports here with a
+src/optionsr/agents/swarm/queue.py:164:        ``requires_other_guild`` reason rather than touching foreign paths.
+src/optionsr/agents/swarm/queue.py:184:def peek(guild: Guild | None = None) -> WorkOrder | None:
+src/optionsr/agents/swarm/queue.py:185:    return _DEFAULT.peek(guild)
+src/optionsr/agents/swarm/dispatch.py:3:Polls the WorkOrder queue and spawns a Lead for each unclaimed order whose guild
+src/optionsr/agents/swarm/dispatch.py:4:is free (≤ 1 Lead per guild). Everything is logged to
+src/optionsr/agents/swarm/dispatch.py:25:from optionsr.agents.swarm.launcher import GuildBusyError, LeadInvocation, spawn_lead
+src/optionsr/agents/swarm/dispatch.py:27:from optionsr.agents.swarm.work_order import GUILDS
+src/optionsr/agents/swarm/dispatch.py:44:# Guild lock TTL: a lock older than this (in hours) is considered stale regardless
+src/optionsr/agents/swarm/dispatch.py:77:    """Return True if the guild lock at *lock* is stale.
+src/optionsr/agents/swarm/dispatch.py:123:def _guild_busy(
+src/optionsr/agents/swarm/dispatch.py:124:    guild: str,
+src/optionsr/agents/swarm/dispatch.py:130:    """Return True iff a live guild lock exists for *guild*.
+src/optionsr/agents/swarm/dispatch.py:135:    lock = lock_dir / f"{guild}.lock"
+src/optionsr/agents/swarm/dispatch.py:153:                correlation_id=guild,
+src/optionsr/agents/swarm/dispatch.py:154:                guild=guild,
+src/optionsr/agents/swarm/dispatch.py:173:    """One dispatch pass: for each free guild, claim+spawn its oldest queued order.
+src/optionsr/agents/swarm/dispatch.py:184:    for guild in GUILDS:
+src/optionsr/agents/swarm/dispatch.py:185:        if _guild_busy(guild, lock_dir, log_path=log_path):
+src/optionsr/agents/swarm/dispatch.py:187:        wo = q.peek(guild)
+src/optionsr/agents/swarm/dispatch.py:191:            result = spawn(guild, wo.id, worktree_root=worktree_root, queue=q, dry_run=dry_run)
+src/optionsr/agents/swarm/dispatch.py:192:        except GuildBusyError:
+src/optionsr/agents/swarm/dispatch.py:196:            _log(f"{now} DRY dispatch {guild} {wo.id}: {result.command_preview()}", log_path)
+src/optionsr/agents/swarm/dispatch.py:198:            _log(f"{now} dispatch {guild} {wo.id}", log_path)
+src/optionsr/agents/swarm/__init__.py:5:works inside its own git worktree under a per-guild path allow-list (enforced by
+src/optionsr/agents/swarm/__init__.py:6:``.claude/hooks/guild-check.sh``), and opens a PR — **never** self-merging.
+src/optionsr/agents/swarm/__init__.py:9:launcher, and the guild-allow-list checker. Wiring the research loop to *emit*
+src/optionsr/agents/swarm/__init__.py:24:from optionsr.agents.swarm.work_order import GUILDS, WorkOrder
+src/optionsr/agents/swarm/__init__.py:27:    "GUILDS",
+src/optionsr/agents/swarm/spawn.py:7:``ACTIVE_GUILD`` in the env, without creating a worktree or spawning anything.
+src/optionsr/agents/swarm/spawn.py:42:        wo.guild,
+src/optionsr/agents/swarm/spawn.py:57:        print(f"# env ACTIVE_GUILD={result.env.get('ACTIVE_GUILD')}")
+src/optionsr/agents/swarm/spawn.py:61:    queue.claim(wo.id, wo.guild)
+src/optionsr/agents/swarm/spawn.py:62:    print(f"spawned {wo.guild} Lead for {wo.id} (pid {result.pid})")
+src/optionsr/agents/swarm/work_order.py:22:    "GUILDS",
+src/optionsr/agents/swarm/work_order.py:23:    "Guild",
+src/optionsr/agents/swarm/work_order.py:29:# The six swarm guild identities. lead-a/b/c are the Quants sub-leads (they share
+src/optionsr/agents/swarm/work_order.py:31:# are the Devs leads. Mirrored in ``.claude/guild_allowlists.yaml``.
+src/optionsr/agents/swarm/work_order.py:32:Guild = Literal["lead-a", "lead-b", "lead-c", "lead-platform", "lead-infra", "lead-runtime"]
+src/optionsr/agents/swarm/work_order.py:33:GUILDS: tuple[Guild, ...] = (
+src/optionsr/agents/swarm/work_order.py:66:    """One unit of swarm work, routed to exactly one guild.
+src/optionsr/agents/swarm/work_order.py:68:    ``owner_lead`` MUST equal ``guild`` (the lead that owns a guild *is* that
+src/optionsr/agents/swarm/work_order.py:69:    guild for routing purposes); a mismatch is a construction error. ``result``
+src/optionsr/agents/swarm/work_order.py:79:    guild: Guild
+src/optionsr/agents/swarm/work_order.py:89:    def _owner_matches_guild(self) -> WorkOrder:
+src/optionsr/agents/swarm/work_order.py:90:        if self.owner_lead != self.guild:
+src/optionsr/agents/swarm/work_order.py:92:                f"owner_lead {self.owner_lead!r} must match guild {self.guild!r}"
+src/optionsr/agents/swarm/work_order.py:103:        field, wrong type, or owner/guild mismatch."""
+src/optionsr/agents/swarm/launcher.py:1:"""Spawn a guild Lead as an autonomous Claude Code subprocess.
+src/optionsr/agents/swarm/launcher.py:4:- ``ACTIVE_GUILD`` exported (the guild hook reads it),
+src/optionsr/agents/swarm/launcher.py:8:  self-merge", and the requires-other-guild escape hatch.
+src/optionsr/agents/swarm/launcher.py:10:Concurrency: ≤ 1 Lead per guild (an ``O_EXCL`` lock under
+src/optionsr/agents/swarm/launcher.py:11:``optionsr_logs/work_orders/_locks/<guild>.lock``).
+src/optionsr/agents/swarm/launcher.py:28:from optionsr.agents.swarm.guild_check import load_allowlists
+src/optionsr/agents/swarm/launcher.py:30:from optionsr.agents.swarm.work_order import GUILDS, WorkOrder
+src/optionsr/agents/swarm/launcher.py:33:    "GuildBusyError",
+src/optionsr/agents/swarm/launcher.py:41:_GUILD_HOOK = _REPO_ROOT / ".claude" / "hooks" / "guild-check.sh"
+src/optionsr/agents/swarm/launcher.py:86:# the per-worktree guild-check.sh hook gates pre-commit/pre-push by allowlist,
+src/optionsr/agents/swarm/launcher.py:91:class GuildBusyError(RuntimeError):
+src/optionsr/agents/swarm/launcher.py:92:    """A Lead for this guild is already active (the guild lock is held)."""
+src/optionsr/agents/swarm/launcher.py:99:    guild: str
+src/optionsr/agents/swarm/launcher.py:110:        return f"ACTIVE_GUILD={self.env.get('ACTIVE_GUILD')} " + " ".join(shown)
+src/optionsr/agents/swarm/launcher.py:113:def _guild_role(guild: str, allowlists: dict[str, dict[str, object]]) -> str:
+src/optionsr/agents/swarm/launcher.py:114:    spec = allowlists.get(guild, {})
+src/optionsr/agents/swarm/launcher.py:116:    return str(role) if role else guild
+src/optionsr/agents/swarm/launcher.py:120:    guild: str, wo: WorkOrder, allowlists: dict[str, dict[str, object]] | None = None
+src/optionsr/agents/swarm/launcher.py:122:    """The guild-pinning system prompt (A1.2 + the A1.4 no-merge clause)."""
+src/optionsr/agents/swarm/launcher.py:124:    if guild not in al:
+src/optionsr/agents/swarm/launcher.py:125:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:126:    spec = al[guild]
+src/optionsr/agents/swarm/launcher.py:129:    role = _guild_role(guild, al)
+src/optionsr/agents/swarm/launcher.py:134:            f"You are {guild} ({role}), an autonomous Lead in the OptionsRR build swarm.",
+src/optionsr/agents/swarm/launcher.py:149:            f"   optionsr.agents.swarm.queue.fail({wo.id!r}, 'requires_other_guild: <path> -> <guild>')",
+src/optionsr/agents/swarm/launcher.py:150:            "   and state which guild must take it.",
+src/optionsr/agents/swarm/launcher.py:187:    guild: str,
+src/optionsr/agents/swarm/launcher.py:199:    if guild not in GUILDS:
+src/optionsr/agents/swarm/launcher.py:200:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:201:    system_prompt = build_system_prompt(guild, wo, allowlists)
+src/optionsr/agents/swarm/launcher.py:220:    env["ACTIVE_GUILD"] = guild  # the hook reads this
+src/optionsr/agents/swarm/launcher.py:230:        guild=guild,
+src/optionsr/agents/swarm/launcher.py:244:def _acquire_guild_lock(guild: str, lock_dir: Path, work_order_id: str = "") -> Path:
+src/optionsr/agents/swarm/launcher.py:246:    lock = lock_dir / f"{guild}.lock"
+src/optionsr/agents/swarm/launcher.py:257:        raise GuildBusyError(f"a {guild} Lead is already active ({lock})") from exc
+src/optionsr/agents/swarm/launcher.py:277:def _install_guild_hook(worktree: Path) -> None:
+src/optionsr/agents/swarm/launcher.py:278:    """Install the guild hook as the worktree's pre-commit/pre-push (worktree-scoped).
+src/optionsr/agents/swarm/launcher.py:289:        hook.write_text(f'#!/usr/bin/env bash\nexec "{_GUILD_HOOK}" {mode}\n', encoding="utf-8")
+src/optionsr/agents/swarm/launcher.py:306:    guild: str,
+src/optionsr/agents/swarm/launcher.py:320:    spawned); otherwise acquires the guild lock, creates the worktree, installs
+src/optionsr/agents/swarm/launcher.py:323:    if guild not in GUILDS:
+src/optionsr/agents/swarm/launcher.py:324:        raise KeyError(f"unknown guild {guild!r}")
+src/optionsr/agents/swarm/launcher.py:328:    worktree = Path(worktree_root) / f"lead-{guild}-{short}"
+src/optionsr/agents/swarm/launcher.py:329:    branch = f"lead/{guild}/{short}"
+src/optionsr/agents/swarm/launcher.py:332:        guild,
+src/optionsr/agents/swarm/launcher.py:343:    _acquire_guild_lock(guild, q.root / "_locks", wo.id)
+src/optionsr/agents/swarm/launcher.py:345:    _install_guild_hook(worktree)
+src/optionsr/agents/swarm/guild_check.py:1:"""Per-guild path allow-list enforcement (the swarm firewall).
+src/optionsr/agents/swarm/guild_check.py:3:A spawned Lead runs with ``ACTIVE_GUILD`` set; ``.claude/hooks/guild-check.sh``
+src/optionsr/agents/swarm/guild_check.py:8:**Closed-by-default:** a missing or unknown ``ACTIVE_GUILD`` is a hard fail. The
+src/optionsr/agents/swarm/guild_check.py:14:    python -m optionsr.agents.swarm.guild_check [PATH ...]        # explicit paths
+src/optionsr/agents/swarm/guild_check.py:15:    python -m optionsr.agents.swarm.guild_check --staged          # git diff --cached
+src/optionsr/agents/swarm/guild_check.py:16:    python -m optionsr.agents.swarm.guild_check --push [BASE]      # vs origin/main
+src/optionsr/agents/swarm/guild_check.py:18:Exit 0 = all changed paths allowed; exit 1 = a violation (or no/unknown guild).
+src/optionsr/agents/swarm/guild_check.py:35:    "GuildAllowlists",
+src/optionsr/agents/swarm/guild_check.py:42:# repo root = .../<repo>/src/optionsr/agents/swarm/guild_check.py -> parents[4]
+src/optionsr/agents/swarm/guild_check.py:45:GuildAllowlists = dict[str, dict[str, Any]]
+src/optionsr/agents/swarm/guild_check.py:49:    env = os.environ.get("GUILD_ALLOWLISTS")
+src/optionsr/agents/swarm/guild_check.py:52:    return _REPO_ROOT / ".claude" / "guild_allowlists.yaml"
+src/optionsr/agents/swarm/guild_check.py:56:def _load_cached(path_str: str) -> GuildAllowlists:
+src/optionsr/agents/swarm/guild_check.py:58:    guilds = data.get("guilds", {})
+src/optionsr/agents/swarm/guild_check.py:59:    if not isinstance(guilds, dict):
+src/optionsr/agents/swarm/guild_check.py:60:        raise ValueError(f"{path_str}: top-level 'guilds' mapping missing or malformed")
+src/optionsr/agents/swarm/guild_check.py:61:    return guilds
+src/optionsr/agents/swarm/guild_check.py:64:def load_allowlists(path: Path | str | None = None) -> GuildAllowlists:
+src/optionsr/agents/swarm/guild_check.py:65:    """Load and cache the guild → {allow, deny, carveouts} mapping."""
+src/optionsr/agents/swarm/guild_check.py:98:def is_allowed(path: str, guild_spec: dict[str, Any]) -> bool:
+src/optionsr/agents/swarm/guild_check.py:100:    allow = list(guild_spec.get("allow", [])) + list(guild_spec.get("carveouts", []))
+src/optionsr/agents/swarm/guild_check.py:101:    deny = list(guild_spec.get("deny", []))
+src/optionsr/agents/swarm/guild_check.py:108:    guild: str, paths: list[str], allowlists: GuildAllowlists | None = None
+src/optionsr/agents/swarm/guild_check.py:110:    """Return the subset of ``paths`` the ``guild`` may NOT write. Raises
+src/optionsr/agents/swarm/guild_check.py:111:    ``KeyError`` for an unknown guild (the caller maps that to a hard fail)."""
+src/optionsr/agents/swarm/guild_check.py:113:    if guild not in al:
+src/optionsr/agents/swarm/guild_check.py:114:        raise KeyError(guild)
+src/optionsr/agents/swarm/guild_check.py:115:    spec = al[guild]
+src/optionsr/agents/swarm/guild_check.py:129:    parser = argparse.ArgumentParser(prog="guild-check", description=__doc__)
+src/optionsr/agents/swarm/guild_check.py:134:    parser.add_argument("--allowlists", default=None, help="override guild_allowlists.yaml path")
+src/optionsr/agents/swarm/guild_check.py:137:    guild = os.environ.get("ACTIVE_GUILD", "").strip()
+src/optionsr/agents/swarm/guild_check.py:138:    if not guild:
+src/optionsr/agents/swarm/guild_check.py:139:        print("BLOCKED: ACTIVE_GUILD not set (closed-by-default)", file=sys.stderr)
+src/optionsr/agents/swarm/guild_check.py:143:    if guild not in allowlists:
+src/optionsr/agents/swarm/guild_check.py:145:            f"BLOCKED: ACTIVE_GUILD={guild} is not a known guild (closed-by-default)",
+src/optionsr/agents/swarm/guild_check.py:155:    bad = violations_for(guild, paths, allowlists)
+src/optionsr/agents/swarm/guild_check.py:158:            print(f"BLOCKED: guild={guild} attempted to write {p}", file=sys.stderr)
+src/optionsr/agents/monitor.py:66:    ``agents/`` can use ``isinstance`` checks without cross-guild contract
+src/optionsr/agents/__init__.py:3:Public surface for the Devs Guild runtime nodes.  Cross-group contracts
+config/universe.yaml:2:# Owner: Lead-Platform (Devs Guild)
+.claude/guild_allowlists.yaml:1:# Machine-readable mirror of CLAUDE.md §Guild allow/deny — the per-guild path
+.claude/guild_allowlists.yaml:2:# allow-lists the swarm hook (.claude/hooks/guild-check.sh) enforces.
+.claude/guild_allowlists.yaml:17:# separately by the drift test); `tests/**` is a universal addition (every guild
+.claude/guild_allowlists.yaml:20:guilds:
+tests/swarm/test_dispatch.py:18:    _guild_busy,
+tests/swarm/test_dispatch.py:52:def _enqueue(q: WorkOrderQueue, guild: str, created: str) -> WorkOrder:
+tests/swarm/test_dispatch.py:55:        guild=guild,
+
+## Strategy 005 files exact
+feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml
+feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml
+tests/strategies/__pycache__/test_strategy_005_band_sensitivity.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_band_sensitivity_record.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_card_runtime_consistency.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_extractors.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_extractors.cpython-312.pyc
+tests/strategies/__pycache__/test_strategy_005_gate_smoke.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_l1_features.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_live_panel.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_massive_loader.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_meta_labeler.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_orats_loader.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_primary_rule.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_primary_rule.cpython-312.pyc
+tests/strategies/__pycache__/test_strategy_005_sensitivity_record.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_sensitivity_sweep.cpython-312-pytest-8.4.2.pyc
+tests/strategies/__pycache__/test_strategy_005_training_matrix.cpython-312-pytest-8.4.2.pyc
+tests/strategies/test_strategy_005_band_sensitivity.py
+tests/strategies/test_strategy_005_band_sensitivity_record.py
+tests/strategies/test_strategy_005_card_runtime_consistency.py
+tests/strategies/test_strategy_005_extractors.py
+tests/strategies/test_strategy_005_gate_smoke.py
+tests/strategies/test_strategy_005_l1_features.py
+tests/strategies/test_strategy_005_live_panel.py
+tests/strategies/test_strategy_005_massive_loader.py
+tests/strategies/test_strategy_005_meta_labeler.py
+tests/strategies/test_strategy_005_orats_loader.py
+tests/strategies/test_strategy_005_primary_rule.py
+tests/strategies/test_strategy_005_sensitivity_record.py
+tests/strategies/test_strategy_005_sensitivity_sweep.py
+tests/strategies/test_strategy_005_training_matrix.py
+scripts/eod_backtester_greenlight.py:3:Runs the strategy_005 AFML pipeline END-TO-END off the **EOD S3 research
+scripts/eod_backtester_greenlight.py:5:the existing ``scripts/strategy_005/run_lock_018_gate.py --live`` runner uses —
+scripts/eod_backtester_greenlight.py:36:pipeline (``simulate_iron_condor_pnl`` →
+scripts/eod_backtester_greenlight.py:37:``build_training_matrix_from_iron_condor`` → ``walk_forward`` →
+scripts/eod_backtester_greenlight.py:73:from optionsr.strategies.strategy_005_vrp_ic_index import (
+scripts/eod_backtester_greenlight.py:78:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_label import (
+scripts/eod_backtester_greenlight.py:79:    build_training_matrix_from_iron_condor,
+scripts/eod_backtester_greenlight.py:81:from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
+scripts/eod_backtester_greenlight.py:82:    simulate_iron_condor_pnl,
+scripts/eod_backtester_greenlight.py:84:from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+scripts/eod_backtester_greenlight.py:87:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+scripts/eod_backtester_greenlight.py:263:    Output (the contract ``simulate_iron_condor_pnl`` / ``_pick_*`` consume):
+scripts/eod_backtester_greenlight.py:488:    pnl_df, skips_df = simulate_iron_condor_pnl(
+scripts/eod_backtester_greenlight.py:532:    matrix = build_training_matrix_from_iron_condor(panel, trigger, pnl_df)
+scripts/eod_backtester_greenlight.py:634:        label_name = "strategy_005_eod_greenlight_iron_condor"
+scripts/eod_backtester_greenlight.py:658:            sleeve="strategy_005_vrp_ic_index",
+scripts/eod_backtester_greenlight.py:667:    # Card grade for strategy_005 is triple-stack (triple_stack in card).
+scripts/eod_backtester_greenlight.py:818:        "iron_condor_sim": {
+scripts/eod_backtester_greenlight.py:876:                "skip_pct": results["iron_condor_sim"]["skip_pct"],
+tests/strategies/test_strategy_005_live_panel.py:17:from optionsr.strategies.strategy_005_vrp_ic_index import live_panel
+tests/strategies/test_strategy_005_live_panel.py:18:from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_live_panel.py:22:from optionsr.strategies.strategy_005_vrp_ic_index.live_panel import (
+tests/strategies/test_strategy_005_live_panel.py:25:from optionsr.strategies.strategy_005_vrp_ic_index.universe import (
+tests/strategies/test_strategy_005_extractors.py:132:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:153:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:169:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:187:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:205:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:224:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:239:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:259:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_extractors.py:279:    from optionsr.strategies.strategy_005_vrp_ic_index import build_feature_panel
+tests/strategies/test_strategy_005_gate_smoke.py:3:Runs ``scripts/strategy_005/run_lock_018_gate.py --synthetic`` as a
+tests/strategies/test_strategy_005_gate_smoke.py:26:_SCRIPT = _REPO_ROOT / "scripts" / "strategy_005" / "run_lock_018_gate.py"
+tests/strategies/test_strategy_005_meta_labeler.py:8:from optionsr.strategies.strategy_005_vrp_ic_index import build_meta_labeler
+tests/strategies/test_strategy_005_l1_features.py:1:"""Tests for ``strategy_005_vrp_ic_index.l1_features``.
+tests/strategies/test_strategy_005_l1_features.py:15:from optionsr.strategies.strategy_005_vrp_ic_index.l1_features import (
+tests/strategies/test_strategy_005_band_sensitivity_record.py:11:from scripts.strategy_005.band_sensitivity_sweep import (
+tests/strategies/test_strategy_005_training_matrix.py:12:from optionsr.strategies.strategy_005_vrp_ic_index import (
+tests/strategies/test_strategy_005_training_matrix.py:16:from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:11:_CARD_PATH = _REPO_ROOT / "feature_registry" / "feature_cards" / "strategy_005_vrp_ic_index.yaml"
+tests/strategies/test_strategy_005_card_runtime_consistency.py:21:    assert card["strategy_id"] == "strategy_005_vrp_ic_index"
+tests/strategies/test_strategy_005_card_runtime_consistency.py:36:    from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:48:    from optionsr.strategies.strategy_005_vrp_ic_index.extractors import (
+tests/strategies/test_strategy_005_card_runtime_consistency.py:57:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:67:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:78:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:88:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_card_runtime_consistency.py:99:    from optionsr.strategies.strategy_005_vrp_ic_index import primary_rule
+tests/strategies/test_strategy_005_massive_loader.py:1:"""Tests for ``strategy_005_vrp_ic_index.massive_loader``.
+tests/strategies/test_strategy_005_massive_loader.py:21:from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+tests/strategies/test_strategy_005_sensitivity_record.py:11:from scripts.strategy_005.sensitivity_sweep import (
+tests/strategies/test_strategy_005_sensitivity_sweep.py:9:from scripts.strategy_005 import sensitivity_sweep as sweep
+tests/strategies/test_strategy_005_sensitivity_sweep.py:10:from scripts.strategy_005.sensitivity_sweep import (
+tests/strategies/test_strategy_005_sensitivity_sweep.py:116:    assert (tmp_path / "diagnostics" / f"strategy_005_vrp_sensitivity_{today}.json").is_file()
+tests/strategies/test_strategy_005_orats_loader.py:21:from optionsr.strategies.strategy_005_vrp_ic_index import orats_loader
+tests/strategies/test_strategy_005_orats_loader.py:22:from optionsr.strategies.strategy_005_vrp_ic_index.orats_loader import (
+tests/strategies/test_strategy_005_orats_loader.py:23:    build_panels_for_strategy_005,
+tests/strategies/test_strategy_005_orats_loader.py:147:def test_build_panels_for_strategy_005_shape(mock_orats, tmp_path: Path) -> None:
+tests/strategies/test_strategy_005_orats_loader.py:151:    summaries, ivrank = build_panels_for_strategy_005(raw)
+tests/strategies/test_strategy_005_orats_loader.py:168:    summ, iv = build_panels_for_strategy_005(pd.DataFrame())
+tests/strategies/test_strategy_005_orats_loader.py:185:    summ, iv = build_panels_for_strategy_005(panel)
+tests/strategies/test_strategy_005_primary_rule.py:37:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:49:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:61:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:72:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:83:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:93:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_primary_rule.py:110:    from optionsr.strategies.strategy_005_vrp_ic_index import apply_primary_rule
+tests/strategies/test_strategy_005_band_sensitivity.py:7:from scripts.strategy_005.band_sensitivity_sweep import (
+feature_registry/strategy_charter/bucket_B_T1_summary.md:14:| 1 | strategy_005_vrp_ic_index | VRP-IC-Index | D | 1 | 1.0–1.4 | _(none)_ |
+feature_registry/strategy_charter/bucket_B_T1_summary.md:29:- **ID:** strategy_005_vrp_ic_index  
+feature_registry/strategy_charter/bucket_B_T1_summary.md:42:- **YAML:** `strategy_005_vrp_ic_index.yaml`
+feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml:1:strategy_id: strategy_005_vrp_ic_index
+feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml:164:#   See LOCK-026_strategy_005_deprecation.md.
+feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml:2:# feature_registry/strategy_charter/strategy_005_vrp_ic_index.yaml (LOCK-023).
+feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml:15:# optionsr_logs/decisions/LOCK-023_amendment_001_strategy_005_card_reconciliation.md
+feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml:17:strategy_id: strategy_005_vrp_ic_index
+feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml:57:# (optionsr_logs/decisions/LOCK-023_amendment_004_strategy_005_band_loosening.md),
+
+## zero_dte files exact
+docs/zero_dte/CAPTURE_SETUP.md
+docs/zero_dte/CHART_LOADOUT.md
+docs/zero_dte/DAILY_DRIVER.md
+docs/zero_dte/DATA_FOUNDATION.md
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md
+docs/zero_dte/EDGE_RESEARCH_CHARTER.md
+docs/zero_dte/EXIT_PLAYBOOK.md
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md
+docs/zero_dte/INDICATOR_SCOREBOARD.md
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md
+scripts/zero_dte/__init__.py
+scripts/zero_dte/__pycache__/capture_spx.cpython-312.pyc
+scripts/zero_dte/__pycache__/generate_marketstate.cpython-312.pyc
+scripts/zero_dte/__pycache__/generate_tos_levels.cpython-312.pyc
+scripts/zero_dte/__pycache__/generate_trade_assistant.cpython-312.pyc
+scripts/zero_dte/backfill_intraday.py
+scripts/zero_dte/backfill_massive_intraday.py
+scripts/zero_dte/capture_spx.py
+scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist
+scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist
+scripts/zero_dte/generate_marketstate.py
+scripts/zero_dte/generate_tos_levels.py
+scripts/zero_dte/generate_trade_assistant.py
+scripts/zero_dte/probe_massive.py
+scripts/zero_dte/run_confluence_study.py
+scripts/zero_dte/run_delta1_momcont_oos.py
+scripts/zero_dte/run_excursion_exit.py
+scripts/zero_dte/run_nearmiss_oos.py
+scripts/zero_dte/run_scoreboard.py
+scripts/zero_dte/run_signal_study.py
+scripts/zero_dte/validate_pricer.py
+scripts/zero_dte/verify_capture_fired.py
+src/optionsr/sims/.DS_Store
+src/optionsr/sims/__init__.py
+src/optionsr/sims/__pycache__/__init__.cpython-312.pyc
+src/optionsr/sims/__pycache__/__init__.cpython-314.pyc
+src/optionsr/sims/__pycache__/zero_dte_costs.cpython-312.pyc
+src/optionsr/sims/__pycache__/zero_dte_pricer.cpython-312.pyc
+src/optionsr/sims/zero_dte_costs.py
+src/optionsr/sims/zero_dte_pricer.py
+src/optionsr/sims/zero_dte_study/__init__.py
+src/optionsr/sims/zero_dte_study/__pycache__/__init__.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/__init__.cpython-314.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/confluence.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/confluence.cpython-314.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/excursion.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/nearmiss_oos.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/oos_trial.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/regime.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/scoreboard.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/stage_a.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/stage_b.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/structure_pnl.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/tier_f.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/__pycache__/triggers.cpython-312.pyc
+src/optionsr/sims/zero_dte_study/confluence.py
+src/optionsr/sims/zero_dte_study/excursion.py
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py
+src/optionsr/sims/zero_dte_study/oos_trial.py
+src/optionsr/sims/zero_dte_study/regime.py
+src/optionsr/sims/zero_dte_study/scoreboard.py
+src/optionsr/sims/zero_dte_study/stage_a.py
+src/optionsr/sims/zero_dte_study/stage_b.py
+src/optionsr/sims/zero_dte_study/structure_pnl.py
+src/optionsr/sims/zero_dte_study/tier_f.py
+src/optionsr/sims/zero_dte_study/triggers.py
+tests/sims/__init__.py
+tests/sims/__pycache__/__init__.cpython-312.pyc
+tests/sims/__pycache__/test_zero_dte_costs.cpython-312-pytest-8.4.2.pyc
+tests/sims/__pycache__/test_zero_dte_pricer.cpython-312-pytest-8.4.2.pyc
+tests/sims/test_zero_dte_costs.py
+tests/sims/test_zero_dte_pricer.py
+tests/sims/zero_dte_study/__init__.py
+tests/sims/zero_dte_study/__pycache__/__init__.cpython-312.pyc
+tests/sims/zero_dte_study/__pycache__/test_confluence.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_excursion_exit.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_nearmiss_oos.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_no_handrolled_gates.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_no_handrolled_gates.cpython-312.pyc
+tests/sims/zero_dte_study/__pycache__/test_oos_trial.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_scoreboard.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_stage_a.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_stage_b.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/__pycache__/test_tier_f.cpython-312-pytest-8.4.2.pyc
+tests/sims/zero_dte_study/test_confluence.py
+tests/sims/zero_dte_study/test_excursion_exit.py
+tests/sims/zero_dte_study/test_nearmiss_oos.py
+tests/sims/zero_dte_study/test_no_handrolled_gates.py
+tests/sims/zero_dte_study/test_oos_trial.py
+tests/sims/zero_dte_study/test_scoreboard.py
+tests/sims/zero_dte_study/test_stage_a.py
+tests/sims/zero_dte_study/test_stage_b.py
+tests/sims/zero_dte_study/test_tier_f.py
+src/optionsr/sims/__init__.py:1:"""0DTE / intraday option pricing-approximation sims (PR-0DTE-Data-Foundation)."""
+src/optionsr/sims/zero_dte_pricer.py:1:"""SPX 0DTE pricing-approximation (PR-0DTE-Data-Foundation, instrument only).
+src/optionsr/sims/zero_dte_pricer.py:3:Black-Scholes reprice of any SPX 0DTE leg / vertical / fly / condor at any
+src/optionsr/sims/zero_dte_pricer.py:7:SPXW are **PM-settled** 0DTE options: they expire and cash-settle on the
+src/optionsr/sims/zero_dte_pricer.py:15:forward-capture (``scripts/zero_dte/capture_spx.py``) has something to be
+src/optionsr/sims/zero_dte_pricer.py:19:  snapshot and held CONSTANT through the session. Real 0DTE IV moves violently
+src/optionsr/sims/zero_dte_pricer.py:31:``scripts/zero_dte/validate_pricer.py`` once captured chains accrue — it is NOT
+src/optionsr/sims/zero_dte_pricer.py:191:    intraday 0DTE decay approximation.
+src/optionsr/sims/zero_dte_pricer.py:207:    """Theoretical mid of a multi-leg SPX 0DTE structure at intraday ``now``.
+src/optionsr/sims/zero_dte_costs.py:1:"""Spread-crossing cost model for the 0DTE study (pre-reg §8) — all Stage-B NET.
+src/optionsr/sims/zero_dte_costs.py:4:captured ORATS/UW 0DTE chain snapshots (`data/capture/zero_dte/chain`), with a
+src/optionsr/sims/zero_dte_costs.py:25:# Moneyness bin edges: ±3% of spot in 0.5% steps (SPX 0DTE strikes cluster here).
+src/optionsr/sims/zero_dte_costs.py:55:    """Calibrate a :class:`CostModel` from a captured 0DTE chain snapshot.
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:3:FROZEN by ``optionsr_logs/decisions/ZERO_DTE_NEARMISS_OOS_PREREG_2026-06-08.md``
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:5:cells that survived FULL-GRID Bonferroni across 0DTE studies 1-2 yet were killed
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:41:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:50:from optionsr.sims.zero_dte_study.oos_trial import (
+src/optionsr/sims/zero_dte_study/nearmiss_oos.py:54:from optionsr.sims.zero_dte_study.stage_a import run_stage_a
+src/optionsr/sims/zero_dte_study/scoreboard.py:1:"""Indicator scoreboard for the 0DTE visual-trading package (DESCRIPTIVE only).
+src/optionsr/sims/zero_dte_study/scoreboard.py:27:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/scoreboard.py:32:from optionsr.sims.zero_dte_study.regime import RegimeModel
+src/optionsr/sims/zero_dte_study/scoreboard.py:33:from optionsr.sims.zero_dte_study.stage_a import WINDOWS
+src/optionsr/sims/zero_dte_study/scoreboard.py:34:from optionsr.sims.zero_dte_study.triggers import (
+src/optionsr/sims/zero_dte_study/regime.py:1:"""Pre-declared regime bins for the 0DTE visual-trading package (DESCRIPTIVE only).
+src/optionsr/sims/zero_dte_study/triggers.py:1:"""Pre-registered trigger generation for the 0DTE signal study (Tier-H).
+src/optionsr/sims/zero_dte_study/triggers.py:4:``optionsr_logs/decisions/ZERO_DTE_SIGNAL_STUDY_PREREG_2026-06-04.md`` §5: for each
+src/optionsr/sims/zero_dte_study/confluence.py:1:"""SPY-signal confluence engine for the second 0DTE study (Tier-H).
+src/optionsr/sims/zero_dte_study/confluence.py:3:Pre-registration: ``optionsr_logs/decisions/ZERO_DTE_CONFLUENCE_STUDY_PREREG_2026-06-05.md``.
+src/optionsr/sims/zero_dte_study/confluence.py:33:from optionsr.sims.zero_dte_study.stage_a import WINDOWS, run_stage_a
+src/optionsr/sims/zero_dte_study/confluence.py:34:from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+src/optionsr/sims/zero_dte_study/confluence.py:36:LOGGER = logging.getLogger("optionsr.sims.zero_dte_study.confluence")
+src/optionsr/sims/zero_dte_study/oos_trial.py:1:"""Out-of-sample confirmatory delta-1 trial engine (third 0DTE campaign).
+src/optionsr/sims/zero_dte_study/oos_trial.py:3:FROZEN by ``optionsr_logs/decisions/ZERO_DTE_DELTA1_MOMCONT_TRIAL_PREREG_2026-06-05.md``
+src/optionsr/sims/zero_dte_study/oos_trial.py:30:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/oos_trial.py:35:from optionsr.sims.zero_dte_study.stage_a import run_stage_a
+src/optionsr/sims/zero_dte_study/oos_trial.py:36:from optionsr.sims.zero_dte_study.triggers import build_all_triggers
+src/optionsr/sims/zero_dte_study/structure_pnl.py:2:the operator's actual 0DTE structures (DESCRIPTIVE, NO predictive claims).
+src/optionsr/sims/zero_dte_study/structure_pnl.py:4:Reuses the study-1 machinery ONLY (``zero_dte_pricer`` + ``zero_dte_costs`` + the 39
+src/optionsr/sims/zero_dte_study/structure_pnl.py:22:from optionsr.sims.zero_dte_costs import (
+src/optionsr/sims/zero_dte_study/structure_pnl.py:28:from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure, year_fraction_to_close
+src/optionsr/sims/zero_dte_study/structure_pnl.py:29:from optionsr.sims.zero_dte_study.stage_b import (
+src/optionsr/sims/zero_dte_study/structure_pnl.py:37:_SMILE_CACHE = Path("data/cache/orats_0dte_smiles")
+src/optionsr/sims/zero_dte_study/structure_pnl.py:86:    chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
+src/optionsr/sims/zero_dte_study/structure_pnl.py:88:        pd.read_parquet(sorted(Path("data/capture/zero_dte/spot").glob("date=*.parquet"))[0])[
+src/optionsr/sims/zero_dte_study/stage_a.py:1:"""Stage-A underlying screen for the 0DTE signal study (Tier-H).
+src/optionsr/sims/zero_dte_study/stage_a.py:6:session close (0DTE — no overnight carry). The locked purged CPCV
+src/optionsr/sims/zero_dte_study/stage_a.py:38:from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+src/optionsr/sims/zero_dte_study/stage_a.py:85:    last_in_session)`` — 0DTE positions never carry past the 16:00 ET close.
+src/optionsr/sims/zero_dte_study/__init__.py:1:"""SPX 0DTE pre-registered signal study (PR-0DTE-Signal-Study).
+src/optionsr/sims/zero_dte_study/__init__.py:5:``optionsr_logs/decisions/ZERO_DTE_SIGNAL_STUDY_PREREG_2026-06-04.md`` (committed
+src/optionsr/sims/zero_dte_study/__init__.py:7:``ZERO_DTE_SIGNAL_STUDY_RESULTS_2026-06-04.md``. Reproduce with
+src/optionsr/sims/zero_dte_study/__init__.py:8:``scripts/zero_dte/run_signal_study.py``.
+src/optionsr/sims/zero_dte_study/__init__.py:11:from optionsr.sims.zero_dte_study.confluence import (
+src/optionsr/sims/zero_dte_study/__init__.py:26:from optionsr.sims.zero_dte_study.stage_a import HOLDS, WINDOWS, StageACell, run_stage_a
+src/optionsr/sims/zero_dte_study/__init__.py:27:from optionsr.sims.zero_dte_study.stage_b import (
+src/optionsr/sims/zero_dte_study/__init__.py:34:from optionsr.sims.zero_dte_study.tier_f import (
+src/optionsr/sims/zero_dte_study/__init__.py:40:from optionsr.sims.zero_dte_study.triggers import TriggerSignals, build_all_triggers
+src/optionsr/sims/zero_dte_study/excursion.py:1:"""Excursion & exit analysis for the 0DTE visual-trading package (DESCRIPTIVE only).
+src/optionsr/sims/zero_dte_study/excursion.py:22:from optionsr.sims.zero_dte_study.regime import RegimeModel
+src/optionsr/sims/zero_dte_study/excursion.py:23:from optionsr.sims.zero_dte_study.stage_a import WINDOWS
+src/optionsr/sims/zero_dte_study/stage_b.py:1:"""Stage-B option-PnL evaluation for the 0DTE study (Tier-H, passers only).
+src/optionsr/sims/zero_dte_study/stage_b.py:5:the **frozen prior-EOD ORATS smile** (`zero_dte_pricer`) + the spread-crossing
+src/optionsr/sims/zero_dte_study/stage_b.py:11:and cached to ``data/cache/orats_0dte_smiles/`` (gitignored). `ORATS_BASE_URL` is
+src/optionsr/sims/zero_dte_study/stage_b.py:27:from optionsr.sims.zero_dte_costs import CostModel
+src/optionsr/sims/zero_dte_study/stage_b.py:28:from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure, year_fraction_to_close
+src/optionsr/sims/zero_dte_study/stage_b.py:30:_SMILE_CACHE = Path("data/cache/orats_0dte_smiles")
+src/optionsr/sims/zero_dte_study/stage_b.py:31:_RATE = 0.04  # flat short-rate for BSM (0DTE — immaterial)
+src/optionsr/sims/zero_dte_study/stage_b.py:53:    """Frozen prior-EOD ORATS smile for the 0DTE expiry ``expiry``.
+src/optionsr/sims/zero_dte_study/tier_f.py:1:"""Tier-F FORWARD scoring harness for the SPX 0DTE signal study.
+src/optionsr/sims/zero_dte_study/tier_f.py:3:PRE-REGISTRATION: ``optionsr_logs/decisions/ZERO_DTE_SIGNAL_STUDY_PREREG_2026-06-04.md`` §13.
+src/optionsr/sims/zero_dte_study/tier_f.py:18:    lines total / 0DTE-only / call / put; divergence vs price slope
+src/optionsr/sims/zero_dte_study/tier_f.py:27:    Net 0DTE charm sign x time-of-day (14:30+ window highlighted).
+src/optionsr/sims/zero_dte_study/tier_f.py:58:# CAPTURE-STORE NOTE: the capture store (scripts/zero_dte/capture_spx.py) does NOT
+src/optionsr/sims/zero_dte_study/tier_f.py:73:    zero_dte: float | None  # None if is_0dte column absent
+src/optionsr/sims/zero_dte_study/tier_f.py:199:            Optional columns: ``is_0dte`` (bool), ``right`` ('C'/'P').
+src/optionsr/sims/zero_dte_study/tier_f.py:225:    has_0dte = "is_0dte" in df.columns
+src/optionsr/sims/zero_dte_study/tier_f.py:240:    dte0_s = _make_ts_series(df["is_0dte"].astype(bool)) if has_0dte else None
+src/optionsr/sims/zero_dte_study/tier_f.py:250:                zero_dte=_rolling_sum_at_last(dte0_s, w) if dte0_s is not None else None,
+src/optionsr/sims/zero_dte_study/tier_f.py:505:    """Computed CHARM features (net 0DTE charm x time-of-day).
+src/optionsr/sims/zero_dte_study/tier_f.py:541:            (net per-strike 0DTE charm, summed or per-contract).  If None or
+src/optionsr/sims/zero_dte_study/tier_f.py:728:    """Daily forward scorecard for one SPX 0DTE session.
+src/optionsr/sims/zero_dte_study/tier_f.py:747:        CHARM (Tier-B-) net 0DTE charm x time-of-day.
+src/optionsr/sims/zero_dte_study/tier_f.py:772:        "pre-registered paper protocol only (ZERO_DTE_SIGNAL_STUDY_PREREG_2026-06-04 §13)."
+src/optionsr/sims/zero_dte_study/tier_f.py:919:        timestamp, side_sign, delta, size, spot, [is_0dte], [right]
+src/optionsr/sims/zero_dte_study/tier_f.py:933:        ``spot``, ``is_0dte``.  Empty DataFrame if the endpoint returns no rows.
+src/optionsr/sims/zero_dte_study/tier_f.py:968:        return pd.DataFrame(columns=["timestamp", "side_sign", "delta", "size", "spot", "is_0dte"])
+src/optionsr/sims/zero_dte_study/tier_f.py:987:        is_0dte = bool(record.get("is_zero_dte") or record.get("is_0dte") or False)
+src/optionsr/sims/zero_dte_study/tier_f.py:1009:                "is_0dte": is_0dte,
+src/optionsr/sims/zero_dte_study/tier_f.py:1014:        return pd.DataFrame(columns=["timestamp", "side_sign", "delta", "size", "spot", "is_0dte"])
+scripts/zero_dte/validate_pricer.py:1:"""Validate the 0DTE pricer against captured real chain mids (Task 3 hook).
+scripts/zero_dte/validate_pricer.py:3:As the forward capture (``capture_spx.py``) accrues real SPXW 0DTE marks, this
+scripts/zero_dte/validate_pricer.py:10:Usage: PYTHONPATH=src .venv/bin/python scripts/zero_dte/validate_pricer.py
+scripts/zero_dte/validate_pricer.py:20:from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure
+scripts/zero_dte/validate_pricer.py:22:CAPTURE = "data/capture/zero_dte"
+scripts/zero_dte/validate_pricer.py:36:        print("no captured chains yet — run scripts/zero_dte/capture_spx.py first.")
+scripts/zero_dte/run_excursion_exit.py:10:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_excursion_exit.py
+scripts/zero_dte/run_excursion_exit.py:21:from optionsr.sims.zero_dte_study.confluence import (
+scripts/zero_dte/run_excursion_exit.py:28:from optionsr.sims.zero_dte_study.excursion import (
+scripts/zero_dte/run_excursion_exit.py:33:from optionsr.sims.zero_dte_study.regime import build_regime_model, daily_from_intraday
+scripts/zero_dte/run_excursion_exit.py:34:from optionsr.sims.zero_dte_study.scoreboard import (
+scripts/zero_dte/run_excursion_exit.py:38:from optionsr.sims.zero_dte_study.triggers import build_all_triggers
+scripts/zero_dte/run_excursion_exit.py:40:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_excursion_exit.py:156:    from optionsr.sims.zero_dte_study.structure_pnl import summarize, translate
+scripts/zero_dte/backfill_massive_intraday.py:1:"""Massive minute-bar backfill (PR-0DTE-Data-Expansion Task 2) — resumable.
+scripts/zero_dte/backfill_massive_intraday.py:15:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/backfill_massive_intraday.py \
+scripts/zero_dte/backfill_intraday.py:1:"""Backfill SPY intraday candles for the 0DTE underlying proxy (Task 2).
+scripts/zero_dte/backfill_intraday.py:9:Usage: PYTHONPATH=src .venv/bin/python scripts/zero_dte/backfill_intraday.py
+scripts/zero_dte/run_nearmiss_oos.py:1:"""Reproducible driver for the IC-screen near-miss OOS re-adjudication (4th 0DTE campaign).
+scripts/zero_dte/run_nearmiss_oos.py:8:``optionsr_logs/decisions/ZERO_DTE_NEARMISS_OOS_PREREG_2026-06-08.md`` (committed before
+scripts/zero_dte/run_nearmiss_oos.py:13:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_nearmiss_oos.py
+scripts/zero_dte/run_nearmiss_oos.py:24:from optionsr.sims.zero_dte_study.nearmiss_oos import (
+scripts/zero_dte/run_nearmiss_oos.py:29:from optionsr.sims.zero_dte_study.oos_trial import QUARANTINE_START
+scripts/zero_dte/run_nearmiss_oos.py:31:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_nearmiss_oos.py:47:            f"0dte_nearmiss_{c['indicator']}_{c['frame']}_{c['direction']}_"
+scripts/zero_dte/run_nearmiss_oos.py:56:                "sleeve_id": "_0DTE",
+scripts/zero_dte/capture_spx.py:1:"""SPX 0DTE forward-capture daemon — the data clock (Task 1).
+scripts/zero_dte/capture_spx.py:5:``docs/zero_dte/CAPTURE_SETUP.md``) fires it every 30 min RTH and once at/after
+scripts/zero_dte/capture_spx.py:10:    0DTE chain (option-contracts), GEX by strike (greek-exposure/strike-expiry),
+scripts/zero_dte/capture_spx.py:14:  * **ORATS** (EOD authoritative): the SPX 0DTE strikes chain (bid/ask/IV/greeks/
+scripts/zero_dte/capture_spx.py:21:Output: append-only partitioned parquet under ``data/capture/zero_dte/<table>/
+scripts/zero_dte/capture_spx.py:27:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py [--eod] [--strike-pct 0.05]
+scripts/zero_dte/capture_spx.py:44:LOGGER = logging.getLogger("zero_dte.capture")
+scripts/zero_dte/capture_spx.py:45:ROOT = Path("data/capture/zero_dte")
+scripts/zero_dte/capture_spx.py:477:    print(f"  SPX spot={rec['spot']:.2f}  0DTE expiry={rec['expiry']}")
+scripts/zero_dte/run_delta1_momcont_oos.py:1:"""Reproducible driver for the OOS delta-1 MomentumContinuation trial (3rd 0DTE campaign).
+scripts/zero_dte/run_delta1_momcont_oos.py:7:``optionsr_logs/decisions/ZERO_DTE_DELTA1_MOMCONT_TRIAL_PREREG_2026-06-05.md`` (committed
+scripts/zero_dte/run_delta1_momcont_oos.py:12:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_delta1_momcont_oos.py
+scripts/zero_dte/run_delta1_momcont_oos.py:23:from optionsr.sims.zero_dte_study.confluence import resample_ohlcv_1m, to_indexed
+scripts/zero_dte/run_delta1_momcont_oos.py:24:from optionsr.sims.zero_dte_study.oos_trial import (
+scripts/zero_dte/run_delta1_momcont_oos.py:31:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_delta1_momcont_oos.py:43:        sid = f"0dte_delta1_MomentumContinuation_15m_OPEN_long_cell{c['cell']}_hold{c['hold_min']}"
+scripts/zero_dte/run_delta1_momcont_oos.py:50:                "sleeve_id": "_0DTE",
+scripts/zero_dte/generate_trade_assistant.py:10:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_trade_assistant.py
+scripts/zero_dte/generate_trade_assistant.py:30:# Layer-2 execution companion for 0DTE. Paste onto your 3/5/15m $SPX (or SPY) chart.
+scripts/zero_dte/generate_trade_assistant.py:82:Alert(mark60, "TradeAssistant: 60-min HARD MAX — flatten (0DTE)", Alert.ONCE, Sound.Chimes);
+scripts/zero_dte/generate_marketstate.py:14:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_marketstate.py
+scripts/zero_dte/generate_marketstate.py:36:# Generated for {as_of.isoformat()} | Layer-1 Market/regime read for 0DTE.
+scripts/zero_dte/generate_marketstate.py:145:    from optionsr.sims.zero_dte_study.regime import build_regime_model, daily_from_intraday
+scripts/zero_dte/run_scoreboard.py:1:"""Driver for the 0DTE indicator scoreboard (visual-trading package, DESCRIPTIVE).
+scripts/zero_dte/run_scoreboard.py:9:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_scoreboard.py
+scripts/zero_dte/run_scoreboard.py:19:from optionsr.sims.zero_dte_study.confluence import (
+scripts/zero_dte/run_scoreboard.py:26:from optionsr.sims.zero_dte_study.regime import build_regime_model, daily_from_intraday
+scripts/zero_dte/run_scoreboard.py:27:from optionsr.sims.zero_dte_study.scoreboard import (
+scripts/zero_dte/run_scoreboard.py:33:OUT_CSV = Path("optionsr_logs/zero_dte_study/indicator_scoreboard.csv")
+scripts/zero_dte/run_scoreboard.py:34:OUT_MD = Path("docs/zero_dte/INDICATOR_SCOREBOARD.md")
+scripts/zero_dte/generate_tos_levels.py:9:TOS once each morning (the 60-second routine is in ``docs/zero_dte/DISCRETIONARY_PLAYBOOK.md``).
+scripts/zero_dte/generate_tos_levels.py:13:support-touch long), but the 0DTE *option-structure* expression of it FAILED the four-metric
+scripts/zero_dte/generate_tos_levels.py:27:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py \
+scripts/zero_dte/generate_tos_levels.py:44:CAPTURE_ROOT = Path("data/capture/zero_dte")
+scripts/zero_dte/run_signal_study.py:1:"""Reproducible driver for the SPX 0DTE signal study (Tier-H Stage-A + Stage-B).
+scripts/zero_dte/run_signal_study.py:6:``optionsr_logs/zero_dte_study/``, appends FAILs to ``data/cemetery.parquet``, and
+scripts/zero_dte/run_signal_study.py:8:frozen by ``optionsr_logs/decisions/ZERO_DTE_SIGNAL_STUDY_PREREG_2026-06-04.md``.
+scripts/zero_dte/run_signal_study.py:11:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_signal_study.py
+scripts/zero_dte/run_signal_study.py:23:from optionsr.sims.zero_dte_costs import calibrate_cost_model
+scripts/zero_dte/run_signal_study.py:24:from optionsr.sims.zero_dte_study.stage_a import HOLDS, WINDOWS, run_stage_a
+scripts/zero_dte/run_signal_study.py:25:from optionsr.sims.zero_dte_study.stage_b import run_stage_b
+scripts/zero_dte/run_signal_study.py:26:from optionsr.sims.zero_dte_study.triggers import build_all_triggers
+scripts/zero_dte/run_signal_study.py:28:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_signal_study.py:107:            f"0dte_{c['indicator']}_{c['direction']}_{c['window']}_{c['hold_min']}_{c['structure']}"
+scripts/zero_dte/run_signal_study.py:115:                "sleeve_id": "_0DTE",
+scripts/zero_dte/run_signal_study.py:117:                "retirement_reason": "0DTE signal study Stage-B FAIL: net Sharpe<1 / DSR~0 at N_study=844",
+scripts/zero_dte/run_signal_study.py:148:    chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
+scripts/zero_dte/run_signal_study.py:150:        pd.read_parquet(sorted(Path("data/capture/zero_dte/spot").glob("date=*.parquet"))[0])[
+scripts/zero_dte/probe_massive.py:1:"""Massive entitlement probe (PR-0DTE-Data-Expansion Task 0) — measure, don't assume.
+scripts/zero_dte/probe_massive.py:4:0DTE program: SPY minute-bar lookback depth, I:SPX index aggregates, options
+scripts/zero_dte/probe_massive.py:10:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/probe_massive.py
+scripts/zero_dte/verify_capture_fired.py:1:"""Self-test: did the SPX 0DTE capture scheduler fire on schedule today?
+scripts/zero_dte/verify_capture_fired.py:11:writing anything. See docs/zero_dte/CAPTURE_SETUP.md.
+scripts/zero_dte/verify_capture_fired.py:13:Usage:  python scripts/zero_dte/verify_capture_fired.py [BASELINE_RUN_COUNT]
+scripts/zero_dte/verify_capture_fired.py:23:MANIFEST = Path("data/capture/zero_dte/capture_manifest.json")
+scripts/zero_dte/verify_capture_fired.py:54:            f"See docs/zero_dte/CAPTURE_SETUP.md. Verify with: launchctl list | grep optionsrr"
+scripts/zero_dte/run_confluence_study.py:1:"""Reproducible driver for the SPY-signal confluence 0DTE study (Tier-H).
+scripts/zero_dte/run_confluence_study.py:3:Runs the second 0DTE campaign end-to-end from on-disk data (SPY + I:SPX minute bars
+scripts/zero_dte/run_confluence_study.py:6:``optionsr_logs/zero_dte_study/``, appends Stage-B FAILs to ``data/cemetery.parquet``,
+scripts/zero_dte/run_confluence_study.py:8:FROZEN by ``optionsr_logs/decisions/ZERO_DTE_CONFLUENCE_STUDY_PREREG_2026-06-05.md``
+scripts/zero_dte/run_confluence_study.py:17:    PYTHONPATH=src .venv/bin/python scripts/zero_dte/run_confluence_study.py
+scripts/zero_dte/run_confluence_study.py:29:from optionsr.sims.zero_dte_costs import calibrate_cost_model
+scripts/zero_dte/run_confluence_study.py:30:from optionsr.sims.zero_dte_study.confluence import (
+scripts/zero_dte/run_confluence_study.py:41:from optionsr.sims.zero_dte_study.stage_b import run_stage_b
+scripts/zero_dte/run_confluence_study.py:43:OUT = Path("optionsr_logs/zero_dte_study")
+scripts/zero_dte/run_confluence_study.py:141:    chain = pd.read_parquet(sorted(Path("data/capture/zero_dte/chain").glob("date=*.parquet"))[0])
+scripts/zero_dte/run_confluence_study.py:143:        pd.read_parquet(sorted(Path("data/capture/zero_dte/spot").glob("date=*.parquet"))[0])[
+scripts/zero_dte/run_confluence_study.py:187:    reason = f"0DTE confluence study Stage-B FAIL: gate not cleared at N_study2={n_study2}"
+scripts/zero_dte/run_confluence_study.py:197:        sid = f"0dte_conf_{c['indicator']}_{c['direction']}_{c['window']}_{c['hold_min']}_{c['structure']}"
+scripts/zero_dte/run_confluence_study.py:204:                "sleeve_id": "_0DTE",
+docs/zero_dte/EXIT_PLAYBOOK.md:1:# OptionsRR — 0DTE Exit Playbook (descriptive)
+docs/zero_dte/EXIT_PLAYBOOK.md:44:- **60-min hard max:** flat by 60 min regardless (0DTE — theta + pin risk into the close).
+docs/zero_dte/EXIT_PLAYBOOK.md:93:  costs almost no theta (-0.12). This is the default 0DTE scalp structure.
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:1:# OptionsRR — The Complete Discretionary 0DTE Playbook
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:21:| **DEAD** | Tested and killed; recorded in the cemetery — never re-litigate | Confluence/vote stacking (0/320, #112) · the 0DTE option-structure expression of KDE at crossed spreads (#110 Stage-B, net Sharpe −4…−18) · MomentumContinuation delta-1 (#113 OOS: 61.6% → 50.4%, Sharpe +2.11 → −0.64) · the daily trend-direction family (closed earlier) |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:31:- **Instrument:** SPX 0DTE (SPXW, PM-settled), traded discretionarily on thinkorswim.
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:34:- **Holds:** 5–10 min typical, **60-minute hard maximum** (0DTE theta + pin risk).
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:132:   PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:250:1. **Long calls/puts are the default 0DTE scalp structure.** They capture ~5.5 of a
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:266:- **Daily stop:** pre-set a max daily loss; honor it. 0DTE gamma punishes "one more try."
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:299:  delta1_spy/delta1_mes/0dte_call/0dte_vertical/skip; `notes` carries the regime page,
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:313:| Levels generator | Daily KDE S/R + flip/walls/max-pain → dated `.ts` + CSV | `PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:314:| `OptionsRR_MarketState` | Layer-1 regime header (regenerate when cuts/date change) | `scripts/zero_dte/generate_marketstate.py` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:315:| `OptionsRR_TradeAssistant` | Entry → target/stop lines + minute counters + alerts | `scripts/zero_dte/generate_trade_assistant.py` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:317:| Indicator scoreboard | Per-regime descriptive rankings (29,450 cells) | `docs/zero_dte/INDICATOR_SCOREBOARD.md` + CSV |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:318:| Exit playbook | The §5 pages in full detail | `docs/zero_dte/EXIT_PLAYBOOK.md` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:319:| Chart loadout | Exact keep/remove lists per chart | `docs/zero_dte/CHART_LOADOUT.md` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:320:| Daily driver | The one-page routine | `docs/zero_dte/DAILY_DRIVER.md` |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK_COMPLETE.md:330:- **0DTE option-structure expression at crossed spreads** — #110 Stage-B: the validated
+docs/zero_dte/EDGE_RESEARCH_CHARTER.md:45:4. **Intraday VRP / theta harvesting** — 0DTE premium selling paced by IV-vs-RV
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:1:# The OptionsRR Discretionary 0DTE Playbook — Complete Edition
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:40:| **#110** (840 cells, pre-registered) | Do the 21 indicators carry standalone 0DTE edge? | **One does**: KDE-support touch, long, OPEN window — hit 73%, path-IC 0.045, p≈1e-10. Its *option-structure* expression FAILED net of spread costs (Sharpe −4 to −18). |
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:59:   `PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py`
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:160:hold = **60 minutes**, flat regardless. Flat into the close — no 0DTE babysitting.
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:190:- **Daily stop:** pre-set a max daily loss; honor it mechanically. 0DTE gamma punishes
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:239:Evidence: `ZERO_DTE_SIGNAL_STUDY_{PREREG,RESULTS}_2026-06-04.md` (#110),
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:240:`ZERO_DTE_CONFLUENCE_STUDY_*_2026-06-05.md` (#112),
+docs/zero_dte/OPTIONSRR_0DTE_PLAYBOOK.md:241:`ZERO_DTE_DELTA1_MOMCONT_TRIAL_*_2026-06-05.md` (#113), PR #114 (visual package).
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:1:# SPX 0DTE discretionary playbook — KDE-support OPEN scalp
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:12:0DTE signal study (`optionsr_logs/decisions/ZERO_DTE_SIGNAL_STUDY_RESULTS_2026-06-04.md`):
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:20:- ❌ **FAILED — the 0DTE option-structure expression of it.** Both pre-registered structures
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:23:  ~0.15-pt ATM half-spread × 4 crossings (~0.6 pts round-trip) plus 0DTE theta overwhelmed a
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:29:this by crossing wide 0DTE spreads, you re-create the −4…−18 Sharpe. This playbook exists to
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:47:| **Hold / time-stop** | The two **validated** holds are **5 min and 60 min** (both reported, both significant; 60-min was strongest). For an OPEN-window 0DTE scalp, treat **5–10 min** as the primary tier and the **60-min** as the "let-it-work" tier; **hard time-stop at the tier** regardless. No overnight — it is 0DTE. |
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:57:(`docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md` §5). These overlays are **Tier-F and
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:66:  `DIVERGING` is the "0DTE-flow-vs-price divergence ⇒ VWAP-revert" trap; stand aside.
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:95:**(b) 0DTE options — ONLY with patient limit fills well inside the spread.**
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:96:If you must use 0DTE options, **the whole game is the fill.** Use limit orders placed
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:97:**inside** the bid/ask and wait; **crossing the wide 0DTE spread re-creates the backtest
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:100:Never market-order a 0DTE spread on this setup.
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:104:**1-tick ($0.05) per-leg-per-side floor** (`src/optionsr/sims/zero_dte_costs.py`, LOCK-005
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:120:PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py   # --as-of YYYY-MM-DD optional
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:167:  | `structure` | `delta1_spy` / `delta1_mes` / `0dte_call` / `0dte_vertical` / `skip` |
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:177:  (`optionsr.sims.zero_dte_study.tier_f`) alongside the week's `trades.csv` rows, and re-tally
+docs/zero_dte/DISCRETIONARY_PLAYBOOK.md:191:- **Daily stop:** pre-set a max daily loss; honour it. 0DTE gamma punishes "one more try".
+docs/zero_dte/CHART_LOADOUT.md:1:# OptionsRR — 0DTE Chart Loadout (visual-trading package)
+docs/zero_dte/DAILY_DRIVER.md:1:# OptionsRR — 0DTE Daily Driver (the one-page routine)
+docs/zero_dte/DAILY_DRIVER.md:8:This is the morning-to-close routine for the personal-use 0DTE visual-trading bundle. It
+docs/zero_dte/DAILY_DRIVER.md:107:PYTHONPATH=src .venv/bin/python scripts/zero_dte/generate_tos_levels.py   # --as-of YYYY-MM-DD optional
+docs/zero_dte/DAILY_DRIVER.md:134:- **Hold:** **5-10 min typical**, **60-min HARD max** (it is 0DTE — theta + pin risk into close).
+docs/zero_dte/DAILY_DRIVER.md:157:  single long option on a patient limit inside the spread — never market a 0DTE spread.
+docs/zero_dte/DAILY_DRIVER.md:175:- `structure`: `delta1_spy` / `delta1_mes` / `0dte_call` / `0dte_vertical` / `skip`
+docs/zero_dte/DATA_FOUNDATION.md:1:# SPX 0DTE data foundation
+docs/zero_dte/DATA_FOUNDATION.md:3:The data + instrumentation foundation for the discretionary **SPX 0DTE** track
+docs/zero_dte/DATA_FOUNDATION.md:5:work.** The binding constraint: our ORATS subscription is **EOD**, and 0DTE
+docs/zero_dte/DATA_FOUNDATION.md:15:| SPX EOD option chain (bid/ask/IV/greeks/OI/vol) | ✅ `hist/strikes` `ticker=SPX`, `dte=0,1` → 0DTE/1DTE | ✅ `option-contracts` (SPXW symbols) | — *(options ORATS-only per operator rule)* |
+docs/zero_dte/DATA_FOUNDATION.md:36:- **EOD SPX 0DTE chains + smile** from ORATS → the pricer's frozen-smile input
+docs/zero_dte/DATA_FOUNDATION.md:46:    `scripts/zero_dte/backfill_massive_intraday.py`. Store layout:
+docs/zero_dte/DATA_FOUNDATION.md:86:`scripts/zero_dte/capture_spx.py` (see `CAPTURE_SETUP.md`) appends, per snapshot:
+docs/zero_dte/DATA_FOUNDATION.md:87:SPX spot, the SPXW 0DTE chain (strikes ±5% of spot), GEX by strike, market-tide,
+docs/zero_dte/DATA_FOUNDATION.md:90:close. Append-only partitioned parquet under `data/capture/zero_dte/<table>/
+docs/zero_dte/DATA_FOUNDATION.md:113:2. **0DTE option pricing → frozen prior-EOD smile** (`optionsr.sims.zero_dte_pricer`).
+docs/zero_dte/DATA_FOUNDATION.md:114:   Black-Scholes reprice of any SPX 0DTE leg/vertical/fly/condor at any intraday
+docs/zero_dte/DATA_FOUNDATION.md:117:   **Known, intentional error:** real 0DTE IV moves violently intraday; on
+docs/zero_dte/DATA_FOUNDATION.md:123:`scripts/zero_dte/validate_pricer.py` reprices captured legs with the frozen
+docs/zero_dte/DATA_FOUNDATION.md:127:deliverable of the pre-registered 0DTE signal study that follows, never asserted
+docs/zero_dte/DATA_FOUNDATION.md:132:This PR mutates no charter/registry/LOCK. The `_0DTE` sleeve already exists in
+docs/zero_dte/DATA_FOUNDATION.md:134:trend-direction family stays **closed** (PR #103) — 0DTE is a distinct intraday
+docs/zero_dte/CAPTURE_SETUP.md:1:# SPX 0DTE capture — scheduling setup
+docs/zero_dte/CAPTURE_SETUP.md:3:`scripts/zero_dte/capture_spx.py` captures **one snapshot per invocation**. The scheduler
+docs/zero_dte/CAPTURE_SETUP.md:9:- **Intraday:** every 30 min during RTH (09:30–15:30 ET, Mon–Fri) — UW spot + SPXW 0DTE
+docs/zero_dte/CAPTURE_SETUP.md:17:> (`data/capture/zero_dte/capture_manifest.json` → `clock_start`). The scheduler keeps it
+docs/zero_dte/CAPTURE_SETUP.md:68:cp scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist ~/Library/LaunchAgents/
+docs/zero_dte/CAPTURE_SETUP.md:69:cp scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist      ~/Library/LaunchAgents/
+docs/zero_dte/CAPTURE_SETUP.md:81:PYTHONPATH=src .venv/bin/python -c "import json;m=json.load(open('data/capture/zero_dte/capture_manifest.json'));print('runs',len(m['runs']),'last',m['last_run'])"
+docs/zero_dte/CAPTURE_SETUP.md:100:cp scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist ~/Library/LaunchAgents/
+docs/zero_dte/CAPTURE_SETUP.md:112:# 30,0 10-15 * * 1-5  cd <repo> && PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py            >> ...
+docs/zero_dte/CAPTURE_SETUP.md:113:# 30   9     * * 1-5  cd <repo> && PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py            >> ...
+docs/zero_dte/CAPTURE_SETUP.md:114:# 5    16    * * 1-5  cd <repo> && PYTHONPATH=src .venv/bin/python scripts/zero_dte/capture_spx.py --eod      >> ...
+docs/zero_dte/CAPTURE_SETUP.md:117:`scripts/zero_dte/verify_capture_fired.py [BASELINE]` is a stdlib-only self-test that reads the
+docs/zero_dte/CAPTURE_SETUP.md:126:data/capture/zero_dte/
+docs/zero_dte/CAPTURE_SETUP.md:136:The GEX + chain partitions feed `scripts/zero_dte/generate_tos_levels.py`, which derives the
+docs/zero_dte/CAPTURE_SETUP.md:138:levels study — see `docs/zero_dte/DISCRETIONARY_PLAYBOOK.md`.
+docs/zero_dte/CAPTURE_SETUP.md:141:`scripts/zero_dte/backfill_massive_intraday.py` → `data/cache/intraday_massive/`, read via
+docs/zero_dte/CAPTURE_SETUP.md:156:PYTHONPATH=src .venv/bin/python -c "import json; m=json.load(open('data/capture/zero_dte/capture_manifest.json')); print('clock_start', m['clock_start'], '| runs', len(m['runs']), '| last', m['last_run'])"
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:8:**trading-guidance layer**, (b) feature candidates for the pre-registered 0DTE signal
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:29:| Vendor / product | Core signal | Methodology claim | 0DTE-specific |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:31:| **SpotGamma TRACE** | Intraday SPX strike-plot (GEX/OI) + time×strike heatmap with 3 lenses (gamma / delta-pressure / charm); Stability Gauge | Per-print real-time feed + proprietary **DDOI** dealer-inventory model. Index assumption: dealers **short puts, LONG calls**. "DDOI… we can only estimate it with modeling" | 0DTE toggle on strike plot; charm lens for EOD pin ("price moves toward zones where ± charm meet at EOD") |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:33:| **SpotGamma HIRO** | Rolling sum of **signed delta notional** per option trade (sign = aggressor side from vendor metadata; mid = neutral); SPY+ES+SPX+XSP aggregate; rolling windows 1m–1d (30m default, **1–5m recommended for 0DTE**); Next-Expiry (0DTE) line; put/call lines; retail line; proprietary down-weighting of pre-hedged upstairs blocks | "Model-free" aggressor flags from per-trade OPRA feed | 0DTE-flow-vs-price divergence ⇒ "revert to VWAP"; walls + HIRO flattening ⇒ top/bottom; **hard exit by 15:30 ET** for 0DTE |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:34:| **UW (probed + docs)** | Market/sector/ETF Tide (net ask-side − bid-side premium, 1m); Net Prem Ticks (per-ticker, incl. `net_delta`); **greek-flow** (`/stock/{t}/greek-flow[,/{expiry}]`: per-minute dir delta/vega flow = HIRO-equivalent, pre-aggregated); **spot-exposures** (1-min GEX/VEX/CEX, OI- *and* volume- *and* directionalized-volume-based); GEX by strike/expiry (+charm/vanna); zero-dte net flow; flow alerts (sweep/floor/rules); per-trade tape w/ side tags; OI change; max pain; dark pool | GEX assumption **dealers short calls, long puts** (opposite of SpotGamma's index DDOI — documented disagreement worth remembering); side = bid/ask proximity, mid excluded | `/zero-dte` dashboard; `expiration=zero_dte` filter; per-expiry greek flow & spot-GEX; ticker GEX page shows a **"Volatility Regime: Dampening/Amplifying" badge + closest-levels-by-proximity + 0DTE GEX share + gamma decay ladder** (the guidance pattern to copy) |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:35:| **Volland** | GEX/VEX/CEX from real-time OPRA per-trade reconstruction; **charm per HOUR** (changed from daily for 0DTE); claims 90%+ accuracy vs Cboe data (99% 0DTE) | Per-trade aggressor inference, not OI-sign; no direct dealer books (nobody has them) | Hourly charm = scheduled, clock-driven hedge drift into close |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:36:| **SPXGammaEdge** | Net GEX tables + **OI-based vs volume-weighted GEX divergence** ("structural vs active positioning"); straddle-center tracking (vol-sellers' big ATM straddles = institutional expected range) | OI-sign, limitations stated openly; most transparent of the group | Entirely SPX/0DTE-focused |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:38:| **Menthor Q** | GEX levels pushed to chart platforms; 1D expected move; **Blind Spots** (levels from correlated assets: ES/VIX→SPX) | OI-sign | Dedicated 0DTE levels product |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:41:| **TradingVolatility.net** | GEX charts; skew-adjusted MM exposure (May 2025); per-quadrant charm/vanna tables; SPX 0DTE page; API → TOS/TradingView levels | Skew-adjusted OI-sign | Dedicated 0DTE chart |
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:52:  trade-level, true OMM flags): OMM 0DTE gamma usually **positive** → dampens vol (max
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:54:  short 0DTE gamma → dealers long. Adams et al. 2024: 0DTE introduction *reduced* vol
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:56:- **Tier B− (working paper, 0DTE-relevant): charm flows near expiry** (Flynn 2024/25;
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:75:0DTE chain. (Filter quirk noted: `ticker_symbol=SPXW` returned non-SPX rows — use
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:80:flow — **a pre-aggregated HIRO-equivalent, total and 0DTE-only**); `/stock/SPX/
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:83:`net-flow/expiry?expiration=zero_dte`; `flow-per-strike-intraday`; `oi-change`.
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:90:lines: total, 0DTE-only, calls, puts. Differences vs real HIRO, to document on-panel:
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:106:   (all-expiry AND 0DTE-only), key gamma strike (max |combined| near spot), flip, max
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:110:   total + 0DTE + put/call split) from greek-flow (RT fallback: interval-flow/tide);
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:114:4. **Charm clock** → per-strike 0DTE charm (UW CEX by strike), hourly-decay framing
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:124:   - `AMPLIFYING` + flow DIVERGING → *stand aside (0DTE-flow-vs-price divergence ⇒
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:130:     0DTE trades are done after 3:30" — overrides SpotGamma's blanket exit-only guidance).
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:141:   our edge until the pre-registered 0DTE study passes; until then this dashboard is a
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:146:Register as **primary family**: signed delta-notional flow (5/10/30m windows; total/0DTE/
+docs/zero_dte/FLOW_SERVICES_RESEARCH_2026-06-04.md:149:**Charm window family**: net 0DTE charm sign × time-of-day (14:30+). **Exploratory (label
+tests/sims/test_zero_dte_costs.py:1:"""Hermetic tests for the 0DTE spread-crossing cost model (no network)."""
+tests/sims/test_zero_dte_costs.py:8:from optionsr.sims.zero_dte_costs import TICK, CostModel, calibrate_cost_model
+tests/sims/test_zero_dte_costs.py:12:    # Wider spreads in the wings, tight ATM — typical 0DTE shape.
+tests/sims/test_zero_dte_pricer.py:1:"""Hand-computed tests for the SPX 0DTE pricing approximation.
+tests/sims/test_zero_dte_pricer.py:16:from optionsr.sims.zero_dte_pricer import (
+tests/sims/zero_dte_study/test_excursion_exit.py:16:from optionsr.sims.zero_dte_pricer import Smile, price_structure, year_fraction_to_close

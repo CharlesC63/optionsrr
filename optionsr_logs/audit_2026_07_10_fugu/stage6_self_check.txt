@@ -1,0 +1,40 @@
+# Stage 6 self-check
+## start sha (recorded)
+## start head
+f498da4
+## git status --short
+## end sha
+f498da4
+## end git status --short
+ M PROGRESS.md
+?? optionsr_logs/audit_2026_07_10_fugu/
+?? optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md
+?? optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md
+?? optionsr_logs/memos/PR-CLEAN-003_body.md
+?? optionsr_logs/memos/PR-L3-Risk-001_body.md
+?? optionsr_logs/memos/PR-L6-Monitor-001_body.md
+?? optionsr_logs/memos/PR-WaveBeta-init-exports.patch
+?? optionsr_logs/memos/WaveBeta_review_2026-07-08.md
+## five deliverables
+     267 optionsr_logs/audit_2026_07_10_fugu/FUGU_REPO_AUDIT.md
+8fb117df494258ab42fb24a7ad0fa3a6d7ded522e28e45f01294ef381ce77a46  optionsr_logs/audit_2026_07_10_fugu/FUGU_REPO_AUDIT.md
+    7024 optionsr_logs/audit_2026_07_10_fugu/FUGU_REPO_AUDIT_evidence.md
+ceb7a5675072a1afa9349ca654ab33f3cef2efff59ab8e103c6ba417f07fa9f2  optionsr_logs/audit_2026_07_10_fugu/FUGU_REPO_AUDIT_evidence.md
+     110 optionsr_logs/audit_2026_07_10_fugu/FUGU_RETIREMENT_PLAN.sh
+eca44af041b7b7c88f2f820c4f7a56caf70670cab7a9f61791fb1a8c05c26703  optionsr_logs/audit_2026_07_10_fugu/FUGU_RETIREMENT_PLAN.sh
+     111 optionsr_logs/audit_2026_07_10_fugu/FUGU_BUILD_PLAN.md
+c4eab734807dff8e3f50b94acdf08a5deccc62505fde5ae3620164f392d7900b  optionsr_logs/audit_2026_07_10_fugu/FUGU_BUILD_PLAN.md
+     148 optionsr_logs/audit_2026_07_10_fugu/FUGU_FIRST_CYCLE_RUNBOOK.md
+cd37df0e81ac056bcc3ad0833a8ea9fcd230677a3f94ab1634b437782b92048a  optionsr_logs/audit_2026_07_10_fugu/FUGU_FIRST_CYCLE_RUNBOOK.md
+## operator-only/root LOCK modification check
+## top 10 evidence references check
+251:1. **Loop is not zero-operator:** ships disabled and requires `ENABLED`/env arming; generative requires `HYPOTHESIS_GENERATIVE`. Evidence: `scripts/research/run_loop_cycle.py:2`, `scripts/research/run_loop_cycle.py:5`, `scripts/research/run_loop_cycle.py:8`, `scripts/research/run_loop_cycle.py:283`.
+252:2. **hermes has no physical quant home/charter:** registry active but no `quants/hermes/`. Evidence: `quants/_registry.yaml:3`, `quants/_registry.yaml:7`, `stage4_folder_evidence.txt` find output.
+253:3. **Production charter is still zero-DTE:** loop binds `_CHARTER_PATH` to `docs/zero_dte/EDGE_RESEARCH_CHARTER.md`. Evidence: `scripts/research/run_loop_cycle.py:57`; MP says H1/H2/H3 charters unbuilt at `docs/master_plan/MASTER_PLAN_v2.md:455`-`:457`.
+254:4. **Backtest engine depends on retired S005/iron-condor/Sleeve A:** Evidence: `src/optionsr/agents/research/campaign_runner.py:950`, `src/optionsr/agents/research/campaign_runner.py:966`, `src/optionsr/agents/research/campaign_runner.py:973`.
+255:5. **Data lake read paths are inconsistent with current bucket/layout:** Evidence: `src/optionsr/data/orats_lake.py:8`, `src/optionsr/data/orats_lake.py:81`, `src/optionsr/data/query_lake.py:2`, S3 listing in `stage_s3_probe.txt`.
+256:6. **Memo chain is not wired into `run_cycle`:** Evidence: `src/optionsr/agents/research/loop.py:57`-`:60`, `scripts/research/run_loop_cycle.py:525`; memo modules are not called in cycle trace.
+257:7. **A1 report emission missing:** Research report path is generic edge report (`src/optionsr/agents/research/reports.py:3`, `src/optionsr/agents/research/reports.py:58`); LOCK expects A1 path (`optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md:180`); no broker reporting file found.
+258:8. **Board model/comments drift from Fable 5 doctrine:** Evidence: `scripts/research/run_loop_cycle.py:20`, `src/optionsr/agents/research/board.py:1`; Fable 5 doctrine `optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md:34`, `:42`.
+259:9. **Paper ladder lacks verified end-to-end runner:** Architecture/code mismatch and no command path from promotion to Alpaca paper. Evidence: `docs/architecture/optionsrr_arch_2b_live.dot:20`-`:25`, broker code import map in `stage3_file_map.txt`.
+260:10. **State hygiene is dirty:** cemetery/backlog/retest/discovery state not empty/archived. Evidence: `data/cemetery.parquet` probe in `stage_cemetery_probe.txt`; `optionsr_logs/research/EDGE_BACKLOG.md` in `stage_state_files.txt`; loop skips/retests/cemeteries from these paths (`src/optionsr/agents/research/loop.py:332`-`:338`).

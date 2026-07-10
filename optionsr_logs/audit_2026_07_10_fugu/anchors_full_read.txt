@@ -1,0 +1,51 @@
+# Anchor full-read checksums and line counts
+    2680 docs/master_plan/MASTER_PLAN_v2.md
+2baf5b9abc6260f397b263e2b9626a70bab22b2987854edb3c799accf3626de4  docs/master_plan/MASTER_PLAN_v2.md
+     383 docs/master_plan/QuantArmyCharter_v1_1.md
+cfbcc240202b55236c52619bc71361b23d02d588800e56649c6cf1647cb80ca1  docs/master_plan/QuantArmyCharter_v1_1.md
+     160 docs/architecture/optionsrr_arch_2a_research.dot
+bde0173a0981ad4f5870958e55e09853bd036362ef5738a5f53058f383a875c1  docs/architecture/optionsrr_arch_2a_research.dot
+     111 docs/architecture/optionsrr_arch_2b_live.dot
+56c787f16968d3c635dfedc22484cdeaf7afdc863fe4f3a862adb140275e8c1c  docs/architecture/optionsrr_arch_2b_live.dot
+     241 docs/architecture/autonomous_loop.md
+c5af987b1f7d7c02f72113776febd2e3952d79300b5fa86b67edcf5a2cedeca8  docs/architecture/autonomous_loop.md
+     116 docs/architecture/broker.md
+b9631d9f8de49ee7a1764fdbbda15231b01f56db968207b7ac2755e60442dc19  docs/architecture/broker.md
+      56 docs/architecture/three_groups.md
+70b075238e35009fec1dcee2c271ba56a06194ef479625192e75e0e21f4c5980  docs/architecture/three_groups.md
+     163 optionsr_logs/decisions/LOCK-028.md
+e92f1ae601fd0fd90ee0d901d9ede5f38363bc2f4db4d6deb61804979c39ae20  optionsr_logs/decisions/LOCK-028.md
+     211 optionsr_logs/decisions/LOCK-029_broker_stack_closure.md
+d5757b6ee002cf5e4cb65b586e89d9d29656281b51875c58a83cb28522778b4c  optionsr_logs/decisions/LOCK-029_broker_stack_closure.md
+     294 optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md
+2daaea4553bf87e89f002cf245380a0c47ae2ad6c6a5cd2b8a9618f4d8867946  optionsr_logs/decisions/LOCK-029_amendment_001_runtime_stack_umbrella.md
+     222 optionsr_logs/decisions/LOCK-034_charter_v2.md
+d40cecaff206e452b966addce70ceba93d71f88a5eb5abfa2b61da61bd2af797  optionsr_logs/decisions/LOCK-034_charter_v2.md
+     125 optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md
+058fad136debb1f6db281802ca2d40e2b6364f54208a99a9544ace8ae2b369b5  optionsr_logs/decisions/LOCK-036_generated_manifest_durability.md
+      25 optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md
+ea61d9878dc9f87550e59c3ee3c21e468def6693b0e2084604f6dbf7100538ee  optionsr_logs/decisions/LOCK-038_folded_into_LOCK-040.md
+     227 optionsr_logs/decisions/LOCK-040_per_quant_charter.md
+205e04110a01ff245ae668c16dd70f8ef3c1af1615c4c37b96da5fd4408ef27e  optionsr_logs/decisions/LOCK-040_per_quant_charter.md
+     200 optionsr_logs/decisions/LOCK-040_amendment_001_research_governance.md
+8a7c93302742a4e0cceb00c1a077e5716e3a3060b1d8e69b1f44aaeec76756bb  optionsr_logs/decisions/LOCK-040_amendment_001_research_governance.md
+     129 optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md
+b9f6ac5f7138dfe5deb587bf1f16a828334a7773a5b00f2577d20a4d62bd14f2  optionsr_logs/decisions/LOCK-040_amendment_002_fable5_reactivation.md
+     332 optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md
+5220c993e8b5d5994b2f1a01295e3d4f7e650f301a50795ccff11650cbe14707  optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md
+     194 optionsr_logs/decisions/LOCK-042_retire_guilds.md
+646be4b3ce02a8e76653d61b41cb4156446ac5803ae5b786a54ad3c57a32b269  optionsr_logs/decisions/LOCK-042_retire_guilds.md
+     415 optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md
+cb0260c15afa1fe17172e56da8661cec9b5119c2328ff82ef6075c5cdca4b295  optionsr_logs/decisions/LOCK-043_intrinio_substrate_and_regime_service.md
+     254 optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md
+52f757db30f02afebf52a7a7dcadc81a70675b858d39c9c403d022f4dbc25e39  optionsr_logs/decisions/LOCK-043_amendment_001_security_master_and_fundamentals.md
+     423 optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md
+02290e25253788fab1d0e990287583776942d0530c9b601f637d2e1d7b2815ae  optionsr_logs/decisions/LOCK-045_research_lake_substrate_and_facade.md
+     181 optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md
+0c61a814847f6005a3118d0ef29d2a6c82a94920ba4af52e9ca5532b531be75a  optionsr_logs/decisions/LOCK-045_amendment_002_vendor_mirror_bucket.md
+      73 optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md
+37f6bad79dcd5c75642e8ad99177d6009833ae15e2b64cf3fea021bab25fe94f  optionsr_logs/decisions/LOCK-045_amendment_003_bucket_successor.md
+     144 optionsr_logs/decisions/LOCK-046_regime_feature_surface.md
+c205a79e79f7b9fb16499111947d980b86853e1e3ac695dd2a91842e5ff05b16  optionsr_logs/decisions/LOCK-046_regime_feature_surface.md
+      14 src/optionsr/lib/buckets.py
+bd421854ef12627d0b06b02884bb867b34c7ade8fbb0e6adcf870c72263c3696  src/optionsr/lib/buckets.py

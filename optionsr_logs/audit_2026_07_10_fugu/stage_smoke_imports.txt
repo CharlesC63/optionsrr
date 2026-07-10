@@ -1,0 +1,37 @@
+# Targeted smoke/import probes
+## run_loop disabled preflight
+Traceback (most recent call last):
+  File "/Users/charleslyding/Documents/Projects/optionsrr/scripts/research/run_loop_cycle.py", line 651, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/Users/charleslyding/Documents/Projects/optionsrr/scripts/research/run_loop_cycle.py", line 576, in main
+    from optionsr.agents.research.controls import SafetyControls
+ModuleNotFoundError: No module named 'optionsr'
+
+## import critical modules
+ERR optionsr.agents.research.loop ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.generated_hypothesis ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.campaign_runner ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.gate ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.lib.afml.gates ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.board ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.research.reports ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.data.orats_lake ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.intent ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.sizing ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.risk ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.alpaca_adapter ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.tastytrade_adapter ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.reconciliation ModuleNotFoundError No module named 'optionsr'
+ERR optionsr.agents.broker.monitor ModuleNotFoundError No module named 'optionsr'
+
+## git status after probes
+ M PROGRESS.md
+?? optionsr_logs/audit_2026_07_10_fugu/
+?? optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md
+?? optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md
+?? optionsr_logs/memos/PR-CLEAN-003_body.md
+?? optionsr_logs/memos/PR-L3-Risk-001_body.md
+?? optionsr_logs/memos/PR-L6-Monitor-001_body.md
+?? optionsr_logs/memos/PR-WaveBeta-init-exports.patch
+?? optionsr_logs/memos/WaveBeta_review_2026-07-08.md

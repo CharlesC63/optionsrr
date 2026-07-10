@@ -1,0 +1,31 @@
+# Targeted smoke/import probes with PYTHONPATH=src
+## run_loop disabled preflight with PYTHONPATH=src
+research-loop: not running this tick -- loop disabled (global enable flag is off; scheduler ships disabled)
+
+## import critical modules with PYTHONPATH=src
+OK optionsr.agents.research.loop
+OK optionsr.agents.research.generated_hypothesis
+OK optionsr.agents.research.campaign_runner
+OK optionsr.agents.research.gate
+OK optionsr.lib.afml.gates
+OK optionsr.agents.research.board
+OK optionsr.agents.research.reports
+OK optionsr.data.orats_lake
+OK optionsr.agents.broker.intent
+OK optionsr.agents.broker.sizing
+OK optionsr.agents.broker.risk
+OK optionsr.agents.broker.alpaca_adapter
+OK optionsr.agents.broker.tastytrade_adapter
+OK optionsr.agents.broker.reconciliation
+OK optionsr.agents.broker.monitor
+
+## git status after PYTHONPATH probes
+ M PROGRESS.md
+?? optionsr_logs/audit_2026_07_10_fugu/
+?? optionsr_logs/memos/BUILDOUT_PLAN_2026-07-08.md
+?? optionsr_logs/memos/BUILDOUT_SURVEY_2026-07-08.md
+?? optionsr_logs/memos/PR-CLEAN-003_body.md
+?? optionsr_logs/memos/PR-L3-Risk-001_body.md
+?? optionsr_logs/memos/PR-L6-Monitor-001_body.md
+?? optionsr_logs/memos/PR-WaveBeta-init-exports.patch
+?? optionsr_logs/memos/WaveBeta_review_2026-07-08.md
