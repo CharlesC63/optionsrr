@@ -1,7 +1,8 @@
 # Autonomous research loop (LOCK-030)
 
 Research → prereg → campaign → deterministic four-metric advancement gate →
-unanimous three-Opus Board sign-off → **self-promote to `current_paper`** → self-launch
+unanimous three-reviewer Board sign-off (Fable 5 primary per LOCK-040 am-002) →
+**self-promote to `current_paper`** → self-launch
 the next campaign — with **no per-cycle human action**. Advancing to `current_live`
 (real capital) is **PROHIBITED to the loop** and stays human-gated. **There is no
 live-order path.** The scheduler ships **DISABLED**.
@@ -25,7 +26,7 @@ live-order path.** The scheduler ships **DISABLED**.
 7. **Trial manifest +1** (`scripts/log_trial.py`).
 8. **Dispositions:** FAIL → cemetery-write the failures; UNDERPOWERED → no FAIL, no
    cemetery; ADVANCE → the Board.
-9. **Survivor → unanimous three-Opus Board sign-off** → write the auto-promotion record →
+9. **Survivor → unanimous three-reviewer Board sign-off** → write the auto-promotion record →
    **self-promote to `current_paper`** via `promote.py`.
 
 ## The binding check vs the Board (LOCK-030 D3)
@@ -196,7 +197,7 @@ launchctl unload ~/Library/LaunchAgents/com.optionsrr.research-loop.plist
 | `RESEARCH_LOOP_PROMOTION_CAP` | `1` | Max promotions per period. Loop halts when cap is hit. State in `optionsr_logs/research/promotion_cap_state.json`. |
 | `RESEARCH_MIRROR_DISABLED` | unset | Set `1`/`true`/`yes` (case-insensitive) to skip S3 mirror. See `docs/architecture/persistence.md`. |
 | `OPTIONSRR_ACTIVITY_ROOT` | `optionsr_logs/activity/` (repo-relative) | Override where activity JSONL lands. Resolved at write time. Set in every swarm Lead env by `launcher.py`. |
-| `RESEARCH_BOARD_EVERY_CYCLE` | unset (off) | Set `1`/`true`/`yes` (case-insensitive) to run the three-Opus Board on every cycle — including FAIL/UNDERPOWERED/BLOCKED outcomes — for richer reports. **Cost: ~3 Opus calls/cycle.** Board is still report-only; the deterministic gate stays binding. Wired via `build_loop_config` in `run_loop_cycle.py`. |
+| `RESEARCH_BOARD_EVERY_CYCLE` | unset (off) | Set `1`/`true`/`yes` (case-insensitive) to run the three-reviewer Board on every cycle — including FAIL/UNDERPOWERED/BLOCKED outcomes — for richer reports. **Cost: ~3 Board-reviewer calls/cycle.** Board is still report-only; the deterministic gate stays binding. Wired via `build_loop_config` in `run_loop_cycle.py`. |
 | `AUTOROUTE_AUTO_DISPATCH` | unset (off) | Set `1`/`true`/`yes` to have the autoroute daemon write a `.READY_TO_DISPATCH` sentinel in `optionsr_logs/handoffs/` (for an operator cron to pick up). Default: draft prompt only, no sentinel. See `scripts/research/autoroute_daemon.py`. |
 
 ### Autoroute daemon

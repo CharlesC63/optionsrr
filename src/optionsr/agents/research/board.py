@@ -1,10 +1,12 @@
-"""Unanimous three-Opus Board sign-off + auto-promotion record (LOCK-030 D2/D3).
+"""Unanimous three-reviewer Board sign-off + auto-promotion record (LOCK-030 D2/D3).
 
-On a four-metric-clearing survivor the loop spawns the three Group C Opus
+On a four-metric-clearing survivor the loop spawns the three Group C Board
 reviewers (Auditor + Tester + Risk) independently (no shared scratchpad, per
-§6.3). ALL THREE must return PASS (unanimity). The Board is veto-only: it can
-BLOCK but can never turn a deterministic gate FAIL into a pass -- only ADVANCE
-survivors ever reach it.
+§6.3). Reviewer model per LOCK-040 am-002: claude-fable-5 primary with
+claude-opus-4-8 fallback, resolved from the ``claude_models`` block of
+``models/registry.yaml``. ALL THREE must return PASS (unanimity). The Board is
+veto-only: it can BLOCK but can never turn a deterministic gate FAIL into a
+pass -- only ADVANCE survivors ever reach it.
 
 The §16-satisfying artifact for the paper tier is the append-only, hash-logged
 auto-promotion record carrying the three verdicts + report URIs + the gate
@@ -38,6 +40,10 @@ __all__ = [
 ]
 
 BOARD_ROLES: tuple[str, ...] = ("auditor", "tester", "risk")
+# Hermetic/no-registry fallback ONLY (used by ``_resolve_models`` when the
+# registry ``claude_models`` block is absent). It matches the LOCK-040 am-002
+# fallback role (claude-fable-5 primary, claude-opus-4-8 fallback); the live
+# path resolves via ``auth.resolve_model("board_reviewer")``.
 BOARD_MODEL = "claude-opus-4-8"
 BOARD_ROLE = "board_reviewer"
 
@@ -143,7 +149,7 @@ def write_auto_promotion_record(
         f"- stage_b: {gate.stage_b_verdict}; disjoint-OOS delta1: {gate.delta1_verdict}",
         "- metrics: " + ", ".join(f"{k}={v:.4f}" for k, v in sorted(gate.metrics.items())),
         "",
-        "## Three-Opus Board sign-off (unanimous PASS required)",
+        "## Three-reviewer Board sign-off (unanimous PASS required)",
     ]
     for v in board.verdicts:
         lines.append(f"- **{v.role}**: {v.verdict} — {v.report_uri or '(no uri)'}")
@@ -168,7 +174,7 @@ def write_auto_promotion_record(
 
 
 class ClaudeBoardReviewer:
-    """Production reviewer: one Opus Board agent calling Claude headless.
+    """Production reviewer: one Board reviewer call to Claude headless.
 
     Lazy-imports ``anthropic``; authenticates via ``ANTHROPIC_API_KEY`` from
     ``~/.optionsrr/.env`` (never logged). Reads the role's ``.claude/agents/*.md``

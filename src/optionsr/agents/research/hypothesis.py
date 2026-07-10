@@ -38,6 +38,10 @@ __all__ = [
     "spec_to_params",
 ]
 
+# Hermetic/no-registry fallback ONLY (used by ``_resolve_models`` when the
+# registry ``claude_models`` block is absent). It matches the LOCK-040 am-002
+# fallback role (claude-fable-5 primary, claude-opus-4-8 fallback); the live
+# path resolves via ``auth.resolve_model("hypothesis_agent")``.
 HYPOTHESIS_MODEL = "claude-opus-4-8"
 HYPOTHESIS_ROLE = "hypothesis_agent"
 

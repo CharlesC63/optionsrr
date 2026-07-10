@@ -8,7 +8,7 @@
 
 ## Trigger
 
-Three-Opus Board returned **1 FAIL / 2 CONCERNS / 0 PASS (3 reviewers)** on campaign `CAMP-14b3bce9484748dc` (edge `EDGE-01-ivfcst-revert-short`).
+Three-reviewer Board returned **1 FAIL / 2 CONCERNS / 0 PASS (3 reviewers)** on campaign `CAMP-14b3bce9484748dc` (edge `EDGE-01-ivfcst-revert-short`).
 
 | Reviewer | Verdict |
 |---|---|
@@ -26,7 +26,7 @@ Cited audits:
 
 > Re-derive labels with AFML concurrency/uniqueness weighting; report `n_events` as **non-overlapping unique label events**, expecting orders of magnitude below 7.4M.
 
-(Opus's prescription #1, cited verbatim from the tester reviewer. Verify against the linked audits before treating as the confirmed cause.)
+(Board prescription #1, cited verbatim from the tester reviewer. Verify against the linked audits before treating as the confirmed cause.)
 
 ## Required deliverables
 
