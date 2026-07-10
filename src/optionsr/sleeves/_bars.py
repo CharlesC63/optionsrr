@@ -1,24 +1,29 @@
-"""Daily-bars seam for system score functions (PR-SYS-CORE-042).
+"""Daily-bars seam for system score functions (PR-SYS-CORE-042, repointed B-2b).
 
 System scores are computed from the indicator layer on Massive daily bars, so
 they need SPLIT-ADJUSTED prices (every consumer that compares prices across
-time does — see ``optionsr/data/adjusted.py``; raw contemporaneous bars are
-the option sims' concern, not the score layer's). This module wraps the
-current canonical read path — ``optionsr.data.adjusted.load_adjusted_ohlcv``
-over the ``strategy_005`` Massive panel loader's monthly-partition cache
-(``data/cache/massive/``) — behind one small helper so the system PRs are
-insulated from the PR-UNIVERSE-EXPAND-038 lake-reader migration: when 038
-lands, only this module changes.
+time does; raw contemporaneous bars are the option sims' concern, not the
+score layer's). This module wraps the canonical read path —
+``optionsr.data.massive_bars_lake.load_adjusted_bars`` over the LOCK-045
+by-ticker lake (``massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet``, local
+mirror ``data/cache/massive_bars/``) — behind one small helper. This IS the
+lake-reader migration the original module header reserved for itself ("when
+038 lands, only this module changes"): the prior path went through
+``optionsr.data.adjusted`` over the retired ``strategy_005`` monthly cache,
+whose import died with that package (fugu blocker #4 family, 2026-07-10).
 
-Score computation is lake-only and causal: the wrapped loader is pinned to a
-no-network S3 client, so a cache miss — partial (absent partitions render as
-NaN and drop on a missing close) or total (the panel loader's empty-result
-raise) — yields an EMPTY frame, never a vendor fetch. The one exception that
-propagates out of this helper is ``UnregisteredSplitError`` — a data-integrity
-alarm (a split-band move missing from ``config/corporate_actions.yaml``), not
-a cache miss. Note the campaign runner's loader seam contains score-fn
-exceptions into honest blocked results (no loop crash), so that alarm is loud
-in tests and the operator smoke, not on the autonomous hot path.
+Score computation is lake-only and causal: the loader reads OUR research
+lake (S3 + the local mirror the reader maintains) and has structurally no
+vendor path — a cache/lake miss yields an EMPTY frame (absent partitions
+simply don't exist in a survivorship-honest lake), never a vendor fetch.
+Read-time split/dividend adjustment comes from the lake's own corpactions
+reference (pulled by the ingest job, not the hand-maintained
+``config/corporate_actions.yaml``). ``MassiveBarsError`` (reader cannot
+produce a usable panel) -> ``None`` -> empty frame, mirroring the old
+seam's total-miss contract; any OTHER exception (credentials, throttle,
+integrity) propagates — the campaign runner's loader seam contains score-fn
+exceptions into honest blocked results (no loop crash), so such alarms are
+loud in tests and the operator smoke, not on the autonomous hot path.
 """
 
 from __future__ import annotations
@@ -34,24 +39,8 @@ __all__ = ["BAR_COLUMNS", "load_daily_bars"]
 # ``datetime.date``; prices are split-adjusted floats.
 BAR_COLUMNS: tuple[str, ...] = ("trade_date", "open", "high", "low", "close", "volume")
 
-_DEFAULT_CACHE_DIR = Path("data/cache/massive")
-
-
-class _CacheOnlyMissError(Exception):
-    """Shaped like botocore's NoSuchKey so the loader treats it as partition-absent."""
-
-    def __init__(self) -> None:
-        super().__init__("NoSuchKey: score functions are lake-only (no vendor calls)")
-        self.response: dict[str, Any] = {"Error": {"Code": "NoSuchKey"}}
-
-
-class _NoNetworkS3Client:
-    def get_object(self, **_kwargs: Any) -> Any:
-        raise _CacheOnlyMissError()
-
-
-def _no_network_client_factory() -> _NoNetworkS3Client:
-    return _NoNetworkS3Client()
+# The bars lake reader's own local mirror (it writes-through on every S3 read).
+_DEFAULT_CACHE_DIR = Path("data/cache/massive_bars")
 
 
 def _empty_bars() -> Any:
@@ -61,22 +50,22 @@ def _empty_bars() -> Any:
 
 
 def _default_panel_loader(cache_dir: Path) -> Callable[..., Any]:
-    from optionsr.data.adjusted import load_adjusted_ohlcv
-    from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import MassiveLoadError
+    from optionsr.data.massive_bars_lake import MassiveBarsError, load_adjusted_bars
 
     def _load(tickers: list[str], *, start: dt.date, end: dt.date) -> Any:
         try:
-            return load_adjusted_ohlcv(
+            return load_adjusted_bars(
                 tickers,
                 start=start,
                 end=end,
                 cache_dir=cache_dir,
-                client_factory=_no_network_client_factory,
+                with_returns=False,
             )
-        except MassiveLoadError:
-            # TOTAL cache miss (no partition returned any rows): still just a
-            # cache miss under the seam contract -> empty frame, no network.
-            # UnregisteredSplitError is NOT caught: integrity alarms propagate.
+        except MassiveBarsError:
+            # Reader could not produce a usable panel: the seam's total-miss
+            # contract -> empty frame. Credential/throttle/integrity errors are
+            # NOT caught: alarms propagate (contained upstream by the campaign
+            # runner's loader seam into honest blocked results).
             return None
 
     return _load

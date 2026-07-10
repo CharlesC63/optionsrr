@@ -1,22 +1,20 @@
 """Hermetic tests for the sleeves/_bars.py daily-bars seam (PR-SYS-CORE-042).
 
 The production panel loader is replaced by fixture frames via the
-``panel_loader`` seam; the no-network client class is exercised directly so
-the cache-only guarantee (a miss raises the NoSuchKey shape the loaders treat
-as partition-absent, never a vendor call) is pinned.
+``panel_loader`` seam; the default seam's error contract (``MassiveBarsError``
+-> empty frame; anything else propagates loudly) is pinned via a monkeypatched
+``massive_bars_lake.load_adjusted_bars`` — no S3, no network.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from optionsr.sleeves._bars import (
     BAR_COLUMNS,
-    _NoNetworkS3Client,
     load_daily_bars,
 )
 
@@ -108,20 +106,52 @@ def test_lowercase_ticker_matches_the_uppercased_panel_index() -> None:
     assert bars["close"].tolist() == [101.0, 102.5]
 
 
-def test_total_cache_miss_yields_empty_frame_without_network(tmp_path: Path) -> None:
-    # DEFAULT path (no injected loader) against an empty cache dir: the panel
-    # loader's empty-result raise is contained to the documented empty-frame
-    # contract, and the pinned no-network client guarantees no vendor call.
-    bars = load_daily_bars("SPY", _START, _END, cache_dir=tmp_path / "massive")
+def test_default_seam_contains_massive_bars_error_to_empty_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # DEFAULT path (no injected loader): a MassiveBarsError from the lake reader
+    # is the seam's total-miss contract -> empty frame, matching the pre-B-2b
+    # behaviour on a total cache miss. Patched at the lazy-import target so the
+    # test never touches S3.
+    from optionsr.data import massive_bars_lake
+
+    def _boom(*_a: object, **_k: object) -> pd.DataFrame:
+        raise massive_bars_lake.MassiveBarsError("no usable panel")
+
+    monkeypatch.setattr(massive_bars_lake, "load_adjusted_bars", _boom)
+    bars = load_daily_bars("SPY", _START, _END)
     assert tuple(bars.columns) == BAR_COLUMNS
     assert len(bars) == 0
 
 
-def test_no_network_client_raises_partition_absent_shape() -> None:
-    # The pinned client makes cache misses render as NoSuchKey — the exact shape
-    # massive_loader._load_one_partition treats as partition-absent (NaN rows),
-    # so the default path can NEVER reach a vendor.
-    client = _NoNetworkS3Client()
-    with pytest.raises(Exception) as excinfo:
-        client.get_object(Bucket="x", Key="y")
-    assert excinfo.value.response["Error"]["Code"] == "NoSuchKey"  # type: ignore[attr-defined]
+def test_default_seam_propagates_non_lake_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Credential / throttle / integrity errors must NOT be silently rendered as
+    # empty bars — a fabricated survivorship gap is worse than a loud failure.
+    from optionsr.data import massive_bars_lake
+
+    def _cred_error(*_a: object, **_k: object) -> pd.DataFrame:
+        raise RuntimeError("Unable to locate credentials")
+
+    monkeypatch.setattr(massive_bars_lake, "load_adjusted_bars", _cred_error)
+    with pytest.raises(RuntimeError, match="credentials"):
+        load_daily_bars("SPY", _START, _END)
+
+
+def test_default_seam_requests_panel_without_returns(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The seam feeds score functions OHLCV only; the lake's ret column is the
+    # directional-P&L path's concern. Pin with_returns=False so a future edit
+    # cannot silently double compute.
+    from optionsr.data import massive_bars_lake
+
+    seen: dict[str, object] = {}
+
+    def _capture(tickers: list[str], **kwargs: object) -> pd.DataFrame:
+        seen["tickers"] = tickers
+        seen.update(kwargs)
+        return _fixture_panel()
+
+    monkeypatch.setattr(massive_bars_lake, "load_adjusted_bars", _capture)
+    bars = load_daily_bars("SPY", _START, _END)
+    assert seen["tickers"] == ["SPY"]
+    assert seen["with_returns"] is False
+    assert bars["close"].tolist() == [101.0, 102.5]
