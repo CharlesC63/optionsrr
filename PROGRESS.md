@@ -9338,3 +9338,30 @@ per operator no-vendor-S3 order, BUCKET_STUDY.md (mirror gap-free; by-ticker
 2020/2021 = unfinished conversion, raw present), O-2 complete 55/55, O-3
 running (vintage-header finding → O-3b). Execution resumes in a FRESH session
 per HANDOFF.md §SESSION-3. Loop remains disarmed; registry untouched.
+
+## 2026-07-10 — Session 3 (RESEARCH_COMPLETE execution begins): P0 foundations
+
+**P0.1 verified complete** (all four directive artifacts tracked at `1b00cf0`;
+working tree clean). **P0.2 unblocked:** PR #216 had gone red on
+`lock-ledger-disk-sync` — LOCK-048 (ratified this morning) was missing from
+the MASTER_PLAN_v2.md §6 ledger, failing every PR. Ledger row added
+(`d174a9d`, direct-to-main docs), branch updated, **all 19 checks green**;
+operator merge pending. **P0.4 shipped as PR #217** (`p0/etf-remnant-retirement`):
+both fail-soft sites fail LOUD (`StrikesUniverseManifestError`;
+`orats_lake._load_strikes_universe_manifest`, `universe._manifest_frame` +
+`resolve_liquid_chain_universe` empty-manifest guard + blanket-fallback
+deletion); `chain_bearing_tickers` manifest-only (no `CHAIN_UNIVERSE` union);
+`load_iv` ETF short-circuit retired; `CHAIN_UNIVERSE` rescoped to the
+legacy-partition write-protection list; dashboard radar decoupled
+(`DEFAULT_RADAR_TICKERS`); docs/config/comments sweep (data_dictionary
+universe section rewritten; falsified "single names have no chains" claims
+corrected); 5 dead `scripts/sleeve_A/` CLIs archaeologized. Provenance:
+64-agent adversarially-verified sweep (45 confirmed remnants). Evidence with
+literal grep proofs + live 8,309-ticker smoke:
+`build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md` §P0. Tests: 1201 passed
+(1 deselect = pre-existing main failure, strategy_005 archaeology import).
+**Flagged known-debt (LOCK amendment needed):** the three etched v2 charters
+(weekly_wires/raf_full/squeeze_ultra) still declare the 22-ETF prereg
+universe with the falsified no-chains comment — hash-pinned, operator call.
+O-3 deep transcode still running (runner checkout). Loop disarmed; registry
+untouched.
