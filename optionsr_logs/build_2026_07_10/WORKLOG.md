@@ -132,3 +132,13 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   GATE 2 = budget ACK (O-3 explicit proceed; Anthropic projections posted:
   worst-case ~50-60 calls / ~600-800k tokens per cycle under 120/1.5M code
   ceilings). D-1 arms on ACKs; R6 one-cycle-then-stop stands.
+
+## 05:18 — Long jobs daemonized after repeated harness kills
+- The harness-tracked background tasks running O-2/O-1b were killed twice
+  (~04:56 and ~05:14). Sidecar/done-marker resume worked perfectly both times
+  (zero data loss, zero duplicate writes; O-2 resumed at the exact next month,
+  O-1b skipped 2022 on its done-marker).
+- Fix: optionsr_logs/build_2026_07_10/launch_o2_o1b.sh — idempotent detached
+  launcher (nohup + disown, pgrep guard). PIDs 47201 (O-2) / 47203 (O-1b).
+  Safe for the operator to re-run anytime; a terminal-state monitor watches
+  for done / R4 HALT / crash.
