@@ -1,0 +1,103 @@
+# GATE REPORT — 2026-07-10 autonomous-loop build (§7 hard stops)
+
+Written ~05:00 EDT by the build session (D55 seam). D-1 (arming ONE zero-seed
+cycle) is the only remaining rung; it waits on the two gates below. Everything
+else proceeded under the autonomy grant.
+
+## What is DONE (each with machine proof in the worklog / PR bodies)
+
+| Unit | Landed as | Proof anchor |
+|---|---|---|
+| G-1 triage | 9b15c78 (main) | git log; secret-scan output in session log |
+| B-2 sims un-rotted | PR #198 | 411 passed; 7-sim smoke test in CI |
+| B-2b bars seam | PR #199 | 245 passed; live empty-lake drive |
+| B-1 live LLM call | — | `b1_live_call_transcript.txt` (msg_011Cct1UKpVNXmj5LjPHBdpa, claude-fable-5) |
+| G-2 staged LOCK-048 + hermes→hybrid | PR #201 | `_staging/LOCK-048_DRAFT_...md` |
+| §3 UW firewall | PR #202 | lint-imports 8 kept |
+| O-0 schema contract | — | `O0_SCHEMA_CONTRACT.md` (SPY parity: bid/ask/OI/vol exact) |
+| O-1 transcoder + R3/R4 | PR #200 (+#203/#204/#205 live fixes) | 16 hermetic tests |
+| O-1.5 IC end-to-end | — | `o15_ic_smoke_transcript.txt` (4 AAPL condors priced on the transcoded lake) |
+| O-4 predicate universe | PR #210 | 50 passed; manifest-backed chain membership |
+| O-5 R5 gate + realism spec | PR #212 | 7 gate tests; spec in sim docstring |
+| B-3 five-file charters | PR #206 | charter path resolves live; 0 zero_dte refs |
+| B-6 memo chain wired | PR #208 | pre-gate + terminal memo calls proven |
+| B-7 Board labels → am-002 | PR #207 | grep three-Opus = historical refs only |
+| B-8 A1 generator | PR #209 | LOCK-029 am-1:180 path; 12 tests |
+| B-4/B-5 Quant Army + six-tool harness | PR #211 | 372 passed; 5th-tool refusal test; budgets code-enforced |
+
+**Running now (honest status, resumable, sidecar-tracked):**
+- O-2 strikes transcode 2022-01→2026-07: months complete so far are recorded in
+  `orats/_manifests/strikes_transcode/*.json`; ~7 min/month pace → ~6h total.
+  Live log: `optionsr_logs/build_2026_07_10/o2_transcode.log`.
+- O-1b bars by-ticker backfill 2022→today (R4-budgeted driver): running;
+  first partitions visible at `massive-stocks/by-ticker/`. Log:
+  `o1b_bars_backfill.log`.
+
+---
+
+## GATE 1 — LOCK-048 ratification (operator hand-commit, D40/D55)
+
+**Staged draft:** `optionsr_logs/decisions/_staging/LOCK-048_DRAFT_quant_army_activation_and_strikes_universe.md`
+- D1: ephemeral N=3 quant model (Quant Runner) supersedes the persistent-registry
+  experiment; hermes `authority_class` corrected to `hybrid` (already applied to
+  `quants/_registry.yaml` per your standing ruling; the LOCK inscribes it).
+- D2: predicate-derived optionable strikes universe (transcoded SMV lake +
+  `liquid_priced`) replaces the 22-ETF CHAIN_UNIVERSE membership gate.
+
+**Needed:** review the draft, hand-commit the ratified LOCK into
+`optionsr_logs/decisions/` + `lock_manifest.txt`, then `proceed GATE 1`.
+
+**Side item for your list (not blocking):** `quants/hermes/charter.yaml` still
+does not exist (registry entry has no backing charter file; `scripts/new_quant.sh
+hermes` is the operator tool that creates it).
+
+## GATE 2 — budget ceilings (code-enforced; estimates below)
+
+**Code enforcement in place (R4):** `S3Budget` (requests+bytes, HALTs) wired into
+the strikes transcoder and the bars driver; `LlmBudget` (calls+tokens/cycle) +
+`ToolBudget` (tool calls/quant) wired into the Quant Runner. Overruns raise and
+halt — nothing degrades silently.
+
+**(a) S3 — working window (running now, no proceed required per directive §7):**
+- O-2 measured: 2 GETs + ~67MB down per day zip; ~11.4k PUTs per full-market
+  month (≈5,700 tickers × 2 objects). Projection for 55 months: ≈630k requests,
+  ≈76GB down + ≈80GB up. Ceiling set: 900k requests / 400GB.
+- O-1b bars: ≈1,140 vendor GETs (~35GB) + ≈55k PUTs; ceiling 300k / 200GB.
+
+**(b) Anthropic per army cycle (posted BEFORE D-1 as required):**
+- Quant research arcs: 3 quants × ~6–12 tool-loop turns ≈ 20–36 calls,
+  ~12k input + ~1.5k output tokens per call → ~300–450k tokens.
+- Memo chain: 3 × 1 Sonnet literature call (~8k tokens each).
+- Board: up to 3 adjudications × 3 reviewers = 9 calls (~9k tokens each).
+- **Worst-case ≈ 50–60 calls / ~600–800k tokens per cycle.** Code ceilings:
+  120 calls / 1.5M tokens (env-tunable: QUANT_ARMY_MAX_LLM_CALLS/_TOKENS).
+  At current API pricing this is single-digit dollars per cycle.
+
+**(c) O-3 deep backfill (REQUIRES `proceed GATE 2`):**
+- ORATS 2007→2021: ~3,760 day zips (~110GB down; files are 9–58MB in old
+  years), ≈180 months × ~4,000–5,500 tickers × 2 PUTs ≈ 1.4–1.8M PUTs
+  (≈$7–9 request cost), ~100–200GB new storage (INTELLIGENT_TIERING),
+  runtime ~20–30h as a resumable background job with the R3 forbid-window
+  guard (cannot touch 2022+).
+- Bars 2016-06-20→2021: ≈1,390 vendor GETs (~40GB) + ≈60k PUTs.
+
+**Repair items surfaced (operator awareness):**
+1. ~80 TRUNCATED SMV day zips in the 2022–2026 vendor mirror (2026-07-05/06
+   sync casualties; worst: 20220806=210B). Recorded per-month in sidecars as
+   `days_failed`; a re-mirror from ORATS heals them automatically on the next
+   transcode resume. List: scan output in the session log / sidecars.
+2. LOCK-045 am-002's compromised Massive flatfiles key rotation is still
+   open (pre-existing debt, noted while reading doctrine).
+
+## What happens on your ACKs
+
+- `proceed GATE 1` (after hand-committing LOCK-048) + `proceed GATE 2` →
+  I arm EXACTLY ONE zero-seed army cycle (D-1): `QUANT_ARMY=1` +
+  `RESEARCH_LOOP_ENABLED=1`, one `run_loop_cycle` tick — 3 ephemeral quants
+  research with the six tools over the transcoded universe, memo→campaign→
+  four-metric gate→Fable-5 Board→A1 — then capture FIRST_CYCLE_EVIDENCE.md +
+  COMPLETION_REPORT.md with embedded transcripts and STOP (R6, no re-arm).
+- If O-2 has not finished when you ACK, I run the cycle on the honestly-labeled
+  completed sub-window (per directive O-2) with the survivorship caveat in the
+  evidence file.
+- O-3 launches only under its own explicit proceed, as a nohup background job.
