@@ -9299,3 +9299,19 @@ sha256-pinned in the evidence file.
 **discovery_inbox (research):** +1 blocked edge (cores single-name gap).
 **Hypothesis queue:** empty — the one authorized cycle ran; loop DISARMED
 (R6). Daemons continue: O-2 strikes (44/55 months), O-3 chained, bars-deep.
+
+**GATE 3 staged (post-cycle, same session ~13:05 EDT):** operator asked to
+stage the single-name cores/summaries transcode behind a new gate. Recon
+(3-reader workflow + live probes): S3 lake carries NO cores/summaries for any
+ticker (legacy 23-ETF REST partitions died with the old bucket — NoSuchBucket
+verified; never migrated); local survivors = 23-ETF raw REST cache
+(2021-12→2026-05-22) + SPY lake-shaped partitions pinning the 7-col
+projection (atm_iv_30d==iv30d verified); ORATS API token DEAD (403 — operator
+repair item); read path zero-code (load_iv unguarded for non-strikes), quant
+visibility needs C-3 (SPY-only inventory sampler + frozen column_stats.json
+cache + data_coverage.yaml). Staged: GATE3_CORES_SUMMARIES_PLAN.md (C-0
+projection contract → C-1 ETF restore ~5k PUTs → C-2 wide REST-bulk transpose
+~1.28M PUTs/$6.4/2.3-7k GETs → C-3 wiring → C-4 dry eligibility proof, NO
+re-arm) + _staging/LOCK-048_amendment_001_DRAFT (universe doctrine + LOCK-012
+writer carve-out) + GATE_REPORT GATE 3 section. Nothing executes before
+`proceed GATE 3`.

@@ -136,3 +136,38 @@ single-digit dollars.
 
 **Ask:** reply `proceed GATE 2` once more to authorize ONE re-arm of the
 zero-seed cycle on the fixed stack. Everything else continues autonomously.
+
+---
+
+## GATE 3 — single-name cores/summaries transcode (STAGED 2026-07-10 ~13:05 EDT)
+
+The completed cycle's one admitted hypothesis blocked on `cores.atm_iv_30d`
+absent for single names. Full plan: `GATE3_CORES_SUMMARIES_PLAN.md` (this
+directory). Staged amendment:
+`decisions/_staging/LOCK-048_amendment_001_DRAFT_cores_summaries_universe.md`.
+
+**Recon headline (machine-verified):** the S3 lake has NO cores/summaries
+partitions for ANY ticker — the legacy 23-ETF REST-built partitions died with
+the old bucket (`NoSuchBucket`) and were never migrated; only strikes was
+rebuilt (O-2). Recovery ground truth survives locally (23-ETF raw REST cache
+2021-12→2026-05-22 + SPY lake-shaped partitions pinning the 7-column
+projection; mapping verified: lake atm_iv_30d 11.72 == raw iv30d 11.72).
+
+**Budget (Option A, REST bulk per trade-date + transpose):**
+- C-1 ETF restore from local cache: ~5k PUTs, <1 GB — negligible, zero ORATS
+  dependency.
+- C-2 wide universe 2022-01→current: ~2.3–7k REST GETs (fields-projected,
+  ~1–3 GB down), ~1.28M S3 PUTs (≈$6.4), 5–15 GB storage, few hours,
+  resumable. Proposed ceilings: 2M S3 requests / 50 GB / 10k REST GETs.
+- C-3/C-4: inventory cache rebuild + data_coverage.yaml + dry eligibility
+  probe for CAMP-54e484f5a8b54505 (NO cycle re-arm — R6 firewall).
+
+**Operator items:**
+1. **Repair: ORATS API token is dead** — datav2 returns 403 on all endpoints
+   (probe embedded in the plan). Renew at orats.com before C-0's REST smoke.
+2. Review + hand-commit the staged amendment (lock_manifest.txt append).
+3. Reply **`proceed GATE 3`** to execute C-0→C-4 under the ceilings above
+   (or direct Option B — ORATS bulk-file mirror — if you prefer the
+   smv_strikes pattern; needs your entitlement decision).
+
+Until then: nothing executes; the loop stays disarmed.

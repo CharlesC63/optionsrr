@@ -180,3 +180,21 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
 - D-2/D-3/D-4 landed: FIRST_CYCLE_EVIDENCE.md (sha256 inventory + survivorship
   caveat) + COMPLETION_REPORT.md (six DONE-LINE items, literal transcripts).
 - Loop DISARMED. R6: no further arming without a fresh operator gate.
+
+## 13:05 — GATE 3 STAGED (operator ask: single-name cores/summaries transcode plan)
+- Recon: S3 lake has NO cores/summaries partitions (old bucket NoSuchBucket;
+  never migrated); local recovery sources verified (23-ETF raw REST cache +
+  SPY lake-shape partitions; projection mapping proven 11.72==11.72); ORATS
+  REST token 403-dead (repair item); read path zero-code, quant visibility
+  needs 3 wiring touches (SPY-only sampler, frozen column_stats cache,
+  data_coverage.yaml).
+- Staged: GATE3_CORES_SUMMARIES_PLAN.md (C-0..C-4, budgets, rails, options
+  A/B) + LOCK-048_amendment_001 DRAFT in decisions/_staging/ + GATE_REPORT
+  GATE 3 section. NOTHING EXECUTED; loop stays disarmed (R6).
+
+## 13:11 — O-2 COMPLETE (all 55 months 2022-01→2026-07)
+- `done. final budget: {'requests': 347858, 'max_requests': 900000,
+  'bytes_moved': 79491983790, 'max_bytes': 429496729600}` — 39% of the request
+  ceiling, 19% of bytes. Working-window strikes lake is COMPLETE.
+- O-3 (2007→2021, forbid-window guarded) launches automatically via the
+  chained waiter within ~5 min.
