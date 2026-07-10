@@ -33,11 +33,12 @@ decision is modified or retracted.
    `days_failed` retry; R4 `S3Budget` + a REST-request budget, HALT-never-
    degrade; byte-stability (never overwrite an existing clean partition —
    the surviving SPY partitions are listed and skipped).
-3. Sources authorized, in order: (a) the local legacy REST cache
-   `data/cache/orats/hist-eod-{cores,summaries}` for the 23-ETF restore
-   (C-1); (b) ORATS REST bulk per-trade-date pulls with fields projection for
-   the wide universe (C-2), under the GATE 3 ceilings; or (c) an ORATS bulk
-   daily-file mirror under `orats/` if the operator selects Option B.
+3. Source authorized: the operator-managed ORATS bulk daily-file mirror
+   under `orats/` on the research bucket (smv_strikes pattern) — the SOLE
+   ingress, per Decision A5. The local legacy caches
+   (`data/cache/orats/hist-eod-{cores,summaries}`, the surviving SPY lake
+   partitions) are VALIDATION ground truth for the C-0 contract only, never
+   an ingress path.
 
 ## Decision A3 — Schema is the pinned 7-column projections (no widening)
 
@@ -61,6 +62,32 @@ The legacy 23-ETF cores/summaries/dailies/hvs/ivrank/monies S3 partitions
 were never migrated to the successor bucket — only `strikes` was rebuilt
 (LOCK-048 / O-2). The local caches named in A2.3(a) are recognized as the
 recovery source of record for the ETF window 2021-12-01→2026-05-22.
+
+## Decision A5 — Research-loop data-ingress doctrine (operator ruling 2026-07-10)
+
+1. All research loops consume `s3://optionsrr-703-research-569016464204`
+   exclusively. **No Massive or ORATS API calls on the research path** —
+   vendor data enters only via (a) operator-managed bulk-file mirrors under
+   the research bucket (`orats/…`, the smv_strikes pattern) or (b) the
+   Massive vendor flatfile store already chartered for ingest
+   (LOCK-045 am-002). Operator ruling verbatim: *"we are using S3
+   optionsrr-703-research-569016464204 for all research loops. we are not
+   making api calls to Massive and ORATS."*
+2. Vendor API usage (Massive, ORATS, Unusual Whales) is reserved for the
+   **paper/live trading phase only** — which is not yet reached (live remains
+   behind reserved LOCK-029). Operator ruling verbatim: *"The only time we
+   would make api calls to Massive, Orats, unusual whales is during paper and
+   live trading. which I am not ready for yet. I do not have unusual whales,
+   ORATS live api's yet."* No ORATS or UW live API subscription currently
+   exists; the observed ORATS datav2 403 is EXPECTED state, not a fault to
+   repair.
+3. Consequently `scripts/backfill_orats.py` (the LOCK-012 REST driver) is
+   RETIRED from the research path; its LOCK-012 sole-writer role is
+   superseded by the transcoder writers authorized by LOCK-048 and this
+   amendment. The legacy REST caches under `data/cache/orats/hist-eod-*`
+   are frozen historical artifacts (validation ground truth per A2.3);
+   no consumer refreshes them until the operator provisions live APIs at
+   the paper/live stage.
 
 ## Conditions
 

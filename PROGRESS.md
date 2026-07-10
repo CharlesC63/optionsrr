@@ -9315,3 +9315,12 @@ projection contract → C-1 ETF restore ~5k PUTs → C-2 wide REST-bulk transpos
 re-arm) + _staging/LOCK-048_amendment_001_DRAFT (universe doctrine + LOCK-012
 writer carve-out) + GATE_REPORT GATE 3 section. Nothing executes before
 `proceed GATE 3`.
+
+**GATE 3 plan revised (~13:20 EDT, operator rulings):** research loops use
+the research bucket ONLY; no Massive/ORATS/UW API calls outside the future
+paper/live phase (no ORATS/UW live subscriptions exist — the 403 is expected
+state). REST path removed from the plan; sole ingress = operator-mirrored
+ORATS bulk daily cores/summaries files under orats/ (smv_strikes pattern);
+rulings inscribed in the staged amendment as Decision A5. O-2 COMPLETE
+(55/55 months, 348k req/79.5GB, 39%/19% of ceilings); O-3 chained waiter
+takes over.

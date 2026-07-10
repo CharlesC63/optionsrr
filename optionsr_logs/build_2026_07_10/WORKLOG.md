@@ -198,3 +198,15 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   ceiling, 19% of bytes. Working-window strikes lake is COMPLETE.
 - O-3 (2007→2021, forbid-window guarded) launches automatically via the
   chained waiter within ~5 min.
+
+## 13:20 — GATE 3 plan REVISED per two operator rulings (mid-staging)
+- Ruling 1: "we are using S3 optionsrr-703-research-569016464204 for all
+  research loops. we are not making api calls to Massive and ORATS."
+- Ruling 2: vendor APIs (Massive/ORATS/UW) are for the future paper/live
+  phase ONLY; no ORATS/UW live API subscriptions exist today (the datav2 403
+  is expected state, not a repair item).
+- Plan changes: REST path (former Option A) REMOVED; sole ingress =
+  operator-mirrored ORATS bulk daily files under orats/ (smv_strikes
+  pattern); ETF restore subsumed into the working-window transcode; local
+  REST caches demoted to C-0 validation ground truth; backfill_orats.py
+  retired from the research path. Rulings inscribed as amendment Decision A5.
