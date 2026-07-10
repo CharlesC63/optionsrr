@@ -9,7 +9,8 @@ do not trust memory of the prior conversation over these files.**
 Waiting on the operator to reply **`proceed GATE 2`** (re-confirmation after
 the first arming budget-halted; §7 >50%-overrun rule). When received:
 
-1. Verify credits are loaded (operator said they were topping up
+1. Credits: operator CONFIRMED topped up (2026-07-10, end of prior session).
+   Optionally re-verify with a 1-token smoke (operator said they were topping up
    console.anthropic.com). A 1-token smoke: see `b1_live_call_transcript.txt`
    for the exact snippet (uses `resolve_anthropic_key` + `resolve_model`).
 2. Re-arm ONCE (R6 — this re-arm is the operator-authorized second and final
