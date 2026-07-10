@@ -1277,3 +1277,36 @@ w/ literal transcripts) · WORKLOG/HANDOFF/PROGRESS closing sections.
 **discovery_inbox:** +1 (cores single-name gap). **Hypothesis queue:** empty.
 **Daemons continue:** O-2 strikes 44/55 months; O-3 chained (forbid-window
 guard); bars-deep 2016→2021.
+
+---
+
+## 2026-07-10 (~12:21–15:10 EDT, session 2 cont.) — Post-cycle staging: plan APPROVED, transition to fresh session
+
+**Cycle aftermath → plan:** after GATE 2's cycle closed (see prior section),
+the operator drove rapid doctrine: (1) research loops consume ONLY
+`optionsrr-703-research-569016464204` — no Massive/ORATS/UW API or vendor-S3
+calls during research (vendor APIs reserved for future paper/live; no live
+subscriptions exist); (2) summaries daily is live-API-only → cores/summaries
+FROZEN, make-do via strikes-derived `iv_surface` (GATE 3 v3); (3) universe =
+8,008 chain-bearing strikes-lake tickers (ETF-era framing retired); (4) data
+must be audited institutional-grade for AFML before standing cadence.
+
+**Landed this stretch:** GATE 3 staged (+v3 revision) + LOCK-048 am-001 draft
+(v3, incl. ingress doctrine A5 verbatim); GATE 4 staged; **PR #216** opened
+(promotion HELD by default; awaiting operator merge); bars_deep STOPPED per
+operator order (13:42:34; resume-safe; raw 2020/2021 present on own mirror);
+**BUCKET_STUDY.md** (5-surveyor audit: mirrors gap-free in range; by-ticker
+2020 partial/2021 unconverted; strikes mirror edge 2026-06-24; 80 truncated
+zips inventoried); O-2 COMPLETE (55/55 months, 348k req/79.5GB); O-3 launched
+via chained waiter → vintage-header finding (37-col 2007→~2021, 3,625+ days
+recorded failed; publishing thin ~2021 months) → O-3b unit scoped.
+
+**The deliverable:** `optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md` —
+successor directive, red-teamed by 4 adversarial experts (24 findings, 2
+BLOCKER, folded as rails R9–R11 + unit rewrites; findings JSON preserved).
+**OPERATOR APPROVED in-session.** Execution begins in a fresh session:
+bootstrap = read the directive + HANDOFF.md §SESSION-3, begin P0.
+
+**feature_registry:** unchanged. **Registry:** untouched (loop disarmed;
+promotion held). **Hypothesis queue:** empty; discovery_inbox +1 (cores gap,
+now addressed by iv_surface plan).

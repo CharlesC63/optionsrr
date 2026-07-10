@@ -1,8 +1,14 @@
 # GATE 3 PLAN — single-name cores/summaries transcode (STAGED, not executed)
 
 **Written:** 2026-07-10 ~13:05 EDT (post-cycle staging session).
+**REVISED 2026-07-10 ~13:20 EDT per operator ruling:** *"we are using S3
+optionsrr-703-research-569016464204 for all research loops. we are not making
+api calls to Massive and ORATS."* — the REST path (former Option A) is
+REMOVED; the sole ingress is operator-mirrored ORATS bulk files under
+`orats/` on the research bucket (the smv_strikes pattern). The dead ORATS
+API token is therefore NOT a blocker for anything in this plan.
 **Status:** STAGED — every execution unit below waits on the operator's
-`proceed GATE 3` (+ the token repair item). Nothing in this plan re-arms the
+`proceed GATE 3` (+ the mirror item). Nothing in this plan re-arms the
 research loop (R6 stands; cycle re-arm is a separate, future operator gate).
 
 ## Why
@@ -71,59 +77,61 @@ trigger family) from blocked to runnable, verbatim.
      datasets are fail-safe for admission but **fail closed** for retest-queue
      lifts (`data_coverage.py:249-257` vs `:292-296`).
 
-5. **ORATS REST is currently dead — operator repair item.** Token present
-   (36 chars) but:
+5. **ORATS datav2 returns 403 — EXPECTED state, not a fault.** Per the
+   operator ruling there is no live ORATS (or UW) API subscription today;
+   vendor APIs are reserved for the future paper/live phase (behind
+   LOCK-029). The research path never calls them, so this blocks nothing.
+   (`backfill_orats.py`, the legacy REST driver, is retired from the research
+   path by the same ruling.)
 
-   ```
-   $ curl .../datav2/hist/cores?token=***&tradeDate=2024-01-02   → 403
-   $ curl .../datav2/hist/dailies?token=***&ticker=SPY&...       → 403
-   ```
+6. **The O-2 transcoder rails are the template:** `strikes_transcode.py`
+   provides everything the cores/summaries job reuses: budget-charged mirror
+   listing (`list_smv_zip_keys` — new prefix/regex only), zip→frame with a
+   pinned header + `SchemaDriftError` hard-fail, `S3Budget` (R4),
+   `TranscodeSidecar` days_staged/days_failed resume (R3), atomic
+   tmp→replace writes, per-partition `build_manifest` sidecars, and the
+   coverage-manifest merge.
 
-6. **Existing ingest machinery reusable:** `backfill_orats.py` is
-   manifest-resumable but per-(ticker,day) REST — **13.2M GETs for the wide
-   universe: not viable**. The viable shape is bulk per-trade-date pulls
-   (`hist/cores?tradeDate=D` returns the full ~5,800-name universe — the
-   endpoint accepts trade-date-only queries) transposed to MonthPartitions,
-   exactly the O-2 transcoder pattern. `strikes_transcode.py` provides the
-   rails to reuse: `S3Budget` (R4), `TranscodeSidecar` days_staged/days_failed
-   resume (R3), atomic tmp→replace writes, coverage-manifest merge, and
-   `manifest.py::build_manifest` sidecars.
-
-7. **Vendor mirror carries no cores files:** `orats/` has only `smv_strikes/`.
-   A file-based path (Option B) needs a NEW ORATS file entitlement + mirror sync.
+7. **The vendor mirror carries no cores/summaries files yet:** `orats/` has
+   only `smv_strikes/`. The operator mirrors the ORATS daily cores/summaries
+   bulk files (same delivery pipeline as smv_strikes) — this is the one new
+   operator-side dependency of this plan.
 
 ## Execution units (all gated on `proceed GATE 3`)
 
-- **C-0 — Projection contract + REST smoke** (`C0_CORES_SCHEMA_CONTRACT.md`):
-  derive the raw→lake column projection from the dual-source SPY overlap
-  (2023-01→2024-06): `iv30d/iv60d/iv90d → atm_iv_30d/60d/90d` (pct points,
-  stored unscaled), `ivPctile1y → iv_pctile_1y`, **`skew_30d` source field
-  pinned empirically** (candidate raw fields validated value-for-value against
-  the surviving lake partitions; no guessing), summaries mapping likewise
-  (`dlt25Iv30d`/`dlt75Iv30d` pass through). Parity gate: transformed raw ==
-  surviving lake partitions bit-for-bit (float tolerance 1e-12) over the full
-  overlap. After token renewal: ONE bulk-date REST smoke
-  (`hist/cores?tradeDate=2024-01-02&fields=<7-col projection>`) to pin
-  rows/day, pagination, bytes/day, and plan entitlement — measured numbers
-  posted before C-2 launches.
-- **C-1 — ETF restore (zero ORATS dependency):** transcode the local RAW cache
-  → lake MonthPartitions for the 23 ETFs, cores+summaries, 2021-12→2026-05-22.
-  ~23 × ~54 months × 2 datasets ≈ 2.5k partitions (+manifest sidecars) ≈
-  **5k PUTs, <1 GB up — negligible cost**. Restores SPY so the inventory
-  sampler works. Skip-if-clean vs the surviving SPY partitions (byte-stability
-  rule: never overwrite an existing clean partition — O-2 precedent).
-- **C-2 — Wide-universe backfill (REST bulk, 2022-01→current):** new
-  `cores_summaries_transcode.py` (strikes_transcode rails): per-trade-date
-  bulk GET with fields projection → buffer by (ticker, month) → atomic
-  MonthPartition publish + coverage manifest
-  `orats/_manifests/cores_universe.parquet` (strikes-manifest pattern).
-  **Budget projection:** ~1,135 trading days × 2 datasets × ~1–3 paginated
-  GETs ≈ **2.3–7k REST GETs** (limit 1,000/min — trivial); download with
-  7-col projection ≈ **1–3 GB**; ~5,800 tickers × 55 months × 2 datasets ×
-  2 objects ≈ **1.28M S3 PUTs (≈ $6.4)**; storage ≈ **5–15 GB**
-  (INTELLIGENT_TIERING); runtime a few hours, resumable, nohup background.
-  Proposed ceilings: **2M S3 requests / 50 GB; 10k REST GETs**. Point-in-time
-  honest: each date stores exactly the names ORATS served that date.
+- **C-0 — Projection contract from the mirrored files**
+  (`C0_CORES_SCHEMA_CONTRACT.md`): once the operator mirrors at least ONE
+  day's cores/summaries files, pin the file header (SMV_HEADER-style literal
+  pin + `SchemaDriftError` hard-fail) and derive the file→lake 7-column
+  projection. Validation is triple-source on the SPY overlap: mirrored-file
+  values == local RAW REST cache values (e.g. iv30d 11.72) == surviving lake
+  partitions (`atm_iv_30d` 11.72), float tolerance 1e-12. **`skew_30d`'s
+  source field is pinned empirically** against the surviving lake partitions
+  — no guessing. Both local caches serve as VALIDATION ground truth only
+  (per the operator ruling they are not an ingress path).
+- **C-1 — Working-window transcode (2022-01→current, cores+summaries):** new
+  `cores_summaries_transcode.py` on the O-2 rails: budget-charged mirror
+  listing (`orats/smv_cores/{YYYY}/`, `orats/smv_summaries/{YYYY}/` — final
+  prefixes match whatever the operator's mirror job writes) → per-day file →
+  7-col projection → buffer by (ticker, month) → atomic MonthPartition
+  publish + coverage manifest `orats/_manifests/cores_universe.parquet`
+  (strikes-manifest pattern). Full market including the 23 ETFs — the ETF
+  restore is subsumed (no separate unit); byte-stability rule: the surviving
+  SPY partitions are listed and skipped, never overwritten (O-2 precedent).
+  **Budget projection:** ~1,135 day-files × 2 datasets ≈ **2.3k mirror GETs**;
+  download ≈ **10–45 GB** (day-file size pinned at C-0); ~5,800 tickers ×
+  55 months × 2 datasets × 2 objects ≈ **1.28M S3 PUTs (≈ $6.4)**; storage ≈
+  **5–15 GB** (INTELLIGENT_TIERING); runtime a few hours, resumable
+  (days_failed retry on truncated mirror days — the O-2 lesson), nohup
+  background. Proposed ceilings: **2M S3 requests / 100 GB**. Point-in-time
+  honest: each date stores exactly the names in that day's file.
+- **C-2 — Deep window (2007→2021):** same transcoder, forbid-window guarded
+  (cannot write 2022+), chained behind C-1 — mirrors the O-2→O-3 pattern.
+  Requires the operator to mirror the deep-window files; ~3,760 day-files ×
+  2 datasets GETs, ~4M PUTs (≈$20). Runs only under GATE 3's proceed (or a
+  later one if the operator prefers to mirror deep files later); lifting the
+  survivorship caveat for IV triggers needs this plus the already-running O-3
+  strikes deep backfill.
 - **C-3 — Loop visibility wiring:** delete/rebuild
   `optionsr_logs/research/column_stats.json`; record cores/summaries coverage
   in `config/data_coverage.yaml`; (recommended, small PR) generalize the
@@ -133,15 +141,14 @@ trigger family) from blocked to runnable, verbatim.
   spec (eligibility flip proven WITHOUT running any cycle — R6 firewall), +
   coverage counts + sha256 evidence file, GATE-2-style.
 
-## Source options
+## Ingress doctrine (operator ruling, 2026-07-10 — inscribed in amendment A5)
 
-- **Option A (RECOMMENDED): REST bulk per trade-date** — needs only the token
-  repair; data is API-shaped (same provenance as the legacy lake); fields
-  projection keeps transfer tiny. Risk: plan entitlement for trade-date-only
-  bulk queries — pinned by the C-0 smoke before any budget is spent.
-- **Option B: ORATS bulk daily files** mirrored to `orats/` (smv_strikes
-  pattern). Zero REST; but requires operator to confirm/purchase file
-  entitlement + new mirror sync. Keep as fallback if A's entitlement fails.
+All research loops consume `s3://optionsrr-703-research-569016464204` only.
+No Massive or ORATS API calls on the research path. Vendor data enters solely
+via operator-managed bulk-file mirrors under the research bucket (`orats/`)
+or vendor flatfile stores already chartered for ingest (Massive flatfiles per
+LOCK-045 am-002). The legacy REST driver `scripts/backfill_orats.py` is
+retired from the research path.
 
 ## Governance (staged amendment)
 
@@ -155,10 +162,13 @@ precedent).
 
 ## Operator items for GATE 3
 
-1. **Renew the ORATS API token** (403 on all datav2 endpoints — probe above).
-2. Ratify the staged amendment (hand-commit + lock_manifest.txt).
+1. **Mirror the ORATS daily cores/summaries bulk files** into `orats/` on the
+   research bucket (same delivery pipeline as `smv_strikes/`): working window
+   2022-01→current for C-1; 2007→2021 whenever you want C-2. Even one sample
+   day unblocks C-0's contract pinning.
+2. Ratify the staged amendment (hand-commit + lock_manifest.txt) — it now
+   also inscribes your no-vendor-API ingress ruling (A5).
 3. Reply **`proceed GATE 3`** to authorize C-0→C-4 under the posted ceilings.
-   (Option B instead requires your entitlement decision first.)
 
 ## Explicit non-goals / firewalls
 
@@ -171,3 +181,54 @@ precedent).
   old per-day driver once the token is renewed.
 - No change to gate constants, rosters, liquid_priced thresholds, or the
   QueryLake (LOCK-045) facade.
+
+---
+
+# v3 REVISION (2026-07-10 ~13:50 EDT) — strikes-derived IV surface
+
+**Operator ruling:** *"the summaries daily are only available on the live
+orats api. we have to make do with what we have."* No cores/summaries mirror
+will exist. Everything above about mirroring/transcoding vendor
+cores/summaries is SUPERSEDED; the recon findings stand.
+
+**What we have is enough:** the strikes lake (full market, 2022-01→2026-07
+COMPLETE as of 13:11 today; 2007→2021 in flight via O-3) carries the whole
+chain — per-strike IV, greeks, bid/ask. Every IV feature the blocked
+hypothesis family needs is derivable from it. LOCK-046 §6 already charters
+strikes-derived IV-surface axes.
+
+## Revised units (gated on `proceed GATE 3`)
+
+- **C-0 — `iv_surface` derivation spec:** pin the estimators (ATM IV per
+  expiry from near-ATM rows → sqrt-time interpolation to 30/60/90d constant
+  maturity; 25Δ skew at ~30d; term slope; trailing-1y percentile). Golden
+  check: derived SPY/QQQ values vs the frozen 23-ETF vendor caches
+  (2021-12→2026-05 overlap) — publish per-column agreement stats (median/95p
+  abs diff, correlation). Honest labeling: chain-derived, never written into
+  `cores`/`summaries`.
+- **C-1 — Derivation job (working window 2022-01→current, full market):**
+  reads the LOCAL strikes mirror (55 GB, 8,008 tickers on disk — **zero S3
+  GETs, zero vendor traffic**); computes per (ticker, trade_date); publishes
+  `historical/{ticker}/iv_surface/yyyy=/mm=/` MonthPartitions + coverage
+  manifest. Budget: ~5,800 × 55 × 2 objects ≈ **640k PUTs (≈$3.2)**, ~2–5 GB
+  up, compute a few hours local. Ceiling: 1.5M S3 requests / 30 GB.
+- **C-2 — Deep window (2007→2021):** same job after O-3 finishes (and after
+  O-3b heals the 37-col vintage days). Separate launch, same ceilings ×3.
+- **C-3 — Loop visibility wiring (small PR):** `iv_surface` into
+  `orats_lake.DATASETS` + data_dictionary.md + `config/data_coverage.yaml`;
+  delete/rebuild `optionsr_logs/research/column_stats.json`; (recommended)
+  generalize the SPY-only inventory sampler.
+- **C-4 — Evidence:** coverage counts + validation stats + sha256, and the
+  dry probe: a re-specified `iv_surface.atm_iv_30d` trigger over the 25-name
+  universe passes `_blocked_reason` (NO cycle re-arm — that is GATE 4).
+  Note: CAMP-54e484f5a8b54505 as written triggers on `cores.atm_iv_30d`; the
+  cores dataset stays frozen, so the hypothesis re-enters via a future
+  cycle's fresh proposal against the `iv_surface` vocabulary — honest
+  provenance beats verbatim unblocking.
+
+## Revised operator items
+
+1. Hand-commit the staged amendment (now v3: ingress doctrine + frozen
+   cores/summaries + `iv_surface` authorization).
+2. Reply `proceed GATE 3`. (No mirror item, no token item — nothing external
+   is needed anymore.)

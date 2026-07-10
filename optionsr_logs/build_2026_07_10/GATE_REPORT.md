@@ -153,21 +153,91 @@ rebuilt (O-2). Recovery ground truth survives locally (23-ETF raw REST cache
 2021-12→2026-05-22 + SPY lake-shaped partitions pinning the 7-column
 projection; mapping verified: lake atm_iv_30d 11.72 == raw iv30d 11.72).
 
-**Budget (Option A, REST bulk per trade-date + transpose):**
-- C-1 ETF restore from local cache: ~5k PUTs, <1 GB — negligible, zero ORATS
-  dependency.
-- C-2 wide universe 2022-01→current: ~2.3–7k REST GETs (fields-projected,
-  ~1–3 GB down), ~1.28M S3 PUTs (≈$6.4), 5–15 GB storage, few hours,
-  resumable. Proposed ceilings: 2M S3 requests / 50 GB / 10k REST GETs.
+**REVISED per operator rulings (2026-07-10 ~13:20 EDT):** research loops use
+`s3://optionsrr-703-research-569016464204` only; NO Massive/ORATS/UW API
+calls outside the future paper/live phase (no ORATS/UW live API
+subscriptions exist today — the ORATS 403 is expected state, not a repair
+item). Sole ingress = operator-mirrored ORATS bulk daily files under
+`orats/` (smv_strikes pattern). Inscribed as amendment Decision A5.
+
+**Budget (mirror-file transcode, O-2 pattern):**
+- C-1 working window 2022-01→current (cores+summaries, full market incl. the
+  23 ETFs — the ETF restore is subsumed): ~2.3k mirror GETs (~10–45 GB down;
+  day-file size pinned at C-0), ~1.28M S3 PUTs (≈$6.4), 5–15 GB storage, few
+  hours, resumable. Proposed ceilings: 2M S3 requests / 100 GB.
+- C-2 deep window 2007→2021: chained, forbid-window guarded (O-3 pattern);
+  ~7.5k GETs, ~4M PUTs (≈$20) — runs when its files are mirrored.
 - C-3/C-4: inventory cache rebuild + data_coverage.yaml + dry eligibility
   probe for CAMP-54e484f5a8b54505 (NO cycle re-arm — R6 firewall).
 
 **Operator items:**
-1. **Repair: ORATS API token is dead** — datav2 returns 403 on all endpoints
-   (probe embedded in the plan). Renew at orats.com before C-0's REST smoke.
-2. Review + hand-commit the staged amendment (lock_manifest.txt append).
-3. Reply **`proceed GATE 3`** to execute C-0→C-4 under the ceilings above
-   (or direct Option B — ORATS bulk-file mirror — if you prefer the
-   smv_strikes pattern; needs your entitlement decision).
+1. **Mirror the ORATS daily cores/summaries bulk files** into `orats/` on
+   the research bucket (same pipeline as smv_strikes). One sample day
+   unblocks C-0's schema-contract pinning; 2022→current unblocks C-1.
+2. Review + hand-commit the staged amendment (lock_manifest.txt append) —
+   it inscribes the ingress doctrine (A5) plus the writer carve-out.
+3. Reply **`proceed GATE 3`** to execute C-0→C-4 under the ceilings above.
 
 Until then: nothing executes; the loop stays disarmed.
+
+---
+
+## GATE 4 — standing research loop, promotion HELD (STAGED 2026-07-10 ~13:35 EDT)
+
+Operator ruling: *"I want the research loop working while not submitting to
+paper trading for now."*
+
+**Code shipped (PR #216):** promotion to `current_paper` is now HELD by
+default — the loop researches, gates, Boards, and writes A1 reports, but
+`scripts/promote.py` is never loaded or called unless the operator sets
+`RESEARCH_PAPER_PROMOTION=1`. Would-be promotions are durably recorded at
+`optionsr_logs/research/held_promotions/<key>.json` for review/replay.
+`current_live` was already unreachable (fail-closed allowlist).
+
+**Standing-loop mechanics (already exist, ship-disabled):**
+`touch optionsr_logs/research/ENABLED` arms the scheduler entry;
+`optionsr_logs/research/KILL` halts immediately; per-cycle ceilings stand
+(120 calls / 1.5M weighted tokens; measured cycle today: 42 calls / 786k).
+Windows are env-tunable; defaults sit inside the now-complete 2022→2026
+strikes coverage.
+
+**Cost at cadence:** ~$4–8/cycle LLM → daily ≈ $150–250/mo.
+
+**Ask:** reply `proceed GATE 4` with a cadence (e.g. "daily") to arm the
+standing loop under the held-promotion posture. Until then the loop stays
+disarmed.
+
+## O-3 finding (FYI, no proceed needed): SMV vintage header 2007→2011+
+
+O-3 launched automatically at 13:12 after O-2 completed (55/55 months).
+Every day so far (2007-01-03 → 2011-01-25+, 1,024 days) FAILS the O-0 header
+pin: vintage files carry 37 columns vs the pinned 39. The transcoder is
+behaving exactly as designed — refuse-to-coerce, record in
+sidecar.days_failed, continue — and failed days heal on resume once a fix
+lands. Proposed fix unit **O-3b**: a versioned vintage-header pin
+(SMV_HEADER_V1, 37 cols → same lake schema, absent fields null) as a small
+PR + O-0 contract addendum; then bounce the O-3 python (its supervisor
+restarts it) and the sidecars retry all failed days. Note: each vintage day
+still costs its download before failing (~$0.09/GB egress) — pausing O-3
+until O-3b lands saves roughly $10 max; operator's call, either is safe.
+
+---
+
+## GATE 3 v3 REVISION (2026-07-10 ~13:50 EDT) — strikes-derived IV surface
+
+Operator: summaries daily is live-API-only in our entitlement; no mirror will
+exist; make do with what we have. (The operator notes they drafted an
+amendment on this that did not reflect on disk — nothing landed in
+decisions/, _staging/, or git; the staged draft now inscribes the ruling
+verbatim as A1.3.)
+
+**New shape:** derive `iv_surface` (atm_iv_30d/60d/90d, skew_30d,
+term_slope_30_90, iv_pctile_1y — decimals) from the strikes lake we already
+completed today, running against the LOCAL 55 GB mirror: zero S3 GETs, zero
+vendor traffic, ~640k publish PUTs (≈$3.2). Validated against the frozen
+23-ETF vendor caches with published agreement stats. cores/summaries stay
+frozen; provenance-honest new dataset name. Full detail:
+GATE3_CORES_SUMMARIES_PLAN.md §v3.
+
+**Ask:** hand-commit the v3 staged amendment, then `proceed GATE 3`.
+Nothing external is needed — no mirror, no token, no vendor anything.

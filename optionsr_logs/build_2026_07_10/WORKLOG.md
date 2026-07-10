@@ -198,3 +198,30 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   ceiling, 19% of bytes. Working-window strikes lake is COMPLETE.
 - O-3 (2007→2021, forbid-window guarded) launches automatically via the
   chained waiter within ~5 min.
+
+## 13:20 — GATE 3 plan REVISED per two operator rulings (mid-staging)
+- Ruling 1: "we are using S3 optionsrr-703-research-569016464204 for all
+  research loops. we are not making api calls to Massive and ORATS."
+- Ruling 2: vendor APIs (Massive/ORATS/UW) are for the future paper/live
+  phase ONLY; no ORATS/UW live API subscriptions exist today (the datav2 403
+  is expected state, not a repair item).
+- Plan changes: REST path (former Option A) REMOVED; sole ingress =
+  operator-mirrored ORATS bulk daily files under orats/ (smv_strikes
+  pattern); ETF restore subsumed into the working-window transcode; local
+  REST caches demoted to C-0 validation ground truth; backfill_orats.py
+  retired from the research path. Rulings inscribed as amendment Decision A5.
+
+## 14:00 — Operator no-Massive-S3 order executed + BUCKET_STUDY.md
+- bars_deep STOPPED 13:42:34 (was reading files.massive.com; resume-safe).
+- Bucket studied (5 parallel surveyors): massive/ mirror is GAP-FREE
+  2016-07-05→2026-07-02 stocks day+minute (45.9GB) + indices 2023-02-14→
+  2026-07-03 (116.9GB); orats/smv_strikes 2007-01-03→2026-06-24 (~181.5GB,
+  matches M1.0 reference); massive-stocks by-ticker lake 24,387 tickers
+  (2020 partial A→FE, 2021 missing — resume plan set); historical/ 8,008
+  tickers strikes-only 2022-01→2026-06; ingest manifests + research_mirror
+  healthy. Full report: BUCKET_STUDY.md.
+- Verdict: with R-5 (repoint bars driver to own mirror), NOTHING on the
+  research path touches any vendor endpoint.
+- Research-side definition-of-done mapped to MASTER_PLAN §3.5-3.9 stations:
+  remaining units R-1 (promotion-PR bridge, station ⑤), GATE 3 (iv_surface),
+  GATE 4 (standing loop), O-3b (vintage header), R-5 (bars repoint+resume).
