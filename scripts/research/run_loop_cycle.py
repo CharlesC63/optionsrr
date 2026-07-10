@@ -514,12 +514,17 @@ def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
     return _commit
 
 
-def build_loop_config(*, enabled: bool) -> LoopConfig:
+def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> LoopConfig:
     """Construct the production ``LoopConfig`` (the real autonomous team).
 
     ``enabled`` flows into ``SafetyControls``; with ``enabled=False`` the loop's
     preflight halts before any work, so importing/constructing this can never run
     a cycle. The operator smoke passes ``enabled=True`` explicitly.
+
+    ``hypothesis_agent`` overrides the default ``ClaudeHypothesisAgent`` — the
+    Quant-Army path (LOCK-048 D1, staged) feeds each memo-admitted hypothesis
+    through the UNCHANGED loop via a ``PrebuiltHypothesisAgent`` so every
+    governance invariant applies per quant.
 
     CID seam
     --------
@@ -569,7 +574,8 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
     # the inventory sampler is bound only when armed (it touches the lake).
     _generative = _generative_armed()
     return LoopConfig(
-        hypothesis_agent=ClaudeHypothesisAgent(
+        hypothesis_agent=hypothesis_agent
+        or ClaudeHypothesisAgent(
             backlog_path=_BACKLOG_PATH,
             charter_path=_CHARTER_PATH,
             generative=_generative,
@@ -654,6 +660,101 @@ def _mirror_after_cycle(correlation_id: str) -> None:
         )
 
 
+def _army_armed() -> bool:
+    return os.environ.get("QUANT_ARMY", "").strip().lower() in ("1", "true", "yes")
+
+
+def _run_army() -> int:
+    """One Quant-Army cycle (LOCK-048 D1, staged): N ephemeral quants -> per-memo
+    full loop cycles -> A1 on every adjudicated survivor path.
+
+    The deterministic pipeline per admitted memo is the UNCHANGED loop
+    (prereg -> campaign -> gate -> board -> memo/report -> promote), so every
+    governance invariant applies per quant.
+    """
+    from optionsr.agents.research.edge_backlog import load_edge_ids
+    from optionsr.agents.research.loop import run_cycle
+    from optionsr.agents.research.quant_runner import (
+        LlmBudget,
+        PrebuiltHypothesisAgent,
+        QuantRunner,
+        summarize_spawns,
+    )
+    from optionsr.agents.research.quant_tools import QuantToolHarness, ToolBudget
+
+    llm_budget = LlmBudget(
+        max_calls=int(os.environ.get("QUANT_ARMY_MAX_LLM_CALLS", "120")),
+        max_tokens=int(os.environ.get("QUANT_ARMY_MAX_LLM_TOKENS", "1500000")),
+    )
+    inventory_raw = _make_inventory_fn()
+    _inventory_holder: list[Any] = []
+
+    def _shared_inventory() -> Any:  # one lake sweep serves all N quants
+        if not _inventory_holder:
+            _inventory_holder.append(inventory_raw())
+        return _inventory_holder[0]
+
+    backlog = load_edge_ids(_BACKLOG_PATH)
+
+    def _harness_factory(book: str, scratchpad: Path) -> QuantToolHarness:
+        return QuantToolHarness(
+            scratchpad=scratchpad,
+            book=book,
+            cemetery_path=_CEMETERY_PATH,
+            retest_queue_path=_RETEST_QUEUE_PATH,
+            cemetery_lifts_path=_CEMETERY_LIFTS_PATH,
+            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+            discovery_window=_DISCOVERY_WINDOW,
+            oos_window=_OOS_WINDOW,
+            inventory_fn=_shared_inventory,
+            backlog=backlog,
+            generated_registry_path=_GENERATED_EDGES_REGISTRY,
+            backlog_append_path=_BACKLOG_PATH,
+            budget=ToolBudget(max_calls=int(os.environ.get("QUANT_ARMY_MAX_TOOL_CALLS", "48"))),
+        )
+
+    runner = QuantRunner(
+        charters_dir=_REPO_ROOT / "docs" / "charters",
+        harness_factory=_harness_factory,
+        n=int(os.environ.get("QUANT_ARMY_N", "3")),
+        llm_budget=llm_budget,
+        scratchpad_root=_RESEARCH_DIR / "quant_scratchpads",
+    )
+    spawns = runner.spawn_cycle()
+    print(f"quant-army: research done — {dict(summarize_spawns(spawns))}")
+    print(f"quant-army: llm budget {llm_budget.snapshot()}")
+
+    for spawn in spawns:
+        if spawn.hypothesis is None:
+            continue
+        cfg = build_loop_config(
+            enabled=True, hypothesis_agent=PrebuiltHypothesisAgent(spawn.hypothesis)
+        )
+        outcome = run_cycle(cfg)
+        print(
+            f"quant-army: {spawn.stamp.quant_id} -> stage={outcome.stage} "
+            f"cid={outcome.correlation_id} promoted={outcome.promoted}"
+        )
+        if outcome.gate is not None and outcome.board is not None:
+            from optionsr.agents.reporting import a1_from_cycle
+
+            memo_path = _RESEARCH_DIR / "memos" / f"{outcome.correlation_id}_{outcome.stage}.md"
+            a1 = a1_from_cycle(
+                _REPORTS_DIR,
+                hypothesis=spawn.hypothesis,
+                gate=outcome.gate,
+                board=outcome.board,
+                correlation_id=outcome.correlation_id,
+                memo_path=memo_path if memo_path.exists() else None,
+            )
+            print(f"quant-army: A1 written -> {a1}")
+        try:
+            _mirror_after_cycle(outcome.correlation_id)
+        except Exception:
+            pass
+    return 0
+
+
 def main() -> int:
     from optionsr.agents.research.controls import SafetyControls
 
@@ -671,7 +772,13 @@ def main() -> int:
         print(f"research-loop: not running this tick -- {reason}")
         return 0
 
-    # Armed and clear. Wire the real team and run ONE cycle (the launchd pattern:
+    # Armed and clear. QUANT_ARMY=1 routes to the Quant-Army path (N ephemeral
+    # quants per cycle, LOCK-048 D1 staged); otherwise the legacy single-agent
+    # cycle runs unchanged.
+    if _army_armed():
+        return _run_army()
+
+    # Wire the real team and run ONE cycle (the launchd pattern:
     # one cycle per scheduled fire).
     from optionsr.agents.research.loop import run_cycle
 
