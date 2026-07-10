@@ -408,6 +408,86 @@ def _push_evidence_ref(*, correlation_id: str = "prereg-push") -> None:
         pass
 
 
+def _make_memo_fn() -> Callable[..., Path | None]:
+    """Bind the quant-memo chain (B-6): literature -> empirics -> charts ->
+    critique -> composer, per the loop's ``MemoFn`` contract.
+
+    Layer failure policy mirrors the memo package's never-fabricate rule: a
+    failed layer renders as an honest None ("not computed" in the memo), and
+    the loop's ``_write_memo`` contains any residual exception — the memo can
+    never alter a cycle's course. Literature (the one Sonnet call) runs at
+    the PRE-GATE stage only and is cached per correlation id so the final
+    memo reuses it instead of paying a second call.
+    """
+    from optionsr.agents.research.memo import compose_memo, compute_empirics, write_charts
+    from optionsr.agents.research.memo.critique import CritiqueBundle, framing_for
+    from optionsr.agents.research.memo.literature import LiteratureAgent, weak_empty_note
+
+    memos_dir = _RESEARCH_DIR / "memos"
+    charts_root = _ARTIFACT_DIR / "memo_charts"
+    lit_agent = LiteratureAgent()
+    lit_cache: dict[str, object] = {}
+
+    def _memo(
+        *,
+        hypothesis: object,
+        campaign: object,
+        gate: object,
+        board: object,
+        stage: str,
+        correlation_id: str,
+        now: object,
+    ) -> Path | None:
+        empirics = None
+        charts = None
+        if campaign is not None and getattr(campaign, "status", "") == "ok":
+            try:
+                empirics = compute_empirics(campaign, _CEMETERY_PATH)
+            except Exception:
+                empirics = None  # honest "not computed" line in the memo
+            if empirics is not None:
+                try:
+                    charts = write_charts(
+                        charts_root / correlation_id,
+                        campaign,
+                        empirics,
+                        correlation_id=correlation_id,
+                    )
+                except Exception:
+                    charts = None
+        if stage == "pre_gate":
+            try:
+                lit_cache[correlation_id] = lit_agent.summarize(hypothesis)
+            except Exception:
+                lit_cache[correlation_id] = weak_empty_note()
+        literature = lit_cache.get(correlation_id)
+        critique = (
+            CritiqueBundle(board=board, framing=framing_for(campaign, gate))
+            if (board is not None or gate is not None)
+            else None
+        )
+        text = compose_memo(
+            hypothesis=hypothesis,
+            campaign=campaign,
+            gate=gate,
+            empirics=empirics,
+            charts=charts,
+            literature=literature,
+            critique=critique,
+            outcome=stage,
+            correlation_id=correlation_id,
+            now=now,
+        )
+        memos_dir.mkdir(parents=True, exist_ok=True)
+        path = memos_dir / f"{correlation_id}_{stage}.md"
+        path.write_text(text, encoding="utf-8")
+        if stage != "pre_gate":
+            lit_cache.pop(correlation_id, None)
+        return path
+
+    return _memo
+
+
 def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
     """Best-effort prereg-first git commit + evidence-branch push."""
 
@@ -524,6 +604,7 @@ def build_loop_config(*, enabled: bool) -> LoopConfig:
         needs_human_review_dir=_NEEDS_REVIEW_DIR,
         activity_root=_ACTIVITY_ROOT,
         report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
+        memo_fn=_make_memo_fn(),
         discovery_inbox_path=_DISCOVERY_INBOX,
         trial_increment_fn=_make_trial_increment_fn(_cid_holder),
         # PR-GATE-GLOBAL-MULTIPLICITY: the generated-family deflation seams. Inert

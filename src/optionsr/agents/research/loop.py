@@ -60,6 +60,15 @@ PromoteFn = Callable[..., None]
 # reports.write_edge_report to a reports dir; tests inject a recorder.
 ReportFn = Callable[..., Path]
 
+# memo_fn signature: (*, hypothesis, campaign, gate, board, stage,
+#                     correlation_id, now) -> Path | None. The quant-memo
+# chain seam (B-6, PR-REPORT-UPGRADE-036 modules): called once PRE-GATE
+# (stage="pre_gate", gate/board None — the memo artifact exists before the
+# gate adjudicates, fugu B6 acceptance) and once at every terminal outcome
+# (stage=outcome, with the real gate/board). Reporting-only: a memo_fn
+# failure is logged as an anomaly and NEVER changes the cycle's course.
+MemoFn = Callable[..., Path | None]
+
 
 @dataclass(kw_only=True)
 class LoopConfig:
@@ -137,6 +146,10 @@ class LoopConfig:
     # EVERY campaign writes an edge report (pass / fail / blocked); a
     # blocked-on-data campaign is logged to discovery_inbox (NOT cemeteried).
     report_fn: ReportFn | None = None
+    # The quant-memo chain (literature -> empirics -> charts -> critique ->
+    # composer). None -> zero behaviour change; production wires the chain in
+    # run_loop_cycle.build_loop_config. See MemoFn above for the contract.
+    memo_fn: MemoFn | None = None
     discovery_inbox_path: Path | None = None
     cid_factory: Callable[[], str] = _default_cid
     now_fn: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
@@ -261,6 +274,35 @@ def _route_discovery_inbox(
         fh.write(entry)
 
 
+def _write_memo(
+    cfg: LoopConfig,
+    hypothesis: Hypothesis,
+    campaign: CampaignResult | None,
+    gate: GateOutcome | None,
+    board: BoardOutcome | None,
+    stage: str,
+    cid: str,
+) -> None:
+    """Run the memo chain (reporting-only; a failure never alters the cycle)."""
+    if cfg.memo_fn is None:
+        return
+    try:
+        path = cfg.memo_fn(
+            hypothesis=hypothesis,
+            campaign=campaign,
+            gate=gate,
+            board=board,
+            stage=stage,
+            correlation_id=cid,
+            now=cfg.now_fn(),
+        )
+    except Exception as exc:
+        _log(cfg, "research.memo_chain_error", cid, stage=stage, error=str(exc)[:300])
+        return
+    if path is not None:
+        _log(cfg, "research.memo_written", cid, memo_path=str(path), stage=stage)
+
+
 def _write_report(
     cfg: LoopConfig,
     hypothesis: Hypothesis,
@@ -271,6 +313,9 @@ def _write_report(
     cid: str,
 ) -> None:
     """Write the per-campaign edge report (every campaign, pass / fail / blocked)."""
+    # The FINAL memo rides every terminal outcome, whether or not an edge
+    # report is also configured (memo_fn None -> no-op).
+    _write_memo(cfg, hypothesis, campaign, gate, board, outcome, cid)
     if cfg.report_fn is None:
         return
     path = cfg.report_fn(
@@ -412,6 +457,10 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             family_count=family_count,
             effective_n_study=effective_n_study,
         )
+
+    # 5d. PRE-GATE memo (B-6): the memo artifact exists before the gate
+    # adjudicates — prereg honesty for the quant-memo chain. Reporting-only.
+    _write_memo(cfg, hypothesis, campaign, None, None, "pre_gate", cid)
 
     # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
     gate = cfg.gate_fn(campaign)
