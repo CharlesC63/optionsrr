@@ -83,9 +83,9 @@ halted (prompt caching, weighted budget, trimmed tools, auditable rejections).
 
 ## GOTCHAS / STANDING FACTS
 
-- LOCK-048 is STILL a staged draft (`decisions/_staging/`); operator ACKed
-  GATE 1 verbally but the hand-commit into decisions/ + lock_manifest.txt is
-  outstanding (operator-only, D40). `quants/hermes/charter.yaml` uncreated.
+- LOCK-048 RATIFIED + hand-committed by the operator (b11201e, 2026-07-10;
+  manifest hash appended). GATE 1 fully closed. `quants/hermes/charter.yaml`
+  still uncreated (operator tool scripts/new_quant.sh).
 - ~80 truncated SMV mirror days (2022–2026) are recorded as `days_failed` in
   month sidecars; they heal automatically on a transcode resume after the
   operator re-mirrors those days from ORATS.
