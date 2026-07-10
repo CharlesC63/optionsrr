@@ -14,7 +14,7 @@ from datetime import datetime
 
 @dataclass(frozen=True)
 class Hypothesis:
-    """One research hypothesis drafted from the EDGE_RESEARCH_CHARTER backlog.
+    """One research hypothesis drafted from the edge-charter backlog.
 
     ``mechanism`` is REQUIRED and non-empty (the charter rule: "No mechanism
     statement -> no campaign"). The Hypothesis agent has zero trading authority
@@ -32,7 +32,7 @@ class Hypothesis:
         if not self.mechanism.strip():
             raise ValueError(
                 "Hypothesis.mechanism is required and non-empty "
-                "(EDGE_RESEARCH_CHARTER: no mechanism statement -> no campaign)."
+                "(edge charter rule: no mechanism statement -> no campaign)."
             )
 
 
