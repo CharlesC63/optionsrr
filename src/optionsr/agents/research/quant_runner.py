@@ -68,7 +68,7 @@ _BOOK_CHARTERS: dict[str, str] = {
     "H3": "EDGE_CHARTER_H3_position.md",
 }
 
-_MAX_TURNS = 24  # conversation turns per quant (each turn may carry tool calls)
+_MAX_TURNS = 16  # conversation turns per quant (each turn may carry tool calls)
 
 
 class LlmBudgetExceededError(RuntimeError):
@@ -85,10 +85,14 @@ class LlmBudget:
     tokens: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def charge(self, *, input_tokens: int, output_tokens: int) -> None:
+    def charge(
+        self, *, input_tokens: int, output_tokens: int, cache_read_tokens: int = 0
+    ) -> None:
+        # Cache reads bill at ~10% of fresh input; count them at that weight so
+        # the ceiling tracks spend, not raw bytes.
         with self._lock:
             self.calls += 1
-            self.tokens += int(input_tokens) + int(output_tokens)
+            self.tokens += int(input_tokens) + int(output_tokens) + int(cache_read_tokens) // 10
             if self.calls > self.max_calls or self.tokens > self.max_tokens:
                 raise LlmBudgetExceededError(
                     f"LLM ceiling hit: calls {self.calls}/{self.max_calls}, tokens "
@@ -242,7 +246,9 @@ class QuantRunner:
             "structure that has a wired engine, and the 4-part mechanism). If "
             "memo_submit rejects, read the reasons and either fix the proposal or, "
             "if no honest mechanism exists, reply with the exact text NO MECHANISM. "
-            "Never fabricate data you did not query."
+            "Never fabricate data you did not query. Budget discipline: every tool "
+            "call and every turn spends a hard-capped budget — aim to submit within "
+            "~8 tool calls; when memo_submit rejects, fix ONLY the cited reasons."
         )
 
     # -- one quant's arc -------------------------------------------------------
@@ -291,16 +297,28 @@ class QuantRunner:
         halt = ""
         try:
             for _turn in range(self._max_turns):
+                # Prompt caching (D-1 halt lesson, 2026-07-10): the charter-bearing
+                # system prompt + tool defs are identical every turn — cache them
+                # so each turn bills only the conversation delta.
+                tools = harness.anthropic_tools()
+                tools[-1]["cache_control"] = {"type": "ephemeral"}
                 resp, _used = create(
-                    system=self._system_prompt(charter, book),
+                    system=[
+                        {
+                            "type": "text",
+                            "text": self._system_prompt(charter, book),
+                            "cache_control": {"type": "ephemeral"},
+                        }
+                    ],
                     messages=messages,
-                    tools=harness.anthropic_tools(),
+                    tools=tools,
                     max_tokens=3000,
                 )
                 usage = getattr(resp, "usage", None)
                 self._budget.charge(
                     input_tokens=getattr(usage, "input_tokens", 0) or 0,
                     output_tokens=getattr(usage, "output_tokens", 0) or 0,
+                    cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
                 )
                 tool_uses = [b for b in resp.content if getattr(b, "type", "") == "tool_use"]
                 if not tool_uses:

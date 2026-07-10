@@ -59,7 +59,7 @@ TOOL_NAMES: tuple[str, ...] = (
 # summarised (schema + stats + bounded sample) and full data stays server-side
 # behind `compute` handles.
 _MAX_SYMBOLS_PER_QUERY = 25
-_MAX_SAMPLE_ROWS = 60
+_MAX_SAMPLE_ROWS = 24
 
 
 class ToolRefusedError(RuntimeError):
@@ -316,6 +316,7 @@ class QuantToolHarness:
             "args_sha256": _sha256(args),
             "args_preview": redact(json.dumps(args, default=str))[:400],
             "result_sha256": _sha256(result),
+            "result_preview": redact(json.dumps(result, default=str))[:300],
             "ok": ok,
         }
         with self._log_path.open("a", encoding="utf-8") as fh:
@@ -333,7 +334,7 @@ class QuantToolHarness:
         if not symbols:
             inv = self._inventory()
             rows = getattr(inv, "rows", inv)
-            return {"inventory": json.loads(json.dumps(rows, default=str))[:200]}
+            return {"inventory": json.loads(json.dumps(rows, default=str))[:150]}
         if len(symbols) > _MAX_SYMBOLS_PER_QUERY:
             return {"error": f"max {_MAX_SYMBOLS_PER_QUERY} symbols per call"}
         start = dt.date.fromisoformat(args["start"])
