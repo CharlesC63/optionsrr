@@ -259,7 +259,18 @@ class TestLocalReads:
         )
         assert out["atm_iv_30d"].iloc[0] == pytest.approx(10.7)
 
-    def test_strikes_iv_never_normalised(self, tmp_path: Path) -> None:
+    def test_strikes_iv_never_normalised(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Hermetic membership: strikes reads consult the coverage manifest
+        # (LOCK-048 D2 — the ETF short-circuit is retired), so stub the
+        # loader rather than depend on live S3 credentials in CI.
+        monkeypatch.setattr(orats_lake, "_UNIVERSE_CACHE", None)
+        monkeypatch.setattr(
+            orats_lake,
+            "_load_strikes_universe_manifest",
+            lambda client_factory=None: {"SPY"},
+        )
         _write_local_partition(
             tmp_path,
             _strikes_frame(["2024-06-03"]),
