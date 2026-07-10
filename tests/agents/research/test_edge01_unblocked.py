@@ -28,7 +28,9 @@ def _has_cache(dataset: str) -> bool:
 
 def _require_cache() -> None:
     if not (_has_cache("monies_forecast") and _has_cache("summaries")):
-        pytest.skip("SPY monies_forecast/summaries lake cache absent — run from a checkout with the cache")
+        pytest.skip(
+            "SPY monies_forecast/summaries lake cache absent — run from a checkout with the cache"
+        )
 
 
 def test_iv_fcst_ratio_populated_over_the_lake() -> None:
@@ -56,5 +58,7 @@ def test_campaign_runner_trigger_build_finds_the_column() -> None:
         oos_window=(date(2024, 5, 1), date(2024, 6, 30)),
     )
     spec = EDGE_SPECS["EDGE-01-ivfcst-revert-short"]
-    _triggers, missing_col = runner._build_triggers(spec, start=_START, end=_END)
-    assert missing_col is False, "EDGE-01 trigger column still missing — derived column did not attach"
+    _triggers, missing_col, _coverage_attrs = runner._build_triggers(spec, start=_START, end=_END)
+    assert (
+        missing_col is False
+    ), "EDGE-01 trigger column still missing — derived column did not attach"

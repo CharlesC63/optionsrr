@@ -5,7 +5,7 @@ one edge hypothesis it builds the per-event trigger series over a **discovery
 window** + a disjoint **OOS window** (the #113 lesson, asserted both directions)
 and prices the edge's exact structure by REUSING the proven simulators:
 
-- ``optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim`` (short premium)
+- ``optionsr.sleeves.A.iron_condor_sim`` (short premium)
 - ``optionsr.sleeves.A.debit_vertical_sim`` (long premium) + its ``CostModel``
 
 ...over the ORATS backtest lake (``optionsr.data.orats_lake``) + Massive
@@ -945,15 +945,15 @@ class EdgeCampaignRunner:
         self,
     ) -> Callable[[str, dt.date], float | None]:  # pragma: no cover
         # RAW (unadjusted) bars: option strikes are raw, so the settlement spot
-        # MUST be raw too (never the split-adjusted dailies). load_massive_panel
-        # lives in the strategy_005 loader, NOT optionsr.data.massive (risk 3.1).
-        from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
-            load_massive_panel,
-        )
+        # MUST be raw too (never the split-adjusted dailies). load_raw_bars is the
+        # LOCK-045 bars lake's contemporaneous-print entry point — its own
+        # docstring pins it as the loader "for an option sim pricing against raw
+        # chains" (massive_bars_lake.py).
+        from optionsr.data.massive_bars_lake import load_raw_bars
 
         def _loader(ticker: str, on_date: dt.date) -> float | None:
             try:
-                panel = load_massive_panel([ticker], start=on_date, end=on_date)
+                panel = load_raw_bars([ticker], start=on_date, end=on_date)
             except Exception:
                 return None
             if panel is None or len(panel) == 0 or "close" not in panel.columns:
@@ -963,9 +963,7 @@ class EdgeCampaignRunner:
         return _loader
 
     def _default_ic_sim(self) -> Callable[..., Any]:  # pragma: no cover - heavy import
-        from optionsr.strategies.strategy_005_vrp_ic_index.iron_condor_sim import (
-            simulate_iron_condor_pnl,
-        )
+        from optionsr.sleeves.A.iron_condor_sim import simulate_iron_condor_pnl
 
         return simulate_iron_condor_pnl
 
