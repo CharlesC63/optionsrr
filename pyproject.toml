@@ -305,3 +305,28 @@ forbidden_modules = [
     "optionsr.promotion",
     "optionsr.io.labels_writer",
 ]
+
+# Contract 8: the autonomous research path is UW-free (build 2026-07-10 §3).
+# UW is capture-dependent (no historical API), so a backtest that consumed a
+# UW-derived feature would be unreproducible and survivorship-shaped by the
+# capture window. The research loop sees ORATS + Massive lake data only; the
+# five UW signal sleeves and the two UW TSP indicators stay behind this wall
+# until a point-in-time UW history exists. S_IV (ORATS-backed) stays legal.
+[[tool.importlinter.contracts]]
+name = "Research loop never imports UW-family modules"
+type = "forbidden"
+source_modules = [
+    "optionsr.agents.research",
+]
+forbidden_modules = [
+    "optionsr.data.uw",
+    "optionsr.data.intraday",
+    "optionsr.signals.S_FLOW",
+    "optionsr.signals.S_GEX",
+    "optionsr.signals.S_NETP",
+    "optionsr.signals.S_DP",
+    "optionsr.signals.S_SM",
+    "optionsr.indicators.tsp.flow_panel",
+    "optionsr.indicators.tsp.dark_pool_levels",
+    "optionsr.pipeline.labels",
+]
