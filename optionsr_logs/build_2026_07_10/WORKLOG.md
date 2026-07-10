@@ -210,3 +210,18 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   pattern); ETF restore subsumed into the working-window transcode; local
   REST caches demoted to C-0 validation ground truth; backfill_orats.py
   retired from the research path. Rulings inscribed as amendment Decision A5.
+
+## 14:00 — Operator no-Massive-S3 order executed + BUCKET_STUDY.md
+- bars_deep STOPPED 13:42:34 (was reading files.massive.com; resume-safe).
+- Bucket studied (5 parallel surveyors): massive/ mirror is GAP-FREE
+  2016-07-05→2026-07-02 stocks day+minute (45.9GB) + indices 2023-02-14→
+  2026-07-03 (116.9GB); orats/smv_strikes 2007-01-03→2026-06-24 (~181.5GB,
+  matches M1.0 reference); massive-stocks by-ticker lake 24,387 tickers
+  (2020 partial A→FE, 2021 missing — resume plan set); historical/ 8,008
+  tickers strikes-only 2022-01→2026-06; ingest manifests + research_mirror
+  healthy. Full report: BUCKET_STUDY.md.
+- Verdict: with R-5 (repoint bars driver to own mirror), NOTHING on the
+  research path touches any vendor endpoint.
+- Research-side definition-of-done mapped to MASTER_PLAN §3.5-3.9 stations:
+  remaining units R-1 (promotion-PR bridge, station ⑤), GATE 3 (iv_surface),
+  GATE 4 (standing loop), O-3b (vintage header), R-5 (bars repoint+resume).
