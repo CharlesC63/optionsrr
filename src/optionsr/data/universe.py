@@ -17,13 +17,17 @@ date** so the universe stays point-in-time and survivorship-honest.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-__all__ = ["liquid_priced"]
+__all__ = ["liquid_priced", "resolve_liquid_chain_universe"]
+
+logger = logging.getLogger("optionsr.data.universe")
 
 #: Charter §6.3 — the liquidity window ``W`` is a memo-level parameter with a
 #: constitutionally fixed allowed range. A memo wanting W outside [20, 60] must
@@ -136,3 +140,120 @@ def liquid_priced(
         if pd.notna(mean_dollar) and float(mean_dollar) >= min_dollar_vol:
             qualified.add(tk)
     return qualified
+
+
+# ---------------------------------------------------------------------------
+# The proposal-eligible chain universe (LOCK-048 D2, staged): chain-bearing
+# AND liquid_priced, resolved once per as-of date and cached.
+# ---------------------------------------------------------------------------
+
+#: Liquidity evaluation is bounded to the biggest chains first: manifest
+#: ``n_rows`` (total chain rows) is a strong liquidity proxy, so ranking by it
+#: caps the bars reads at ``max_candidates`` tickers without biasing against
+#: liquid names. Everything past the cap is logged as dropped (no silent caps).
+_DEFAULT_MAX_CANDIDATES = 1500
+
+
+def _manifest_frame(client_factory: Callable[[], Any] | None = None) -> pd.DataFrame:
+    """The full transcoder coverage manifest (ticker, yyyy, mm, n_days, n_rows).
+
+    Fail-soft: empty frame on any read failure (mirrors orats_lake's loader).
+    """
+    import io as _io
+
+    from optionsr.data.historical._orats_base import _get_s3_client
+    from optionsr.data.orats_lake import LAKE_BUCKET, UNIVERSE_MANIFEST_KEY
+
+    factory = client_factory if client_factory is not None else _get_s3_client
+    try:
+        client = factory()
+        resp = client.get_object(Bucket=LAKE_BUCKET, Key=UNIVERSE_MANIFEST_KEY)
+        return pd.read_parquet(_io.BytesIO(resp["Body"].read()))
+    except Exception as exc:
+        logger.warning("universe: strikes manifest read failed: %s", exc)
+        return pd.DataFrame(columns=["ticker", "yyyy", "mm", "n_days", "n_rows"])
+
+
+def resolve_liquid_chain_universe(
+    *,
+    on_date: date,
+    w: int = 21,
+    max_candidates: int = _DEFAULT_MAX_CANDIDATES,
+    cache_path: Path | None = None,
+    client_factory: Callable[[], Any] | None = None,
+    bars_loader: Callable[..., pd.DataFrame] | None = None,
+    refresh: bool = False,
+) -> frozenset[str]:
+    """The proposal-eligible universe: CHAIN_UNIVERSE + (chain-bearing AND liquid_priced).
+
+    Resolved as-of ``on_date`` (typically the discovery-window end — one
+    representative evaluation per cycle; per-date honesty downstream comes from
+    the lake itself: absent bars are absent). Cached to ``cache_path`` keyed by
+    (as_of, w, max_candidates) so repeat cycles skip the bars sweep. Fail-soft
+    to the legacy CHAIN_UNIVERSE on any error — never a crash, never silent
+    (warnings logged).
+    """
+    import json as _json
+
+    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+    cache_key = {"as_of": on_date.isoformat(), "w": w, "max_candidates": max_candidates}
+    if cache_path is not None and cache_path.exists() and not refresh:
+        try:
+            cached = _json.loads(cache_path.read_text())
+            if {k: cached.get(k) for k in cache_key} == cache_key:
+                return frozenset(cached["tickers"])
+        except Exception:
+            pass
+
+    try:
+        manifest = _manifest_frame(client_factory)
+        if manifest.empty:
+            logger.warning(
+                "universe: empty manifest — proposal universe falls back to the "
+                "legacy CHAIN_UNIVERSE (%d ETFs)",
+                len(CHAIN_UNIVERSE),
+            )
+            return frozenset(CHAIN_UNIVERSE)
+        ranked = (
+            manifest.groupby("ticker")["n_rows"]
+            .sum()
+            .sort_values(ascending=False)
+            .index.astype(str)
+            .str.upper()
+            .tolist()
+        )
+        candidates = ranked[:max_candidates]
+        dropped = len(ranked) - len(candidates)
+        if dropped > 0:
+            logger.info(
+                "universe: liquidity-evaluating top %d of %d chain-bearing tickers "
+                "by chain size (%d below the candidate cap not evaluated this cycle)",
+                len(candidates),
+                len(ranked),
+                dropped,
+            )
+        liquid = liquid_priced(candidates, on_date=on_date, w=w, bars_loader=bars_loader)
+        universe = frozenset(liquid) | frozenset(CHAIN_UNIVERSE)
+        logger.info(
+            "universe: %d liquid_priced of %d candidates; proposal universe = %d "
+            "(incl. %d legacy ETFs) as of %s",
+            len(liquid),
+            len(candidates),
+            len(universe),
+            len(CHAIN_UNIVERSE),
+            on_date,
+        )
+        if cache_path is not None:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(
+                _json.dumps({**cache_key, "tickers": sorted(universe)}, indent=1)
+            )
+        return universe
+    except Exception as exc:
+        logger.warning(
+            "universe: liquid-chain resolution failed (%s) — falling back to the "
+            "legacy CHAIN_UNIVERSE",
+            exc,
+        )
+        return frozenset(CHAIN_UNIVERSE)

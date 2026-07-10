@@ -370,14 +370,22 @@ def _make_inventory_fn() -> Callable[[], Any]:
 
     def _inventory() -> Any:
         from optionsr.agents.research.generated_hypothesis import build_runnable_inventory
-        from optionsr.data.orats_lake import CHAIN_UNIVERSE
+        from optionsr.data.universe import resolve_liquid_chain_universe
 
+        # LOCK-048 D2 (staged; GATE 1 proceed 2026-07-10): the proposal-eligible
+        # universe is chain-bearing AND liquid_priced (as-of the discovery end),
+        # resolved once per cycle and cached. Fail-soft inside the resolver ->
+        # the legacy 22-ETF CHAIN_UNIVERSE, never a crash.
+        chain_universe = resolve_liquid_chain_universe(
+            on_date=_DISCOVERY_WINDOW[1],
+            cache_path=_RESEARCH_DIR / "liquid_universe.json",
+        )
         return build_runnable_inventory(
             discovery_window=_DISCOVERY_WINDOW,
             oos_window=_OOS_WINDOW,
             lake_stats_fn=_lake_stats,
             system_stats_fn=_system_stats,
-            chain_universe=CHAIN_UNIVERSE,
+            chain_universe=tuple(sorted(chain_universe)),
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             cache_path=_COLUMN_STATS_CACHE,
         )
