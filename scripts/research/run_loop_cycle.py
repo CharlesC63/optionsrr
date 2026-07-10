@@ -148,6 +148,17 @@ def _artifact_sha256(artifact_uri: str) -> dict[str, str]:
     }
 
 
+_HELD_PROMOTIONS_DIR = _REPO_ROOT / "optionsr_logs" / "research" / "held_promotions"
+
+
+def _paper_promotion_enabled() -> bool:
+    """Operator no-paper posture (2026-07-10 ruling): promotion to the
+    ``current_paper`` registry slot is HELD unless the operator explicitly sets
+    ``RESEARCH_PAPER_PROMOTION=1``. Default is held — the loop researches,
+    gates, Boards, and writes A1 reports, but never writes the registry."""
+    return os.environ.get("RESEARCH_PAPER_PROMOTION", "").strip().lower() in ("1", "true", "yes")
+
+
 def _make_promote_fn() -> Callable[..., None]:
     """Adapter: the loop calls promote_fn(**kwargs); promote() needs force + sha256.
 
@@ -155,7 +166,50 @@ def _make_promote_fn() -> Callable[..., None]:
     registry writer; it commits with its own ``promote.py`` git trailer). The loop
     only ever passes ``slot='current_paper'`` + ``initiated_by='research_loop'``,
     so ``current_live`` stays unreachable (fail-closed allowlist in promote.py).
+
+    When paper promotion is HELD (the default — see :func:`_paper_promotion_enabled`),
+    the returned callable never loads or calls promote.py; it durably records the
+    would-be promotion under ``optionsr_logs/research/held_promotions/`` so the
+    operator can review (and later replay) it. The auto-promo cap still counts a
+    held promotion (the wrapper returns success), which is the conservative
+    direction per the loop's fail-safe ordering.
     """
+    if not _paper_promotion_enabled():
+
+        def _held(
+            *,
+            slot: str,
+            key: str,
+            artifact_uri: str,
+            metrics: dict[str, float] | None,
+            lock_ref: str,
+            initiated_by: str | None,
+            promoted_by: str | None,
+        ) -> None:
+            import json
+
+            _HELD_PROMOTIONS_DIR.mkdir(parents=True, exist_ok=True)
+            record = {
+                "held_at": dt.datetime.now(dt.UTC).isoformat(),
+                "reason": "RESEARCH_PAPER_PROMOTION not enabled (operator no-paper posture, 2026-07-10)",
+                "slot": slot,
+                "key": key,
+                "artifact_uri": artifact_uri,
+                "metrics": metrics,
+                "lock_ref": lock_ref,
+                "initiated_by": initiated_by,
+                "promoted_by": promoted_by,
+            }
+            path = _HELD_PROMOTIONS_DIR / f"{key}.json"
+            path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+            print(
+                f"promotion HELD (no-paper posture): would have promoted {key!r} to "
+                f"{slot!r}; recorded at {path}",
+                flush=True,
+            )
+
+        return _held
+
     promote_mod = _load_script_module(_REPO_ROOT / "scripts" / "promote.py", "_loop_promote_mod")
 
     def _promote(

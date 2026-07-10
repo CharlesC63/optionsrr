@@ -415,3 +415,74 @@ def test_board_on_every_cycle_wired_from_env(monkeypatch) -> None:
 
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# --- NO-PAPER POSTURE (operator ruling 2026-07-10): promotion hold switch ---
+
+
+def test_paper_promotion_held_by_default(monkeypatch, tmp_path: Path, capsys) -> None:
+    """Default (env unset): promote_fn never loads promote.py; it records the
+    would-be promotion durably and returns success (cap over-counts, fail-safe)."""
+    mod = _load()
+    monkeypatch.delenv("RESEARCH_PAPER_PROMOTION", raising=False)
+    monkeypatch.setattr(mod, "_HELD_PROMOTIONS_DIR", tmp_path / "held")
+
+    def _boom(*a: Any, **k: Any) -> None:
+        raise AssertionError("promote.py must not be loaded while promotion is held")
+
+    monkeypatch.setattr(mod, "_load_script_module", _boom)
+    fn = mod._make_promote_fn()
+    fn(
+        slot="current_paper",
+        key="EDGE-test-held",
+        artifact_uri="s3://bucket/artifact.json",
+        metrics={"sharpe": 1.2},
+        lock_ref="LOCK-030",
+        initiated_by="research_loop",
+        promoted_by="board",
+    )
+    import json as _json
+
+    rec_path = tmp_path / "held" / "EDGE-test-held.json"
+    assert rec_path.is_file()
+    rec = _json.loads(rec_path.read_text())
+    assert rec["slot"] == "current_paper"
+    assert rec["key"] == "EDGE-test-held"
+    assert rec["metrics"] == {"sharpe": 1.2}
+    assert "no-paper posture" in rec["reason"]
+    assert "promotion HELD" in capsys.readouterr().out
+
+
+def test_paper_promotion_enabled_passes_through(monkeypatch) -> None:
+    """RESEARCH_PAPER_PROMOTION=1: the real adapter loads promote.py and calls
+    promote() with force + sha256 (existing behaviour, unchanged)."""
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_PAPER_PROMOTION", "1")
+    calls: list[dict[str, Any]] = []
+
+    stub = types.SimpleNamespace(promote=lambda **kw: calls.append(kw))
+    monkeypatch.setattr(mod, "_load_script_module", lambda *a, **k: stub)
+    fn = mod._make_promote_fn()
+    fn(
+        slot="current_paper",
+        key="EDGE-test-enabled",
+        artifact_uri="s3://bucket/artifact.json",
+        metrics=None,
+        lock_ref="LOCK-030",
+        initiated_by="research_loop",
+        promoted_by="board",
+    )
+    assert len(calls) == 1
+    assert calls[0]["slot"] == "current_paper"
+    assert calls[0]["force"] is True
+    assert "artifact_sha256" in calls[0]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("1", True), ("true", True), ("YES", True), ("", False), ("0", False), ("no", False)],
+)
+def test_paper_promotion_enabled_parsing(monkeypatch, raw: str, expected: bool) -> None:
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_PAPER_PROMOTION", raw)
+    assert mod._paper_promotion_enabled() is expected
