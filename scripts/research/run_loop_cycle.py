@@ -17,9 +17,10 @@ When armed, :func:`build_loop_config` wires the REAL autonomous team into
 
   quant proposes an edge (``ClaudeHypothesisAgent``) -> the engine backtests it
   over the lake (``EdgeCampaignRunner``) -> the deterministic four-metric gate
-  decides (``evaluate_gate``, binding) -> on a survivor the three-Opus Board
-  signs off (``ClaudeBoardReviewer`` x3) -> an edge report is written -> a
-  survivor self-promotes to ``current_paper`` (paper ONLY).
+  decides (``evaluate_gate``, binding) -> on a survivor the three-reviewer Board
+  (Fable 5 primary per LOCK-040 am-002) signs off (``ClaudeBoardReviewer`` x3) ->
+  an edge report is written -> a survivor self-promotes to ``current_paper``
+  (paper ONLY).
 
 Safety (unchanged): the loop self-promotes to ``current_paper`` ONLY (it passes
 ``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);

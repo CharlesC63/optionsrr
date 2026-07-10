@@ -4,10 +4,11 @@
 # which is the ONLY writer of models/registry.yaml (LOCK-002). Edit here, then
 # re-run promote.py; never hand-edit the registry.
 #
-# Feature flags gate the swap: flag off -> the role calls its `fallback` model
-# (claude-opus-4-8, today's behaviour). FABLE5_HYPOTHESIS and FABLE5_BOARD ship
-# OFF; the operator flips them after reading the Fable 5 audit. FABLE5_AUDIT is
-# ON by default -- it only affects the audit role, never the loop.
+# Feature flags gate the swap: flag on (the shipped default for all three
+# roles, per LOCK-040 am-002) -> the role calls its `primary` model
+# (claude-fable-5); flag off -> the role calls its `fallback` model
+# (claude-opus-4-8, the am-002 fallback role). The operator may flip a flag
+# off to pin a role back to the fallback without editing this file.
 #
 # Pricing (USD per Mtok) is declared here so the activity ledger can record
 # cost_usd_estimate per call. Fable 5: $10 in / $50 out (2x Opus 4.8). Prompt-

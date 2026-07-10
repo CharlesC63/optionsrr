@@ -8,7 +8,7 @@ one stable signature:
   memo inputs are supplied -- so every existing call site is byte-compatible; and
 - the **quant memo** (PR-REPORT-UPGRADE-036), emitted when any of ``cemetery_path``
   / ``literature_agent`` / ``board_reviewers`` / ``chart_dir`` is supplied. It adds
-  literature, empirics, charts, and a framed three-Opus Board critique by
+  literature, empirics, charts, and a framed three-reviewer Board critique by
   delegating to ``memo.compose_memo`` (the memo modules are imported lazily so this
   writer stays light for callers that only want the thin report).
 
@@ -347,7 +347,7 @@ def _legacy_report(
         lines.append("")
 
     if board is not None:
-        lines += ["## Three-Opus Board (consulted only on a gate-ADVANCE survivor)", ""]
+        lines += ["## Three-reviewer Board (consulted only on a gate-ADVANCE survivor)", ""]
         for v in board.verdicts:
             lines.append(f"- **{v.role}**: {v.verdict} — {v.report_uri or '(no uri)'}")
             if v.rationale:

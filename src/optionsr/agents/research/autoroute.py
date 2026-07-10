@@ -1,7 +1,7 @@
 """Board-audit -> Lead-prompt autorouter (PR-AUTOROUTE-032).
 
 Closes the last manual link in the research-loop autonomy chain. When the
-three-Opus Board returns a non-unanimous-PASS verdict on a campaign, a human
+three-reviewer Board returns a non-unanimous-PASS verdict on a campaign, a human
 currently reads the audit markdown and hand-writes a Lead prompt to fix what was
 flagged. This module parses the structured prescriptions Opus already emits in
 ``optionsr_logs/audits/BOARD-{auditor,tester,risk}-*.md`` and renders a *draft*
@@ -536,7 +536,7 @@ def render_lead_prompt_text(
     lines.append("## Trigger")
     lines.append("")
     lines.append(
-        f"Three-Opus Board returned **{workorder.consensus}** on campaign "
+        f"Three-reviewer Board returned **{workorder.consensus}** on campaign "
         f"`{workorder.correlation_id or workorder.edge_id}` "
         f"(edge `{workorder.edge_id or 'unknown'}`)."
     )
@@ -568,7 +568,7 @@ def render_lead_prompt_text(
         lines.append(f"> {first_text}")
         lines.append("")
         lines.append(
-            f"(Opus's prescription #1, cited verbatim from the {first_reviewer} reviewer. "
+            f"(Board prescription #1, cited verbatim from the {first_reviewer} reviewer. "
             "Verify against the linked audits before treating as the confirmed cause.)"
         )
     else:
