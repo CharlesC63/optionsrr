@@ -223,20 +223,42 @@ def read_smv_zip(raw: bytes) -> pd.DataFrame:
     return table.to_pandas()
 
 
+#: OPRA symbol = ROOT + YYMMDD + C|P + 8-digit strike-in-thousandths.
+_OPRA_RE = re.compile(r"^([A-Z0-9.]+?)\d{6}[CP]\d{8}$")
+
+
+def _lake_ticker(df: pd.DataFrame) -> pd.Series:
+    """Partition identity = the OPRA ROOT, falling back to the CSV ticker.
+
+    The SMV files group index sub-roots under one ``ticker`` — e.g. SPX
+    AM-settled monthlies (root SPX) and SPXW PM-settled weeklies (root SPXW)
+    both carry ``ticker=SPX`` and COLLIDE on third-Friday (expiry, strike)
+    keys (live 2022-01 finding: 146,952 PK-duplicate rows in the SPX month).
+    Re-keying to the root keeps BOTH series (dropping non-standard roots
+    would delete the entire SPX weekly chain) and restores PK uniqueness;
+    for equities root == ticker, so nothing changes. Rows whose cOpra does
+    not parse fall back to the CSV ticker.
+    """
+    roots = df["cOpra"].astype(str).str.extract(_OPRA_RE, expand=False)
+    return roots.fillna(df["ticker"].astype(str))
+
+
 def transform_day(df: pd.DataFrame) -> pd.DataFrame:
     """One SMV day frame -> the lake's long ``strikes`` frame (O-0 contract).
 
     Each CSV row splits into a C row + a P row; a side is skipped iff its
     mid_iv is NaN AND oi == 0 AND volume == 0 (the ``_parse_strikes`` rule).
     Dates re-serialise ``M/D/YYYY`` -> ``YYYY-MM-DD`` with an EXPLICIT format;
-    a parse failure is a hard error (never NaT-coerced).
+    a parse failure is a hard error (never NaT-coerced). The lake ticker is
+    the OPRA root (see :func:`_lake_ticker`); any residual PK duplicates are
+    resolved keep-highest-open-interest and counted (never silent).
     """
     trade = pd.to_datetime(df["trade_date"], format=_SMV_DATE_FORMAT, errors="raise")
     expir = pd.to_datetime(df["expirDate"], format=_SMV_DATE_FORMAT, errors="raise")
     base = pd.DataFrame(
         {
             "trade_date": trade.dt.strftime("%Y-%m-%d"),
-            "ticker": df["ticker"].astype(str),
+            "ticker": _lake_ticker(df),
             "expir_date": expir.dt.strftime("%Y-%m-%d"),
             "strike": df["strike"].astype("float64"),
             "gamma": df["gamma"].astype("float64"),
@@ -263,6 +285,18 @@ def transform_day(df: pd.DataFrame) -> pd.DataFrame:
         sides.append(side.loc[keep])
 
     out = pd.concat(sides, ignore_index=True)[list(_OUT_COLUMNS)]
+    # Defensive residual dedup (e.g. unparseable cOpra colliding with a real
+    # series): deterministic keep-highest-OI, loudly counted.
+    pk = ["trade_date", "ticker", "expir_date", "strike", "option_type"]
+    before = len(out)
+    out = out.sort_values([*pk, "open_interest", "volume"], kind="mergesort").drop_duplicates(
+        subset=pk, keep="last"
+    )
+    dropped = before - len(out)
+    if dropped:
+        logger.warning(
+            "strikes_transcode: dropped %d residual PK-duplicate row(s) keep-highest-OI", dropped
+        )
     out = out.sort_values(
         ["ticker", "trade_date", "expir_date", "strike", "option_type"], kind="mergesort"
     ).reset_index(drop=True)
@@ -542,12 +576,7 @@ def run_month(
     # can never mark completion.
     expected = {t for t in per_ticker if (t, year, month) not in skip and "/" not in t}
     covered = set(sidecar.days_staged) | set(sidecar.days_failed)
-    if (
-        publish
-        and tickers is None
-        and day_keys <= covered
-        and expected <= set(sidecar.published)
-    ):
+    if publish and tickers is None and day_keys <= covered and expected <= set(sidecar.published):
         if sidecar.days_failed:
             logger.error(
                 "strikes_transcode: month %s completes WITH %d failed source day(s): %s",
