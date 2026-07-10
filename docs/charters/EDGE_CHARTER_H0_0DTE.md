@@ -1,4 +1,12 @@
-# Edge Research Charter — mechanism-first track (v1.0, 2026-06-08)
+# Edge Charter — Book H0 (0DTE / intraday) — v1.1, 2026-07-10
+<!-- Renamed from docs/zero_dte/EDGE_RESEARCH_CHARTER.md (QuantArmyCharter §4).
+     Read with EDGE_CHARTER_SHARED.md — the constitutional sections that used
+     to live here ("The rule that changes", "What does NOT change") are now
+     the SHARED charter; the sections below are the H0-specific residue.
+     BOOK STATUS: data-blocked (intraday capture pending) — the Quant Runner
+     does not round-robin H0 until its data lands. -->
+
+# (v1.0 body, 2026-06-08 — kept verbatim below for provenance)
 
 **Operator directive (2026-06-08):** "start fresh with edge research rather than an
 amalgamation of tos indicators." This charter governs the fresh track.

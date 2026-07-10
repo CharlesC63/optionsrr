@@ -54,7 +54,7 @@ _KILL_FILE = _RESEARCH_DIR / "KILL"
 _CAP_STATE = _RESEARCH_DIR / "promotion_cap_state.json"
 
 _BACKLOG_PATH = _RESEARCH_DIR / "EDGE_BACKLOG.md"
-_CHARTER_PATH = _REPO_ROOT / "docs" / "zero_dte" / "EDGE_RESEARCH_CHARTER.md"
+_CHARTER_PATH = _REPO_ROOT / "docs" / "charters" / "EDGE_CHARTER_SHARED.md"
 _AGENT_PROMPT_DIR = _REPO_ROOT / ".claude" / "agents"
 _AUDITS_DIR = _REPO_ROOT / "optionsr_logs" / "audits"
 _REPORTS_DIR = _REPO_ROOT / "optionsr_logs" / "reports"

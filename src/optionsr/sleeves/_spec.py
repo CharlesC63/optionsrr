@@ -222,7 +222,7 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
     if mechanism_required is not True:
         raise ValueError(
             "mechanism_required must be literally true: every system campaign "
-            "states a falsifiable mechanism at prereg time (EDGE_RESEARCH_CHARTER)"
+            "states a falsifiable mechanism at prereg time (shared edge charter)"
         )
 
     return SystemSpec(

@@ -5,7 +5,7 @@ EDGE-DESIGN framework), **skips any cemeteried edge**, fills the full
 operationalised edge spec (mechanism + trigger + confirmation + structure +
 stops + sample_target, plus the machine-readable fields the engine consumes),
 and returns a :class:`Hypothesis`. A proposal with no mechanism statement is
-dropped (returns ``None`` -> skip), per the EDGE_RESEARCH_CHARTER rule:
+dropped (returns ``None`` -> skip), per the edge-charter rule:
 "No mechanism statement -> no campaign. Indicator nostalgia is not a mechanism."
 
 The agent has **zero trading authority** (manual Invariant 3): it proposes, the

@@ -248,7 +248,7 @@ class EdgeSpec:
 
 # The 12 framework edges (seed backlog). Mechanisms are one-sentence stand-ins;
 # the Claude hypothesis agent sharpens them (who is on the losing side, why it
-# persists, the falsifiable prediction) at prereg time per EDGE_RESEARCH_CHARTER.
+# persists, the falsifiable prediction) at prereg time per the shared edge charter.
 EDGE_SPECS: dict[str, EdgeSpec] = {
     spec.edge_id: spec
     for spec in (
