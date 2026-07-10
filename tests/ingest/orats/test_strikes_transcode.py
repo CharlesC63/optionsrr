@@ -304,7 +304,7 @@ def test_budget_ceiling_halts_the_run(tmp_path: Path) -> None:
 def test_ticker_allowlist_limits_publish(tmp_path: Path) -> None:
     fake = _month_fixture()
     sidecar = _run(fake, tmp_path, tickers={"BBB"})
-    assert sidecar.complete
+    assert not sidecar.complete  # slices never mark completion (resume-poison guard)
     assert set(sidecar.published) == {"BBB"}
     assert MonthPartition("AAA", "strikes", 2024, 1).s3_key("historical") not in fake.objects
 
@@ -344,3 +344,18 @@ def test_published_partition_round_trips_through_wide_chain_pivot(tmp_path: Path
     assert row["delta"] == pytest.approx(0.30)  # call delta drives selection
     assert row["callBidPrice"] == 1.0 and row["putAskPrice"] == 1.0
     assert row["dte"] == 45
+
+
+def test_allowlist_run_never_marks_month_complete(tmp_path: Path) -> None:
+    """An O-1.5-style ticker slice must not poison the full-market resume.
+
+    Regression: the AAPL smoke slice marked 2024-01 complete, which would have
+    made the O-2 full-market run skip the month entirely.
+    """
+    fake = _month_fixture()
+    sidecar = _run(fake, tmp_path, tickers={"AAA"})
+    assert not sidecar.complete
+    # ...and a later FULL run of the same staging dir completes normally.
+    sidecar2 = _run(fake, tmp_path)
+    assert sidecar2.complete
+    assert set(sidecar2.published) == {"AAA", "BBB"}
