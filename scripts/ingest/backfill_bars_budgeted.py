@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             universe=universe,
             force=args.force,
         )
-        n = write_manifest(cfg.lake_uri, dest_client, manifest_key=cfg.manifest_key)
+        n = write_manifest(cfg=cfg, dest_client=dest_client)
     except S3BudgetExceededError as exc:
         LOGGER.error("HALT (R4): %s", exc)
         return 3
