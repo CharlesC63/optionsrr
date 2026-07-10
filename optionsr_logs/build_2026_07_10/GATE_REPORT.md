@@ -220,3 +220,24 @@ PR + O-0 contract addendum; then bounce the O-3 python (its supervisor
 restarts it) and the sidecars retry all failed days. Note: each vintage day
 still costs its download before failing (~$0.09/GB egress) — pausing O-3
 until O-3b lands saves roughly $10 max; operator's call, either is safe.
+
+---
+
+## GATE 3 v3 REVISION (2026-07-10 ~13:50 EDT) — strikes-derived IV surface
+
+Operator: summaries daily is live-API-only in our entitlement; no mirror will
+exist; make do with what we have. (The operator notes they drafted an
+amendment on this that did not reflect on disk — nothing landed in
+decisions/, _staging/, or git; the staged draft now inscribes the ruling
+verbatim as A1.3.)
+
+**New shape:** derive `iv_surface` (atm_iv_30d/60d/90d, skew_30d,
+term_slope_30_90, iv_pctile_1y — decimals) from the strikes lake we already
+completed today, running against the LOCAL 55 GB mirror: zero S3 GETs, zero
+vendor traffic, ~640k publish PUTs (≈$3.2). Validated against the frozen
+23-ETF vendor caches with published agreement stats. cores/summaries stay
+frozen; provenance-honest new dataset name. Full detail:
+GATE3_CORES_SUMMARIES_PLAN.md §v3.
+
+**Ask:** hand-commit the v3 staged amendment, then `proceed GATE 3`.
+Nothing external is needed — no mirror, no token, no vendor anything.

@@ -181,3 +181,54 @@ precedent).
   old per-day driver once the token is renewed.
 - No change to gate constants, rosters, liquid_priced thresholds, or the
   QueryLake (LOCK-045) facade.
+
+---
+
+# v3 REVISION (2026-07-10 ~13:50 EDT) — strikes-derived IV surface
+
+**Operator ruling:** *"the summaries daily are only available on the live
+orats api. we have to make do with what we have."* No cores/summaries mirror
+will exist. Everything above about mirroring/transcoding vendor
+cores/summaries is SUPERSEDED; the recon findings stand.
+
+**What we have is enough:** the strikes lake (full market, 2022-01→2026-07
+COMPLETE as of 13:11 today; 2007→2021 in flight via O-3) carries the whole
+chain — per-strike IV, greeks, bid/ask. Every IV feature the blocked
+hypothesis family needs is derivable from it. LOCK-046 §6 already charters
+strikes-derived IV-surface axes.
+
+## Revised units (gated on `proceed GATE 3`)
+
+- **C-0 — `iv_surface` derivation spec:** pin the estimators (ATM IV per
+  expiry from near-ATM rows → sqrt-time interpolation to 30/60/90d constant
+  maturity; 25Δ skew at ~30d; term slope; trailing-1y percentile). Golden
+  check: derived SPY/QQQ values vs the frozen 23-ETF vendor caches
+  (2021-12→2026-05 overlap) — publish per-column agreement stats (median/95p
+  abs diff, correlation). Honest labeling: chain-derived, never written into
+  `cores`/`summaries`.
+- **C-1 — Derivation job (working window 2022-01→current, full market):**
+  reads the LOCAL strikes mirror (55 GB, 8,008 tickers on disk — **zero S3
+  GETs, zero vendor traffic**); computes per (ticker, trade_date); publishes
+  `historical/{ticker}/iv_surface/yyyy=/mm=/` MonthPartitions + coverage
+  manifest. Budget: ~5,800 × 55 × 2 objects ≈ **640k PUTs (≈$3.2)**, ~2–5 GB
+  up, compute a few hours local. Ceiling: 1.5M S3 requests / 30 GB.
+- **C-2 — Deep window (2007→2021):** same job after O-3 finishes (and after
+  O-3b heals the 37-col vintage days). Separate launch, same ceilings ×3.
+- **C-3 — Loop visibility wiring (small PR):** `iv_surface` into
+  `orats_lake.DATASETS` + data_dictionary.md + `config/data_coverage.yaml`;
+  delete/rebuild `optionsr_logs/research/column_stats.json`; (recommended)
+  generalize the SPY-only inventory sampler.
+- **C-4 — Evidence:** coverage counts + validation stats + sha256, and the
+  dry probe: a re-specified `iv_surface.atm_iv_30d` trigger over the 25-name
+  universe passes `_blocked_reason` (NO cycle re-arm — that is GATE 4).
+  Note: CAMP-54e484f5a8b54505 as written triggers on `cores.atm_iv_30d`; the
+  cores dataset stays frozen, so the hypothesis re-enters via a future
+  cycle's fresh proposal against the `iv_surface` vocabulary — honest
+  provenance beats verbatim unblocking.
+
+## Revised operator items
+
+1. Hand-commit the staged amendment (now v3: ingress doctrine + frozen
+   cores/summaries + `iv_surface` authorization).
+2. Reply `proceed GATE 3`. (No mirror item, no token item — nothing external
+   is needed anymore.)
