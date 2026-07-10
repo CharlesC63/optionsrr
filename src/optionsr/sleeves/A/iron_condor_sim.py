@@ -41,13 +41,45 @@ This module is **read-only** — it does not write to S3, does not
 modify production code paths, and only invokes already-existing
 loaders. The skips DataFrame is the single source of truth for
 event-level event coverage.
+
+REALISM SPEC (O-5, 2026-07-10 build — the red-team-mandated statement)
+----------------------------------------------------------------------
+
+1. **Fill model — CROSSED SPREAD, never mid.** Entry credit =
+   (short_put_bid + short_call_bid) - (long_put_ask + long_call_ask).
+   Mid-fills overstate a premium-seller's edge; the crossed fill is the
+   conservative doctrine default.
+2. **Expiry selection + management.** Calendar-DTE expiry closest to 30
+   in ``[target_dte_low, target_dte_high]`` (defaults 25-45); HOLD TO
+   EXPIRY, no management/rolling. Skips (no eligible expiry, crossed
+   wings, non-positive credit, missing quotes, failed liquidity gate)
+   are honest sample loss, reported in the skips frame.
+3. **Settlement realism — KNOWN BIAS.** Settlement is the single RAW
+   underlying close at expiry. American-style equity early assignment is
+   NOT modeled (bias: understates short-leg losses on deep ITM /
+   dividend-capture assignment). Index options are NOT handled (SPX
+   monthlies settle AM on SET, not the close) — index roots carry no
+   Massive stock bars, fail liquid_priced, and stay out of scope.
+4. **Price-source basis.** Entry legs price off ORATS EOD chain quotes;
+   settlement uses the Massive RAW close. Both are as-traded EOD prints;
+   residual basis = ORATS underlying (stkPx) vs Massive close snapshot
+   differences, unreconciled and assumed immaterial at EOD granularity
+   (logged here so it is a stated assumption, not a silent one).
+5. **R5 per-leg liquidity gate.** Every one of the FOUR actual legs must
+   show open interest ≥ ``min_leg_oi`` (default 1), volume ≥
+   ``min_leg_volume`` (default 1), bid > 0, and relative spread
+   (ask - bid) / mid ≤ ``max_leg_rel_spread`` (default 0.60) on its own
+   side's quotes. Chains lacking per-leg liquidity columns are SKIPPED
+   (``liquidity_columns_missing``) — fail-closed, a name is never filled
+   at fantasy prices. This gate is the difference between a real edge
+   and an artifact.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Final
 
 import numpy as np
@@ -187,6 +219,49 @@ def _entry_credit(
     return credit
 
 
+def _r5_leg_liquidity_gate(
+    legs: Sequence[tuple[pd.Series, str, str]],
+    *,
+    min_leg_oi: int,
+    min_leg_volume: int,
+    max_leg_rel_spread: float,
+) -> None:
+    """R5: every ACTUAL traded leg must be liquid on ITS OWN side, or skip.
+
+    ``legs`` is ``(row, label, side)`` with side in {"call", "put"}. A chain
+    without per-leg liquidity columns skips fail-closed — the sim never fills
+    at fantasy prices (red-team rail R5).
+    """
+    for leg, label, side in legs:
+        oi_col = f"{side}OpenInterest"
+        vol_col = f"{side}Volume"
+        bid_col = f"{side}BidPrice"
+        ask_col = f"{side}AskPrice"
+        oi = leg.get(oi_col)
+        vol = leg.get(vol_col)
+        if oi is None or vol is None or pd.isna(oi) or pd.isna(vol):
+            raise IronCondorSimSkip(
+                "liquidity_columns_missing",
+                f"{label}: chain lacks {oi_col}/{vol_col} — R5 gate is fail-closed",
+            )
+        if float(oi) < min_leg_oi or float(vol) < min_leg_volume:
+            raise IronCondorSimSkip(
+                "leg_liquidity",
+                f"{label}: oi={oi} vol={vol} (need oi>={min_leg_oi}, vol>={min_leg_volume})",
+            )
+        bid = float(leg.get(bid_col, float("nan")))
+        ask = float(leg.get(ask_col, float("nan")))
+        if not (bid > 0.0):
+            raise IronCondorSimSkip("leg_liquidity", f"{label}: bid={bid} (need bid>0)")
+        mid = (bid + ask) / 2.0
+        rel_spread = (ask - bid) / mid if mid > 0 else float("inf")
+        if rel_spread > max_leg_rel_spread:
+            raise IronCondorSimSkip(
+                "leg_liquidity",
+                f"{label}: rel_spread={rel_spread:.3f} > cap {max_leg_rel_spread}",
+            )
+
+
 def _expiry_pnl(
     *,
     credit: float,
@@ -217,6 +292,9 @@ def simulate_iron_condor_pnl(
     short_delta: float = 0.30,
     wing_delta: float = 0.16,
     cost_bps: float = 5.0,
+    min_leg_oi: int = 1,
+    min_leg_volume: int = 1,
+    max_leg_rel_spread: float = 0.60,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate iron-condor PnL on a trigger panel.
 
@@ -305,6 +383,18 @@ def simulate_iron_condor_pnl(
                     "crossed_call_wings",
                     f"long_call_K={long_call['strike']} <= short_call_K={short_call['strike']}",
                 )
+
+            _r5_leg_liquidity_gate(
+                [
+                    (short_put, "short_put", "put"),
+                    (long_put, "long_put", "put"),
+                    (short_call, "short_call", "call"),
+                    (long_call, "long_call", "call"),
+                ],
+                min_leg_oi=min_leg_oi,
+                min_leg_volume=min_leg_volume,
+                max_leg_rel_spread=max_leg_rel_spread,
+            )
 
             credit = _entry_credit(
                 short_put=short_put,
