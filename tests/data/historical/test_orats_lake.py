@@ -120,9 +120,15 @@ class TestGuards:
                 cache_dir=None,
             )
 
-    def test_strikes_for_non_chain_ticker_raises(self, tmp_path: Path) -> None:
+    def test_strikes_for_non_chain_ticker_raises(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Hermetic: reset the per-process universe cache and 404 the manifest
+        # read so membership degrades to the legacy CHAIN_UNIVERSE floor
+        # (LOCK-048 D2 fail-soft) instead of live-reading S3.
+        monkeypatch.setattr(orats_lake, "_UNIVERSE_CACHE", None)
         assert "AAPL" not in CHAIN_UNIVERSE
-        with pytest.raises(NonChainTickerError, match="no option chain"):
+        with pytest.raises(NonChainTickerError, match="no strikes partitions"):
             load_iv(
                 "AAPL",
                 "strikes",
@@ -130,9 +136,13 @@ class TestGuards:
                 end=date(2024, 6, 30),
                 out_uri=f"file://{tmp_path}",
                 cache_dir=None,
+                client_factory=lambda: _FakeS3({}),
             )
 
-    def test_load_chain_non_chain_ticker_raises(self, tmp_path: Path) -> None:
+    def test_load_chain_non_chain_ticker_raises(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(orats_lake, "_UNIVERSE_CACHE", None)
         with pytest.raises(NonChainTickerError):
             load_chain(
                 "TSLA",
@@ -140,6 +150,7 @@ class TestGuards:
                 end=date(2024, 6, 30),
                 out_uri=f"file://{tmp_path}",
                 cache_dir=None,
+                client_factory=lambda: _FakeS3({}),
             )
 
     def test_chain_universe_covers_audit_set(self) -> None:
