@@ -112,3 +112,64 @@ discovery_inbox. Budget 42 calls / 786k tokens. See FIRST_CYCLE_EVIDENCE.md +
 COMPLETION_REPORT.md (this directory). Loop DISARMED (R6). The ONE PENDING
 ACTION above is closed; daemons continue; next data seam = single-name
 cores/summaries transcode (would unblock the admitted hypothesis verbatim).
+
+---
+
+# SESSION-3 HANDOFF (2026-07-10 ~15:10 EDT) — RESEARCH_COMPLETE directive APPROVED
+
+**Bootstrap for the fresh session:**
+`Read optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md (the APPROVED binding
+directive) and this HANDOFF section, then begin P0. Do the CLAUDE.md
+session-start reads first.`
+
+## What was approved
+The operator approved `optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md` v2
+(red-team-hardened, 24 findings folded; findings JSON at
+`build_2026_07_10/plan_redteam_findings.json`). Sequence: P0 foundations →
+P1 data+audit (P1.5 institutional AFML audit gates GATE 4) → P2 station-⑤
+bridge → P3 standing loop → GATE 5 (operator squash-merge = research side
+DONE). Rails R1–R11 binding. Universe = 8,008 chain-bearing strikes-lake
+tickers; bucket-only data (R8: no vendor endpoints on the research path).
+
+## Operator items outstanding (from the approved plan)
+1. Merge **PR #216** (promotion hold; checks green) — P0.2.
+2. Hand-commit `_staging/LOCK-048_amendment_001_DRAFT_cores_summaries_universe.md`
+   (v3) + later the P2.1-staged LOCK-030_amendment_001 → `proceed GATE 3`.
+3. Branch-protection enablement on main (P2.1 will hand you exact settings).
+4. Mirror top-up cadence (strikes mirror edge 2026-06-24) + re-mirror the 80
+   truncated 2022–2026 strike zips (list: BUCKET_STUDY.md §3).
+5. `proceed GATE 4 <cadence>` after the P1.5 audit PASS.
+
+## Live state at handoff
+- **O-3 deep strikes transcode RUNNING** (supervisor `o3_supervisor`, runs
+  from the RUNNER checkout /Users/charleslyding/Documents/Projects/optionsrr-runner
+  — MUST `git -C ... checkout $(git rev-parse origin/main)` before any bounce,
+  per P1.2 protocol). Status ~15:00: publishing thin months around 2021
+  (~4,500–4,700 tickers on the few modern-header days); 3,625+ days recorded
+  failed on the 37-col vintage header — O-3b (P1.2) heals them via sidecar
+  retry. Log: `build_2026_07_10/o3_transcode.log`.
+- **bars_deep STOPPED** (operator no-vendor-S3 order, 13:42:34; resume-safe).
+  Raw 2020/2021 day files ARE on the bucket (`massive/us_stocks_sip/`,
+  gap-free 2016-07-05→2026-07-02); P1.1 repoints the driver to the own-bucket
+  mirror and finishes by-ticker 2020 (from ticker FENC) + 2021 + markers.
+- **O-2 COMPLETE** (55/55 months; final budget 347,858 req / 79.5 GB).
+- **PR #216 OPEN** (promotion hold), checks green, operator merge pending —
+  the classifier correctly blocks the agent from merging its own PR.
+- **Research loop DISARMED** (R6 of FINAL_BUILD closed; standing cadence is
+  GATE 4 of the new plan). First-cycle artifacts + COMPLETION_REPORT.md +
+  FIRST_CYCLE_EVIDENCE.md all committed earlier today.
+- Tasks #26/#27/#28 in the tracker == plan units P2.1 / P1.1 / P1.2.
+
+## Key file map for the fresh session
+- Binding directive: `optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md`
+- Predecessor (completed): `optionsr_logs/CLAUDE_CODE_FINAL_BUILD.md`
+- Bucket ground truth: `build_2026_07_10/BUCKET_STUDY.md`
+- GATE 3 data plan detail: `build_2026_07_10/GATE3_CORES_SUMMARIES_PLAN.md` (v3 section)
+- Staged amendment: `decisions/_staging/LOCK-048_amendment_001_DRAFT_cores_summaries_universe.md` (v3)
+- Red-team findings: `build_2026_07_10/plan_redteam_findings.json`
+- Gotchas that still bite: commits `git -c commit.gpgSign=false`, no AI
+  trailers; `*.log` gitignored; `optionsr_logs/research/**` + `reports/` +
+  `discovery_inbox.md` are local-only via `.git/info/exclude`; stop-hook
+  requires a PROGRESS.md append every session; ORATS datav2 403 is EXPECTED
+  (no live API — doctrine); `orats` CLI exists but is retired from the
+  research path (R8).

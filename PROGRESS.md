@@ -9324,3 +9324,17 @@ ORATS bulk daily cores/summaries files under orats/ (smv_strikes pattern);
 rulings inscribed in the staged amendment as Decision A5. O-2 COMPLETE
 (55/55 months, 348k req/79.5GB, 39%/19% of ceilings); O-3 chained waiter
 takes over.
+
+**Session close (~15:10 EDT) — RESEARCH_COMPLETE directive APPROVED; transition staged:**
+Operator approved `optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md` (v2:
+4-expert red-team, 24 findings folded — content-based promote guard, branch
+protection, iv_pctile warm-up/versioned re-derivation, t+1 EOD-trigger basis,
+embargo rail, durable monthly spend ledger, no-new-data guard, KILL-in-army,
+alias registry, LOCK-030 am for the D2 supersession). Universe pinned = 8,008
+chain-bearing; P1.5 institutional AFML audit gates GATE 4. Post-cycle work
+this session: GATE 3 staged+revised (iv_surface make-do path), GATE 4 staged,
+PR #216 opened (promotion hold; operator merge pending), bars_deep stopped
+per operator no-vendor-S3 order, BUCKET_STUDY.md (mirror gap-free; by-ticker
+2020/2021 = unfinished conversion, raw present), O-2 complete 55/55, O-3
+running (vintage-header finding → O-3b). Execution resumes in a FRESH session
+per HANDOFF.md §SESSION-3. Loop remains disarmed; registry untouched.
