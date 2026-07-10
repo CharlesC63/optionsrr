@@ -105,6 +105,35 @@ as always (LOCK-027 §6); grid cells stay study-internal (`n_study = 5`).
   and re-declaring them for the policy universe would be a guess).
 - Does not touch LOCK-034 D1 rosters, LOCK-048, or the promotion path.
 
+## Addendum — trial-manifest reconciliation + guard fix (same PR, disclosed)
+
+Running the three increments surfaced a **forked trial manifest**: main's copy
+ended at n=12 while the durable `research-evidence` ref held n=13
+(`CAMP-79d2166eae224002`, 2026-06-16) — an increment whose session commit
+(`3f231cc6…`) was orphaned by the squash-merge workflow and survived only on
+the evidence belt (LOCK-036 working as designed). `log_trial.py`'s two guards
+then deadlocked: the regression belt refused the stale n=12 file, and the
+ancestry check refused the evidence-restored n=13 file (its last recorded
+commit is not in main's lineage). The tool's own documented reconciliation was
+therefore impossible — and the research loop's next campaign increment would
+have hit the same wall.
+
+Resolution, all in this PR:
+
+1. Manifest restored from the evidence ref per the guard's reconciliation
+   procedure (n=13 preserved — no count ever lost).
+2. `scripts/log_trial.py` ancestry guard extended: a last recorded commit
+   reachable from a durable evidence ref (`refs/heads/research-evidence` /
+   `origin/research-evidence`) is accepted — those are exactly the refs the
+   regression belt already trusts, and in that state the full count is intact
+   on disk. A commit durable NOWHERE still refuses (the true reset signature;
+   fail-closed per LOCK-036 is unchanged). Test:
+   `tests/registry/test_log_trial_durability.py::test_ancestry_check_tolerates_commit_durable_on_evidence_ref`.
+3. The three amendment increments then ran: **N = 16**
+   (n=14 squeeze_ultra, n=15 raf_full, n=16 weekly_wires, cids
+   `SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10:<system>`). DSR consumers now
+   deflate against N=16.
+
 ## New etch pins (sha256, re-pinned in `lock_manifest.txt` this commit)
 
 ```

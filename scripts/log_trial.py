@@ -386,8 +386,12 @@ def _check_ancestry_or_refuse(history: list[object], current_n: int) -> None:
     Two checks (both inside the advisory lock, before any write):
 
     1. **Ancestry check**: the last history entry's ``git_commit`` must be a
-       reachable ancestor of current HEAD.  If HEAD was reset past a counted
-       trial the check fails.
+       reachable ancestor of current HEAD — or, failing that, reachable from a
+       durable evidence ref (``refs/heads/research-evidence`` /
+       ``origin/research-evidence``): squash-merges orphan session SHAs, so a
+       manifest restored from the evidence belt is valid even though its last
+       commit never joined main's lineage.  A commit reachable from nowhere
+       durable refuses (a true reset past a counted trial).
 
     2. **Regression belt**: the maximum ``n`` seen across all durable refs
        (``HEAD``, ``refs/heads/research-evidence``, ``origin/research-evidence``)
@@ -440,9 +444,24 @@ def _check_ancestry_or_refuse(history: list[object], current_n: int) -> None:
     if result is None:
         return  # git check failed — tolerate
     if not result:
+        # Durable-ref tolerance (2026-07-10, found via the
+        # SYSTEM_UNIVERSE_POLICY_AMENDMENT reconciliation): squash-merge
+        # workflows orphan the session SHA a trial was recorded under, so a
+        # manifest legitimately RESTORED from the evidence belt (this guard's
+        # own documented reconciliation, step 2 below) carries a last
+        # git_commit that is durable on refs/heads/research-evidence but never
+        # part of main's lineage. That is NOT a rewind — the count is
+        # preserved on exactly the refs the regression belt above trusts. So:
+        # accept iff the recorded commit is reachable from a durable evidence
+        # ref; a commit reachable from NOWHERE durable still refuses (the true
+        # S2-V6 reset signature is unchanged — fail-closed, LOCK-036).
+        for evidence_ref in ("refs/heads/research-evidence", "origin/research-evidence"):
+            if _is_git_ancestor(last_commit, evidence_ref):
+                return
         print(
             f"REFUSE: the last recorded git_commit {last_commit!r} is NOT an ancestor "
-            f"of current HEAD {head!r}.  HEAD appears to have been reset past a counted "
+            f"of current HEAD {head!r} (nor reachable from a durable "
+            f"research-evidence ref).  HEAD appears to have been reset past a counted "
             f"trial, which would corrupt the DSR deflation count.\n"
             f"\nReconciliation steps:\n"
             f"  1. Inspect refs/heads/research-evidence (origin) for the lost increments:\n"
