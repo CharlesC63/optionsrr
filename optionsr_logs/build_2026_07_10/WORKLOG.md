@@ -62,3 +62,58 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
   + smoke test). G-1 commit uses explicit pathspec so the staged rename is untouched.
 - G-1 lands as a direct main commit (log/memo artifacts only, no code; precedent
   f498da4). Code units from B-2 onward go through PRs.
+
+## 03:55 — B-2 LANDED (PR #198, squash e904acf) + B-2b opened
+- B-2: campaign_runner.py `_default_ic_sim` → optionsr.sleeves.A.iron_condor_sim;
+  `_default_underlying_loader` → massive_bars_lake.load_raw_bars; docstring :8 fixed;
+  iron_condor_sim.py rename landed (100% similarity). New guard test
+  tests/agents/research/test_sim_import_smoke.py calls all 7 _SIM_DISPATCH default
+  factories for real. Evidence: 411 passed locally; PR #198 CI: pytest pass (2m57s)
+  + 19 governance guards pass; squash-merged as e904acf.
+- Drive-by in #198: test_edge01_unblocked.py stale 2-tuple unpack of _build_triggers
+  (3-tuple since PR-DATA-TRUST-048) — requires_lake-gated so CI never saw it. Fixed;
+  test now PASSES ON SUBSTANCE against the local lake (EDGE-01 trigger attaches).
+- B-2b (PR #199): _bars.py seam repoint (see PR body). Live drive vs real bucket:
+  empty contract frame, no crash.
+
+## 03:55 — CRITICAL DISCOVERY: by-ticker bars lake is EMPTY (new task O-1b)
+- s3 probe: massive-stocks/ contains ONLY corpactions/ (dividends.parquet 148MB +
+  splits.parquet 2.2MB, written 2026-07-06). massive-stocks/by-ticker/ = 0 keys.
+  Vendor mirror day-major files live under massive/us_stocks_sip/ (LOCK-045 am-002).
+- Consequence: equity backtests, liquid_priced (20d dollar-vol), and IC settlement
+  closes have NO bars until the by-ticker transpose runs. The M1.1 dataset was lost
+  with the 2026-07-04 bucket deletions (LOCK-045 am-003) and never re-run.
+- The ingest tool EXISTS and is resume-safe (scripts/backfill_massive_bars.py;
+  year-level done-markers, 403 skip, byte-identical no-op writes, INTELLIGENT_TIERING).
+  Reads from vendor flatfiles (files.massive.com, MASSIVE_S3 creds), floor 2016-06-20.
+- Plan: O-1b = working-window bars backfill (2022→2026) alongside O-2, both under the
+  R4 S3 request/byte ceiling; projected counts posted at GATE 2. Deep bars backfill
+  (2016→2021) rides with O-3's explicit proceed.
+
+## 04:45 — O-phase live findings + fixes (PRs #203/#204/#205) + B-1/O-1.5 evidence
+- B-1 PROOF (b1_live_call_transcript.txt): anthropic 0.116.0; resolve_model
+  hypothesis_agent → (claude-fable-5, claude-opus-4-8); live 1-token call
+  msg_011Cct1UKpVNXmj5LjPHBdpa on claude-fable-5 via the loop's own auth module.
+- O-0 contract pinned (O0_SCHEMA_CONTRACT.md) + O-1 landed (PR #200, 12→16 tests).
+- O-1.5 PROOF (o15_ic_smoke_transcript.txt): AAPL 2024-01+02 transcoded to the
+  real lake (~70 requests, 1.4GB/month); 4 iron condors priced END-TO-END on the
+  transcoded chain via _lake_long_to_wide_chain + simulate_iron_condor_pnl —
+  crossed-spread credits 2.05-3.45, DTE 31-32, real settlements incl. a -34 loser
+  (payoff hand-verified). Settlement basis for the smoke = ORATS stkPx at expiry
+  (Massive raw close takes over post-O-1b; basis reconciliation = O-5 #4).
+- Live finding #1 (PR #203): allowlist slices poisoned month-resume — fixed.
+- Live finding #2 (PR #204): ~80 TRUNCATED vendor-mirror day zips across
+  2022-2026 (2026-07-05/06 mirror sync casualties; 2023 clean). Transcoder now
+  records days_failed in sidecars and continues; failed days retry each resume.
+  OPERATOR REPAIR ITEM: re-mirror those days from ORATS (list = scan in this log's
+  source task output; worst: 20220806=210B, 20241208/15=388B).
+- Live finding #3 (PR #205): SPX/SPXW (and index sub-roots generally) collide on
+  third-Friday PKs under one CSV ticker — lake ticker is now the OPRA root;
+  SPXW/NDXP/RUTW/VIXW become their own partitions; equities unchanged. Validated
+  on real 2022-01-03: 1.36M rows, 5,487 tickers, 0 PK dups.
+- O-1b bars: smoke green (vendor flatfiles reachable, 403-floor honored);
+  budgeted driver (R4 proxies) landed in #204; working-window run (2022→today,
+  all tickers) RUNNING (o1b_bars_backfill.log).
+- O-2 strikes: relaunched at 3aff564 after purging pre-fix 2022-01 staging
+  (o2_transcode.log). Cost calibration: ~2min staging/month, 67MB/day down,
+  ~2 PUTs/(ticker,month).

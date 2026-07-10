@@ -359,3 +359,43 @@ def test_allowlist_run_never_marks_month_complete(tmp_path: Path) -> None:
     sidecar2 = _run(fake, tmp_path)
     assert sidecar2.complete
     assert set(sidecar2.published) == {"AAA", "BBB"}
+
+
+def test_corrupt_source_day_is_recorded_and_skipped(tmp_path: Path) -> None:
+    """A truncated vendor-mirror zip must not block the month (live 2022-2026
+    finding: ~80 truncated day zips). The gap is recorded in the sidecar."""
+    fake = _month_fixture()
+    fake.objects["orats/smv_strikes/2024/ORATS_SMV_Strikes_20240104.zip"] = b"PK\x03\x04truncated"
+    sidecar = _run(fake, tmp_path)
+    assert sidecar.complete
+    assert list(sidecar.days_failed) == ["2024-01-04"]
+    assert "BadZipFile" in sidecar.days_failed["2024-01-04"]
+    assert sorted(sidecar.days_staged) == ["2024-01-02", "2024-01-03"]
+    assert set(sidecar.published) == {"AAA", "BBB"}
+    # the published S3 sidecar carries the failure record
+    import json as _json
+
+    remote = _json.loads(fake.objects["orats/_manifests/strikes_transcode/2024-01.json"])
+    assert remote["days_failed"] == {"2024-01-04": sidecar.days_failed["2024-01-04"]}
+
+
+def test_index_subroots_rekey_to_opra_root() -> None:
+    """SPX monthlies + SPXW weeklies share ticker=SPX in the SMV files and
+    collide on third-Friday keys (live 2022-01: 146,952 PK dups). The lake
+    ticker is the OPRA root, so both series survive in separate partitions."""
+    spx = _smv_row("SPX", "1/3/2022", "1/21/2022", 200.0, delta=0.99)
+    spx["cOpra"] = "SPX220121C00200000"
+    spxw = _smv_row("SPX", "1/3/2022", "1/21/2022", 200.0, delta=0.98)
+    spxw["cOpra"] = "SPXW220121C00200000"
+    out = transform_day(read_smv_zip(_smv_zip_bytes([spx, spxw])))
+    assert set(out["ticker"]) == {"SPX", "SPXW"}
+    pk = ["trade_date", "ticker", "expir_date", "strike", "option_type"]
+    assert not out.duplicated(subset=pk).any()
+    assert len(out) == 4  # both series, both sides
+
+
+def test_unparseable_copra_falls_back_to_csv_ticker() -> None:
+    row = _smv_row("AAA", "1/2/2024", "2/16/2024", 105.0)
+    row["cOpra"] = "not-an-opra-symbol"
+    out = transform_day(read_smv_zip(_smv_zip_bytes([row])))
+    assert set(out["ticker"]) == {"AAA"}

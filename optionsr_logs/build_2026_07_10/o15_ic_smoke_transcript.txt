@@ -1,0 +1,12 @@
+=== PNL rows ===
+  ticker trade_date     expiry  dte  short_put_K  long_put_K  short_call_K  long_call_K  entry_credit  settlement  pnl_dollars  pnl_pct_credit  cost_dollars   net_pnl
+0   AAPL 2024-01-02 2024-02-02   31        180.0       170.0         195.0        200.0          2.64      186.53        264.0        1.000000        0.1320  263.8680
+1   AAPL 2024-01-08 2024-02-09   32        180.0       170.0         195.0        200.0          2.63      188.78        263.0        1.000000        0.1315  262.8685
+2   AAPL 2024-01-16 2024-02-16   31        180.0       170.0         190.0        195.0          3.45      182.05        345.0        1.000000        0.1725  344.8275
+3   AAPL 2024-01-22 2024-02-23   32        185.0       180.0         200.0        205.0          2.05      182.61        -34.0       -0.165854        0.1025  -34.1025
+=== skips ===
+Empty DataFrame
+Columns: [ticker, trade_date, reason, detail]
+Index: []
+
+O-1.5 SMOKE PASS: 4 iron condor(s) priced end-to-end on the transcoded lake
