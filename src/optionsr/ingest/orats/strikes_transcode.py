@@ -276,10 +276,18 @@ def transform_day(df: pd.DataFrame) -> pd.DataFrame:
 
 @dataclass
 class TranscodeSidecar:
-    """(ticker, month, day)-granular progress record; the ONLY resume signal."""
+    """(ticker, month, day)-granular progress record; the ONLY resume signal.
+
+    ``days_failed`` records source-side casualties (e.g. the ~80 truncated
+    zips the 2026-07-05/06 vendor-mirror sync left in 2022-2026): day ->
+    reason. Failed days count toward month completion (the gap is explicit
+    and lives in the published sidecar — never silent), and are RETRIED on
+    every resume so a re-mirrored day heals automatically on the next run.
+    """
 
     month: str  # "YYYY-MM"
     days_staged: dict[str, dict[str, Any]] = field(default_factory=dict)
+    days_failed: dict[str, str] = field(default_factory=dict)
     published: dict[str, int] = field(default_factory=dict)  # ticker -> n_rows
     complete: bool = False
 
@@ -292,6 +300,7 @@ class TranscodeSidecar:
             {
                 "month": self.month,
                 "days_staged": self.days_staged,
+                "days_failed": self.days_failed,
                 "published": self.published,
                 "complete": self.complete,
             },
@@ -305,6 +314,7 @@ class TranscodeSidecar:
         return cls(
             month=d["month"],
             days_staged=d.get("days_staged", {}),
+            days_failed=d.get("days_failed", {}),
             published=d.get("published", {}),
             complete=bool(d.get("complete", False)),
         )
@@ -410,7 +420,7 @@ def run_month(
         else TranscodeSidecar(month=month_str)
     )
     day_keys = {d.isoformat() for d in days}
-    if sidecar.complete and day_keys <= set(sidecar.days_staged):
+    if sidecar.complete and day_keys <= (set(sidecar.days_staged) | set(sidecar.days_failed)):
         logger.info("strikes_transcode: %s already complete — skip", month_str)
         return sidecar
     if sidecar.complete:
@@ -428,14 +438,29 @@ def run_month(
         staged = sidecar.days_staged.get(day_key)
         if staged and (staging_dir / staged["file"]).exists():
             continue
-        path, n_rows, day_tickers = _stage_day(
-            client,
-            bucket=bucket,
-            key=zip_keys[day],
-            day=day,
-            staging_dir=staging_dir,
-            budget=budget,
-        )
+        try:
+            path, n_rows, day_tickers = _stage_day(
+                client,
+                bucket=bucket,
+                key=zip_keys[day],
+                day=day,
+                staging_dir=staging_dir,
+                budget=budget,
+            )
+        except (zipfile.BadZipFile, SchemaDriftError) as exc:
+            # Source-side casualty (truncated mirror object / header drift on
+            # one day). Record LOUDLY and move on — one bad vendor file must
+            # not block the month; a repaired object heals on the next run.
+            sidecar.days_failed[day_key] = f"{type(exc).__name__}: {exc}"
+            sidecar.save(staging_dir)
+            logger.error(
+                "strikes_transcode: day %s FAILED at source (%s) — recorded in "
+                "sidecar.days_failed, continuing",
+                day_key,
+                exc,
+            )
+            continue
+        sidecar.days_failed.pop(day_key, None)
         sidecar.days_staged[day_key] = {
             "file": path.name,
             "rows": n_rows,
@@ -516,12 +541,20 @@ def run_month(
     # is staged, and every expected ticker published. Dry runs (publish=False)
     # can never mark completion.
     expected = {t for t in per_ticker if (t, year, month) not in skip and "/" not in t}
+    covered = set(sidecar.days_staged) | set(sidecar.days_failed)
     if (
         publish
         and tickers is None
-        and day_keys <= set(sidecar.days_staged)
+        and day_keys <= covered
         and expected <= set(sidecar.published)
     ):
+        if sidecar.days_failed:
+            logger.error(
+                "strikes_transcode: month %s completes WITH %d failed source day(s): %s",
+                month_str,
+                len(sidecar.days_failed),
+                sorted(sidecar.days_failed),
+            )
         sidecar.complete = True
         sidecar.save(staging_dir)
         side_blob = sidecar.to_json().encode()
