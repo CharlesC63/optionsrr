@@ -319,3 +319,44 @@ def test_prebuilt_agent_yields_once(tmp_path: Path) -> None:
     agent = PrebuiltHypothesisAgent(hyp)
     assert agent.propose(backlog=[], cemetery_signal_ids=[]) is hyp
     assert agent.propose(backlog=[], cemetery_signal_ids=[]) is None
+
+
+def test_llm_budget_weights_cache_reads_at_a_tenth() -> None:
+    budget = LlmBudget(max_calls=10, max_tokens=1000)
+    budget.charge(input_tokens=100, output_tokens=100, cache_read_tokens=5000)
+    assert budget.tokens == 100 + 100 + 500  # cache reads at 10% billed weight
+
+
+def test_runner_requests_prompt_caching(tmp_path: Path) -> None:
+    captured: dict[str, Any] = {}
+
+    class _Capture(_StatefulCreate):
+        def __call__(self, **kwargs: Any):  # type: ignore[override]
+            captured.update(kwargs)
+            return super().__call__(**kwargs)
+
+    runner = QuantRunner(
+        charters_dir=Path("docs/charters"),
+        harness_factory=lambda book, sp: _harness(sp, book=book, budget=ToolBudget()),
+        model="stub-model",
+        n=1,
+        llm_budget=LlmBudget(),
+        scratchpad_root=tmp_path / "spawns",
+        now_fn=lambda: _NOW,
+        messages_create_fn=_Capture(),
+    )
+    spawns = runner.spawn_cycle()
+    assert spawns[0].hypothesis is not None
+    assert captured["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert captured["tools"][-1]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_tool_log_carries_result_preview(tmp_path: Path) -> None:
+    harness = _harness(tmp_path)
+    out = json.loads(harness.execute("memo_submit", _payload()))
+    assert out["accepted"] is False  # dedup gate
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "scratch" / "tool_log.jsonl").read_text().splitlines()
+    ]
+    assert "dedup_gate_not_consulted" in entries[-1]["result_preview"]
