@@ -30,8 +30,10 @@ QuantArmyCharter §6.1): chain-bearing per the strikes coverage manifest AND
 discovery-window end** by the campaign runner
 (`optionsr.data.universe.resolve_liquid_chain_universe`; fail-LOUD on an
 unreadable/empty manifest or a zero-ticker resolution — no roster fallback,
-RESEARCH_COMPLETE P0.4). The resolved concrete ticker set is recorded in each
-campaign's prereg document and artifact. No other spec field changes.
+RESEARCH_COMPLETE P0.4). The committed pre-registration carries the POLICY
+(`universe: []` + `universe_policy: liquid_chain` in the verbatim params —
+`spec_to_params` passes it through), and the campaign artifact records the
+realized resolved ticker set. No other spec field changes.
 
 **Ratification:** operator merge of the carrying PR (LOCK-034 §6.3
 machinery-PR convention, the same path that ratified the 2026-06-12 grid

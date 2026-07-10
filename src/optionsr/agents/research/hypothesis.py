@@ -89,6 +89,14 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
     # Conditional, so bare-threshold params stay byte-identical.
     if spec.trigger_threshold_grid is not None:
         params["trigger_threshold_grid"] = [float(t) for t in spec.trigger_threshold_grid]
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: same verbatim-prereg rule
+    # for a policy-declared universe -- the committed pre-registration must
+    # carry the POLICY (universe [] + the named policy is the registration;
+    # the deterministic as-of-discovery-end resolution and the realized ticker
+    # set are recorded in the campaign artifact). Conditional, so every
+    # explicit-universe spec's params stay byte-identical.
+    if spec.universe_policy is not None:
+        params["universe_policy"] = spec.universe_policy
     # PR-HYP-GEN-049: a GENERATED edge round-trips its FULL spec through params so
     # the campaign runner rebuilds it identically (spec_for("GEN-…") is None by
     # design — design-review finding #5). Guarded on spec.generated so EVERY
