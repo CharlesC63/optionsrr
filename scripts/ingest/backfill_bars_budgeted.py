@@ -115,11 +115,11 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     LOGGER.info(
         "bars backfill done: years=%s skipped=%s written=%s unchanged=%s rows=%s | manifest=%s | budget=%s",
-        getattr(report, "years", None) or "-",
+        report.years_processed,
         report.years_skipped,
         report.partitions_written,
         report.partitions_unchanged,
-        report.rows,
+        report.rows_written,
         n,
         budget.snapshot(),
     )
