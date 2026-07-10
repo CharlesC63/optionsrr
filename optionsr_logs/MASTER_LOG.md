@@ -1214,3 +1214,29 @@ added (mid-cycle kill, zero-hit -> UNDERPOWERED, reversed-overlap, inbox-None).
 Dealer-flow edges unblock once UW GEX history is captured; calendars once a calendar engine
 lands. Cross-campaign trial deflation + a tape-drift-aware null are documented refinements
 before any future `current_paper -> current_live` step.
+
+## 2026-07-10 — Autonomous Research Loop + ORATS Universe Expansion (session end checkpoint)
+
+**Code:** PRs #198–#215 merged. Research loop un-rotted (campaign_runner sims +
+_bars seam off dead strategy_005); SMV strikes transcoder (R3 sidecars, R4
+S3Budget, OPRA-root re-keying, truncated-day tolerance); five-file charter
+system (docs/charters/); memo chain wired into run_cycle; Board labels →
+LOCK-040 am-002; A1 generator (agents/reporting/); Quant Army (quant_runner +
+six-tool harness, LLM/tool budgets, redaction) behind QUANT_ARMY=1; R5 per-leg
+liquidity gate + IC realism spec; predicate chain universe + liquid_priced +
+cached wide-universe resolver; token-efficiency fixes (prompt caching, weighted
+budget) after the first armed cycle R4-halted at 1.64M tokens/0 admissions.
+
+**feature_registry:** unchanged (all v2 systems RESEARCH).
+
+**Data:** bars by-ticker lake rebuilt 2022→2026 (50,435 partitions + manifest,
+verified live); strikes lake transcoded 2022-01→2024-10+ (O-2 still running,
+supervised); deep backfills launched per GATE 2 (bars 2016→2021 running; O-3
+strikes 2007→2021 chained behind O-2). Proposal universe = 1,246 liquid names.
+
+**discovery_inbox.md:** unchanged (2 blocked-on-data entries stand).
+
+**Hypotheses in queue:** none — first zero-seed army cycle re-arms on the
+operator's `proceed GATE 2` re-confirmation (first arming budget-halted with
+three genuine in-flight submissions; fixes merged). Full transition state:
+optionsr_logs/build_2026_07_10/HANDOFF.md.
