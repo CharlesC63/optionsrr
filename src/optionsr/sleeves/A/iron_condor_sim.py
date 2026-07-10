@@ -46,11 +46,11 @@ REALISM SPEC (O-5, 2026-07-10 build — the red-team-mandated statement)
 ----------------------------------------------------------------------
 
 1. **Fill model — CROSSED SPREAD, never mid.** Entry credit =
-   (short_put_bid + short_call_bid) − (long_put_ask + long_call_ask).
+   (short_put_bid + short_call_bid) - (long_put_ask + long_call_ask).
    Mid-fills overstate a premium-seller's edge; the crossed fill is the
    conservative doctrine default.
 2. **Expiry selection + management.** Calendar-DTE expiry closest to 30
-   in ``[target_dte_low, target_dte_high]`` (defaults 25–45); HOLD TO
+   in ``[target_dte_low, target_dte_high]`` (defaults 25-45); HOLD TO
    EXPIRY, no management/rolling. Skips (no eligible expiry, crossed
    wings, non-positive credit, missing quotes, failed liquidity gate)
    are honest sample loss, reported in the skips frame.
@@ -68,7 +68,7 @@ REALISM SPEC (O-5, 2026-07-10 build — the red-team-mandated statement)
 5. **R5 per-leg liquidity gate.** Every one of the FOUR actual legs must
    show open interest ≥ ``min_leg_oi`` (default 1), volume ≥
    ``min_leg_volume`` (default 1), bid > 0, and relative spread
-   (ask − bid) / mid ≤ ``max_leg_rel_spread`` (default 0.60) on its own
+   (ask - bid) / mid ≤ ``max_leg_rel_spread`` (default 0.60) on its own
    side's quotes. Chains lacking per-leg liquidity columns are SKIPPED
    (``liquidity_columns_missing``) — fail-closed, a name is never filled
    at fantasy prices. This gate is the difference between a real edge
