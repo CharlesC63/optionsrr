@@ -510,11 +510,18 @@ def run_month(
     sidecar.save(staging_dir)
 
     # -- month completion: sidecar to S3 + universe-manifest merge -----------
-    # A month is complete ONLY when this was a publishing run, every day zip
-    # currently known for the month is staged, and every expected ticker
-    # published. Dry runs (publish=False) can never mark completion.
+    # A month is complete ONLY when this was a FULL-MARKET publishing run
+    # (tickers allowlist unset — an allowlist slice must never poison the
+    # full run's resume signal), every day zip currently known for the month
+    # is staged, and every expected ticker published. Dry runs (publish=False)
+    # can never mark completion.
     expected = {t for t in per_ticker if (t, year, month) not in skip and "/" not in t}
-    if publish and day_keys <= set(sidecar.days_staged) and expected <= set(sidecar.published):
+    if (
+        publish
+        and tickers is None
+        and day_keys <= set(sidecar.days_staged)
+        and expected <= set(sidecar.published)
+    ):
         sidecar.complete = True
         sidecar.save(staging_dir)
         side_blob = sidecar.to_json().encode()
