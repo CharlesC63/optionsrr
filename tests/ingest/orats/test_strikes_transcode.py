@@ -377,3 +377,25 @@ def test_corrupt_source_day_is_recorded_and_skipped(tmp_path: Path) -> None:
 
     remote = _json.loads(fake.objects["orats/_manifests/strikes_transcode/2024-01.json"])
     assert remote["days_failed"] == {"2024-01-04": sidecar.days_failed["2024-01-04"]}
+
+
+def test_index_subroots_rekey_to_opra_root() -> None:
+    """SPX monthlies + SPXW weeklies share ticker=SPX in the SMV files and
+    collide on third-Friday keys (live 2022-01: 146,952 PK dups). The lake
+    ticker is the OPRA root, so both series survive in separate partitions."""
+    spx = _smv_row("SPX", "1/3/2022", "1/21/2022", 200.0, delta=0.99)
+    spx["cOpra"] = "SPX220121C00200000"
+    spxw = _smv_row("SPX", "1/3/2022", "1/21/2022", 200.0, delta=0.98)
+    spxw["cOpra"] = "SPXW220121C00200000"
+    out = transform_day(read_smv_zip(_smv_zip_bytes([spx, spxw])))
+    assert set(out["ticker"]) == {"SPX", "SPXW"}
+    pk = ["trade_date", "ticker", "expir_date", "strike", "option_type"]
+    assert not out.duplicated(subset=pk).any()
+    assert len(out) == 4  # both series, both sides
+
+
+def test_unparseable_copra_falls_back_to_csv_ticker() -> None:
+    row = _smv_row("AAA", "1/2/2024", "2/16/2024", 105.0)
+    row["cOpra"] = "not-an-opra-symbol"
+    out = transform_day(read_smv_zip(_smv_zip_bytes([row])))
+    assert set(out["ticker"]) == {"AAA"}
