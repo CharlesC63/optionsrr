@@ -1076,4 +1076,15 @@ def _lake_long_to_wide_chain(long_df: Any, trade_date: dt.date) -> Any | None:
             "dte": [(e - trade_date).days for e in expir],
         }
     )
+    # Per-leg liquidity (R5 gate inputs, O-5): the sim checks OI/volume at the
+    # ACTUAL traded legs; names failing are excluded, never fantasy-filled.
+    for lake_col, wide_col, suffix in (
+        ("open_interest", "callOpenInterest", "_c"),
+        ("volume", "callVolume", "_c"),
+        ("open_interest", "putOpenInterest", "_p"),
+        ("volume", "putVolume", "_p"),
+    ):
+        src_col = f"{lake_col}{suffix}"
+        if src_col in wide.columns:
+            out[wide_col] = wide[src_col].fillna(0).astype(float)
     return out.dropna(subset=["strike", "delta"]).reset_index(drop=True)
