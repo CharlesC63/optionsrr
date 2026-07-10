@@ -9186,3 +9186,63 @@ wf_15c8233a-155, 0 errors). ZERO repo writes (this PROGRESS entry excepted, per 
 - 12 operator questions enumerated in report §Open questions (rehome target + guild
   ownership, iron_condor fate, parking-intent override, uw_gex disposition, interim
   H-book test ungate, etc.).
+
+## 2026-07-10 — Autonomous Research Loop + ORATS Universe Expansion (build session, D55 seam)
+
+**Mission state: every buildable unit LANDED; D-1 (one zero-seed army cycle) holds at §7
+GATE 1 (LOCK-048 ratification) + GATE 2 (budget ACK).** 15 PRs opened, #198–#212 merged
+(15 of 15 by session end). Full evidence: `optionsr_logs/build_2026_07_10/{WORKLOG,GATE_REPORT}.md`.
+
+**Code:**
+- #198 B-2: iron_condor_sim un-retired → `sleeves/A/`; campaign_runner's 2 dead strategy_005
+  imports repointed (`_default_ic_sim`, `_default_underlying_loader` → massive_bars_lake
+  raw path); 7-sim import-rot smoke test (never gate it). Drive-by: stale 2-tuple unpack in
+  requires_lake test fixed — now passes on substance.
+- #199 B-2b: `sleeves/_bars.py` panel-loader seam repointed off broken `data/adjusted.py`
+  to `massive_bars_lake.load_adjusted_bars` (H2/H3 primaries were silently blocked).
+- #200/#203/#204/#205 O-1: SMV strikes transcoder → per-(ticker,month) lake partitions.
+  R3 sidecar resume + atomic writes; R4 `lib/s3_budget.S3Budget` hard ceilings; schema
+  pinned to the legacy lake contract (O-0, SPY parity exact on bid/ask/OI/vol). Live fixes:
+  slice runs never mark months complete; ~80 truncated mirror zips skip-and-record
+  (`days_failed`, self-healing); lake ticker = OPRA root (SPX/SPXW PK collisions; weekly
+  chains preserved as their own partitions).
+- #202 §3: import-linter contract 8 — research path can never import UW-family modules.
+- #206 B-3: five-file charter system (`docs/charters/EDGE_CHARTER_{SHARED,H0_0DTE,
+  H1_2_4day,H2_weekly,H3_position}.md`); run_loop_cycle charter path repointed; zero
+  docs/zero_dte refs remain on the research path.
+- #207 B-7: "three-Opus" label drift → LOCK-040 am-002 wording (functional Fable-5-primary
+  resolution was already registry-correct); golden fixture updated in lockstep with emitters.
+- #208 B-6: memo chain (literature→empirics→charts→critique→composer) wired into
+  run_cycle via an injectable `memo_fn` — pre-gate memo + terminal memo; crash-contained.
+- #209 B-8: A1 pre-paper generator at `agents/reporting/a1_pre_paper.py` (LOCK-029
+  am-1:180 path) with READY-FOR-PAPER marker + content self-hash.
+- #210 O-4: chain membership = CHAIN_UNIVERSE ∪ strikes-universe manifest
+  (`orats/_manifests/strikes_universe.parquet`); NonChainTickerError only for genuinely
+  absent chains; new `data/universe.py::liquid_priced` (Charter §6.1, W∈[20,60]).
+- #211 B-4/B-5: Quant Runner (`QUANT_ARMY=1` → N=3 ephemeral quants, spawn-stamp identity,
+  book round-robin H1/H2/H3, parallel research arcs, per-memo full LOCK-030 loop cycles,
+  A1 on adjudicated survivors) + six-tool harness (allowlist technically enforced — 5th
+  tool refused by test; memo.submit dedup gate; `LlmBudget`/`ToolBudget` R4 ceilings;
+  `lib/redaction.py` R7).
+- #212 O-5: R5 per-leg liquidity gate in the IC sim (OI/vol/bid>0/rel-spread at all four
+  ACTUAL legs; fail-closed without liquidity columns) + the full realism spec (crossed
+  fills, DTE rule, early-assignment bias, ORATS/Massive basis) inscribed in the module.
+
+**feature_registry:** no changes (all v2 systems remain RESEARCH; no roster edits).
+
+**Data/ops (running, resumable):** O-2 full-market strikes transcode 2022-01→2026-07
+(~7 min/month; sidecars + universe manifest publishing per month) and O-1b Massive bars
+by-ticker backfill 2022→today (the by-ticker lake was EMPTY after the 2026-07-04 bucket
+consolidation — rediscovered and re-running budgeted). O-3 (2007→2021) gated on
+`proceed GATE 2`. Repair item: re-mirror the ~80 truncated SMV days from ORATS.
+
+**Governance:** staged `_staging/LOCK-048_DRAFT_quant_army_activation_and_strikes_universe.md`
+(ephemeral N-quant model + hermes→hybrid [registry updated per standing ruling] + strikes
+universe expansion) — awaiting operator hand-commit (GATE 1). GATE_REPORT.md posts the
+Anthropic per-cycle projection (~50–60 calls / ~600–800k tokens, ceilings 120/1.5M) and
+O-3 S3 estimates. `quants/hermes/charter.yaml` still uncreated (operator tool).
+
+**discovery_inbox.md:** unchanged this session (2 blocked-on-data entries stand).
+
+**Hypothesis queue:** none pending — the first zero-seed army cycle generates its own
+hypotheses on D-1 after the gate ACKs (R6: exactly one cycle, then stop).
