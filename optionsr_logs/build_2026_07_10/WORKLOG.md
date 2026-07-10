@@ -117,3 +117,18 @@ Session start: 2026-07-10 ~03:22 EDT. Repo HEAD f498da4. Append-only.
 - O-2 strikes: relaunched at 3aff564 after purging pre-fix 2022-01 staging
   (o2_transcode.log). Cost calibration: ~2min staging/month, 67MB/day down,
   ~2 PUTs/(ticker,month).
+
+## 05:05 — B-phase COMPLETE + O-4/O-5 landed; D-1 blocked at §7 gates
+- Landed since last checkpoint: #206 B-3 charters, #207 B-7 board labels,
+  #208 B-6 memo chain, #209 B-8 A1 generator, #210 O-4 predicate universe,
+  #211 B-4/B-5 Quant Army + six-tool harness (+#212 O-5 R5 gate, in merge).
+- Quant Army: QUANT_ARMY=1 routes run_loop_cycle.main() → _run_army(): N=3
+  ephemeral quants (spawn stamps, SHARED+book charters, six tools, LLM+tool
+  budgets, redacted logs) → per-memo full LOCK-030 loop cycles → A1 on
+  adjudicated survivors. 372 research tests green; 5th-tool refusal proven.
+- O-2: months publish steadily (~7min/month; sidecars + universe manifest on
+  S3); O-1b bars writing by-ticker partitions. Both resumable.
+- GATE_REPORT.md committed (c1a022c): GATE 1 = ratify staged LOCK-048;
+  GATE 2 = budget ACK (O-3 explicit proceed; Anthropic projections posted:
+  worst-case ~50-60 calls / ~600-800k tokens per cycle under 120/1.5M code
+  ceilings). D-1 arms on ACKs; R6 one-cycle-then-stop stands.
