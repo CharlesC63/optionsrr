@@ -176,6 +176,14 @@ class EdgeCampaignRunner:
         blocked = self._blocked_reason(spec)
         if blocked is not None:
             return self._blocked_result(hypothesis, correlation_id, *blocked)
+        # Universe-policy expansion runs AFTER the blocked-disposition check so
+        # a blocked edge never pays (or crashes on) the liquid_chain
+        # resolution; everything downstream of this point reads concrete
+        # tickers. (_blocked_reason needs no universe for policy specs: the
+        # DEALER_FLOW GEX probe is the only universe consumer there, and a
+        # policy-declared dealer-flow edge with universe=() conservatively
+        # blocks on data — no such edge exists today.)
+        spec = self._expand_universe_policy(spec)
 
         # PR-GATE-GRID-045: a pre-registered threshold grid takes the grid path
         # (BH-FDR across the cell family, n_study = grid size). A bare
@@ -580,9 +588,18 @@ class EdgeCampaignRunner:
                 def resolver(on_date: dt.date) -> Any:
                     from optionsr.data.universe import resolve_liquid_chain_universe
 
+                    # Repo-anchored (NOT cwd-relative): under launchd the cwd
+                    # is not guaranteed to be the repo root, and this must be
+                    # the SAME file run_loop_cycle caches its per-cycle
+                    # resolution to (same (as_of, w, max_candidates) key), so
+                    # one cycle pays the bars sweep exactly once.
+                    repo_root = Path(__file__).resolve().parents[4]
                     return resolve_liquid_chain_universe(
                         on_date=on_date,
-                        cache_path=Path("optionsr_logs/research/liquid_universe.json"),
+                        cache_path=repo_root
+                        / "optionsr_logs"
+                        / "research"
+                        / "liquid_universe.json",
                     )
 
             resolved = tuple(sorted({str(t).upper() for t in resolver(self._discovery[1])}))
@@ -601,7 +618,7 @@ class EdgeCampaignRunner:
     def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
         spec = spec_for(hypothesis.edge_id)
         if spec is not None:
-            return self._expand_universe_policy(spec)
+            return spec
         # The agent may propose an edge not in the seed table; build a spec from
         # its params (defaults to a blocked-on-engine structure if unparseable).
         p = hypothesis.params
@@ -614,60 +631,54 @@ class EdgeCampaignRunner:
                 "trigger_threshold_grid (pre-registered scalar XOR pre-registered "
                 "grid; PR-GATE-GRID-045)"
             )
-        return self._expand_universe_policy(
-            EdgeSpec(
-                edge_id=hypothesis.edge_id,
-                title=str(p.get("title", hypothesis.edge_id)),
-                family=str(p.get("family", DEALER_FLOW)),
-                readiness=str(p.get("readiness", BLOCKED_DATA)),
-                mechanism=hypothesis.mechanism,
-                dataset=str(p.get("dataset", "")),
-                trigger_column=str(p.get("trigger_column", "")),
-                trigger_op=str(p.get("trigger_op", ">")),
-                # PR-GATE-GRID-045: a params-declared grid takes precedence over the
-                # scalar default (EdgeSpec enforces the XOR; the scalar fallback 0.0
-                # applies only to gridless proposals, unchanged).
-                trigger_threshold=(
-                    None
-                    if p.get("trigger_threshold_grid") is not None
-                    else float(p.get("trigger_threshold", 0.0))
-                ),
-                trigger_threshold_grid=(
-                    None
-                    if p.get("trigger_threshold_grid") is None
-                    else tuple(float(t) for t in p["trigger_threshold_grid"])
-                ),
-                structure=str(p.get("structure", "")),
-                confirmation=str(p.get("confirmation", "")),
-                stops=str(p.get("stops", "")),
-                sample_target=int(p.get("sample_target", 25)),
-                # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: an agent-proposed
-                # edge may declare universe_policy instead of an explicit list;
-                # EdgeSpec validates the policy name and the mutual exclusion, and
-                # _expand_universe_policy resolves it before anything downstream
-                # reads spec.universe.
-                universe_policy=(str(p["universe_policy"]) if p.get("universe_policy") else None),
-                universe=(
-                    () if p.get("universe_policy") else tuple(p.get("universe", ()) or ("SPY",))
-                ),
-                # PR-SIM-01: let an agent-proposed edge override strike deltas too (the
-                # seed-table path sets these directly); None -> the sim's own default.
-                long_delta=(None if p.get("long_delta") is None else float(p["long_delta"])),
-                short_delta=(None if p.get("short_delta") is None else float(p["short_delta"])),
-                # PR-SIM-DV-FIX: same for the expiry-selection policy (target DTE +
-                # eligibility band); None -> the sim's own frozen default.
-                target_dte=(None if p.get("target_dte") is None else int(p["target_dte"])),
-                target_dte_low=(
-                    None if p.get("target_dte_low") is None else int(p["target_dte_low"])
-                ),
-                target_dte_high=(
-                    None if p.get("target_dte_high") is None else int(p["target_dte_high"])
-                ),
-                # PR-GATE-GLOBAL-MULTIPLICITY: an agent-proposed edge declares its
-                # generated-family membership in params (049). Default False keeps
-                # every gridless/curated proposal byte-identical.
-                generated=bool(p.get("generated", False)),
-            )
+        return EdgeSpec(
+            edge_id=hypothesis.edge_id,
+            title=str(p.get("title", hypothesis.edge_id)),
+            family=str(p.get("family", DEALER_FLOW)),
+            readiness=str(p.get("readiness", BLOCKED_DATA)),
+            mechanism=hypothesis.mechanism,
+            dataset=str(p.get("dataset", "")),
+            trigger_column=str(p.get("trigger_column", "")),
+            trigger_op=str(p.get("trigger_op", ">")),
+            # PR-GATE-GRID-045: a params-declared grid takes precedence over the
+            # scalar default (EdgeSpec enforces the XOR; the scalar fallback 0.0
+            # applies only to gridless proposals, unchanged).
+            trigger_threshold=(
+                None
+                if p.get("trigger_threshold_grid") is not None
+                else float(p.get("trigger_threshold", 0.0))
+            ),
+            trigger_threshold_grid=(
+                None
+                if p.get("trigger_threshold_grid") is None
+                else tuple(float(t) for t in p["trigger_threshold_grid"])
+            ),
+            structure=str(p.get("structure", "")),
+            confirmation=str(p.get("confirmation", "")),
+            stops=str(p.get("stops", "")),
+            sample_target=int(p.get("sample_target", 25)),
+            # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: an agent-proposed
+            # edge may declare universe_policy instead of an explicit list;
+            # EdgeSpec validates the policy name and the mutual exclusion, and
+            # _expand_universe_policy resolves it before anything downstream
+            # reads spec.universe.
+            universe_policy=(str(p["universe_policy"]) if p.get("universe_policy") else None),
+            universe=(() if p.get("universe_policy") else tuple(p.get("universe", ()) or ("SPY",))),
+            # PR-SIM-01: let an agent-proposed edge override strike deltas too (the
+            # seed-table path sets these directly); None -> the sim's own default.
+            long_delta=(None if p.get("long_delta") is None else float(p["long_delta"])),
+            short_delta=(None if p.get("short_delta") is None else float(p["short_delta"])),
+            # PR-SIM-DV-FIX: same for the expiry-selection policy (target DTE +
+            # eligibility band); None -> the sim's own frozen default.
+            target_dte=(None if p.get("target_dte") is None else int(p["target_dte"])),
+            target_dte_low=(None if p.get("target_dte_low") is None else int(p["target_dte_low"])),
+            target_dte_high=(
+                None if p.get("target_dte_high") is None else int(p["target_dte_high"])
+            ),
+            # PR-GATE-GLOBAL-MULTIPLICITY: an agent-proposed edge declares its
+            # generated-family membership in params (049). Default False keeps
+            # every gridless/curated proposal byte-identical.
+            generated=bool(p.get("generated", False)),
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:

@@ -573,11 +573,27 @@ def _push_after_commit(cid: str) -> None:
         from optionsr.lib.activity_log import _resolve_activity_root  # lazy import
         from optionsr.lib.persist import push_evidence_ref  # lazy import
 
-        push_evidence_ref(
+        pushed = push_evidence_ref(
             repo_root=REPO_ROOT,
             activity_root=_resolve_activity_root(),
             correlation_id=cid,
         )
+        if not pushed:
+            # LOUD (but non-fatal): the remote push is the PRIMARY durability
+            # mechanism — a silent failure here is how the 2026-06-16 n=13
+            # increment stayed off origin for 24 days (found by the
+            # SYSTEM_UNIVERSE_POLICY_AMENDMENT review). The count is still
+            # committed locally + on refs/heads/research-evidence; the
+            # operator/loop must reconcile origin (a non-fast-forward reject
+            # usually means the evidence lineages diverged — join them with a
+            # `-s ours`-style merge, never --force).
+            print(
+                f"WARNING: evidence push to origin/research-evidence FAILED for "
+                f"trial cid {cid!r} (see persist.push_failed in the activity "
+                f"ledger). The increment is counted and committed locally, but "
+                f"it is NOT durable off-machine until the push succeeds.",
+                file=sys.stderr,
+            )
     except Exception:
         pass  # push_evidence_ref already swallows its own errors; belt-and-suspenders
 

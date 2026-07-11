@@ -52,7 +52,7 @@ __all__ = [
 
 _BOOKS = frozenset({"H0", "H1", "H2", "H3"})
 
-# LOCK-034_amendment_001 — named universe policies a spec may declare instead
+# SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10 — named universe policies a spec may declare instead
 # of an explicit ticker list. ``liquid_chain`` = the constitutional research
 # universe (LOCK-048 D2 + Charter §6.1): chain-bearing per the strikes
 # coverage manifest AND liquid_priced, resolved as-of the campaign's
@@ -110,7 +110,7 @@ class SystemSpec:
     exit_policy: str
     mechanism_required: bool
     trigger_threshold_grid: tuple[float, ...] | None = None
-    # LOCK-034_amendment_001: a spec declares EITHER an explicit ticker list
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: a spec declares EITHER an explicit ticker list
     # (``universe``) OR a named policy (``universe_policy``, resolved to
     # concrete tickers at campaign start). Policy specs carry ``universe=()``
     # until resolution.
@@ -155,14 +155,14 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
             f"expected_events_per_year band must satisfy 0 < low <= high, got [{low}, {high}]"
         )
 
-    # LOCK-034_amendment_001: exactly one of ``universe`` (explicit tickers) /
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: exactly one of ``universe`` (explicit tickers) /
     # ``universe_policy`` (named predicate, resolved at campaign start).
     universe = raw.get("universe")
     universe_policy = raw.get("universe_policy")
     if (universe is None) == (universe_policy is None):
         raise ValueError(
             "exactly one of universe (explicit ticker list) / universe_policy "
-            "(named predicate, LOCK-034_amendment_001) must be declared, got "
+            "(named predicate, SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10) must be declared, got "
             f"universe={universe!r} universe_policy={universe_policy!r}"
         )
     if universe_policy is not None:

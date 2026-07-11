@@ -58,7 +58,10 @@ universe").
 amendment.** Editing a prereg after observing data is a data-conditioned act
 and is disclosed per the 2026-06-12 precedent:
 
-- `squeeze_ultra`: `CAMP-fe4072a48b4842b5` (4-ETF pilot smoke, zero triggers),
+- `squeeze_ultra`: `CAMP-fbe9558642064cc4` (the SPY-only smoke run under the
+  ORIGINAL un-amended full-system prereg, trial n=6 — the "score capped at
+  exactly 70" observation that seeded the 2026-06-12 grid amendment),
+  `CAMP-fe4072a48b4842b5` (4-ETF pilot smoke, zero triggers),
   `CAMP-2d3982a941e54bc5` (grid smoke; no BH survivor), and
   `CAMP-538f35fab7cb44d6` (FAIL-PROVISIONAL, parked in the retest queue on a
   data-coverage gap).
@@ -73,10 +76,13 @@ Mitigations, all structural:
    `liquid_chain` policy is the constitutional universe the operator ruled for
    ALL research (LOCK-048 D2 + Charter §6.1) — it was not selected from any
    observed score distribution, and no per-system carve-outs were made.
-2. **Strict superset.** Every originally pre-registered ticker remains inside
-   the policy universe (the 22 ETFs are all chain-bearing and among the most
-   liquid names) — the original prereg population is still tested, analogous
-   to the grid amendment keeping threshold 70 in the family.
+2. **Superset in practice (not structurally guaranteed).** The resolution
+   evaluates the top-1500 chain-size candidates and applies `liquid_priced`;
+   all 22 originally pre-registered ETFs are chain-bearing, rank far inside
+   the candidate cap, and pass the liquidity floors on current data — so the
+   original prereg population remains tested (analogous to the grid amendment
+   keeping threshold 70 in the family). Any future exclusion would be a
+   liquidity fact recorded in the campaign artifact, never a selection choice.
 3. **Trigger contracts untouched.** Grids, ops, structures, deltas, DTE bands,
    exit policies, and score formulas are byte-unchanged; only the universe
    declaration form changed.
@@ -123,7 +129,8 @@ have hit the same wall.
 Resolution, all in this PR:
 
 1. Manifest restored from the evidence ref per the guard's reconciliation
-   procedure (n=13 preserved — no count ever lost).
+   procedure (n=13 preserved — no count ever lost from the manifest FILE;
+   see item 4 for the off-machine durability gap the review then found).
 2. `scripts/log_trial.py` ancestry guard extended: a last recorded commit
    reachable from a durable evidence ref (`refs/heads/research-evidence` /
    `origin/research-evidence`) is accepted — those are exactly the refs the
@@ -135,11 +142,28 @@ Resolution, all in this PR:
    (n=14 squeeze_ultra, n=15 raf_full, n=16 weekly_wires, cids
    `SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10:<system>`). DSR consumers now
    deflate against N=16.
+4. **Off-machine durability gap, found by the adversarial review and fixed
+   before merge.** All three increments' evidence pushes FAILED silently
+   (`persist.push_failed`, exit 1 — non-fast-forward reject: the remote
+   evidence tip `0651979` sat on the orphaned June-16 lineage, so never-force
+   pushes could never succeed again). The n=14..16 commits were durable ONLY
+   on the local evidence ref — on a fresh clone/CI/second machine the exact
+   deadlock item 2 heals would have recurred, unreconcilable. Fixes:
+   (a) a durability JOIN commit (`git commit-tree` with BOTH lineage tips as
+   parents, tree = current state, no old-lineage content taken; never-force
+   preserved since the remote tip is a parent) pushed to
+   `origin/research-evidence` — both lineages and all counted increments are
+   now durable off-machine, verified `git merge-base --is-ancestor` from the
+   remote ref; (b) `log_trial.py` now prints a LOUD stderr warning whenever
+   the evidence push fails (non-fatal — never-block posture unchanged), so a
+   24-day silent divergence cannot recur unnoticed. Residual hardening
+   (auto-join on non-fast-forward reject inside the push helper) is deferred
+   to the P3.5 crash-recovery unit.
 
 ## New etch pins (sha256, re-pinned in `lock_manifest.txt` this commit)
 
 ```
-5f179cc35814dfca26f19b59da0055b9683c512fe7288cc36a7fb46fc2902482  ../../feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
-11519013cf4383a81c40a6ef9a5ea769a56e28a1c42febb5e0d3bc2648c8ce70  ../../feature_registry/strategy_charter_v2/H2/raf_full.yaml
-1fe59d2f43d07c5800ed41a5205c51bca117156d96b1ce6e025c5e6c1d0b24a7  ../../feature_registry/strategy_charter_v2/H2/weekly_wires.yaml
+93d11d26c0677faa498da31c538736c52c33a8f4ab1b5423246bb6656a577d3a  ../../feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
+98eaa355536caf86b5e4ce6dc6ec74aff2c948ce36fe531a4a6ce2e0e0459b14  ../../feature_registry/strategy_charter_v2/H2/raf_full.yaml
+fb7fc9d3eb80ac40624652fdf492e92b180f8fba6b6c36c84ad2f00c8002a6e2  ../../feature_registry/strategy_charter_v2/H2/weekly_wires.yaml
 ```

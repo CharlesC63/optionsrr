@@ -377,3 +377,21 @@ def test_edge01_threshold_is_orats_canonical() -> None:
         f"(see ORATS methodology + data_dictionary.md). Smoke #4 produced n_events=0 "
         f"at 1.30 because the discovery window never crossed it."
     )
+
+
+def test_spec_to_params_registers_the_universe_policy_verbatim() -> None:
+    """SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: the prereg document is
+    written from these params verbatim, so a policy spec MUST carry its policy
+    (universe [] + the named policy IS the registration) — and every
+    explicit-universe spec's params must stay byte-identical (no policy key)."""
+    from optionsr.agents.research.edge_backlog import EDGE_SPECS
+    from optionsr.agents.research.hypothesis import spec_to_params
+
+    policy = spec_to_params(spec_for("EDGE-13-squeeze-ultra-system"))
+    assert policy["universe"] == []
+    assert policy["universe_policy"] == "liquid_chain"
+
+    explicit = next(s for s in EDGE_SPECS.values() if s.universe_policy is None)
+    params = spec_to_params(explicit)
+    assert "universe_policy" not in params
+    assert params["universe"]

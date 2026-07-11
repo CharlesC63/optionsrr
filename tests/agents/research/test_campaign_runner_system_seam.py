@@ -300,7 +300,7 @@ class TestUniversePolicyResolution:
             return {"aapl", "MSFT", "SPY"}
 
         runner = _make_runner(universe_resolver=resolver)
-        spec = runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system"))
+        spec = runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system")))
         assert spec.universe == ("AAPL", "MSFT", "SPY")  # upper-cased, sorted
         assert spec.universe_policy is None
         assert seen == [_DISC[1]]  # resolved as-of the discovery-window end
@@ -313,8 +313,8 @@ class TestUniversePolicyResolution:
             return {"SPY"}
 
         runner = _make_runner(universe_resolver=resolver)
-        runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system"))
-        runner._resolve_spec(_hyp("EDGE-14-raf-full-system"))
+        runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system")))
+        runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-14-raf-full-system")))
         assert calls["n"] == 1, "same policy must resolve once per runner"
 
     def test_agent_params_may_declare_policy(
@@ -325,7 +325,7 @@ class TestUniversePolicyResolution:
         del params["universe"]
         params["universe_policy"] = "liquid_chain"
         runner = _make_runner(universe_resolver=lambda _d: {"QQQ", "SPY"})
-        spec = runner._resolve_spec(_hyp("EDGE-toy-policy", params))
+        spec = runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-toy-policy", params)))
         assert spec.universe == ("QQQ", "SPY")
         assert spec.universe_policy is None
 
@@ -340,4 +340,6 @@ class TestUniversePolicyResolution:
     def test_empty_policy_resolution_fails_loud(self) -> None:
         runner = _make_runner(universe_resolver=lambda _d: set())
         with pytest.raises(ValueError, match="ZERO"):
-            runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system"))
+            runner._expand_universe_policy(
+                runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system"))
+            )

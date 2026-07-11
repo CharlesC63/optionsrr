@@ -28,7 +28,7 @@ book: H2
 # REALIZED events/yr (LOCK-027 §3); the campaign measures the actual count.
 expected_events_per_year: [15, 60]
 
-# Universe BY POLICY (LOCK-034_amendment_001, re-etch 2026-07-10): the
+# Universe BY POLICY (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10, re-etch): the
 # constitutional research universe — chain-bearing per the strikes coverage
 # manifest (LOCK-048 D2, ratified 2026-07-10) AND liquid_priced (Charter
 # §6.1), resolved to concrete tickers as-of each campaign's discovery-window
@@ -37,8 +37,8 @@ expected_events_per_year: [15, 60]
 # original 22-ETF explicit list, whose sole recorded rationale — "single
 # names carry no chains in the lake" — was falsified by the SMV strikes
 # transcode (8,000+ chain-bearing tickers). Campaigns DID observe data under
-# the original prereg (4-ETF pilot smokes; full per-system history and the
-# data-peek disclosure live in the amendment record
+# the original prereg (the full per-system history and the data-peek
+# disclosure live in the amendment record
 # optionsr_logs/decisions/SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10.md);
 # per the SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 precedent this etch edit is
 # a trial-consuming act, counted in the trial manifest with the record id as
