@@ -113,6 +113,26 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.budget_requests is None or args.budget_gb is None:
         parser.error("--budget-requests and --budget-gb are required to publish (rail R4)")
+
+    # The pre-declared acceptance criteria GATE the run (RESEARCH_COMPLETE
+    # P1.3: "fail = stop, not caveat") — the publish path always validates
+    # first, in-process, with no bypass flag.
+    result = run_validation(
+        lake_cache=args.lake_cache,
+        rest_root=DEFAULT_REST_CACHE,
+        start=dt.date(start[0], start[1], 1),
+        end=_month_end(end),
+        out_json=DEFAULT_VALIDATION_JSON,
+    )
+    if not result.passed:
+        LOGGER.error(
+            "VALIDATION FAILED (%d criteria) — STOP; nothing may publish. Report: %s",
+            len(result.report["failures"]),
+            DEFAULT_VALIDATION_JSON,
+        )
+        return 2
+    LOGGER.info("validation PASSED — publishing may proceed (report: %s)", DEFAULT_VALIDATION_JSON)
+
     tickers = [t.strip().upper() for t in args.tickers.split(",")] if args.tickers else None
     budget = S3Budget(max_requests=args.budget_requests, max_bytes=int(args.budget_gb * 1024**3))
 
