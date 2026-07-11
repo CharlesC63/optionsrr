@@ -54,6 +54,8 @@ Re-run after any schema or parser change. Hash-pinned in
 | `tenor_days` | `hist/monies/forecast` | `monies_forecast` |
 | `moneyness` | `hist/monies/forecast` | `monies_forecast` |
 | `iv_forecast` | `hist/monies/forecast` | `monies_forecast` |
+| `iv_fcst_ratio` | `hist/monies/forecast` | `monies_forecast` |
+| `iv_fcst_ratio_pctile_1y` | `hist/monies/forecast` | `monies_forecast` |
 | `trade_date` | `hist/monies/implied` | `monies_implied` |
 | `ticker` | `hist/monies/implied` | `monies_implied` |
 | `tenor_days` | `hist/monies/implied` | `monies_implied` |
@@ -330,8 +332,8 @@ bible covers this set.
 | `tenor_days` | `(derived/computed)` | int64 | `30` |  |
 | `moneyness` | `(derived/computed)` | float64 | `100.0` |  |
 | `iv_forecast` | `(derived/computed)` | float64 | `0.1112` | float |
-| `iv_fcst_ratio` | `(read-time derived)` | float64 | `—` | NOT persisted on S3; attached by `orats_lake._derive_monies_forecast` = `summaries.iv_30d_smv` / ATM(`moneyness==50`) `iv_forecast` interpolated to 20 DTE (PR-EDGE-01-derived-columns) |
-| `iv_fcst_ratio_pctile_1y` | `(read-time derived)` | float64 | `—` | NOT persisted on S3; trailing-252d percentile of `iv_fcst_ratio` |
+| `iv_fcst_ratio` | `(derived/computed)` | float64 | `—` |  |
+| `iv_fcst_ratio_pctile_1y` | `(derived/computed)` | float64 | `—` |  |
 
 ### All parser-read raw fields (drift-gate reference)
 

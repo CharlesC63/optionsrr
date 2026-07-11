@@ -193,7 +193,7 @@ _None recorded in grep-fallback. Live probe will reveal any._
 
 - **Diff method:** grep-fallback (live probe unavailable; A defined as B)
 - **Parser-read raw keys (B):** ['expirDate', 'ticker', 'tradeDate', 'vol0', 'vol10', 'vol100', 'vol15', 'vol20', 'vol25', 'vol30', 'vol35', 'vol40', 'vol45', 'vol5', 'vol50', 'vol55', 'vol60', 'vol65', 'vol70', 'vol75', 'vol80', 'vol85', 'vol90', 'vol95']
-- **Persisted columns (C):** ['iv_forecast', 'moneyness', 'tenor_days', 'ticker', 'trade_date']
+- **Persisted columns (C):** ['iv_fcst_ratio', 'iv_fcst_ratio_pctile_1y', 'iv_forecast', 'moneyness', 'tenor_days', 'ticker', 'trade_date']
 
 ### Dropped (A − B): ORATS emits, parser ignores
 
@@ -210,6 +210,8 @@ _None recorded in grep-fallback. Live probe will reveal any._
 - `tenor_days` ← computed (no direct raw)
 - `moneyness` ← computed (no direct raw)
 - `iv_forecast` ← computed (no direct raw)
+- `iv_fcst_ratio` ← computed (no direct raw)
+- `iv_fcst_ratio_pctile_1y` ← computed (no direct raw)
 
 ### Units
 
