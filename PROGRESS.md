@@ -9365,3 +9365,27 @@ literal grep proofs + live 8,309-ticker smoke:
 universe with the falsified no-chains comment — hash-pinned, operator call.
 O-3 deep transcode still running (runner checkout). Loop disarmed; registry
 untouched.
+
+## 2026-07-10/11 — Charter universe re-etch (operator-ruled fix of the P0.4 known-debt)
+
+**SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10** (LOCK-034 D5
+amendment-by-decision-record; ratification = operator merge): weekly_wires /
+raf_full / squeeze_ultra re-etched from the 22-ETF roster (falsified
+"single names carry no chains" premise) to `universe_policy: liquid_chain`
+(LOCK-048 D2 + Charter §6.1), resolved by the campaign runner as-of each
+campaign's discovery-window end (injectable seam, per-runner cached,
+zero-ticker fail-LOUD, expansion AFTER the blocked-disposition check). Loader
+universe-XOR-policy validation; EDGE-13/14/15 seed entries mirrored;
+`_CHAIN_ETFS` retired; `spec_to_params` registers the policy verbatim into
+preregs. Peek disclosed per the 2026-06-12 precedent (all pilot campaigns
+enumerated incl. CAMP-fbe9558642064cc4); 3 trials consumed → **N = 16**.
+Trial-manifest fork healed (evidence ref n=13 vs main n=12): `log_trial.py`
+ancestry guard now tolerates commits durable on the evidence refs
+(fail-closed unchanged), evidence lineages JOINED (`commit-tree` with both
+tips as parents, never-force) and pushed to origin, and evidence-push
+failures now WARN loudly (three silent `persist.push_failed` non-FF rejects
+found by review). Amendment record hash-pinned in lock_manifest (134 entries
+verify). 25-agent adversarial review: 15 confirmed findings (1 BLOCKER —
+e2e tests hitting the live resolver — plus stale citations, cwd-relative
+cache path, disclosure gaps), ALL remediated. 1,508 tests green; drift gate
+green; e2e hermetic under masked AWS creds.

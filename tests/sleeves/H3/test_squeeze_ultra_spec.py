@@ -14,7 +14,6 @@ import hashlib
 import re
 from pathlib import Path
 
-from optionsr.data.orats_lake import CHAIN_UNIVERSE
 from optionsr.sleeves._spec import load_system_spec
 from optionsr.sleeves.H3.squeeze_ultra.primary_model import SCORE_COLUMNS, WEIGHTS
 from optionsr.sleeves.registry import SYSTEM_SCORES, load_system_scores
@@ -43,10 +42,14 @@ def test_spec_validates_and_pins_the_preregistration() -> None:
     assert spec.mechanism_required is True
 
 
-def test_spec_universe_is_the_22_etf_chain_universe() -> None:
+def test_spec_universe_is_policy_declared() -> None:
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: the etched 22-ETF list is
+    # superseded by the constitutional liquid_chain policy (LOCK-048 D2 +
+    # Charter §6.1), resolved to concrete tickers by the campaign runner
+    # as-of each campaign's discovery-window end.
     spec = load_system_spec(_SLEEVE_SPEC)
-    assert len(spec.universe) == 22
-    assert set(spec.universe) == set(CHAIN_UNIVERSE)
+    assert spec.universe_policy == "liquid_chain"
+    assert spec.universe == ()
 
 
 def test_weights_are_the_preregistered_formula() -> None:

@@ -34,8 +34,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# agents -> sleeves is the legal downward layer edge; registry.py is
-# import-light (no pandas at module scope), so the prefix import is eager.
+# agents -> sleeves is the legal downward layer edge; registry.py and _spec.py
+# are import-light (no pandas at module scope), so these imports are eager.
+from optionsr.sleeves._spec import UNIVERSE_POLICIES, UNIVERSE_POLICY_LIQUID_CHAIN
 from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
 
 __all__ = [
@@ -92,25 +93,6 @@ _SECTOR_ETFS: tuple[str, ...] = (
     "XLV",
     "XLY",
 )
-# The 22-ETF PRE-REGISTERED campaign universe of the legacy system-primary
-# backlog entries (pinned equal to orats_lake.CHAIN_UNIVERSE — the legacy
-# write-protection list — by tests/agents/research/test_edge_backlog.py;
-# duplicated literally here because this module keeps its imports light).
-# NOT the research universe (predicate-derived per LOCK-048 D2); pinned
-# because these entries' campaign params are pre-registered.
-_CHAIN_ETFS: tuple[str, ...] = (
-    *_INDEX_ETFS,
-    *_SECTOR_ETFS,
-    "XLC",
-    "XLRE",
-    "SMH",
-    "GDX",
-    "XBI",
-    "KRE",
-    "ITB",
-    "IYR",
-    "XOP",
-)
 
 
 @dataclass(frozen=True)
@@ -144,6 +126,12 @@ class EdgeSpec:
     stops: str
     sample_target: int = 25
     universe: tuple[str, ...] = field(default_factory=lambda: _INDEX_ETFS)
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: an edge declares EITHER an
+    # explicit ``universe`` OR a named ``universe_policy`` (with
+    # ``universe=()``), resolved to concrete tickers by the campaign runner at
+    # campaign start (as-of the discovery-window end). Mirrors
+    # optionsr.sleeves._spec.SystemSpec.
+    universe_policy: str | None = None
     # Optional explicit reason that overrides the generic computed one. Set it
     # when the standard structure-simulator / missing-data text would be
     # inaccurate -- e.g. a blocked-on-engine edge whose structure IS wired but
@@ -187,6 +175,19 @@ class EdgeSpec:
     generated: bool = False
 
     def __post_init__(self) -> None:
+        if self.universe_policy is not None:
+            if self.universe_policy not in UNIVERSE_POLICIES:
+                raise ValueError(
+                    f"{self.edge_id}: unknown universe_policy "
+                    f"{self.universe_policy!r} (allowed: {sorted(UNIVERSE_POLICIES)})"
+                )
+            if self.universe:
+                raise ValueError(
+                    f"{self.edge_id}: universe_policy and an explicit universe are "
+                    "mutually exclusive (policy specs carry universe=() until the "
+                    "campaign runner resolves them; "
+                    "SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10)"
+                )
         has_scalar = self.trigger_threshold is not None
         has_grid = self.trigger_threshold_grid is not None
         if has_scalar == has_grid:
@@ -328,7 +329,8 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
                 "on EMA-stack break — DOCUMENTED ONLY; the v1 campaign prices the "
                 "wired sim's own hold/exit semantics (spec.yaml exit_policy)"
             ),
-            universe=_CHAIN_ETFS,
+            universe=(),
+            universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
             # Deck intent for the debit vertical: buy ~delta-40 / sell ~delta-20 at
             # ~30 DTE. LIVE since PR-SIM-DV-FIX (the etch's "future engine PR"):
             # the runner passes these through to the debit_vertical sim, so the
@@ -383,7 +385,8 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
                 "+1 to +2 ATR — DOCUMENTED ONLY; the v1 campaign prices the wired "
                 "sim's own hold/exit semantics (spec.yaml exit_policy)"
             ),
-            universe=_CHAIN_ETFS,
+            universe=(),
+            universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
             # Deck intent for the OTM call debit spread: buy ~delta-30 / sell
             # ~delta-10 in a 10-20 DTE band (>= 3:1 reward profile noted as
             # documentation). Forwarded to the debit_vertical sim via the
@@ -438,7 +441,8 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
                 "v1 campaign prices the wired sim's own hold-to-expiry "
                 "intrinsic settlement (spec.yaml exit_policy)"
             ),
-            universe=_CHAIN_ETFS,
+            universe=(),
+            universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
             # Deck intent for the put credit spread: short ~|delta|-30 / long
             # ~|delta|-15 in a 7-14 DTE band around a ~10-DTE target ("out by
             # Wednesday of expiry week" — the weekly tenor). LIVE in this PR:

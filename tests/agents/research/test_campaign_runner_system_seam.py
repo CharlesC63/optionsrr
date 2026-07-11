@@ -284,3 +284,62 @@ def test_edge01_shaped_lake_flow_is_byte_identical_to_pre_seam_main(tmp_path: Pa
     runner = _make_runner(iv_loader=_edge01_iv_loader, artifact_dir=tmp_path / "art")
     result = runner.run(_hyp("EDGE-01-ivfcst-revert-short"), regime_conditioning=False)
     assert _pin_payload(result) == _EDGE01_LAKE_FLOW_PIN
+
+
+# -- universe policy (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10) --------------
+
+
+class TestUniversePolicyResolution:
+    def test_seed_table_policy_spec_resolves_before_downstream(self) -> None:
+        # EDGE-13's seed entry is policy-declared (universe=()); _resolve_spec
+        # must return a spec with concrete tickers and no residual policy.
+        seen: list[dt.date] = []
+
+        def resolver(on_date: dt.date) -> set[str]:
+            seen.append(on_date)
+            return {"aapl", "MSFT", "SPY"}
+
+        runner = _make_runner(universe_resolver=resolver)
+        spec = runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system")))
+        assert spec.universe == ("AAPL", "MSFT", "SPY")  # upper-cased, sorted
+        assert spec.universe_policy is None
+        assert seen == [_DISC[1]]  # resolved as-of the discovery-window end
+
+    def test_policy_resolution_cached_per_runner(self) -> None:
+        calls = {"n": 0}
+
+        def resolver(_on_date: dt.date) -> set[str]:
+            calls["n"] += 1
+            return {"SPY"}
+
+        runner = _make_runner(universe_resolver=resolver)
+        runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system")))
+        runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-14-raf-full-system")))
+        assert calls["n"] == 1, "same policy must resolve once per runner"
+
+    def test_agent_params_may_declare_policy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _register_toy_sys(monkeypatch)
+        params = dict(_TOY_SYSTEM_PARAMS)
+        del params["universe"]
+        params["universe_policy"] = "liquid_chain"
+        runner = _make_runner(universe_resolver=lambda _d: {"QQQ", "SPY"})
+        spec = runner._expand_universe_policy(runner._resolve_spec(_hyp("EDGE-toy-policy", params)))
+        assert spec.universe == ("QQQ", "SPY")
+        assert spec.universe_policy is None
+
+    def test_agent_params_unknown_policy_rejected(self) -> None:
+        params = dict(_TOY_SYSTEM_PARAMS)
+        del params["universe"]
+        params["universe_policy"] = "everything"
+        runner = _make_runner(universe_resolver=lambda _d: {"SPY"})
+        with pytest.raises(ValueError, match="unknown universe_policy"):
+            runner._resolve_spec(_hyp("EDGE-toy-bad-policy", params))
+
+    def test_empty_policy_resolution_fails_loud(self) -> None:
+        runner = _make_runner(universe_resolver=lambda _d: set())
+        with pytest.raises(ValueError, match="ZERO"):
+            runner._expand_universe_policy(
+                runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system"))
+            )

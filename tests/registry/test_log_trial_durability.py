@@ -285,6 +285,61 @@ def test_ancestry_check_refuses_after_reset(
     assert exc_info.value.code != 0, "ancestry guard must exit non-zero"
 
 
+
+def test_ancestry_check_tolerates_commit_durable_on_evidence_ref(
+    tmp_git_repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A last git_commit reachable from refs/heads/research-evidence is valid.
+
+    Squash-merge workflows orphan the session SHA a trial was recorded under;
+    a manifest restored from the evidence belt (the guard's own documented
+    reconciliation) records a commit that never joined HEAD's lineage but IS
+    durable on the evidence ref. The count is intact, so the increment must
+    proceed (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10 reconciliation
+    finding). A commit durable NOWHERE still refuses (previous test).
+    """
+    mod = _load()
+    manifest = tmp_git_repo / "optionsr_logs" / "trial_manifest.json"
+    lock = tmp_git_repo / "optionsr_logs" / "trial_manifest.json.lock"
+    monkeypatch.setattr(mod, "MANIFEST_PATH", manifest)
+    monkeypatch.setattr(mod, "LOCK_PATH", lock)
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_git_repo)
+    monkeypatch.setenv("OPTIONSRR_ACTIVITY_ROOT", str(tmp_path / "activity"))
+
+    head = _git(tmp_git_repo, "rev-parse", "HEAD").stdout.strip()
+    dummy = tmp_git_repo / "dummy_evidence_ref.txt"
+    dummy.write_text("advance HEAD", encoding="utf-8")
+    _git(tmp_git_repo, "add", "dummy_evidence_ref.txt")
+    _git(tmp_git_repo, "commit", "-m", "chore: session commit later orphaned by squash")
+    orphaned = _git(tmp_git_repo, "rev-parse", "HEAD").stdout.strip()
+
+    # The evidence belt captured the trial commit before the lineage diverged.
+    _git(tmp_git_repo, "update-ref", "refs/heads/research-evidence", orphaned)
+    _git(tmp_git_repo, "reset", "--hard", head)
+
+    manifest.write_text(
+        json.dumps(
+            {
+                "n": 1,
+                "history": [
+                    {"n": 1, "ts": "2026-06-16T00:00:00Z", "git_commit": orphaned, "caller": "test"}
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Must NOT refuse: the recorded commit is durable on the evidence ref and
+    # the working-tree n equals the durable max (nothing rewound).
+    mod.cmd_increment(cid="CAMP-evidence-restore")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    assert data["n"] == 2
+
+
 # ---------------------------------------------------------------------------
 # Test 5: regression-belt refusal (working-tree n < HEAD-committed n)
 # ---------------------------------------------------------------------------

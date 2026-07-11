@@ -171,6 +171,10 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     runner = EdgeCampaignRunner(
         discovery_window=_DISC,
         oos_window=_OOS,
+        # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: the seed entry is
+        # policy-declared; inject a hermetic resolver (fixture bars exist
+        # for SPY only, so {'SPY'} keeps the event surface identical).
+        universe_resolver=lambda _d: {"SPY"},
         system_loader=_duplicating_system_loader,
         chain_loader=lambda _t, _d: None,
         underlying_loader=lambda _t, _d: None,

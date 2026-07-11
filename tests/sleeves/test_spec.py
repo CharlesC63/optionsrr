@@ -80,11 +80,44 @@ def test_empty_spec_file_rejected(tmp_path: Path) -> None:
         load_system_spec(path)
 
 
-@pytest.mark.parametrize("field", sorted(set(_GOOD) - {"trigger_threshold"}))
+@pytest.mark.parametrize("field", sorted(set(_GOOD) - {"trigger_threshold", "universe"}))
 def test_every_field_is_required(field: str) -> None:
+    # trigger_threshold and universe each left this parametrization when their
+    # declared alternative landed (grid: PR-GATE-GRID-045; universe_policy:
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10) — both have dedicated
+    # exactly-one-of tests below.
     raw = dict(_GOOD)
     del raw[field]
     with pytest.raises(ValueError, match=f"missing required field '{field}'"):
+        validate_system_spec(raw)
+
+
+# --- universe policy (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10) ------------
+def test_universe_is_explicit_xor_policy() -> None:
+    # Neither declared -> rejected.
+    raw = dict(_GOOD)
+    del raw["universe"]
+    with pytest.raises(ValueError, match="exactly one of universe"):
+        validate_system_spec(raw)
+    # Both declared -> rejected.
+    with pytest.raises(ValueError, match="exactly one of universe"):
+        validate_system_spec(_spec(universe_policy="liquid_chain"))
+
+
+def test_universe_policy_spec_validates() -> None:
+    raw = dict(_GOOD)
+    del raw["universe"]
+    raw["universe_policy"] = "liquid_chain"
+    spec = validate_system_spec(raw)
+    assert spec.universe_policy == "liquid_chain"
+    assert spec.universe == ()
+
+
+def test_unknown_universe_policy_rejected() -> None:
+    raw = dict(_GOOD)
+    del raw["universe"]
+    raw["universe_policy"] = "everything_everywhere"
+    with pytest.raises(ValueError, match="unknown universe_policy"):
         validate_system_spec(raw)
 
 

@@ -41,9 +41,26 @@ import yaml
 
 from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
 
-__all__ = ["ENGINE_STRUCTURES", "SystemSpec", "load_system_spec", "validate_system_spec"]
+__all__ = [
+    "ENGINE_STRUCTURES",
+    "UNIVERSE_POLICIES",
+    "UNIVERSE_POLICY_LIQUID_CHAIN",
+    "SystemSpec",
+    "load_system_spec",
+    "validate_system_spec",
+]
 
 _BOOKS = frozenset({"H0", "H1", "H2", "H3"})
+
+# SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10 — named universe policies a spec may declare instead
+# of an explicit ticker list. ``liquid_chain`` = the constitutional research
+# universe (LOCK-048 D2 + Charter §6.1): chain-bearing per the strikes
+# coverage manifest AND liquid_priced, resolved as-of the campaign's
+# discovery-window end (optionsr.data.universe.resolve_liquid_chain_universe;
+# the resolution seam lives in the campaign runner — the sleeves layer never
+# touches the lake).
+UNIVERSE_POLICY_LIQUID_CHAIN = "liquid_chain"
+UNIVERSE_POLICIES: frozenset[str] = frozenset({UNIVERSE_POLICY_LIQUID_CHAIN})
 _TRIGGER_OPS = frozenset({">", "<", ">=", "<="})
 # fullmatch (not $-anchored match): a YAML block scalar can smuggle a trailing
 # newline past a $ anchor.
@@ -93,6 +110,11 @@ class SystemSpec:
     exit_policy: str
     mechanism_required: bool
     trigger_threshold_grid: tuple[float, ...] | None = None
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: a spec declares EITHER an explicit ticker list
+    # (``universe``) OR a named policy (``universe_policy``, resolved to
+    # concrete tickers at campaign start). Policy specs carry ``universe=()``
+    # until resolution.
+    universe_policy: str | None = None
 
     @property
     def primary_structure(self) -> str:
@@ -133,12 +155,29 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
             f"expected_events_per_year band must satisfy 0 < low <= high, got [{low}, {high}]"
         )
 
-    universe = _require(raw, "universe")
-    if not isinstance(universe, list | tuple) or not universe:
-        raise ValueError(f"universe must be a non-empty list of tickers, got {universe!r}")
-    for ticker in universe:
-        if not isinstance(ticker, str) or not _TICKER_RE.fullmatch(ticker):
-            raise ValueError(f"universe entry {ticker!r} is not an upper-case ticker symbol")
+    # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: exactly one of ``universe`` (explicit tickers) /
+    # ``universe_policy`` (named predicate, resolved at campaign start).
+    universe = raw.get("universe")
+    universe_policy = raw.get("universe_policy")
+    if (universe is None) == (universe_policy is None):
+        raise ValueError(
+            "exactly one of universe (explicit ticker list) / universe_policy "
+            "(named predicate, SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10) must be declared, got "
+            f"universe={universe!r} universe_policy={universe_policy!r}"
+        )
+    if universe_policy is not None:
+        if universe_policy not in UNIVERSE_POLICIES:
+            raise ValueError(
+                f"unknown universe_policy {universe_policy!r} "
+                f"(allowed: {sorted(UNIVERSE_POLICIES)})"
+            )
+        universe = ()
+    else:
+        if not isinstance(universe, list | tuple) or not universe:
+            raise ValueError(f"universe must be a non-empty list of tickers, got {universe!r}")
+        for ticker in universe:
+            if not isinstance(ticker, str) or not _TICKER_RE.fullmatch(ticker):
+                raise ValueError(f"universe entry {ticker!r} is not an upper-case ticker symbol")
 
     dataset = _require(raw, "dataset")
     expected_dataset = f"{SYSTEM_DATASET_PREFIX}{system_id}"
@@ -230,6 +269,7 @@ def validate_system_spec(raw: Mapping[str, Any]) -> SystemSpec:
         book=book,
         expected_events_per_year=(low, high),
         universe=tuple(str(t) for t in universe),
+        universe_policy=universe_policy,
         dataset=dataset,
         trigger_column=trigger_column,
         trigger_op=trigger_op,

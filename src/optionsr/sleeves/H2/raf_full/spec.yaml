@@ -28,32 +28,24 @@ book: H2
 # REALIZED events/yr (LOCK-027 §3); the campaign measures the actual count.
 expected_events_per_year: [15, 60]
 
-# The 22-ETF chain universe — pinned equal to optionsr.data.orats_lake
-# .CHAIN_UNIVERSE by tests/sleeves/H2/test_raf_full_spec.py (single
-# names carry no chains in the lake).
-universe:
-  - SPY
-  - QQQ
-  - IWM
-  - DIA
-  - XLB
-  - XLC
-  - XLE
-  - XLF
-  - XLI
-  - XLK
-  - XLP
-  - XLRE
-  - XLU
-  - XLV
-  - XLY
-  - SMH
-  - GDX
-  - XBI
-  - KRE
-  - ITB
-  - IYR
-  - XOP
+# Universe BY POLICY (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10, re-etch): the
+# constitutional research universe — chain-bearing per the strikes coverage
+# manifest (LOCK-048 D2, ratified 2026-07-10) AND liquid_priced (Charter
+# §6.1), resolved to concrete tickers as-of each campaign's discovery-window
+# end by the campaign runner (never inside the sleeves layer). Pinned by
+# tests/sleeves/H2/test_raf_full_spec.py. Supersedes the
+# original 22-ETF explicit list, whose sole recorded rationale — "single
+# names carry no chains in the lake" — was falsified by the SMV strikes
+# transcode (8,000+ chain-bearing tickers). Campaigns DID observe data under
+# the original prereg (the full per-system history and the data-peek
+# disclosure live in the amendment record
+# optionsr_logs/decisions/SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10.md);
+# per the SQUEEZE_ULTRA_GRID_AMENDMENT_2026-06-12 precedent this etch edit is
+# a trial-consuming act, counted in the trial manifest with the record id as
+# cid. The expected_events_per_year band above
+# was declared against the original 22-name subset and is retained as
+# provenance; the gate annualizes by REALIZED events/yr (LOCK-027 §3).
+universe_policy: liquid_chain
 
 dataset: system:raf_full
 trigger_column: system_score
