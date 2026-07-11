@@ -17,8 +17,9 @@ to the exact date window, and normalises the IV scale.
 
 Two entry points:
 
-* :func:`load_iv` — any of the eight EOD datasets
-  (``cores dailies hvs ivrank monies_forecast monies_implied strikes summaries``).
+* :func:`load_iv` — any of the nine EOD datasets
+  (``cores dailies hvs ivrank monies_forecast monies_implied strikes summaries``
+  plus the chain-derived ``iv_surface``, LOCK-048 am-001 A3 / P1.3).
 * :func:`load_chain` — convenience wrapper for ``dataset="strikes"`` (the option
   chain), guarded to the predicate-derived chain-bearing universe (LOCK-048 D2,
   RATIFIED 2026-07-10): a ticker is chain-bearing iff it has at least one
@@ -91,13 +92,20 @@ logger = logging.getLogger("optionsr.data.orats_lake")
 LAKE_BUCKET = CANONICAL_BUCKET
 LAKE_OUT = f"s3://{LAKE_BUCKET}/historical/"
 
-#: The eight EOD datasets materialised for the chain universe (audit 2026-06-08).
+#: The eight vendor EOD datasets materialised for the chain universe (audit
+#: 2026-06-08) plus ``iv_surface`` — chain-DERIVED per (ticker, trade_date)
+#: from the transcoded strikes lake (LOCK-048 am-001 A3, P1.3). ``iv_surface``
+#: is decimals throughout, versioned via ``derivation_version`` in
+#: ``orats/_manifests/iv_surface_universe.parquet``, and its ``iv_pctile_1y``
+#: is NaN until 252 trailing observations exist (the warm-up rule). It is
+#: never written into the frozen ``cores``/``summaries`` vendor datasets.
 DATASETS: frozenset[str] = frozenset(
     {
         "cores",
         "dailies",
         "hvs",
         "ivrank",
+        "iv_surface",
         "monies_forecast",
         "monies_implied",
         "strikes",

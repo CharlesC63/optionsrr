@@ -48,6 +48,12 @@ class SourceSchema(BaseModel):
             trading days have no event.
         derived: ``True`` for ``gex_real`` and ``vix_slope`` — the writer
             never produces objects for derived sources.
+        allow_all_nan_columns: Required columns that may legitimately be
+            100% NaN within a single month partition, exempted from the
+            all-NaN fail-loud check. Used by ``iv_surface`` (P1.3): the
+            warm-up rule makes ``iv_pctile_1y`` structurally all-NaN for a
+            ticker's first ~12 months, and sparse single-name chains can
+            yield whole months without a derivable ATM node or skew.
         query_mode: ORATS API query semantics for this source (PR-Q.2.5).
 
             ``"range"`` — the endpoint accepts a comma-separated
@@ -76,6 +82,7 @@ class SourceSchema(BaseModel):
     primary_key: tuple[str, ...]
     sparse: bool = False
     derived: bool = False
+    allow_all_nan_columns: tuple[str, ...] = ()
     query_mode: Literal["range", "per_day", "ticker_only"] = "range"
 
 
@@ -353,6 +360,55 @@ _VIX_SLOPE = SourceSchema(
 )
 
 
+# Lake-derived datasets with a dedicated chartered writer (1) ---------------
+
+_IV_SURFACE = SourceSchema(
+    # Chain-DERIVED from the transcoded strikes lake (LOCK-048 am-001 A3;
+    # P1.3). NOT an ORATS REST source: deliberately absent from RAW_SOURCES /
+    # DERIVED_SOURCES / ALL_SOURCES so the retired REST driver
+    # (scripts/backfill_orats.py) can never enumerate it. Sole writer:
+    # optionsr.ingest.orats.iv_surface via scripts/ingest/derive_iv_surface.py.
+    # ``derived`` stays False: unlike gex_real/vix_slope this source HAS a
+    # writer that must pass validate_dataframe.
+    name="iv_surface",
+    endpoint="derived",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "atm_iv_30d",
+        "atm_iv_60d",
+        "atm_iv_90d",
+        "skew_30d",
+        "term_slope_30_90",
+        "iv_pctile_1y",
+        "n_expiries_used_30d",
+        "atm_support_30d",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "atm_iv_30d": "float64",  # decimal (never the cores percent scale)
+        "atm_iv_60d": "float64",
+        "atm_iv_90d": "float64",
+        "skew_30d": "float64",  # 25-delta putIV - callIV at the 30d node, decimal
+        "term_slope_30_90": "float64",
+        "iv_pctile_1y": "float64",  # 0-100; NaN until 252 trailing obs (warm-up rule)
+        "n_expiries_used_30d": "int64",
+        "atm_support_30d": "int64",
+    },
+    primary_key=("trade_date", "ticker"),
+    # Warm-up months are all-NaN iv_pctile_1y BY DESIGN; sparse single-name
+    # chains can produce whole months without an ATM node or a two-sided skew.
+    allow_all_nan_columns=(
+        "atm_iv_30d",
+        "atm_iv_60d",
+        "atm_iv_90d",
+        "skew_30d",
+        "term_slope_30_90",
+        "iv_pctile_1y",
+    ),
+)
+
+
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
@@ -389,6 +445,7 @@ _REGISTRY: Final[dict[str, SourceSchema]] = {
     "splits": _SPLITS,
     "gex_real": _GEX_REAL,
     "vix_slope": _VIX_SLOPE,
+    "iv_surface": _IV_SURFACE,
 }
 
 
@@ -396,7 +453,8 @@ def get_schema(source: str) -> SourceSchema:
     """Return the column contract for ``source``.
 
     Raises:
-        KeyError: if ``source`` is not one of the 13 LOCK-009 v2 sources.
+        KeyError: if ``source`` is not one of the 13 LOCK-009 v2 sources or
+            the ``iv_surface`` lake-derived dataset (LOCK-048 am-001 A3).
     """
     if source not in _REGISTRY:
         raise KeyError(f"unknown ORATS source {source!r}; valid: {sorted(_REGISTRY.keys())}")
@@ -459,6 +517,8 @@ def validate_dataframe(df: pd.DataFrame, source: str) -> None:
         for col in schema.required_columns:
             if col in ("trade_date", "ticker", "ex_date", "report_date"):
                 continue
+            if col in schema.allow_all_nan_columns:
+                continue  # structurally NaN-able (e.g. iv_surface warm-up months)
             if df[col].isna().all():
                 raise SchemaValidationError(f"{source}: column {col!r} is 100% NaN")
 

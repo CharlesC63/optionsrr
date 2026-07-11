@@ -1,0 +1,69 @@
+{
+  "acceptance_thresholds": {
+    "atm_iv_30d": {
+      "median_abs_diff": 0.015,
+      "pearson_r": 0.97
+    },
+    "atm_iv_60d": {
+      "median_abs_diff": 0.015,
+      "pearson_r": 0.97
+    },
+    "atm_iv_90d": {
+      "median_abs_diff": 0.018,
+      "pearson_r": 0.96
+    },
+    "iv_pctile_1y": {
+      "median_abs_diff": 8.0,
+      "pearson_r": 0.9
+    },
+    "skew_30d": {
+      "median_abs_diff": 0.015,
+      "pearson_r": 0.85
+    },
+    "term_slope_30_90": {
+      "median_abs_diff": 0.012,
+      "pearson_r": 0.9
+    }
+  },
+  "consistency": {
+    "n_rows": 0,
+    "n_tickers": 0,
+    "rates": {},
+    "tickers": []
+  },
+  "consistency_hard_fail_multiplier": 3.0,
+  "consistency_stated_rates": {
+    "atm_iv_30d_range_violation_rate": 0.005,
+    "atm_support_low_rate": 0.2,
+    "term_slope_outlier_rate": 0.01
+  },
+  "consistency_window": [
+    "2022-01-01",
+    "2026-07-31"
+  ],
+  "failures": [
+    "golden[SPY]: no frozen vendor cores ground truth found",
+    "golden[QQQ]: no frozen vendor cores ground truth found",
+    "consistency: empty 25-ticker sample \u2014 nothing derivable locally"
+  ],
+  "generated_at_utc": "2026-07-11T07:34:56.415975Z",
+  "golden": {
+    "QQQ": {
+      "columns": {},
+      "n_joined": 0,
+      "source": "frozen_rest_cache"
+    },
+    "SPY": {
+      "columns": {},
+      "n_joined": 0,
+      "source": "frozen_rest_cache"
+    }
+  },
+  "golden_window": [
+    "2021-12-01",
+    "2026-05-31"
+  ],
+  "passed": false,
+  "spec": "P1.3 / C-0 (RESEARCH_COMPLETE; LOCK-048 am-001 A3.3)",
+  "warnings": []
+}

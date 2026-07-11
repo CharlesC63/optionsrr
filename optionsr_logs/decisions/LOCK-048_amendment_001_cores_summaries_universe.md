@@ -1,8 +1,10 @@
-# LOCK-048 amendment 001 — strikes-derived IV surface + data-ingress doctrine (DRAFT v3)
+# LOCK-048 amendment 001 — strikes-derived IV surface + data-ingress doctrine (v3)
 
-**Status:** DRAFT — staged by the build session 2026-07-10 (D55 seam, LOCK-048
-precedent); awaiting operator review, hand-commit into
-`optionsr_logs/decisions/`, lock_manifest.txt append, and `proceed GATE 3`.
+**Status:** RATIFIED — operator hand-commit 2026-07-11 (`ae49d36`: moved from
+`_staging/`, manifest hash appended — GATE 3 part a). This status line was
+mechanically updated from the staged DRAFT header in the same PR that ships
+the authorized P1.3 work (operator merge ratifies the byte change; manifest
+hash re-pinned in the same commit — the LOCK-046/grid-amendment precedent).
 
 **Amends:** LOCK-048 (RATIFIED 2026-07-10, b11201e). Additive; no LOCK-048
 decision is modified or retracted.

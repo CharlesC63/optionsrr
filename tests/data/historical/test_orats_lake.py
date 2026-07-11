@@ -173,6 +173,7 @@ class TestGuards:
             "dailies",
             "hvs",
             "ivrank",
+            "iv_surface",  # chain-derived (LOCK-048 am-001 A3, P1.3)
             "monies_forecast",
             "monies_implied",
             "strikes",
