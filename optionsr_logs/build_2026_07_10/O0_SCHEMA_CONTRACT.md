@@ -97,3 +97,38 @@ SPY 2024-01-05 exp 2024-02-16 strike 466: C delta 0.610937, P delta −0.389063
   present.
 - R5 liquidity gate inputs (open_interest, volume, bid, ask per side) — present in
   the long schema; the pivot must be EXTENDED (O-5) to carry per-leg OI/volume.
+
+---
+
+## Addendum — SMV_HEADER_V1, the 37-column vintage header (O-3b / P1.2, 2026-07-11)
+
+The O-3 deep run (completed 2026-07-10 15:18) recorded **3,629 days failed on
+header drift**: every trading day 2007 → ~mid-2021 carries a 37-column header
+(the remaining ~79 failures are the separately-tracked truncated mirror zips).
+Probed live on `ORATS_SMV_Strikes_20070103.zip`: the vintage header is EXACTLY
+the modern 39-column pin minus the two OPRA symbol columns —
+
+```
+V1 = V2 − {cOpra, pOpra}       # order otherwise identical, verified programmatically
+```
+
+**Pinned as `SMV_HEADER_V1`** (strikes_transcode.py; exact-match only — any
+other shape still refuses). V1 mapping to the lake schema:
+
+- `cOpra`/`pOpra` are injected as **nulls** after parse (the directive's
+  "absent fields null"), so `transform_day` is unchanged.
+- `_lake_ticker`'s OPRA-root re-keying falls back to the CSV ticker for every
+  V1 row. Empirical soundness (2015-06-01 + 2019-06-03 probes): vintage files
+  key index sub-roots as DISTINCT tickers (`RUTH`, `SPXPM`, …) and SPX shows
+  **zero** (expiry, strike) PK duplicates — the modern-era SPX/SPXW collision
+  does not exist in V1 files. The keep-highest-OI residual dedup remains the
+  loud backstop.
+- Each staged day records `header_version` (1|2) in its sidecar entry
+  (additive field) for the P1.5 audit.
+
+**Heal-on-resume fix shipped with it:** months marked `complete` with
+non-empty `days_failed` previously SKIPPED on re-run (contradicting the
+sidecar contract's documented retry behavior — all 207 failure months were in
+that state). The month gate now re-opens such months so failures retry on
+every resume; a still-broken day (e.g. the ~79 truncated zips awaiting the
+operator re-mirror) just re-records.

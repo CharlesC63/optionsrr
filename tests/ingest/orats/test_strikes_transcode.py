@@ -399,3 +399,96 @@ def test_unparseable_copra_falls_back_to_csv_ticker() -> None:
     row["cOpra"] = "not-an-opra-symbol"
     out = transform_day(read_smv_zip(_smv_zip_bytes([row])))
     assert set(out["ticker"]) == {"AAA"}
+
+
+# --------------------------------------------------------------------------
+# O-3b / P1.2: the 37-col vintage header (SMV_HEADER_V1)
+# --------------------------------------------------------------------------
+
+
+def _smv_v1_zip_bytes(rows: list[dict[str, object]]) -> bytes:
+    """A vintage-header day zip: the SAME rows minus the OPRA symbol columns."""
+    from optionsr.ingest.orats.strikes_transcode import SMV_HEADER_V1
+
+    df = pd.DataFrame(rows, columns=list(SMV_HEADER))[list(SMV_HEADER_V1)]
+    csv_bytes = df.to_csv(index=False).encode()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("ORATS_SMV_Strikes_test.csv", csv_bytes)
+    return buf.getvalue()
+
+
+def test_v1_header_is_modern_minus_opra() -> None:
+    from optionsr.ingest.orats.strikes_transcode import SMV_HEADER_V1
+
+    assert len(SMV_HEADER_V1) == 37
+    assert tuple(c for c in SMV_HEADER if c not in ("cOpra", "pOpra")) == SMV_HEADER_V1
+
+
+def test_v1_zip_parses_and_transforms_with_ticker_fallback(tmp_path: Path) -> None:
+    """A vintage day round-trips: OPRA columns injected as nulls, lake ticker
+    falls back to the CSV ticker, output byte-shape identical to a V2 day."""
+    rows = [
+        _smv_row("AAA", "1/3/2007", "2/16/2007", 95.0, delta=0.70),
+        _smv_row("BBB", "1/3/2007", "2/16/2007", 50.0, delta=0.55),
+    ]
+    v1 = read_smv_zip(_smv_v1_zip_bytes(rows))
+    assert v1.attrs["smv_header_version"] == 1
+    assert v1["cOpra"].isna().all() and v1["pOpra"].isna().all()
+    out = transform_day(v1)
+    assert set(out["ticker"]) == {"AAA", "BBB"}
+    assert len(out) == 4  # C + P per row
+    pk = ["trade_date", "ticker", "expir_date", "strike", "option_type"]
+    assert not out.duplicated(subset=pk).any()
+    # V2 parse of the same rows tags version 2
+    v2 = read_smv_zip(_smv_zip_bytes(rows))
+    assert v2.attrs["smv_header_version"] == 2
+    assert list(transform_day(v2).columns) == list(out.columns)
+
+
+def test_37_cols_with_wrong_names_still_refuses() -> None:
+    from optionsr.ingest.orats.strikes_transcode import SMV_HEADER_V1
+
+    rows = [_smv_row("AAA", "1/3/2007", "2/16/2007", 95.0)]
+    good = _smv_v1_zip_bytes(rows)
+    with zipfile.ZipFile(io.BytesIO(good)) as zf:
+        csv = zf.read(zf.namelist()[0]).decode()
+    assert csv.startswith(",".join(SMV_HEADER_V1[:3]))
+    drifted = csv.replace("smoothSmvVol", "smoothVol", 1)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("x.csv", drifted)
+    with pytest.raises(SchemaDriftError, match="drift"):
+        read_smv_zip(buf.getvalue())
+
+
+def test_staged_day_records_header_version(tmp_path: Path) -> None:
+    fake = _month_fixture()
+    # replace day 2 with a VINTAGE-header zip of the same rows
+    fake.objects["orats/smv_strikes/2024/ORATS_SMV_Strikes_20240103.zip"] = _smv_v1_zip_bytes(
+        [
+            _smv_row("AAA", "1/3/2024", "2/16/2024", 95.0, delta=0.69),
+            _smv_row("BBB", "1/3/2024", "2/16/2024", 50.0, delta=0.54),
+        ]
+    )
+    sidecar = _run(fake, tmp_path)
+    assert sidecar.complete
+    assert sidecar.days_staged["2024-01-02"]["header_version"] == 2
+    assert sidecar.days_staged["2024-01-03"]["header_version"] == 1
+
+
+def test_complete_month_with_failed_days_reopens_and_heals(tmp_path: Path) -> None:
+    """The heal-on-resume contract (O-3b): a month marked complete WITH failed
+    days re-opens on the next run; a healed source day stages and clears its
+    days_failed entry; a still-broken day just re-records."""
+    fake = _month_fixture()
+    good_day2 = fake.objects["orats/smv_strikes/2024/ORATS_SMV_Strikes_20240103.zip"]
+    fake.objects["orats/smv_strikes/2024/ORATS_SMV_Strikes_20240103.zip"] = b"PK\x03\x04broken"
+    first = _run(fake, tmp_path)
+    assert first.complete and list(first.days_failed) == ["2024-01-03"]
+    # source day heals (e.g. operator re-mirror); a PLAIN re-run must retry it
+    fake.objects["orats/smv_strikes/2024/ORATS_SMV_Strikes_20240103.zip"] = good_day2
+    second = _run(fake, tmp_path)
+    assert second.complete
+    assert second.days_failed == {}
+    assert sorted(second.days_staged) == ["2024-01-02", "2024-01-03"]
