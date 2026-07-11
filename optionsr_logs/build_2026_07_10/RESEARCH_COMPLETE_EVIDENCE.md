@@ -140,3 +140,36 @@ break `lock_integrity` and re-open the pre-registration:
 Also pinned-by-prereg: `edge_backlog._CHAIN_ETFS` (the legacy system-primary
 backlog entries' campaign universe) + its equality tests. Comments on all are
 rewritten to state the pin is pre-registration, not universe doctrine.
+
+---
+
+## P1.1 — Bars repoint + resume COMPLETE (2026-07-11, rc=0)
+
+Repoint: PR #219 (own-bucket mirror `massive/us_stocks_sip/day_aggs_v1`,
+endpoint "" = AWS chain; floor 2016-07-05). Run: `--start 2020-01-01
+--end 2022-01-31` (both target years < end.year → markers stamp).
+
+```
+2026-07-11 07:15:45,753 INFO bars backfill done: years=[2020, 2021, 2022] skipped=[] written=21027 unchanged=14673 rows=7495035 | manifest=127662 | budget={'requests': 185074, 'max_requests': 300000, 'bytes_moved': 2753904155, 'max_bytes': 214748364800}
+```
+
+Marker listing (live S3, post-run):
+
+```
+year=2016.done year=2017.done year=2018.done year=2019.done year=2020.done
+year=2021.done year=2022.done year=2023.done year=2024.done year=2025.done
+```
+
+(2026 = the current/end year — never marked by design; its partitions are
+current to the mirror edge and re-verified on every run.)
+
+Per-year by-ticker partition counts (from `_manifests/massive-stocks.sha256`,
+127,662 entries):
+
+```
+2016: 8844  2017: 9452  2018: 9641  2019: 9895  2020: 10574  2021: 13149
+2022: 13323 2023: 13040 2024: 12642 2025: 13418 2026: 13682
+```
+
+Mid-pass heal verified: FENC (the 2020 stop ticker) and ZTS (post-FENC
+alphabet) both now carry 2020.parquet + 2021.parquet.
