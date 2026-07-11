@@ -22,13 +22,20 @@ lake:
   corpactions_prefix: massive-stocks/corpactions   # CHANGED from "corpactions"
   manifest_key: _manifests/massive-stocks.sha256   # NEW (LOCK-045 §4.1/§4.4)
   storage_class: INTELLIGENT_TIERING       # NEW — Path A enforcement (K42)
-  # Account GET-entitlement floor on the Massive flat-files (recon 2026-06-17):
-  # pre-2016-06-20 keys exist (LIST) but GET returns HTTP 403. The lake floor is
-  # this date; ingest never requests pre-floor days.
-  floor_date: 2016-06-20                    # UNCHANGED
+  # Lake floor = the OWN-BUCKET raw mirror's first day (2016-07-05; the mirror
+  # is verified gap-free 2016-07-05 -> 2026-07-02 vs the NYSE calendar,
+  # BUCKET_STUDY.md). Ingest never requests pre-floor days; a missing key
+  # INSIDE the floor range fails loud (mirror corruption, never a skip).
+  floor_date: 2016-07-05                    # was 2016-06-20 (vendor entitlement floor)
 
-source:                                     # UNCHANGED block
-  endpoint: https://files.massive.com   # vendor flat-file S3 (MASSIVE_S3_* creds)
-  bucket: flatfiles
-  day_aggs_prefix: us_stocks_sip/day_aggs_v1
-  rest_base: https://api.massive.com     # corporate actions (MASSIVE_API_KEY)
+# P1.1 (RESEARCH_COMPLETE, operator-ruled bucket-only doctrine; rail R8): the
+# by-ticker conversion sources the operator-mirrored RAW day files on OUR OWN
+# research bucket — no vendor endpoint on the research path. An empty endpoint
+# selects the standard AWS credential chain ('optionsrr' profile). The vendor
+# coordinates (files.massive.com / flatfiles / api.massive.com + MASSIVE_* env
+# keys) return ONLY in the future paper/live phase, configured explicitly here.
+source:
+  endpoint: ""                              # own-account S3 (research phase)
+  bucket: optionsrr-703-research-569016464204  # canonical bucket — see src/optionsr/lib/buckets.py + LOCK-045 am-003
+  day_aggs_prefix: massive/us_stocks_sip/day_aggs_v1
+  rest_base: ""                             # corp-actions REST retired from the research path (R8)
