@@ -9389,3 +9389,21 @@ verify). 25-agent adversarial review: 15 confirmed findings (1 BLOCKER —
 e2e tests hitting the live resolver — plus stale citations, cwd-relative
 cache path, disclosure gaps), ALL remediated. 1,508 tests green; drift gate
 green; e2e hermetic under masked AWS creds.
+
+## 2026-07-11 — merges + P1 launched
+
+Operator merged (at instruction, via gh): #216 promotion hold, #217 P0.4
+ETF-remnant retirement, #218 charter re-etch (= SYSTEM_UNIVERSE_POLICY_
+AMENDMENT ratified), #219 P1.1 bars repoint, #220 O-3b vintage header.
+**O-3 finding:** the deep transcode COMPLETED 2026-07-10 15:18 but 3,629 days
+(2007→mid-2021 — the whole deep window) failed on the 37-col vintage header;
+plus ~79 truncated-zip days. **P1.1 RUNNING** (`p11_bars_resume`, log
+build_2026_07_10/p11_bars_resume.log): own-mirror source (endpoint ""), 2020
+resume + 2021 + markers via --end 2022-01-31. **O-3b RUNNING** (`o3b_retry`,
+log o3b_vintage_retry.log): SMV_HEADER_V1 pinned (= V2 minus cOpra/pOpra,
+nulls injected, ticker-fallback identity — vintage files carry distinct
+sub-root tickers, zero SPX PK dups in probes), heal-on-resume month gate
+fixed (207 complete-with-failures months were being skipped), header_version
+recorded per staged day for P1.5. Live smoke: 2007-01-03 = 195,842 lake rows
+/ 3,001 tickers / 0 PK dups; retry engaged at ~2 days/sec. Next: P1.3
+iv_surface (GATE 3 hand-commit pending), P1.4 registries, P1.5 audit harness.
