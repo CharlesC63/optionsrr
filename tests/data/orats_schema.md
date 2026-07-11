@@ -45,6 +45,16 @@ Re-run after any schema or parser change. Hash-pinned in
 | `hv_90d` | `hist/hvs` | `hvs` |
 | `hv_180d` | `hist/hvs` | `hvs` |
 | `hv_360d` | `hist/hvs` | `hvs` |
+| `trade_date` | `derived` | `iv_surface` |
+| `ticker` | `derived` | `iv_surface` |
+| `atm_iv_30d` | `derived` | `iv_surface` |
+| `atm_iv_60d` | `derived` | `iv_surface` |
+| `atm_iv_90d` | `derived` | `iv_surface` |
+| `skew_30d` | `derived` | `iv_surface` |
+| `term_slope_30_90` | `derived` | `iv_surface` |
+| `iv_pctile_1y` | `derived` | `iv_surface` |
+| `n_expiries_used_30d` | `derived` | `iv_surface` |
+| `atm_support_30d` | `derived` | `iv_surface` |
 | `trade_date` | `hist/ivrank` | `ivrank` |
 | `ticker` | `hist/ivrank` | `ivrank` |
 | `iv_rank` | `hist/ivrank` | `ivrank` |
@@ -553,6 +563,13 @@ bible covers this set.
 
 - **Schema constant:** `_GEX_REAL`
 - **Persisted columns:** ['gex_call', 'gex_put', 'gex_total', 'ticker', 'trade_date']
+- **Primary key:** `(trade_date, ticker)`
+- **Note:** computed from one or more raw endpoints; no live probe required.
+
+### `iv_surface` (derived)
+
+- **Schema constant:** `_IV_SURFACE`
+- **Persisted columns:** ['atm_iv_30d', 'atm_iv_60d', 'atm_iv_90d', 'atm_support_30d', 'iv_pctile_1y', 'n_expiries_used_30d', 'skew_30d', 'term_slope_30_90', 'ticker', 'trade_date']
 - **Primary key:** `(trade_date, ticker)`
 - **Note:** computed from one or more raw endpoints; no live probe required.
 
