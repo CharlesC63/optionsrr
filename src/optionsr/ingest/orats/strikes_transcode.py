@@ -41,8 +41,11 @@ Write mechanics (rail R3 — parquet cannot be appended in place):
 Rails: every S3 call is charged against an :class:`optionsr.lib.s3_budget.S3Budget`
 BEFORE it is issued (R4 — overruns HALT, never degrade); a ``forbid`` date range
 makes a mis-configured deep-backfill process refuse to touch the live working
-window (R3 collision guard); the 38-column SMV header is compared literally and
-any drift is a hard error (O-0 schema-drift guard).
+window (R3 collision guard); the SMV header is compared literally against the
+two pinned vendor vintages — the 39-column modern form (V2, ~mid-2021+) and
+the 37-column vintage form (V1, 2007→~mid-2021, O-3b addendum: identical to V2
+minus the ``cOpra``/``pOpra`` OPRA symbols, which are injected as nulls) — and
+any other shape is a hard error (O-0 schema-drift guard).
 """
 
 from __future__ import annotations
@@ -72,6 +75,7 @@ from optionsr.lib.s3_budget import S3Budget
 
 __all__ = [
     "SMV_HEADER",
+    "SMV_HEADER_V1",
     "SchemaDriftError",
     "ForbiddenWindowError",
     "TranscodeSidecar",
@@ -95,6 +99,19 @@ SMV_HEADER: tuple[str, ...] = (
     "delta", "gamma", "theta", "vega", "rho", "phi", "driftlessTheta",
     "extVol", "extCTheo", "extPTheo", "spot_px", "trade_date",
 )  # fmt: skip
+
+#: Vintage SMV header (O-3b / P1.2 addendum to the O-0 pin; probed live
+#: 2026-07-11 on ORATS_SMV_Strikes_20070103.zip). The 2007→~mid-2021 vendor
+#: files carry EXACTLY the modern header minus the two OPRA symbol columns
+#: (``cOpra``/``pOpra``) — verified programmatically:
+#: ``[c for c in SMV_HEADER if c not in ("cOpra", "pOpra")] == SMV_HEADER_V1``.
+#: V1 frames get those two columns injected as nulls, so downstream is
+#: byte-identical in shape; :func:`_lake_ticker`'s OPRA-root re-keying then
+#: falls back to the CSV ticker for every V1 row (empirically sound: vintage
+#: files key index sub-roots as DISTINCT tickers — e.g. RUTH/SPXPM — and the
+#: 2015/2019 probes show ZERO (expiry, strike) PK duplicates under SPX; the
+#: keep-highest-OI residual dedup remains the loud backstop).
+SMV_HEADER_V1: tuple[str, ...] = tuple(c for c in SMV_HEADER if c not in ("cOpra", "pOpra"))
 
 _SMV_DATE_FORMAT = "%m/%d/%Y"
 _SMV_PREFIX = "orats/smv_strikes"
@@ -126,7 +143,7 @@ _OUT_ARROW_SCHEMA = pa.schema(
 
 
 class SchemaDriftError(RuntimeError):
-    """A daily CSV's header deviates from the pinned 38-column SMV contract."""
+    """A daily CSV's header deviates from BOTH pinned SMV vintages (39-col V2 / 37-col V1)."""
 
 
 class ForbiddenWindowError(RuntimeError):
@@ -181,8 +198,14 @@ def list_smv_zip_keys(
 def read_smv_zip(raw: bytes) -> pd.DataFrame:
     """Extract the single CSV from an SMV zip and parse it with pinned dtypes.
 
+    Accepts EXACTLY the two pinned vendor vintages: the modern
+    :data:`SMV_HEADER` (V2, 39 cols) or the vintage :data:`SMV_HEADER_V1`
+    (37 cols, O-3b) — V1 frames get ``cOpra``/``pOpra`` injected as nulls so
+    every downstream consumer sees one shape. The parsed frame carries
+    ``df.attrs["smv_header_version"]`` (1 or 2) for sidecar auditability.
+
     Raises:
-        SchemaDriftError: header differs from :data:`SMV_HEADER` in any way.
+        SchemaDriftError: header differs from BOTH pinned vintages in any way.
     """
     from pyarrow import csv as pacsv
 
@@ -194,33 +217,39 @@ def read_smv_zip(raw: bytes) -> pd.DataFrame:
 
     header_line = data.split(b"\n", 1)[0].decode("utf-8-sig").strip().rstrip(",")
     got = tuple(header_line.split(","))
-    if got != SMV_HEADER:
+    if got == SMV_HEADER:
+        version = 2
+    elif got == SMV_HEADER_V1:
+        version = 1
+    else:
         raise SchemaDriftError(
             f"SMV header drift: got {len(got)} cols {got[:6]}...; "
-            f"expected {len(SMV_HEADER)} cols (O-0 pin). Refusing to coerce."
+            f"expected the {len(SMV_HEADER)}-col modern (V2) or "
+            f"{len(SMV_HEADER_V1)}-col vintage (V1) O-0 pin. Refusing to coerce."
         )
 
-    numeric = {
-        c: pa.float64()
-        for c in SMV_HEADER
-        if c not in ("ticker", "cOpra", "pOpra", "expirDate", "trade_date", "residualRateData")
+    header = SMV_HEADER if version == 2 else SMV_HEADER_V1
+    string_cols = {
+        c: pa.string()
+        for c in ("ticker", "cOpra", "pOpra", "expirDate", "trade_date", "residualRateData")
+        if c in header
     }
+    numeric = {c: pa.float64() for c in header if c not in string_cols}
     table = pacsv.read_csv(
         io.BytesIO(data),
         convert_options=pacsv.ConvertOptions(
-            column_types={
-                "ticker": pa.string(),
-                "cOpra": pa.string(),
-                "pOpra": pa.string(),
-                "expirDate": pa.string(),
-                "trade_date": pa.string(),
-                "residualRateData": pa.string(),
-                **numeric,
-            },
+            column_types={**string_cols, **numeric},
             strings_can_be_null=True,
         ),
     )
-    return table.to_pandas()
+    df = table.to_pandas()
+    if version == 1:
+        # O-3b: inject the absent OPRA symbol columns as nulls; _lake_ticker's
+        # root extraction then falls back to the CSV ticker for every row.
+        df["cOpra"] = pd.Series([None] * len(df), dtype="object")
+        df["pOpra"] = pd.Series([None] * len(df), dtype="object")
+    df.attrs["smv_header_version"] = version
+    return df
 
 
 #: OPRA symbol = ROOT + YYMMDD + C|P + 8-digit strike-in-thousandths.
@@ -379,19 +408,21 @@ def _stage_day(
     day: dt.date,
     staging_dir: Path,
     budget: S3Budget,
-) -> tuple[Path, int, list[str]]:
-    """Download + transform + atomically stage one day. Returns (path, rows, tickers)."""
+) -> tuple[Path, int, list[str], int]:
+    """Download + transform + atomically stage one day. Returns (path, rows, tickers, header_version)."""
     budget.charge(requests=1)
     head = client.head_object(Bucket=bucket, Key=key)
     budget.charge(requests=1, nbytes=int(head["ContentLength"]))
     body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
 
-    day_df = transform_day(read_smv_zip(body))
+    raw_df = read_smv_zip(body)
+    header_version = int(raw_df.attrs.get("smv_header_version", 2))
+    day_df = transform_day(raw_df)
     table = pa.Table.from_pandas(day_df, schema=_OUT_ARROW_SCHEMA, preserve_index=False)
     out_path = staging_dir / f"day_{day.strftime('%Y%m%d')}.parquet"
     _atomic_write_parquet(table, out_path)
     tickers = sorted(day_df["ticker"].unique().tolist())
-    return out_path, len(day_df), tickers
+    return out_path, len(day_df), tickers, header_version
 
 
 def _iter_ticker_slices(table: pa.Table) -> Iterator[tuple[str, pa.Table]]:
@@ -454,9 +485,24 @@ def run_month(
         else TranscodeSidecar(month=month_str)
     )
     day_keys = {d.isoformat() for d in days}
-    if sidecar.complete and day_keys <= (set(sidecar.days_staged) | set(sidecar.days_failed)):
+    if (
+        sidecar.complete
+        and not (set(sidecar.days_failed) & day_keys)
+        and day_keys <= set(sidecar.days_staged)
+    ):
         logger.info("strikes_transcode: %s already complete — skip", month_str)
         return sidecar
+    if sidecar.complete and (set(sidecar.days_failed) & day_keys):
+        # O-3b: a month previously marked complete WITH failed days re-opens so
+        # the failures retry on every resume — the sidecar contract's promised
+        # heal-on-resume behavior (a still-broken day just re-records; a
+        # healed source day stages and clears its days_failed entry).
+        logger.info(
+            "strikes_transcode: %s reopened — %d failed day(s) to retry",
+            month_str,
+            len(set(sidecar.days_failed) & day_keys),
+        )
+        sidecar.complete = False
     if sidecar.complete:
         # New day zips appeared for a month previously marked complete (e.g. a
         # top-up run in the current month): re-open it. Assembly regenerates
@@ -473,7 +519,7 @@ def run_month(
         if staged and (staging_dir / staged["file"]).exists():
             continue
         try:
-            path, n_rows, day_tickers = _stage_day(
+            path, n_rows, day_tickers, header_version = _stage_day(
                 client,
                 bucket=bucket,
                 key=zip_keys[day],
@@ -499,6 +545,10 @@ def run_month(
             "file": path.name,
             "rows": n_rows,
             "n_tickers": len(day_tickers),
+            # O-3b auditability: which pinned vendor header parsed this day
+            # (1 = 37-col vintage, 2 = 39-col modern). Additive field; older
+            # sidecar entries simply lack it.
+            "header_version": header_version,
         }
         sidecar.save(staging_dir)
         logger.info(
