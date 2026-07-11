@@ -1,11 +1,15 @@
-"""config: universe assembly = CHAIN_UNIVERSE + operator watchlist."""
+"""config: radar assembly = DEFAULT_RADAR_TICKERS + operator watchlist."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from optionsr.dashboard.backend.config import ScanConfig, load_config, load_watchlist
-from optionsr.data.orats_lake import CHAIN_UNIVERSE
+from optionsr.dashboard.backend.config import (
+    DEFAULT_RADAR_TICKERS,
+    ScanConfig,
+    load_config,
+    load_watchlist,
+)
 
 
 def test_load_watchlist_missing_file(tmp_path: Path) -> None:
@@ -48,9 +52,9 @@ def test_cadence_garbage_names_the_env_var(tmp_path: Path) -> None:
         )
 
 
-def test_load_config_merges_chain_universe(tmp_path: Path) -> None:
+def test_load_config_merges_default_radar_and_watchlist(tmp_path: Path) -> None:
     path = tmp_path / "wl.yaml"
-    path.write_text("tickers: [ARKK, SPY]\n")  # SPY already in the chain universe
+    path.write_text("tickers: [ARKK, SPY]\n")  # SPY already in the default radar set
     config = load_config(
         {
             "DASHBOARD_WATCHLIST": str(path),
@@ -58,11 +62,22 @@ def test_load_config_merges_chain_universe(tmp_path: Path) -> None:
             "DASHBOARD_CADENCE_SECONDS": "30",
         }
     )
-    assert set(CHAIN_UNIVERSE) <= set(config.universe)
-    assert len(config.universe) == len(CHAIN_UNIVERSE) + 1  # ARKK added, SPY deduped
+    assert set(DEFAULT_RADAR_TICKERS) <= set(config.universe)
+    assert len(config.universe) == len(DEFAULT_RADAR_TICKERS) + 1  # ARKK added, SPY deduped
     assert config.universe[-1] == "ARKK"
     assert config.cadence_seconds == 30
     assert config.cache_root == tmp_path / "cache"
+
+
+def test_default_radar_is_decoupled_from_retired_chain_universe() -> None:
+    # The radar default is a UI watchlist. It deliberately does NOT import the
+    # retired-as-universe orats_lake.CHAIN_UNIVERSE (LOCK-048 D2 / P0.4) — but
+    # today it covers the same 22 legacy ETF names, pinned here so an
+    # accidental divergence is a conscious decision, not a typo.
+    from optionsr.data.orats_lake import CHAIN_UNIVERSE
+
+    assert set(DEFAULT_RADAR_TICKERS) == set(CHAIN_UNIVERSE)
+    assert len(DEFAULT_RADAR_TICKERS) == 22
 
 
 def test_cadence_floor() -> None:

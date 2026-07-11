@@ -1,11 +1,12 @@
-"""Hermetic tests for the predicate-derived chain universe (LOCK-048 D2 staged draft).
+"""Hermetic tests for the predicate-derived chain universe (LOCK-048 D2, ratified).
 
-Covers ``optionsr.data.orats_lake.chain_bearing_tickers`` and the replaced
-``strikes`` membership gate: the legacy 22-ETF ``CHAIN_UNIVERSE`` floor
-short-circuits with NO S3 client; manifest-covered tickers are admitted;
-genuinely-absent chains still raise ``NonChainTickerError``; a manifest read
-failure fails SOFT (warning + fallback to ``CHAIN_UNIVERSE`` only — the
-pre-expansion behaviour). No live S3 / network: the coverage manifest
+Covers ``optionsr.data.orats_lake.chain_bearing_tickers`` and the ``strikes``
+membership gate: membership is EXACTLY the coverage-manifest tickers (the
+legacy 22-ETF floor is retired — P0.4 of the RESEARCH_COMPLETE directive);
+manifest-covered tickers are admitted; genuinely-absent chains raise
+``NonChainTickerError``; a manifest read failure raises
+``StrikesUniverseManifestError`` (fail-LOUD — no roster fallback) and poisons
+no cache. No live S3 / network: the coverage manifest
 (``orats/_manifests/strikes_universe.parquet``) is fake parquet bytes served by
 an in-memory client.
 """
@@ -13,7 +14,6 @@ an in-memory client.
 from __future__ import annotations
 
 import io
-import logging
 from datetime import date
 from pathlib import Path
 
@@ -22,8 +22,8 @@ import pytest
 
 from optionsr.data import orats_lake
 from optionsr.data.orats_lake import (
-    CHAIN_UNIVERSE,
     NonChainTickerError,
+    StrikesUniverseManifestError,
     chain_bearing_tickers,
     load_chain,
     load_iv,
@@ -102,8 +102,8 @@ class _FakeS3:
 
 def _boom_factory() -> object:
     raise AssertionError(
-        "S3 client factory must NOT be invoked — CHAIN_UNIVERSE tickers "
-        "short-circuit membership without a manifest read"
+        "S3 client factory must NOT be invoked — non-strikes datasets never "
+        "consult chain membership (no manifest read)"
     )
 
 
@@ -111,12 +111,16 @@ def _boom_factory() -> object:
 
 
 class TestChainBearingTickers:
-    def test_union_of_legacy_floor_and_manifest(self) -> None:
+    def test_membership_is_exactly_the_manifest(self) -> None:
+        # P0.4 / LOCK-048 D2: no roster union — the manifest IS the universe.
         fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["AAPL", "TSLA"])})
         got = chain_bearing_tickers(client_factory=lambda: fake)
-        assert CHAIN_UNIVERSE <= got
-        assert {"AAPL", "TSLA"} <= got
-        assert len(got) == len(CHAIN_UNIVERSE) + 2
+        assert got == frozenset({"AAPL", "TSLA"})
+
+    def test_etfs_are_admitted_via_manifest_like_any_ticker(self) -> None:
+        fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["SPY", "AAPL"])})
+        got = chain_bearing_tickers(client_factory=lambda: fake)
+        assert got == frozenset({"SPY", "AAPL"})
 
     def test_cached_per_process_single_manifest_read(self) -> None:
         fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["AAPL"])})
@@ -126,22 +130,29 @@ class TestChainBearingTickers:
         assert fake.calls == 1, "second call must hit the per-process cache"
 
     def test_refresh_escape_hatch_re_reads(self) -> None:
-        fake = _FakeS3({})  # first read 404s -> fail-soft, cached fallback
-        assert chain_bearing_tickers(client_factory=lambda: fake) == CHAIN_UNIVERSE
-        # a transcode run publishes the manifest; refresh picks it up
-        fake.store[UNIVERSE_MANIFEST_KEY] = _manifest_bytes(["AAPL"])
+        fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["AAPL"])})
+        assert chain_bearing_tickers(client_factory=lambda: fake) == frozenset({"AAPL"})
+        # a transcode run publishes new coverage; refresh picks it up
+        fake.store[UNIVERSE_MANIFEST_KEY] = _manifest_bytes(["AAPL", "TSLA"])
         got = chain_bearing_tickers(client_factory=lambda: fake, refresh=True)
-        assert "AAPL" in got
+        assert "TSLA" in got
         assert fake.calls == 2
 
-    def test_read_failure_falls_back_to_chain_universe_with_warning(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_read_failure_raises_loud(self) -> None:
+        # P0.4: an unreadable manifest is a hard error — membership NEVER
+        # degrades to the retired 22-ETF roster.
         fake = _FakeS3({})  # every get_object 404s
-        with caplog.at_level(logging.WARNING, logger="optionsr.data.orats_lake"):
-            got = chain_bearing_tickers(client_factory=lambda: fake)
-        assert got == CHAIN_UNIVERSE
-        assert any("strikes-universe manifest read failed" in rec.message for rec in caplog.records)
+        with pytest.raises(StrikesUniverseManifestError, match="manifest read failed"):
+            chain_bearing_tickers(client_factory=lambda: fake)
+
+    def test_read_failure_poisons_no_cache(self) -> None:
+        # After a failed load the next call retries (and succeeds once the
+        # manifest is reachable) — the failure caches nothing.
+        fake = _FakeS3({})
+        with pytest.raises(StrikesUniverseManifestError):
+            chain_bearing_tickers(client_factory=lambda: fake)
+        fake.store[UNIVERSE_MANIFEST_KEY] = _manifest_bytes(["AAPL"])
+        assert chain_bearing_tickers(client_factory=lambda: fake) == frozenset({"AAPL"})
 
     def test_tickers_uppercased_from_manifest(self) -> None:
         fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["aapl"])})
@@ -152,9 +163,10 @@ class TestChainBearingTickers:
 
 
 class TestMembershipGate:
-    def test_legacy_etf_short_circuits_without_any_client(self, tmp_path: Path) -> None:
-        # SPY is in CHAIN_UNIVERSE: membership must not construct an S3 client
-        # (file:// partition read; _boom_factory raises if ever called).
+    def test_etf_membership_goes_through_the_manifest(self, tmp_path: Path) -> None:
+        # P0.4: the legacy ETF short-circuit is retired — SPY resolves
+        # membership via the coverage manifest exactly like a single name.
+        fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["SPY"])})
         out = load_iv(
             "SPY",
             "strikes",
@@ -162,9 +174,24 @@ class TestMembershipGate:
             end=date(2024, 1, 31),
             out_uri=f"file://{tmp_path}",
             cache_dir=None,
-            client_factory=_boom_factory,
+            client_factory=lambda: fake,
         )
-        assert out.empty  # no partitions written — but no raise, no S3 touch
+        assert out.empty  # no partitions written under file:// root — no raise
+        assert fake.calls == 1  # membership consulted the manifest
+
+    def test_etf_absent_from_manifest_raises_non_chain(self, tmp_path: Path) -> None:
+        # No roster privilege: an ETF missing from the manifest is non-chain.
+        fake = _FakeS3({UNIVERSE_MANIFEST_KEY: _manifest_bytes(["AAPL"])})
+        with pytest.raises(NonChainTickerError, match="no strikes partitions exist"):
+            load_iv(
+                "SPY",
+                "strikes",
+                start=date(2024, 1, 1),
+                end=date(2024, 1, 31),
+                out_uri=f"file://{tmp_path}",
+                cache_dir=None,
+                client_factory=lambda: fake,
+            )
 
     def test_manifest_ticker_admitted_and_read(self, tmp_path: Path) -> None:
         part = MonthPartition(ticker="AAPL", source="strikes", year=2024, month=1)
@@ -203,25 +230,20 @@ class TestMembershipGate:
                 client_factory=lambda: fake,
             )
 
-    def test_manifest_failure_restores_pre_expansion_gate(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        # Unreadable manifest -> membership degrades to CHAIN_UNIVERSE only,
-        # so a single name raises exactly as before the expansion (fail-soft,
-        # never a crash from the manifest path itself).
+    def test_manifest_failure_raises_loud_from_load_iv(self, tmp_path: Path) -> None:
+        # P0.4: an unreadable manifest surfaces as StrikesUniverseManifestError
+        # from the read path — never a silent degradation to a roster gate.
         fake = _FakeS3({})
-        with caplog.at_level(logging.WARNING, logger="optionsr.data.orats_lake"):
-            with pytest.raises(NonChainTickerError, match="no strikes partitions"):
-                load_iv(
-                    "AAPL",
-                    "strikes",
-                    start=date(2024, 1, 1),
-                    end=date(2024, 1, 31),
-                    out_uri=orats_lake.LAKE_OUT,
-                    cache_dir=tmp_path,
-                    client_factory=lambda: fake,
-                )
-        assert any("strikes-universe manifest read failed" in rec.message for rec in caplog.records)
+        with pytest.raises(StrikesUniverseManifestError, match="manifest read failed"):
+            load_iv(
+                "AAPL",
+                "strikes",
+                start=date(2024, 1, 1),
+                end=date(2024, 1, 31),
+                out_uri=orats_lake.LAKE_OUT,
+                cache_dir=tmp_path,
+                client_factory=lambda: fake,
+            )
 
     def test_non_strikes_datasets_never_consult_membership(self, tmp_path: Path) -> None:
         # dailies for a single name: no gate, no manifest read.

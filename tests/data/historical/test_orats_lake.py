@@ -123,11 +123,15 @@ class TestGuards:
     def test_strikes_for_non_chain_ticker_raises(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Hermetic: reset the per-process universe cache and 404 the manifest
-        # read so membership degrades to the legacy CHAIN_UNIVERSE floor
-        # (LOCK-048 D2 fail-soft) instead of live-reading S3.
+        # Hermetic: reset the per-process universe cache and serve a coverage
+        # manifest that does NOT contain AAPL — membership is manifest-only
+        # (LOCK-048 D2; the fail-soft roster floor is retired, P0.4).
         monkeypatch.setattr(orats_lake, "_UNIVERSE_CACHE", None)
-        assert "AAPL" not in CHAIN_UNIVERSE
+        monkeypatch.setattr(
+            orats_lake,
+            "_load_strikes_universe_manifest",
+            lambda client_factory=None: {"SPY"},
+        )
         with pytest.raises(NonChainTickerError, match="no strikes partitions"):
             load_iv(
                 "AAPL",
@@ -143,6 +147,11 @@ class TestGuards:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(orats_lake, "_UNIVERSE_CACHE", None)
+        monkeypatch.setattr(
+            orats_lake,
+            "_load_strikes_universe_manifest",
+            lambda client_factory=None: {"SPY"},
+        )
         with pytest.raises(NonChainTickerError):
             load_chain(
                 "TSLA",
@@ -154,7 +163,9 @@ class TestGuards:
             )
 
     def test_chain_universe_covers_audit_set(self) -> None:
-        # The 22 chain-bearing tickers from RESEARCH_DATA_LAKE.md (incl. XLC).
+        # CHAIN_UNIVERSE is the legacy REST-built partition WRITE-PROTECTION
+        # list (retired as a membership gate — LOCK-048 D2 / P0.4). Pinned at
+        # exactly the 22 legacy ETFs so a drift is a conscious decision.
         assert {"SPY", "QQQ", "IWM", "DIA", "XOP", "SMH", "XLC"} <= CHAIN_UNIVERSE
         assert len(CHAIN_UNIVERSE) == 22
         assert DATASETS == {
@@ -248,7 +259,18 @@ class TestLocalReads:
         )
         assert out["atm_iv_30d"].iloc[0] == pytest.approx(10.7)
 
-    def test_strikes_iv_never_normalised(self, tmp_path: Path) -> None:
+    def test_strikes_iv_never_normalised(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Hermetic membership: strikes reads consult the coverage manifest
+        # (LOCK-048 D2 — the ETF short-circuit is retired), so stub the
+        # loader rather than depend on live S3 credentials in CI.
+        monkeypatch.setattr(orats_lake, "_UNIVERSE_CACHE", None)
+        monkeypatch.setattr(
+            orats_lake,
+            "_load_strikes_universe_manifest",
+            lambda client_factory=None: {"SPY"},
+        )
         _write_local_partition(
             tmp_path,
             _strikes_frame(["2024-06-03"]),

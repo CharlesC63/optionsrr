@@ -1,5 +1,10 @@
 # OptionsRR Restructure Plan — 2026-06-09 (PLANNING ONLY — nothing dispatched)
 
+> **Universe supersession note (2026-07-10, P0.4):** references below to "the
+> 22-ETF chain universe" are as-of this plan's date. The universe is now
+> predicate-derived (LOCK-048 D2, ratified 2026-07-10): 8,000+ chain-bearing
+> tickers per the strikes coverage manifest. Historical text unchanged.
+
 **Companion docs:** `optionsr_logs/audits/TOS_INDICATOR_IMPORT_AUDIT_AND_RESTRUCTURE_PROPOSAL_2026-06-09.md`
 (the audit + rationale), `optionsr_logs/audits/FABLE5_FULL_AUDIT_2026-06-09.md` (fund audit),
 `optionsr_logs/OptionsRR_MasterPlan_2026-06-09.md` (superseded by this plan where they conflict).

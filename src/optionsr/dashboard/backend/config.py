@@ -1,9 +1,11 @@
-"""Dashboard scan configuration (universe, cadence, cache roots).
+"""Dashboard scan configuration (radar set, cadence, cache roots).
 
-The radar universe = the 22-ETF chain universe (``orats_lake.CHAIN_UNIVERSE``,
-the single source of truth — never hand-rolled) + the operator-editable
-``config/dashboard_watchlist.yaml``. Cache roots default to the repo-relative
-``data/cache`` layout, overridable via environment for non-root cwds:
+The radar set = :data:`DEFAULT_RADAR_TICKERS` (a UI default watchlist of the
+liquid index/sector ETFs — a product choice for the discretionary-support
+radar, NOT a universe claim; the research universe is predicate-derived per
+LOCK-048 D2) + the operator-editable ``config/dashboard_watchlist.yaml``.
+Cache roots default to the repo-relative ``data/cache`` layout, overridable
+via environment for non-root cwds:
 
 - ``DASHBOARD_CACHE_ROOT``       (default ``data/cache``)
 - ``DASHBOARD_WATCHLIST``        (default ``config/dashboard_watchlist.yaml``)
@@ -20,13 +22,22 @@ from pathlib import Path
 
 import yaml
 
-from optionsr.data.orats_lake import CHAIN_UNIVERSE
-
 logger = logging.getLogger(__name__)
 
 DEFAULT_CADENCE_SECONDS = 60
 DEFAULT_CACHE_ROOT = Path("data/cache")
 DEFAULT_WATCHLIST_PATH = Path("config/dashboard_watchlist.yaml")
+
+#: The default radar set: the liquid index + sector ETFs the operator's
+#: discretionary radar has always covered. A UI WATCHLIST default (extended by
+#: ``config/dashboard_watchlist.yaml``), deliberately decoupled from
+#: ``orats_lake.CHAIN_UNIVERSE`` — that frozenset is the legacy-partition
+#: write-protection list, retired as any kind of universe (LOCK-048 D2 / P0.4).
+DEFAULT_RADAR_TICKERS: tuple[str, ...] = (
+    "DIA", "GDX", "ITB", "IWM", "IYR", "KRE", "QQQ", "SMH", "SPY", "XBI",
+    "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV",
+    "XLY", "XOP",
+)  # fmt: skip
 
 #: Trailing calendar-day window loaded per ticker. ~730 days ≈ 500 trading
 #: bars — past every indicator warmup (sma200 regime branch at bar 200,
@@ -107,7 +118,7 @@ def load_config(env: dict[str, str] | None = None) -> ScanConfig:
             f"DASHBOARD_CADENCE_SECONDS must be an integer, got {cadence_raw!r}"
         ) from exc
     watchlist = load_watchlist(watchlist_path)
-    universe = list(sorted(CHAIN_UNIVERSE))
+    universe = list(DEFAULT_RADAR_TICKERS)
     for sym in watchlist:
         if sym not in universe:
             universe.append(sym)

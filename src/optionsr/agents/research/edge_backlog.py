@@ -74,8 +74,12 @@ RUNNABLE = "runnable"
 BLOCKED_DATA = "blocked_on_data"
 BLOCKED_ENGINE = "blocked_on_engine"
 
-# The liquid index + sector ETFs that carry full option chains (a subset of
-# orats_lake.CHAIN_UNIVERSE). Single names have no chains (LOCK: 21-ETF universe).
+# The liquid index + sector ETFs these pre-registered backlog entries were
+# chartered over. NOT the chain universe: chain membership is predicate-derived
+# (LOCK-048 D2 — the lake carries full-market chains, 8,000+ names; the old
+# "single names have no chains" doctrine is falsified). These pinned rosters
+# are the entries' PRE-REGISTERED campaign universes — changing them re-opens
+# the pre-registration, so they stay pinned until a LOCK amendment says otherwise.
 _INDEX_ETFS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "DIA")
 _SECTOR_ETFS: tuple[str, ...] = (
     "XLB",
@@ -88,9 +92,12 @@ _SECTOR_ETFS: tuple[str, ...] = (
     "XLV",
     "XLY",
 )
-# The FULL 22-ETF chain universe for system-primary campaigns (pinned equal to
-# orats_lake.CHAIN_UNIVERSE by tests/agents/research/test_edge_backlog.py —
+# The 22-ETF PRE-REGISTERED campaign universe of the legacy system-primary
+# backlog entries (pinned equal to orats_lake.CHAIN_UNIVERSE — the legacy
+# write-protection list — by tests/agents/research/test_edge_backlog.py;
 # duplicated literally here because this module keeps its imports light).
+# NOT the research universe (predicate-derived per LOCK-048 D2); pinned
+# because these entries' campaign params are pre-registered.
 _CHAIN_ETFS: tuple[str, ...] = (
     *_INDEX_ETFS,
     *_SECTOR_ETFS,

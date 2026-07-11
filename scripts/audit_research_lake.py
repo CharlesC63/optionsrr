@@ -22,8 +22,10 @@ import json
 from datetime import date
 from pathlib import Path
 
-# A representative single-name set (dailies-only in the lake) for the
-# "no unexpected chains" check, and the index set for the volume==0 check.
+# A representative single-name sample for spot checks, and the index set for
+# the volume==0 check. (Single names DO carry chains since the LOCK-048 D2
+# strikes transcode — the old dailies-only doctrine is falsified; the audit's
+# chain sample below is the legacy 22-ETF partition set, not the universe.)
 _SINGLE_NAME_SAMPLE = ("AAPL", "TSLA", "NVDA", "AMZN", "META")
 _INDEX_SAMPLE = ("^SPX", "^VIX", "^NDX")
 
@@ -69,6 +71,10 @@ def main() -> int:
         )
 
     result = lake_audit.audit_lake(
+        # Audit SAMPLE over the legacy REST-built ETF partitions (the
+        # write-protection list) — NOT the research universe, which is
+        # predicate-derived per LOCK-048 D2 (8,000+ manifest tickers). The
+        # P1.5 harness extends coverage to the full manifest denominator.
         chain_tickers=sorted(orats_lake.CHAIN_UNIVERSE),
         single_names=_SINGLE_NAME_SAMPLE,
         index_tickers=_INDEX_SAMPLE,

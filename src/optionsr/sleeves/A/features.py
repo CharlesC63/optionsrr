@@ -10,7 +10,8 @@ sub-parts are FEATURES under the v2 corrected primary, not the trigger):
   flattened. Bools → float, strings dropped. This is the "full 73 sub-parts"
   the campaign pours in (feature richness is free, not multiple testing).
 * **S-IV features** — the 7 of the 10 S-IV features computable from the
-  LOCAL ORATS cache for the 23 ETFs (``build_siv_features``): f1 d_cvol_z,
+  LOCAL ORATS cache for the legacy 23-ticker cores cache (``build_siv_features``,
+  frozen dead-campaign scope — not the LOCK-048 predicate universe): f1 d_cvol_z,
   f2 d_pvol_z, f3 volspread, f4 volspread_chg, f5a term_slope_30_90,
   f5b iv_rank_1y, f5e contango_signed. These CALL the real
   ``optionsr.signals.S_IV.features`` functions (no reimplementation). The 3

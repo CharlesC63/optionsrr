@@ -59,7 +59,10 @@ class TestCorporateActionsTable:
         assert smh.ex_date == date(2023, 5, 5)
         assert smh.ratio == 2.0
 
-    def test_every_split_ticker_is_in_the_chain_universe(self) -> None:
+    def test_every_split_ticker_is_in_the_legacy_etf_set(self) -> None:
+        # The curated split file covers exactly the legacy REST-built ETF
+        # partitions (CHAIN_UNIVERSE = the write-protection list, not a
+        # universe — LOCK-048 D2 / P0.4).
         assert set(ACTIONS) <= CHAIN_UNIVERSE
 
 

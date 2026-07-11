@@ -61,7 +61,7 @@ strategies:
       - ts_vrp_ratio             # L2 — memo §LOCK-013 (pending repo)
     slot_count: 5
     at_cap: true
-    notes: "AT CAP. Held for 2027 — pilot universe expansion required."
+    notes: "AT CAP. Held for 2027 — was gated on pilot-universe expansion; the LOCK-048 D2 predicate universe (8,000+ chain-bearing names) supersedes the pilot concept."
 
   strategy_005_vrp_ic_index:
     sleeve: D
