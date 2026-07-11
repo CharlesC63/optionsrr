@@ -15,8 +15,24 @@
 # Day counts are holiday-naive weekdays (the cemetery moratorium convention);
 # the measured NYSE-session counts are recorded in each gap's note.
 schema_version: "1.0"
-last_updated: "2026-06-12"
+last_updated: "2026-07-11"
 owner: "Lead-Runtime"
+
+# Dataset-level coverage notes (additive; the gap-registry consumer
+# data_coverage.py reads only `gaps:` and ignores this block).
+datasets:
+  iv_surface:
+    # Chain-DERIVED from the transcoded strikes lake (LOCK-048 am-001 A3, P1.3).
+    # Versioned-derived: derivation_version lives in the coverage manifest
+    # orats/_manifests/iv_surface_universe.parquet; re-derivation only via an
+    # explicit --derivation-version bump (R3', never a silent overwrite).
+    provenance: "derived from strikes by scripts/ingest/derive_iv_surface.py"
+    # Stamped by the evidence PR of each derivation run (C-4); null = not yet run.
+    coverage_start: null
+    coverage_end: null
+    warm_up:
+      iv_pctile_1y: "NaN until 252 trailing obs"
+    consumption_basis: "EOD-derived -> t+1 entry (R9)"
 
 gaps:
   # The ORATS summaries partitions for 2025-05 and 2025-06 were never harvested

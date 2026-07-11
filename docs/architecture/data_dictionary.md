@@ -122,6 +122,41 @@ Coverage ends 2025 — **2026 missing** (back-fill needed; the audit flags the g
 | `iv_pctile_1y` | float | 0–100 percentile (NOT normalised) |
 | `skew_30d` | float | ratio |
 
+### `iv_surface` — chain-DERIVED constant-maturity IV features (versioned-derived)
+
+**Provenance (LOCK-048 am-001 A3 — binding honesty):** derived per
+`(ticker, trade_date)` from the transcoded `strikes` lake by
+`optionsr.ingest.orats.iv_surface` (driver `scripts/ingest/derive_iv_surface.py`) —
+NOT the vendor's smoothed surface, and never written into the frozen
+`cores`/`summaries` dataset names. Same MonthPartition shape
+(`historical/{ticker}/iv_surface/yyyy=/mm=/`). Coverage manifest:
+`orats/_manifests/iv_surface_universe.parquet`, one row per published
+`(ticker, yyyy, mm)` **including its `derivation_version`** — re-derivation
+(e.g. re-deriving warm-up-affected months after the 2007–2021 deep window
+lands) happens ONLY via an explicit `--derivation-version` bump above the
+recorded version; a same-version overwrite with different bytes is a hard
+error (R3′), never silent.
+
+| Column | Type | Units / notes |
+|---|---|---|
+| `trade_date` `ticker` | str / str | |
+| `atm_iv_30d` `atm_iv_60d` `atm_iv_90d` | float | **decimal** (≈ 0.11 — deliberately not the cores percent scale); per-expiry ATM IV interpolated at call delta 0.50, then total-variance interpolation to constant maturity between expiries bracketing 30/60/90d (dte ≥ 5; flat fallback within [T−10, T+15]; else NaN) |
+| `skew_30d` | float | decimal; 25Δ putIV − 25Δ callIV at the 30d node, sqrt-time-weighted across the bracket. NOT the cores `slope` ratio |
+| `term_slope_30_90` | float | `atm_iv_90d − atm_iv_30d` (NaN if either is) |
+| `iv_pctile_1y` | float | 0–100 percentile rank of `atm_iv_30d` among the trailing **252 observations** (today included). **Warm-up rule (binding): NaN until ≥ 252 trailing observations exist for the ticker** — spans month boundaries; also covers new listings |
+| `n_expiries_used_30d` | int | expiries feeding the 30d node (2 bracket / 1 exact-or-flat / 0 none) |
+| `atm_support_30d` | int | min per-expiry count of calls with 0.25 ≤ δ ≤ 0.75 and finite `mid_iv` among the 30d-node expiries |
+
+- **Consumption basis (R9):** EOD-derived → **t+1 entry**. Specs triggered on
+  `iv_surface` columns enter at the next session, never same-day.
+- **Validation:** golden comparison vs the frozen vendor `cores` ground truth
+  (SPY/QQQ overlap) + 25-name internal-consistency diagnostics, with
+  pre-declared acceptance criteria (`iv_surface_validation.ACCEPTANCE_THRESHOLDS`;
+  fail = stop). Report: `optionsr_logs/build_2026_07_10/iv_surface_validation.json`.
+- **Alias note (cemetery/dedup):** `cores.atm_iv_30d ≡ iv_surface.atm_iv_30d`
+  (and the 60/90d twins) up to the vendor-smoothing difference — moratoria keyed
+  on the cores vocabulary survive the rename (P1.4 alias registry).
+
 ### `dailies`, `hvs`, `ivrank`, `monies_forecast`, `monies_implied`
 
 Auxiliary EOD analytics (realised-vol history, IV-rank series, ORATS moneyness
