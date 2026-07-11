@@ -21,11 +21,17 @@ def test_config_carries_bucket_paths_and_floor() -> None:
     assert cfg.bucket == "optionsrr-703-research-569016464204"
     assert cfg.bars_prefix == "massive-stocks/by-ticker"
     assert cfg.corpactions_prefix == "massive-stocks/corpactions"
-    # The linchpin floor from the 2026-06-17 recon (pre-floor GET = HTTP 403).
-    assert cfg.floor_date == date(2016, 6, 20)
+    # P1.1: the floor is the OWN-BUCKET mirror's first day (gap-free
+    # 2016-07-05 -> 2026-07-02 per BUCKET_STUDY.md).
+    assert cfg.floor_date == date(2016, 7, 5)
     assert cfg.lake_uri == f"s3://{cfg.bucket}"
-    assert cfg.day_aggs_prefix == "us_stocks_sip/day_aggs_v1"
-    assert cfg.rest_base.startswith("https://api.massive")
+    # P1.1 / R8: research-phase source = the own-bucket raw mirror; empty
+    # endpoint selects the standard AWS credential chain; no vendor endpoint
+    # anywhere on the research path.
+    assert cfg.source_endpoint == ""
+    assert cfg.source_bucket == "optionsrr-703-research-569016464204"
+    assert cfg.day_aggs_prefix == "massive/us_stocks_sip/day_aggs_v1"
+    assert cfg.rest_base == ""
 
 
 def test_config_carries_path_a_storage_class_and_manifest_key() -> None:

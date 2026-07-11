@@ -68,10 +68,14 @@ def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> LakeConfig:
         bars_prefix=str(lake.get("bars_prefix", "massive-stocks/by-ticker")),
         corpactions_prefix=str(lake.get("corpactions_prefix", "massive-stocks/corpactions")),
         floor_date=_coerce_date(lake.get("floor_date"), LAKE_FLOOR),
-        source_endpoint=str(source.get("endpoint", "https://files.massive.com")),
-        source_bucket=str(source.get("bucket", "flatfiles")),
-        day_aggs_prefix=str(source.get("day_aggs_prefix", "us_stocks_sip/day_aggs_v1")),
-        rest_base=str(source.get("rest_base", "https://api.massive.com")),
+        # P1.1 / R8: the research-phase defaults point at the OWN-BUCKET raw
+        # mirror (empty endpoint = standard AWS credential chain). Vendor
+        # coordinates are never a default; the future paper/live phase must
+        # configure them explicitly in the YAML.
+        source_endpoint=str(source.get("endpoint", "") or ""),
+        source_bucket=str(source.get("bucket", OPTIONSRR_RESEARCH_BUCKET)),
+        day_aggs_prefix=str(source.get("day_aggs_prefix", "massive/us_stocks_sip/day_aggs_v1")),
+        rest_base=str(source.get("rest_base", "") or ""),
         storage_class=str(lake.get("storage_class", "INTELLIGENT_TIERING")),
         manifest_key=str(lake.get("manifest_key", "_manifests/massive-stocks.sha256")),
     )

@@ -1,15 +1,17 @@
-"""Vendor-side I/O for the Massive bars lake: flat-files (S3) + corp actions (REST).
+"""Source-side I/O for the Massive bars lake.
 
 All network access is funnelled through here so the ingest orchestration and the
-reader stay testable with injected fakes. Two distinct credentials are involved:
+reader stay testable with injected fakes.
 
-* **Source flat-files** — Massive's own S3 (``files.massive.com``) with the
-  ``MASSIVE_S3_*`` keys (read-only vendor creds).
-* **Corporate actions** — Massive's REST API (``api.massive.com``) with
-  ``MASSIVE_API_KEY``.
-
-The **destination** bars bucket lives in the OptionsRR AWS account and uses the
-standard credential chain / ``optionsrr`` profile (see :func:`make_dest_s3_client`).
+**Research-phase doctrine (P1.1, RESEARCH_COMPLETE; R8):** the SOURCE for the
+by-ticker conversion is the raw day-file mirror on OUR OWN research bucket
+(``massive/us_stocks_sip/day_aggs_v1/`` — operator-mirrored, gap-free
+2016-07-05→2026-07-02). The default source client therefore uses the standard
+OptionsRR credential chain, exactly like the destination client. The vendor
+flat-file mode (external endpoint + ``MASSIVE_S3_*`` env keys) remains
+available ONLY when an endpoint is explicitly configured — reserved for the
+future paper/live phase; no vendor host is referenced as a default anywhere
+on the research path.
 """
 
 from __future__ import annotations
@@ -49,13 +51,28 @@ def load_env_file(path: Path | str = DEFAULT_ENV_FILE) -> dict[str, str]:
 
 def make_source_s3_client(
     *,
-    endpoint: str = "https://files.massive.com",
+    endpoint: str | None = None,
     env: dict[str, str] | None = None,
+    profile_name: str = "optionsrr",
+    region_name: str = "us-east-1",
 ) -> Any:
-    """boto3 client for the Massive vendor flat-file bucket (read-only)."""
+    """boto3 client for the bars SOURCE (read-only).
+
+    Default (``endpoint`` empty/None): the own-account research bucket mirror,
+    standard credential chain / ``optionsrr`` profile — the research-phase
+    source (P1.1; R8: no vendor endpoint on the research path). An explicitly
+    configured external ``endpoint`` selects the vendor flat-file mode
+    (``MASSIVE_S3_*`` env keys) — reserved for the future paper/live phase.
+    """
     import boto3  # type: ignore[import-untyped]
     from botocore.config import Config
 
+    if not endpoint:
+        return boto3.Session(profile_name=profile_name).client(
+            "s3",
+            region_name=region_name,
+            config=Config(retries={"max_attempts": 5}, max_pool_connections=20),
+        )
     env = env if env is not None else load_env_file()
     ak = env.get("MASSIVE_S3_ACCESS_KEY")
     sk = env.get("MASSIVE_S3_SECRET_KEY")
@@ -190,7 +207,10 @@ def fetch_corporate_actions(
     api_key: str,
     kind: str,
     *,
-    rest_base: str = "https://api.massive.com",
+    # No vendor default (R8: no vendor endpoint on the research path) — the
+    # caller must configure the REST base explicitly; this function is
+    # reserved for the future paper/live phase.
+    rest_base: str,
     ticker: str | None = None,
     limit: int = 1000,
     max_pages: int = 50_000,

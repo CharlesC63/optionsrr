@@ -27,7 +27,7 @@ from optionsr.ingest.massive_bars.paths import (
     manifest_relkey,
 )
 
-DAY_PREFIX = "us_stocks_sip/day_aggs_v1"
+DAY_PREFIX = "massive/us_stocks_sip/day_aggs_v1"  # P1.1: the own-bucket mirror prefix
 
 # Massive flat-file header/column order (recon 2026-06-17). window_start here is a
 # DELIBERATELY WRONG epoch (2000-01-01) to prove the bar date comes from the KEY.
