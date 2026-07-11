@@ -27,7 +27,7 @@ def test_cap_hit_with_pending_next_url_raises(monkeypatch):
 
     monkeypatch.setattr(source, "_http_get_json", fake_get)
     with pytest.raises(source.CorpActionsPullError, match="max_pages"):
-        source.fetch_corporate_actions("k", "dividends", max_pages=5)
+        source.fetch_corporate_actions("k", "dividends", rest_base="https://rest.invalid", max_pages=5)
 
 
 def test_http_failure_after_retries_raises_not_partial(monkeypatch):
@@ -43,7 +43,7 @@ def test_http_failure_after_retries_raises_not_partial(monkeypatch):
     monkeypatch.setattr(source, "_http_get_json", fake_get)
     monkeypatch.setattr(source.time, "sleep", lambda _s: None)
     with pytest.raises(source.CorpActionsPullError, match="refusing to write a partial table"):
-        source.fetch_corporate_actions("k", "dividends", retries=3)
+        source.fetch_corporate_actions("k", "dividends", rest_base="https://rest.invalid", retries=3)
     # 2 good pages + 1 initial failure + 3 retries = 6 calls total
     assert calls["n"] == 6
 
@@ -61,7 +61,7 @@ def test_transient_failure_recovers_via_retry(monkeypatch):
 
     monkeypatch.setattr(source, "_http_get_json", fake_get)
     monkeypatch.setattr(source.time, "sleep", lambda _s: None)
-    rows = source.fetch_corporate_actions("k", "splits", retries=3)
+    rows = source.fetch_corporate_actions("k", "splits", rest_base="https://rest.invalid", retries=3)
     assert len(rows) == 8  # two successful pages of 4
 
 
@@ -74,5 +74,5 @@ def test_exhausted_cursor_returns_complete_set(monkeypatch):
         return next(pages)
 
     monkeypatch.setattr(source, "_http_get_json", fake_get)
-    rows = source.fetch_corporate_actions("k", "splits")
+    rows = source.fetch_corporate_actions("k", "splits", rest_base="https://rest.invalid")
     assert len(rows) == 8
