@@ -42,6 +42,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from optionsr.agents.research.column_aliases import canonical_dataset_column
 from optionsr.agents.research.data_coverage import (
     _gap_applies,
     load_known_gaps,
@@ -63,6 +64,7 @@ __all__ = [
     "GeneratedEdgeProposal",
     "GeneratedHypothesisConfig",
     "GeneratedProposalError",
+    "GeneratedRegistryCollisionError",
     "Inventory",
     "InventoryColumn",
     "Rejection",
@@ -72,6 +74,7 @@ __all__ = [
     "append_rejected_proposal",
     "build_generation_prompt",
     "build_runnable_inventory",
+    "canonical_column_key",
     "canonicalize_trigger_column",
     "occupied_column_keys",
     "parse_generated_proposal",
@@ -541,6 +544,22 @@ def _op_direction(op: str) -> str:
     return "gt" if op in (">", ">=") else "lt"
 
 
+def canonical_column_key(dataset: str, column: str, op: str) -> tuple[str, str, str]:
+    """The moratorium/dedup key: alias-folded ``(dataset, column, op_direction)``.
+
+    Folds the ``(dataset, column)`` pair through the P1.4 alias registry
+    (:mod:`optionsr.agents.research.column_aliases`) so equivalent triggers
+    published under two vocabularies — ``cores.atm_iv_30d`` and
+    ``iv_surface.atm_iv_30d`` (and the 60/90d twins) — occupy ONE key. Every
+    producer (:func:`occupied_column_keys`) and consumer
+    (:func:`validate_generated_proposal`) of the occupied set MUST build keys
+    through this helper; a raw tuple constructed elsewhere reintroduces the
+    cemetery-blind-twin hole this closes.
+    """
+    dataset, column = canonical_dataset_column(dataset, column)
+    return (dataset, column, _op_direction(op))
+
+
 def occupied_column_keys(
     ids: Iterable[str], *, generated_registry: Sequence[Mapping[str, Any]]
 ) -> set[tuple[str, str, str]]:
@@ -568,13 +587,13 @@ def occupied_column_keys(
     for edge_id in ids:
         spec = spec_for(edge_id)
         if spec is not None:
-            keys.add((spec.dataset, spec.trigger_column, _op_direction(spec.trigger_op)))
+            keys.add(canonical_column_key(spec.dataset, spec.trigger_column, spec.trigger_op))
     for entry in generated_registry:
         dataset = str(entry.get("dataset", ""))
         column = str(entry.get("trigger_column", ""))
         op = str(entry.get("trigger_op", ">"))
         if dataset and column:
-            keys.add((dataset, column, _op_direction(op)))
+            keys.add(canonical_column_key(dataset, column, op))
     return keys
 
 
@@ -748,7 +767,10 @@ def validate_generated_proposal(
     # (the unknown_column syntactic reject already drives the repair pass).
     if inv_col is not None:
         # -- column-level moratorium / near-dup (substantive) -----------------
-        key = (proposal.dataset, proposal.trigger_column, _op_direction(proposal.trigger_op))
+        # Alias-canonical key (P1.4): cores.atm_iv_{30,60,90}d and their
+        # iv_surface twins fold to one key, so a burial/registry row under
+        # either vocabulary blocks both.
+        key = canonical_column_key(proposal.dataset, proposal.trigger_column, proposal.trigger_op)
         if key in occupied:
             rej.append(
                 Rejection(
@@ -756,7 +778,8 @@ def validate_generated_proposal(
                     "moratorium_overlap",
                     f"{proposal.dataset}.{proposal.trigger_column} "
                     f"({_op_direction(proposal.trigger_op)}) overlaps a curated / "
-                    f"buried / retest-queued edge at the column/op level",
+                    f"buried / retest-queued edge at the column/op level "
+                    f"(alias-canonical key {key[0]}.{key[1]})",
                 )
             )
 
@@ -855,6 +878,19 @@ def read_generated_registry(path: Path | None) -> list[dict[str, Any]]:
     return [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
 
 
+class GeneratedRegistryCollisionError(RuntimeError):
+    """The registry already holds this edge_id or canonical trigger key.
+
+    Raised by :func:`append_generated_registry` from INSIDE its lock — the
+    append is the serialization point, so this re-check is the authoritative
+    one. Concurrent quants (N=3 army threads sharing one registry file) can
+    each pass ``validate_generated_proposal`` against occupied-set snapshots
+    taken before either append; without this re-check both twins would admit
+    (the P1.4 cross-vocabulary case included: both fold to one canonical key).
+    Callers treat it as a substantive rejection, never a crash.
+    """
+
+
 def append_generated_registry(
     path: Path,
     *,
@@ -875,38 +911,76 @@ def append_generated_registry(
     column-level moratorium, AND the rolling-window store for the
     ≤N-admits/7-days rate limit. Filesystem-durable (rides the loop's
     evidence-branch push); never a git call from the agent.
+
+    Serialized with an exclusive ``flock`` on a ``<path>.lock`` sidecar (the
+    target inode changes on every ``os.replace``, so the lockfile — not the
+    registry itself — carries the lock). The read happens INSIDE the lock:
+    the previous read-outside/replace-inside shape let two army threads
+    silently drop each other's rows (last ``os.replace`` wins), and a dropped
+    row permanently frees its trigger for a future twin because buried GEN-
+    ids are recovered ONLY through this registry.
+
+    Raises:
+        GeneratedRegistryCollisionError: an existing entry already holds this
+            ``edge_id`` or the same alias-canonical
+            ``(dataset, column, op-direction)`` key.
     """
+    import fcntl
     import os
     import tempfile
 
     p = Path(path)
-    entries = read_generated_registry(p)
-    entries.append(
-        {
-            "edge_id": edge_id,
-            "dataset": dataset,
-            "trigger_column": trigger_column,
-            "trigger_op": trigger_op,
-            "trigger_threshold_grid": [float(t) for t in trigger_threshold_grid],
-            "structure": structure,
-            "universe": list(universe),
-            "correlation_id": correlation_id,
-            "admitted_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        }
-    )
     p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".generated_edges_tmp_", suffix=".json")
+    lock_fd = os.open(f"{p}.lock", os.O_WRONLY | os.O_CREAT, 0o644)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump({"entries": entries}, fh, indent=2, sort_keys=True)
-            fh.write("\n")
-        os.replace(tmp, p)
-    except Exception:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        entries = read_generated_registry(p)
+        new_key = canonical_column_key(dataset, trigger_column, trigger_op)
+        for entry in entries:
+            if entry.get("edge_id") == edge_id:
+                raise GeneratedRegistryCollisionError(
+                    f"edge_id {edge_id!r} already in the generated registry"
+                )
+            existing_key = canonical_column_key(
+                str(entry.get("dataset", "")),
+                str(entry.get("trigger_column", "")),
+                str(entry.get("trigger_op", ">")),
+            )
+            if existing_key == new_key:
+                raise GeneratedRegistryCollisionError(
+                    f"trigger {dataset}.{trigger_column} "
+                    f"({_op_direction(trigger_op)}) already occupied by "
+                    f"{entry.get('edge_id')!r} (alias-canonical key "
+                    f"{new_key[0]}.{new_key[1]})"
+                )
+        entries.append(
+            {
+                "edge_id": edge_id,
+                "dataset": dataset,
+                "trigger_column": trigger_column,
+                "trigger_op": trigger_op,
+                "trigger_threshold_grid": [float(t) for t in trigger_threshold_grid],
+                "structure": structure,
+                "universe": list(universe),
+                "correlation_id": correlation_id,
+                "admitted_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+        )
+        fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".generated_edges_tmp_", suffix=".json")
         try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump({"entries": entries}, fh, indent=2, sort_keys=True)
+                fh.write("\n")
+            os.replace(tmp, p)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    finally:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        os.close(lock_fd)
 
 
 def recent_admission_count(

@@ -459,6 +459,7 @@ class QuantToolHarness:
     def _memo_submit(self, args: dict[str, Any]) -> dict[str, Any]:
         from optionsr.agents.research import generated_hypothesis as gh
         from optionsr.agents.research.campaign_runner import _STRUCTURES_WITH_ENGINE
+        from optionsr.agents.research.column_aliases import canonical_dataset_column
         from optionsr.agents.research.hypothesis import spec_to_params
         from optionsr.agents.research.types import Hypothesis
 
@@ -482,13 +483,20 @@ class QuantToolHarness:
             return _reject(["malformed_proposal"], str(exc))
 
         # Unacknowledged collision with anything the dedup tools surfaced.
+        # The column-substring probe tests BOTH vocabularies of the trigger
+        # (P1.4 alias fold) so an iv_surface twin of a cores burial (or vice
+        # versa) still owes an acknowledgment. Heuristic remains fuzzy — ids
+        # that never spell the column (e.g. GEN-h3-elevated-iv-downdrift-pdv)
+        # are caught by the hard alias-canonical occupied gate below, not here.
+        _, aliased_column = canonical_dataset_column(proposal.dataset, proposal.trigger_column)
+        column_probes = {proposal.trigger_column.lower(), aliased_column.lower()}
         collisions = {
             cid
             for cid in self._seen_collision_ids
             if cid
             and (
                 cid == proposal.edge_id
-                or proposal.trigger_column.lower() in cid.lower()
+                or any(probe in cid.lower() for probe in column_probes)
                 or cid.lower() in proposal.title.lower()
             )
         }
@@ -530,18 +538,24 @@ class QuantToolHarness:
         now = self._now_fn()
         cid = f"QNT-{uuid.uuid4().hex[:12]}"
         if self._generated_registry_path is not None:
-            gh.append_generated_registry(
-                self._generated_registry_path,
-                edge_id=spec.edge_id,
-                dataset=spec.dataset,
-                trigger_column=spec.trigger_column,
-                trigger_op=spec.trigger_op,
-                trigger_threshold_grid=spec.trigger_threshold_grid or (),
-                structure=spec.structure,
-                universe=spec.universe,
-                correlation_id=cid,
-                now=now,
-            )
+            try:
+                gh.append_generated_registry(
+                    self._generated_registry_path,
+                    edge_id=spec.edge_id,
+                    dataset=spec.dataset,
+                    trigger_column=spec.trigger_column,
+                    trigger_op=spec.trigger_op,
+                    trigger_threshold_grid=spec.trigger_threshold_grid or (),
+                    structure=spec.structure,
+                    universe=spec.universe,
+                    correlation_id=cid,
+                    now=now,
+                )
+            except gh.GeneratedRegistryCollisionError as exc:
+                # Serialization-point re-check: a sibling army quant admitted
+                # the same alias-canonical trigger after this thread's occupied
+                # snapshot was taken. Reject, never double-admit.
+                return _reject(["registry_collision"], str(exc))
         if self._backlog_append_path is not None:
             gh.append_edge_backlog(
                 self._backlog_append_path,
