@@ -42,6 +42,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from optionsr.agents.research.column_aliases import canonical_dataset_column
 from optionsr.agents.research.data_coverage import (
     _gap_applies,
     load_known_gaps,
@@ -541,6 +542,22 @@ def _op_direction(op: str) -> str:
     return "gt" if op in (">", ">=") else "lt"
 
 
+def canonical_column_key(dataset: str, column: str, op: str) -> tuple[str, str, str]:
+    """The moratorium/dedup key: alias-folded ``(dataset, column, op_direction)``.
+
+    Folds the ``(dataset, column)`` pair through the P1.4 alias registry
+    (:mod:`optionsr.agents.research.column_aliases`) so equivalent triggers
+    published under two vocabularies — ``cores.atm_iv_30d`` and
+    ``iv_surface.atm_iv_30d`` (and the 60/90d twins) — occupy ONE key. Every
+    producer (:func:`occupied_column_keys`) and consumer
+    (:func:`validate_generated_proposal`) of the occupied set MUST build keys
+    through this helper; a raw tuple constructed elsewhere reintroduces the
+    cemetery-blind-twin hole this closes.
+    """
+    dataset, column = canonical_dataset_column(dataset, column)
+    return (dataset, column, _op_direction(op))
+
+
 def occupied_column_keys(
     ids: Iterable[str], *, generated_registry: Sequence[Mapping[str, Any]]
 ) -> set[tuple[str, str, str]]:
@@ -568,13 +585,13 @@ def occupied_column_keys(
     for edge_id in ids:
         spec = spec_for(edge_id)
         if spec is not None:
-            keys.add((spec.dataset, spec.trigger_column, _op_direction(spec.trigger_op)))
+            keys.add(canonical_column_key(spec.dataset, spec.trigger_column, spec.trigger_op))
     for entry in generated_registry:
         dataset = str(entry.get("dataset", ""))
         column = str(entry.get("trigger_column", ""))
         op = str(entry.get("trigger_op", ">"))
         if dataset and column:
-            keys.add((dataset, column, _op_direction(op)))
+            keys.add(canonical_column_key(dataset, column, op))
     return keys
 
 
@@ -748,7 +765,10 @@ def validate_generated_proposal(
     # (the unknown_column syntactic reject already drives the repair pass).
     if inv_col is not None:
         # -- column-level moratorium / near-dup (substantive) -----------------
-        key = (proposal.dataset, proposal.trigger_column, _op_direction(proposal.trigger_op))
+        # Alias-canonical key (P1.4): cores.atm_iv_{30,60,90}d and their
+        # iv_surface twins fold to one key, so a burial/registry row under
+        # either vocabulary blocks both.
+        key = canonical_column_key(proposal.dataset, proposal.trigger_column, proposal.trigger_op)
         if key in occupied:
             rej.append(
                 Rejection(
@@ -756,7 +776,8 @@ def validate_generated_proposal(
                     "moratorium_overlap",
                     f"{proposal.dataset}.{proposal.trigger_column} "
                     f"({_op_direction(proposal.trigger_op)}) overlaps a curated / "
-                    f"buried / retest-queued edge at the column/op level",
+                    f"buried / retest-queued edge at the column/op level "
+                    f"(alias-canonical key {key[0]}.{key[1]})",
                 )
             )
 

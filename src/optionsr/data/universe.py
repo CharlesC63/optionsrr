@@ -204,6 +204,15 @@ def resolve_liquid_chain_universe(
     the lake itself: absent bars are absent). Cached to ``cache_path`` keyed by
     (as_of, w, max_candidates) so repeat cycles skip the bars sweep.
 
+    Known debt (P1.4, standing A1 flag — MASTER_PLAN §14.2 K45): the frozen
+    as-of-discovery-end set applies retroactively across the discovery window
+    and forward into OOS, so it carries a residual liquidity-momentum bias —
+    names that grew liquid/priced by ``on_date`` are conditioned on having
+    risen, mid-window delistings are excluded, and only the top
+    ``max_candidates`` chain-bearing names by manifest ``n_rows`` are
+    liquidity-evaluated. Optimistic for long-side momentum edges; disclosed in
+    every memo/A1 until per-date universe evaluation ships.
+
     Fail-LOUD (P0.4): an unreadable or EMPTY coverage manifest raises rather
     than degrading to a roster — the retired 22-ETF fallback silently shrank
     the universe by ~8,000 names and is gone (LOCK-048 D2). A corrupt cache

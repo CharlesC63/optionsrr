@@ -52,12 +52,19 @@ the scratchpad. Every call is logged with arguments + result hash.
 
 ## Universe (QuantArmyCharter §6)
 
-The universe of record is **liquid_priced**, evaluated as-of each (symbol,
-date): close ≥ $10.00 AND trailing-W mean dollar-volume ≥ $10,000,000. W is a
-memo-level parameter, default 21 trading days, allowed 20 ≤ W ≤ 60, exactly
-one W per memo. Survivorship honesty comes from the lake (absent partitions
-are absent); the predicate is the per-date filter on top. Quants cannot
-invent universes. Option-structure memos are additionally subject to the
+The universe of record is **liquid_priced**: close ≥ $10.00 AND trailing-W
+mean dollar-volume ≥ $10,000,000. W is a memo-level parameter, default 21
+trading days, allowed 20 ≤ W ≤ 60, exactly one W per memo. Survivorship
+honesty comes from the lake (absent partitions are absent). Quants cannot
+invent universes.
+
+**Operational resolution (P1.4, disclosed):** the runner materialises the
+liquid_chain universe ONCE per cycle, **as-of the discovery-window end** —
+not per (symbol, date) — and applies the frozen set across the discovery
+window and the OOS leg. This carries a residual liquidity-momentum bias
+(names liquid at discovery end are conditioned on having risen; mid-window
+delistings excluded) that is a STANDING known-debt flag on every memo/A1 —
+do not claim per-date universe evaluation in a memo. Option-structure memos are additionally subject to the
 per-strike liquidity gate at the ACTUAL traded legs (nonzero OI + volume,
 bid > 0, bounded relative spread) — names failing it are excluded from
 results, never filled at fantasy prices.

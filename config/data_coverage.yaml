@@ -15,7 +15,7 @@
 # Day counts are holiday-naive weekdays (the cemetery moratorium convention);
 # the measured NYSE-session counts are recorded in each gap's note.
 schema_version: "1.0"
-last_updated: "2026-07-11"
+last_updated: "2026-07-12"
 owner: "Lead-Runtime"
 
 # Dataset-level coverage notes (additive; the gap-registry consumer
@@ -33,6 +33,65 @@ datasets:
     warm_up:
       iv_pctile_1y: "NaN until 252 trailing obs"
     consumption_basis: "EOD-derived -> t+1 entry (R9)"
+
+  # P1.4 coverage stamps (RESEARCH_COMPLETE P1.4). Windows are as-measured in
+  # the cited evidence; edges advance only when the operator tops up the
+  # mirrors (HANDOFF §SESSION-4 standing items 1-2) and a later PR re-stamps.
+  bars:
+    provenance: >-
+      Massive own-bucket raw mirror massive/us_stocks_sip/day_aggs_v1
+      transcoded to massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet
+      (P1.1 resume, own-mirror only — PR #219)
+    coverage_start: "2016-07-05"   # vendor entitlement floor (pre-dates 403'd)
+    coverage_end: "2026-07-02"     # raw-mirror edge, gap-free vs NYSE calendar
+    source: >-
+      optionsr_logs/build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md §P1.1
+      (year markers 2016-2025 all present; 2026 = current year, never marked
+      by design); BUCKET_STUDY.md §2 (mirror window + 24,387 by-ticker names)
+    note: >-
+      24,387 unique tickers at the 2026-07-10 bucket study (pre-resume count;
+      P1.1 wrote 21,027 partitions / 7,495,035 rows on top). Coverage is
+      per-ticker sparse by construction: absent listings are absent.
+  strikes:
+    provenance: >-
+      ORATS SMV daily strikes mirror orats/smv_strikes/ transcoded to
+      historical/{TICKER}/strikes/ MonthPartitions (O-2 working window +
+      O-3/O-3b deep backfill with SMV_HEADER_V1, PRs #200/#220)
+    coverage_start: "2007-01-03"
+    coverage_end: "2026-06-24"     # SMV mirror edge (operator top-up pending)
+    source: >-
+      optionsr_logs/build_2026_07_10/BUCKET_STUDY.md §3 (mirror 2007-01-03 ->
+      2026-06-24, 4,903 day zips); HANDOFF.md §SESSION-4 (O-3b rc=0, 3,629
+      vintage-header days healed); local sidecar scan 2026-07-12 (235 complete
+      months 2007-01 -> 2026-07)
+    note: >-
+      12,252 chain-bearing tickers over the full window (8,008 within the
+      2022+ working window). Residual holes: 35 months / 83 truncated-zip
+      mirror days (recorded as days_failed in month sidecars; heal
+      automatically on any transcode re-run after the operator re-mirrors —
+      BUCKET_STUDY §3 list). Membership is predicate-derived per LOCK-048 D2
+      (coverage manifest orats/_manifests/strikes_universe.parquet).
+
+# Research-universe as-of policy (P1.4 documentation; consumed by humans and
+# quant charters, not by code — data_coverage.py reads only `gaps:`).
+universe:
+  liquid_universe_asof_policy: >-
+    The liquid_chain research universe (chain-bearing per the strikes coverage
+    manifest AND liquid_priced, Charter §6.1) is resolved ONCE per cycle
+    as-of the DISCOVERY-WINDOW END and cached
+    (optionsr_logs/research/liquid_universe.json, keyed by
+    (as_of, w, max_candidates); optionsr.data.universe.
+    resolve_liquid_chain_universe; campaign seam campaign_runner.
+    _expand_universe_policy). The frozen set applies retroactively across the
+    discovery window and forward into OOS; per-date honesty downstream comes
+    only from absent lake partitions being absent.
+  known_debt: >-
+    Residual liquidity-momentum bias (STANDING A1 known-debt flag, MASTER_PLAN
+    §14.2 K45): names that grew liquid/priced by discovery end are conditioned
+    on having risen; names delisted mid-window are excluded; only the top-1500
+    chain-bearing candidates by manifest n_rows are liquidity-evaluated.
+    Direction: optimistic for long-side momentum edges. Carried into every A1
+    (P2.2) until per-date universe evaluation ships.
 
 gaps:
   # The ORATS summaries partitions for 2025-05 and 2025-06 were never harvested

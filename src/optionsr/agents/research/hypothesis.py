@@ -26,6 +26,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from optionsr.agents.research.column_aliases import canonical_dataset_column
 from optionsr.agents.research.edge_backlog import RUNNABLE, EdgeSpec, spec_for
 from optionsr.agents.research.types import Hypothesis
 from optionsr.lib.activity_log import log_activity
@@ -539,28 +540,38 @@ class ClaudeHypothesisAgent:
     def _cemetery_context(
         self, ids: Sequence[str], registry: Sequence[dict[str, object]]
     ) -> list[dict[str, object]]:
-        """Resolve skip ids to their triggers for the prompt's do-not-re-propose list."""
+        """Resolve skip ids to their triggers for the prompt's do-not-re-propose list.
+
+        The displayed ``(dataset, trigger_column)`` is alias-canonical (P1.4:
+        ``cores.atm_iv_*`` folds to ``iv_surface.atm_iv_*``) so the prompt list
+        stays consistent with the validator's ``occupied`` key-space — a quant
+        must see the occupied trigger under the vocabulary it would propose in.
+        """
         reg = {e.get("edge_id"): e for e in registry if isinstance(e.get("edge_id"), str)}
         ctx: list[dict[str, object]] = []
         for sid in sorted(set(ids)):
             spec = spec_for(sid)
             if spec is not None:
+                dataset, column = canonical_dataset_column(spec.dataset, spec.trigger_column)
                 ctx.append(
                     {
                         "edge_id": sid,
-                        "dataset": spec.dataset,
-                        "trigger_column": spec.trigger_column,
+                        "dataset": dataset,
+                        "trigger_column": column,
                         "trigger_op": spec.trigger_op,
                         "reason": "curated/retired",
                     }
                 )
             elif sid in reg:
                 entry = reg[sid]
+                dataset, column = canonical_dataset_column(
+                    str(entry.get("dataset", "")), str(entry.get("trigger_column", ""))
+                )
                 ctx.append(
                     {
                         "edge_id": sid,
-                        "dataset": entry.get("dataset", ""),
-                        "trigger_column": entry.get("trigger_column", ""),
+                        "dataset": dataset,
+                        "trigger_column": column,
                         "trigger_op": entry.get("trigger_op", ">"),
                         "reason": "generated/retired",
                     }

@@ -402,6 +402,136 @@ def test_live_generated_column_blocks_fresh_gen_id(no_gaps: Path) -> None:
     assert any(r.code == "moratorium_overlap" and r.kind == "substantive" for r in out.rejections)
 
 
+# =====================================================================================
+# P1.4 alias registry — cores.atm_iv_* ≡ iv_surface.atm_iv_* (no cemetery-blind twins)
+# =====================================================================================
+def test_occupied_folds_legacy_cores_atm_iv_to_canonical() -> None:
+    # The real first-cycle registry row: GEN-h3-elevated-iv-downdrift-pdv occupies
+    # ("cores","atm_iv_30d",">="). It must fold to the iv_surface-canonical key —
+    # ONE key for both vocabularies, so the occupied set has no blind twin.
+    registry = [
+        {
+            "edge_id": "GEN-h3-elevated-iv-downdrift-pdv",
+            "dataset": "cores",
+            "trigger_column": "atm_iv_30d",
+            "trigger_op": ">=",
+        }
+    ]
+    keys = gh.occupied_column_keys([], generated_registry=registry)
+    assert ("iv_surface", "atm_iv_30d", "gt") in keys
+    assert ("cores", "atm_iv_30d", "gt") not in keys  # folded, not duplicated
+
+
+def test_legacy_cores_burial_blocks_iv_surface_twin(no_gaps: Path) -> None:
+    # Cross-vocabulary collision, legacy -> canonical: a registry row recorded under
+    # the frozen cores vocabulary rejects a fresh iv_surface proposal on the twin.
+    registry = [
+        {
+            "edge_id": "GEN-old-cores-iv",
+            "dataset": "cores",
+            "trigger_column": "atm_iv_30d",
+            "trigger_op": ">=",
+        }
+    ]
+    occupied = gh.occupied_column_keys([], generated_registry=registry)
+    out = _validate(
+        _parse(
+            edge_id="GEN-ivsurface-atmiv-twin",
+            dataset="iv_surface",
+            trigger_column="atm_iv_30d",
+            trigger_threshold_grid=[1.0, 1.1, 1.2],
+        ),
+        inventory=_inventory("iv_surface", "atm_iv_30d"),
+        occupied=occupied,
+        no_gaps_registry=no_gaps,
+    )
+    assert any(r.code == "moratorium_overlap" and r.kind == "substantive" for r in out.rejections)
+
+
+def test_iv_surface_burial_blocks_legacy_cores_twin(no_gaps: Path) -> None:
+    # Reverse direction: a row recorded under the canonical iv_surface vocabulary
+    # rejects a proposal restated in the legacy cores vocabulary.
+    registry = [
+        {
+            "edge_id": "GEN-new-ivsurface",
+            "dataset": "iv_surface",
+            "trigger_column": "atm_iv_60d",
+            "trigger_op": ">",
+        }
+    ]
+    occupied = gh.occupied_column_keys([], generated_registry=registry)
+    out = _validate(
+        _parse(
+            edge_id="GEN-cores-atmiv-twin",
+            dataset="cores",
+            trigger_column="atm_iv_60d",
+            trigger_threshold_grid=[1.0, 1.1, 1.2],
+        ),
+        inventory=_inventory("cores", "atm_iv_60d"),
+        occupied=occupied,
+        no_gaps_registry=no_gaps,
+    )
+    assert any(r.code == "moratorium_overlap" and r.kind == "substantive" for r in out.rejections)
+
+
+def test_alias_is_identity_for_non_aliased_pairs(no_gaps: Path) -> None:
+    # skew_30d is explicitly NOT equivalent across vocabularies (different
+    # estimators — data_dictionary.md alias note): a cores skew burial must NOT
+    # block an iv_surface skew proposal.
+    registry = [
+        {
+            "edge_id": "GEN-old-cores-skew",
+            "dataset": "cores",
+            "trigger_column": "skew_30d",
+            "trigger_op": ">",
+        }
+    ]
+    occupied = gh.occupied_column_keys([], generated_registry=registry)
+    assert ("cores", "skew_30d", "gt") in occupied  # identity, not folded
+    out = _validate(
+        _parse(
+            edge_id="GEN-ivsurface-skew-notwin",
+            dataset="iv_surface",
+            trigger_column="skew_30d",
+            trigger_threshold_grid=[1.0, 1.1, 1.2],
+        ),
+        inventory=_inventory("iv_surface", "skew_30d"),
+        occupied=occupied,
+        no_gaps_registry=no_gaps,
+    )
+    assert not any(r.code == "moratorium_overlap" for r in out.rejections)
+
+
+def test_alias_preserves_direction_discrimination(no_gaps: Path) -> None:
+    # The fold changes vocabulary, never direction: a 'gt' burial on the legacy
+    # twin does not occupy the 'lt' side of the canonical twin. (An '<' grid op
+    # also rejects on _GRID_OPS — irrelevant here; the moratorium check still
+    # runs and must NOT fire.)
+    registry = [
+        {
+            "edge_id": "GEN-old-cores-iv",
+            "dataset": "cores",
+            "trigger_column": "atm_iv_30d",
+            "trigger_op": ">=",
+        }
+    ]
+    occupied = gh.occupied_column_keys([], generated_registry=registry)
+    assert gh.canonical_column_key("iv_surface", "atm_iv_30d", "<") not in occupied
+    out = _validate(
+        _parse(
+            edge_id="GEN-ivsurface-atmiv-low",
+            dataset="iv_surface",
+            trigger_column="atm_iv_30d",
+            trigger_op="<",
+            trigger_threshold_grid=[1.0, 1.1, 1.2],
+        ),
+        inventory=_inventory("iv_surface", "atm_iv_30d"),
+        occupied=occupied,
+        no_gaps_registry=no_gaps,
+    )
+    assert not any(r.code == "moratorium_overlap" for r in out.rejections)
+
+
 def test_agent_rejects_duplicate_of_live_generated_edge(tmp_path: Path) -> None:
     # End-to-end: a prior LIVE generated edge in the registry on the proposal's
     # trigger -> the agent rejects the duplicate (no second admission). The

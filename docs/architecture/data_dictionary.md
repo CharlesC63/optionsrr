@@ -155,7 +155,14 @@ error (R3′), never silent.
   fail = stop). Report: `optionsr_logs/build_2026_07_10/iv_surface_validation.json`.
 - **Alias note (cemetery/dedup):** `cores.atm_iv_30d ≡ iv_surface.atm_iv_30d`
   (and the 60/90d twins) up to the vendor-smoothing difference — moratoria keyed
-  on the cores vocabulary survive the rename (P1.4 alias registry).
+  on the cores vocabulary survive the rename. **Shipped (P1.4):** the alias
+  registry is the in-code table
+  `optionsr.agents.research.column_aliases.COLUMN_ALIASES`, applied by
+  `generated_hypothesis.canonical_column_key` inside both
+  `occupied_column_keys` and `validate_generated_proposal` (and mirrored into
+  the quant prompt's do-not-re-propose list). Exactly the three `atm_iv_*`
+  twins are aliased; `skew_30d` and `iv_pctile_1y` are NOT (different
+  estimators / percentile baselines). Table changes are LOCK-governed.
 
 ### `dailies`, `hvs`, `ivrank`, `monies_forecast`, `monies_implied`
 
@@ -222,8 +229,22 @@ transcode lands. `chain_bearing_tickers()` is the sole membership source;
 `load_iv("strikes", …)` / `load_chain(…)` raise `NonChainTickerError` for any ticker
 absent from the manifest, and `StrikesUniverseManifestError` if the manifest itself is
 unreadable (fail-LOUD — no roster fallback, RESEARCH_COMPLETE P0.4). Research-universe
-membership additionally applies the `liquid_priced` predicate (Charter §6.1) as-of each
-date. SPX/SPXW are absent EOD — express SPX theses via SPY.
+membership additionally applies the `liquid_priced` predicate (Charter §6.1).
+SPX/SPXW are absent EOD — express SPX theses via SPY.
+
+**As-of policy (P1.4, documented):** the predicate itself is a single-date as-of
+evaluator, but operationally the liquid_chain universe is resolved **once per cycle
+as-of the discovery-window end** and cached
+(`optionsr.data.universe.resolve_liquid_chain_universe`;
+`optionsr_logs/research/liquid_universe.json`, keyed by `(as_of, w, max_candidates)`),
+then applied retroactively across the discovery window and forward into OOS.
+Per-date honesty downstream comes only from absent lake partitions being absent.
+This carries a **residual liquidity-momentum bias** (standing A1 known-debt flag,
+MASTER_PLAN §14.2 K45): names that grew liquid/priced by discovery end are
+conditioned on having risen, mid-window delistings are excluded, and only the
+top-1500 chain-bearing candidates by manifest `n_rows` are liquidity-evaluated —
+optimistic for long-side momentum edges. See also `config/data_coverage.yaml`
+`universe:` block.
 
 The 22 ETFs below are the **legacy REST-built partition set** (`orats_lake.CHAIN_UNIVERSE`,
 retained ONLY as the transcoder's write-protection list — NOT a universe):
