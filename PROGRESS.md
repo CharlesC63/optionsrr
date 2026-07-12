@@ -9407,3 +9407,16 @@ fixed (207 complete-with-failures months were being skipped), header_version
 recorded per staged day for P1.5. Live smoke: 2007-01-03 = 195,842 lake rows
 / 3,001 tickers / 0 PK dups; retry engaged at ~2 days/sec. Next: P1.3
 iv_surface (GATE 3 hand-commit pending), P1.4 registries, P1.5 audit harness.
+
+## 2026-07-11/12 — Session 4 close: P1.1 DONE, O-3b DONE, P1.3 running
+
+P1.1 complete + evidence (markers 2016-2025, 7.5M rows, FENC/ZTS healed).
+O-3b complete (rc=0, 1.39M req/182.7GB): 3,629 vintage days healed; residual
+83 truncated-zip days await operator re-mirror. P1.3 merged (#221 build,
+#222 disclosed criteria-v2 after the gate's honest first FAIL — v1 FAILED
+report preserved); derivation v1 running (~4,700/12,252 tickers, supervisor
+absorbing Mac-sleep DNS crashes, caffeinate attached). GATE 3(a) ratified
+ae49d36. Deep-window v2 derivation queued behind v1 (single-writer manifest).
+Next: P1.3 evidence + v2, P1.4 alias/coverage registries, P1.5 audit harness
+(GATE 4 prereq), P2.1 bridge (+ stages GATE 3(b)). Full state: HANDOFF.md
+§SESSION-4.

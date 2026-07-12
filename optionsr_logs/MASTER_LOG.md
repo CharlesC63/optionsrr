@@ -1310,3 +1310,20 @@ bootstrap = read the directive + HANDOFF.md §SESSION-3, begin P0.
 **feature_registry:** unchanged. **Registry:** untouched (loop disarmed;
 promotion held). **Hypothesis queue:** empty; discovery_inbox +1 (cores gap,
 now addressed by iv_surface plan).
+
+## 2026-07-11/12 — RESEARCH_COMPLETE P0 closed; P1 data substrate nearly complete
+
+**Code:** P0.4 fail-LOUD universe membership (#217); universe-by-policy
+charter re-etch + runner resolution seam + log_trial evidence-ref guard fix
+(#218); bars own-mirror repoint (#219); SMV_HEADER_V1 vintage transcode +
+heal-on-resume month gate (#220); iv_surface derivation + pre-declared
+validation gate (#221) + disclosed criteria-v2 (#222). **feature_registry:**
+strategy_charter_v2 {weekly_wires,raf_full,squeeze_ultra} re-etched to
+universe_policy: liquid_chain (manifest re-pinned; SYSTEM_UNIVERSE_POLICY_
+AMENDMENT_2026-07-10, ratified by merge). **Data:** bars 2016-2026 complete
+w/ markers; deep strikes 2007-2021 healed (83 truncated days remain);
+iv_surface v1 derivation in flight. **Trials:** N=16 (3 amendment increments,
+evidence fork healed). **discovery_inbox:** unchanged (single-name cores
+family now addressable via iv_surface vocabulary once C-4 lands).
+**Hypotheses queue:** CAMP-538f35fab7cb44d6 retest still parked on the
+truncated-day gap; loop DISARMED (GATE 4 pending).

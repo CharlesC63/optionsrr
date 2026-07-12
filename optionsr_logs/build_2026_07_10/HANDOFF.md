@@ -173,3 +173,96 @@ tickers; bucket-only data (R8: no vendor endpoints on the research path).
   requires a PROGRESS.md append every session; ORATS datav2 403 is EXPECTED
   (no live API — doctrine); `orats` CLI exists but is retired from the
   research path (R8).
+
+---
+
+# SESSION-4 HANDOFF (2026-07-12 ~03:45 EDT) — P0 CLOSED, P1 nearly done
+
+**Bootstrap for the fresh session:**
+`Read optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md (the binding directive)
+and this HANDOFF §SESSION-4, then continue P1. Do the CLAUDE.md session-start
+reads first.`
+
+## Plan position (RESEARCH_COMPLETE sequence)
+
+- **P0: CLOSED.** All merged (#216 hold, #217 P0.4 fail-LOUD/ETF retirement,
+  #218 charter re-etch = SYSTEM_UNIVERSE_POLICY_AMENDMENT ratified, ledger
+  row d174a9d). GATE 3 **part (a)** ratified by operator hand-commit
+  (`ae49d36`, LOCK-048_amendment_001; status header fixed RATIFIED in #221).
+  Part (b) = LOCK-030_amendment_001, staged WITH P2.1 (not built yet).
+- **P1.1: COMPLETE + evidence** (RESEARCH_COMPLETE_EVIDENCE.md §P1.1):
+  markers 2016-2025 all present, per-year counts continuous, FENC/ZTS heal
+  proven. Bars pipeline is own-mirror only (#219).
+- **P1.2/O-3b: COMPLETE** (rc=0, 1.39M req/182.7GB): SMV_HEADER_V1 (#220)
+  healed the 3,629 vintage-header days 2007→mid-2021. Residual: **35 months /
+  83 truncated-zip days** — heal automatically on any transcode re-run AFTER
+  the operator re-mirrors them (BUCKET_STUDY §3 list; month gate now
+  auto-reopens failure months, so no special flags).
+- **P1.3: code MERGED (#221 + #222 criteria-v2), derivation v1 RUNNING**
+  (`SUP_NAME=p13_iv_surface`, log p13_iv_surface_derive.log): working window
+  2022-01→2026-07, was 4,700/12,252 tickers. Overnight rc=1 crashes =
+  transient DNS during Mac sleep; the supervisor (20 attempts, 5 used)
+  relaunches and done-records resume; a `caffeinate -i -w <pid>` is now
+  attached. If attempts exhaust: relaunch the same command block from
+  PROGRESS/this file — fully idempotent.
+- **P1.4 / P1.5: NOT STARTED** (next work). P2/P3 not started.
+
+## Next actions, in order
+
+1. **When v1 derivation completes (rc=0):** append P1.3 evidence (coverage
+   counts from `orats/_manifests/iv_surface_universe.parquet` + validation
+   JSON + sha256) to RESEARCH_COMPLETE_EVIDENCE.md; stamp the coverage window
+   in config/data_coverage.yaml via a small PR; run the C-4 dry probe (an
+   `iv_surface.atm_iv_30d` spec passes `_blocked_reason` — NO cycle re-arm).
+2. **Deep-window derivation v2** (2007-01→2021-12, `--derivation-version 2`):
+   ONLY after v1 exits (both merge the iv_surface universe manifest —
+   single-writer). Same launcher pattern, budget ×3. This matures every
+   iv_pctile_1y baseline (the criteria-v2 revision note).
+3. **P1.4:** coverage registry (real windows into config/data_coverage.yaml)
+   + ALIAS registry (`cores.atm_iv_30d ≡ iv_surface.atm_iv_30d` + 60/90d
+   twins) wherever cemetery/dedup key on (dataset, column, op) — grep
+   `cemetery` + `dedup` in agents/research for the key sites.
+4. **P1.5:** extend scripts/audit_research_lake.py into the six-dimension
+   audit harness (directive P1.5 spec) — NOTE: it has a broken strategy_005
+   import (pre-existing); the archaeologized module is at
+   optionsr_logs/archaeology/strategy_005/. Audit PASS gates GATE 4.
+5. **P2.1** (bridge; stages LOCK-030_amendment_001 = GATE 3 part b), then
+   P2.2-2.5, P3 rails, GATE 4.
+
+## Session-4 gotchas (new; all learned the hard way)
+
+- **Worktrees lack data/cache/** (gitignored) — validation/derivation runs
+  only from the main checkout. Agent-built code: run its data-touching
+  checks yourself from main.
+- The ruff PostToolUse hook STRIPS imports added before their usages —
+  add usages first, or re-add the import after.
+- Piped pytest (`| tail`) swallows exit codes in && chains — check
+  explicitly.
+- Stacked PRs: only pytest runs vs a non-main base; after the base
+  squash-merges, `gh pr edit --base main` + resolve conflicts locally with
+  `git merge origin/main -X ours` ONLY when the branch is a verified content
+  superset (`git diff origin/main..HEAD --name-only` must show exactly your
+  changeset).
+- lock-ledger-disk-sync requires a MASTER_PLAN_v2.md §6 row per LOCK file;
+  lock-ratification-completeness rejects bare-`DRAFT` Status headers on
+  manifested decisions files — hand-committed amendments need their status
+  line updated (ride the next PR + manifest re-pin, LOCK-046 precedent).
+- trial manifest **N = 16**; log_trial's ancestry guard now tolerates
+  evidence-ref-durable commits; origin/research-evidence carries a lineage
+  JOIN commit; evidence-push failures WARN loudly now.
+- Pre-existing main failures (NOT ours): test_lake_conventions SMH live test
+  + tests/data/test_lake_audit.py collection (strategy_005 archaeology).
+- Amendment status headers, schema bible (`scripts/audit/build_schema_bible.py`
+  — run it IN the branch that changes schemas.py), and the iv_surface
+  validation gate all bit us once each; they are all green now.
+
+## Operator standing items
+
+1. Re-mirror the **83 truncated strike-day zips** (was ~80; list in
+   BUCKET_STUDY §3 + live truth in the month sidecars) — they heal on the
+   next transcode run automatically.
+2. Strikes mirror top-up cadence (edge still 2026-06-24; the no-new-data
+   guard will SKIP loop ticks until fresh OOS data lands).
+3. GATE 3 part (b) hand-commit when P2.1 stages LOCK-030_amendment_001.
+4. `proceed GATE 4 <cadence>` after the P1.5 audit PASS + P3.3 + P2.1 merged
+   + branch protection enabled.

@@ -93,7 +93,7 @@
     "2026-07-31"
   ],
   "failures": [],
-  "generated_at_utc": "2026-07-11T07:54:17.522256Z",
+  "generated_at_utc": "2026-07-12T07:24:16.999817Z",
   "golden": {
     "QQQ": {
       "columns": {
@@ -122,11 +122,11 @@
           "r_binding": true
         },
         "iv_pctile_1y": {
-          "median_abs_diff": 2.428571428571428,
-          "n": 800,
-          "p95_abs_diff": 9.365079365079369,
+          "median_abs_diff": 2.2222222222222143,
+          "n": 923,
+          "p95_abs_diff": 8.863492063492057,
           "passed": true,
-          "pearson_r": 0.9714471604138806,
+          "pearson_r": 0.9746855577772799,
           "r_binding": true
         },
         "skew_30d": {
