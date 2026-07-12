@@ -10,15 +10,24 @@ groups and applies its symmetric embargo on row *offsets*
 event-time sequence and no interior session run silently collapses a barrier's
 horizon. Those are the properties the checks below protect.
 
+Event-time hygiene is asserted per dataset: bars carry one row per session, so
+the raw frame must be strictly sorted and unique; chain frames (``strikes``,
+``iv_surface``) repeat ``trade_date`` by construction — their primary key
+includes expiration/strike/type — so they are FIRST aggregated to the
+per-ticker set of distinct session dates, and the hygiene properties are
+asserted on those aggregated sessions.
+
 Every seam is injected via :class:`~optionsr.data.audit.types.AuditContext`; a
 ``None`` seam yields a SKIPPED check carrying its reason in ``detail`` — never a
 raise, never a silent pass (types.py contract). Every violating row/day lands in
-the exceptions frame so it is addressable, not summarized away.
+the exceptions frame so it is addressable, not summarized away. This module
+lives in the DATA layer and imports nothing above it: the alias check consumes
+``ctx.alias_fold_probe`` (injected by the driver script, which sits outside the
+layered import chain) instead of reaching into the agents layer itself.
 """
 
 from __future__ import annotations
 
-import importlib
 from collections import Counter
 from datetime import date
 
@@ -71,15 +80,23 @@ _CEMETERY_REQUIRED: tuple[str, ...] = (
     "s3_certificate_path",
 )
 
-#: The synthetic P1.4 registry row the alias check folds — a raw ``cores`` ATM-IV
-#: trigger that MUST resolve to its canonical iv_surface twin (op ">=" -> "gt").
+#: The synthetic P1.4 registry row whose fold ``ctx.alias_fold_probe`` reports —
+#: a raw ``cores`` ATM-IV trigger that MUST resolve to its canonical iv_surface
+#: twin (op ">=" -> "gt"). The producer lives in the agents layer, so the DRIVER
+#: folds this row and injects the probe; this module only asserts the result.
 _ALIAS_SYNTHETIC_ROW: dict[str, str] = {
     "dataset": "cores",
     "trigger_column": "atm_iv_30d",
     "trigger_op": ">=",
 }
 _ALIAS_EXPECTED_KEY: tuple[str, str, str] = ("iv_surface", "atm_iv_30d", "gt")
-_ALIAS_FORBIDDEN_RAW_KEY: tuple[str, str, str] = ("cores", "atm_iv_30d", "gt")
+#: No occupied key may keep the raw dataset name — the alias must fold it away.
+_ALIAS_RAW_DATASET: str = "cores"
+
+#: Chain-shaped datasets whose primary key includes expiration/strike/type:
+#: ``trade_date`` repeats by construction, so event-time hygiene is asserted on
+#: the per-ticker set of DISTINCT session dates, never per raw row.
+_CHAIN_DATASETS: frozenset[str] = frozenset({"strikes", "iv_surface"})
 
 THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
@@ -89,7 +106,9 @@ THRESHOLDS: tuple[Threshold, ...] = (
         rationale=(
             "triple-barrier labelling and CPCV positional purging (cpcv.py:110-124) assume a "
             "strictly-sorted, unique, tz-naive calendar-date event index; a tz-aware, unsorted, "
-            "duplicated or intraday-timestamped key silently corrupts the embargo geometry"
+            "duplicated or intraday-timestamped key silently corrupts the embargo geometry. "
+            "Bars are asserted per bar (one row per session); chain frames (strikes/iv_surface, "
+            "PK includes expiration/strike/type) are aggregated to distinct session dates first"
         ),
     ),
     Threshold(
@@ -137,7 +156,8 @@ THRESHOLDS: tuple[Threshold, ...] = (
         rationale=(
             "proves the P1.4 alias table is honored at audit time: a raw cores.atm_iv_30d trigger "
             "must occupy exactly its canonical iv_surface key so a cemetery-blind twin cannot be "
-            "re-admitted as a 'new' trigger"
+            "re-admitted as a 'new' trigger. The fold is produced by ctx.alias_fold_probe "
+            "(driver-injected; the data layer may not import the agents-layer producer, LOCK-007)"
         ),
     ),
 )
@@ -275,6 +295,15 @@ def _hygiene_violations(df: pd.DataFrame, dataset: str, ticker: str) -> list[dic
         return rows
 
     ts = pd.DatetimeIndex(pd.to_datetime(key))
+    is_chain = dataset in _CHAIN_DATASETS
+    if is_chain:
+        # Chain frames repeat trade_date by construction (the PK includes
+        # expiration/strike/type), so per-row uniqueness would FAIL every
+        # healthy run. Aggregate FIRST to the per-ticker set of distinct
+        # session dates (first-appearance order preserved), THEN assert the
+        # event-time properties on the aggregated sessions.
+        ts = ts.drop_duplicates(keep="first")
+
     if bool((ts != ts.normalize()).any()):
         rows.append(
             _exc_row(
@@ -292,10 +321,16 @@ def _hygiene_violations(df: pd.DataFrame, dataset: str, ticker: str) -> list[dic
                 dataset=dataset,
                 ticker=ticker,
                 key="not_sorted",
-                detail="trade_date is not sorted ascending (CPCV group ordering assumes it)",
+                detail=(
+                    "distinct session dates (aggregated over the chain) are not sorted "
+                    "ascending (CPCV group ordering assumes it)"
+                    if is_chain
+                    else "trade_date is not sorted ascending (CPCV group ordering assumes it)"
+                ),
             )
         )
     if not ts.is_unique:
+        # Only reachable for per-bar datasets: chain sessions were de-duplicated above.
         rows.append(
             _exc_row(
                 CHECK_HYGIENE,
@@ -673,15 +708,35 @@ def _check_cemetery_integrity(ctx: AuditContext) -> tuple[CheckResult, pd.DataFr
 # check 6 — alias_registry_honored
 # ---------------------------------------------------------------------------
 def _check_alias_registry_honored(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
-    # Reflective, credential-free invariant check — no ctx seam. The producer
-    # lives in the agents layer (above data in the layered import contract), so
-    # it is reached dynamically to avoid a static cross-layer edge; a failed
-    # import is a SKIP, never a raise.
+    # The alias producer lives in the agents layer, ABOVE data in the LOCK-007
+    # one-way import chain, so this module never reaches for it. The driver —
+    # a script, outside the layer contract — folds the synthetic legacy row
+    # _ALIAS_SYNTHETIC_ROW through the producer and injects the resulting
+    # occupied keys as ctx.alias_fold_probe; this check only asserts the fold.
+    probe = ctx.alias_fold_probe
+    if probe is None:
+        return _skipped(
+            CHECK_ALIAS,
+            "ctx.alias_fold_probe is None — the driver did not inject the alias fold "
+            f"probe for the synthetic row {_ALIAS_SYNTHETIC_ROW}",
+        )
     try:
-        gh = importlib.import_module("optionsr.agents.research.generated_hypothesis")
-        occupied = gh.occupied_column_keys((), generated_registry=[dict(_ALIAS_SYNTHETIC_ROW)])
-    except Exception as exc:
-        return _skipped(CHECK_ALIAS, f"alias producer unavailable: {type(exc).__name__}: {exc}")
+        occupied = {tuple(key) for key in probe()}
+    except Exception as exc:  # a probe that will not run is itself a fault
+        rows = [
+            _exc_row(
+                CHECK_ALIAS,
+                key="probe_error",
+                detail=f"alias_fold_probe raised {type(exc).__name__}: {exc}",
+            )
+        ]
+        return _result(
+            CHECK_ALIAS,
+            status=FAIL,
+            measured="alias_fold_probe raised",
+            rows=rows,
+            detail="the driver-injected alias fold probe could not produce the occupied keys",
+        )
 
     rows: list[dict[str, str]] = []
     if _ALIAS_EXPECTED_KEY not in occupied:
@@ -693,13 +748,14 @@ def _check_alias_registry_honored(ctx: AuditContext) -> tuple[CheckResult, pd.Da
                 detail=f"synthetic cores row did not fold to {_ALIAS_EXPECTED_KEY}",
             )
         )
-    if _ALIAS_FORBIDDEN_RAW_KEY in occupied:
+    raw_keys = sorted(k for k in occupied if k[:1] == (_ALIAS_RAW_DATASET,))
+    if raw_keys:
         rows.append(
             _exc_row(
                 CHECK_ALIAS,
-                dataset="cores",
+                dataset=_ALIAS_RAW_DATASET,
                 key="raw_key_present",
-                detail=f"raw cores key {_ALIAS_FORBIDDEN_RAW_KEY} occupied (alias not applied)",
+                detail=f"raw cores key(s) {raw_keys} occupied (alias not applied)",
             )
         )
     extras = sorted(k for k in occupied if k != _ALIAS_EXPECTED_KEY)

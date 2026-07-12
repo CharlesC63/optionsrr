@@ -3,21 +3,26 @@
 
 Wires the hermetic dimension engines in ``optionsr.data.audit`` (d1..d6) to the
 live substrate — the ONLY place live seams are constructed. Import is
-credential-free; only ``main()`` touches the network, and every S3 read is
-charged to an :class:`~optionsr.lib.s3_budget.S3Budget` (R4). Data ingress is
-bucket-only (R8): no vendor endpoint is referenced anywhere on this path.
+credential-free; only ``main()`` touches the network. EVERY S3 call — including
+the ones inside the ``load_iv`` / ``load_raw_bars`` lake readers — goes through
+a budget-charging client proxy (:class:`_BudgetedClient`, R4): a ceiling breach
+raises, the run records HALTED, and the exit code is 1 regardless of check
+statuses. Data ingress is bucket-only (R8): nothing on this path CALLS a vendor
+endpoint (the imported ``_orats_base`` helper file also defines the retired
+ORATS REST constant, but only its S3-client factory is used here).
 
 Output: ``optionsr_logs/audits/DATA_AUDIT_703_<as_of>/`` with ``report.md``,
 ``verdicts.json``, ``exceptions.parquet`` (every violating row/day
-addressable), and ``data_contract.md``. Exit code: 0 = PASS, 2 =
-PASS-WITH-SKIPS (not GATE-4-satisfying — re-run once the skipped seams exist),
-1 = FAIL (failures are repair items; the audit re-runs after P1.1/P1.2/P1.3).
+addressable), and ``data_contract.md``. A PARTIAL ``--dimensions`` run writes
+to ``DATA_AUDIT_703_<as_of>__partial-<dims>/`` and can never exit 0 — only the
+full six-dimension run can satisfy GATE 4. Exit code: 0 = PASS (full run
+only), 2 = PASS-WITH-SKIPS or partial run (not GATE-4-satisfying), 1 = FAIL or
+budget HALT (failures are repair items; the audit re-runs after P1.1/P1.2/P1.3).
 
 The legacy GREEN/AMBER/RED sampler (``optionsr.data.lake_audit``) remains
-available via ``--legacy`` with its bars loading repointed to the current
-by-ticker lake (the strategy_005 REST loader is archaeologized).
+available via ``--legacy`` (requires S3; incompatible with ``--skip-s3``).
 
-Example (local-mirror-first; S3 only for manifests + the d5 SMV sample)::
+Example (local-mirror-first; S3 for manifests + the bounded d5 SMV sample)::
 
     PYTHONPATH=src python scripts/audit_research_lake.py \
         --start 2016-07-05 --end 2026-06-24 --dimensions all
@@ -29,6 +34,7 @@ import argparse
 import io
 import json
 import sys
+import traceback
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -42,6 +48,62 @@ _TRIAL_MANIFEST = REPO_ROOT / "optionsr_logs" / "trial_manifest.json"
 _IV_VALIDATION = REPO_ROOT / "optionsr_logs" / "build_2026_07_10" / "iv_surface_validation.json"
 _TRUNCATED_DISCLOSURE = REPO_ROOT / "config" / "truncated_strike_days.txt"
 
+#: d5 recon universe cap (pre-declared): the SMV sample is intersected with the
+#: top-N strikes-manifest tickers by total ``n_rows`` before any bars read, so
+#: the bars fan-out is bounded to N tickers instead of the ~5,800-name full
+#: market. n_rows ranks by chain size — a liquidity proxy that biases the
+#: sample TOWARD the names campaigns actually trade.
+_RECON_TICKER_CAP = 200
+
+
+class _BudgetedClient:
+    """S3 client proxy: charges every call to the R4 budget BEFORE it runs.
+
+    ``get_object`` bytes are charged from ``ContentLength`` at response time —
+    before the body is read — so a ceiling breach interrupts the transfer
+    consumer-side. A breach anywhere sets ``tripped`` (the driver forces exit 1
+    even if a lake reader swallowed the raised error as a failed read).
+    """
+
+    def __init__(self, inner: Any, budget: Any) -> None:
+        self._inner = inner
+        self._budget = budget
+        self.tripped = False
+
+    def _charge(self, **kw: int) -> None:
+        try:
+            self._budget.charge(**kw)
+        except Exception:
+            self.tripped = True
+            raise
+
+    def get_object(self, **kw: Any) -> Any:
+        self._charge(requests=1)
+        resp = self._inner.get_object(**kw)
+        # requests=0: the request was already charged; this is the byte leg.
+        self._charge(requests=0, nbytes=int(resp.get("ContentLength") or 0))
+        return resp
+
+    def list_objects_v2(self, **kw: Any) -> Any:
+        self._charge(requests=1)
+        return self._inner.list_objects_v2(**kw)
+
+    def head_object(self, **kw: Any) -> Any:
+        self._charge(requests=1)
+        return self._inner.head_object(**kw)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
+def _is_missing_key_error(exc: Exception) -> bool:
+    """True only for not-found S3 errors — credential/throttle errors stay loud."""
+    code = ""
+    resp = getattr(exc, "response", None)
+    if isinstance(resp, dict):
+        code = str(resp.get("Error", {}).get("Code", ""))
+    return code in ("NoSuchKey", "404", "NotFound") or exc.__class__.__name__ == "NoSuchKey"
+
 
 def _trading_sessions(first: date, last: date) -> Sequence[date]:
     """XNYS sessions in [first, last] (the intraday.py calendar pattern)."""
@@ -51,29 +113,32 @@ def _trading_sessions(first: date, last: date) -> Sequence[date]:
     return [ts.date() for ts in cal.sessions_in_range(str(first), str(last))]
 
 
-def _s3_text(client: Any, bucket: str, key: str, budget: Any) -> str | None:
-    budget.charge(requests=1)
+def _s3_text(client: Any, bucket: str, key: str) -> str | None:
     try:
         body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
-    except Exception:
-        return None
-    budget.charge(nbytes=len(body))
+    except Exception as exc:
+        if _is_missing_key_error(exc):
+            return None  # genuinely absent -> the consuming check SKIPs
+        raise  # credentials / throttle / budget: LOUD, never a silent SKIP
     return body.decode("utf-8")
 
 
-def _s3_parquet(client: Any, bucket: str, key: str, budget: Any) -> Any:
+def _s3_parquet(client: Any, bucket: str, key: str) -> Any:
     import pandas as pd
 
-    budget.charge(requests=1)
     try:
         body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
-    except Exception:
-        return None
-    budget.charge(nbytes=len(body))
+    except Exception as exc:
+        if _is_missing_key_error(exc):
+            return None
+        raise
     return pd.read_parquet(io.BytesIO(body))
 
 
 def _local_month_sidecars() -> dict[str, dict[str, Any]] | None:
+    """Local staging sidecars (this Mac IS the transcode host; S3 copies exist
+    under ``orats/_manifests/strikes_transcode/`` for other hosts — a portable
+    fallback is a follow-up, disclosed in the report when the seam is None)."""
     if not _STAGING_DIR.is_dir():
         return None
     out: dict[str, dict[str, Any]] = {}
@@ -87,100 +152,119 @@ def _local_month_sidecars() -> dict[str, dict[str, Any]] | None:
     return out or None
 
 
-def _disclosed_truncated_days() -> tuple[str, ...]:
-    if not _TRUNCATED_DISCLOSURE.exists():
+def _disclosed_truncated_days(path: Path = _TRUNCATED_DISCLOSURE) -> tuple[str, ...]:
+    if not path.exists():
         return ()
     return tuple(
         line.strip()
-        for line in _TRUNCATED_DISCLOSURE.read_text().splitlines()
+        for line in path.read_text().splitlines()
         if line.strip() and not line.startswith("#")
     )
 
 
-def _smv_spot_sampler_factory(
-    client: Any, budget: Any, *, sample_days: int, start: date, end: date
-) -> Callable[[], Any]:
-    """Sample (ticker, trade_date, stk_px) from raw SMV mirror zips (d5 seam).
+def _pick_sample_days(
+    days: Sequence[date], sample_days: int, excluded: Sequence[str]
+) -> list[date]:
+    """Evenly-spread sample, never including disclosed truncated days."""
+    pool = [d for d in days if d.isoformat() not in set(excluded)]
+    if not pool:
+        return []
+    step = max(1, len(pool) // sample_days)
+    return pool[::step][:sample_days]
 
-    The lake DROPPED ``stkPx`` at transcode (O-0: spot for basis checks comes
-    from Massive raw bars) — the only remaining source is the raw mirror zip.
-    Bounded: ``sample_days`` zips, evenly spread over the overlap window, every
-    GET charged to the budget. The join ticker is the SMV CSV ``ticker`` column
-    (equity roots == lake tickers; index sub-roots have no stock bars and drop
-    out of the join anyway).
+
+def _recon_tickers(strikes_manifest: Any, cap: int = _RECON_TICKER_CAP) -> frozenset[str]:
+    totals = strikes_manifest.groupby("ticker")["n_rows"].sum().sort_values(ascending=False)
+    return frozenset(str(t) for t in totals.head(cap).index)
+
+
+def _smv_spot_sampler_factory(
+    client: Any,
+    *,
+    sample_days: int,
+    start: date,
+    end: date,
+    excluded_days: Sequence[str],
+    tickers: frozenset[str],
+) -> Callable[[], Any]:
+    """Sample (ticker, trade_date, stk_px, spot_px) from raw SMV mirror zips.
+
+    The lake DROPPED ``stkPx``/``spot_px`` at transcode (O-0: spot for basis
+    checks comes from Massive raw bars) — the raw mirror zip is the only
+    remaining source; both fields exist in the V1 (37-col) and V2 (39-col)
+    headers. Bounded three ways: ``sample_days`` zips, the disclosed truncated
+    days excluded up front, and each day's frame intersected with the
+    pre-declared ``_RECON_TICKER_CAP`` recon universe BEFORE it can drive any
+    bars read. A malformed zip / schema-drift day is skipped and counted (the
+    83-day disclosure is exact today, but the sampler must not let one bad
+    mirror object void the other five dimensions); budget breaches propagate.
     """
 
     def _sample() -> Any:
+        import zipfile
+
         import pandas as pd
 
         from optionsr.ingest.orats.strikes_transcode import (
             CANONICAL_BUCKET,
+            SchemaDriftError,
             list_smv_zip_keys,
             read_smv_zip,
         )
+        from optionsr.lib.s3_budget import S3BudgetExceededError
 
-        years = list(range(start.year, end.year + 1))
-        keys = list_smv_zip_keys(client, years, budget=budget)
+        keys = list_smv_zip_keys(client, list(range(start.year, end.year + 1)))
         days = sorted(d for d in keys if start <= d <= end)
-        if not days:
-            return pd.DataFrame(columns=["ticker", "trade_date", "stk_px"])
-        step = max(1, len(days) // sample_days)
-        picked = days[::step][:sample_days]
-        frames = []
+        picked = _pick_sample_days(days, sample_days, excluded_days)
+        frames, skipped = [], []
         for day in picked:
-            budget.charge(requests=1)
-            body = client.get_object(Bucket=CANONICAL_BUCKET, Key=keys[day])["Body"].read()
-            budget.charge(nbytes=len(body))
-            raw = read_smv_zip(body)
-            spot = (
-                raw.groupby(raw["ticker"].astype(str))["stkPx"]
-                .first()
-                .rename("stk_px")
-                .reset_index()
-            )
+            try:
+                body = client.get_object(Bucket=CANONICAL_BUCKET, Key=keys[day])["Body"].read()
+                raw = read_smv_zip(body)
+            except S3BudgetExceededError:
+                raise  # R4 HALT — never absorbed
+            except (zipfile.BadZipFile, SchemaDriftError, OSError) as exc:
+                skipped.append(f"{day}: {exc.__class__.__name__}")
+                continue
+            raw = raw[raw["ticker"].astype(str).isin(tickers)]
+            if raw.empty:
+                continue
+            grp = raw.groupby(raw["ticker"].astype(str))
+            spot = grp["stkPx"].first().rename("stk_px").to_frame()
+            spot["spot_px"] = grp["spot_px"].first()
+            spot = spot.reset_index()
             spot["trade_date"] = day.isoformat()
-            frames.append(spot[["ticker", "trade_date", "stk_px"]])
+            frames.append(spot[["ticker", "trade_date", "stk_px", "spot_px"]])
+        if skipped:
+            print(f"[audit] d5 sampler skipped {len(skipped)} day(s): {skipped}", flush=True)
+        if not frames:
+            return pd.DataFrame(columns=["ticker", "trade_date", "stk_px", "spot_px"])
         return pd.concat(frames, ignore_index=True)
 
     return _sample
 
 
-def _write_data_contract(out_dir: Path, thresholds: Sequence[Any]) -> None:
-    lines = [
-        "# DATA_AUDIT_703 — data contract",
-        "",
-        "The substrate contract this audit enforces (sources are the pinned",
-        "schema constants — the audit re-checks conformance, it never redefines them):",
-        "",
-        "- **bars** — `optionsr.ingest.massive_bars.schemas.BARS_SCHEMA` (RAW,",
-        "  volume float64 by design); lake `massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`;",
-        "  manifest `_manifests/massive-stocks.sha256`.",
-        "- **strikes** — O-0 contract (`optionsr_logs/build_2026_07_10/O0_SCHEMA_CONTRACT.md`)",
-        "  via `optionsr.ingest.orats.schemas._REGISTRY`; PK",
-        "  `(trade_date, ticker, expir_date, strike, option_type)`;",
-        "  coverage manifest `orats/_manifests/strikes_universe.parquet`.",
-        "- **iv_surface** — chain-DERIVED (LOCK-048 am-001 A3), decimals, versioned",
-        "  (`derivation_version` in `orats/_manifests/iv_surface_universe.parquet`).",
-        "- **corp actions** — `massive-stocks/corpactions/{splits,dividends}.parquet`;",
-        "  RAW bars show splits, ORATS `dailies` are adjusted (never mix — the",
-        "  moneyness landmine, `docs/architecture/data_dictionary.md`).",
-        "- **settlement basis** — entry legs price off ORATS EOD chain quotes;",
-        "  settlement uses the Massive RAW close; the residual ORATS `stkPx` vs",
-        "  Massive close basis is MEASURED by d5 (closes the O-5 #4 stated",
-        "  assumption in `src/optionsr/sleeves/A/iron_condor_sim.py:63-67`).",
-        "- **event time** — all lakes calendar-date-keyed, tz-naive; CPCV purging",
-        "  is positional (`lib/afml/cpcv.py`), protected by the d6 gap inventory.",
-        "- **truncated-day disclosure** — `config/truncated_strike_days.txt`;",
-        "  drift in either direction is a d1 exception until re-stamped by PR.",
-        "",
-        "## Pre-declared thresholds",
-        "",
-        "| Check | Threshold | Rationale |",
-        "|---|---|---|",
-    ]
-    for t in thresholds:
-        lines.append(f"| `{t.check_id}` | {t.description} = {t.value} | {t.rationale} |")
-    (out_dir / "data_contract.md").write_text("\n".join(lines) + "\n")
+def _alias_fold_probe() -> Sequence[tuple[str, str, str]]:
+    """d6 alias seam — the driver (a script, outside the LOCK-007 src layer
+    chain) may legally import the agents layer; the data-layer engine may not."""
+    from optionsr.agents.research.generated_hypothesis import occupied_column_keys
+
+    registry = [{"dataset": "cores", "trigger_column": "atm_iv_30d", "trigger_op": ">="}]
+    return sorted(occupied_column_keys([], generated_registry=registry))
+
+
+def _out_dir_name(as_of: str, wanted: Sequence[str], all_keys: Sequence[str]) -> str:
+    if list(wanted) == list(all_keys):
+        return f"DATA_AUDIT_703_{as_of}"
+    return f"DATA_AUDIT_703_{as_of}__partial-{'-'.join(wanted)}"
+
+
+def _exit_code(verdict: str, *, partial: bool, budget_tripped: bool) -> int:
+    if budget_tripped or verdict == "FAIL":
+        return 1
+    if partial:
+        return 2  # a partial run can never certify GATE 4
+    return {"PASS": 0, "PASS-WITH-SKIPS": 2}.get(verdict, 1)
 
 
 def main() -> int:
@@ -192,20 +276,24 @@ def main() -> int:
     parser.add_argument("--dimensions", default="all", help="all | comma list, e.g. d1,d4")
     parser.add_argument("--sample-tickers", type=int, default=25)
     parser.add_argument("--sample-days", type=int, default=24)
-    parser.add_argument("--budget-requests", type=int, default=5_000)
-    parser.add_argument("--budget-gb", type=float, default=5.0)
+    parser.add_argument("--budget-requests", type=int, default=20_000)
+    parser.add_argument("--budget-gb", type=float, default=8.0)
     parser.add_argument(
         "--skip-s3",
         action="store_true",
-        help="local-mirror-only: S3-backed seams become None -> SKIPPED checks",
+        help="local-only: EVERY S3-backed seam (incl. load_bars/load_iv) is None -> SKIPPED",
     )
     parser.add_argument("--legacy", action="store_true", help="run the legacy sampler instead")
     args = parser.parse_args()
 
+    if args.legacy and args.skip_s3:
+        parser.error("--legacy needs S3; it is incompatible with --skip-s3")
     if args.legacy:
         return _legacy_main(args)
 
     # Imported lazily so --help and unit tests never construct an S3 client.
+    import functools
+
     import pandas as pd
 
     from optionsr.data import massive_bars_lake, orats_lake
@@ -217,35 +305,52 @@ def main() -> int:
         d5_recon,
         d6_afml,
     )
-    from optionsr.data.audit.types import AuditContext, AuditRun, render_markdown, to_json
+    from optionsr.data.audit.types import (
+        AuditContext,
+        AuditRun,
+        CheckResult,
+        DimensionResult,
+        render_markdown,
+        to_json,
+    )
     from optionsr.data.historical._orats_base import _get_s3_client
-    from optionsr.lib.s3_budget import S3Budget
+    from optionsr.ingest.massive_bars.paths import MANIFEST_RELKEY, corpactions_relkey
+    from optionsr.ingest.orats.iv_surface import IV_SURFACE_MANIFEST_KEY
+    from optionsr.lib.s3_budget import S3Budget, S3BudgetExceededError
 
     budget = S3Budget(
         max_requests=args.budget_requests,
         max_bytes=int(args.budget_gb * 1024**3),
     )
-    client = None if args.skip_s3 else _get_s3_client()
+    client = None if args.skip_s3 else _BudgetedClient(_get_s3_client(), budget)
     bucket = orats_lake.LAKE_BUCKET
 
     strikes_manifest = iv_surface_manifest = None
     bars_sha256_lines = corpactions = smv_sampler = None
+    load_iv = load_bars = None
     if client is not None:
-        strikes_manifest = _s3_parquet(client, bucket, orats_lake.UNIVERSE_MANIFEST_KEY, budget)
-        iv_surface_manifest = _s3_parquet(
-            client, bucket, "orats/_manifests/iv_surface_universe.parquet", budget
-        )
-        sha_text = _s3_text(client, bucket, "_manifests/massive-stocks.sha256", budget)
+        # All lake reads (manifests here; per-partition reads inside the
+        # loaders) flow through the SAME budgeted client (R4).
+        factory = lambda: client  # noqa: E731 - one-line seam
+        load_iv = functools.partial(orats_lake.load_iv, client_factory=factory)
+        load_bars = functools.partial(massive_bars_lake.load_raw_bars, client_factory=factory)
+        strikes_manifest = _s3_parquet(client, bucket, orats_lake.UNIVERSE_MANIFEST_KEY)
+        iv_surface_manifest = _s3_parquet(client, bucket, IV_SURFACE_MANIFEST_KEY)
+        sha_text = _s3_text(client, bucket, MANIFEST_RELKEY)
         bars_sha256_lines = sha_text.splitlines() if sha_text else None
-        splits = _s3_parquet(client, bucket, "massive-stocks/corpactions/splits.parquet", budget)
-        dividends = _s3_parquet(
-            client, bucket, "massive-stocks/corpactions/dividends.parquet", budget
-        )
+        splits = _s3_parquet(client, bucket, corpactions_relkey("splits"))
+        dividends = _s3_parquet(client, bucket, corpactions_relkey("dividends"))
         if splits is not None and dividends is not None:
             corpactions = {"splits": splits, "dividends": dividends}
-        smv_sampler = _smv_spot_sampler_factory(
-            client, budget, sample_days=args.sample_days, start=args.start, end=args.end
-        )
+        if strikes_manifest is not None:
+            smv_sampler = _smv_spot_sampler_factory(
+                client,
+                sample_days=args.sample_days,
+                start=args.start,
+                end=args.end,
+                excluded_days=_disclosed_truncated_days(),
+                tickers=_recon_tickers(strikes_manifest),
+            )
 
     ctx = AuditContext(
         as_of=args.as_of,
@@ -253,8 +358,8 @@ def main() -> int:
         end=args.end,
         out_dir=args.out_dir,
         trading_sessions=_trading_sessions,
-        load_iv=None if client is None else orats_lake.load_iv,
-        load_bars=massive_bars_lake.load_raw_bars,
+        load_iv=load_iv,
+        load_bars=load_bars,
         strikes_manifest=strikes_manifest,
         iv_surface_manifest=iv_surface_manifest,
         bars_sha256_lines=bars_sha256_lines,
@@ -265,6 +370,7 @@ def main() -> int:
             json.loads(_TRIAL_MANIFEST.read_text()) if _TRIAL_MANIFEST.exists() else None
         ),
         smv_spot_sampler=smv_sampler,
+        alias_fold_probe=_alias_fold_probe,
         iv_surface_validation=(
             json.loads(_IV_VALIDATION.read_text()) if _IV_VALIDATION.exists() else None
         ),
@@ -290,14 +396,29 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown dimensions {unknown}; choose from {sorted(modules)}")
 
-    dims = []
+    dims: list[Any] = []
+    halted = False
     for key in wanted:
         mod = modules[key]
         print(f"[audit] running {mod.DIMENSION} — {mod.TITLE}", flush=True)
-        dims.append(mod.run(ctx))
+        try:
+            dims.append(mod.run(ctx))
+        except S3BudgetExceededError as exc:
+            halted = True
+            dims.append(
+                _crash_dimension(mod, f"R4 budget HALT: {exc}", DimensionResult, CheckResult)
+            )
+            break  # HALT: no further S3 spend
+        except Exception:
+            # One dimension crashing must not void the others' results — but a
+            # crash is a FAIL (never a skip), with the traceback preserved.
+            dims.append(
+                _crash_dimension(mod, traceback.format_exc(limit=8), DimensionResult, CheckResult)
+            )
     run = AuditRun(as_of=args.as_of, dimensions=tuple(dims))
 
-    out_dir = args.out_dir / f"DATA_AUDIT_703_{args.as_of}"
+    partial = list(wanted) != list(modules)
+    out_dir = args.out_dir / _out_dir_name(args.as_of, wanted, list(modules))
     out_dir.mkdir(parents=True, exist_ok=True)
     thresholds = [t for key in wanted for t in modules[key].THRESHOLDS]
     (out_dir / "report.md").write_text(render_markdown(run, thresholds=thresholds))
@@ -305,8 +426,68 @@ def main() -> int:
     run.all_exceptions().to_parquet(out_dir / "exceptions.parquet", index=False)
     _write_data_contract(out_dir, thresholds)
 
-    print(f"[audit] verdict={run.verdict} budget={budget.snapshot()} -> {out_dir}")
-    return {"PASS": 0, "PASS-WITH-SKIPS": 2}.get(run.verdict, 1)
+    tripped = halted or bool(client is not None and client.tripped)
+    code = _exit_code(run.verdict, partial=partial, budget_tripped=tripped)
+    print(
+        f"[audit] verdict={run.verdict} partial={partial} budget_tripped={tripped} "
+        f"budget={budget.snapshot()} exit={code} -> {out_dir}"
+    )
+    return code
+
+
+def _crash_dimension(mod: Any, detail: str, dimension_result: Any, check_result: Any) -> Any:
+    return dimension_result(
+        dimension=mod.DIMENSION,
+        title=mod.TITLE,
+        checks=(
+            check_result(
+                check_id=f"{mod.DIMENSION}__crashed",
+                status="FAIL",
+                threshold="dimension completes without raising",
+                measured="unhandled exception",
+                detail=detail[-2000:],
+            ),
+        ),
+    )
+
+
+def _write_data_contract(out_dir: Path, thresholds: Sequence[Any]) -> None:
+    lines = [
+        "# DATA_AUDIT_703 — data contract",
+        "",
+        "The substrate contract this audit enforces (sources are the pinned",
+        "schema constants — the audit re-checks conformance, it never redefines them):",
+        "",
+        "- **bars** — `optionsr.ingest.massive_bars.schemas.BARS_SCHEMA` (RAW,",
+        "  volume float64 by design); lake `massive-stocks/by-ticker/{TICKER}/{YYYY}.parquet`;",
+        "  manifest `_manifests/massive-stocks.sha256`.",
+        "- **strikes** — O-0 contract (`optionsr_logs/build_2026_07_10/O0_SCHEMA_CONTRACT.md`)",
+        "  via `optionsr.ingest.orats.schemas._REGISTRY`; PK",
+        "  `(trade_date, ticker, expir_date, strike, option_type)`;",
+        "  coverage manifest `orats/_manifests/strikes_universe.parquet`.",
+        "- **iv_surface** — chain-DERIVED (LOCK-048 am-001 A3), decimals, versioned",
+        "  (`derivation_version` in `orats/_manifests/iv_surface_universe.parquet`).",
+        "- **corp actions** — `massive-stocks/corpactions/{splits,dividends}.parquet`;",
+        "  RAW bars show splits, ORATS `dailies` are adjusted (never mix — the",
+        "  moneyness landmine, `docs/architecture/data_dictionary.md`).",
+        "- **settlement basis** — entry legs price off ORATS EOD chain quotes;",
+        "  settlement uses the Massive RAW close; the residual ORATS `stkPx` vs",
+        "  Massive close basis is MEASURED by d5 over a bounded recon universe",
+        f"  (top-{_RECON_TICKER_CAP} manifest tickers by n_rows) — closes the O-5 #4",
+        "  stated assumption in `src/optionsr/sleeves/A/iron_condor_sim.py:63-67`.",
+        "- **event time** — all lakes calendar-date-keyed, tz-naive; CPCV purging",
+        "  is positional (`lib/afml/cpcv.py`), protected by the d6 gap inventory.",
+        "- **truncated-day disclosure** — `config/truncated_strike_days.txt`;",
+        "  drift in either direction is a d1 exception until re-stamped by PR.",
+        "",
+        "## Pre-declared thresholds",
+        "",
+        "| Check | Threshold | Rationale |",
+        "|---|---|---|",
+    ]
+    for t in thresholds:
+        lines.append(f"| `{t.check_id}` | {t.description} = {t.value} | {t.rationale} |")
+    (out_dir / "data_contract.md").write_text("\n".join(lines) + "\n")
 
 
 def _legacy_main(args: argparse.Namespace) -> int:

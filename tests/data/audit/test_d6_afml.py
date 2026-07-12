@@ -6,7 +6,7 @@ exercises its PASS, FAIL (with exception rows), and SKIPPED paths.
 
 from __future__ import annotations
 
-import types
+import inspect
 from datetime import date
 from pathlib import Path
 
@@ -76,6 +76,30 @@ def _iv_frame(dates: list[str], ticker: str) -> pd.DataFrame:
     )
 
 
+def _chain_frame(dates: list[str], ticker: str, *, tz: str | None = None) -> pd.DataFrame:
+    """Realistic chain frame: per date, 3 strikes x 2 types x 2 expiries (12 rows).
+
+    trade_date repeats by construction — the PK is (trade_date, expir_date,
+    strike, option_type) — exactly like the ORATS strikes / iv_surface lakes.
+    Rows are emitted date-block by date-block in the order ``dates`` is given,
+    so passing dates out of order yields out-of-order sessions after aggregation.
+    """
+    records: list[tuple[str, str, float, str]] = []
+    for d in dates:
+        for expir in ("2024-06-21", "2024-09-20"):
+            for strike in (95.0, 100.0, 105.0):
+                for opt_type in ("C", "P"):
+                    records.append((d, expir, strike, opt_type))
+    frame = pd.DataFrame(records, columns=["trade_date", "expir_date", "strike", "option_type"])
+    stamped = pd.to_datetime(frame["trade_date"])
+    if tz is not None:
+        stamped = stamped.dt.tz_localize(tz)
+    frame["trade_date"] = stamped
+    frame["ticker"] = ticker
+    frame["mid_iv"] = 0.2
+    return frame
+
+
 def _make_load_iv(frames: dict[tuple[str, str], pd.DataFrame]):
     def load_iv(ticker: str, dataset: str, *, start: date, end: date) -> pd.DataFrame:
         return frames.get((ticker, dataset), pd.DataFrame({"trade_date": pd.to_datetime([])}))
@@ -124,14 +148,31 @@ def test_hygiene_pass_clean_frames() -> None:
     assert len(exc) == 0
 
 
-def test_hygiene_fail_unsorted_and_duplicate_strikes() -> None:
-    bad = pd.DataFrame(
-        {
-            "trade_date": pd.to_datetime(["2024-01-03", "2024-01-02", "2024-01-02"]),
-            "ticker": ["SPY"] * 3,
-            "mid_iv": [0.2, 0.2, 0.2],
-        }
+def test_hygiene_pass_healthy_multi_strike_chain() -> None:
+    # BLOCKER #1 pin: chain frames repeat trade_date by construction (PK
+    # includes expir/strike/type). A healthy live chain — 3 strikes x 2 types
+    # x 2 expiries on each of several sorted dates — MUST pass; the old
+    # per-raw-row uniqueness assertion failed every healthy run.
+    dates = ["2024-01-02", "2024-01-03", "2024-01-04"]
+    ctx = _ctx(
+        load_iv=_make_load_iv(
+            {
+                ("SPY", "strikes"): _chain_frame(dates, "SPY"),
+                ("SPY", "iv_surface"): _chain_frame(dates, "SPY"),
+            }
+        ),
+        strikes_manifest=_manifest(["SPY"]),
+        iv_surface_manifest=_manifest(["SPY"]),
     )
+    result, exc = d6._check_event_time_hygiene(ctx)
+    assert result.status == PASS
+    assert len(exc) == 0
+
+
+def test_hygiene_chain_fail_out_of_order_sessions_without_duplicate_noise() -> None:
+    # Sessions out of order AFTER aggregation still fail — and the repeated
+    # per-row trade_date must NOT be reported as duplicate_dates for chains.
+    bad = _chain_frame(["2024-01-04", "2024-01-02", "2024-01-03"], "SPY")
     ctx = _ctx(
         load_iv=_make_load_iv({("SPY", "strikes"): bad}),
         strikes_manifest=_manifest(["SPY"]),
@@ -140,7 +181,49 @@ def test_hygiene_fail_unsorted_and_duplicate_strikes() -> None:
     assert result.status == FAIL
     keys = set(exc["key"])
     assert "not_sorted" in keys
-    assert "duplicate_dates" in keys
+    assert "duplicate_dates" not in keys
+
+
+def test_hygiene_chain_fail_tz_aware_column() -> None:
+    bad = _chain_frame(["2024-01-02", "2024-01-03"], "SPY", tz="America/New_York")
+    ctx = _ctx(
+        load_iv=_make_load_iv({("SPY", "iv_surface"): bad}),
+        iv_surface_manifest=_manifest(["SPY"]),
+    )
+    result, exc = d6._check_event_time_hygiene(ctx)
+    assert result.status == FAIL
+    assert "tz_aware" in set(exc["key"])
+
+
+def test_hygiene_fail_duplicate_bars() -> None:
+    # Per-bar uniqueness is KEPT for bars: two bars on one session is a fault.
+    ctx = _ctx(
+        load_bars=_make_load_bars(
+            {"AAA": [("2024-01-02", 100.0, 1e6), ("2024-01-02", 101.0, 1e6)]}
+        ),
+        strikes_manifest=_manifest(["AAA"]),
+    )
+    result, exc = d6._check_event_time_hygiene(ctx)
+    assert result.status == FAIL
+    assert "duplicate_dates" in set(exc["key"])
+
+
+def test_hygiene_fail_unsorted_bars() -> None:
+    bad = pd.DataFrame(
+        {
+            "trade_date": pd.to_datetime(["2024-01-03", "2024-01-02"]),
+            "ticker": ["AAA"] * 2,
+            "close": [100.0, 99.0],
+            "volume": [1e6, 1e6],
+        }
+    )
+    ctx = _ctx(
+        load_bars=lambda tickers, *, start, end: bad,
+        strikes_manifest=_manifest(["AAA"]),
+    )
+    result, exc = d6._check_event_time_hygiene(ctx)
+    assert result.status == FAIL
+    assert "not_sorted" in set(exc["key"])
 
 
 def test_hygiene_fail_tz_aware_bars() -> None:
@@ -289,34 +372,56 @@ def test_cemetery_skipped_when_none() -> None:
 
 
 # --- check 6: alias_registry_honored ----------------------------------------
-def test_alias_pass_real_fold() -> None:
-    # Exercises the REAL P1.4 producer: the synthetic cores row must fold to the
-    # canonical iv_surface key and nothing else.
-    result, exc = d6._check_alias_registry_honored(_ctx())
+def test_alias_pass_probe_fold() -> None:
+    # The driver-injected probe reports the occupied keys for the synthetic
+    # cores row; the exact canonical fold passes.
+    ctx = _ctx(alias_fold_probe=lambda: [("iv_surface", "atm_iv_30d", "gt")])
+    result, exc = d6._check_alias_registry_honored(ctx)
     assert result.status == PASS
     assert len(exc) == 0
     assert "('iv_surface', 'atm_iv_30d', 'gt')" in result.measured
 
 
-def test_alias_fail_when_raw_key_survives(monkeypatch) -> None:
-    fake = types.SimpleNamespace(
-        occupied_column_keys=lambda ids, *, generated_registry: {("cores", "atm_iv_30d", "gt")}
-    )
-    monkeypatch.setattr(d6.importlib, "import_module", lambda name: fake)
-    result, exc = d6._check_alias_registry_honored(_ctx())
+def test_alias_fail_wrong_fold_probe() -> None:
+    # HIGH #19 pin (FAIL path): a probe reporting the raw cores key means the
+    # alias was not applied — the check must fault the fold it is handed, not
+    # re-derive it by importing the agents layer.
+    ctx = _ctx(alias_fold_probe=lambda: [("cores", "atm_iv_30d", "gt")])
+    result, exc = d6._check_alias_registry_honored(ctx)
     assert result.status == FAIL
     keys = set(exc["key"])
     assert "raw_key_present" in keys
     assert "missing_canonical" in keys
 
 
-def test_alias_skipped_on_import_error(monkeypatch) -> None:
-    def _boom(name: str):
-        raise ImportError("no module")
+def test_alias_fail_extra_key_not_exact_fold() -> None:
+    ctx = _ctx(
+        alias_fold_probe=lambda: [
+            ("iv_surface", "atm_iv_30d", "gt"),
+            ("iv_surface", "rv_20d", "lt"),
+        ]
+    )
+    result, exc = d6._check_alias_registry_honored(ctx)
+    assert result.status == FAIL
+    assert "fold_not_exact" in set(exc["key"])
 
-    monkeypatch.setattr(d6.importlib, "import_module", _boom)
-    result, _ = d6._check_alias_registry_honored(_ctx())
+
+def test_alias_skipped_when_probe_none() -> None:
+    # HIGH #19 pin (seam contract): no probe -> SKIPPED with the reason, never
+    # a fallback import of the agents layer.
+    result, exc = d6._check_alias_registry_honored(_ctx())
     assert result.status == SKIPPED
+    assert len(exc) == 0
+    assert "alias_fold_probe" in result.detail
+
+
+def test_alias_check_never_imports_agents_layer() -> None:
+    # HIGH #19 pin (mechanism): the LOCK-007 one-way chain forbids data ->
+    # agents. The module source must carry neither the importlib machinery nor
+    # any agents-layer module path.
+    source = inspect.getsource(d6)
+    assert "importlib" not in source
+    assert "optionsr.agents" not in source
 
 
 # --- driver: run() wires all six --------------------------------------------
@@ -330,14 +435,15 @@ def test_run_all_pass_clean_world() -> None:
         load_bars=_make_load_bars({"AAA": [(d, 100.0, 1e6) for d in iso]}),
         load_iv=_make_load_iv(
             {
-                ("AAA", "strikes"): _iv_frame(iso, "AAA"),
-                ("AAA", "iv_surface"): _iv_frame(iso, "AAA"),
+                ("AAA", "strikes"): _chain_frame(iso, "AAA"),
+                ("AAA", "iv_surface"): _chain_frame(iso, "AAA"),
             }
         ),
         strikes_manifest=_manifest(["AAA"]),
         iv_surface_manifest=_manifest(["AAA"]),
         trial_manifest={"n": 2, "history": [{"n": 1}, {"n": 2}]},
         cemetery=_cemetery(dict(_CEMETERY_CLEAN)),
+        alias_fold_probe=lambda: [("iv_surface", "atm_iv_30d", "gt")],
     )
     dim = d6.run(ctx)
     assert dim.dimension == "d6_afml"

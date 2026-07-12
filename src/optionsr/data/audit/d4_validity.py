@@ -7,7 +7,9 @@ coherent, and per-day chain row counts not lurching between sessions.
 
 Hermetic: every value comes from ``ctx.load_iv`` / ``ctx.load_bars``; the sampled
 ticker set is enumerated from ``ctx.strikes_manifest``. Any of those seams being
-``None`` yields SKIPPED checks (never a silent pass). Days are NOT sub-sampled —
+``None`` yields SKIPPED checks (never a silent pass). A seam that is present but
+returns ZERO rows also yields SKIPPED — n=0 makes every rate vacuously clean, so
+a broken/unreadable read path must skip, not PASS. Days are NOT sub-sampled —
 ``dod_distribution_shift`` needs a contiguous window, so the whole
 ``[ctx.start, ctx.end]`` span is loaded per sampled ticker.
 
@@ -510,6 +512,17 @@ def run(ctx: AuditContext) -> DimensionResult:
     tickers = _sample_tickers(ctx.strikes_manifest, ctx.sample_tickers) if manifest_ok else []
     strikes_df = None if strikes_skip else _load_strikes(ctx, tickers)
     bars_df = None if bars_skip else _load_bars(ctx, tickers)
+
+    # Zero-row samples (seam + manifest available, read path returned nothing)
+    # are routed through the same skip path as an absent seam: with n=0 every
+    # violation count is vacuously zero, so a broken/unreadable read path would
+    # otherwise audit GATE-4 clean. Wording mirrors d2_integrity.
+    if strikes_df is not None and strikes_df.empty:
+        strikes_df = None
+        strikes_skip = "sampled strikes partitions returned no rows"
+    if bars_df is not None and bars_df.empty:
+        bars_df = None
+        bars_skip = "sampled bars panel returned no rows"
 
     c1, e1 = _check_quote_sanity(strikes_df, strikes_skip)
     c2, e2 = _check_nonneg(strikes_df, bars_df, strikes_skip, bars_skip)

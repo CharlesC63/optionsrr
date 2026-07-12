@@ -88,11 +88,38 @@ def _iv_surface(ticker: str = "SPY", *, drop_col: str | None = None) -> pd.DataF
     return df
 
 
-def _bars_panel(rows: list[tuple[str, str]]) -> pd.DataFrame:
+def _bars_panel(
+    rows: list[tuple[str, str]],
+    *,
+    int_volume: bool = False,
+    drop_col: str | None = None,
+) -> pd.DataFrame:
+    """Reader-surface bars panel: BAR_VALUE_COLUMNS, (trade_date,ticker) index.
+
+    ``volume`` is float64 BY DESIGN (fractional shares); ``int_volume=True``
+    simulates a partition produced by a different (int-truncating) writer.
+    """
     idx = pd.MultiIndex.from_tuples(
         [(pd.Timestamp(d), tk) for d, tk in rows], names=["trade_date", "ticker"]
     )
-    return pd.DataFrame({"close": [100.0] * len(rows), "volume": [1000] * len(rows)}, index=idx)
+    n = len(rows)
+    df = pd.DataFrame(
+        {
+            "open": [99.5] * n,
+            "high": [101.0] * n,
+            "low": [98.0] * n,
+            "close": [100.0] * n,
+            "volume": [3021599.511468] * n,  # fractional — float64 on disk
+            "transactions": [5000] * n,
+            "window_start_ns": [1_704_205_800_000_000_000] * n,
+        },
+        index=idx,
+    )
+    if int_volume:  # a different writer truncated fractional shares to int
+        df["volume"] = df["volume"].astype("int64")
+    if drop_col:
+        df = df.drop(columns=[drop_col])
+    return df
 
 
 def _make_load_iv(strikes: pd.DataFrame | None, iv_surface: pd.DataFrame | None):
@@ -140,6 +167,7 @@ def test_thresholds_are_predeclared_and_cover_every_check() -> None:
     assert ids == {
         "strikes_pk_uniqueness",
         "bars_pk_uniqueness",
+        "schema_conformance_bars",
         "schema_conformance_strikes",
         "schema_conformance_iv_surface",
         "identity_nonnull",
@@ -235,7 +263,74 @@ def test_bars_pk_skipped_when_panel_empty() -> None:
 
 
 # ---------------------------------------------------------------------------
-# check 3 — strikes schema conformance
+# check 3 — bars schema conformance (BARS_SCHEMA reader surface)
+# ---------------------------------------------------------------------------
+def test_bars_schema_passes_on_conformant_panel() -> None:
+    check = _by_id(run(_ctx()))["schema_conformance_bars"]
+    assert check.status == "PASS"
+    assert check.n_exceptions == 0
+    assert "0 column/dtype violation(s)" in check.measured
+
+
+def test_bars_schema_int_volume_fails() -> None:
+    # volume is float64 BY DESIGN (fractional shares); an int64 volume means a
+    # different writer produced the partition — hard FAIL, not a family pass.
+    panel = _bars_panel([("2024-01-02", "SPY"), ("2024-01-03", "SPY")], int_volume=True)
+    result = run(_ctx(load_bars=_make_load_bars(panel)))
+    check = _by_id(result)["schema_conformance_bars"]
+    assert check.status == "FAIL"
+    assert check.n_exceptions == 1
+    exc = result.exceptions
+    bars = exc[exc["check_id"] == "schema_conformance_bars"]
+    assert len(bars) == 1
+    assert bars.iloc[0]["dataset"] == "bars"
+    assert bars.iloc[0]["key"] == "volume"
+    assert "int64" in bars.iloc[0]["detail"]
+    assert "float family" in bars.iloc[0]["detail"]
+
+
+def test_bars_schema_missing_value_column_fails() -> None:
+    panel = _bars_panel([("2024-01-02", "SPY")], drop_col="window_start_ns")
+    result = run(_ctx(load_bars=_make_load_bars(panel)))
+    check = _by_id(result)["schema_conformance_bars"]
+    assert check.status == "FAIL"
+    bars = result.exceptions
+    bars = bars[bars["check_id"] == "schema_conformance_bars"]
+    assert set(bars["key"]) == {"window_start_ns"}
+    assert "absent" in bars.iloc[0]["detail"]
+
+
+def test_bars_schema_identity_present_after_index_promotion() -> None:
+    # trade_date/ticker arrive as the panel index; promotion must satisfy the
+    # identity-presence half of the check (the default panel is index-keyed).
+    result = run(_ctx())
+    bars = result.exceptions
+    bars = bars[bars["check_id"] == "schema_conformance_bars"]
+    assert len(bars) == 0
+    assert _by_id(result)["schema_conformance_bars"].status == "PASS"
+
+
+def test_bars_schema_skipped_when_load_bars_none() -> None:
+    check = _by_id(run(_ctx(load_bars=None)))["schema_conformance_bars"]
+    assert check.status == "SKIPPED"
+    assert "load_bars" in check.detail
+
+
+def test_bars_schema_skipped_when_no_tickers() -> None:
+    check = _by_id(run(_ctx(strikes_manifest=None)))["schema_conformance_bars"]
+    assert check.status == "SKIPPED"
+    assert "ticker" in check.detail
+
+
+def test_bars_schema_skipped_when_panel_empty() -> None:
+    empty = _bars_panel([]).iloc[0:0]
+    check = _by_id(run(_ctx(load_bars=_make_load_bars(empty))))["schema_conformance_bars"]
+    assert check.status == "SKIPPED"
+    assert "no rows" in check.detail
+
+
+# ---------------------------------------------------------------------------
+# check 4 — strikes schema conformance
 # ---------------------------------------------------------------------------
 def test_schema_strikes_bad_dtype_fails() -> None:
     ctx = _ctx(load_iv=_make_load_iv(_strikes(bad_dtype=True), _iv_surface()))
@@ -266,7 +361,7 @@ def test_schema_strikes_skipped_when_load_iv_none() -> None:
 
 
 # ---------------------------------------------------------------------------
-# check 4 — iv_surface schema conformance (presence-only)
+# check 5 — iv_surface schema conformance (presence-only)
 # ---------------------------------------------------------------------------
 def test_iv_surface_missing_column_fails() -> None:
     ctx = _ctx(load_iv=_make_load_iv(_strikes(), _iv_surface(drop_col="skew_30d")))
@@ -294,12 +389,13 @@ def test_iv_surface_skipped_when_load_iv_none() -> None:
 def test_iv_surface_skips_do_not_fail_overall_but_mark_with_skips() -> None:
     ctx = _ctx(load_iv=_make_load_iv(_strikes(), None))
     result = run(ctx)
-    # strikes + bars + identity pass; only iv_surface skipped -> PASS-WITH-SKIPS
+    # strikes + bars (pk & schema) + identity pass; only iv_surface skipped
+    # -> PASS-WITH-SKIPS
     assert result.status == "PASS-WITH-SKIPS"
 
 
 # ---------------------------------------------------------------------------
-# check 5 — identity non-null
+# check 6 — identity non-null
 # ---------------------------------------------------------------------------
 def test_identity_nonnull_fails_on_null_ticker() -> None:
     ctx = _ctx(load_iv=_make_load_iv(_strikes(null_ticker=True), _iv_surface()))

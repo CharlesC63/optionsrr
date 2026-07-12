@@ -1,9 +1,9 @@
 """Hermetic tests for the d5_recon dimension (cross-source reconciliation).
 
 All seams are injected as in-memory fixtures — no S3, no network. Every check
-(stkpx_vs_massive_close, settlement_basis_contract, split_registration,
-iv_surface_validation_appendix) is exercised on its PASS, FAIL-with-exceptions,
-and SKIPPED paths.
+(stkpx_vs_massive_close, settlement_basis_contract, stkpx_spotpx_consistency,
+split_registration, iv_surface_validation_appendix) is exercised on its PASS,
+FAIL-with-exceptions, and SKIPPED paths.
 
 d5_recon reuses ``optionsr.data.adjusted.detect_unregistered_splits`` +
 ``SPLIT_RATIO_BANDS``. On this branch ``optionsr.data.adjusted`` transitively
@@ -63,6 +63,11 @@ def _sample(rows: list[tuple[str, str, float]]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["ticker", "trade_date", "stk_px"])
 
 
+def _sample_spot(rows: list[tuple[str, str, float, float]]) -> pd.DataFrame:
+    """Sampler frame carrying the optional spot_px column."""
+    return pd.DataFrame(rows, columns=["ticker", "trade_date", "stk_px", "spot_px"])
+
+
 def _splits(rows: list[tuple[str, str, float]]) -> pd.DataFrame:
     """corpactions['splits'] frame: (ticker, ex_date, ratio)."""
     return pd.DataFrame(rows, columns=["ticker", "ex_date", "ratio"])
@@ -116,14 +121,18 @@ def test_module_contract_shape() -> None:
     assert ids == {
         "stkpx_vs_massive_close",
         "settlement_basis_contract",
+        "stkpx_spotpx_consistency",
         "split_registration",
         "iv_surface_validation_appendix",
     }
     # thresholds are pre-declared constants, each carrying a rationale
     assert all(t.rationale for t in d5_recon.THRESHOLDS)
+    # the d4-directive spot-consistency thresholds are pre-declared verbatim
+    spot = next(t for t in d5_recon.THRESHOLDS if t.check_id == "stkpx_spotpx_consistency")
+    assert spot.value == "median rel diff <= 0.1% AND p99 rel diff <= 1%"
     result = d5_recon.run(_ctx())
     assert result.dimension == "d5_recon"
-    assert len(result.checks) == 4
+    assert len(result.checks) == 5
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +202,68 @@ def test_stkpx_fail_emits_exception_rows() -> None:
 
 
 # ---------------------------------------------------------------------------
-# check 1/2/3 — SKIPPED when the sampler seam is None
+# check 1 — NaN pairs are dropped and counted, never poisoning the distribution
+# (LOW #18)
+# ---------------------------------------------------------------------------
+def test_stkpx_nan_pairs_dropped_and_counted_not_poisoning() -> None:
+    # 520 clean pairs + one NaN stkPx pair + one NaN-close pair: the NaN pairs
+    # must be excluded (and counted) instead of turning every statistic NaN
+    # and forcing a spurious FAIL.
+    bars, sample = _aligned(260, ["SPY", "QQQ"], stk_delta=0.001)
+    bars = pd.concat([bars, _bars([("2025-06-02", "SPY", float("nan"))])])
+    sample = pd.concat(
+        [
+            sample,
+            _sample(
+                [
+                    ("SPY", "2024-01-02", float("nan")),  # NaN stkPx, real close
+                    ("SPY", "2025-06-02", 100.0),  # real stkPx, NaN close
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    stkpx = _check(result, "stkpx_vs_massive_close")
+    assert stkpx.status == PASS  # old behavior: NaN median/p99 -> spurious FAIL
+    assert "n=520" in stkpx.measured
+    assert "n_excluded_nan=2" in stkpx.measured
+    assert stkpx.n_exceptions == 0
+
+
+def test_stkpx_nan_pairs_do_not_count_toward_minimum() -> None:
+    # 499 valid pairs + 2 NaN-stkPx pairs: the NaN pairs must NOT count toward
+    # the >= 500 minimum, so the settlement debt stays OPEN (FAIL at n=499).
+    days = pd.bdate_range("2024-01-01", periods=501)
+    bar_rows = [(d.strftime("%Y-%m-%d"), "SPY", 100.0) for d in days]
+    samp_rows = [
+        ("SPY", d.strftime("%Y-%m-%d"), float("nan") if i < 2 else 100.0)
+        for i, d in enumerate(days)
+    ]
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: _sample(samp_rows),
+            load_bars=_load_bars(_bars(bar_rows)),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    stkpx = _check(result, "stkpx_vs_massive_close")
+    assert stkpx.status == PASS
+    assert "n=499" in stkpx.measured
+    assert "n_excluded_nan=2" in stkpx.measured
+    settle = _check(result, "settlement_basis_contract")
+    assert settle.status == FAIL  # old behavior: n=501 silently closed the debt
+    assert "n=499" in settle.measured
+
+
+# ---------------------------------------------------------------------------
+# check 1/2/3/4 — SKIPPED when the sampler seam is None
 # ---------------------------------------------------------------------------
 def test_recon_checks_skip_when_sampler_none() -> None:
     result = d5_recon.run(
@@ -207,6 +277,7 @@ def test_recon_checks_skip_when_sampler_none() -> None:
     settle = _check(result, "settlement_basis_contract")
     assert settle.status == SKIPPED
     assert "OPEN" in settle.detail
+    assert _check(result, "stkpx_spotpx_consistency").status == SKIPPED
     assert _check(result, "split_registration").status == SKIPPED
     # a SKIPPED check never satisfies a PASS gate silently
     assert result.status == "PASS-WITH-SKIPS"
@@ -274,6 +345,21 @@ def test_split_registration_skips_when_corpactions_none() -> None:
     assert "corpactions" in split.detail
 
 
+def test_split_registration_skipped_when_no_bars_scanned() -> None:
+    # LOW #9: zero bars scanned proves nothing — SKIPPED, never a vacuous PASS.
+    # An empty sampler frame means run() never loads bars.
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: _sample([]),
+            load_bars=_load_bars(_bars([("2024-01-02", "SPY", 100.0)])),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    split = _check(result, "split_registration")
+    assert split.status == SKIPPED
+    assert "no bars scanned" in split.detail
+
+
 def test_splits_to_actions_builds_registry() -> None:
     actions = d5_recon._splits_to_actions(_splits([("spy", "2024-03-04", 2.0)]), Split)
     assert actions == {"SPY": [Split("SPY", date(2024, 3, 4), 2.0)]}
@@ -282,7 +368,54 @@ def test_splits_to_actions_builds_registry() -> None:
 
 
 # ---------------------------------------------------------------------------
-# check 4 — iv_surface_validation_appendix PASS / FAIL / SKIP
+# check — stkpx_spotpx_consistency PASS / FAIL / SKIP (d4 directive)
+# ---------------------------------------------------------------------------
+def test_spotpx_consistency_pass() -> None:
+    rows = [("SPY", f"2024-01-{d:02d}", 100.0, 100.0) for d in range(2, 12)]
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == PASS
+    assert check.n_exceptions == 0
+    assert "n=10" in check.measured
+
+
+def test_spotpx_consistency_fail_emits_exception_rows() -> None:
+    # Nine identical rows + one 5% divergence -> p99 > 1% and one exception.
+    rows = [("SPY", f"2024-01-{d:02d}", 100.0, 100.0) for d in range(2, 11)]
+    rows.append(("SPY", "2024-01-11", 105.0, 100.0))
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == FAIL
+    assert check.n_exceptions == 1
+    assert "defect" in check.detail
+    spot_rows = result.exceptions[result.exceptions["check_id"] == "stkpx_spotpx_consistency"]
+    assert len(spot_rows) == 1
+    assert spot_rows.iloc[0]["ticker"] == "SPY"
+    assert spot_rows.iloc[0]["date"] == "2024-01-11"
+    assert "rel_diff=" in spot_rows.iloc[0]["key"]
+
+
+def test_spotpx_consistency_nan_rows_dropped_and_counted() -> None:
+    rows = [("SPY", f"2024-01-{d:02d}", 100.0, 100.0) for d in range(2, 11)]
+    rows.append(("SPY", "2024-01-11", float("nan"), 100.0))
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == PASS
+    assert "n=9" in check.measured
+    assert "n_excluded_nan=1" in check.measured
+
+
+def test_spotpx_consistency_skipped_when_column_absent() -> None:
+    # Sampler present but the raw source carries no spot_px column.
+    sample = _sample([("SPY", "2024-01-02", 100.0)])
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: sample))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == SKIPPED
+    assert "spot_px" in check.detail
+
+
+# ---------------------------------------------------------------------------
+# check — iv_surface_validation_appendix PASS / FAIL / SKIP
 # ---------------------------------------------------------------------------
 def _iv_report(passed: bool) -> dict:
     return {

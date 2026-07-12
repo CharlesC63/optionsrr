@@ -43,9 +43,15 @@ TITLE: str = "Cross-source reconciliation"
 _MEDIAN_REL_MAX = 0.001  # 0.1%
 _P99_REL_MAX = 0.02  # 2%
 _MIN_PAIRS = 500
+# d4 directive "stkPx vs spot_px consistency" — same vendor file, same
+# underlying, two spot fields; the check lives HERE because both fields exist
+# only in the raw SMV sample.
+_SPOT_MEDIAN_REL_MAX = 0.001  # 0.1%
+_SPOT_P99_REL_MAX = 0.01  # 1%
 
 _DATASET_RECON = "orats_stkpx_vs_massive_close"
 _DATASET_BARS = "massive_bars_raw"
+_DATASET_SMV = "orats_smv_raw_sample"
 
 THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
@@ -64,6 +70,16 @@ THRESHOLDS: tuple[Threshold, ...] = (
         rationale=(
             "Below the minimum sample the residual-basis claim is unproven, so the "
             "debt stays OPEN rather than being silently closed."
+        ),
+    ),
+    Threshold(
+        check_id="stkpx_spotpx_consistency",
+        description="ORATS raw-SMV stkPx vs spot_px per-row relative-difference distribution",
+        value="median rel diff <= 0.1% AND p99 rel diff <= 1%",
+        rationale=(
+            "Same vendor file, same underlying, two spot fields — material divergence "
+            "means a parsing/vintage defect (d4 directive; the check lives here because "
+            "both fields exist only in the raw SMV sample)."
         ),
     ),
     Threshold(
@@ -152,11 +168,11 @@ def _stkpx_vs_close(
         )
 
     if sample is None or len(sample) == 0 or raw_bars is None or raw_bars.empty:
-        return {"n": 0}, CheckResult(
+        return {"n": 0, "n_excluded_nan": 0}, CheckResult(
             check_id=check_id,
             status=FAIL,
             threshold=threshold,
-            measured="n=0 (no overlapping (ticker, trade_date) pairs)",
+            measured="n=0 (no overlapping (ticker, trade_date) pairs); n_excluded_nan=0",
             detail="No sampled stkPx rows joined a Massive RAW close; basis unmeasurable.",
         )
 
@@ -168,21 +184,36 @@ def _stkpx_vs_close(
     bars["ticker"] = bars["ticker"].astype(str).str.upper()
     bars["date_key"] = pd.to_datetime(bars["trade_date"]).dt.normalize()
 
-    joined = smp.merge(bars[["ticker", "date_key", "close"]], on=["ticker", "date_key"], how="left")
-    matched = joined.loc[joined["close"].notna()].copy()
-    matched["close"] = matched["close"].astype(float)
-    matched = matched.loc[matched["close"] != 0.0]
+    joined = smp.merge(
+        bars[["ticker", "date_key", "close"]],
+        on=["ticker", "date_key"],
+        how="left",
+        indicator=True,
+    )
+    # A NaN stkPx (or NaN close) pair would poison every distribution statistic
+    # to NaN and force a spurious FAIL — drop NaN pairs BEFORE the distribution,
+    # count them explicitly, and never let them count toward the >= _MIN_PAIRS
+    # minimum (dist["n"] is valid pairs only). The merge indicator separates a
+    # genuinely unmatched pair from a matched-but-NaN one.
+    overlapped = joined.loc[joined["_merge"] == "both"].drop(columns=["_merge"]).copy()
+    overlapped["close"] = pd.to_numeric(overlapped["close"], errors="coerce")
+    overlapped["stk_px"] = pd.to_numeric(overlapped["stk_px"], errors="coerce")
+    nan_mask = overlapped["close"].isna() | overlapped["stk_px"].isna()
+    n_excluded_nan = int(nan_mask.sum())
+    matched = overlapped.loc[~nan_mask & (overlapped["close"] != 0.0)].copy()
     n = len(matched)
     if n == 0:
-        return {"n": 0}, CheckResult(
+        return {"n": 0, "n_excluded_nan": n_excluded_nan}, CheckResult(
             check_id=check_id,
             status=FAIL,
             threshold=threshold,
-            measured="n=0 (no overlapping (ticker, trade_date) pairs)",
+            measured=(
+                "n=0 (no overlapping (ticker, trade_date) pairs); "
+                f"n_excluded_nan={n_excluded_nan}"
+            ),
             detail="Sampler rows matched no non-zero Massive RAW close; basis unmeasurable.",
         )
 
-    matched["stk_px"] = matched["stk_px"].astype(float)
     matched["abs_diff"] = (matched["stk_px"] - matched["close"]).abs()
     matched["rel_diff"] = matched["abs_diff"] / matched["close"].abs()
     absd = matched["abs_diff"].to_numpy()
@@ -190,6 +221,7 @@ def _stkpx_vs_close(
 
     dist: dict[str, Any] = {
         "n": n,
+        "n_excluded_nan": n_excluded_nan,
         "abs_median": float(np.median(absd)),
         "abs_p95": float(np.quantile(absd, 0.95)),
         "abs_p99": float(np.quantile(absd, 0.99)),
@@ -219,7 +251,8 @@ def _stkpx_vs_close(
 
     passed = dist["rel_median"] <= _MEDIAN_REL_MAX and dist["rel_p99"] <= _P99_REL_MAX
     measured = (
-        f"n={n}; rel_diff median={dist['rel_median']:.4%} p95={dist['rel_p95']:.4%} "
+        f"n={n}; n_excluded_nan={n_excluded_nan}; "
+        f"rel_diff median={dist['rel_median']:.4%} p95={dist['rel_p95']:.4%} "
         f"p99={dist['rel_p99']:.4%} max={dist['rel_max']:.4%}; "
         f"abs_diff median={dist['abs_median']:.6g} p95={dist['abs_p95']:.6g} "
         f"p99={dist['abs_p99']:.6g} max={dist['abs_max']:.6g}"
@@ -276,7 +309,100 @@ def _settlement_basis(ctx: AuditContext, dist: dict[str, Any] | None) -> CheckRe
 
 
 # ---------------------------------------------------------------------------
-# check 3
+# check 3 — d4 directive "stkPx vs spot_px consistency"; lives here because
+# both fields exist only in the raw SMV sample the d5 sampler seam yields.
+# ---------------------------------------------------------------------------
+def _stkpx_spotpx_consistency(
+    ctx: AuditContext, sample: pd.DataFrame | None, exc_rows: list[dict[str, Any]]
+) -> CheckResult:
+    threshold = "median rel diff <= 0.1% AND p99 rel diff <= 1%"
+    check_id = "stkpx_spotpx_consistency"
+    if ctx.smv_spot_sampler is None:
+        return CheckResult(
+            check_id=check_id,
+            status=SKIPPED,
+            threshold=threshold,
+            measured="not computed",
+            detail=(
+                "SKIPPED: smv_spot_sampler seam is None — stkPx vs spot_px "
+                "consistency unmeasured."
+            ),
+        )
+    if sample is None or "spot_px" not in sample.columns:
+        return CheckResult(
+            check_id=check_id,
+            status=SKIPPED,
+            threshold=threshold,
+            measured="not computed",
+            detail=(
+                "SKIPPED: sampler frame carries no 'spot_px' column — stkPx vs "
+                "spot_px consistency unmeasurable this run."
+            ),
+        )
+
+    work = sample.copy()
+    work["ticker"] = work["ticker"].astype(str).str.upper()
+    work["stk_px"] = pd.to_numeric(work["stk_px"], errors="coerce")
+    work["spot_px"] = pd.to_numeric(work["spot_px"], errors="coerce")
+    # Same NaN discipline as check 1: NaN pairs are dropped BEFORE the
+    # distribution and counted, never poisoning the statistics.
+    nan_mask = work["stk_px"].isna() | work["spot_px"].isna()
+    n_excluded_nan = int(nan_mask.sum())
+    work = work.loc[~nan_mask & (work["spot_px"] != 0.0)].copy()
+    n = len(work)
+    if n == 0:
+        return CheckResult(
+            check_id=check_id,
+            status=FAIL,
+            threshold=threshold,
+            measured=f"n=0 comparable rows; n_excluded_nan={n_excluded_nan}",
+            detail=(
+                "No (stk_px, spot_px) row survived NaN/zero exclusion; " "consistency unmeasurable."
+            ),
+        )
+
+    work["rel_diff"] = (work["stk_px"] - work["spot_px"]).abs() / work["spot_px"].abs()
+    reld = work["rel_diff"].to_numpy()
+    rel_median = float(np.median(reld))
+    rel_p99 = float(np.quantile(reld, 0.99))
+    rel_max = float(np.max(reld))
+
+    over = work.loc[work["rel_diff"] > _SPOT_P99_REL_MAX]
+    for row in over.itertuples(index=False):
+        exc_rows.append(
+            {
+                "dimension": DIMENSION,
+                "check_id": check_id,
+                "dataset": _DATASET_SMV,
+                "ticker": str(row.ticker),
+                "date": _date_str(row.trade_date),
+                "key": f"rel_diff={row.rel_diff:.4%}",
+                "detail": f"stkPx={row.stk_px:.6g} vs spot_px={row.spot_px:.6g}",
+            }
+        )
+
+    passed = rel_median <= _SPOT_MEDIAN_REL_MAX and rel_p99 <= _SPOT_P99_REL_MAX
+    detail = ""
+    if not passed:
+        detail = (
+            f"{len(over)} row(s) exceed 1% stkPx-vs-spot_px rel diff; same vendor "
+            "file, same underlying — parsing/vintage defect suspected."
+        )
+    return CheckResult(
+        check_id=check_id,
+        status=PASS if passed else FAIL,
+        threshold=threshold,
+        measured=(
+            f"n={n}; n_excluded_nan={n_excluded_nan}; rel_diff median={rel_median:.4%} "
+            f"p99={rel_p99:.4%} max={rel_max:.4%}"
+        ),
+        detail=detail,
+        n_exceptions=int(len(over)),
+    )
+
+
+# ---------------------------------------------------------------------------
+# check 4
 # ---------------------------------------------------------------------------
 def _split_registration(
     ctx: AuditContext, raw_bars: pd.DataFrame | None, exc_rows: list[dict[str, Any]]
@@ -320,12 +446,13 @@ def _split_registration(
         )
 
     if raw_bars is None or raw_bars.empty:
+        # Zero bars scanned proves nothing — SKIPPED, never a vacuous PASS.
         return CheckResult(
             check_id=check_id,
-            status=PASS,
+            status=SKIPPED,
             threshold=threshold,
-            measured="0 unregistered (n_bars=0)",
-            detail="",
+            measured="not scanned (n_bars=0)",
+            detail="SKIPPED: no bars scanned — split registration not verifiable this run.",
         )
 
     actions = _splits_to_actions(ctx.corpactions.get("splits"), Split)
@@ -355,7 +482,7 @@ def _split_registration(
 
 
 # ---------------------------------------------------------------------------
-# check 4
+# check 5
 # ---------------------------------------------------------------------------
 def _report_verdict(report: dict[str, Any]) -> str:
     if "verdict" in report:
@@ -429,6 +556,7 @@ def run(ctx: AuditContext) -> DimensionResult:
     checks = (
         stkpx_check,
         _settlement_basis(ctx, dist),
+        _stkpx_spotpx_consistency(ctx, sample, exc_rows),
         _split_registration(ctx, raw_bars, exc_rows),
         _iv_surface_appendix(ctx),
     )

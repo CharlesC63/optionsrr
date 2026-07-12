@@ -6,11 +6,18 @@ actually knew at as-of time:
 1. ``strikes_day_ticker_pit`` — strikes rows must honor the vendor sidecar day.
    A ticker with rows on a trade_date whose sidecar day was never staged
    (absent) or failed at source is post-hoc backfill, not point-in-time data.
+   Conversely, a sampled ticker whose strikes manifest claims in-window rows
+   but whose load returns none is a FAIL (deleting a ticker's partitions must
+   be visible), and a wired ``load_iv`` seam that observes nothing at all is a
+   broken read path — FAIL, never a vacuous PASS over 0 observed days.
 2. ``universe_manifest_asof`` — the transcoder coverage manifest must carry no
    (ticker, month) partition dated after ``ctx.end`` (future-dated = look-ahead).
 3. ``raw_adjusted_separation`` — RAW Massive bars must JUMP across a registered
    split; a flat series means split-ADJUSTED data leaked into the RAW surface
    (the XOP de-registration bug — see docs/architecture/data_dictionary.md).
+   Splits with ``|ratio - 1| <= RAW_ADJ_BAND`` are indistinguishable from a
+   flat series and are EXCLUDED from the scan (never counted as confirming
+   evidence); if every split is excluded the check is SKIPPED, not PASS.
 4. ``corpactions_spot_check`` — the splits reference table must be internally
    consistent (ratio == split_to/split_from, no duplicate (ticker, ex_date)).
 
@@ -62,12 +69,16 @@ THRESHOLDS: tuple[Threshold, ...] = (
         description="Strikes rows honor the vendor sidecar day",
         value=(
             "0 (date,ticker) rows on an absent/failed sidecar day; observed "
-            "ticker count == sidecar n_tickers on full-universe loads"
+            "ticker count == sidecar n_tickers on full-universe loads; 0 sampled "
+            "tickers whose strikes manifest claims in-window rows but whose read "
+            "returns none; >=1 observed day when load_iv is wired"
         ),
         rationale=(
             "Point-in-time honesty: a vendor day that was never staged (absent) "
             "or failed at source cannot legitimately yield strikes rows — such "
-            "rows are post-hoc backfill."
+            "rows are post-hoc backfill. Symmetrically, a manifest that claims "
+            "rows the read cannot produce means partitions were deleted, and a "
+            "wired seam observing nothing is a broken read path, not evidence."
         ),
     ),
     Threshold(
@@ -82,11 +93,17 @@ THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
         check_id=CHECK_RAW_ADJ,
         description="RAW bars jump across a registered split",
-        value="|observed_close_ratio - split_ratio| / split_ratio <= 0.15 for every known split",
+        value=(
+            "|observed_close_ratio - split_ratio| / split_ratio <= 0.15 for every "
+            "detectable split; splits with |ratio - 1| <= 0.15 are excluded as "
+            "undetectable (counted in measured, SKIPPED if all are excluded)"
+        ),
         rationale=(
             "RAW Massive bars must show splits; a flat series across a real split "
             "means split-ADJUSTED data leaked into the RAW surface (the XOP "
-            "de-registration bug). The band tolerates real one-day drift."
+            "de-registration bug). The band tolerates real one-day drift, so a "
+            "near-1 split ratio inside the band cannot be distinguished from a "
+            "flat series and must not count as confirming evidence."
         ),
     ),
     Threshold(
@@ -161,6 +178,21 @@ def _sidecar_universe(month_sidecars: dict[str, dict[str, object]]) -> list[str]
     return sorted(tickers)
 
 
+def _manifest_claimed_rows(ctx: AuditContext) -> dict[str, int]:
+    """Per-ticker n_rows the strikes manifest claims for months inside the window."""
+    claimed: dict[str, int] = defaultdict(int)
+    manifest = ctx.strikes_manifest
+    if manifest is None or not {"ticker", "yyyy", "mm", "n_rows"} <= set(manifest.columns):
+        return claimed
+    start_key = (ctx.start.year, ctx.start.month)
+    end_key = (ctx.end.year, ctx.end.month)
+    for record in manifest.itertuples(index=False):
+        month_key = (int(record.yyyy), int(record.mm))
+        if start_key <= month_key <= end_key:
+            claimed[str(record.ticker)] += int(record.n_rows)
+    return claimed
+
+
 def _check_strikes_pit(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     if ctx.load_iv is None or ctx.month_sidecars is None:
         return _skip(CHECK_STRIKES_PIT, "load_iv and/or month_sidecars seam is None")
@@ -174,16 +206,37 @@ def _check_strikes_pit(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
 
     sampled = universe[: ctx.sample_tickers]
     full_universe = len(sampled) == len(universe)
+    claimed = _manifest_claimed_rows(ctx)
 
+    rows: list[dict[str, object]] = []
+    n_manifest_empty = 0
     observed: dict[date, set[str]] = defaultdict(set)
     for ticker in sampled:
         df = ctx.load_iv(ticker, "strikes", start=ctx.start, end=ctx.end)
-        if df is None or len(df) == 0 or "trade_date" not in df.columns:
+        if df is None or len(df) == 0:
+            n_claimed = claimed.get(ticker, 0)
+            if n_claimed > 0:
+                rows.append(
+                    {
+                        "dimension": DIMENSION,
+                        "check_id": CHECK_STRIKES_PIT,
+                        "dataset": "strikes",
+                        "ticker": ticker,
+                        "date": "",
+                        "key": "manifest_claims_rows_but_read_empty",
+                        "detail": (
+                            f"strikes manifest claims {n_claimed} in-window rows but "
+                            "the load returned 0 — deleted partitions must be visible"
+                        ),
+                    }
+                )
+                n_manifest_empty += 1
+            continue
+        if "trade_date" not in df.columns:
             continue
         for value in pd.to_datetime(df["trade_date"]).dt.date.unique():
             observed[value].add(ticker)
 
-    rows: list[dict[str, object]] = []
     n_backfill = 0
     n_count_mismatch = 0
     for day in sorted(observed):
@@ -232,13 +285,36 @@ def _check_strikes_pit(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
                 )
                 n_count_mismatch += 1
 
+    detail = ""
+    if not observed:
+        # A wired load_iv seam that observes nothing has verified nothing: the
+        # read path is broken (or every sampled partition was deleted). This is
+        # a FAIL, never a vacuous PASS "over 0 observed days"; only a None seam
+        # yields SKIPPED (handled above).
+        detail = (
+            f"0 observed days with a wired load_iv seam over {len(sampled)} sampled "
+            "tickers — nothing verifiable, the read path is broken (FAIL, not PASS)"
+        )
+        rows.append(
+            {
+                "dimension": DIMENSION,
+                "check_id": CHECK_STRIKES_PIT,
+                "dataset": "strikes",
+                "ticker": "",
+                "date": "",
+                "key": "zero_observed_days",
+                "detail": detail,
+            }
+        )
+
     status = FAIL if rows else PASS
     measured = (
         f"{n_backfill} backfilled (date,ticker) rows, {n_count_mismatch} count "
-        f"mismatches over {len(observed)} observed days "
+        f"mismatches, {n_manifest_empty} manifest-claims-but-read-empty tickers "
+        f"over {len(observed)} observed days "
         f"(sampled {len(sampled)}/{len(universe)} tickers, full_universe={full_universe})"
     )
-    return _result(CHECK_STRIKES_PIT, status=status, measured=measured, rows=rows)
+    return _result(CHECK_STRIKES_PIT, status=status, measured=measured, rows=rows, detail=detail)
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +395,7 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     rows: list[dict[str, object]] = []
     evaluated = 0
     unbracketed = 0
+    excluded = 0
     n_viol = 0
     for record in splits.itertuples(index=False):
         ticker = str(record.ticker)
@@ -326,6 +403,13 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
         ratio = float(getattr(record, "ratio", float("nan")))
         if ex_date is None or not (ratio > 0):
             unbracketed += 1
+            continue
+        if abs(ratio - 1.0) <= RAW_ADJ_BAND:
+            # A near-1 split ratio sits inside the tolerance band: a flat
+            # (adjusted-leaked) series would still land in-band, so this split
+            # can neither confirm nor deny RAW/adjusted separation. Exclude it
+            # entirely rather than let it count as confirming evidence.
+            excluded += 1
             continue
         closes = _bracket_closes(ctx, ticker, ex_date)
         if closes is None:
@@ -353,11 +437,21 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
             )
 
     if evaluated == 0:
-        return _skip(CHECK_RAW_ADJ, "no split ex_date could be bracketed by RAW bars")
+        if excluded == len(splits):
+            return _skip(
+                CHECK_RAW_ADJ,
+                f"all {excluded} in-window splits excluded: |ratio - 1| <= "
+                f"{RAW_ADJ_BAND} is undetectable by the close-ratio band",
+            )
+        reason = "no split ex_date could be bracketed by RAW bars"
+        if excluded:
+            reason += f" ({excluded} excluded as undetectable: |ratio - 1| <= {RAW_ADJ_BAND})"
+        return _skip(CHECK_RAW_ADJ, reason)
 
     status = FAIL if n_viol else PASS
     measured = (
         f"{n_viol} of {evaluated} evaluated splits out of band (>{RAW_ADJ_BAND}); "
+        f"{excluded} excluded (|ratio - 1| <= {RAW_ADJ_BAND} undetectable); "
         f"{unbracketed} unbracketed"
     )
     return _result(CHECK_RAW_ADJ, status=status, measured=measured, rows=rows)

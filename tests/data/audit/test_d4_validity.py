@@ -397,3 +397,78 @@ def test_skip_when_manifest_missing() -> None:
     assert all(c.status == SKIPPED for c in res.checks)
     assert all("strikes_manifest" in c.detail for c in res.checks)
     assert res.status == "PASS-WITH-SKIPS"
+
+
+# --- zero-row samples (broken read path must not audit clean) -----------------
+_NO_STRIKES_ROWS = "sampled strikes partitions returned no rows"
+_NO_BARS_ROWS = "sampled bars panel returned no rows"
+
+
+def _empty_bars_panel() -> pd.DataFrame:
+    idx = pd.MultiIndex.from_arrays([[], []], names=["trade_date", "ticker"])
+    return pd.DataFrame({"open": [], "high": [], "low": [], "close": [], "volume": []}, index=idx)
+
+
+def _empty_strikes_ctx() -> AuditContext:
+    # seams + manifest all available, but the strikes read path yields zero rows.
+    return _ctx(
+        load_iv=_mk_load_iv({}),  # every sampled ticker resolves to an empty frame
+        load_bars=_mk_load_bars(_clean_bars()),
+        strikes_manifest=_manifest(["SPY"]),
+    )
+
+
+def _empty_bars_ctx() -> AuditContext:
+    # seams + manifest all available, but the bars read path yields zero rows.
+    return _ctx(
+        load_iv=_mk_load_iv({"SPY": _clean_strikes()}),
+        load_bars=_mk_load_bars(_empty_bars_panel()),
+        strikes_manifest=_manifest(["SPY"]),
+    )
+
+
+def _assert_skipped_no_rows(res, cid: str, wording: str) -> None:  # type: ignore[no-untyped-def]
+    chk = _by_id(res, cid)
+    assert chk.status == SKIPPED, f"{cid}: expected SKIPPED on zero-row sample, got {chk.status}"
+    assert wording in chk.detail
+
+
+def test_quote_sanity_skips_on_zero_row_strikes_sample() -> None:
+    res = d4_validity.run(_empty_strikes_ctx())
+    _assert_skipped_no_rows(res, "quote_sanity", _NO_STRIKES_ROWS)
+
+
+def test_nonneg_skips_on_zero_row_strikes_sample() -> None:
+    res = d4_validity.run(_empty_strikes_ctx())
+    _assert_skipped_no_rows(res, "nonneg_prices_oi", _NO_STRIKES_ROWS)
+
+
+def test_iv_bounds_skips_on_zero_row_strikes_sample() -> None:
+    res = d4_validity.run(_empty_strikes_ctx())
+    _assert_skipped_no_rows(res, "iv_bounds", _NO_STRIKES_ROWS)
+
+
+def test_greek_ranges_skips_on_zero_row_strikes_sample() -> None:
+    res = d4_validity.run(_empty_strikes_ctx())
+    _assert_skipped_no_rows(res, "greek_ranges", _NO_STRIKES_ROWS)
+
+
+def test_dod_skips_on_zero_row_strikes_sample() -> None:
+    res = d4_validity.run(_empty_strikes_ctx())
+    _assert_skipped_no_rows(res, "dod_distribution_shift", _NO_STRIKES_ROWS)
+
+
+def test_bars_coherence_skips_on_zero_row_bars_panel() -> None:
+    res = d4_validity.run(_empty_bars_ctx())
+    _assert_skipped_no_rows(res, "bars_ohlc_coherence", _NO_BARS_ROWS)
+    # nonneg consumes bars too — a zero-row panel skips it (mirrors seam-None behavior)
+    _assert_skipped_no_rows(res, "nonneg_prices_oi", _NO_BARS_ROWS)
+    # the readable strikes sample still runs its checks
+    assert _by_id(res, "quote_sanity").status == PASS
+
+
+def test_zero_row_strikes_sample_reports_pass_with_skips_not_pass() -> None:
+    res = d4_validity.run(_empty_strikes_ctx())
+    assert res.status == "PASS-WITH-SKIPS"
+    # the readable bars panel still runs its check; true seam-None SKIPs untouched
+    assert _by_id(res, "bars_ohlc_coherence").status == PASS

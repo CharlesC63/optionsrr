@@ -146,6 +146,74 @@ def test_strikes_pit_skip_when_no_published_roster() -> None:
     assert "published ticker roster" in check.detail
 
 
+def test_strikes_pit_fail_manifest_claims_rows_but_read_empty() -> None:
+    # Pins HIGH #3 (per-ticker mechanism): BBB's strikes manifest claims 80
+    # in-window rows but its load returns ZERO — deleting a ticker's partitions
+    # must be visible. Old behavior silently `continue`d past the empty read
+    # and PASSed on AAA alone.
+    sidecars = {
+        "2024-01": {
+            "published": {"AAA": 10, "BBB": 10},
+            "days_staged": {"2024-01-02": {"n_tickers": 1}},
+            "days_failed": {},
+        }
+    }
+    presence = {"AAA": ["2024-01-02"]}  # BBB reads empty
+    manifest = _manifest([("AAA", 2024, 1, 100), ("BBB", 2024, 1, 80)])
+    result = run(
+        _ctx(
+            load_iv=_make_load_iv(presence),
+            month_sidecars=sidecars,
+            strikes_manifest=manifest,
+        )
+    )
+    check = _find(result, CHECK_STRIKES_PIT)
+    assert check.status == FAIL
+    ex = result.exceptions
+    empty = ex[
+        (ex["check_id"] == CHECK_STRIKES_PIT) & (ex["key"] == "manifest_claims_rows_but_read_empty")
+    ]
+    assert list(empty["ticker"]) == ["BBB"]
+    assert "80 in-window rows" in empty.iloc[0]["detail"]
+    assert "1 manifest-claims-but-read-empty" in check.measured
+
+
+def test_strikes_pit_fail_when_wired_seam_reads_nothing() -> None:
+    # Pins HIGH #3 (vacuous-pass mechanism): observed == {} with a WIRED
+    # load_iv seam is a broken read path — FAIL, never "PASS over 0 observed
+    # days". Only a None seam stays SKIPPED.
+    sidecars = {
+        "2024-01": {
+            "published": {"AAA": 10},
+            "days_staged": {"2024-01-02": {"n_tickers": 1}},
+            "days_failed": {},
+        }
+    }
+    result = run(_ctx(load_iv=_make_load_iv({}), month_sidecars=sidecars))
+    check = _find(result, CHECK_STRIKES_PIT)
+    assert check.status == FAIL
+    assert "0 observed days" in check.detail
+    ex = result.exceptions
+    zero = ex[(ex["check_id"] == CHECK_STRIKES_PIT) & (ex["key"] == "zero_observed_days")]
+    assert len(zero) == 1
+
+
+def test_strikes_pit_none_seam_stays_skipped_not_fail() -> None:
+    # Companion to the zero-observed FAIL: an UNWIRED seam is SKIPPED (with
+    # reason), never promoted to FAIL.
+    sidecars = {
+        "2024-01": {
+            "published": {"AAA": 10},
+            "days_staged": {"2024-01-02": {"n_tickers": 1}},
+            "days_failed": {},
+        }
+    }
+    result = run(_ctx(load_iv=None, month_sidecars=sidecars))
+    check = _find(result, CHECK_STRIKES_PIT)
+    assert check.status == SKIPPED
+    assert "load_iv" in check.detail
+
+
 # ---------------------------------------------------------------------------
 # check 2 — universe_manifest_asof
 # ---------------------------------------------------------------------------
@@ -242,6 +310,66 @@ def test_raw_adjusted_skip_when_unbracketed() -> None:
     check = _find(result, CHECK_RAW_ADJ)
     assert check.status == SKIPPED
     assert "bracketed" in check.detail
+
+
+def test_raw_adjusted_excludes_undetectable_near_one_split() -> None:
+    # Pins LOW #8 (exclusion mechanism): TIN's 1.05 ratio sits inside
+    # RAW_ADJ_BAND, so a FLAT (adjusted-leaked) series is indistinguishable
+    # from a real jump — it must be EXCLUDED and reported in measured, not
+    # counted as confirming evidence. Old behavior evaluated it as in-band.
+    splits = _splits(
+        [
+            ("SMH", "2023-05-05", 1.0, 2.0, 2.0),  # detectable, real RAW jump
+            ("TIN", "2023-05-05", 20.0, 21.0, 1.05),  # inside the band
+        ]
+    )
+    bars = [
+        ("2023-05-04", "SMH", 240.0),
+        ("2023-05-05", "SMH", 120.0),
+        ("2023-05-04", "TIN", 100.0),
+        ("2023-05-05", "TIN", 100.0),  # flat — would vacuously "confirm" 1.05
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert "0 of 1 evaluated" in check.measured  # TIN not evaluated
+    assert "1 excluded" in check.measured
+
+
+def test_raw_adjusted_skip_when_all_splits_excluded() -> None:
+    # Pins LOW #8 (skip rule): when EVERY in-window split sits inside the
+    # undetectable band, nothing was verified — SKIPPED with that reason, not
+    # PASS. Old behavior evaluated both flat series as in-band and PASSed.
+    splits = _splits(
+        [
+            ("TIN", "2023-05-05", 20.0, 21.0, 1.05),
+            ("FOI", "2023-05-10", 10.0, 9.0, 0.9),
+        ]
+    )
+    bars = [
+        ("2023-05-04", "TIN", 100.0),
+        ("2023-05-05", "TIN", 100.0),
+        ("2023-05-09", "FOI", 50.0),
+        ("2023-05-10", "FOI", 50.0),
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == SKIPPED
+    assert "all 2 in-window splits excluded" in check.detail
 
 
 # ---------------------------------------------------------------------------

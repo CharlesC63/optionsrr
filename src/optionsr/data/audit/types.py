@@ -138,8 +138,15 @@ class AuditContext:
     corpactions: dict[str, pd.DataFrame] | None = None  # {"splits": df, "dividends": df}
     cemetery: pd.DataFrame | None = None
     trial_manifest: dict[str, Any] | None = None
-    # --- cross-source recon seam (d5): yields (ticker, trade_date, stk_px) rows ---
+    # --- cross-source recon seam (d5): yields (ticker, trade_date, stk_px) rows,
+    #     plus a spot_px column when the raw source carries it ---
     smv_spot_sampler: Callable[..., pd.DataFrame] | None = None
+    # --- d6 alias seam: the DATA layer may not import the agents layer
+    #     (LOCK-007 one-way chain), so the driver — a script, outside the layer
+    #     contract — provides a probe returning the occupied moratorium keys
+    #     for a synthetic legacy row ('cores','atm_iv_30d','>='). d6 asserts
+    #     the fold; None -> SKIPPED. ---
+    alias_fold_probe: Callable[[], Sequence[tuple[str, str, str]]] | None = None
     # --- iv_surface validation appendix (existing gate report), if present ---
     iv_surface_validation: dict[str, Any] | None = None
     # --- sampling knobs (pre-declared; recorded in the report) ---

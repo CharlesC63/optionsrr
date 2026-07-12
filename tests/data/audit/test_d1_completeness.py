@@ -1,15 +1,18 @@
 """Hermetic tests for the d1 completeness dimension (P1.5.1).
 
-Every seam is injected in-memory (no S3, no network): each of the five checks is
+Every seam is injected in-memory (no S3, no network): each of the six checks is
 exercised on its PASS, FAIL (with exception rows), and SKIPPED paths. Fixtures
-are deliberately small; the only bulky one is the partition-floor PASS case,
-which the floor constant (8000) forces to be large.
+are deliberately small; the bulky ones are the partition-floor PASS case (the
+8000 floor forces it large) and the truncated-day PASS case (the pre-declared
+DISCLOSED_TRUNCATED_COUNT pins the disclosure at exactly 83 days).
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
+from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -77,7 +80,7 @@ def test_module_contract_shape() -> None:
 
 def test_run_all_none_skips_every_check() -> None:
     result = d1.run(_ctx())
-    assert len(result.checks) == 5
+    assert len(result.checks) == 6
     assert all(c.status == SKIPPED for c in result.checks)
     assert result.status == "PASS-WITH-SKIPS"
     assert len(result.exceptions) == 0
@@ -155,6 +158,38 @@ def test_session_gaps_fail_on_interior_hole() -> None:
     assert row["date"] == "2016-01-06"
 
 
+def test_session_gaps_fail_when_manifest_claims_inwindow_bars_but_none_readable() -> None:
+    # GONE has a 2016 manifest partition overlapping the window, but its bars
+    # load returns zero rows. The sha256 manifest is a positive claim, so this
+    # is a FAIL exception — the old behavior silently 'continue'd past it.
+    panel = _panel([(d.isoformat(), "AAA") for d in _SESSIONS])
+    ctx = _ctx(
+        bars_sha256_lines=_bars_lines_for(["AAA", "GONE"]),
+        load_bars=lambda tickers, *, start, end: panel,
+        trading_sessions=lambda s, e: _SESSIONS,
+    )
+    check, exc = d1._check_session_gaps(ctx)
+    assert check.status == FAIL
+    assert check.n_exceptions == len(exc) == 1
+    row = exc[exc["ticker"] == "GONE"].iloc[0]
+    assert "manifest_claims_bars_but_none_readable" in row["detail"]
+    assert "massive-stocks/by-ticker/GONE/2016.parquet" in row["key"]
+
+
+def test_session_gaps_zero_bars_outside_window_is_not_a_fail() -> None:
+    # OLD's only manifest partition (2010) does NOT overlap the 2016 window, so
+    # its empty load is a legitimate skip, not an unreadable-claim FAIL.
+    panel = _panel([(d.isoformat(), "AAA") for d in _SESSIONS])
+    ctx = _ctx(
+        bars_sha256_lines=_bars_lines_for(["AAA"]) + _bars_lines_for(["OLD"], year=2010),
+        load_bars=lambda tickers, *, start, end: panel,
+        trading_sessions=lambda s, e: _SESSIONS,
+    )
+    check, exc = d1._check_session_gaps(ctx)
+    assert check.status == PASS
+    assert len(exc) == 0
+
+
 def test_session_gaps_skipped_paths() -> None:
     no_loader = d1._check_session_gaps(_ctx(bars_sha256_lines=_bars_lines_for(["AAA"])))[0]
     assert no_loader.status == SKIPPED
@@ -204,26 +239,180 @@ def test_strikes_vs_sidecars_skipped_paths() -> None:
     assert d1._check_strikes_vs_sidecars(_ctx(strikes_manifest=_strikes([])))[0].status == SKIPPED
 
 
-# --- check 4: truncated_days_inventory -------------------------------------
+def test_strikes_sample_restricted_to_window_and_stratified() -> None:
+    # The 12 lexicographically-earliest complete months (2007-*) are OUTSIDE the
+    # audit window and deliberately inconsistent (manifest rows, nothing
+    # published). The old lexicographic head sampled exactly those and FAILed;
+    # the window-restricted stratified sample never touches them.
+    window_months = [f"2016-{m:02d}" for m in range(1, 13)] + [
+        f"2017-{m:02d}" for m in range(1, 13)
+    ]
+    man_rows = [("AAA", 2007, m, 20, 100) for m in range(1, 13)]
+    man_rows += [("AAA", int(mo[:4]), int(mo[5:]), 20, 100) for mo in window_months]
+    sidecars: dict[str, dict[str, Any]] = {
+        f"2007-{m:02d}": {"complete": True, "published": {}} for m in range(1, 13)
+    }
+    sidecars.update({mo: {"complete": True, "published": {"AAA": 100}} for mo in window_months})
+    ctx = _ctx(
+        start=date(2016, 1, 1),
+        end=date(2017, 12, 31),
+        strikes_manifest=_strikes(man_rows),
+        month_sidecars=sidecars,
+    )
+    check, exc = d1._check_strikes_vs_sidecars(ctx)
+    assert check.status == PASS
+    assert len(exc) == 0
+    assert "12 of 24 in-window" in check.measured
+
+
+def test_stratified_sample_pins_endpoints_and_spreads_evenly() -> None:
+    months = [f"2016-{m:02d}" for m in range(1, 13)] + [f"2017-{m:02d}" for m in range(1, 13)]
+    picked = d1._stratified_sample(months, 12)
+    assert len(picked) == 12
+    assert picked[0] == "2016-01"  # earliest in-window complete month always included
+    assert picked[-1] == "2017-12"  # latest in-window complete month always included
+    idx = [months.index(p) for p in picked]
+    assert idx == sorted(idx)
+    # even spread: over a 24-month pool no two consecutive picks are >3 apart.
+    assert max(b - a for a, b in pairwise(idx)) <= 3
+    # fewer candidates than the sample size -> take them all, order preserved.
+    assert d1._stratified_sample(months[:5], 12) == months[:5]
+
+
+# --- check 4: strikes_month_metadata_recon ----------------------------------
+def _staged(month: str, n: int) -> dict[str, int]:
+    return {f"{month}-{d:02d}": 1 for d in range(1, n + 1)}
+
+
+def test_metadata_recon_pass() -> None:
+    man = _strikes([("AAA", 2016, 1, 20, 100), ("BBB", 2016, 1, 18, 50)])
+    sidecars = {
+        "2016-01": {
+            "complete": True,
+            "published": {"AAA": 100, "BBB": 50},
+            "days_staged": _staged("2016-01", 20),
+        }
+    }
+    check, exc = d1._check_strikes_month_metadata_recon(
+        _ctx(strikes_manifest=man, month_sidecars=sidecars)
+    )
+    assert check.status == PASS
+    assert len(exc) == 0
+    assert "1 complete in-window month(s) reconciled; 0 inconsistent" in check.measured
+
+
+def test_metadata_recon_fail_n_days_and_count_level() -> None:
+    # AAA claims 25 manifest days against only 20 staged, and the sidecar
+    # publishes 1 ticker where the manifest carries 2 with rows: one month,
+    # two addressable exception rows.
+    man = _strikes([("AAA", 2016, 1, 25, 100), ("BBB", 2016, 1, 10, 50)])
+    sidecars = {
+        "2016-01": {
+            "complete": True,
+            "published": {"AAA": 100},
+            "days_staged": _staged("2016-01", 20),
+        }
+    }
+    check, exc = d1._check_strikes_month_metadata_recon(
+        _ctx(strikes_manifest=man, month_sidecars=sidecars)
+    )
+    assert check.status == FAIL
+    assert check.n_exceptions == len(exc) == 2
+    n_days_row = exc[exc["ticker"] == "AAA"].iloc[0]
+    assert "n_days 25 > sidecar staged-day count 20" in n_days_row["detail"]
+    count_row = exc[exc["ticker"] == ""].iloc[0]
+    assert "published-ticker count 1" in count_row["detail"]
+    assert "manifest ticker count 2" in count_row["detail"]
+
+
+def test_metadata_recon_covers_all_inwindow_months_beyond_the_deep_sample() -> None:
+    # 24 complete in-window months — twice the 12-month deep sample — with the
+    # single inconsistency planted in 2016-02 (a month the stratified deep
+    # sample does not pick). The metadata recon reads EVERY month and must
+    # still catch it, while the deep-sample check stays green.
+    months = [f"2016-{m:02d}" for m in range(1, 13)] + [f"2017-{m:02d}" for m in range(1, 13)]
+    man_rows = [("AAA", int(mo[:4]), int(mo[5:]), 20, 100) for mo in months]
+    sidecars: dict[str, dict[str, Any]] = {
+        mo: {"complete": True, "published": {"AAA": 100}, "days_staged": _staged(mo, 20)}
+        for mo in months
+    }
+    sidecars["2016-02"]["days_staged"] = _staged("2016-02", 15)  # 20 claimed > 15 staged
+    ctx = _ctx(
+        start=date(2016, 1, 1),
+        end=date(2017, 12, 31),
+        strikes_manifest=_strikes(man_rows),
+        month_sidecars=sidecars,
+    )
+    check, exc = d1._check_strikes_month_metadata_recon(ctx)
+    assert check.status == FAIL
+    assert list(exc["date"]) == ["2016-02"]
+    assert "24 complete in-window month(s) reconciled; 1 inconsistent" in check.measured
+    assert d1._check_strikes_vs_sidecars(ctx)[0].status == PASS
+
+
+def test_metadata_recon_skipped_paths() -> None:
+    assert d1._check_strikes_month_metadata_recon(_ctx(month_sidecars={}))[0].status == SKIPPED
+    assert (
+        d1._check_strikes_month_metadata_recon(_ctx(strikes_manifest=_strikes([])))[0].status
+        == SKIPPED
+    )
+
+
+# --- check 5: truncated_days_inventory --------------------------------------
+def _disclosed_83() -> tuple[tuple[str, ...], dict[str, dict[str, Any]]]:
+    """Exactly DISCLOSED_TRUNCATED_COUNT days spread over 2022-01..2022-03 sidecars."""
+    days = [(date(2022, 1, 1) + timedelta(days=i)).isoformat() for i in range(83)]
+    sidecars: dict[str, dict[str, Any]] = {}
+    for day in days:
+        month = day[:7]
+        sidecars.setdefault(month, {"days_failed": {}})["days_failed"][day] = "truncated zip"
+    return tuple(days), sidecars
+
+
 def test_truncated_days_pass_exact_match() -> None:
+    days, sidecars = _disclosed_83()
+    ctx = _ctx(month_sidecars=sidecars, known_truncated_days=days)
+    check, exc = d1._check_truncated_days(ctx)
+    assert check.status == PASS
+    assert len(exc) == 0
+
+
+def test_truncated_days_pass_detail_carries_blast_radius() -> None:
+    # A PASS must still disclose the blast radius: the per-year histogram of
+    # the disclosed days and the affected sidecar month list.
+    days, sidecars = _disclosed_83()
+    check, _ = d1._check_truncated_days(_ctx(month_sidecars=sidecars, known_truncated_days=days))
+    assert check.status == PASS
+    assert "2022=83" in check.detail  # per-year histogram
+    for month in ("2022-01", "2022-02", "2022-03"):  # affected month list
+        assert month in check.detail
+
+
+def test_truncated_days_fail_when_disclosed_count_drifts_from_constant() -> None:
+    # live == disclosed EXACTLY, but the disclosure carries 2 days, not the
+    # pre-declared 83: editing the disclosure file without updating the
+    # constant in the same PR must FAIL (the old display-only '83' passed).
     sidecars = {
         "2022-03": {"days_failed": {"2022-03-01": "truncated zip", "2022-03-02": "truncated zip"}}
     }
     ctx = _ctx(month_sidecars=sidecars, known_truncated_days=("2022-03-01", "2022-03-02"))
     check, exc = d1._check_truncated_days(ctx)
-    assert check.status == PASS
-    assert len(exc) == 0
+    assert d1.DISCLOSED_TRUNCATED_COUNT == 83  # the pre-declared constant itself
+    assert check.status == FAIL
+    assert check.n_exceptions == len(exc) == 1
+    assert "DISCLOSED_TRUNCATED_COUNT 83" in exc.iloc[0]["detail"]
 
 
 def test_truncated_days_fail_on_new_and_removed() -> None:
     sidecars = {
         "2022-03": {"days_failed": {"2022-03-01": "truncated zip", "2022-03-03": "short read"}}
     }
-    # disclosed set contains 01 (matches) + 09 (absent live) but NOT 03 (new live).
+    # disclosed set contains 01 (matches) + 09 (absent live) but NOT 03 (new
+    # live); the 2-day disclosure also trips the count pin (2 != 83).
     ctx = _ctx(month_sidecars=sidecars, known_truncated_days=("2022-03-01", "2022-03-09"))
     check, exc = d1._check_truncated_days(ctx)
     assert check.status == FAIL
-    assert check.n_exceptions == len(exc) == 2
+    assert check.n_exceptions == len(exc) == 3
     new_row = exc[exc["date"] == "2022-03-03"].iloc[0]
     assert new_row["key"] == "2022-03"  # blast radius: month
     assert "short read" in new_row["detail"]  # blast radius: reason
@@ -235,7 +424,7 @@ def test_truncated_days_skipped_when_no_sidecars() -> None:
     assert d1._check_truncated_days(_ctx())[0].status == SKIPPED
 
 
-# --- check 5: iv_surface_denominator ---------------------------------------
+# --- check 6: iv_surface_denominator ---------------------------------------
 def test_iv_surface_pass_within_window() -> None:
     # CCC/2020-05 is AFTER the derivation window end (2016-01) -> excluded, so a
     # full-coverage 2016-01 with an out-of-window row still PASSes.
@@ -289,8 +478,9 @@ def test_run_aggregates_exceptions_and_fails() -> None:
     )
     result = d1.run(ctx)
     assert result.status == FAIL
-    # iv_surface (1) + truncated_days (1 new day) -> both land in the frame.
-    assert len(result.exceptions) == 2
+    # iv_surface (1) + truncated_days (1 new day + 1 count-pin drift, 0 != 83)
+    # -> all three land in the frame.
+    assert len(result.exceptions) == 3
     assert set(result.exceptions.columns) == set(
         ("dimension", "check_id", "dataset", "ticker", "date", "key", "detail")
     )

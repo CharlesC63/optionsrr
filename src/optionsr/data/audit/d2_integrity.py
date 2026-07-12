@@ -3,9 +3,10 @@
 The integrity dimension asserts that the lake's *keys* and *shapes* hold:
 primary-key uniqueness on the strikes chain (the SPXW/SPX collision class),
 PK uniqueness on the Massive bars panel, column/dtype conformance of the
-sampled frames against the pinned lake contract (``schemas._STRIKES`` /
-``schemas._IV_SURFACE``), and non-null identity columns on every sampled
-frame. Every seam is optional: a ``None`` seam yields a SKIPPED check with the
+sampled frames against the pinned lake contracts (ORATS ``schemas._STRIKES`` /
+``schemas._IV_SURFACE``; Massive ``massive_bars.schemas`` ``BARS_SCHEMA`` /
+``BAR_VALUE_COLUMNS``), and non-null identity columns on every sampled frame.
+Every seam is optional: a ``None`` seam yields a SKIPPED check with the
 reason, never a raise and never a silent pass.
 
 The dtype families below are pinned constants (declared before the run) and a
@@ -30,6 +31,7 @@ from optionsr.data.audit.types import (
     Threshold,
     exceptions_frame,
 )
+from optionsr.ingest.massive_bars.schemas import BAR_VALUE_COLUMNS
 from optionsr.ingest.orats.schemas import get_schema
 
 DIMENSION: str = "d2_integrity"
@@ -71,6 +73,23 @@ _IV_SURFACE_REQUIRED: tuple[str, ...] = (
     "atm_support_30d",
 )
 
+# Bars reader surface (massive_bars.schemas BARS_SCHEMA as exposed to readers
+# via BAR_VALUE_COLUMNS; trade_date/ticker arrive as the panel index and are
+# checked for presence after index promotion). OHLC + volume are the float
+# family — volume is float64 BY DESIGN (the recent-era flat files report
+# fractional share volume, e.g. 3021599.511468), so an int volume is a FAIL,
+# not a family relaxation: it means a different writer produced the partition.
+# transactions/window_start_ns are numeric.
+_BARS_DTYPE_FAMILIES: dict[str, str] = {
+    "open": "float",
+    "high": "float",
+    "low": "float",
+    "close": "float",
+    "volume": "float",
+    "transactions": "numeric",
+    "window_start_ns": "numeric",
+}
+
 _STRIKES_PK: tuple[str, ...] = ("trade_date", "ticker", "expir_date", "strike", "option_type")
 _BARS_PK: tuple[str, ...] = ("trade_date", "ticker")
 _IDENTITY: tuple[str, ...] = ("trade_date", "ticker")
@@ -91,6 +110,16 @@ THRESHOLDS: tuple[Threshold, ...] = (
         value="0",
         rationale="One bar per ticker per session; a duplicate signals a "
         "partition-concat or survivorship-merge defect.",
+    ),
+    Threshold(
+        check_id="schema_conformance_bars",
+        description="Sampled Massive bars panel vs pinned reader contract "
+        "(massive_bars.schemas BARS_SCHEMA / BAR_VALUE_COLUMNS): value columns present, "
+        "(trade_date,ticker) identity present after index promotion, dtype family match",
+        value="0 column/dtype violations",
+        rationale="volume is float64 BY DESIGN — the recent-era flat files report "
+        "fractional share volume, so an int volume FAILS: it means a different writer "
+        "produced the partition. OHLC are float; transactions/window_start_ns numeric.",
     ),
     Threshold(
         check_id="schema_conformance_strikes",
@@ -121,7 +150,11 @@ _TH: dict[str, Threshold] = {t.check_id: t for t in THRESHOLDS}
 
 
 def _assert_pins_match_registry() -> None:
-    """Fail loud at import if a pinned required-column set drifts from schemas.py."""
+    """Fail loud at import if a pinned column set drifts from its schema registry.
+
+    ORATS pins check against ``orats.schemas``; the bars pin checks against
+    ``massive_bars.schemas.BAR_VALUE_COLUMNS`` (the reader-exposed surface).
+    """
     pairs = (
         ("strikes", set(_STRIKES_DTYPE_FAMILIES)),
         ("iv_surface", set(_IV_SURFACE_REQUIRED)),
@@ -133,6 +166,15 @@ def _assert_pins_match_registry() -> None:
                 f"d2_integrity pinned required columns for {source!r} drifted from "
                 f"schemas.py (pinned-only={pinned - registry}, registry-only={registry - pinned})"
             )
+    bars_pinned = set(_BARS_DTYPE_FAMILIES)
+    bars_registry = set(BAR_VALUE_COLUMNS)
+    if bars_pinned != bars_registry:
+        raise RuntimeError(
+            "d2_integrity pinned bars dtype families drifted from "
+            "massive_bars.schemas.BAR_VALUE_COLUMNS "
+            f"(pinned-only={bars_pinned - bars_registry}, "
+            f"registry-only={bars_registry - bars_pinned})"
+        )
 
 
 _assert_pins_match_registry()
@@ -372,7 +414,39 @@ def run(ctx: AuditContext) -> DimensionResult:
             )
         )
 
-    # --- check 3: strikes schema conformance ---------------------------------
+    # --- check 3: bars schema conformance -------------------------------------
+    if ctx.load_bars is None:
+        checks.append(_skip("schema_conformance_bars", "ctx.load_bars seam is None"))
+    elif not bars_tickers:
+        checks.append(
+            _skip(
+                "schema_conformance_bars",
+                "no manifest-derived tickers to sample the bars panel",
+            )
+        )
+    elif bars_panel is None or bars_panel.empty:
+        checks.append(_skip("schema_conformance_bars", "sampled bars panel returned no rows"))
+    else:
+        exc = _presence_exceptions("*", bars_panel, _IDENTITY, "schema_conformance_bars", "bars")
+        exc.extend(
+            _schema_exceptions(
+                "*", bars_panel, _BARS_DTYPE_FAMILIES, "schema_conformance_bars", "bars"
+            )
+        )
+        all_exceptions.extend(exc)
+        checks.append(
+            CheckResult(
+                check_id="schema_conformance_bars",
+                status=PASS if not exc else FAIL,
+                threshold=_TH["schema_conformance_bars"].value,
+                measured=f"{len(exc)} column/dtype violation(s) across "
+                f"{len(bars_tickers)} sampled ticker(s)",
+                detail="" if not exc else f"{len(exc)} (ticker,column) violation(s) in exceptions",
+                n_exceptions=len(exc),
+            )
+        )
+
+    # --- check 4: strikes schema conformance ---------------------------------
     if ctx.load_iv is None:
         checks.append(_skip("schema_conformance_strikes", "ctx.load_iv seam is None"))
     elif not sampled:
@@ -408,7 +482,7 @@ def run(ctx: AuditContext) -> DimensionResult:
             )
         )
 
-    # --- check 4: iv_surface schema conformance (presence-only) --------------
+    # --- check 5: iv_surface schema conformance (presence-only) --------------
     iv_source = (
         ctx.iv_surface_manifest if ctx.iv_surface_manifest is not None else ctx.strikes_manifest
     )
@@ -456,7 +530,7 @@ def run(ctx: AuditContext) -> DimensionResult:
             )
         )
 
-    # --- check 5: identity non-null across every sampled frame ---------------
+    # --- check 6: identity non-null across every sampled frame ---------------
     if not identity_frames:
         checks.append(_skip("identity_nonnull", "no sampled frames available on any seam"))
     else:
