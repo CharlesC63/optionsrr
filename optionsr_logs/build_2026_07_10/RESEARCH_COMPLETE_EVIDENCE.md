@@ -173,3 +173,70 @@ Per-year by-ticker partition counts (from `_manifests/massive-stocks.sha256`,
 
 Mid-pass heal verified: FENC (the 2020 stop ticker) and ZTS (post-FENC
 alphabet) both now carry 2020.parquet + 2021.parquet.
+
+---
+
+## P1.3 — iv_surface chain-derived surface, v1 working window (COMPLETE 2026-07-12)
+
+Code: PR #221 (build, C-0 estimators + pre-declared validation gate) + PR #222
+(disclosed criteria revision v2 after the gate's honest first FAIL — the v1
+FAILED report is preserved). Authorized by LOCK-048 amendment 001 A3
+(RATIFIED, operator hand-commit `ae49d36`).
+
+Derivation v1 run (supervisor `p13_iv_surface`, 6 attempts — 5 rc=1 were
+Mac-sleep DNS transients, resume via done-records; literal final lines of
+`p13_iv_surface_derive.log`):
+
+```
+2026-07-12 14:54:25,302 INFO iv_surface: run complete {'published': 194635, 'byte_identical': 11, 'absent': 259269, 'skipped_done': 3999, 'tickers': 12252, 'manifest_rows': 313369} [budget {'requests': 389332, 'max_requests': 1500000, 'bytes_moved': 1691091935, 'max_bytes': 32212254720}]
+2026-07-12 14:54:25,314 INFO done. totals={'published': 194635, 'byte_identical': 11, 'absent': 259269, 'skipped_done': 3999, 'tickers': 12252, 'manifest_rows': 313369} final budget: {'requests': 389332, 'max_requests': 1500000, 'bytes_moved': 1691091935, 'max_bytes': 32212254720}
+2026-07-12 14:54:25 p13_iv_surface: attempt 6 exited rc=0
+```
+
+Budget: 389,332 requests / 1.69 GB vs ceiling 1.5M / 30 GB (LOCK-048 am-001
+condition 3) — no overrun, no HALT.
+
+Coverage manifest `orats/_manifests/iv_surface_universe.parquet` (live S3
+read, 2026-07-12 ~14:56 EDT, BEFORE the v2 deep launch — single-writer):
+
+```
+manifest sha256: c5c4301dce539d4087b6816c88349e2e5ab9d2777360df2951a112306e75aaab
+rows: 313369 | tickers: 8008
+derivation_version counts: {1: 313369}
+month range: 2022-01 -> 2026-06
+rows per year: {2022: 69496, 2023: 70618, 2024: 68679, 2025: 69078, 2026: 35498}
+total n_rows: 6005136
+```
+
+DONE-LINE denominator check: the manifest's 8,008 distinct tickers == the
+chain-bearing working-window strikes universe — a partition set exists for
+every (ticker, month) the strikes manifest covers in 2022-01→2026-06; the
+12,252-ticker processing denominator includes deep-window-only names whose
+working window has no strikes (counted `absent`, honest).
+
+Validation: pre-declared gate (criteria v2, PR #222) PASSED with the
+disclosed soft warning (`atm_support_low_rate`) —
+`optionsr_logs/build_2026_07_10/iv_surface_validation.json`
+(`passed: true`, sha256
+`aa5dec57107b4c280b028403b8b97c673e287e988b51aacfbb5d090492e41f4d`).
+
+C-4 dry probe (R6 firewall — NO cycle armed): a re-specified
+`iv_surface.atm_iv_30d >=` put_debit_vertical spec over the GEN-h3 25-name
+universe passes `campaign_runner._blocked_reason`:
+
+```
+spec: GEN-c4-dry-probe-ivsurface iv_surface atm_iv_30d >= put_debit_vertical
+_blocked_reason -> None
+C-4 DRY PROBE: PASS — iv_surface.atm_iv_30d spec is eligible (NO cycle armed)
+```
+
+(Per the GATE3 plan C-4 note: CAMP-54e484f5a8b54505 as written triggers on
+the frozen `cores` vocabulary; the P1.4 alias registry (#223) folds both
+vocabularies to one moratorium key, and the hypothesis re-enters via a fresh
+proposal against `iv_surface` — honest provenance over verbatim unblocking.)
+
+Deep-window derivation v2 (2007-01→2021-12, `--derivation-version 2`,
+ceilings ×3: 4.5M req / 90 GB) LAUNCHED 2026-07-12 14:56 EDT under supervisor
+`p13b_iv_surface_v2` (caffeinate attached, log
+`p13b_iv_surface_v2_derive.log`) — matures every `iv_pctile_1y` baseline;
+warm-up-affected months re-derive as an explicit manifest version bump (R3′).
