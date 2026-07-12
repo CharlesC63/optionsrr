@@ -9420,3 +9420,18 @@ ae49d36. Deep-window v2 derivation queued behind v1 (single-writer manifest).
 Next: P1.3 evidence + v2, P1.4 alias/coverage registries, P1.5 audit harness
 (GATE 4 prereq), P2.1 bridge (+ stages GATE 3(b)). Full state: HANDOFF.md
 §SESSION-4.
+
+## 2026-07-12 — Session 5 open: P1 continuation (P1.4/P1.5 in flight)
+
+Session-start reads + directive/HANDOFF §SESSION-4 re-anchor done. P1.3
+derivation v1 confirmed healthy (4,800/12,252 tickers ~03:36, supervisor
+attempt loop + caffeinate intact; completion/crash/HALT monitor armed on
+p13_iv_surface_derive.log). CLAUDE.md session-end protocol fixed — stale
+`claude-mem checkpoint` subcommand dropped (3fb6397, verified gone in
+v13.10.2). P1.4 (coverage + alias registries) and P1.5 (six-dimension audit
+harness) mapping passes launched over cemetery/dedup key sites,
+data_coverage.yaml consumer, liquid_priced as-of semantics, lake_audit
+module, manifests, NYSE calendar, stkPx-vs-close recon surface, and AFML
+fitness inputs; implementation PRs follow. Queued behind v1 exit: P1.3
+evidence + coverage stamp + C-4 dry probe, then deep-window v2 derivation
+(--derivation-version 2, single-writer manifest).
