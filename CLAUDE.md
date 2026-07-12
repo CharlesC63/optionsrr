@@ -136,7 +136,9 @@ removal MUST land in both files in the same PR.
 - All promotion status: every v2 system begins at RESEARCH.
 
 ## Session checkpoint protocol
-- Session end: run `claude-mem checkpoint`. Then append to
-  `optionsr_logs/MASTER_LOG.md` a single section summarising what changed in
-  code, what changed in `feature_registry`, what is still in
-  `docs/indicators/discovery_inbox.md`, and what hypotheses are still in queue.
+- Session end: append to `optionsr_logs/MASTER_LOG.md` a single section
+  summarising what changed in code, what changed in `feature_registry`, what is
+  still in `docs/indicators/discovery_inbox.md`, and what hypotheses are still
+  in queue. (claude-mem captures observations automatically via hooks; the
+  `claude-mem checkpoint` CLI subcommand no longer exists — verified against
+  v13.10.2 on 2026-07-12.)
