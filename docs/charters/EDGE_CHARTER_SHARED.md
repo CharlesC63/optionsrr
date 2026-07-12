@@ -69,21 +69,24 @@ per-strike liquidity gate at the ACTUAL traded legs (nonzero OI + volume,
 bid > 0, bounded relative spread) — names failing it are excluded from
 results, never filled at fantasy prices.
 
-## Data reality (working window, 2026-07-10)
+## Data reality (updated 2026-07-12, post-O-3b)
 
-- Massive daily bars (RAW + read-time adjusted), by-ticker lake.
-- ORATS EOD strikes chains (full optionable market, transcoded 2022→current;
-  2007→2021 backfill pending). Chains carry bid/ask/delta/OI/volume per side;
+- Massive daily bars (RAW + read-time adjusted), by-ticker lake
+  (2016-07-05 → 2026-07-02; coverage windows in `config/data_coverage.yaml`).
+- ORATS EOD strikes chains (full optionable market, transcoded
+  2007-01-03 → 2026-06-24 mirror edge — the 2007→2021 deep backfill LANDED
+  via O-3/O-3b). Chains carry bid/ask/delta/OI/volume per side;
   entry fills are crossed-spread (short bid / long ask), never mid.
 - Structures with wired engines: iron_condor, debit_vertical, long_call,
   long_put, put_debit_vertical, call_credit_vertical, put_credit_vertical.
   All engines settle at expiry against the RAW underlying close; early
   assignment is not modeled (document the bias in the memo if the structure
   is short American-style equity options).
-- Known gaps are honest gaps: ~80 truncated mirror days in 2022-2026 are
-  recorded per month in the transcode sidecars; index roots (SPX/SPXW/...)
-  exist in the chain lake but fail liquid_priced (no stock bars) and are out
-  of scope until index settlement realism lands.
+- Known gaps are honest gaps: 83 truncated mirror days (79 in 2022-2026 + 4
+  in the deep window, live sidecar scan 2026-07-12) are recorded per month in
+  the transcode sidecars and heal after the operator re-mirrors; index roots
+  (SPX/SPXW/...) exist in the chain lake but fail liquid_priced (no stock
+  bars) and are out of scope until index settlement realism lands.
 
 ## Capacity + cost realism
 

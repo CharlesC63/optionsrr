@@ -11,11 +11,15 @@ expansion by LOCK-048 D2 (ratified 2026-07-10,
 ``optionsr_logs/decisions/LOCK-048_quant_army_activation_and_strikes_universe.md``):
 research-universe membership applies ``liquid_priced`` ON TOP of the
 predicate-derived chain-bearing set
-(:func:`optionsr.data.orats_lake.chain_bearing_tickers`), evaluated **as-of each
-date** so the universe stays point-in-time and survivorship-honest. There is NO
-roster fallback anywhere in this module: an unreadable or empty coverage
-manifest raises (fail-LOUD, RESEARCH_COMPLETE P0.4) rather than silently
-shrinking the universe to the retired 22-ETF floor.
+(:func:`optionsr.data.orats_lake.chain_bearing_tickers`). The PREDICATE is a
+single-date as-of evaluator; OPERATIONALLY the loop resolves the universe once
+per cycle as-of the discovery-window end and applies the frozen set across
+discovery and OOS (see :func:`resolve_liquid_chain_universe` — P1.4 disclosed
+policy, standing debt MASTER_PLAN §14.2 K49: residual liquidity-momentum
+bias). Per-date honesty downstream comes from the lake itself (absent
+partitions are absent). There is NO roster fallback anywhere in this module:
+an unreadable or empty coverage manifest raises (fail-LOUD, RESEARCH_COMPLETE
+P0.4) rather than silently shrinking the universe to the retired 22-ETF floor.
 """
 
 from __future__ import annotations
@@ -204,7 +208,7 @@ def resolve_liquid_chain_universe(
     the lake itself: absent bars are absent). Cached to ``cache_path`` keyed by
     (as_of, w, max_candidates) so repeat cycles skip the bars sweep.
 
-    Known debt (P1.4, standing A1 flag — MASTER_PLAN §14.2 K45): the frozen
+    Known debt (P1.4, standing A1 flag — MASTER_PLAN §14.2 K49): the frozen
     as-of-discovery-end set applies retroactively across the discovery window
     and forward into OOS, so it carries a residual liquidity-momentum bias —
     names that grew liquid/priced by ``on_date`` are conditioned on having

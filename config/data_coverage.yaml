@@ -47,7 +47,8 @@ datasets:
     source: >-
       optionsr_logs/build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md §P1.1
       (year markers 2016-2025 all present; 2026 = current year, never marked
-      by design); BUCKET_STUDY.md §2 (mirror window + 24,387 by-ticker names)
+      by design); BUCKET_STUDY.md §1 (raw-mirror window, gap-free vs NYSE
+      calendar) + §2 (24,387 by-ticker names)
     note: >-
       24,387 unique tickers at the 2026-07-10 bucket study (pre-resume count;
       P1.1 wrote 21,027 partitions / 7,495,035 rows on top). Coverage is
@@ -67,10 +68,13 @@ datasets:
     note: >-
       12,252 chain-bearing tickers over the full window (8,008 within the
       2022+ working window). Residual holes: 35 months / 83 truncated-zip
-      mirror days (recorded as days_failed in month sidecars; heal
-      automatically on any transcode re-run after the operator re-mirrors —
-      BUCKET_STUDY §3 list). Membership is predicate-derived per LOCK-048 D2
-      (coverage manifest orats/_manifests/strikes_universe.parquet).
+      mirror days per the live month-sidecar scan 2026-07-12: 79 in 2022-2026
+      (BUCKET_STUDY §3 pinned 80 at study time) + 4 in the deep window
+      (2013-04-19, 2021-11-18, 2021-11-19, 2021-12-17). They are recorded as
+      days_failed in month sidecars and heal automatically on
+      any transcode re-run after the operator re-mirrors. Membership is
+      predicate-derived per LOCK-048 D2 (coverage manifest
+      orats/_manifests/strikes_universe.parquet).
 
 # Research-universe as-of policy (P1.4 documentation; consumed by humans and
 # quant charters, not by code — data_coverage.py reads only `gaps:`).
@@ -87,7 +91,7 @@ universe:
     only from absent lake partitions being absent.
   known_debt: >-
     Residual liquidity-momentum bias (STANDING A1 known-debt flag, MASTER_PLAN
-    §14.2 K45): names that grew liquid/priced by discovery end are conditioned
+    §14.2 K49): names that grew liquid/priced by discovery end are conditioned
     on having risen; names delisted mid-window are excluded; only the top-1500
     chain-bearing candidates by manifest n_rows are liquidity-evaluated.
     Direction: optimistic for long-side momentum edges. Carried into every A1

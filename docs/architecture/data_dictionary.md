@@ -240,7 +240,7 @@ as-of the discovery-window end** and cached
 then applied retroactively across the discovery window and forward into OOS.
 Per-date honesty downstream comes only from absent lake partitions being absent.
 This carries a **residual liquidity-momentum bias** (standing A1 known-debt flag,
-MASTER_PLAN §14.2 K45): names that grew liquid/priced by discovery end are
+MASTER_PLAN §14.2 K49): names that grew liquid/priced by discovery end are
 conditioned on having risen, mid-window delistings are excluded, and only the
 top-1500 chain-bearing candidates by manifest `n_rows` are liquidity-evaluated —
 optimistic for long-side momentum edges. See also `config/data_coverage.yaml`

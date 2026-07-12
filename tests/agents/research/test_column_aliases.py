@@ -44,7 +44,9 @@ def test_fold_is_idempotent() -> None:
 
 
 def test_table_is_immutable() -> None:
-    # In-code and read-only by construction: a runtime mutation (or a "helpful"
-    # monkeypatch) must fail loudly rather than silently re-keying moratoria.
+    # Item assignment on the mapping fails loudly (MappingProxyType). This does
+    # NOT protect against rebinding the module attribute itself — that residual
+    # surface is accepted: the exact-contents pin above catches any tracked
+    # change, and a runtime rebinding is out of threat model for repo code.
     with pytest.raises(TypeError):
         COLUMN_ALIASES[("cores", "skew_30d")] = ("iv_surface", "skew_30d")  # type: ignore[index]

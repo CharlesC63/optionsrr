@@ -421,18 +421,40 @@ class ClaudeHypothesisAgent:
         spec = outcome.edge_spec
         assert spec is not None  # ok -> spec is set (validate contract)
         if self._generated_registry_path is not None:
-            gh.append_generated_registry(
-                self._generated_registry_path,
-                edge_id=spec.edge_id,
-                dataset=spec.dataset,
-                trigger_column=spec.trigger_column,
-                trigger_op=spec.trigger_op,
-                trigger_threshold_grid=spec.trigger_threshold_grid or (),
-                structure=spec.structure,
-                universe=spec.universe,
-                correlation_id=cid,
-                now=now,
-            )
+            try:
+                gh.append_generated_registry(
+                    self._generated_registry_path,
+                    edge_id=spec.edge_id,
+                    dataset=spec.dataset,
+                    trigger_column=spec.trigger_column,
+                    trigger_op=spec.trigger_op,
+                    trigger_threshold_grid=spec.trigger_threshold_grid or (),
+                    structure=spec.structure,
+                    universe=spec.universe,
+                    correlation_id=cid,
+                    now=now,
+                )
+            except gh.GeneratedRegistryCollisionError as exc:
+                # The append is the serialization point: a concurrent admit
+                # (or a validate against a stale occupied snapshot) landed the
+                # same canonical trigger first. Substantive rejection, no
+                # backlog append, no Hypothesis.
+                self._log(
+                    "research.edge_generation_rejected",
+                    correlation_id=cid,
+                    reasons=["registry_collision"],
+                    kinds=["substantive"],
+                    repaired=repaired,
+                )
+                self._persist_rejection(
+                    correlation_id=cid,
+                    reasons=["registry_collision"],
+                    kinds=["substantive"],
+                    repaired=repaired,
+                    proposal=proposal,
+                    detail=str(exc),
+                )
+                return None
         if self._backlog_append_path is not None:
             # Canonicalise so the human-readable backlog shows the bare column
             # (matching the admitted EdgeSpec), never a "<dataset>.<dataset>.<col>" echo
@@ -542,39 +564,41 @@ class ClaudeHypothesisAgent:
     ) -> list[dict[str, object]]:
         """Resolve skip ids to their triggers for the prompt's do-not-re-propose list.
 
-        The displayed ``(dataset, trigger_column)`` is alias-canonical (P1.4:
-        ``cores.atm_iv_*`` folds to ``iv_surface.atm_iv_*``) so the prompt list
-        stays consistent with the validator's ``occupied`` key-space — a quant
-        must see the occupied trigger under the vocabulary it would propose in.
+        Alias-folded pairs (P1.4: ``cores.atm_iv_*`` ≡ ``iv_surface.atm_iv_*``)
+        are listed under BOTH vocabularies — both are proposable datasets, and
+        the validator's ``occupied`` key-space folds either to one canonical
+        key, so a quant must see the occupied trigger under whichever
+        vocabulary it would propose in (the no-wasted-generation invariant).
         """
         reg = {e.get("edge_id"): e for e in registry if isinstance(e.get("edge_id"), str)}
         ctx: list[dict[str, object]] = []
+
+        def _emit(sid: str, dataset: str, column: str, op: object, reason: str) -> None:
+            ctx.append(
+                {
+                    "edge_id": sid,
+                    "dataset": dataset,
+                    "trigger_column": column,
+                    "trigger_op": op,
+                    "reason": reason,
+                }
+            )
+            folded = canonical_dataset_column(dataset, column)
+            if folded != (dataset, column):
+                _emit(sid, folded[0], folded[1], op, f"{reason} (alias of {dataset}.{column})")
+
         for sid in sorted(set(ids)):
             spec = spec_for(sid)
             if spec is not None:
-                dataset, column = canonical_dataset_column(spec.dataset, spec.trigger_column)
-                ctx.append(
-                    {
-                        "edge_id": sid,
-                        "dataset": dataset,
-                        "trigger_column": column,
-                        "trigger_op": spec.trigger_op,
-                        "reason": "curated/retired",
-                    }
-                )
+                _emit(sid, spec.dataset, spec.trigger_column, spec.trigger_op, "curated/retired")
             elif sid in reg:
                 entry = reg[sid]
-                dataset, column = canonical_dataset_column(
-                    str(entry.get("dataset", "")), str(entry.get("trigger_column", ""))
-                )
-                ctx.append(
-                    {
-                        "edge_id": sid,
-                        "dataset": dataset,
-                        "trigger_column": column,
-                        "trigger_op": entry.get("trigger_op", ">"),
-                        "reason": "generated/retired",
-                    }
+                _emit(
+                    sid,
+                    str(entry.get("dataset", "")),
+                    str(entry.get("trigger_column", "")),
+                    entry.get("trigger_op", ">"),
+                    "generated/retired",
                 )
         return ctx
 
