@@ -27,9 +27,20 @@ datasets:
     # orats/_manifests/iv_surface_universe.parquet; re-derivation only via an
     # explicit --derivation-version bump (R3', never a silent overwrite).
     provenance: "derived from strikes by scripts/ingest/derive_iv_surface.py"
-    # Stamped by the evidence PR of each derivation run (C-4); null = not yet run.
-    coverage_start: null
-    coverage_end: null
+    # Stamped by the evidence PR of each derivation run (C-4).
+    coverage_start: "2022-01-03"   # v1 working window, derivation_version=1
+    coverage_end: "2026-06-24"     # strikes mirror edge (advances with top-ups)
+    source: >-
+      optionsr_logs/build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md §P1.3
+      (v1 rc=0 2026-07-12: manifest 313,369 (ticker,month) rows / 8,008
+      chain-bearing tickers, all derivation_version=1, months 2022-01 ->
+      2026-06; validation gate PASSED; C-4 dry probe PASSED)
+    note: >-
+      Deep window 2007-01 -> 2021-12 derives as derivation_version=2
+      (launched 2026-07-12, supervisor p13b_iv_surface_v2); until it lands,
+      iv_pctile_1y baselines are immature near the 2022 window start (the
+      criteria-v2 disclosure) and pre-2022 iv_surface coverage is absent.
+      Re-stamp coverage_start when v2 completes.
     warm_up:
       iv_pctile_1y: "NaN until 252 trailing obs"
     consumption_basis: "EOD-derived -> t+1 entry (R9)"
