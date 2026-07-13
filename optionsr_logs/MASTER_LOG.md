@@ -1348,3 +1348,11 @@ derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
 **feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses in queue:** unchanged; P2.3 only improves the quant inventory/reachability sidecar. **Standing local state:** `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains intentionally uncommitted-modified for the p13b iv_surface v2 evidence commit and was not staged here.
 
 **Verification:** scoped ruff on changed Python files clean; targeted affected pytest suites 88 passed plus d5/lake-conventions 21 passed/1 skipped; full `PYTHONPATH=src .venv/bin/pytest -q` 3926 passed, 13 skipped, 11 warnings; import-linter 8 contracts kept; `mypy --strict src/optionsr/contracts.py` clean.
+
+## 2026-07-13 — P2.4 watch surface PR
+
+**Code:** added `scripts/research/watch_cycle.sh`, a read-only operator watch surface that tails the newest cycle transcript (launchd log or newest research activity ledger) + every quant `tool_log.jsonl` of the newest cycle (grouped by spawn-stamp cycle prefix). Pure convenience tooling: no writes, no lake reads, no LLM/Python. `--once` / `--lines N` / `--help`; `tail -F` follow default. Added `tests/scripts/test_watch_cycle.py` (5 hermetic tests).
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains intentionally uncommitted-modified for the p13b iv_surface v2 evidence commit and was not staged.
+
+**Verification:** `bash -n` clean; watch tested against live state (read-only); `PYTHONPATH=src .venv/bin/pytest tests/scripts/test_watch_cycle.py -q` 5 passed; ruff clean on the test.
