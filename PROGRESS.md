@@ -9539,3 +9539,49 @@ tickers done), so no v2 evidence/audit event path was taken.
 - `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/reporting/test_a1_pre_paper.py tests/agents/research/test_loop.py tests/scripts/test_run_loop_cycle.py -q` — 53 passed.
 - `.venv/bin/ruff check src/optionsr/agents/reporting/a1_pre_paper.py src/optionsr/agents/research/types.py src/optionsr/agents/research/loop.py scripts/research/run_loop_cycle.py tests/agents/reporting/test_a1_pre_paper.py tests/agents/research/test_loop.py` — clean.
 - `.venv/bin/ruff format --check src/optionsr/agents/reporting/a1_pre_paper.py src/optionsr/agents/research/types.py src/optionsr/agents/research/loop.py scripts/research/run_loop_cycle.py tests/agents/reporting/test_a1_pre_paper.py tests/agents/research/test_loop.py` — clean.
+
+## 2026-07-13 — P2.3 inventory hardening (Fugu)
+
+### What changed
+
+- Fixed the Quant Army `query_lake(symbols=[])` inventory path so it returns the structured
+  `Inventory.as_dict()` payload plus dataset/column counts instead of a truncated dataclass repr
+  (`repr(Inventory)[:150]`).
+- Replaced the inventory column-stats sampler's SPY-only assumption with representative local-mirror
+  selection per dataset: ORATS datasets choose a ticker that actually has local partitions for that
+  dataset, and system-score stats choose a local Massive-bars ticker/window. The stats readers are
+  bound to `file://data/cache/orats_lake` and `file://data/cache/massive_bars` (no vendor endpoints;
+  no S3 data fetch for partitions during the rebuild).
+- Threaded an optional `bars_loader` through `src/optionsr/sleeves/registry.py` so the system-score
+  sampler can compute score stats from the local Massive mirror without relying on the default reader.
+- Rebuilt `optionsr_logs/research/column_stats.json` from the local mirrors. It now includes the
+  first real `iv_surface` vocabulary stats: `atm_iv_30d`, `atm_iv_60d`, `atm_iv_90d`, `skew_30d`,
+  `term_slope_30_90`, `iv_pctile_1y`, `n_expiries_used_30d`, and `atm_support_30d`.
+- Hardened the optional live-S3 lake-conventions test so a stub module installed by the hermetic
+  d5 reconciliation tests cannot be mistaken for the archived live Strategy-005 Massive loader in a
+  full local pytest run.
+
+### Files edited
+
+```
+scripts/research/run_loop_cycle.py
+src/optionsr/agents/research/quant_tools.py
+src/optionsr/sleeves/registry.py
+tests/agents/research/test_quant_army.py
+tests/scripts/test_run_loop_cycle.py
+tests/data/test_lake_conventions.py
+PROGRESS.md
+```
+
+`optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains intentionally uncommitted-modified
+for the p13b iv_surface v2 evidence commit and was not staged. `optionsr_logs/research/column_stats.json`
+was regenerated as the P2.3 durable sidecar, but it is covered by the operator-local exclude pattern
+for `optionsr_logs/research/`; it was force-added so the P2.3 PR carries the rebuilt sidecar despite that local
+exclude.
+
+### Verification
+
+- `PYTHONPATH=src .venv/bin/ruff check scripts/research/run_loop_cycle.py src/optionsr/agents/research/quant_tools.py src/optionsr/sleeves/registry.py tests/agents/research/test_quant_army.py tests/scripts/test_run_loop_cycle.py` — clean.
+- `PYTHONPATH=src .venv/bin/pytest tests/agents/research/test_quant_army.py tests/scripts/test_run_loop_cycle.py tests/sleeves/test_system_registry.py tests/agents/research/test_campaign_runner_system_seam.py tests/agents/research/test_edge_backlog.py -q` — 88 passed.
+- `PYTHONPATH=src .venv/bin/pytest tests/data/audit/test_d5_recon.py tests/data/test_lake_conventions.py -q` — 21 passed, 1 skipped.
+- `PYTHONPATH=src .venv/bin/pytest -q` — 3926 passed, 13 skipped, 11 warnings after the live-S3 stub guard fix.

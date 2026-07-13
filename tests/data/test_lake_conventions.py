@@ -52,10 +52,36 @@ def _optionsrr_profile_available() -> bool:
         return False
 
 
+def _strategy_005_loader_available() -> bool:
+    """True iff the archived Strategy-005 Massive loader is importable and real.
+
+    The hermetic d5 reconciliation tests install an in-memory stub for this
+    archived module so ``optionsr.data.adjusted`` can import without S3.  A full
+    local pytest run can execute those tests before this optional live-S3 check;
+    do not mistake that stub for the real live loader.
+    """
+    import importlib.util
+    import sys
+
+    name = "optionsr.strategies.strategy_005_vrp_ic_index.massive_loader"
+    loaded = sys.modules.get(name)
+    if loaded is not None:
+        loader = getattr(loaded, "load_massive_panel", None)
+        return callable(loader) and str(getattr(loader, "__module__", "")).startswith("optionsr.")
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
 @pytest.mark.s3
 @pytest.mark.skipif(
     not _optionsrr_profile_available(),
     reason="optionsrr AWS profile not configured (live S3 test)",
+)
+@pytest.mark.skipif(
+    not _strategy_005_loader_available(),
+    reason="archived Strategy-005 Massive loader not importable (live S3 convention test)",
 )
 class TestConventionsLive:
     """Live two-source reconciliation against SMH's known 2:1 split (2023-05-05)."""

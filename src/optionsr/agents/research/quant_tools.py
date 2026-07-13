@@ -26,7 +26,7 @@ import json
 import logging
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -89,6 +89,49 @@ class ToolBudget:
 
 def _sha256(obj: object) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _jsonable(obj: object) -> Any:
+    """Return a JSON-compatible copy of ``obj`` using the harness' default coercion."""
+    return json.loads(json.dumps(obj, default=str))
+
+
+def _inventory_result(inv: object) -> dict[str, Any]:
+    """Serialize the runnable inventory for ``query_lake(symbols=[])``.
+
+    The production inventory is a :class:`generated_hypothesis.Inventory`, but
+    tests and older harness seams may pass a plain mapping or row list.  The old
+    implementation sent ``repr(Inventory)[:150]`` through ``json.dumps``' default
+    hook, so quants saw a truncated dataclass repr instead of the dataset/column
+    table they were instructed to inspect.  Prefer the first-class ``as_dict``
+    contract, keep the full column table, and add counts/dataset summaries so a
+    model can orient itself without parsing a repr.
+    """
+    as_dict = getattr(inv, "as_dict", None)
+    if callable(as_dict):
+        payload = _jsonable(as_dict())
+    elif isinstance(inv, Mapping):
+        payload = _jsonable(inv)
+    else:
+        payload = _jsonable(getattr(inv, "rows", inv))
+
+    if isinstance(payload, dict) and isinstance(payload.get("columns"), list):
+        columns = payload["columns"]
+        datasets: dict[str, int] = {}
+        for row in columns:
+            if isinstance(row, dict):
+                dataset = str(row.get("dataset", ""))
+                if dataset:
+                    datasets[dataset] = datasets.get(dataset, 0) + 1
+        chain = payload.get("chain_universe", [])
+        chain_count = len(chain) if isinstance(chain, list) else 0
+        return {
+            "inventory": payload,
+            "column_count": len(columns),
+            "datasets": dict(sorted(datasets.items())),
+            "chain_universe_count": chain_count,
+        }
+    return {"inventory": payload}
 
 
 class QuantToolHarness:
@@ -333,8 +376,7 @@ class QuantToolHarness:
         symbols = [str(s).upper() for s in args.get("symbols", [])]
         if not symbols:
             inv = self._inventory()
-            rows = getattr(inv, "rows", inv)
-            return {"inventory": json.loads(json.dumps(rows, default=str))[:150]}
+            return _inventory_result(inv)
         if len(symbols) > _MAX_SYMBOLS_PER_QUERY:
             return {"error": f"max {_MAX_SYMBOLS_PER_QUERY} symbols per call"}
         start = dt.date.fromisoformat(args["start"])

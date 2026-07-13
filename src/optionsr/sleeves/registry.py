@@ -40,14 +40,20 @@ __all__ = [
 # id from docs/sleeves/catalog.md (e.g. "squeeze_ultra").
 SYSTEM_DATASET_PREFIX = "system:"
 
-# ScoreFrameFn(ticker, *, start, end) -> pd.DataFrame with columns
-# [trade_date, system_score, ...named sub-components]. One row per trade_date
-# (the LOCK-031 one-row-per-(ticker, trade_date) dedup still applies on the
-# runner side as an invariant, but score frames are already daily).
+# ScoreFrameFn(ticker, *, start, end, bars_loader=None) -> pd.DataFrame with
+# columns [trade_date, system_score, ...named sub-components]. One row per
+# trade_date (the LOCK-031 one-row-per-(ticker, trade_date) dedup still applies
+# on the runner side as an invariant, but score frames are already daily).
 ScoreFrameFn = Callable[..., Any]
 
 
-def _squeeze_ultra_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
+def _squeeze_ultra_score_frame(
+    ticker: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
     """Lazy shim for the H3 Squeeze-Ultra score (PR-SYS-SQUEEZE-043).
 
     The import happens per call so importing the registry stays light (the
@@ -56,10 +62,16 @@ def _squeeze_ultra_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> 
     """
     from optionsr.sleeves.H3.squeeze_ultra.primary_model import score_frame
 
-    return score_frame(ticker, start=start, end=end)
+    return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
 
 
-def _raf_full_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
+def _raf_full_score_frame(
+    ticker: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
     """Lazy shim for the H2 RAF-full score (PR-SYS-RAF-047).
 
     The import happens per call so importing the registry stays light (the
@@ -68,10 +80,16 @@ def _raf_full_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
     """
     from optionsr.sleeves.H2.raf_full.primary_model import score_frame
 
-    return score_frame(ticker, start=start, end=end)
+    return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
 
 
-def _weekly_wires_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> Any:
+def _weekly_wires_score_frame(
+    ticker: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
     """Lazy shim for the H2 Weekly-Wires score (PR-SYS-WIRES-046).
 
     Same convention as the Squeeze-Ultra shim above: the per-call import
@@ -80,7 +98,7 @@ def _weekly_wires_score_frame(ticker: str, *, start: dt.date, end: dt.date) -> A
     """
     from optionsr.sleeves.H2.weekly_wires.primary_model import score_frame
 
-    return score_frame(ticker, start=start, end=end)
+    return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
 
 
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
@@ -104,7 +122,14 @@ def system_id_for(dataset: str) -> str | None:
     return system_id or None
 
 
-def load_system_scores(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+def load_system_scores(
+    ticker: str,
+    dataset: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
     """``load_iv``-shaped adapter: route a ``system:`` dataset to its score fn.
 
     Mirrors the ``orats_lake.load_iv(ticker, dataset, *, start, end)`` calling
@@ -128,4 +153,6 @@ def load_system_scores(ticker: str, dataset: str, *, start: dt.date, end: dt.dat
             f"(registered: {registered}); each system PR registers its score "
             "function explicitly — no auto-discovery (LOCK-034 D1)"
         )
-    return score_fn(ticker, start=start, end=end)
+    if bars_loader is None:
+        return score_fn(ticker, start=start, end=end)
+    return score_fn(ticker, start=start, end=end, bars_loader=bars_loader)
