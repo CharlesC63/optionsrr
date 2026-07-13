@@ -47,10 +47,31 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
-    MassiveLoadError,
-    load_massive_panel,
-)
+try:
+    from optionsr.strategies.strategy_005_vrp_ic_index.massive_loader import (
+        MassiveLoadError,
+        load_massive_panel,
+    )
+except ModuleNotFoundError:
+    # strategy_005 was archaeologized out of src/ (optionsr_logs/archaeology/
+    # strategy_005/); its legacy REST-lake loader targeted the DELETED
+    # pre-LOCK-045 bucket and has no successor here. The split/corp-action
+    # surface of this module (Split, SPLIT_RATIO_BANDS,
+    # detect_unregistered_splits, load_corporate_actions) never needed it, so
+    # keep the module importable and fail LOUD at CALL time only — never a
+    # silent empty-frame fallback. Current bars come from
+    # optionsr.data.massive_bars_lake.load_raw_bars.
+    class MassiveLoadError(RuntimeError):  # type: ignore[no-redef]
+        """Legacy massive_loader unavailable (strategy_005 archaeologized)."""
+
+    def load_massive_panel(*args: object, **kwargs: object) -> pd.DataFrame:  # type: ignore[misc]
+        raise MassiveLoadError(
+            "optionsr.strategies.strategy_005_vrp_ic_index.massive_loader was "
+            "archaeologized (optionsr_logs/archaeology/strategy_005/) and its "
+            "legacy REST lake bucket is deleted; load RAW bars via "
+            "optionsr.data.massive_bars_lake.load_raw_bars instead"
+        )
+
 
 __all__ = [
     "DEFAULT_ACTIONS_PATH",

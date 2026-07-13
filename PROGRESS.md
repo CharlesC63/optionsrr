@@ -9435,3 +9435,17 @@ module, manifests, NYSE calendar, stkPx-vs-close recon surface, and AFML
 fitness inputs; implementation PRs follow. Queued behind v1 exit: P1.3
 evidence + coverage stamp + C-4 dry probe, then deep-window v2 derivation
 (--derivation-version 2, single-writer manifest).
+
+## 2026-07-12/13 — Session 5 close: P1 done (2 merges pending), P2.1 WIP, credit limit
+
+P1.4 MERGED (#223: alias registry + serialized registry append + coverage
+stamps + K49). P1.5 harness built (6 engines/32 checks + budgeted driver),
+16-agent adversarial review -> 24 findings ALL remediated -> PR #225
+all-green (supersedes auto-closed #224). P1.3 v1 COMPLETE rc=0 (313,369
+manifest rows / 8,008 tickers; evidence 17b3bd9; C-4 dry probe PASS, no cycle
+armed); coverage stamp PR #226 all-green; v2 deep derivation LAUNCHED
+(p13b_iv_surface_v2, running, slow on vintage months). P2.1 mapped + started:
+promotion_manifest.py contract + staged LOCK-030_amendment_001 complete;
+4-agent build died on the monthly spend limit — partial work preserved as
+explicit WIP on p2.1-operator-approval-bridge with P21_BUILD_AGENT_SPECS.js.
+Operator transitions to Sakana Fugu; full state in HANDOFF §SESSION-5.
