@@ -417,18 +417,18 @@ if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__, "-q"]))
 
 
-# --- NO-PAPER POSTURE (operator ruling 2026-07-10): promotion hold switch ---
+# --- R6' (LOCK-030 am-001 A2, staged): promote.py is UNREACHABLE from the loop ---
 
 
 def test_paper_promotion_held_by_default(monkeypatch, tmp_path: Path, capsys) -> None:
-    """Default (env unset): promote_fn never loads promote.py; it records the
+    """Default (no env): promote_fn never loads promote.py; it records the
     would-be promotion durably and returns success (cap over-counts, fail-safe)."""
     mod = _load()
     monkeypatch.delenv("RESEARCH_PAPER_PROMOTION", raising=False)
     monkeypatch.setattr(mod, "_HELD_PROMOTIONS_DIR", tmp_path / "held")
 
     def _boom(*a: Any, **k: Any) -> None:
-        raise AssertionError("promote.py must not be loaded while promotion is held")
+        raise AssertionError("promote.py must NEVER be loaded by the loop (R6')")
 
     monkeypatch.setattr(mod, "_load_script_module", _boom)
     fn = mod._make_promote_fn()
@@ -449,40 +449,231 @@ def test_paper_promotion_held_by_default(monkeypatch, tmp_path: Path, capsys) ->
     assert rec["slot"] == "current_paper"
     assert rec["key"] == "EDGE-test-held"
     assert rec["metrics"] == {"sharpe": 1.2}
-    assert "no-paper posture" in rec["reason"]
+    assert "operator squash-merge" in rec["reason"]
+    assert "R6-prime" in rec["reason"]
     assert "promotion HELD" in capsys.readouterr().out
 
 
-def test_paper_promotion_enabled_passes_through(monkeypatch) -> None:
-    """RESEARCH_PAPER_PROMOTION=1: the real adapter loads promote.py and calls
-    promote() with force + sha256 (existing behaviour, unchanged)."""
+def test_env_reenable_is_dead(monkeypatch, tmp_path: Path, capsys) -> None:
+    """R6' (LOCK-030 am-001 A2): RESEARCH_PAPER_PROMOTION=1 — the deleted PR
+    #216 re-enable env — changes NOTHING. The held record is still written and
+    promote.py is never loaded (the raise-if-loaded stub must not fire)."""
     mod = _load()
     monkeypatch.setenv("RESEARCH_PAPER_PROMOTION", "1")
-    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod, "_HELD_PROMOTIONS_DIR", tmp_path / "held")
 
-    stub = types.SimpleNamespace(promote=lambda **kw: calls.append(kw))
-    monkeypatch.setattr(mod, "_load_script_module", lambda *a, **k: stub)
+    def _boom(*a: Any, **k: Any) -> None:
+        raise AssertionError("promote.py must NEVER be loaded by the loop (R6')")
+
+    monkeypatch.setattr(mod, "_load_script_module", _boom)
+    # The env-parsing helper is DELETED, not merely bypassed.
+    assert not hasattr(mod, "_paper_promotion_enabled")
     fn = mod._make_promote_fn()
     fn(
         slot="current_paper",
-        key="EDGE-test-enabled",
+        key="EDGE-env-dead",
         artifact_uri="s3://bucket/artifact.json",
         metrics=None,
         lock_ref="LOCK-030",
         initiated_by="research_loop",
         promoted_by="board",
     )
-    assert len(calls) == 1
-    assert calls[0]["slot"] == "current_paper"
-    assert calls[0]["force"] is True
-    assert "artifact_sha256" in calls[0]
+    rec_path = tmp_path / "held" / "EDGE-env-dead.json"
+    assert rec_path.is_file()
+    import json as _json
+
+    rec = _json.loads(rec_path.read_text())
+    assert "R6-prime" in rec["reason"]
+    assert "promotion HELD" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [("1", True), ("true", True), ("YES", True), ("", False), ("0", False), ("no", False)],
-)
-def test_paper_promotion_enabled_parsing(monkeypatch, raw: str, expected: bool) -> None:
+# --- P2.1 station 5 (LOCK-030 am-001, staged): promotion-bridge wiring ---
+
+
+def _install_bridge_stub(
+    monkeypatch,
+    *,
+    rejections: list[Any] | None = None,
+    raise_on_call: bool = False,
+) -> dict[str, list[dict[str, Any]]]:
+    """Inject a stub ``promotion_bridge`` module (the real one needs gh) and
+    return its call recorder. run_loop_cycle imports the bridge lazily via
+    ``importlib.import_module``, so a sys.modules entry is a full stand-in."""
+    import sys
+
+    calls: dict[str, list[dict[str, Any]]] = {"open": [], "detect": []}
+    stub = types.ModuleType("optionsr.agents.research.promotion_bridge")
+
+    def _open(**kwargs: Any) -> Any:
+        if raise_on_call:
+            raise RuntimeError("gh unreachable (injected)")
+        calls["open"].append(kwargs)
+        return types.SimpleNamespace(
+            state="opened", detail="ok", pr_url="https://example.test/pr/1"
+        )
+
+    def _detect(**kwargs: Any) -> list[Any]:
+        if raise_on_call:
+            raise RuntimeError("gh unreachable (injected)")
+        calls["detect"].append(kwargs)
+        return list(rejections or [])
+
+    stub.open_promotion_pr = _open  # type: ignore[attr-defined]
+    stub.detect_rejected_promotions = _detect  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "optionsr.agents.research.promotion_bridge", stub)
+    return calls
+
+
+def test_bridge_opens_pr_for_armed_survivor(monkeypatch, tmp_path: Path, capsys) -> None:
+    """RESEARCH_PROMOTION_BRIDGE=1 + a held survivor -> open_promotion_pr receives
+    the four decision-document paths + the board-votes digest (sha256 of the
+    AUTO-PROMO record bytes)."""
+    import hashlib
+
     mod = _load()
-    monkeypatch.setenv("RESEARCH_PAPER_PROMOTION", raw)
-    assert mod._paper_promotion_enabled() is expected
+    monkeypatch.setenv("RESEARCH_PROMOTION_BRIDGE", "1")
+    calls = _install_bridge_stub(monkeypatch)
+
+    a1 = tmp_path / "A1_PRE_PAPER.md"
+    a1.write_text("a1", encoding="utf-8")
+    memo = tmp_path / "CAMP-x_promoted.md"
+    memo.write_text("memo", encoding="utf-8")
+    held_dir = tmp_path / "held"
+    held_dir.mkdir()
+    held = held_dir / "SYS-test.json"
+    held.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(mod, "_HELD_PROMOTIONS_DIR", held_dir)
+    promo_rec = tmp_path / "AUTO-PROMO-CAMP-x.md"
+    promo_rec.write_text("three board votes", encoding="utf-8")
+
+    mod._open_promotion_pr_for_survivor(
+        key="SYS-test",
+        correlation_id="CAMP-x",
+        metrics={"auc": 0.6, "path_ic": 0.05, "dsr": 0.97, "net_sharpe": 1.3},
+        a1_path=a1,
+        memo_path=memo,
+        auto_promotion_record=str(promo_rec),
+    )
+
+    assert len(calls["open"]) == 1
+    kw = calls["open"][0]
+    assert kw["key"] == "SYS-test"
+    assert kw["correlation_id"] == "CAMP-x"
+    assert kw["held_record_path"] == held
+    assert kw["a1_path"] == a1
+    assert kw["memo_path"] == memo
+    assert kw["auto_promo_path"] == promo_rec
+    assert kw["repo_root"] == mod._REPO_ROOT
+    assert kw["now"].tzinfo is not None
+    assert kw["board_votes_digest"] == hashlib.sha256(b"three board votes").hexdigest()
+    assert "promo PR opened" in capsys.readouterr().out
+
+
+def test_bridge_not_invoked_by_default(monkeypatch, tmp_path: Path) -> None:
+    """Env unset (the unattended default): neither bridge entry point is
+    touched, so a tick without gh credentials stays inert."""
+    mod = _load()
+    monkeypatch.delenv("RESEARCH_PROMOTION_BRIDGE", raising=False)
+    calls = _install_bridge_stub(monkeypatch)
+    a1 = tmp_path / "A1.md"
+    a1.write_text("a1", encoding="utf-8")
+
+    mod._open_promotion_pr_for_survivor(
+        key="SYS-test",
+        correlation_id="CAMP-x",
+        metrics={},
+        a1_path=a1,
+        memo_path=None,
+        auto_promotion_record=None,
+    )
+    mod._route_rejected_promotions()
+
+    assert calls["open"] == []
+    assert calls["detect"] == []
+
+
+def test_rejected_promotion_routes_one_retest_entry(monkeypatch, tmp_path: Path) -> None:
+    """A3 (LOCK-030 am-001): a promotion PR closed without merge parks the
+    strategy in the retest queue with the operator's closing comment attached
+    and an empty condition-dataset list (never re-arms by silence)."""
+    from optionsr.agents.research.retest_queue import load_retest_entries
+
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_PROMOTION_BRIDGE", "1")
+    comment = "insufficient OOS spread capture; retest after the Q3 harvest"
+    rejection = {
+        "key": "SYS-rej",
+        "edge_id": "EDGE-rej",
+        "sleeve_id": "SYS-rej",
+        "correlation_id": "CAMP-rej",
+        "closing_comment": comment,
+    }
+    calls = _install_bridge_stub(monkeypatch, rejections=[rejection])
+    queue = tmp_path / "retest_queue.md"
+    monkeypatch.setattr(mod, "_RETEST_QUEUE_PATH", queue)
+
+    mod._route_rejected_promotions()
+
+    assert len(calls["detect"]) == 1
+    assert calls["detect"][0]["state_dir"] == mod._PROMOTIONS_STATE_DIR
+    assert calls["detect"][0]["now"].tzinfo is not None
+    entries = load_retest_entries(queue)
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["edge_id"] == "EDGE-rej"
+    assert entry["sleeve_id"] == "SYS-rej"
+    assert entry["correlation_id"] == "CAMP-rej"
+    assert entry["verdict"] == "OPERATOR-REJECTED"
+    assert entry["queued_by"] == "promotion_bridge"
+    assert entry["gaps"] == []
+    assert entry["retest_condition"]["datasets"] == []
+    assert entry["retest_condition"]["human"] == comment
+
+
+def test_bridge_errors_are_never_fatal(monkeypatch, tmp_path: Path, capsys) -> None:
+    """A raising bridge (e.g. gh unreachable) is logged and swallowed — the
+    convenience path can never fail a research tick."""
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_PROMOTION_BRIDGE", "1")
+    # Redirect ledger writes so the durable evidence log is never polluted.
+    monkeypatch.setattr(mod, "_ACTIVITY_ROOT", tmp_path / "activity")
+    _install_bridge_stub(monkeypatch, raise_on_call=True)
+    a1 = tmp_path / "A1.md"
+    a1.write_text("a1", encoding="utf-8")
+
+    # Neither entry point may raise.
+    mod._open_promotion_pr_for_survivor(
+        key="SYS-err",
+        correlation_id="CAMP-err",
+        metrics={},
+        a1_path=a1,
+        memo_path=None,
+        auto_promotion_record=None,
+    )
+    mod._route_rejected_promotions()
+
+    err = capsys.readouterr().err
+    assert "non-fatal" in err
+
+
+def test_reject_sweep_runs_at_cycle_preflight(monkeypatch) -> None:
+    """main() sweeps for operator-rejected promotion PRs BEFORE running the
+    cycle (A3 preflight seam)."""
+    mod = _load()
+    order: list[str] = []
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: order.append("sweep"))
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+
+    import optionsr.agents.research.loop as loop_mod
+
+    outcome = _FakeCycleOutcome()
+
+    def _run(cfg: Any) -> _FakeCycleOutcome:
+        order.append("cycle")
+        return outcome
+
+    monkeypatch.setattr(loop_mod, "run_cycle", _run)
+    assert mod.main() == 0
+    assert order == ["sweep", "cycle"]

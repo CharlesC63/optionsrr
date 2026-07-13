@@ -9449,3 +9449,49 @@ promotion_manifest.py contract + staged LOCK-030_amendment_001 complete;
 4-agent build died on the monthly spend limit — partial work preserved as
 explicit WIP on p2.1-operator-approval-bridge with P21_BUILD_AGENT_SPECS.js.
 Operator transitions to Sakana Fugu; full state in HANDOFF §SESSION-5.
+
+## 2026-07-13 — P2.1 operator-approval bridge PR opened (Sakana Fugu)
+
+Session-start reads and directive/HANDOFF §SESSION-5 re-anchor completed. Continued branch
+`p2.1-operator-approval-bridge`, merged current `main` (#225/#226) into the branch, and
+finished the P2.1 station-⑤ bridge verification against `P21_BUILD_AGENT_SPECS.js`: fixed
+`run_loop_cycle.py` bridge wiring to call the pinned `promotion_bridge.open_promotion_pr`
+signature, kept `RESEARCH_PAPER_PROMOTION` dead (held-record terminal only), added the
+missing bridge/parity tests, and wrote `docs/architecture/promotion_flow.md` with the
+GitHub ruleset (not classic branch protection) operator runbook. `scripts/promote.py`
+keeps the content-based `--from-merged-manifest` guard and a minimal
+`git -c commit.gpgSign=false commit` registry-commit invocation; the operator-identity
+artifact remains the GitHub web-flow signature on the promotion PR squash-merge, not the
+registry commit.
+
+### Files edited / created
+
+```
+scripts/promote.py
+scripts/research/run_loop_cycle.py
+tests/scripts/test_run_loop_cycle.py
+tests/agents/research/test_promotion_bridge.py
+tests/registry/test_promotion_manifest_parity.py
+docs/architecture/promotion_flow.md
+PROGRESS.md
+```
+
+`optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains uncommitted-modified
+on purpose for the future iv_surface v2 evidence commit and was not staged into P2.1.
+
+### Verification
+
+- `PYTHONPATH=src .venv/bin/python -m pytest tests/registry/ tests/scripts/ tests/agents/research/ -q` — 728 passed, 2 skipped.
+- `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research/test_promotion_bridge.py tests/registry/test_promotion_manifest_parity.py tests/registry/test_promote_merged_manifest.py tests/scripts/test_run_loop_cycle.py tests/scripts/test_check_promo_branch.py -q` — 54 passed.
+- `.venv/bin/ruff check scripts/promote.py scripts/research/run_loop_cycle.py tests/scripts/test_run_loop_cycle.py tests/agents/research/test_promotion_bridge.py tests/registry/test_promotion_manifest_parity.py` — clean after pinning the pre-existing public exception names with scoped `# noqa: N818`.
+- `.venv/bin/ruff format --check scripts/promote.py scripts/research/run_loop_cycle.py tests/scripts/test_run_loop_cycle.py tests/agents/research/test_promotion_bridge.py tests/registry/test_promotion_manifest_parity.py` — clean.
+
+### Operator follow-ups after P2.1 PR merge
+
+1. Hand-commit the staged `LOCK-030_amendment_001` (GATE 3 part b): move it from
+   `_staging/` into `optionsr_logs/decisions/`, update status to RATIFIED, and append
+   the sha256 to `optionsr_logs/decisions/lock_manifest.txt` following the LOCK-048
+   amendment precedent.
+2. Add `promo_branch_guard` as the 9th required check in GitHub ruleset `main-protection`
+   (id `16496621`) after the workflow has executed on the PR; do not enable classic
+   branch protection.

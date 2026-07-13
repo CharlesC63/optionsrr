@@ -30,6 +30,10 @@ Usage
         --artifact-sha256 hmm.pkl=74127b25...ba9bdf6 \\
         --artifact-sha256 lightgbm.txt=f3a8ca13...afbbba4
 
+    # Merged-manifest promotion (LOCK-030 amendment 001) — loop survivors enter
+    # current_paper ONLY via the operator's squash-merged promotion manifest:
+    python scripts/promote.py --from-merged-manifest EDGE-042
+
 Slots
 -----
 current_paper   — paper-trading slot; default promotion target
@@ -262,6 +266,8 @@ def _git_commit_registry(key: str, slot: str, mode: str = "create") -> str:
     msg = f"promote(registry): {slot}.{key} via scripts/promote.py (LOCK-002)"
 
     git_args = [
+        "-c",
+        "commit.gpgSign=false",
         "commit",
         "--trailer=X-Promoted-By: promote.py",
     ]
@@ -404,7 +410,7 @@ def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[
 # ---------------------------------------------------------------------------
 
 
-class LoopLivePromotionRejected(RuntimeError):
+class LoopLivePromotionRejected(RuntimeError):  # noqa: N818
     """Raised when a ``current_live`` promotion lacks an explicit human grant (LOCK-030).
 
     ``current_live`` (real capital) is human-gated and **fails closed**: it is
@@ -423,6 +429,21 @@ class LoopLivePromotionRejected(RuntimeError):
 _LIVE_GRANT_INITIATORS = frozenset({"human"})
 
 
+class LoopPaperPromotionRejected(RuntimeError):  # noqa: N818
+    """Raised when a loop-initiated ``current_paper`` promotion lacks the
+    merged-manifest proof (LOCK-030 amendment 001).
+
+    The operator's squash-merge of the ``promo/<key>`` PR is the paper-entry
+    approval artifact. ``--from-merged-manifest <key>`` verifies it — CONTENT
+    based: sha256 of the manifest bytes on ``origin/main`` must equal the local
+    copy (squash-merge rewrites SHAs, so ancestry proofs are never used) — and
+    passes the proof through. Without that proof, ``slot="current_paper"`` +
+    ``initiated_by="research_loop"`` fails closed BEFORE any registry/git side
+    effect, mirroring :class:`LoopLivePromotionRejected`. Human-initiated paper
+    promotions (``initiated_by="human"``) remain manifest-free.
+    """
+
+
 def promote(
     slot: str,
     key: str,
@@ -434,8 +455,15 @@ def promote(
     per_fold_metrics: dict[str, list[float]] | None = None,
     initiated_by: str | None = None,
     promoted_by: str | None = None,
+    merged_manifest_proof: dict[str, str] | None = None,
 ) -> None:
-    """Perform a full (create or force-overwrite) promotion end-to-end."""
+    """Perform a full (create or force-overwrite) promotion end-to-end.
+
+    ``merged_manifest_proof`` is the verified merged-manifest evidence
+    (``{"relpath": ..., "sha256": ...}``) produced ONLY by
+    ``promote_from_merged_manifest`` (LOCK-030 amendment 001). It is REQUIRED
+    for ``slot="current_paper"`` + ``initiated_by="research_loop"``.
+    """
 
     # 1. Validate slot
     if slot not in VALID_SLOTS:
@@ -474,6 +502,30 @@ def promote(
         )
         sys.exit(1)
 
+    # 3b. Loop-initiated current_paper requires the merged-manifest proof
+    #     (LOCK-030 amendment 001): the loop may no longer self-promote to
+    #     paper. Only promote_from_merged_manifest supplies the proof (the
+    #     verified relpath + sha256 of the origin/main manifest bytes — the
+    #     operator's squash-merge is the approval artifact). Raised BEFORE any
+    #     git/registry side effect (side effects begin at step 4's git access).
+    #     Kept after the no-side-effect arg checks (steps 1-3) so their
+    #     fail-fast behaviour is unchanged. Human-initiated paper
+    #     (initiated_by="human") stays manifest-free.
+    if slot == "current_paper" and initiated_by == "research_loop":
+        if (
+            not merged_manifest_proof
+            or not merged_manifest_proof.get("relpath")
+            or not merged_manifest_proof.get("sha256")
+        ):
+            raise LoopPaperPromotionRejected(
+                "current_paper with initiated_by='research_loop' requires the "
+                "merged-manifest proof (operator squash-merge of the promo/<key> PR — "
+                "LOCK-030 amendment 001); got "
+                f"merged_manifest_proof={merged_manifest_proof!r}. After the operator "
+                f"merges the promotion PR, run: scripts/promote.py "
+                f"--from-merged-manifest {key}"
+            )
+
     # 4. Check that no foreign commit already modified registry.yaml on this branch
     _check_registry_ownership()
 
@@ -506,6 +558,12 @@ def promote(
         entry["initiated_by"] = initiated_by
     if promoted_by:
         entry["promoted_by"] = promoted_by
+    if merged_manifest_proof:
+        # Provenance: the operator-approved manifest this write was gated on.
+        entry["merged_manifest"] = {
+            "relpath": merged_manifest_proof["relpath"],
+            "sha256": merged_manifest_proof["sha256"],
+        }
 
     # 8. Write atomically
     slot_data[key] = entry
@@ -533,6 +591,8 @@ def promote(
         log_entry["artifact_sha256"] = artifact_sha256
     if per_fold_metrics:
         log_entry["per_fold_metrics"] = per_fold_metrics
+    if merged_manifest_proof:
+        log_entry["merged_manifest"] = dict(entry["merged_manifest"])
     log_path = _write_promotion_log(log_entry)
     print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
 
@@ -664,6 +724,217 @@ def amend(
     print(f"Amend log: {log_path.relative_to(REPO_ROOT)}")
 
     print(f"Done. {slot}.{key} amended (LOCK-002).")
+
+
+# ---------------------------------------------------------------------------
+# Merged-manifest guard (LOCK-030 amendment 001 — operator squash-merge)
+# ---------------------------------------------------------------------------
+#
+# Pinned mirrors of ``src/optionsr/agents/research/promotion_manifest.py``.
+# promote.py deliberately does NOT import optionsr.* (it stays standalone on
+# the registry lane); writer/reader parity is enforced by
+# ``tests/registry/test_promotion_manifest_parity.py``. Any change here MUST
+# land with the matching promotion_manifest.py change in the same PR.
+
+MANIFEST_RELDIR = "optionsr_logs/research/promotions"
+MANIFEST_SCHEMA_VERSION = "1"
+MANIFEST_REQUIRED_FIELDS: tuple[str, ...] = (
+    "schema_version",
+    "key",
+    "correlation_id",
+    "created_at",
+    "lock_ref",
+    "initiated_by",
+    "metrics",
+    "artifacts",
+    "board_votes_digest",
+)
+MANIFEST_FOUR_METRIC_KEYS: tuple[str, ...] = ("auc", "path_ic", "dsr", "net_sharpe")
+
+
+def _manifest_relpath(key: str) -> str:
+    return f"{MANIFEST_RELDIR}/{key}/promotion_manifest.yaml"
+
+
+def _verify_merged_manifest(key: str) -> tuple[str, bytes, str]:
+    """Run the CONTENT-based merged-manifest guard (LOCK-030 amendment 001 A1.1e).
+
+    All steps fail closed, before any registry side effect:
+      (a) ``git fetch origin main`` — an unreachable origin aborts, never skips;
+      (b) ``HEAD == origin/main`` — the registry write happens exactly at the
+          operator-approved tree, never on a stale or ahead checkout;
+      (c) the manifest EXISTS on ``origin/main`` (``git show``) — the operator's
+          squash-merge is the approval artifact; absence means the promotion PR
+          was never merged;
+      (d) sha256(local manifest bytes) == sha256(origin/main manifest bytes) —
+          CONTENT equality, never ancestry (squash-merge rewrites SHAs).
+
+    Returns ``(relpath, merged_manifest_bytes, sha256_hex)``.
+    """
+    relpath = _manifest_relpath(key)
+
+    # (a) Fetch so origin/main reflects the remote NOW (check=True semantics).
+    try:
+        _git("fetch", "origin", "main")
+    except subprocess.CalledProcessError as exc:
+        stderr = (exc.stderr or "").strip()
+        print(
+            f"ABORT: 'git fetch origin main' failed (rc={exc.returncode}): {stderr}. "
+            "The merged-manifest guard requires a reachable origin — no registry "
+            "write without a fresh origin/main.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # (b) HEAD must equal origin/main.
+    head = _git("rev-parse", "HEAD").stdout.strip()
+    origin_main = _git("rev-parse", "origin/main").stdout.strip()
+    if head != origin_main:
+        print(
+            f"ABORT: HEAD ({head[:12]}) != origin/main ({origin_main[:12]}). "
+            "The merged-manifest promotion must run at the operator-approved tree. "
+            "Fix: git checkout main && git pull --ff-only origin main, then re-run "
+            f"scripts/promote.py --from-merged-manifest {key}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # (c) Read the manifest from the MERGED tree — raw bytes (content hashing),
+    #     so no text-mode newline translation can perturb the digest.
+    show = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "show", f"origin/main:{relpath}"],
+        capture_output=True,
+        check=False,
+    )
+    if show.returncode != 0:
+        print(
+            f"ABORT: {relpath} not found on origin/main — the promotion PR for "
+            f"{key!r} is not merged (not merged = not approved; LOCK-030 "
+            "amendment 001). No registry write.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    merged_bytes = show.stdout
+
+    # (d) The local copy must be byte-identical (sha256) to the merged copy.
+    local_path = REPO_ROOT / relpath
+    if not local_path.is_file():
+        print(
+            f"ABORT: local manifest missing at {relpath} — cannot prove the local "
+            "checkout carries the operator-approved manifest content.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    merged_sha = hashlib.sha256(merged_bytes).hexdigest()
+    local_sha = hashlib.sha256(local_path.read_bytes()).hexdigest()
+    if local_sha != merged_sha:
+        print(
+            f"ABORT: sha256 mismatch for {relpath}: local {local_sha} != "
+            f"origin/main {merged_sha}. The local manifest is not the "
+            "operator-approved content (the guard is CONTENT-based, never "
+            "ancestry). No registry write.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return relpath, merged_bytes, merged_sha
+
+
+def _parse_merged_manifest(key: str, manifest_bytes: bytes) -> dict[str, Any]:
+    """Strict fail-closed parse of the merged manifest with PINNED field names
+    (mirrors ``promotion_manifest.REQUIRED_FIELDS`` / ``FOUR_METRIC_KEYS`` —
+    parity-tested; plain YAML, no optionsr import)."""
+    raw = yaml.safe_load(manifest_bytes.decode("utf-8"))
+    if not isinstance(raw, dict):
+        print("ABORT: promotion manifest root must be a mapping.", file=sys.stderr)
+        sys.exit(1)
+    missing = [k for k in MANIFEST_REQUIRED_FIELDS if k not in raw]
+    if missing:
+        print(
+            f"ABORT: promotion manifest missing required fields: {missing}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if str(raw["schema_version"]) != MANIFEST_SCHEMA_VERSION:
+        print(
+            f"ABORT: unsupported manifest schema_version {raw['schema_version']!r} "
+            f"(this reader pins {MANIFEST_SCHEMA_VERSION!r}).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if str(raw["key"]) != key:
+        print(
+            f"ABORT: manifest key {raw['key']!r} != requested key {key!r}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    metrics = raw["metrics"]
+    if not isinstance(metrics, dict):
+        print("ABORT: manifest metrics must be a mapping.", file=sys.stderr)
+        sys.exit(1)
+    missing_metrics = [k for k in MANIFEST_FOUR_METRIC_KEYS if k not in metrics]
+    if missing_metrics:
+        print(
+            f"ABORT: manifest metrics missing required keys: {missing_metrics}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    artifacts = raw["artifacts"]
+    if not isinstance(artifacts, list) or not artifacts:
+        print("ABORT: manifest artifacts must be a non-empty list.", file=sys.stderr)
+        sys.exit(1)
+    for row in artifacts:
+        if not isinstance(row, dict) or "relpath" not in row or "sha256" not in row:
+            print(f"ABORT: malformed manifest artifact row: {row!r}.", file=sys.stderr)
+            sys.exit(1)
+    return raw
+
+
+def promote_from_merged_manifest(key: str) -> int:
+    """``--from-merged-manifest``: the ONLY entry path for loop-initiated paper
+    promotions (LOCK-030 amendment 001). Verifies the operator squash-merge
+    (content-based), sources every promotion field from the merged manifest,
+    then proceeds through the EXISTING ``promote()`` validation chain."""
+    relpath, merged_bytes, merged_sha = _verify_merged_manifest(key)
+    manifest = _parse_merged_manifest(key, merged_bytes)
+
+    # Manifest artifacts -> --artifact-sha256 semantics (basename=sha256),
+    # through the SAME validator as the CLI path (64-hex, no '/', duplicate
+    # basenames rejected).
+    pairs = [f"{Path(str(row['relpath'])).name}={row['sha256']}" for row in manifest["artifacts"]]
+    artifact_sha256 = _validate_artifact_sha256(pairs)
+
+    metrics = {k: float(manifest["metrics"][k]) for k in MANIFEST_FOUR_METRIC_KEYS}
+    proof = {"relpath": relpath, "sha256": merged_sha}
+    try:
+        promote(
+            slot="current_paper",
+            key=key,
+            artifact_uri=str(manifest.get("artifact_uri", "")),
+            metrics=metrics,
+            lock_ref=str(manifest["lock_ref"]),
+            force=False,
+            artifact_sha256=artifact_sha256,
+            initiated_by=str(manifest["initiated_by"]),
+            promoted_by=str(manifest["correlation_id"]),
+            merged_manifest_proof=proof,
+        )
+    except (LoopLivePromotionRejected, LoopPaperPromotionRejected) as exc:
+        print(f"ABORT: {exc}", file=sys.stderr)
+        return 1
+
+    # The registry commit rides its OWN PR (registry_guard verifies the
+    # X-Promoted-By trailer; main is branch-protected — never push it directly).
+    print("Next steps (registry-PR flow under branch protection):")
+    print(f"  git checkout -b promo-registry/{key}")
+    print(f"  git push -u origin promo-registry/{key}")
+    print(
+        f"  gh pr create --base main --head promo-registry/{key} "
+        f'--title "promote(registry): current_paper.{key} (merged-manifest, '
+        f'LOCK-030 amendment 001)" '
+        f'--body "Registry write for {key} gated on the operator squash-merge; '
+        f'manifest sha256 {merged_sha}."'
+    )
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -878,11 +1149,55 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Provenance reference recorded in the registry entry (e.g. an auto-promotion record id).",
     )
+    parser.add_argument(
+        "--from-merged-manifest",
+        dest="from_merged_manifest",
+        default=None,
+        metavar="KEY",
+        help=(
+            "Promote a loop survivor into current_paper from its operator-approved "
+            "promotion manifest (LOCK-030 amendment 001). Fetches origin, requires "
+            "HEAD == origin/main, reads optionsr_logs/research/promotions/<KEY>/"
+            "promotion_manifest.yaml from origin/main (absence = not merged = abort), "
+            "and requires the local copy's sha256 to equal the merged copy's "
+            "(content equality, never ancestry). Every promotion field is sourced "
+            "from the manifest; mutually exclusive with --slot/--key/--force/--amend/"
+            "--set-claude-models and all field flags."
+        ),
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+
+    # --from-merged-manifest: loop-survivor paper promotion gated on the operator
+    # squash-merge (LOCK-030 amendment 001). Every field is sourced from the
+    # merged manifest — no CLI flag may override it (fail closed).
+    if args.from_merged_manifest is not None:
+        conflicting = (
+            args.slot
+            or args.key
+            or args.force
+            or args.amend
+            or args.set_claude_models
+            or args.artifact_uri
+            or args.metrics_json
+            or args.lock_ref
+            or args.artifact_sha256_pairs
+            or args.per_fold_metrics_pairs
+            or args.initiated_by
+            or args.promoted_by
+        )
+        if conflicting:
+            print(
+                "error: --from-merged-manifest sources every field from the merged "
+                "manifest; it is mutually exclusive with --slot/--key/--force/"
+                "--amend/--set-claude-models and all field flags.",
+                file=sys.stderr,
+            )
+            return 1
+        return promote_from_merged_manifest(args.from_merged_manifest)
 
     # --set-claude-models: standalone config-block mode (PR-FABLE5-FULLAUDIT-037)
     if args.set_claude_models is not None:
@@ -1022,7 +1337,7 @@ def main(argv: list[str] | None = None) -> int:
                 initiated_by=args.initiated_by,
                 promoted_by=args.promoted_by,
             )
-        except LoopLivePromotionRejected as exc:
+        except (LoopLivePromotionRejected, LoopPaperPromotionRejected) as exc:
             print(f"ABORT: {exc}", file=sys.stderr)
             return 1
     return 0

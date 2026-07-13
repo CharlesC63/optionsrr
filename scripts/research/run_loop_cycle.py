@@ -19,13 +19,17 @@ When armed, :func:`build_loop_config` wires the REAL autonomous team into
   over the lake (``EdgeCampaignRunner``) -> the deterministic four-metric gate
   decides (``evaluate_gate``, binding) -> on a survivor the three-reviewer Board
   (Fable 5 primary per LOCK-040 am-002) signs off (``ClaudeBoardReviewer`` x3) ->
-  an edge report is written -> a survivor self-promotes to ``current_paper``
-  (paper ONLY).
+  an edge report is written -> the would-be promotion is HELD durably for the
+  operator's squash-merge (station 5, LOCK-030 am-001 staged).
 
-Safety (unchanged): the loop self-promotes to ``current_paper`` ONLY (it passes
-``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
-no live-order / broker path is reachable from ``agents/research``. Requires the
-``anthropic`` SDK + ``ANTHROPIC_API_KEY`` in ``~/.optionsrr/.env`` when armed.
+Safety (R6' -- LOCK-030 am-001 A2, staged): there is NO code path from the
+research loop to a registry write under any environment setting. ``promote_fn``
+is unconditionally the held-record writer (:func:`_make_promote_fn`); entry to
+``current_paper`` happens only via the operator's squash-merge of the
+``promo/<key>`` PR followed by ``scripts/promote.py --from-merged-manifest``
+-- outside this process. No live-order / broker path is reachable from
+``agents/research``. Requires the ``anthropic`` SDK + ``ANTHROPIC_API_KEY`` in
+``~/.optionsrr/.env`` when armed.
 
 Not part of CI (it needs the key + the network). The hermetic tests exercise the
 loop with stub agents; the operator smoke (``scripts/research/smoke_one_cycle.py``)
@@ -123,7 +127,13 @@ def _is_armed() -> bool:
 
 
 def _load_script_module(path: Path, name: str) -> Any:
-    """Import a ``scripts/*.py`` file (scripts/ is not a package) by file path."""
+    """Import a ``scripts/*.py`` file (scripts/ is not a package) by file path.
+
+    R6' (LOCK-030 am-001 A2): nothing in this scheduler calls this anymore —
+    it is retained as the ONLY seam through which the loop could ever load a
+    script module, and the R6' test pins it with a raise-if-loaded stub so
+    ``scripts/promote.py`` is provably never loaded under any environment.
+    """
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
@@ -133,7 +143,11 @@ def _load_script_module(path: Path, name: str) -> Any:
 
 
 def _artifact_sha256(artifact_uri: str) -> dict[str, str]:
-    """{basename: sha256hex} for a ``file://`` artifact (LOCK-002 paper-slot req)."""
+    """{basename: sha256hex} for a ``file://`` artifact (LOCK-002 paper-slot req).
+
+    R6' note: the in-process promote.py pass-through that consumed this is
+    deleted (LOCK-030 am-001 A2); kept as a tested utility for replay tooling.
+    """
     parsed = urlparse(artifact_uri)
     if parsed.scheme == "file":
         p = Path(parsed.path)
@@ -149,70 +163,41 @@ def _artifact_sha256(artifact_uri: str) -> dict[str, str]:
 
 
 _HELD_PROMOTIONS_DIR = _REPO_ROOT / "optionsr_logs" / "research" / "held_promotions"
+# Station-5 bridge state (LOCK-030 am-001, staged): one promotion_manifest.yaml
+# per survivor under <state_dir>/<key>/ — mirrors
+# promotion_manifest.MANIFEST_RELDIR ("optionsr_logs/research/promotions").
+_PROMOTIONS_STATE_DIR = _RESEARCH_DIR / "promotions"
 
 
-def _paper_promotion_enabled() -> bool:
-    """Operator no-paper posture (2026-07-10 ruling): promotion to the
-    ``current_paper`` registry slot is HELD unless the operator explicitly sets
-    ``RESEARCH_PAPER_PROMOTION=1``. Default is held — the loop researches,
-    gates, Boards, and writes A1 reports, but never writes the registry."""
-    return os.environ.get("RESEARCH_PAPER_PROMOTION", "").strip().lower() in ("1", "true", "yes")
+def _promotion_bridge_armed() -> bool:
+    """Whether the operator armed the station-5 PR convenience (default OFF).
+
+    ``RESEARCH_PROMOTION_BRIDGE=1`` gates ONLY the gh-backed conveniences —
+    opening the ``promo/<key>`` PR for a held survivor and sweeping for
+    operator-rejected promotion PRs. It gates NO registry write: ``promote_fn``
+    is unconditionally the held-record writer (R6', LOCK-030 am-001 A2), so an
+    unattended tick without gh credentials stays inert with the env unset.
+    """
+    return os.environ.get("RESEARCH_PROMOTION_BRIDGE", "").strip().lower() in ("1", "true", "yes")
 
 
 def _make_promote_fn() -> Callable[..., None]:
-    """Adapter: the loop calls promote_fn(**kwargs); promote() needs force + sha256.
+    """The loop's promotion terminal: ALWAYS the held-record writer (R6').
 
-    Loads ``scripts/promote.py`` in-process and calls its ``promote()`` (the sole
-    registry writer; it commits with its own ``promote.py`` git trailer). The loop
-    only ever passes ``slot='current_paper'`` + ``initiated_by='research_loop'``,
-    so ``current_live`` stays unreachable (fail-closed allowlist in promote.py).
-
-    When paper promotion is HELD (the default — see :func:`_paper_promotion_enabled`),
-    the returned callable never loads or calls promote.py; it durably records the
-    would-be promotion under ``optionsr_logs/research/held_promotions/`` so the
-    operator can review (and later replay) it. The auto-promo cap still counts a
-    held promotion (the wrapper returns success), which is the conservative
-    direction per the loop's fail-safe ordering.
+    LOCK-030 am-001 A2 (staged) deleted the ``RESEARCH_PAPER_PROMOTION``
+    re-enable env: there is NO code path from the research loop to a registry
+    write under any environment setting. The returned callable never loads or
+    calls ``scripts/promote.py`` (the R6' test pins ``_load_script_module``
+    with a raise-if-loaded stub); it durably records the would-be promotion
+    under ``optionsr_logs/research/held_promotions/`` for the operator's
+    review. Entry to ``current_paper`` happens only OUTSIDE this process: the
+    operator squash-merges the ``promo/<key>`` PR (station 5), then runs
+    ``scripts/promote.py --from-merged-manifest <key>``. The auto-promo cap
+    still counts a held promotion (the callable returns success), which is the
+    conservative direction per the loop's fail-safe ordering.
     """
-    if not _paper_promotion_enabled():
 
-        def _held(
-            *,
-            slot: str,
-            key: str,
-            artifact_uri: str,
-            metrics: dict[str, float] | None,
-            lock_ref: str,
-            initiated_by: str | None,
-            promoted_by: str | None,
-        ) -> None:
-            import json
-
-            _HELD_PROMOTIONS_DIR.mkdir(parents=True, exist_ok=True)
-            record = {
-                "held_at": dt.datetime.now(dt.UTC).isoformat(),
-                "reason": "RESEARCH_PAPER_PROMOTION not enabled (operator no-paper posture, 2026-07-10)",
-                "slot": slot,
-                "key": key,
-                "artifact_uri": artifact_uri,
-                "metrics": metrics,
-                "lock_ref": lock_ref,
-                "initiated_by": initiated_by,
-                "promoted_by": promoted_by,
-            }
-            path = _HELD_PROMOTIONS_DIR / f"{key}.json"
-            path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-            print(
-                f"promotion HELD (no-paper posture): would have promoted {key!r} to "
-                f"{slot!r}; recorded at {path}",
-                flush=True,
-            )
-
-        return _held
-
-    promote_mod = _load_script_module(_REPO_ROOT / "scripts" / "promote.py", "_loop_promote_mod")
-
-    def _promote(
+    def _held(
         *,
         slot: str,
         key: str,
@@ -222,19 +207,180 @@ def _make_promote_fn() -> Callable[..., None]:
         initiated_by: str | None,
         promoted_by: str | None,
     ) -> None:
-        promote_mod.promote(
-            slot=slot,
-            key=key,
-            artifact_uri=artifact_uri,
-            metrics=metrics,
-            lock_ref=lock_ref,
-            force=True,
-            artifact_sha256=_artifact_sha256(artifact_uri),
-            initiated_by=initiated_by,
-            promoted_by=promoted_by,
+        import json
+
+        _HELD_PROMOTIONS_DIR.mkdir(parents=True, exist_ok=True)
+        record = {
+            "held_at": dt.datetime.now(dt.UTC).isoformat(),
+            "reason": (
+                "held for operator squash-merge (station 5, LOCK-030 am-001 "
+                "staged; R6-prime: no loop->registry code path)"
+            ),
+            "slot": slot,
+            "key": key,
+            "artifact_uri": artifact_uri,
+            "metrics": metrics,
+            "lock_ref": lock_ref,
+            "initiated_by": initiated_by,
+            "promoted_by": promoted_by,
+        }
+        path = _HELD_PROMOTIONS_DIR / f"{key}.json"
+        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        print(
+            f"promotion HELD (operator squash-merge required): would have promoted "
+            f"{key!r} to {slot!r}; recorded at {path}",
+            flush=True,
         )
 
-    return _promote
+    return _held
+
+
+def _log_bridge_error(context: str, correlation_id: str, exc: Exception) -> None:
+    """Bridge failures are convenience failures: print + ledger, never raise."""
+    print(
+        f"promotion-bridge: {context} failed (non-fatal) -- {type(exc).__name__}: {exc}",
+        file=sys.stderr,
+    )
+    try:
+        from optionsr.lib.activity_log import log_activity
+
+        log_activity(
+            "research.promotion_bridge_error",
+            domain="research",
+            env="research",
+            actor="research_loop",
+            correlation_id=correlation_id,
+            activity_root=_ACTIVITY_ROOT,
+            context=context,
+            error=str(exc)[:500],
+        )
+    except Exception:
+        pass  # the ledger itself failing must not escalate a convenience error
+
+
+def _open_promotion_pr_for_survivor(
+    *,
+    key: str,
+    correlation_id: str,
+    metrics: dict[str, float] | None,
+    a1_path: Path | None,
+    memo_path: Path | None,
+    auto_promotion_record: str | None,
+) -> None:
+    """Station 5 (LOCK-030 am-001 A1c, staged): open the ``promo/<key>`` PR.
+
+    Bundles the four decision-document artifacts — the A1 report, the quant
+    memo, the held-promotion record, and the AUTO-PROMO board-votes record —
+    plus the board-votes digest (sha256 of the AUTO-PROMO record bytes; the
+    same digest its HASHLOG pins) into
+    ``promotion_bridge.open_promotion_pr``, which writes the
+    ``promotion_manifest.yaml`` and opens the PR the operator squash-merges.
+
+    Gated by ``RESEARCH_PROMOTION_BRIDGE=1`` (default OFF — see
+    :func:`_promotion_bridge_armed`). The env arms ONLY this PR-opening
+    convenience, NOT any registry write — the held record was already written
+    by ``promote_fn`` and stays the loop's terminal either way. Errors are
+    logged, never fatal: a missing gh credential must never fail a tick.
+    """
+    if not _promotion_bridge_armed():
+        return
+    try:
+        import importlib
+
+        bridge = importlib.import_module("optionsr.agents.research.promotion_bridge")
+        held_path = _HELD_PROMOTIONS_DIR / f"{key}.json"
+        promo_record = Path(auto_promotion_record) if auto_promotion_record else None
+        board_votes_digest = (
+            hashlib.sha256(promo_record.read_bytes()).hexdigest()
+            if promo_record is not None and promo_record.is_file()
+            else ""
+        )
+        required_paths = {
+            "held_record_path": held_path,
+            "a1_path": a1_path,
+            "memo_path": memo_path,
+            "auto_promo_path": promo_record,
+        }
+        missing = [
+            name
+            for name, path in required_paths.items()
+            if path is None or not Path(path).is_file()
+        ]
+        if missing:
+            raise RuntimeError(
+                "missing promotion packet artifact(s): " + ", ".join(sorted(missing))
+            )
+        result = bridge.open_promotion_pr(
+            key=key,
+            correlation_id=correlation_id,
+            held_record_path=held_path,
+            a1_path=a1_path,
+            memo_path=memo_path,
+            auto_promo_path=promo_record,
+            repo_root=_REPO_ROOT,
+            board_votes_digest=board_votes_digest,
+            now=dt.datetime.now(dt.UTC),
+        )
+        state = getattr(result, "state", "opened")
+        if state == "error":
+            detail = getattr(result, "detail", "unknown bridge error")
+            raise RuntimeError(str(detail))
+        print(f"promotion-bridge: promo PR opened for {key!r} (cid={correlation_id})")
+    except Exception as exc:
+        _log_bridge_error("open_promotion_pr", correlation_id, exc)
+
+
+def _route_rejected_promotions() -> None:
+    """A3 reject path (LOCK-030 am-001, staged): sweep at cycle preflight.
+
+    A ``promo/<key>`` PR the operator closed WITHOUT merging is detected here
+    (``promotion_bridge.detect_rejected_promotions``) and the strategy is
+    parked in the retest queue with ``verdict='OPERATOR-REJECTED'`` and the
+    operator's closing comment as the human retest condition.
+    ``condition_datasets=[]`` fails the coverage predicate forever, so an
+    operator-rejected edge never re-arms by silence — a human resolves it.
+
+    Same ``RESEARCH_PROMOTION_BRIDGE`` gate as the PR-opening convenience (the
+    detection needs gh; it touches no registry). Errors are logged, never
+    fatal.
+    """
+    if not _promotion_bridge_armed():
+        return
+    try:
+        import importlib
+
+        from optionsr.agents.research.retest_queue import append_retest_entry
+
+        bridge = importlib.import_module("optionsr.agents.research.promotion_bridge")
+        rejections = bridge.detect_rejected_promotions(
+            state_dir=_PROMOTIONS_STATE_DIR,
+            now=dt.datetime.now(dt.UTC),
+        )
+        for rej in rejections or ():
+
+            def _field(name: str, default: str = "", *, _rej: Any = rej) -> Any:
+                if isinstance(_rej, dict):
+                    return _rej.get(name, default)
+                return getattr(_rej, name, default)
+
+            key = str(_field("key"))
+            append_retest_entry(
+                _RETEST_QUEUE_PATH,
+                edge_id=str(_field("edge_id") or key),
+                sleeve_id=str(_field("sleeve_id") or key),
+                correlation_id=str(_field("correlation_id")),
+                verdict="OPERATOR-REJECTED",
+                gaps=[],
+                condition_datasets=[],
+                universe=[],
+                window=("", ""),
+                human_condition=str(_field("closing_comment")),
+                queued_by="promotion_bridge",
+                now=dt.datetime.now(dt.UTC),
+            )
+            print(f"promotion-bridge: OPERATOR-REJECTED {key!r} routed to retest queue")
+    except Exception as exc:
+        _log_bridge_error("detect_rejected_promotions", "promotion-bridge-sweep", exc)
 
 
 def _make_trial_increment_fn(cid_holder: list[str] | None = None) -> Callable[[], int]:
@@ -812,6 +958,20 @@ def _run_army() -> int:
                 memo_path=memo_path if memo_path.exists() else None,
             )
             print(f"quant-army: A1 written -> {a1}")
+            if outcome.promoted:
+                # Station 5 (LOCK-030 am-001, staged): the survivor's would-be
+                # promotion was HELD by promote_fn (R6'); when the operator
+                # armed RESEARCH_PROMOTION_BRIDGE, open the promo/<key> PR now.
+                # The env gates ONLY this PR-opening convenience — NOT any
+                # registry write (there is no loop->registry code path).
+                _open_promotion_pr_for_survivor(
+                    key=spawn.hypothesis.sleeve_id,
+                    correlation_id=outcome.correlation_id,
+                    metrics=dict(outcome.gate.metrics),
+                    a1_path=a1,
+                    memo_path=memo_path if memo_path.exists() else None,
+                    auto_promotion_record=outcome.auto_promotion_record,
+                )
         try:
             _mirror_after_cycle(outcome.correlation_id)
         except Exception:
@@ -835,6 +995,13 @@ def main() -> int:
     if reason is not None:
         print(f"research-loop: not running this tick -- {reason}")
         return 0
+
+    # A3 reject path (LOCK-030 am-001, staged): before this tick's research
+    # work, sweep for promotion PRs the operator closed without merging and
+    # park them in the retest queue. Gated by RESEARCH_PROMOTION_BRIDGE
+    # (gh-backed convenience only — never a registry write); errors inside
+    # are logged and swallowed.
+    _route_rejected_promotions()
 
     # Armed and clear. QUANT_ARMY=1 routes to the Quant-Army path (N ephemeral
     # quants per cycle, LOCK-048 D1 staged); otherwise the legacy single-agent
