@@ -1327,3 +1327,16 @@ evidence fork healed). **discovery_inbox:** unchanged (single-name cores
 family now addressable via iv_surface vocabulary once C-4 lands).
 **Hypotheses queue:** CAMP-538f35fab7cb44d6 retest still parked on the
 truncated-day gap; loop DISARMED (GATE 4 pending).
+
+## 2026-07-13 — Session 5 (Claude Code, ended on credit limit)
+
+Code: #223 merged (P1.4 alias registry — column_aliases.py, canonical_column_key
+at both generated_hypothesis choke points, flock-serialized registry append with
+collision re-check; coverage/universe stamps; K49 debt row). PR #225 open
+(P1.5 six-dimension audit harness + driver, post-review). PR #226 open
+(iv_surface v1 coverage stamp). Branch p2.1-operator-approval-bridge: WIP
+(manifest contract + staged LOCK-030 am-001 complete; agent work partial).
+feature_registry: unchanged. discovery_inbox: unchanged (GEN-h3 re-enters via
+iv_surface vocabulary post-C-4; alias registry prevents twins). Hypotheses in
+queue: unchanged. Data: iv_surface v1 COMPLETE (evidence §P1.3); v2 deep
+derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
