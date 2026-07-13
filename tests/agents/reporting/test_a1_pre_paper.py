@@ -22,6 +22,7 @@ from optionsr.agents.reporting import (
 from optionsr.agents.research.types import (
     BoardOutcome,
     BoardVerdict,
+    CampaignResult,
     GateOutcome,
     Hypothesis,
 )
@@ -38,6 +39,14 @@ def _hypothesis(sleeve_id: str = "SYS-H1-EXAMPLE") -> Hypothesis:
         edge_id="EDGE-042",
         mechanism="Post-earnings VRP persists while dealers stay short gamma.",
         as_of=_NOW,
+        params={
+            "book": "H1",
+            "dataset": "iv_surface",
+            "structure": "debit_vertical",
+            "trigger": "iv_surface.term_slope_30_90 > 0.02",
+            "universe_policy": "liquid_chain",
+            "universe": [],
+        },
     )
 
 
@@ -60,6 +69,51 @@ def _gate(*, advanced: bool = True) -> GateOutcome:
         metrics={"auc": 0.51, "path_ic": 0.01, "dsr": 0.20, "net_sharpe": 0.4},
         reason="stage-B four-metric gate FAIL",
     )
+
+
+def _campaign() -> CampaignResult:
+    return CampaignResult(
+        hypothesis_id="HYP-0001",
+        sleeve_id="SYS-H1-EXAMPLE",
+        correlation_id="corr-abc123",
+        artifact_uri="file:///tmp/campaign.json",
+        n_study=5,
+        net_pnls=[1.0, -0.5, 2.0, 0.25, -1.0],
+        edges=[0.7, 0.4, 0.9, 0.6, 0.3],
+        event_times=[_NOW, _NOW, _NOW, _NOW, _NOW],
+        oos_net_stopfill=[0.4, -0.2, 0.8],
+        oos_event_times=[_NOW, _NOW, _NOW],
+        binom_p=0.03,
+        coverage={"universe": ["AAPL", "MSFT"], "covered": True},
+    )
+
+
+def _coverage_yaml(tmp_path: Path) -> Path:
+    path = tmp_path / "data_coverage.yaml"
+    path.write_text(
+        """
+datasets:
+  iv_surface:
+    coverage_start: '2022-01-03'
+    coverage_end: '2026-06-24'
+    consumption_basis: 'EOD-derived -> t+1 entry (R9)'
+    note: 'iv_surface v1 working window; v2 deep window in flight.'
+  bars:
+    coverage_start: '2016-07-05'
+    coverage_end: '2026-07-02'
+universe:
+  known_debt: 'Residual liquidity-momentum bias (K49): frozen as-of discovery end.'
+gaps:
+  - id: test-hole
+    dataset: iv_surface
+    gap_start: '2022-01-03'
+    gap_end: '2022-02-01'
+    status: open
+    note: 'fixture data hole'
+""",
+        encoding="utf-8",
+    )
+    return path
 
 
 def _board(*, dissent_role: str | None = None) -> BoardOutcome:
@@ -160,11 +214,46 @@ def test_four_gate_metrics_and_verdicts_rendered(tmp_path: Path) -> None:
     assert "**net Sharpe:** 1.3100" in text
 
 
+def test_complete_a1_sections_include_prereg_windows_stats_and_known_debt(tmp_path: Path) -> None:
+    prereg = tmp_path / "PREREG.md"
+    prereg.write_text("# PREREG\n\nverbatim test plan", encoding="utf-8")
+    text = _write(
+        tmp_path,
+        campaign=_campaign(),
+        prereg_path=prereg,
+        coverage_registry_path=_coverage_yaml(tmp_path),
+        metrics={
+            **_METRICS,
+            "oos_net_sharpe": 1.22,
+            "oos_dsr": 0.98,
+        },
+    ).read_text(encoding="utf-8")
+
+    assert "## Strategy identity" in text
+    assert "| book | H1 |" in text
+    assert "policy=liquid_chain" in text
+    assert "campaign_coverage_universe_n=2" in text
+    assert "## Pre-registered plan (verbatim)" in text
+    assert "# PREREG" in text
+    assert "verbatim test plan" in text
+    assert "## Metrics by window (with Wilson hit-rate bounds)" in text
+    assert "| discovery / Stage-B | 5 | 3/5 |" in text
+    assert "| disjoint OOS / delta-1 | 3 | 2/3 |" in text
+    assert "## Per-trade summary statistics" in text
+    assert "| discovery / Stage-B | 5.0000 |" in text
+    assert "## Known-debt flags carried into paper" in text
+    assert "K49 liquid-universe as-of bias" in text
+    assert "Survivorship caveat" in text
+    assert "iv_surface: EOD-derived -> t+1 entry (R9)" in text
+    assert "test-hole" in text
+
+
 def test_board_verdicts_rendered_per_role(tmp_path: Path) -> None:
     text = _write(tmp_path).read_text(encoding="utf-8")
     for role in ("auditor", "tester", "risk"):
-        assert f"**{role}:** PASS — report: optionsr_logs/board_reports/{role}.md" in text
-        assert "(errored=False)" in text
+        assert f"### {role} — PASS" in text
+        assert f"- **report:** optionsr_logs/board_reports/{role}.md" in text
+        assert "- **errored:** False" in text
     assert "**Unanimous PASS:** True" in text
 
 

@@ -393,7 +393,11 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         reason = "kill file present (mid-cycle)"
         _log(cfg, "research.loop_halt", cid, reason=reason)
         return CycleOutcome(
-            stage="halted", correlation_id=cid, hypothesis=hypothesis, halt_reason=reason
+            stage="halted",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            prereg_path=str(prereg_path),
+            halt_reason=reason,
         )
 
     # 5. run the campaign (regime-agnostic until the verdict is GREEN)
@@ -417,7 +421,14 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         board = _every_cycle_board(cfg, hypothesis, campaign, None)
         _write_report(cfg, hypothesis, campaign, None, board, "blocked", cid)
         _log(cfg, "research.blocked", cid, status=campaign.status, reason=campaign.blocked_reason)
-        return CycleOutcome(stage="blocked", correlation_id=cid, hypothesis=hypothesis, board=board)
+        return CycleOutcome(
+            stage="blocked",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            board=board,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
+        )
 
     # 5c. PR-GATE-GLOBAL-MULTIPLICITY: a GENERATED edge's gate must deflate
     #     against the cumulative generated-family multiplicity, not just its own
@@ -444,7 +455,12 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             reason = f"generated-family counter regressed (fail-closed, LOCK-036): {exc}"
             _log(cfg, "research.loop_halt", cid, reason=reason)
             return CycleOutcome(
-                stage="halted", correlation_id=cid, hypothesis=hypothesis, halt_reason=reason
+                stage="halted",
+                correlation_id=cid,
+                hypothesis=hypothesis,
+                campaign=campaign,
+                prereg_path=str(prereg_path),
+                halt_reason=reason,
             )
         effective_n_study = max(local_n_study, family_count)
         if effective_n_study != campaign.n_study:
@@ -543,6 +559,8 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
                 hypothesis=hypothesis,
                 gate=gate,
                 board=board,
+                campaign=campaign,
+                prereg_path=str(prereg_path),
             )
         if coverage.get("covered") is False:
             # A KNOWN-gapped FAIL with no queue wired (retest_queue_path=None)
@@ -553,7 +571,13 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         board = _every_cycle_board(cfg, hypothesis, campaign, gate)
         _write_report(cfg, hypothesis, campaign, gate, board, "gate_fail", cid)
         return CycleOutcome(
-            stage="gate_fail", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
+            stage="gate_fail",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            gate=gate,
+            board=board,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
         )
 
     if gate.verdict == "UNDERPOWERED":
@@ -566,6 +590,8 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             hypothesis=hypothesis,
             gate=gate,
             board=board,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
         )
 
     # gate.verdict == "ADVANCE": a survivor. ONLY now is the Board consulted, so a
@@ -593,7 +619,13 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         _write_report(cfg, hypothesis, campaign, gate, board, "board_blocked", cid)
         _log(cfg, "research.board_blocked", cid, dissent=dissent, errored=errored)
         return CycleOutcome(
-            stage="board_blocked", correlation_id=cid, hypothesis=hypothesis, gate=gate, board=board
+            stage="board_blocked",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            gate=gate,
+            board=board,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
         )
 
     # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, promote.
@@ -637,6 +669,8 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         hypothesis=hypothesis,
         gate=gate,
         board=board,
+        campaign=campaign,
+        prereg_path=str(prereg_path),
         promoted=True,
         auto_promotion_record=str(record_path),
     )

@@ -166,6 +166,8 @@ class CycleOutcome:
     hypothesis: Hypothesis | None = None
     gate: GateOutcome | None = None
     board: BoardOutcome | None = None
+    campaign: CampaignResult | None = None
+    prereg_path: str | None = None
     promoted: bool = False
     auto_promotion_record: str | None = None
     halt_reason: str = ""

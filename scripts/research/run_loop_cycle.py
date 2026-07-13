@@ -949,6 +949,8 @@ def _run_army() -> int:
             from optionsr.agents.reporting import a1_from_cycle
 
             memo_path = _RESEARCH_DIR / "memos" / f"{outcome.correlation_id}_{outcome.stage}.md"
+            prereg_path = Path(outcome.prereg_path) if outcome.prereg_path else None
+            artifact_uris = [outcome.campaign.artifact_uri] if outcome.campaign is not None else []
             a1 = a1_from_cycle(
                 _REPORTS_DIR,
                 hypothesis=spawn.hypothesis,
@@ -956,6 +958,10 @@ def _run_army() -> int:
                 board=outcome.board,
                 correlation_id=outcome.correlation_id,
                 memo_path=memo_path if memo_path.exists() else None,
+                artifact_uris=artifact_uris,
+                campaign=outcome.campaign,
+                prereg_path=prereg_path,
+                coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             )
             print(f"quant-army: A1 written -> {a1}")
             if outcome.promoted:
