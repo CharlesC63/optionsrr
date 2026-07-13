@@ -1,9 +1,10 @@
 # LOCK-030 amendment 001 — operator squash-merge supersedes autonomous paper self-promotion
 
-**Status:** DRAFT — staged by the build session 2026-07-12 (D55 seam, LOCK-048
-precedent); awaiting operator review, hand-commit into
-`optionsr_logs/decisions/`, `lock_manifest.txt` append, and the GATE 3 part (b)
-acknowledgment (RESEARCH_COMPLETE directive).
+**Status:** RATIFIED — operator instruction in-session, 2026-07-13 (hand-commit
+executed on the operator's explicit direction; moved from `_staging/`, manifest
+hash appended in the same commit — the LOCK-048 am-001 precedent). This closes
+GATE 3 part (b): both amendments of the RESEARCH_COMPLETE directive are now
+ratified. Implementation shipped as PR #227 (`e4c89fe`).
 
 **Amends:** LOCK-030 (its own parent lock — the supersession trail stays
 intact, per the directive's P2.1 governance note). Specifically **D2** ("§16
@@ -68,5 +69,5 @@ approve and reject paths carry tests.
 
 ## Signatures
 
-- Operator: ____________ (hand-commit ratifies; GATE 3 part b)
+- Operator: Charles Lyding — RATIFIED by in-session instruction, 2026-07-13
 - Drafted by: build session 2026-07-12 (Claude, D55 seam), staged only.
