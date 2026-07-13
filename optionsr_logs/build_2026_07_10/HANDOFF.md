@@ -362,3 +362,45 @@ another harness — the successor must self-enforce them:
 
 Unrelated standing PR #166 (bars-lake write parallelization) predates this
 plan and is NOT part of the P1/P2 sequence — leave it to the operator.
+
+---
+
+# SESSION-6 HANDOFF (2026-07-13) — P2.2 merged; P2.3 is the next unit
+
+**Bootstrap:** read CLAUDE.md session-start items 1-7, then
+CLAUDE_CODE_RESEARCH_COMPLETE.md, then THIS section (§SESSION-5's
+harness-portability note still applies to non-Claude harnesses).
+
+## Position
+P0 ✓ · P1 ✓ (two event-driven items pending below) · P2.1 ✓ (#227, e4c89fe;
+LOCK-030_amendment_001 RATIFIED 5515207 — GATE 3 FULLY CLOSED; promo_branch_guard
+is the 9th required check in ruleset 16496621) · P2.2 ✓ (#228, 2f0617b —
+complete §3.7 A1 memo). Working tree: the ONLY intentional local modification
+is optionsr_logs/build_2026_07_10/iv_surface_validation.json (rides the v2
+evidence commit — never stage it into a PR).
+
+## NEXT UNIT — P2.3 (one PR, operator merges)
+1. Fix the query_lake inventory serialization bug: quants currently receive
+   `repr(Inventory)[:150]` (grep quant_tools/query_lake for the seam).
+2. Generalize the SPY-only column sampler to representative-ticker-per-dataset.
+3. Rebuild optionsr_logs/research/column_stats.json — reads the lake: LOCAL
+   mirror first (data/cache/orats_lake, data/cache/massive_bars), minimal S3.
+   iv_surface now has real v1 data (2022-01→2026-06): its stats populate for
+   the FIRST time (previously an empty dict — quants could not see the new
+   trigger vocabulary).
+4. ruff + affected tests + PROGRESS.md append + PR. Stop at the PR.
+
+## Then, in order
+P2.4 (scripts/research/watch_cycle.sh) → P2.5 (window/embargo auto-derivation
+from the coverage registry, code-checked R9/R10 inequalities, t+1 shift,
+fail-LOUD) → P3.3 + P3.5 (MUST merge before any arming) → P3 rest. NEVER arm:
+GATE 4 needs the P1.5 audit PASS + operator's explicit `proceed GATE 4`.
+
+## Event-driven (either session type handles it when it fires)
+When the p13b_iv_surface_v2 deep derivation (supervisor SUP_NAME=p13b_iv_surface_v2,
+log optionsr_logs/build_2026_07_10/p13b_iv_surface_v2_derive.log) exits rc=0:
+v2 evidence append to RESEARCH_COMPLETE_EVIDENCE.md + re-stamp
+config/data_coverage.yaml iv_surface coverage_start to 2007-01-03 + commit the
+regenerated iv_surface_validation.json, THEN run the FULL P1.5 audit:
+`PYTHONPATH=src python scripts/audit_research_lake.py` — exit 0 (not 2) is the
+GATE 4 prerequisite. Do not disturb the running derivation.
