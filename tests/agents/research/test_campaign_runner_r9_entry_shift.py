@@ -1,0 +1,110 @@
+"""R9 event-time hygiene: EOD-derived triggers ENTER at t+1, not t+0.
+
+A trigger observed at the day-t close is only actionable next session, so the
+sim must be handed a t+1 ENTRY date — while the signal date (t) keeps driving
+window membership, dedup, edges, and event_times. These tests pin BOTH halves:
+
+  * the simulator receives the next-trading-day entry (t+1), and
+  * result.event_times stay on the signal day (t).
+
+The shift is deterministic weekday arithmetic (holiday-naive, the cemetery /
+data_coverage convention): a Friday signal enters the following Monday.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from optionsr.agents.research.campaign_runner import (
+    EdgeCampaignRunner,
+    _entry_shift_days,
+    _next_weekday,
+)
+from optionsr.agents.research.types import Hypothesis
+
+_DISC = (dt.date(2023, 1, 1), dt.date(2023, 6, 30))
+_OOS = (dt.date(2023, 7, 1), dt.date(2023, 12, 31))
+_NOW = datetime(2023, 1, 1, tzinfo=UTC)
+
+
+def _hyp(edge_id: str) -> Hypothesis:
+    return Hypothesis(
+        hypothesis_id="H1",
+        sleeve_id=edge_id,
+        edge_id=edge_id,
+        mechanism="a real mechanism statement for the test",
+        as_of=_NOW,
+    )
+
+
+def _iv_loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+    # A Thursday discovery signal (2023-02-02) and a Friday OOS signal
+    # (2023-08-04) so the t+1 shift is unambiguous (Thu->Fri, Fri->Mon).
+    if ticker != "SPY":
+        return pd.DataFrame(columns=["trade_date", "iv_pctile_1y"])
+    return pd.DataFrame({"trade_date": ["2023-02-02", "2023-08-04"], "iv_pctile_1y": [96.0, 97.0]})
+
+
+def test_next_weekday_skips_the_weekend() -> None:
+    # Friday -> Monday (t+1 trading day, holiday-naive).
+    assert _next_weekday(dt.date(2023, 8, 4)) == dt.date(2023, 8, 7)
+    # Thursday -> Friday.
+    assert _next_weekday(dt.date(2023, 2, 2)) == dt.date(2023, 2, 3)
+
+
+def test_eod_datasets_shift_but_exemptions_do_not() -> None:
+    # Every trigger dataset in the repo today is EOD-published -> t+1.
+    assert _entry_shift_days("cores") == 1
+    assert _entry_shift_days("iv_surface") == 1
+    assert _entry_shift_days("system:squeeze_ultra") == 1
+
+
+def test_sim_receives_t_plus_1_entry_while_event_times_stay_at_t(tmp_path: Path) -> None:
+    seen_entry_dates: list[dt.date] = []
+
+    def _capturing_sim(triggers: pd.DataFrame, **_kwargs: object):
+        for d in triggers["trade_date"]:
+            seen_entry_dates.append(pd.Timestamp(d).date())
+        pnl = triggers[["ticker", "trade_date"]].copy()
+        pnl["net_pnl"] = [1.0] * len(pnl)
+        skips = pd.DataFrame(columns=["ticker", "trade_date", "reason", "detail"])
+        return pnl, skips
+
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_iv_loader,
+        chain_loader=lambda _t, _d: None,
+        underlying_loader=lambda _t, _d: None,
+        ic_sim=_capturing_sim,
+        dv_sim=_capturing_sim,
+        binom_test=lambda _k, _n, _p: 0.04,
+        artifact_dir=tmp_path / "art",
+    )
+    result = runner.run(_hyp("EDGE-02-ivpctile-extreme-short"), regime_conditioning=False)
+
+    assert result.status == "ok"
+    # The SIM saw the t+1 ENTRY dates (Thu->Fri discovery, Fri->Mon OOS).
+    assert dt.date(2023, 2, 3) in seen_entry_dates  # 2023-02-02 (Thu) + 1
+    assert dt.date(2023, 8, 7) in seen_entry_dates  # 2023-08-04 (Fri) -> Mon
+    # The t+0 signal dates were NOT handed to the sim.
+    assert dt.date(2023, 2, 2) not in seen_entry_dates
+    assert dt.date(2023, 8, 4) not in seen_entry_dates
+
+    # event_times stay on the SIGNAL day (t): the observation is at t, the trade
+    # is entered at t+1. Windows/series still key on the signal date.
+    assert [t.date() for t in result.event_times] == [dt.date(2023, 2, 2)]
+    assert [t.date() for t in result.oos_event_times] == [dt.date(2023, 8, 4)]
+    # And the priced series rejoined cleanly (one event per window).
+    assert len(result.net_pnls) == 1
+    assert len(result.oos_net_stopfill) == 1
+
+
+def test_restore_signal_dates_is_noop_when_unshifted() -> None:
+    pnl = pd.DataFrame({"ticker": ["SPY"], "trade_date": [dt.date(2023, 2, 3)], "net_pnl": [1.0]})
+    out = EdgeCampaignRunner._restore_signal_dates(pnl, 0, {})
+    assert list(out["trade_date"]) == [dt.date(2023, 2, 3)]

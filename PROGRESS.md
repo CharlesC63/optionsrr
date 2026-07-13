@@ -9585,3 +9585,63 @@ exclude.
 - `PYTHONPATH=src .venv/bin/pytest tests/agents/research/test_quant_army.py tests/scripts/test_run_loop_cycle.py tests/sleeves/test_system_registry.py tests/agents/research/test_campaign_runner_system_seam.py tests/agents/research/test_edge_backlog.py -q` — 88 passed.
 - `PYTHONPATH=src .venv/bin/pytest tests/data/audit/test_d5_recon.py tests/data/test_lake_conventions.py -q` — 21 passed, 1 skipped.
 - `PYTHONPATH=src .venv/bin/pytest -q` — 3926 passed, 13 skipped, 11 warnings after the live-S3 stub guard fix.
+
+## 2026-07-13 — P2.5 window/embargo hardening (R9+R10) (Fugu)
+
+### What changed
+
+- **New `src/optionsr/agents/research/windows.py`** — pure, fail-LOUD window derivation:
+  - `load_dataset_coverage` reads the `config/data_coverage.yaml` `datasets:` block
+    (`iv_surface`/`strikes`/`bars` coverage stamps, which mirror the strikes/iv_surface
+    coverage manifests). Missing/malformed registry, missing binding-dataset stamp, or an
+    inverted stamp RAISES `WindowDerivationError` — no stale-window fall-back (R10).
+  - `derive_windows` builds a recent-OOS / long-discovery layout from the coverage
+    intersection; `validate_windows` enforces the R10 inequalities as CODE:
+    `OOS_start − discovery_end >= max_label_horizon` AND
+    `coverage_end − OOS_end >= max_label_horizon`, plus disjointness and within-coverage.
+  - `max_label_horizon = MAX_TARGET_DTE_HIGH (60, the H3 widest expiry) + MANAGEMENT_HOLD_BUFFER_DAYS (5) = 65` calendar days.
+  - `resolve_windows` = env-override (all four `RESEARCH_*` vars, validated by the SAME
+    inequalities) else auto-derive. A PARTIAL env set is a fail-LOUD config error.
+- **`scripts/research/run_loop_cycle.py`** — retired the hardcoded `_DISCOVERY_WINDOW`/
+  `_OOS_WINDOW` env defaults. Added `_loop_windows()` (cached, fail-LOUD) +
+  `_discovery_window()`/`_oos_window()`; `build_loop_config`, `_run_army`, and the
+  inventory samplers now source windows from the derivation. Import stays side-effect-free
+  (resolution deferred to first use). Samplers use a wide `_SAMPLER_FALLBACK_WINDOW` for the
+  pathological unparseable-partition branch (intersected with the real discovery window by
+  the stat clamps) so the P2.3 sampler unit tests need no coverage-registry read.
+- **`src/optionsr/agents/research/campaign_runner.py`** — implemented R9 in code: EOD-derived
+  triggers ENTER at t+1 (`_entry_shift_days` / `_next_weekday`, holiday-naive weekday shift,
+  the cemetery/data_coverage convention). The shift is applied to the PRICING entry date the
+  sim receives; the signal date keeps driving windows, dedup, edges, and `event_times`
+  (`_restore_signal_dates` maps the priced t+1 entry back to the t signal for the merge). All
+  trigger datasets today are EOD-published (`_EOD_ENTRY_SHIFT_EXEMPT` is empty; a future
+  intraday dataset opts out there).
+- **`config/data_coverage.yaml`** — header note that the `datasets:` stamps are now also
+  consumed (read-only) by window derivation.
+
+### Files touched
+
+```
+src/optionsr/agents/research/windows.py            (new)
+src/optionsr/agents/research/campaign_runner.py    (R9 t+1 entry shift)
+scripts/research/run_loop_cycle.py                 (auto-derive + wire windows, fail-LOUD)
+config/data_coverage.yaml                          (header note)
+tests/agents/research/test_windows.py              (new, 22 tests)
+tests/agents/research/test_campaign_runner_r9_entry_shift.py  (new, 4 tests)
+tests/scripts/test_run_loop_cycle.py               (+2: derived windows wired, fail-LOUD)
+PROGRESS.md / optionsr_logs/MASTER_LOG.md
+```
+
+### Verification
+
+- `ruff check` + `ruff format --check` on all touched files — clean; no line > 100.
+- `PYTHONPATH=src .venv/bin/pytest tests/agents/research/test_windows.py tests/agents/research/test_campaign_runner_r9_entry_shift.py -q` — 26 passed.
+- Affected campaign/e2e/scheduler suites (`tests/agents/research`, `tests/sleeves`, `tests/scripts`) — 913 passed, 2 skipped (R9 shift preserved every signal-date golden; system-seam/grid/dedup/e2e unchanged).
+- Full suite `PYTHONPATH=src .venv/bin/pytest -q` — **3952 passed, 13 skipped, 11 warnings** (+26 new tests vs the P2.3 3926 baseline; no regressions).
+- `lint-imports` — 8 contracts kept (incl. "research loop never imports UW-family modules").
+- `mypy --strict src/optionsr/contracts.py` — clean.
+- Derivation against the real committed registry: coverage 2022-01-03→2026-06-24 →
+  discovery 2022-01-03→2025-02-14, OOS 2025-04-21→2026-04-20 (embargo 66d ≥ 65, tail 65d ≥ 65).
+
+P2.4 and P2.5 ride SEPARATE PRs. The running p13b iv_surface v2 derivation was not touched;
+`optionsr_logs/build_2026_07_10/iv_surface_validation.json` stays unstaged.

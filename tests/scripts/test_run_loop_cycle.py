@@ -95,6 +95,46 @@ def test_build_loop_config_windows_are_disjoint() -> None:
     assert cfg is not None
 
 
+def test_build_loop_config_uses_derived_r10_windows(monkeypatch) -> None:
+    """P2.5: build_loop_config sources windows from the coverage-registry
+    derivation (not the retired RESEARCH_* hardcoded defaults), and the derived
+    campaign-runner windows satisfy the R10 embargo/tail inequalities."""
+    from optionsr.agents.research.windows import MAX_LABEL_HORIZON_DAYS, resolve_windows
+
+    mod = _load()
+    # No env override -> auto-derive. Clear the module's per-process cache so the
+    # resolution runs fresh against the real committed registry.
+    monkeypatch.setattr(mod, "_WINDOWS_HOLDER", [])
+    for k in (
+        "RESEARCH_DISCOVERY_START",
+        "RESEARCH_DISCOVERY_END",
+        "RESEARCH_OOS_START",
+        "RESEARCH_OOS_END",
+    ):
+        monkeypatch.delenv(k, raising=False)
+
+    expected = resolve_windows(mod._COVERAGE_REGISTRY_PATH, env={})
+    cfg = mod.build_loop_config(enabled=False)
+    runner = cfg.campaign_runner
+    assert runner._discovery == expected.discovery
+    assert runner._oos == expected.oos
+    # R10 both directions on the wired windows.
+    assert (runner._oos[0] - runner._discovery[1]).days >= MAX_LABEL_HORIZON_DAYS
+    assert (expected.coverage_end - runner._oos[1]).days >= MAX_LABEL_HORIZON_DAYS
+
+
+def test_build_loop_config_fails_loud_on_unreadable_registry(monkeypatch, tmp_path: Path) -> None:
+    """P2.5 fail-LOUD: an unreadable coverage registry raises rather than
+    falling back to a stale window."""
+    from optionsr.agents.research.windows import WindowDerivationError
+
+    mod = _load()
+    monkeypatch.setattr(mod, "_WINDOWS_HOLDER", [])
+    monkeypatch.setattr(mod, "_COVERAGE_REGISTRY_PATH", tmp_path / "absent.yaml")
+    with pytest.raises(WindowDerivationError):
+        mod.build_loop_config(enabled=False)
+
+
 def test_representative_orats_sampler_prefers_dataset_available_ticker(
     monkeypatch, tmp_path: Path
 ) -> None:

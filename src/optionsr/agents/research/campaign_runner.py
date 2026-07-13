@@ -66,6 +66,37 @@ _OPS: dict[str, Callable[[Any, Any], Any]] = {
 # Default drift-null for the binomial input statistic (no directional edge).
 _DRIFT_NULL = 0.5
 
+# R9 — event-time hygiene for EOD-derived signals. A trigger computed from an
+# EOD-published series (any ORATS lake dataset, and the daily-bar-derived
+# ``system:`` scores) is known only at/after the day-``t`` close, so the position
+# must ENTER at ``t+1`` (next trading day's chain/bars), never a ``t+0``
+# same-close fill (RESEARCH_COMPLETE R9). This is the code home of the rule the
+# A1 discloses. The shift is applied to the PRICING entry date only; the signal
+# date keeps driving window membership, dedup, edges, and ``event_times`` (the
+# observation is at ``t``; the trade is entered at ``t+1``).
+#
+# Every trigger dataset in the repo today is EOD-published, so the default is to
+# shift. A future intraday / real-time dataset whose trigger is actionable
+# same-session lists here to opt OUT (t+0); none exists yet.
+_EOD_ENTRY_SHIFT_EXEMPT: frozenset[str] = frozenset()
+
+
+def _next_weekday(d: dt.date, n: int = 1) -> dt.date:
+    """Add ``n`` weekday trading days (holiday-naive; matches the cemetery /
+    data_coverage 252-day convention, ``cemetery._add_trading_days``)."""
+    out = d
+    added = 0
+    while added < n:
+        out += dt.timedelta(days=1)
+        if out.weekday() < 5:
+            added += 1
+    return out
+
+
+def _entry_shift_days(dataset: str) -> int:
+    """R9 entry shift for a trigger ``dataset``: 1 (t+1) unless exempt (t+0)."""
+    return 0 if dataset in _EOD_ENTRY_SHIFT_EXEMPT else 1
+
 
 def _universe_repr(universe: tuple[str, ...], head: int = 8) -> str:
     """Render a universe for disposition messages without embedding 1,000+
@@ -837,6 +868,26 @@ class EdgeCampaignRunner:
         underlying_loader = self._underlying_loader or self._default_underlying_loader()
         sim_triggers = triggers[["ticker", "trade_date"]].copy()
 
+        # R9 entry-time hygiene: an EOD-derived trigger observed at the day-t
+        # close ENTERS at t+1 (next trading day). Shift the ENTRY date handed to
+        # the sim; keep the signal date so the priced rows rejoin the trigger
+        # frame (windows, dedup, edges, event_times all key on the signal date —
+        # the observation is at t, the fill is at t+1). ``signal_date`` maps each
+        # shifted entry back for the merge; a next-weekday collision (Fri+Mon
+        # both mapping cleanly) cannot occur because trade_date is already unique
+        # per (ticker, signal) and the shift is a monotonic per-row function.
+        shift = _entry_shift_days(spec.dataset)
+        signal_by_entry: dict[tuple[str, dt.date], dt.date] = {}
+        if shift:
+            entry_dates: list[Any] = []
+            for _i, row in sim_triggers.iterrows():
+                tk = str(row["ticker"]).upper()
+                sig = pd.Timestamp(row["trade_date"]).date()
+                entry = _next_weekday(sig, shift)
+                signal_by_entry[(tk, entry)] = sig
+                entry_dates.append(entry)
+            sim_triggers = sim_triggers.assign(trade_date=entry_dates)
+
         # Resolve the sim for the structure via the dispatch table (PR-SIM-01):
         # an injected override (CI seam) else the lazy default factory.
         override_attr, default_attr = _SIM_DISPATCH[spec.structure]
@@ -890,7 +941,31 @@ class EdgeCampaignRunner:
                 long_delta=spec.long_delta,
                 short_delta=spec.short_delta,
             )
-        return pnl_df
+        return self._restore_signal_dates(pnl_df, shift, signal_by_entry)
+
+    @staticmethod
+    def _restore_signal_dates(
+        pnl_df: Any, shift: int, signal_by_entry: dict[tuple[str, dt.date], dt.date]
+    ) -> Any:
+        """Map priced ``trade_date`` (the t+1 entry) back to the t signal date.
+
+        No-op when ``shift == 0`` (t+0 datasets). A priced row whose entry has no
+        recorded signal (should not happen — every entry came from a signal) is
+        left unchanged so it drops out of the downstream signal-keyed merge
+        rather than corrupting a date.
+        """
+        import pandas as pd
+
+        if not shift or pnl_df is None or len(pnl_df) == 0:
+            return pnl_df
+        out = pnl_df.copy()
+        restored: list[Any] = []
+        for _i, row in out.iterrows():
+            tk = str(row["ticker"]).upper()
+            entry = pd.Timestamp(row["trade_date"]).date()
+            restored.append(signal_by_entry.get((tk, entry), entry))
+        out["trade_date"] = restored
+        return out
 
     def _series(self, triggers: Any, pnl_df: Any) -> tuple[list[float], list[float], list[Any]]:
         """Join priced events back to their edge magnitude; return aligned series."""
