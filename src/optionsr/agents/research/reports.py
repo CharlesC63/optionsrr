@@ -52,6 +52,13 @@ _OUTCOME_LINES: dict[str, str] = {
     "gate_underpowered": "UNDERPOWERED (n_events < minBTL; NOT cemeteried, no promotion).",
     "board_blocked": "BLOCKED by the Board (gate ADVANCE but not a unanimous PASS) — needs human review.",
     "blocked": "BLOCKED-ON-DATA (trigger data not in the historical store) — logged to discovery_inbox.",
+    "blocked_provisional_data": (
+        "BLOCKED-PROVISIONAL (data coverage): the trigger data was absent over windows "
+        "overlapping KNOWN data gaps — routed to the RETEST QUEUE "
+        "(`optionsr_logs/research/retest_queue.md`), NOT the discovery inbox; re-enters "
+        "automatically when the recorded coverage lands (P3.4, same fail-closed rule as "
+        "FAIL-PROVISIONAL)."
+    ),
 }
 
 

@@ -62,8 +62,19 @@ def append_retest_entry(
     human_condition: str,
     queued_by: str,
     now: datetime,
+    stamped: str = "FAIL-PROVISIONAL (data coverage)",
 ) -> Path:
-    """Append one FAIL-PROVISIONAL entry (creates the queue with its header)."""
+    """Append one provisional entry (creates the queue with its header).
+
+    ``stamped`` is the human-facing disposition label. It defaults to the
+    original ``"FAIL-PROVISIONAL (data coverage)"`` (a gate FAIL measured on a
+    known gap) so every pre-P3.4 caller is byte-identical; the P3.4 blocked-on-
+    data re-entry path passes ``"BLOCKED-PROVISIONAL (data coverage)"`` (an edge
+    whose trigger column was absent from the lake — no gate verdict was ever
+    measured). The re-arm predicate keys ONLY on ``retest_condition`` (datasets
+    x universe x window), never on this label, so both dispositions re-arm by the
+    same fail-closed :func:`data_coverage.window_covered` rule.
+    """
     import yaml
 
     queue_path.parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +85,7 @@ def append_retest_entry(
         "sleeve_id": sleeve_id,
         "correlation_id": correlation_id,
         "verdict": verdict,
-        "stamped": "FAIL-PROVISIONAL (data coverage)",
+        "stamped": stamped,
         "queued_at": now.date().isoformat(),
         "queued_by": queued_by,
         "gaps": gaps,

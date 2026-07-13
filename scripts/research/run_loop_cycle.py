@@ -1206,7 +1206,7 @@ def _disposition_for_stage(stage: str) -> str:
         return "HALTED"
     if stage.startswith("skipped_"):
         return "SKIPPED"
-    if stage == "blocked":
+    if stage in {"blocked", "blocked_provisional_data"}:
         return "BLOCKED"
     if stage == "promoted":
         return "PROMOTED"

@@ -138,6 +138,73 @@ def test_missing_trigger_column_is_blocked_on_data(tmp_path: Path) -> None:
     assert "not in the lake" in result.blocked_reason
 
 
+# --- P3.4: a blocked-on-data campaign carries a coverage report ONLY when the
+#     absent column maps to a KNOWN gap (so the loop can re-arm it) ------------
+
+_P34_GAP_REGISTRY = """
+gaps:
+  - id: fcst-blind-tail
+    dataset: monies_forecast
+    tickers: "*"
+    gap_start: "2023-05-01"
+    gap_end: "2023-12-31"
+    status: open
+"""
+
+
+def _p34_registry(tmp_path: Path, body: str = _P34_GAP_REGISTRY) -> Path:
+    p = tmp_path / "data_coverage.yaml"
+    p.write_text(body, encoding="utf-8")
+    return p
+
+
+def test_blocked_on_data_carries_coverage_when_column_is_a_known_gap(tmp_path: Path) -> None:
+    # EDGE-01 triggers on monies_forecast.iv_fcst_ratio; the fake loader lacks
+    # that column -> blocked-on-data. The registry POSITIVELY records a gap for
+    # monies_forecast over the windows -> the runner attaches covered=False so
+    # the loop parks it BLOCKED-PROVISIONAL.
+    runner = _make_runner(
+        iv_loader=_fake_iv_loader_factory(column="some_other_column"),
+        artifact_dir=tmp_path / "art",
+        coverage_registry_path=_p34_registry(tmp_path),
+    )
+    result = runner.run(_hyp("EDGE-01-ivfcst-revert-short"), regime_conditioning=False)
+    assert result.status == "blocked_on_data"
+    assert result.coverage is not None
+    assert result.coverage["covered"] is False
+    assert result.coverage["status"] == "gapped"
+    assert result.coverage["gaps"][0]["id"] == "fcst-blind-tail"
+
+
+def test_blocked_on_data_carries_no_coverage_when_gap_unknown(tmp_path: Path) -> None:
+    # No registry entry for the dataset (UNKNOWN) -> covered is fail-safe True ->
+    # the runner attaches None (the loop keeps the discovery-inbox path). This is
+    # the frozen-`cores` case too: a dataset the registry cannot re-arm.
+    runner = _make_runner(
+        iv_loader=_fake_iv_loader_factory(column="some_other_column"),
+        artifact_dir=tmp_path / "art",
+        coverage_registry_path=tmp_path / "absent_registry.yaml",
+    )
+    result = runner.run(_hyp("EDGE-01-ivfcst-revert-short"), regime_conditioning=False)
+    assert result.status == "blocked_on_data"
+    assert result.coverage is None
+
+
+def test_blocked_on_data_carries_no_coverage_when_gap_closed(tmp_path: Path) -> None:
+    # A CLOSED gap does not apply -> covered fail-safe True -> None attached (the
+    # column is genuinely absent for some other reason; a human decides).
+    runner = _make_runner(
+        iv_loader=_fake_iv_loader_factory(column="some_other_column"),
+        artifact_dir=tmp_path / "art",
+        coverage_registry_path=_p34_registry(
+            tmp_path, _P34_GAP_REGISTRY.replace("status: open", "status: closed")
+        ),
+    )
+    result = runner.run(_hyp("EDGE-01-ivfcst-revert-short"), regime_conditioning=False)
+    assert result.status == "blocked_on_data"
+    assert result.coverage is None
+
+
 def test_gex_available_unblocks_dealer_flow(tmp_path: Path) -> None:
     # If GEX history is available, a dealer-flow edge is no longer blocked-on-data
     # (it then runs the engine; with our fake iv_loader lacking gex columns it

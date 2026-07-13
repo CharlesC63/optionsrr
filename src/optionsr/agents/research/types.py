@@ -161,7 +161,8 @@ class CycleOutcome:
     """Result of one loop cycle."""
 
     stage: str  # halted | skipped_no_mechanism | skipped_cemetery | skipped_retest_queue |
-    # blocked | gate_fail | fail_provisional_data | gate_underpowered | board_blocked | promoted
+    # blocked | blocked_provisional_data | gate_fail | fail_provisional_data |
+    # gate_underpowered | board_blocked | promoted
     correlation_id: str
     hypothesis: Hypothesis | None = None
     gate: GateOutcome | None = None

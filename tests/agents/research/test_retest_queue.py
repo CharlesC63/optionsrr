@@ -61,6 +61,36 @@ def test_append_creates_header_and_parseable_entry(tmp_path: Path) -> None:
     assert e["retest_condition"]["window"] == ["2024-07-01", "2025-06-30"]
 
 
+def test_stamped_label_is_parameterised_but_never_gates_rearm(tmp_path: Path) -> None:
+    """P3.4: a BLOCKED-PROVISIONAL entry records a different disposition LABEL,
+    but re-arm keys ONLY on retest_condition — the same fail-closed predicate as
+    a FAIL-PROVISIONAL entry, so the label never changes the re-arm math."""
+    queue = tmp_path / "retest_queue.md"
+    append_retest_entry(
+        queue,
+        edge_id="EDGE-01-blocked",
+        sleeve_id="EDGE-01-blocked",
+        correlation_id="CAMP-blk",
+        verdict="blocked_on_data",
+        gaps=[{"id": "fcst-blind-tail", "dataset": "monies_forecast"}],
+        condition_datasets=["monies_forecast"],
+        universe=["SPY", "QQQ"],
+        window=("2024-07-01", "2025-06-30"),
+        human_condition="the absent column lands -> re-run",
+        queued_by="research_loop",
+        now=_NOW,
+        stamped="BLOCKED-PROVISIONAL (data coverage)",
+    )
+    e = load_retest_entries(queue)[0]
+    assert e["stamped"] == "BLOCKED-PROVISIONAL (data coverage)"
+    assert e["verdict"] == "blocked_on_data"
+    # pending while the gap is open; re-arms when closed — identical to FAIL path
+    open_reg = _registry(tmp_path)
+    assert pending_retest_edge_ids(queue, registry_path=open_reg) == ["EDGE-01-blocked"]
+    closed_reg = _registry(tmp_path, _GAPPED_REGISTRY.replace("status: open", "status: closed"))
+    assert pending_retest_edge_ids(queue, registry_path=closed_reg) == []
+
+
 def test_append_is_append_only(tmp_path: Path) -> None:
     queue = tmp_path / "retest_queue.md"
     _append(queue, "EDGE-01-x")

@@ -278,6 +278,57 @@ def _route_discovery_inbox(
         fh.write(entry)
 
 
+def _park_provisional_retest(
+    cfg: LoopConfig,
+    hypothesis: Hypothesis,
+    campaign: CampaignResult,
+    cid: str,
+    *,
+    verdict: str,
+    stamped: str,
+    human_condition: str,
+) -> tuple[list[dict[str, object]], dict[str, object]] | None:
+    """Append ONE provisional retest entry from ``campaign.coverage`` (P3.4).
+
+    The single seam both provisional dispositions share: a gate FAIL measured on
+    a known gap (FAIL-PROVISIONAL) and a blocked-on-data edge whose absent
+    trigger column maps to a known gap (BLOCKED-PROVISIONAL). Parking is
+    attempted only when the deterministic coverage report positively says
+    ``covered is False`` AND a queue path is wired; otherwise returns None (the
+    caller takes its unchanged non-provisional path). The recorded
+    ``retest_condition`` (datasets x universe x window) is what re-arms the
+    entry — via the SAME fail-closed :func:`data_coverage.window_covered`
+    predicate for both dispositions — so ``verdict``/``stamped`` are disposition
+    LABELS only and never change the re-arm math. Returns ``(gaps, blind)`` for
+    the caller's log line when it parked.
+    """
+    coverage = campaign.coverage or {}
+    if coverage.get("covered") is not False or cfg.retest_queue_path is None:
+        return None
+    gaps = [g for g in coverage.get("gaps", []) if isinstance(g, dict)]
+    condition_datasets = sorted({str(g.get("dataset", "")) for g in gaps} - {""})
+    append_retest_entry(
+        cfg.retest_queue_path,
+        edge_id=hypothesis.edge_id,
+        sleeve_id=hypothesis.sleeve_id,
+        correlation_id=cid,
+        verdict=verdict,
+        gaps=gaps,
+        condition_datasets=condition_datasets,
+        universe=[str(t) for t in coverage.get("universe", [])],
+        window=(
+            str(coverage.get("discovery_window", ["", ""])[0]),
+            str(coverage.get("oos_window", ["", ""])[1]),
+        ),
+        human_condition=human_condition,
+        queued_by=_ACTOR,
+        now=cfg.now_fn(),
+        stamped=stamped,
+    )
+    blind = coverage.get("blind_trading_days", {})
+    return gaps, blind if isinstance(blind, dict) else {}
+
+
 def _write_memo(
     cfg: LoopConfig,
     hypothesis: Hypothesis,
@@ -419,10 +470,55 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     )
 
     # 5b. blocked-on-data / -engine: the trigger data is not in the historical
-    #     store (or no simulator is wired for the structure). Log to
-    #     discovery_inbox and return WITHOUT cemeterying (no fabricated test);
-    #     still write the edge report. The gate never runs on a non-"ok" result.
+    #     store (or no simulator is wired for the structure). The gate never runs
+    #     on a non-"ok" result and nothing is ever cemeteried (no fabricated
+    #     test); the edge report is always written.
+    #
+    #     P3.4 re-entry: when the runner attached a coverage report that
+    #     POSITIVELY names a KNOWN gap (``covered is False``) for the absent
+    #     trigger column's dataset, park the edge in the retest queue as
+    #     BLOCKED-PROVISIONAL so it re-enters autonomously when the recorded
+    #     coverage lands (the SAME fail-closed re-arm rule as FAIL-PROVISIONAL)
+    #     and is folded into the skip set until then (no re-block churn). A block
+    #     with UNKNOWN coverage (no known gap, an unwired queue, the frozen
+    #     ``cores`` vocabulary, or blocked-on-engine) keeps the pre-P3.4 path:
+    #     the discovery inbox, where a human decides re-entry — the honest choice
+    #     for a dataset the registry cannot re-arm (P1.4 alias liveness limit).
     if campaign.status != "ok":
+        parked = _park_provisional_retest(
+            cfg,
+            hypothesis,
+            campaign,
+            cid,
+            verdict=campaign.status,
+            stamped="BLOCKED-PROVISIONAL (data coverage)",
+            human_condition=(
+                "coverage_end >= oos_end for the recorded gap datasets -> the "
+                "absent trigger column lands -> re-run the full campaign"
+            ),
+        )
+        if parked is not None:
+            gaps, blind = parked
+            board = _every_cycle_board(cfg, hypothesis, campaign, None)
+            _write_report(cfg, hypothesis, campaign, None, board, "blocked_provisional_data", cid)
+            _log(
+                cfg,
+                "research.blocked_provisional_data",
+                cid,
+                signal=hypothesis.edge_id,
+                status=campaign.status,
+                gap_ids=[str(g.get("id", "")) for g in gaps],
+                blind_discovery=blind.get("discovery", 0),
+                blind_oos=blind.get("oos", 0),
+            )
+            return CycleOutcome(
+                stage="blocked_provisional_data",
+                correlation_id=cid,
+                hypothesis=hypothesis,
+                board=board,
+                campaign=campaign,
+                prereg_path=str(prereg_path),
+            )
         _route_discovery_inbox(cfg, hypothesis, campaign, cid)
         board = _every_cycle_board(cfg, hypothesis, campaign, None)
         _write_report(cfg, hypothesis, campaign, None, board, "blocked", cid)
@@ -524,30 +620,20 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         # unwired queue path (cfg.retest_queue_path=None) keeps covered=True
         # semantics and buries exactly as pre-048.
         coverage = campaign.coverage or {}
-        if coverage.get("covered") is False and cfg.retest_queue_path is not None:
-            gaps = [g for g in coverage.get("gaps", []) if isinstance(g, dict)]
-            blind = coverage.get("blind_trading_days", {})
-            condition_datasets = sorted({str(g.get("dataset", "")) for g in gaps} - {""})
-            append_retest_entry(
-                cfg.retest_queue_path,
-                edge_id=hypothesis.edge_id,
-                sleeve_id=hypothesis.sleeve_id,
-                correlation_id=cid,
-                verdict=gate.verdict,
-                gaps=gaps,
-                condition_datasets=condition_datasets,
-                universe=[str(t) for t in coverage.get("universe", [])],
-                window=(
-                    str(coverage.get("discovery_window", ["", ""])[0]),
-                    str(coverage.get("oos_window", ["", ""])[1]),
-                ),
-                human_condition=(
-                    "coverage_end >= oos_end for the recorded gap datasets "
-                    "-> re-run the full campaign on completed data"
-                ),
-                queued_by=_ACTOR,
-                now=cfg.now_fn(),
-            )
+        parked = _park_provisional_retest(
+            cfg,
+            hypothesis,
+            campaign,
+            cid,
+            verdict=gate.verdict,
+            stamped="FAIL-PROVISIONAL (data coverage)",
+            human_condition=(
+                "coverage_end >= oos_end for the recorded gap datasets "
+                "-> re-run the full campaign on completed data"
+            ),
+        )
+        if parked is not None:
+            gaps, blind = parked
             _log(
                 cfg,
                 "research.fail_provisional_data",
