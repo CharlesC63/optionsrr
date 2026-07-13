@@ -424,7 +424,11 @@ optionsr_logs/build_2026_07_10/iv_surface_validation.json (never stage it —
 it rides the v2 evidence commit).
 
 ## BUILD QUEUE (Fugu; one PR per unit, stop at each PR)
-1. **P3.3 — monthly budget rail (MUST merge before any arming):** durable
+1. ~~P3.3~~ **DONE 2026-07-13 (#232 merged)** — monthly budget rail shipped:
+   llm_spend_ledger.jsonl per-turn accounting on every LLM path, $300
+   calendar-month ceiling (RESEARCH_LLM_MONTHLY_CEILING_USD override),
+   refuse-to-arm on breach/malformed-ledger/unknown-pricing. Original spec
+   (historical): **P3.3 — monthly budget rail (MUST merge before any arming):** durable
    spend ledger optionsr_logs/research/llm_spend_ledger.jsonl appended per
    LLM TURN (crashed cycles still count — the dominant historical failure
    mode); monthly ceiling check at cycle preflight (default $300-equivalent);
