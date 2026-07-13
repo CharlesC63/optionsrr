@@ -1,0 +1,51 @@
+name: promo_branch_guard
+
+# Station ⑤ promo-branch packet allowlist (LOCK-030 amendment 001, A1(c)).
+#
+# Why: quant_write_scope.yml skips every non-quant/* branch, so without this
+# guard a promo/* PR could smuggle changes to scripts/promote.py,
+# lib/afml/gates.py, or the workflows themselves past an operator
+# squash-merge. This check pins the promo packet to the allowlisted
+# decision-document paths (constants in scripts/ci/check_promo_branch.py)
+# and requires exactly one promotion_manifest.yaml.
+#
+# House style (registry_guard.yml): always runs on every PR to main so branch
+# protection's "required check" is always satisfied deterministically —
+# branch-relevance is decided inside the job (no workflow-level filters, no
+# skipped-check ambiguity). Non-promo head refs no-op green.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  promo_branch_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (with full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce promo/* packet allowlist
+        env:
+          # Passed via env (not inline interpolation) so a crafted branch
+          # name cannot inject into the shell.
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${HEAD_REF}" != promo/* ]]; then
+            echo "no-op: head ref '${HEAD_REF}' is not a promo/* branch."
+            exit 0
+          fi
+
+          git fetch origin "${BASE_REF}"
+
+          # stdlib-only script; the runner's python3 suffices.
+          python3 scripts/ci/check_promo_branch.py "origin/${BASE_REF}" HEAD
