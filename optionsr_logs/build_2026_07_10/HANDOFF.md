@@ -490,3 +490,31 @@ files), push, wait for checks, merge.
 2. Strikes mirror top-up (edge 2026-06-24) — the no-new-data guard SKIPs
    loop ticks until fresh OOS data lands.
 3. `proceed GATE 4 <cadence>` when the checklist above is green.
+
+## v2 derivation failure recovery (completeness patch, 2026-07-13)
+The p13b supervisor retries 20 attempts (rc=1 transients); rc=2/3 = budget
+HALT (STOP — operator re-confirmation per LOCK-048 am-001 §7). If attempts
+exhaust or the process is gone with no `done. totals=` line, relaunch is
+IDEMPOTENT (done-records resume; nothing is lost). The literal block:
+
+```bash
+nohup bash -c 'set -a; source ~/.optionsrr/.env; set +a
+export AWS_MAX_ATTEMPTS=10 AWS_RETRY_MODE=adaptive SUP_NAME=p13b_iv_surface_v2
+for i in $(seq 1 20); do
+  cd /Users/charleslyding/Documents/Projects/optionsrr
+  PYTHONPATH=/Users/charleslyding/Documents/Projects/optionsrr-runner/src \
+    /Users/charleslyding/Documents/Projects/optionsrr/.venv/bin/python \
+    /Users/charleslyding/Documents/Projects/optionsrr-runner/scripts/ingest/derive_iv_surface.py \
+    --start-month 2007-01 --end-month 2021-12 --derivation-version 2 \
+    --budget-requests 4500000 --budget-gb 90 \
+    >> /Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/build_2026_07_10/p13b_iv_surface_v2_derive.log 2>&1
+  rc=$?
+  echo "$(date "+%F %T") p13b_iv_surface_v2: attempt $i exited rc=$rc" >> /Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/build_2026_07_10/p13b_iv_surface_v2_derive.log
+  [ $rc -eq 0 ] && break; [ $rc -eq 2 ] && break; [ $rc -eq 3 ] && break
+  sleep 60
+done' > /dev/null 2>&1 &
+caffeinate -i -w $! > /dev/null 2>&1 &
+```
+
+Single-writer rule: never run two derivations concurrently (both merge the
+iv_surface universe manifest). Check `ps aux | grep derive_iv_surface` first.
