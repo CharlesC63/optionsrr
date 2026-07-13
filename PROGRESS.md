@@ -9630,6 +9630,27 @@ tests/agents/research/test_windows.py              (new, 22 tests)
 tests/agents/research/test_campaign_runner_r9_entry_shift.py  (new, 4 tests)
 tests/scripts/test_run_loop_cycle.py               (+2: derived windows wired, fail-LOUD)
 PROGRESS.md / optionsr_logs/MASTER_LOG.md
+## 2026-07-13 — P2.4 watch surface (Fugu)
+
+### What changed
+
+- Added `scripts/research/watch_cycle.sh` — a read-only operator watch surface that
+  tails, in one pane, the newest cycle transcript (launchd out/err log when the loop
+  runs at cadence, else the newest `optionsr_logs/activity/research/*.jsonl` ledger)
+  plus every quant `tool_log.jsonl` from the NEWEST cycle
+  (`optionsr_logs/research/quant_scratchpads/*/tool_log.jsonl`, grouped by spawn-stamp
+  cycle prefix so older cycles are not mixed in).
+- Pure convenience tooling: no writes, no lake reads, no LLM calls, no Python. It is a
+  dependency-free `tail`/`find`/`ls` wrapper; `--once`, `--lines N`, and `--help` modes;
+  `tail -F` follow by default. It cannot arm/halt the loop and never touches KILL/ENABLED.
+
+### Files added
+
+```
+scripts/research/watch_cycle.sh
+tests/scripts/test_watch_cycle.py
+PROGRESS.md (this entry)
+optionsr_logs/MASTER_LOG.md (P2.4 section)
 ```
 
 ### Verification
@@ -9645,3 +9666,9 @@ PROGRESS.md / optionsr_logs/MASTER_LOG.md
 
 P2.4 and P2.5 ride SEPARATE PRs. The running p13b iv_surface v2 derivation was not touched;
 `optionsr_logs/build_2026_07_10/iv_surface_validation.json` stays unstaged.
+- `bash -n scripts/research/watch_cycle.sh` — clean; ran `--help`, `--once`, `--lines`,
+  and bad-arg paths against real repo state (correctly tailed the newest activity ledger
+  + all tool_logs of the newest cycle; no writes).
+- `PYTHONPATH=src .venv/bin/pytest tests/scripts/test_watch_cycle.py -q` — 5 passed
+  (read-only invariant, newest-cycle tool_log grouping, arg validation, empty-state exit 0).
+- `.venv/bin/ruff check` / `ruff format --check` on the test file — clean.
