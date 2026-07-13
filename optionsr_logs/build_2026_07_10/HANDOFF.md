@@ -287,7 +287,7 @@ operator continues on Sakana Fugu.
   points + serialized registry append + coverage stamps + K49 debt row).
   P1.3 v1 evidence in RESEARCH_COMPLETE_EVIDENCE.md §P1.3 (17b3bd9); C-4 dry
   probe PASSED (_blocked_reason -> None, NO cycle armed).
-- **AWAITING OPERATOR MERGE (both all-green):** PR #225 (P1.5 six-dimension
+- **MERGED 2026-07-13:** PR #225 (P1.5 six-dimension
   audit harness, 24 review findings remediated, 121 new tests; supersedes
   auto-closed #224) and PR #226 (iv_surface v1 coverage stamp 2022-01-03 ->
   2026-06-24). Merge #225 then #226 (order irrelevant — disjoint files).
@@ -319,7 +319,7 @@ operator continues on Sakana Fugu.
   the tree — belongs to the v2 evidence commit), then run the FULL P1.5 audit.
 
 ## Operator items (in order)
-1. Squash-merge PR #225, then #226 (`gh pr merge <N> --repo CharlesC63/optionsrr --squash --delete-branch`).
+1. ~~Squash-merge PR #225, then #226~~ DONE 2026-07-13 (8a32010, 2194ee4).
 2. When P2.1's PR lands: hand-commit the staged LOCK-030_amendment_001
    (= GATE 3 part b) per the LOCK-048 precedent (move from _staging/, status
    -> RATIFIED, manifest append, §6 ledger row if required for amendments).
