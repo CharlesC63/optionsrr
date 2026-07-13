@@ -131,3 +131,5 @@ data/tos/
 .claude/settings.local.json
 # Personal v7.2 workflow scratch (weekly briefs, intraday scans, draft specs)
 v72_workflow/
+# P3.5: live cycle mutual-exclusion lock, local runtime state.
+optionsr_logs/research/CYCLE.lock

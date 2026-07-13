@@ -123,6 +123,31 @@ def test_llm_spend_ledger_is_mirrored(tmp_path: Path) -> None:
     assert any(k.endswith("optionsr_logs/research/llm_spend_ledger.jsonl") for k in keys)
 
 
+def test_cycles_ledger_is_mirrored(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    ledger = repo / "optionsr_logs" / "research" / "CYCLES_LEDGER.md"
+    ledger.write_text(
+        "| ts_utc | cid | disposition | event | detail |\n"
+        "|---|---|---|---|---|\n"
+        "| 2026-07-13T00:00:00Z | RECOVERY-test | CLEANED | stale_cycle_lock_removed | ok |\n",
+        encoding="utf-8",
+    )
+    fake = _StrictFakeS3()
+
+    result = mirror_artifacts(
+        repo_root=repo,
+        state_path=tmp_path / "state.json",
+        hostname="host",
+        client_factory=_make_factory(fake),
+        activity_root=tmp_path / "activity",
+        correlation_id="cid-cycles-ledger",
+    )
+
+    assert result.ok
+    keys = [c["Key"] for c in fake.calls]
+    assert any(k.endswith("optionsr_logs/research/CYCLES_LEDGER.md") for k in keys)
+
+
 def test_skip_unchanged_on_second_run(tmp_path: Path) -> None:
     repo = _make_repo(tmp_path)
     report = repo / "optionsr_logs" / "reports" / "stable.md"

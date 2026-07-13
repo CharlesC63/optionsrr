@@ -56,6 +56,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RESEARCH_DIR = _REPO_ROOT / "optionsr_logs" / "research"
 _ENABLE_FLAG = _RESEARCH_DIR / "ENABLED"
 _KILL_FILE = _RESEARCH_DIR / "KILL"
+_CYCLE_LOCK = _RESEARCH_DIR / "CYCLE.lock"
+_CYCLE_LEDGER = _RESEARCH_DIR / "CYCLES_LEDGER.md"
 _CAP_STATE = _RESEARCH_DIR / "promotion_cap_state.json"
 _LLM_BUDGET_NOTICE = _RESEARCH_DIR / "LLM_BUDGET_NOTICE.md"
 
@@ -1131,6 +1133,19 @@ def _write_monthly_llm_notice_if_needed(controls: Any, reason: str) -> None:
         pass
 
 
+def _preflight_crash_recovery() -> Any:
+    """Run the P3.5 preflight sweep (module-level seam for hermetic tests)."""
+    from optionsr.agents.research.crash_recovery import preflight_crash_recovery
+
+    return preflight_crash_recovery(
+        repo_root=_REPO_ROOT,
+        research_dir=_RESEARCH_DIR,
+        cycle_lock_path=_CYCLE_LOCK,
+        cycle_ledger_path=_CYCLE_LEDGER,
+        activity_root=_ACTIVITY_ROOT,
+    )
+
+
 def _run_army() -> int:
     """One Quant-Army cycle (LOCK-048 D1, staged): N ephemeral quants -> per-memo
     full loop cycles -> A1 on every adjudicated survivor path.
@@ -1267,75 +1282,93 @@ def main() -> int:
         print(f"research-loop: not running this tick -- {reason}")
         return 0
 
-    # A3 reject path (LOCK-030 am-001, staged): before this tick's research
-    # work, sweep for promotion PRs the operator closed without merging and
-    # park them in the retest queue. Gated by RESEARCH_PROMOTION_BRIDGE
-    # (gh-backed convenience only — never a registry write); errors inside
-    # are logged and swallowed.
-    _route_rejected_promotions()
+    # P3.5 crash recovery / mutual exclusion (before any new research state is
+    # written): remove stale dead-pid cycle locks, unstage interrupted prereg
+    # adds, and delete promo/* branches that never acquired a PR.  Each cleanup
+    # appends to CYCLES_LEDGER.md.  A live lock means another tick is already
+    # running, so this scheduled fire logs SKIPPED_LOCKED and exits cleanly.
+    recovery = _preflight_crash_recovery()
+    if not recovery.run_allowed:
+        print(f"research-loop: not running this tick -- {recovery.reason}")
+        return 0
 
-    # Armed and clear. QUANT_ARMY=1 routes to the Quant-Army path (N ephemeral
-    # quants per cycle, LOCK-048 D1 staged); otherwise the legacy single-agent
-    # cycle runs unchanged.
-    if _army_armed():
-        return _run_army()
-
-    # Wire the real team and run ONE cycle (the launchd pattern:
-    # one cycle per scheduled fire).
-    from optionsr.agents.research.loop import run_cycle
-
-    cfg = build_loop_config(enabled=True)
-
-    # Wrap the cid_factory so we can recover the cycle's correlation id in the
-    # except handler even if the exception escapes before run_cycle returns a
-    # CycleOutcome.  Falls back to "CYCLE-ERR-<uuid>" only if the factory itself
-    # never fired (e.g. exception thrown before run_cycle entered).
-    import uuid as _uuid
-
-    last_cid: list[str] = [f"CYCLE-ERR-{_uuid.uuid4().hex[:12]}"]
-    _inner_factory = cfg.cid_factory
-
-    def _capturing_factory() -> str:
-        cid = _inner_factory()
-        last_cid[0] = cid
-        return cid
-
-    cfg.cid_factory = _capturing_factory
-
+    lease = recovery.lock
     try:
-        outcome = run_cycle(cfg)
-    except Exception as exc:
-        from optionsr.lib.activity_log import log_activity
+        # A3 reject path (LOCK-030 am-001, staged): before this tick's research
+        # work, sweep for promotion PRs the operator closed without merging and
+        # park them in the retest queue. Gated by RESEARCH_PROMOTION_BRIDGE
+        # (gh-backed convenience only — never a registry write); errors inside
+        # are logged and swallowed.
+        _route_rejected_promotions()
 
-        log_activity(
-            "research.cycle_error",
-            domain="research",
-            env="research",
-            actor="research_loop",
-            correlation_id=last_cid[0],
-            activity_root=_ACTIVITY_ROOT,
-            error_type=type(exc).__name__,
-            error=str(exc)[:500],
-        )
+        # Armed and clear. QUANT_ARMY=1 routes to the Quant-Army path (N ephemeral
+        # quants per cycle, LOCK-048 D1 staged); otherwise the legacy single-agent
+        # cycle runs unchanged.
+        if _army_armed():
+            return _run_army()
+
+        # Wire the real team and run ONE cycle (the launchd pattern:
+        # one cycle per scheduled fire).
+        from optionsr.agents.research.loop import run_cycle
+
+        cfg = build_loop_config(enabled=True)
+
+        # Wrap the cid_factory so we can recover the cycle's correlation id in the
+        # except handler even if the exception escapes before run_cycle returns a
+        # CycleOutcome.  Falls back to "CYCLE-ERR-<uuid>" only if the factory itself
+        # never fired (e.g. exception thrown before run_cycle entered).
+        import uuid as _uuid
+
+        last_cid: list[str] = [f"CYCLE-ERR-{_uuid.uuid4().hex[:12]}"]
+        _inner_factory = cfg.cid_factory
+
+        def _capturing_factory() -> str:
+            cid = _inner_factory()
+            last_cid[0] = cid
+            return cid
+
+        cfg.cid_factory = _capturing_factory
+
+        try:
+            outcome = run_cycle(cfg)
+        except Exception as exc:
+            from optionsr.lib.activity_log import log_activity
+
+            log_activity(
+                "research.cycle_error",
+                domain="research",
+                env="research",
+                actor="research_loop",
+                correlation_id=last_cid[0],
+                activity_root=_ACTIVITY_ROOT,
+                error_type=type(exc).__name__,
+                error=str(exc)[:500],
+            )
+            print(
+                f"research-loop: CYCLE ERROR -- cid={last_cid[0]} {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+            raise
+
         print(
-            f"research-loop: CYCLE ERROR -- cid={last_cid[0]} {type(exc).__name__}: {exc}",
-            file=sys.stderr,
+            f"research-loop: cycle complete -- stage={outcome.stage} "
+            f"cid={outcome.correlation_id}"
         )
-        raise
+        if outcome.hypothesis is not None:
+            print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
 
-    print(f"research-loop: cycle complete -- stage={outcome.stage} cid={outcome.correlation_id}")
-    if outcome.hypothesis is not None:
-        print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
+        # Mirror evidence artifacts to S3 (best-effort; failure never changes return value).
+        try:
+            _mirror_after_cycle(outcome.correlation_id)
+        except Exception:
+            # Belt-and-suspenders: _mirror_after_cycle must never raise, but if a
+            # monkeypatched stub or future regression does, we still return 0.
+            pass
 
-    # Mirror evidence artifacts to S3 (best-effort; failure never changes return value).
-    try:
-        _mirror_after_cycle(outcome.correlation_id)
-    except Exception:
-        # Belt-and-suspenders: _mirror_after_cycle must never raise, but if a
-        # monkeypatched stub or future regression does, we still return 0.
-        pass
-
-    return 0
+        return 0
+    finally:
+        if lease is not None:
+            lease.release()
 
 
 if __name__ == "__main__":
