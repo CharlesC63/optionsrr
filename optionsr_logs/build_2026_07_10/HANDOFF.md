@@ -404,3 +404,89 @@ config/data_coverage.yaml iv_surface coverage_start to 2007-01-03 + commit the
 regenerated iv_surface_validation.json, THEN run the FULL P1.5 audit:
 `PYTHONPATH=src python scripts/audit_research_lake.py` — exit 0 (not 2) is the
 GATE 4 prerequisite. Do not disturb the running derivation.
+
+---
+
+# SESSION-7 HANDOFF (2026-07-13) — P2 COMPLETE; the full remaining plan to GATE 5
+
+**Bootstrap for any fresh session:** CLAUDE.md session-start reads (items 1-7)
+→ optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md → THIS section. §SESSION-5's
+harness-portability note applies to non-Claude harnesses (manual ruff,
+PROGRESS.md by discipline, P21_BUILD_AGENT_SPECS.js is a read-only spec).
+
+## Position
+P0 ✓ · P1 ✓ (two event-driven items below) · **P2 ✓ COMPLETE**: P2.1 #227,
+P2.2 #228, P2.3 #229, P2.4 #230, P2.5 #231 all squash-merged; GATE 3 fully
+closed (LOCK-048 am-001 + LOCK-030 am-001 both RATIFIED); promo_branch_guard
+is the 9th required check in ruleset 16496621. Working tree: the ONLY
+intentional local modification is
+optionsr_logs/build_2026_07_10/iv_surface_validation.json (never stage it —
+it rides the v2 evidence commit).
+
+## BUILD QUEUE (Fugu; one PR per unit, stop at each PR)
+1. **P3.3 — monthly budget rail (MUST merge before any arming):** durable
+   spend ledger optionsr_logs/research/llm_spend_ledger.jsonl appended per
+   LLM TURN (crashed cycles still count — the dominant historical failure
+   mode); monthly ceiling check at cycle preflight (default $300-equivalent);
+   breach -> refuse to arm + operator notice; month boundary = calendar
+   month; the ledger NEVER resets (rolling sums).
+2. **P3.5 — crash recovery (MUST merge before any arming):** cycle preflight
+   cleans orphan state from a dead prior tick — stale flock with dead pid,
+   staged-but-uncommitted prereg entries, orphan promo/* branches without
+   PRs — logging each cleanup to the cycle ledger.
+3. **P3.2 — cycle ledger:** every tick appends one row (cid, admits, halts,
+   budget, disposition incl. SKIPPED/CRASHED) to
+   optionsr_logs/research/CYCLES_LEDGER.md; artifacts auto-mirror post-cycle.
+4. **P3.4 — retest re-entry:** parked FAIL-PROVISIONAL / blocked-on-data
+   hypotheses re-enter when their recorded coverage lands (window_covered +
+   the P1.4 alias registry); multiplicity through the LOCK-035 family counts.
+5. **P3.1 — arming: DO NOT EXECUTE without the operator's literal
+   `proceed GATE 4 <cadence>`.** When (and only when) received: launchd plist
+   ONLY (cron forbidden), wrapped in caffeinate -i, cycle flock (R11),
+   ENABLED flag + KILL file honored per LLM turn, promotion held (R6'),
+   no-new-data guard (coverage not advanced since last as-of -> tick logs
+   SKIPPED and exits).
+
+## EVENT-DRIVEN (whichever session is live when it fires)
+When p13b_iv_surface_v2 exits rc=0 (log p13b_iv_surface_v2_derive.log; ~4,300/
+12,252 at 2026-07-13 12:30, ETA ~1 day if the Mac stays awake): (a) append v2
+evidence (manifest counts by derivation_version + budget line + sha256) to
+RESEARCH_COMPLETE_EVIDENCE.md; (b) re-stamp config/data_coverage.yaml
+iv_surface coverage_start -> "2007-01-03" (small PR); (c) commit the
+regenerated iv_surface_validation.json with the evidence; (d) run the FULL
+P1.5 audit: `PYTHONPATH=src python scripts/audit_research_lake.py` — **exit 0
+required** (2 = PASS-WITH-SKIPS does NOT satisfy GATE 4); commit the
+DATA_AUDIT_703_<date>/ artifacts; failures become repair items, fix + re-run.
+
+## GATE 4 checklist (operator hard stop)
+P1.5 audit PASS (exit 0) ✧ P3.3 merged ✧ P3.5 merged ✧ P2.1 bridge merged ✓ ✧
+branch protection verified ✓ (ruleset 16496621, 9 checks). THEN the operator
+replies `proceed GATE 4 <cadence>` (recommend daily) and P3.1 arms.
+
+## GATE 5 / P4 (the finish line)
+The armed loop produces a survivor -> the bridge opens promo/<key> with the
+complete memo packet -> operator squash-merges via the GitHub WEB UI (the
+web-flow signature is the operator-identity artifact; verify with
+`git log --show-signature`) -> operator runs
+`PYTHONPATH=src python scripts/promote.py --slot current_paper
+--from-merged-manifest <key>` -> registry commit rides its own PR ->
+`current_paper` updated. That merge = the research side DONE
+(RESEARCH_COMPLETE DONE-LINE 6). Reject path: close the promo PR with a
+comment; the loop routes it to the retest queue next cycle.
+
+## Operator self-serve merge protocol (no Claude session needed)
+For each Fugu PR: `gh pr checks <N>` (all pass) + `gh pr diff <N> --name-only`
+(scope sanity: no models/registry.yaml, no decisions/**, no gates.py) ->
+`gh pr merge <N> --repo CharlesC63/optionsrr --squash --delete-branch`.
+GOTCHA (learned on #230/#231): two open PRs that both append PROGRESS.md /
+MASTER_LOG.md conflict after the first merges — resolve by merging origin/main
+into the second branch keeping BOTH sides of each conflict hunk (append-only
+files), push, wait for checks, merge.
+
+## Operator standing items
+1. Re-mirror the 83 truncated strike-day zips; re-stamp
+   config/truncated_strike_days.txt in the SAME PR that heals them (the P1.5
+   d1 check reconciles live sidecars against that file — drift fails).
+2. Strikes mirror top-up (edge 2026-06-24) — the no-new-data guard SKIPs
+   loop ticks until fresh OOS data lands.
+3. `proceed GATE 4 <cadence>` when the checklist above is green.
