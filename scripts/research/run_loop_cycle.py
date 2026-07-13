@@ -1146,6 +1146,79 @@ def _preflight_crash_recovery() -> Any:
     )
 
 
+def _monthly_budget_summary(controls: Any) -> str:
+    """Compact budget string for P3.2 ledger rows (best-effort)."""
+    try:
+        status = controls.llm_monthly_spend_status()
+    except Exception as exc:
+        return f"monthly_status_error={type(exc).__name__}"
+    return (
+        f"month={status.month}; known_usd={status.total_usd:.2f}; "
+        f"ceiling_usd={status.ceiling_usd:.2f}; entries={status.entries}; "
+        f"unknown_cost_entries={status.unknown_cost_entries}"
+    )
+
+
+def _append_tick_ledger(
+    *,
+    cid: str,
+    disposition: str,
+    event: str = "cycle_tick",
+    admits: int | str = "",
+    halts: int | str = "",
+    budget: str = "",
+    detail: str = "",
+) -> None:
+    """Append one P3.2 tick row; never obscure the cycle's own result."""
+    try:
+        from optionsr.agents.research.cycle_ledger import CycleLedgerRow, append_cycle_ledger_row
+
+        append_cycle_ledger_row(
+            _CYCLE_LEDGER,
+            CycleLedgerRow(
+                cid=cid,
+                admits=admits,
+                halts=halts,
+                budget=budget,
+                disposition=disposition,
+                event=event,
+                detail=detail,
+            ),
+        )
+    except Exception as exc:
+        from optionsr.lib.activity_log import log_activity
+
+        log_activity(
+            "research.cycle_ledger_error",
+            domain="research",
+            env="research",
+            actor="research_loop",
+            correlation_id=cid,
+            activity_root=_ACTIVITY_ROOT,
+            error_type=type(exc).__name__,
+            error=str(exc)[:500],
+        )
+
+
+def _disposition_for_stage(stage: str) -> str:
+    """Map CycleOutcome.stage to the P3.2 disposition vocabulary."""
+    if stage == "halted":
+        return "HALTED"
+    if stage.startswith("skipped_"):
+        return "SKIPPED"
+    if stage == "blocked":
+        return "BLOCKED"
+    if stage == "promoted":
+        return "PROMOTED"
+    if stage in {"gate_fail", "fail_provisional_data"}:
+        return "FAIL"
+    if stage == "gate_underpowered":
+        return "UNDERPOWERED"
+    if stage == "board_blocked":
+        return "BOARD_BLOCKED"
+    return stage.upper() if stage else "UNKNOWN"
+
+
 def _run_army() -> int:
     """One Quant-Army cycle (LOCK-048 D1, staged): N ephemeral quants -> per-memo
     full loop cycles -> A1 on every adjudicated survivor path.
@@ -1211,6 +1284,7 @@ def _run_army() -> int:
     print(f"quant-army: research done — {dict(summarize_spawns(spawns))}")
     print(f"quant-army: llm budget {llm_budget.snapshot()}")
 
+    outcomes: list[Any] = []
     for spawn in spawns:
         if spawn.hypothesis is None:
             continue
@@ -1218,6 +1292,7 @@ def _run_army() -> int:
             enabled=True, hypothesis_agent=PrebuiltHypothesisAgent(spawn.hypothesis)
         )
         outcome = run_cycle(cfg)
+        outcomes.append(outcome)
         print(
             f"quant-army: {spawn.stamp.quant_id} -> stage={outcome.stage} "
             f"cid={outcome.correlation_id} promoted={outcome.promoted}"
@@ -1259,6 +1334,30 @@ def _run_army() -> int:
             _mirror_after_cycle(outcome.correlation_id)
         except Exception:
             pass
+    admits = sum(1 for spawn in spawns if spawn.hypothesis is not None)
+    halts = sum(1 for spawn in spawns if spawn.halt_reason) + sum(
+        1 for outcome in outcomes if getattr(outcome, "stage", "") == "halted"
+    )
+    promoted = sum(1 for outcome in outcomes if getattr(outcome, "promoted", False))
+    stages: dict[str, int] = {}
+    for outcome in outcomes:
+        stage = str(getattr(outcome, "stage", "unknown"))
+        stages[stage] = stages.get(stage, 0) + 1
+    army_cid = f"ARMY-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    _append_tick_ledger(
+        cid=army_cid,
+        admits=admits,
+        halts=halts,
+        budget=(
+            f"cycle_calls={llm_budget.snapshot()['calls']}; "
+            f"cycle_tokens={llm_budget.snapshot()['tokens']}; "
+            f"cycle_cost_usd={llm_budget.snapshot()['cost_usd_estimate']}"
+        ),
+        disposition="PROMOTED" if promoted else ("HALTED" if halts else "COMPLETED"),
+        event="cycle_tick",
+        detail=f"quant_army; spawns={len(spawns)}; outcomes={stages}",
+    )
+    _mirror_after_cycle(army_cid)
     return 0
 
 
@@ -1276,9 +1375,21 @@ def main() -> int:
         llm_monthly_ceiling_usd=_llm_monthly_ceiling_usd(),
     )
     reason = preflight.preflight_halt_reason()
+    budget = _monthly_budget_summary(preflight)
     if reason is not None:
+        skip_cid = f"SKIP-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
         if "monthly LLM spend rail" in reason:
             _write_monthly_llm_notice_if_needed(preflight, reason)
+        _append_tick_ledger(
+            cid=skip_cid,
+            admits=0,
+            halts=1,
+            budget=budget,
+            disposition="SKIPPED" if not armed else "HALTED",
+            event="cycle_tick",
+            detail=reason,
+        )
+        _mirror_after_cycle(skip_cid)
         print(f"research-loop: not running this tick -- {reason}")
         return 0
 
@@ -1289,6 +1400,19 @@ def main() -> int:
     # running, so this scheduled fire logs SKIPPED_LOCKED and exits cleanly.
     recovery = _preflight_crash_recovery()
     if not recovery.run_allowed:
+        locked_cid = str(
+            getattr(recovery, "cid", f"LOCKED-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}")
+        )
+        _append_tick_ledger(
+            cid=locked_cid,
+            admits=0,
+            halts=1,
+            budget=budget,
+            disposition="SKIPPED_LOCKED",
+            event="cycle_tick",
+            detail=recovery.reason,
+        )
+        _mirror_after_cycle(locked_cid)
         print(f"research-loop: not running this tick -- {recovery.reason}")
         return 0
 
@@ -1305,7 +1429,21 @@ def main() -> int:
         # quants per cycle, LOCK-048 D1 staged); otherwise the legacy single-agent
         # cycle runs unchanged.
         if _army_armed():
-            return _run_army()
+            try:
+                return _run_army()
+            except Exception as exc:
+                cid = f"ARMY-ERR-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+                _append_tick_ledger(
+                    cid=cid,
+                    admits="unknown",
+                    halts=1,
+                    budget=_monthly_budget_summary(preflight),
+                    disposition="CRASHED",
+                    event="cycle_tick",
+                    detail=f"quant_army {type(exc).__name__}: {str(exc)[:300]}",
+                )
+                _mirror_after_cycle(cid)
+                raise
 
         # Wire the real team and run ONE cycle (the launchd pattern:
         # one cycle per scheduled fire).
@@ -1334,6 +1472,16 @@ def main() -> int:
         except Exception as exc:
             from optionsr.lib.activity_log import log_activity
 
+            _append_tick_ledger(
+                cid=last_cid[0],
+                admits="unknown",
+                halts=1,
+                budget=_monthly_budget_summary(preflight),
+                disposition="CRASHED",
+                event="cycle_tick",
+                detail=f"{type(exc).__name__}: {str(exc)[:300]}",
+            )
+            _mirror_after_cycle(last_cid[0])
             log_activity(
                 "research.cycle_error",
                 domain="research",
@@ -1356,6 +1504,21 @@ def main() -> int:
         )
         if outcome.hypothesis is not None:
             print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
+
+        _append_tick_ledger(
+            cid=outcome.correlation_id,
+            admits=1 if outcome.hypothesis is not None else 0,
+            halts=1 if outcome.stage == "halted" else 0,
+            budget=_monthly_budget_summary(preflight),
+            disposition=_disposition_for_stage(outcome.stage),
+            event="cycle_tick",
+            detail=(
+                f"stage={outcome.stage}; "
+                f"edge={outcome.hypothesis.edge_id if outcome.hypothesis is not None else ''}; "
+                f"promoted={outcome.promoted}; "
+                f"halt_reason={getattr(outcome, 'halt_reason', '')}"
+            ),
+        )
 
         # Mirror evidence artifacts to S3 (best-effort; failure never changes return value).
         try:

@@ -9768,3 +9768,40 @@ PROGRESS.md / optionsr_logs/MASTER_LOG.md
 - Full unscoped `ruff check` still reports the pre-existing archaeology/test lint debt outside this PR's write set; touched-file ruff is clean.
 
 The p13b iv_surface v2 derivation is still running (last observed 4900/12252 at 2026-07-13 14:40 EDT, no `done. totals=` / rc=0 yet) and was not disturbed. No P3.1 arming was executed. `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged.
+
+## 2026-07-13 — P3.2 cycle ledger PR (Fugu)
+
+### What changed
+
+- Merged P3.5 (#233) to `main`, then started the next build-queue unit: P3.2 cycle ledger.
+- Added `src/optionsr/agents/research/cycle_ledger.py`, a shared lock-serialized markdown ledger writer for `optionsr_logs/research/CYCLES_LEDGER.md` with the P3.2 columns: `cid`, `admits`, `halts`, `budget`, `disposition`, plus event/detail.
+- Wired `scripts/research/run_loop_cycle.py` so every scheduler invocation appends one tick row:
+  - disabled / budget / cap preflight halt -> `SKIPPED` or `HALTED`;
+  - live P3.5 cycle lock -> `SKIPPED_LOCKED`;
+  - normal single-agent cycle -> stage-derived disposition (`FAIL`, `PROMOTED`, `UNDERPOWERED`, `BLOCKED`, etc.);
+  - single-agent or Quant-Army exception -> `CRASHED`;
+  - Quant Army completion -> one summary row with admitted hypotheses, halt count, cycle call/token/cost budget, and outcome-stage counts.
+- Updated P3.5 crash-recovery cleanup rows to use the same P3.2 ledger schema, and kept best-effort artifact mirroring after ledger appends (including skipped/locked/crashed paths).
+- Updated `optionsr_logs/research/CYCLES_LEDGER.md` header to the P3.2 schema.
+
+### Files touched
+
+```
+optionsr_logs/research/CYCLES_LEDGER.md
+scripts/research/run_loop_cycle.py
+src/optionsr/agents/research/cycle_ledger.py
+src/optionsr/agents/research/crash_recovery.py
+tests/agents/research/test_cycle_ledger.py
+tests/scripts/test_run_loop_cycle.py
+PROGRESS.md / optionsr_logs/MASTER_LOG.md
+```
+
+### Verification
+
+- `PYTHONPATH=src .venv/bin/ruff check src/optionsr/agents/research/cycle_ledger.py src/optionsr/agents/research/crash_recovery.py scripts/research/run_loop_cycle.py tests/agents/research/test_cycle_ledger.py tests/agents/research/test_crash_recovery.py tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py` — clean.
+- `PYTHONPATH=src .venv/bin/ruff format --check src/optionsr/agents/research/cycle_ledger.py src/optionsr/agents/research/crash_recovery.py scripts/research/run_loop_cycle.py tests/agents/research/test_cycle_ledger.py tests/agents/research/test_crash_recovery.py tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py` — formatted.
+- `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py -q` — 499 passed.
+- `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` — clean.
+- `PYTHONPATH=src .venv/bin/lint-imports` — 8 contracts kept, 0 broken.
+
+The p13b iv_surface v2 derivation is still running (last observed 5100/12252 at 2026-07-13 15:33 EDT, no `done. totals=` / rc=0 yet) and was not disturbed. No P3.1 arming was executed. `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged.

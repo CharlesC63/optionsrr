@@ -1379,3 +1379,11 @@ derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
 **feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** p13b iv_surface v2 derivation still running and not disturbed; `iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged. No P3.1 arming occurred.
 
 **Verification:** touched-file ruff clean; format check clean; `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py -q` 496 passed; `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` clean. Full unscoped ruff still reports pre-existing archaeology/test lint outside this PR's write set.
+
+## 2026-07-13 — P3.2 cycle ledger PR
+
+**Code:** after operator-authorized merge of P3.5 (#233), added the P3.2 scheduler tick ledger. `optionsr_logs/research/CYCLES_LEDGER.md` now has the P3.2 schema (`cid`, `admits`, `halts`, `budget`, `disposition`, event/detail), and `run_loop_cycle.py` appends one row for disabled/budget/cap skips, live-lock skipped ticks, normal single-agent outcomes, Quant-Army summary outcomes, and CRASHED exception paths. P3.5 cleanup rows were migrated to the same ledger writer, and the research artifact mirror is invoked after ledger appends.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** p13b iv_surface v2 derivation still running and not disturbed; `iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged. No P3.1 arming occurred.
+
+**Verification:** touched-file ruff clean; format check clean; `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py -q` 499 passed; `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` clean; import-linter 8 contracts kept.
