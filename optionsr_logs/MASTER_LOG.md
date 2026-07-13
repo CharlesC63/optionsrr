@@ -1349,6 +1349,13 @@ derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
 
 **Verification:** scoped ruff on changed Python files clean; targeted affected pytest suites 88 passed plus d5/lake-conventions 21 passed/1 skipped; full `PYTHONPATH=src .venv/bin/pytest -q` 3926 passed, 13 skipped, 11 warnings; import-linter 8 contracts kept; `mypy --strict src/optionsr/contracts.py` clean.
 
+## 2026-07-13 — P2.5 window/embargo hardening PR (R9+R10)
+
+**Code:** new `src/optionsr/agents/research/windows.py` auto-derives discovery/OOS windows from the coverage registry (`config/data_coverage.yaml` `datasets:` stamps mirroring the strikes/iv_surface manifests) with CODE-CHECKED R10 embargo inequalities (`OOS_start − discovery_end >= 65d` AND `coverage_end − OOS_end >= 65d`, where 65 = MAX_TARGET_DTE_HIGH 60 + management-hold buffer 5), fail-LOUD on an unreadable/malformed/missing registry (no stale-window fall-back). `run_loop_cycle.py` retires the hardcoded `_DISCOVERY_WINDOW`/`_OOS_WINDOW` env defaults and sources windows from the derivation (env overrides may remain but are validated by the same inequalities; a partial override is a config error). `campaign_runner.py` implements R9 in code: EOD-derived triggers enter at t+1 (holiday-naive weekday shift on the sim entry date; signal date still drives windows/dedup/edges/event_times).
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains intentionally uncommitted-modified for the p13b iv_surface v2 evidence commit and was not staged.
+
+**Verification:** full `PYTHONPATH=src .venv/bin/pytest -q` 3952 passed / 13 skipped / 11 warnings (+26 new tests, no regressions); ruff clean; import-linter 8 contracts kept; mypy --strict contracts clean. Real-registry derivation: discovery 2022-01-03→2025-02-14, OOS 2025-04-21→2026-04-20 (embargo 66d, tail 65d).
 ## 2026-07-13 — P2.4 watch surface PR
 
 **Code:** added `scripts/research/watch_cycle.sh`, a read-only operator watch surface that tails the newest cycle transcript (launchd log or newest research activity ledger) + every quant `tool_log.jsonl` of the newest cycle (grouped by spawn-stamp cycle prefix). Pure convenience tooling: no writes, no lake reads, no LLM/Python. `--once` / `--lines N` / `--help`; `tail -F` follow default. Added `tests/scripts/test_watch_cycle.py` (5 hermetic tests).

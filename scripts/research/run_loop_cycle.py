@@ -107,16 +107,40 @@ def _date_env(name: str, default: dt.date) -> dt.date:
     return dt.date.fromisoformat(raw)
 
 
-# Discovery + disjoint-OOS windows over the lake (coverage 2023->2026; summaries
-# end 2025). Operator-tunable via env. Disjoint in both directions (#113).
-_DISCOVERY_WINDOW = (
-    _date_env("RESEARCH_DISCOVERY_START", dt.date(2023, 1, 1)),
-    _date_env("RESEARCH_DISCOVERY_END", dt.date(2024, 6, 30)),
-)
-_OOS_WINDOW = (
-    _date_env("RESEARCH_OOS_START", dt.date(2024, 7, 1)),
-    _date_env("RESEARCH_OOS_END", dt.date(2025, 6, 30)),
-)
+# Discovery + disjoint-OOS windows (P2.5, R9+R10): AUTO-DERIVED from the coverage
+# registry (config/data_coverage.yaml datasets: block, which mirrors the
+# strikes/iv_surface coverage manifests) with CODE-CHECKED embargo inequalities,
+# NOT hardcoded env defaults. ``optionsr.agents.research.windows.resolve_windows``
+# derives (or validates an all-four env override against) the SAME R10
+# inequalities and fails LOUD if the registry is unreadable or a window would
+# leak a label across the discovery/OOS boundary — never a stale-window
+# fall-back. Resolution is deferred to first use (module import must stay
+# side-effect-free for the hermetic script-loader tests) and cached per process.
+_WINDOWS_HOLDER: list[Any] = []
+
+
+def _loop_windows() -> Any:
+    """The process's resolved :class:`windows.Windows` (derived or env-override).
+
+    Cached after the first call. Raises ``windows.WindowDerivationError`` (a
+    fail-LOUD subclass of RuntimeError) if the registry is unreadable or the
+    windows violate the R10 inequalities; the caller (the armed cycle) surfaces
+    it as a cycle error rather than mining a stale window.
+    """
+    if not _WINDOWS_HOLDER:
+        from optionsr.agents.research.windows import resolve_windows
+
+        _WINDOWS_HOLDER.append(resolve_windows(_COVERAGE_REGISTRY_PATH))
+    return _WINDOWS_HOLDER[0]
+
+
+def _discovery_window() -> tuple[dt.date, dt.date]:
+    return _loop_windows().discovery
+
+
+def _oos_window() -> tuple[dt.date, dt.date]:
+    return _loop_windows().oos
+
 
 _LOCAL_ORATS_MIRROR = _REPO_ROOT / "data" / "cache" / "orats_lake"
 _LOCAL_MASSIVE_BARS_MIRROR = _REPO_ROOT / "data" / "cache" / "massive_bars"
@@ -528,6 +552,16 @@ def _month_end(month_start: dt.date) -> dt.date:
     return dt.date(month_start.year, month_start.month + 1, 1) - dt.timedelta(days=1)
 
 
+# Defensive fallback span for the inventory samplers ONLY: used when a dataset
+# HAS local partitions but none carry a parseable date (a pathological mirror
+# state). The returned sample window is always intersected with the resolved
+# discovery window by the stat clamps below, so a deliberately wide span here
+# reduces to exactly the discovery window — this keeps the pure samplers free of
+# any window-resolution side effect (the P2.3 sampler unit tests call them
+# directly and must not trigger coverage-registry reads).
+_SAMPLER_FALLBACK_WINDOW: tuple[dt.date, dt.date] = (dt.date(2007, 1, 1), dt.date(2035, 1, 1))
+
+
 def _representative_orats_sample(dataset: str, universe: tuple[str, ...]) -> _RepresentativeSample:
     """Choose a local-mirror ORATS ticker/window for inventory stats.
 
@@ -554,7 +588,7 @@ def _representative_orats_sample(dataset: str, universe: tuple[str, ...]) -> _Re
         dates = [d for p in parts if (d := _parse_partition_date(p)) is not None]
         if not dates:
             return _RepresentativeSample(
-                ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local"
+                ticker, _SAMPLER_FALLBACK_WINDOW[0], _SAMPLER_FALLBACK_WINDOW[1], "local"
             )
         return _RepresentativeSample(ticker, min(dates), _month_end(max(dates)), "local")
 
@@ -570,7 +604,9 @@ def _representative_orats_sample(dataset: str, universe: tuple[str, ...]) -> _Re
     _count, ticker, parts = max(candidates, key=lambda item: (item[0], item[1]))
     dates = [d for p in parts if (d := _parse_partition_date(p)) is not None]
     if not dates:
-        return _RepresentativeSample(ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local")
+        return _RepresentativeSample(
+            ticker, _SAMPLER_FALLBACK_WINDOW[0], _SAMPLER_FALLBACK_WINDOW[1], "local"
+        )
     return _RepresentativeSample(ticker, min(dates), _month_end(max(dates)), "local")
 
 
@@ -591,7 +627,7 @@ def _representative_bars_sample(universe: tuple[str, ...]) -> _RepresentativeSam
         years = [d.year for p in parts if (d := _parse_partition_date(p)) is not None]
         if not years:
             return _RepresentativeSample(
-                ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local"
+                ticker, _SAMPLER_FALLBACK_WINDOW[0], _SAMPLER_FALLBACK_WINDOW[1], "local"
             )
         return _RepresentativeSample(
             ticker, dt.date(min(years), 1, 1), dt.date(max(years), 12, 31), "local"
@@ -609,7 +645,9 @@ def _representative_bars_sample(universe: tuple[str, ...]) -> _RepresentativeSam
     _count, ticker, parts = max(candidates, key=lambda item: (item[0], item[1]))
     years = [d.year for p in parts if (d := _parse_partition_date(p)) is not None]
     if not years:
-        return _RepresentativeSample(ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local")
+        return _RepresentativeSample(
+            ticker, _SAMPLER_FALLBACK_WINDOW[0], _SAMPLER_FALLBACK_WINDOW[1], "local"
+        )
     return _RepresentativeSample(
         ticker, dt.date(min(years), 1, 1), dt.date(max(years), 12, 31), "local"
     )
@@ -637,7 +675,9 @@ def _make_inventory_fn() -> Callable[[], Any]:
             n=len(s),
         )
 
-    def _lake_stats(chain_universe: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    def _lake_stats(
+        chain_universe: tuple[str, ...], discovery: tuple[dt.date, dt.date]
+    ) -> dict[str, dict[str, Any]]:
         import pandas as pd
 
         from optionsr.data.orats_lake import DATASETS, load_iv
@@ -651,8 +691,8 @@ def _make_inventory_fn() -> Callable[[], Any]:
                 df = load_iv(
                     sample.ticker,
                     dataset,
-                    start=max(_DISCOVERY_WINDOW[0], sample.start),
-                    end=min(_DISCOVERY_WINDOW[1], sample.end),
+                    start=max(discovery[0], sample.start),
+                    end=min(discovery[1], sample.end),
                     out_uri=f"file://{_LOCAL_ORATS_MIRROR}",
                     cache_dir=None,
                 )
@@ -670,7 +710,9 @@ def _make_inventory_fn() -> Callable[[], Any]:
                 out[dataset] = cols
         return out
 
-    def _system_stats(chain_universe: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    def _system_stats(
+        chain_universe: tuple[str, ...], discovery: tuple[dt.date, dt.date]
+    ) -> dict[str, dict[str, Any]]:
         import pandas as pd
 
         from optionsr.data.massive_bars_lake import load_adjusted_bars
@@ -721,8 +763,8 @@ def _make_inventory_fn() -> Callable[[], Any]:
                 df = load_system_scores(
                     sample.ticker,
                     dataset,
-                    start=max(_DISCOVERY_WINDOW[0], sample.start),
-                    end=min(_DISCOVERY_WINDOW[1], sample.end),
+                    start=max(discovery[0], sample.start),
+                    end=min(discovery[1], sample.end),
                     bars_loader=_local_bars_loader,
                 )
             except Exception:
@@ -739,6 +781,11 @@ def _make_inventory_fn() -> Callable[[], Any]:
         from optionsr.agents.research.generated_hypothesis import build_runnable_inventory
         from optionsr.data.massive_bars_lake import load_raw_bars
         from optionsr.data.universe import resolve_liquid_chain_universe
+
+        # P2.5: windows are auto-derived from the coverage registry (R10),
+        # fail-LOUD; resolved once and shared by the universe as-of date, the
+        # stat clamps, and the inventory builder.
+        discovery, oos = _discovery_window(), _oos_window()
 
         def _local_raw_bars(tickers: list[str], *, start: dt.date, end: dt.date) -> Any:
             return load_raw_bars(
@@ -758,16 +805,16 @@ def _make_inventory_fn() -> Callable[[], Any]:
         # operator's local Massive mirror; the only S3 read left here is the
         # chain-universe manifest when the per-cycle cache is stale.
         chain_universe = resolve_liquid_chain_universe(
-            on_date=_DISCOVERY_WINDOW[1],
+            on_date=discovery[1],
             cache_path=_RESEARCH_DIR / "liquid_universe.json",
             bars_loader=_local_raw_bars,
         )
         chain_tuple = tuple(sorted(chain_universe))
         return build_runnable_inventory(
-            discovery_window=_DISCOVERY_WINDOW,
-            oos_window=_OOS_WINDOW,
-            lake_stats_fn=lambda: _lake_stats(chain_tuple),
-            system_stats_fn=lambda: _system_stats(chain_tuple),
+            discovery_window=discovery,
+            oos_window=oos,
+            lake_stats_fn=lambda: _lake_stats(chain_tuple, discovery),
+            system_stats_fn=lambda: _system_stats(chain_tuple, discovery),
             chain_universe=chain_tuple,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             cache_path=_COLUMN_STATS_CACHE,
@@ -949,6 +996,14 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
 
     _gen_count, _gen_increment = _make_generated_family_seams()
 
+    # P2.5 (R9+R10): auto-derive the discovery/OOS windows from the coverage
+    # registry (fail-LOUD; env overrides validated by the same inequalities).
+    # Resolved ONCE here and shared by the campaign runner, the hypothesis
+    # agent, and (when generative) the inventory sampler, so every consumer sees
+    # the identical embargo-checked windows.
+    _windows = _loop_windows()
+    discovery_window, oos_window = _windows.discovery, _windows.oos
+
     reviewers = {
         role: ClaudeBoardReviewer(agent_prompt_dir=_AGENT_PROMPT_DIR, audits_dir=_AUDITS_DIR)
         for role in ("auditor", "tester", "risk")
@@ -971,8 +1026,8 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
             charter_path=_CHARTER_PATH,
             generative=_generative,
             inventory_fn=_make_inventory_fn() if _generative else None,
-            discovery_window=_DISCOVERY_WINDOW,
-            oos_window=_OOS_WINDOW,
+            discovery_window=discovery_window,
+            oos_window=oos_window,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             generated_registry_path=_GENERATED_EDGES_REGISTRY,
             backlog_append_path=_BACKLOG_PATH,
@@ -983,8 +1038,8 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
             activity_root=_ACTIVITY_ROOT,
         ),
         campaign_runner=EdgeCampaignRunner(
-            discovery_window=_DISCOVERY_WINDOW,
-            oos_window=_OOS_WINDOW,
+            discovery_window=discovery_window,
+            oos_window=oos_window,
             artifact_dir=_ARTIFACT_DIR,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
         ),
@@ -1077,6 +1132,11 @@ def _run_army() -> int:
         max_calls=int(os.environ.get("QUANT_ARMY_MAX_LLM_CALLS", "120")),
         max_tokens=int(os.environ.get("QUANT_ARMY_MAX_LLM_TOKENS", "1500000")),
     )
+    # P2.5 (R9+R10): the quant army sees the SAME auto-derived, embargo-checked
+    # windows as the campaign runner it feeds (fail-LOUD on an unreadable
+    # registry — an army cycle must not mine a stale window either).
+    _windows = _loop_windows()
+    discovery_window, oos_window = _windows.discovery, _windows.oos
     inventory_raw = _make_inventory_fn()
     _inventory_holder: list[Any] = []
 
@@ -1095,8 +1155,8 @@ def _run_army() -> int:
             retest_queue_path=_RETEST_QUEUE_PATH,
             cemetery_lifts_path=_CEMETERY_LIFTS_PATH,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
-            discovery_window=_DISCOVERY_WINDOW,
-            oos_window=_OOS_WINDOW,
+            discovery_window=discovery_window,
+            oos_window=oos_window,
             inventory_fn=_shared_inventory,
             backlog=backlog,
             generated_registry_path=_GENERATED_EDGES_REGISTRY,

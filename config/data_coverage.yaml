@@ -19,7 +19,13 @@ last_updated: "2026-07-12"
 owner: "Lead-Runtime"
 
 # Dataset-level coverage notes (additive; the gap-registry consumer
-# data_coverage.py reads only `gaps:` and ignores this block).
+# data_coverage.py reads only `gaps:` and ignores this block. The
+# `coverage_start`/`coverage_end` stamps below are ALSO consumed (read-only) by
+# the P2.5 window derivation (optionsr.agents.research.windows.resolve_windows):
+# they mirror the strikes/iv_surface coverage manifests and bound the standing
+# loop's auto-derived discovery/OOS windows with the R10 embargo inequalities.
+# Keep the iv_surface/strikes/bars stamps ISO-dated and start<=end — window
+# derivation fails LOUD on a missing/inverted binding-dataset stamp.
 datasets:
   iv_surface:
     # Chain-DERIVED from the transcoded strikes lake (LOCK-048 am-001 A3, P1.3).
