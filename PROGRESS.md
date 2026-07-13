@@ -9585,3 +9585,35 @@ exclude.
 - `PYTHONPATH=src .venv/bin/pytest tests/agents/research/test_quant_army.py tests/scripts/test_run_loop_cycle.py tests/sleeves/test_system_registry.py tests/agents/research/test_campaign_runner_system_seam.py tests/agents/research/test_edge_backlog.py -q` — 88 passed.
 - `PYTHONPATH=src .venv/bin/pytest tests/data/audit/test_d5_recon.py tests/data/test_lake_conventions.py -q` — 21 passed, 1 skipped.
 - `PYTHONPATH=src .venv/bin/pytest -q` — 3926 passed, 13 skipped, 11 warnings after the live-S3 stub guard fix.
+
+## 2026-07-13 — P2.4 watch surface (Fugu)
+
+### What changed
+
+- Added `scripts/research/watch_cycle.sh` — a read-only operator watch surface that
+  tails, in one pane, the newest cycle transcript (launchd out/err log when the loop
+  runs at cadence, else the newest `optionsr_logs/activity/research/*.jsonl` ledger)
+  plus every quant `tool_log.jsonl` from the NEWEST cycle
+  (`optionsr_logs/research/quant_scratchpads/*/tool_log.jsonl`, grouped by spawn-stamp
+  cycle prefix so older cycles are not mixed in).
+- Pure convenience tooling: no writes, no lake reads, no LLM calls, no Python. It is a
+  dependency-free `tail`/`find`/`ls` wrapper; `--once`, `--lines N`, and `--help` modes;
+  `tail -F` follow by default. It cannot arm/halt the loop and never touches KILL/ENABLED.
+
+### Files added
+
+```
+scripts/research/watch_cycle.sh
+tests/scripts/test_watch_cycle.py
+PROGRESS.md (this entry)
+optionsr_logs/MASTER_LOG.md (P2.4 section)
+```
+
+### Verification
+
+- `bash -n scripts/research/watch_cycle.sh` — clean; ran `--help`, `--once`, `--lines`,
+  and bad-arg paths against real repo state (correctly tailed the newest activity ledger
+  + all tool_logs of the newest cycle; no writes).
+- `PYTHONPATH=src .venv/bin/pytest tests/scripts/test_watch_cycle.py -q` — 5 passed
+  (read-only invariant, newest-cycle tool_log grouping, arg validation, empty-state exit 0).
+- `.venv/bin/ruff check` / `ruff format --check` on the test file — clean.
