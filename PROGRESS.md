@@ -9805,3 +9805,100 @@ PROGRESS.md / optionsr_logs/MASTER_LOG.md
 - `PYTHONPATH=src .venv/bin/lint-imports` — 8 contracts kept, 0 broken.
 
 The p13b iv_surface v2 derivation is still running (last observed 5100/12252 at 2026-07-13 15:33 EDT, no `done. totals=` / rc=0 yet) and was not disturbed. No P3.1 arming was executed. `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged.
+
+## 2026-07-13 — P3.4 retest re-entry PR (Fugu)
+
+### What changed
+
+P3.4 is the last build-queue unit before GATE 4. It closes the ONE remaining
+re-entry hole in the coverage-aware disposition machinery that PR-DATA-TRUST-048
+(#157) built: a gate FAIL on a KNOWN gap already routed to the retest queue and
+re-armed autonomously (FAIL-PROVISIONAL), but a **blocked-on-data** hypothesis
+(trigger column absent from the lake) was only logged to `discovery_inbox.md` —
+a human-only surface with no autonomous re-entry and no skip, so it re-proposed
+and re-blocked every cycle (the red-team "the inbox does NOT drain itself"
+finding, `plan_redteam_findings.json` §window-freeze / §identity).
+
+- **`campaign_runner.py`** — a blocked-on-data result (missing trigger column,
+  single-threshold AND grid paths) now carries a coverage report via the new
+  `_blocked_coverage_report(spec)`, which returns the deterministic
+  `windows_fully_covered` verdict **only when the KNOWN-GAP REGISTRY positively
+  records a gap** for the edge's dataset over its windows (registry-only; a
+  wholly-absent column has no meaningful per-column `*_coverage_end` tripwire).
+  UNKNOWN/covered → `None` (unchanged discovery-inbox path). This is the same
+  predicate the FAIL path uses, so both dispositions share ONE re-arm rule.
+- **`loop.py`** — the blocked branch (5b) now parks re-armable blocks in the
+  retest queue as **BLOCKED-PROVISIONAL** (new stage `blocked_provisional_data`,
+  event `research.blocked_provisional_data`) when `coverage.covered is False` and
+  a queue is wired; otherwise it takes the pre-P3.4 discovery-inbox path exactly.
+  Parking is factored into `_park_provisional_retest(...)`, a single seam BOTH
+  provisional dispositions now share (the FAIL branch was refactored onto it,
+  behavior byte-identical — regression-pinned). The existing skip-set fold
+  (`pending_retest_edge_ids`) already covers the new entries: a parked blocked
+  edge is skipped until its recorded coverage lands, then re-enters and runs the
+  FULL campaign — no re-block churn, no duplicate entries.
+- **`retest_queue.py`** — `append_retest_entry` gained an optional `stamped=`
+  label (default `"FAIL-PROVISIONAL (data coverage)"`, unchanged for every prior
+  caller). Re-arm keys ONLY on `retest_condition` (datasets × universe × window)
+  via the fail-closed `data_coverage.window_covered`, so the label never touches
+  the re-arm math.
+- **`types.py` / `reports.py` / `memo/composer.py` / `run_loop_cycle.py`** —
+  the new stage is threaded through the CycleOutcome doc, the edge-report and
+  quant-memo outcome lines, and the P3.2 cycle-ledger disposition map
+  (`blocked_provisional_data` → `BLOCKED`).
+
+### Multiplicity (LOCK-035) & the P1.4 alias liveness limit
+
+- **Multiplicity is honest.** The blocked-provisional return happens at step 5b —
+  BEFORE the LOCK-035 generated-family count read (5c) and increment (7b) — so an
+  un-adjudicated blocked edge never inflates the family floor (pinned by
+  `test_blocked_provisional_returns_before_family_count_read`, which wires
+  raise-if-called family seams). When the edge later re-enters via the queue and
+  actually runs the gate, multiplicity flows through the family counts exactly as
+  any other gated retest.
+- **GEN-h3 disclosure (honest choice, per GATE 3 C-4).** The one admitted
+  generated edge `GEN-h3-elevated-iv-downdrift-pdv` triggers on
+  `cores.atm_iv_30d`. `cores` is FROZEN (LOCK-048 am-001 A2) and is deliberately
+  NOT recorded in `config/data_coverage.yaml` `gaps:`, so `_blocked_coverage_report`
+  returns `None` for it → the GEN-h3 class stays in the **discovery inbox** and
+  re-enters via a **fresh `iv_surface`-vocabulary proposal**, NOT via a cores
+  retest that `window_covered` (fail-closed on the frozen name) could never
+  re-arm. This is the honest choice the P1.4 alias registry documents as its
+  liveness limitation (`column_aliases.py`): the three `atm_iv_{30,60,90}d`
+  columns are alias-folded for MORATORIUM purposes (a fresh iv_surface proposal
+  still collides with GEN-h3's occupied key and owes an acknowledgment), but
+  datasets are NOT blanket-aliased for the re-arm/lift direction. P3.4 does not
+  blanket-alias dataset names; it re-arms only edges whose recorded dataset the
+  registry can actually advance (e.g. `monies_forecast` — EDGE-01).
+
+### Files touched
+
+```
+src/optionsr/agents/research/loop.py
+src/optionsr/agents/research/campaign_runner.py
+src/optionsr/agents/research/retest_queue.py
+src/optionsr/agents/research/types.py
+src/optionsr/agents/research/reports.py
+src/optionsr/agents/research/memo/composer.py
+scripts/research/run_loop_cycle.py
+tests/agents/research/test_loop_blocked_reentry.py   (new, 7 tests)
+tests/agents/research/test_campaign_runner.py        (+3 tests)
+tests/agents/research/test_retest_queue.py           (+1 test)
+PROGRESS.md / optionsr_logs/MASTER_LOG.md
+```
+
+### Verification
+
+- `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research tests/scripts/test_run_loop_cycle.py -q` — 488 passed (+11 new; no regressions).
+- Full `PYTHONPATH=src .venv/bin/python -m pytest -q` — 3992 passed, 13 skipped (no regressions).
+- Scoped `ruff check` + `ruff format --check` on all touched Python files — clean / already-formatted.
+- `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` — clean.
+- `PYTHONPATH=src .venv/bin/lint-imports` — 8 contracts kept, 0 broken. (Non-strict mypy on the touched research modules adds ZERO net-new errors vs origin/main; loop.py's pre-existing `object`-index debt drops 6→4 via the typed `_park_provisional_retest` helper.)
+
+This is the LAST build-queue unit. After P3.4 the build queue is EMPTY: P3.1
+arming is NOT touched (it waits on the operator's literal `proceed GATE 4
+<cadence>`); the p13b iv_surface v2 derivation (event-driven, §SESSION-7) is
+still running (last observed 5500/12252 at 2026-07-13 17:23 EDT, no `done.
+totals=` / rc=0 yet) and was NOT disturbed. No P3.1 arming was executed.
+`optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains reserved for
+the v2 evidence path and was not staged.

@@ -37,6 +37,11 @@ _OUTCOME_LINES: dict[str, str] = {
     "gate_underpowered": "UNDERPOWERED (n_events below minBTL; NOT cemeteried, no advancement).",
     "board_blocked": "BLOCKED by the Board (gate cleared but not a unanimous PASS) — needs human review.",
     "blocked": "BLOCKED-ON-DATA (trigger data not in the historical store) — logged to discovery_inbox.",
+    "blocked_provisional_data": (
+        "BLOCKED-PROVISIONAL (data coverage): the trigger data was absent over windows "
+        "overlapping KNOWN data gaps — routed to the RETEST QUEUE, NOT the discovery inbox; "
+        "re-enters automatically when the recorded coverage lands (P3.4)."
+    ),
 }
 
 _NEXT_STEP: dict[str, str] = {
@@ -52,6 +57,9 @@ _NEXT_STEP: dict[str, str] = {
     "board_blocked": "Route to human review; resolve the Board's dissent before reconsidering.",
     "blocked": "Eligible again once the trigger data (or the structure's simulator) lands; "
     "no fabricated test was run.",
+    "blocked_provisional_data": "No re-proposal until the recorded coverage gaps close "
+    "(harvest PRs update config/data_coverage.yaml); the edge re-enters through the retest "
+    "queue and runs the FULL campaign once the absent data lands.",
 }
 
 

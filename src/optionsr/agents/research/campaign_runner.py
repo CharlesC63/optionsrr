@@ -241,6 +241,7 @@ class EdgeCampaignRunner:
                 BLOCKED_DATA,
                 f"trigger column {spec.dataset}.{spec.trigger_column} not in {source} "
                 f"for any ticker in {_universe_repr(spec.universe)}: blocked-on-data",
+                coverage=self._blocked_coverage_report(spec),
             )
 
         # 2. split into discovery / disjoint-OOS by trade_date.
@@ -408,6 +409,7 @@ class EdgeCampaignRunner:
                     BLOCKED_DATA,
                     f"trigger column {spec.dataset}.{spec.trigger_column} not in {source} "
                     f"for any ticker in {_universe_repr(spec.universe)}: blocked-on-data",
+                    coverage=self._blocked_coverage_report(spec),
                 )
             disc = self._slice(triggers, self._discovery)
             oos = self._slice(triggers, self._oos)
@@ -753,7 +755,13 @@ class EdgeCampaignRunner:
         return None
 
     def _blocked_result(
-        self, hypothesis: Hypothesis, correlation_id: str, status: str, reason: str
+        self,
+        hypothesis: Hypothesis,
+        correlation_id: str,
+        status: str,
+        reason: str,
+        *,
+        coverage: dict[str, object] | None = None,
     ) -> CampaignResult:
         return CampaignResult(
             hypothesis_id=hypothesis.hypothesis_id,
@@ -770,7 +778,45 @@ class EdgeCampaignRunner:
             cells=[],
             status=status,
             blocked_reason=reason,
+            coverage=coverage,
         )
+
+    def _blocked_coverage_report(self, spec: EdgeSpec) -> dict[str, object] | None:
+        """P3.4 blocked-on-data coverage: is the missing column a KNOWN gap?
+
+        A trigger column absent from the lake is only routed to the retest queue
+        (BLOCKED-PROVISIONAL, re-armable) when the KNOWN-GAP REGISTRY positively
+        records a gap for this edge's dataset over its windows — the same
+        deterministic predicate the FAIL-PROVISIONAL path uses
+        (:func:`data_coverage.windows_fully_covered`), so both dispositions share
+        one re-arm rule. Sourced from the registry ALONE (empty runtime attrs): a
+        wholly-absent column has no meaningful per-column ``*_coverage_end``
+        tripwire, so the durable operator-maintained ``gaps:`` block is the only
+        honest signal.
+
+        Returns ``covered=False`` only on a positively known gap (-> the loop
+        parks + re-arms it); ``covered=True``/UNKNOWN for a dataset the registry
+        does not describe — INCLUDING the frozen ``cores`` vocabulary, which the
+        loop then leaves in the discovery inbox for a fresh ``iv_surface``-
+        vocabulary re-proposal rather than a cores retest that can never re-arm
+        (P1.4 alias liveness limit; GATE 3 C-4 disclosure). No known gap -> None
+        (UNKNOWN), so a hermetic/registry-absent block buries the inbox path
+        exactly as pre-P3.4.
+        """
+        report = windows_fully_covered(
+            spec.dataset,
+            spec.universe,
+            self._discovery,
+            self._oos,
+            registry_path=self._coverage_registry,
+            runtime_coverage_end=None,
+        )
+        if report.covered:
+            # UNKNOWN or covered -> no positively-known gap to re-arm against.
+            # Return None (not the covered=True dict) so the loop's blocked
+            # branch takes the unchanged discovery-inbox path.
+            return None
+        return report.as_dict()
 
     # -- trigger build / slicing ---------------------------------------------
     def _build_triggers(
