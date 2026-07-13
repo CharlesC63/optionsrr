@@ -434,11 +434,11 @@ it rides the v2 evidence commit).
    mode); monthly ceiling check at cycle preflight (default $300-equivalent);
    breach -> refuse to arm + operator notice; month boundary = calendar
    month; the ledger NEVER resets (rolling sums).
-2. **P3.5 — crash recovery (MUST merge before any arming):** cycle preflight
+2. ~~P3.5~~ **DONE 2026-07-13 (#233 merged)** — crash recovery: stale dead-pid CYCLE.lock cleanup, live-lock SKIPPED_LOCKED, staged-prereg unstage, orphan promo/* deletion (only when gh confirms no PR), all ledger-logged. Original spec: **P3.5 — crash recovery (MUST merge before any arming):** cycle preflight
    cleans orphan state from a dead prior tick — stale flock with dead pid,
    staged-but-uncommitted prereg entries, orphan promo/* branches without
    PRs — logging each cleanup to the cycle ledger.
-3. **P3.2 — cycle ledger:** every tick appends one row (cid, admits, halts,
+3. ~~P3.2~~ **DONE 2026-07-13 (#234 merged)** — 8-column CYCLES_LEDGER.md (ts/cid/admits/halts/budget/disposition/event/detail), one row per tick incl. SKIPPED/SKIPPED_LOCKED/CRASHED/army-summary paths, mirrored post-append. WATCH-ITEM: the ledger is TRACKED and runtime-appended — the standing loop will keep the working tree dirty by design; log_trial/prereg commits are pathspec-scoped so no contamination (verified), but revisit at GATE 4 whether the ledger should move to gitignored+mirrored like the activity log. Original spec: **P3.2 — cycle ledger:** every tick appends one row (cid, admits, halts,
    budget, disposition incl. SKIPPED/CRASHED) to
    optionsr_logs/research/CYCLES_LEDGER.md; artifacts auto-mirror post-cycle.
 4. **P3.4 — retest re-entry:** parked FAIL-PROVISIONAL / blocked-on-data
