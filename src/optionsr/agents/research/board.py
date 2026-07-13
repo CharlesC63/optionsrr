@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from optionsr.agents.research.protocols import BoardReviewer
+from optionsr.agents.research.spend_ledger import LlmSpendLedgerError
 from optionsr.agents.research.types import (
     BoardOutcome,
     BoardVerdict,
@@ -94,6 +95,8 @@ def run_board(reviewers: Mapping[str, BoardReviewer], *, context: str) -> BoardO
                     errored=v.errored,
                 )
             )
+        except LlmSpendLedgerError:
+            raise
         except Exception as exc:
             verdicts.append(
                 BoardVerdict(

@@ -1363,3 +1363,11 @@ derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
 **feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains intentionally uncommitted-modified for the p13b iv_surface v2 evidence commit and was not staged.
 
 **Verification:** `bash -n` clean; watch tested against live state (read-only); `PYTHONPATH=src .venv/bin/pytest tests/scripts/test_watch_cycle.py -q` 5 passed; ruff clean on the test.
+
+## 2026-07-13 — P3.3 monthly budget rail PR
+
+**Code:** added a durable append-only LLM spend ledger (`optionsr_logs/research/llm_spend_ledger.jsonl`) and wired it through the research-loop LLM paths: hypothesis/Board wrapper, Quant Army turns, and the literature memo agent. Added monthly calendar preflight in `SafetyControls` / `run_loop_cycle.py` with default $300 ceiling, fail-closed handling for malformed/unpriced ledger rows, and operator notice output; added Sonnet pricing for the literature call and included the spend ledger in the research artifact mirror. Runtime ledger/notice are gitignored; no loop arming occurred.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** p13b iv_surface v2 derivation still running and not disturbed; `iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged.
+
+**Verification:** touched-file ruff clean; `PYTHONPATH=src .venv/bin/pytest tests/agents/research -q` 439 passed; `PYTHONPATH=src .venv/bin/pytest tests/agents/research tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py -q` 489 passed; `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` clean. Full unscoped ruff still reports pre-existing archaeology/test lint outside this PR's write set.

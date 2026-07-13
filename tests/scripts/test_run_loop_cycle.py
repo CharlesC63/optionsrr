@@ -45,6 +45,41 @@ def test_disabled_main_refuses_and_returns_zero(monkeypatch, capsys) -> None:
     assert "disabled" in out
 
 
+def test_monthly_budget_breach_refuses_to_arm_and_writes_notice(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    """P3.3: armed scheduler preflight refuses before building any clients."""
+    mod = _load()
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setenv("RESEARCH_LLM_MONTHLY_CEILING_USD", "1")
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", str(tmp_path / "llm_spend_ledger.jsonl"))
+    monkeypatch.setattr(mod, "_LLM_BUDGET_NOTICE", tmp_path / "LLM_BUDGET_NOTICE.md")
+
+    from optionsr.agents.research.spend_ledger import LlmSpendLedger
+
+    ledger = LlmSpendLedger(tmp_path / "llm_spend_ledger.jsonl")
+    ledger.append_turn(
+        role="hypothesis_agent",
+        model="claude-fable-5",
+        correlation_id="CAMP-preflight",
+        usage_input=1,
+        usage_output=1,
+        usage_cached_input=0,
+        cost_usd_estimate=1.0,
+        pricing_known=True,
+    )
+
+    def _boom(**_kwargs: Any) -> Any:
+        raise AssertionError("budget preflight must run before build_loop_config")
+
+    monkeypatch.setattr(mod, "build_loop_config", _boom)
+    assert mod.main() == 0
+    out = capsys.readouterr().out
+    assert "monthly LLM spend rail breached" in out
+    assert "not running this tick" in out
+    assert (tmp_path / "LLM_BUDGET_NOTICE.md").is_file()
+
+
 def test_artifact_sha256_hashes_a_file(tmp_path: Path) -> None:
     mod = _load()
     f = tmp_path / "CAMPAIGN-x.json"
@@ -227,6 +262,7 @@ def _make_stub_cfg(cid: str = "CAMP-stub") -> types.SimpleNamespace:
 def test_mirror_called_after_cycle(monkeypatch) -> None:
     """_mirror_after_cycle must be called once after a successful armed cycle."""
     mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     outcome = _FakeCycleOutcome(stage="gate_fail", correlation_id="CAMP-mirror-test")
     mirror_calls: list[str] = []
 
@@ -250,6 +286,7 @@ def test_mirror_called_after_cycle(monkeypatch) -> None:
 def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
     """A _mirror_after_cycle that raises must not change main()'s return value."""
     mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     outcome = _FakeCycleOutcome(stage="gate_fail", correlation_id="CAMP-raise-mirror")
 
     def _raising_mirror(correlation_id: str) -> None:
@@ -375,6 +412,7 @@ def test_cycle_error_tombstone_lands_in_ledger(monkeypatch, tmp_path: Path) -> N
     from optionsr.lib.activity_log import read_activity
 
     mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg("CAMP-stub"))
@@ -408,6 +446,7 @@ def test_cycle_error_tombstone_captures_cid_when_factory_fired(monkeypatch, tmp_
     from optionsr.lib.activity_log import read_activity
 
     mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
@@ -446,6 +485,7 @@ def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
     from optionsr.lib.activity_log import read_activity
 
     mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
@@ -747,6 +787,7 @@ def test_reject_sweep_runs_at_cycle_preflight(monkeypatch) -> None:
     """main() sweeps for operator-rejected promotion PRs BEFORE running the
     cycle (A3 preflight seam)."""
     mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     order: list[str] = []
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: order.append("sweep"))

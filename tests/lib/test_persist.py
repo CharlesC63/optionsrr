@@ -103,6 +103,26 @@ def test_upload_files_and_record_state(tmp_path: Path) -> None:
         assert "test-host" in call["Key"]
 
 
+def test_llm_spend_ledger_is_mirrored(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    ledger = repo / "optionsr_logs" / "research" / "llm_spend_ledger.jsonl"
+    ledger.write_text('{"event":"research.llm_spend","cost_usd_estimate":1.23}\n')
+    fake = _StrictFakeS3()
+
+    result = mirror_artifacts(
+        repo_root=repo,
+        state_path=tmp_path / "state.json",
+        hostname="host",
+        client_factory=_make_factory(fake),
+        activity_root=tmp_path / "activity",
+        correlation_id="cid-ledger",
+    )
+
+    assert result.ok
+    keys = [c["Key"] for c in fake.calls]
+    assert any(k.endswith("optionsr_logs/research/llm_spend_ledger.jsonl") for k in keys)
+
+
 def test_skip_unchanged_on_second_run(tmp_path: Path) -> None:
     repo = _make_repo(tmp_path)
     report = repo / "optionsr_logs" / "reports" / "stable.md"

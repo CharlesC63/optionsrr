@@ -16,9 +16,18 @@ before the scheduler is ever armed:
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+
+from optionsr.agents.research.spend_ledger import (
+    DEFAULT_LLM_MONTHLY_CEILING_USD,
+    LlmSpendLedger,
+    LlmSpendLedgerError,
+    MonthlySpendStatus,
+    resolve_spend_ledger_path,
+)
 
 __all__ = ["AnomalyMonitor", "SafetyControls"]
 
@@ -66,6 +75,9 @@ class SafetyControls:
     kill_file: Path | None = None
     promotion_cap: int = 1
     cap_state_file: Path | None = None
+    llm_spend_ledger: LlmSpendLedger | None = None
+    llm_monthly_ceiling_usd: float = DEFAULT_LLM_MONTHLY_CEILING_USD
+    monthly_spend_status_fn: Callable[[], MonthlySpendStatus] | None = None
     anomaly: AnomalyMonitor = field(default_factory=AnomalyMonitor)
 
     # -- kill switch ----------------------------------------------------------
@@ -102,6 +114,21 @@ class SafetyControls:
         self.cap_state_file.parent.mkdir(parents=True, exist_ok=True)
         self.cap_state_file.write_text(json.dumps(state), encoding="utf-8")
 
+    # -- monthly LLM rail ------------------------------------------------------
+    def llm_monthly_spend_status(self) -> MonthlySpendStatus:
+        """Read the durable LLM spend ledger for the current calendar month."""
+        if self.monthly_spend_status_fn is not None:
+            return self.monthly_spend_status_fn()
+        ledger = self.llm_spend_ledger or LlmSpendLedger(resolve_spend_ledger_path())
+        return ledger.monthly_status(ceiling_usd=self.llm_monthly_ceiling_usd)
+
+    def monthly_llm_halt_reason(self) -> str | None:
+        """Return the P3.3 monthly budget halt reason, if any."""
+        try:
+            return self.llm_monthly_spend_status().halt_reason()
+        except LlmSpendLedgerError as exc:
+            return f"monthly LLM spend rail unreadable ({exc}); refusing to arm"
+
     # -- combined preflight ---------------------------------------------------
     def preflight_halt_reason(self) -> str | None:
         """Return a halt reason if the loop must not proceed, else None."""
@@ -109,6 +136,9 @@ class SafetyControls:
             return "loop disabled (global enable flag is off; scheduler ships disabled)"
         if self.kill_requested():
             return f"kill file present: {self.kill_file}"
+        monthly_halt = self.monthly_llm_halt_reason()
+        if monthly_halt:
+            return monthly_halt
         if self.cap_reached():
             return f"per-period promotion cap reached ({self.promotion_cap})"
         if self.anomaly.should_halt():

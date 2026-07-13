@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from optionsr.agents.research.board import run_board, write_auto_promotion_record
+from optionsr.agents.research.spend_ledger import LlmSpendLedgerError
 from optionsr.agents.research.types import BoardVerdict, GateOutcome, Hypothesis
 
 _NOW = datetime(2026, 6, 8, 12, 0, tzinfo=UTC)
@@ -22,6 +23,11 @@ class _Reviewer:
 class _Raiser:
     def review(self, *, role: str, context: str) -> BoardVerdict:
         raise RuntimeError("reviewer crashed")
+
+
+class _LedgerRaiser:
+    def review(self, *, role: str, context: str) -> BoardVerdict:
+        raise LlmSpendLedgerError("ledger crashed")
 
 
 def _all(verdict: str) -> dict[str, _Reviewer]:
@@ -65,6 +71,16 @@ def test_reviewer_error_sets_errored_flag() -> None:
     assert by_role["tester"].errored is True  # raised
     assert by_role["risk"].errored is True  # missing
     assert by_role["auditor"].errored is False  # substantive CONCERNS, not an error
+
+
+def test_reviewer_spend_ledger_error_fails_closed() -> None:
+    reviewers = {"auditor": _Reviewer("PASS"), "tester": _LedgerRaiser(), "risk": _Reviewer("PASS")}
+    try:
+        run_board(reviewers, context="ctx")
+    except LlmSpendLedgerError as exc:
+        assert "ledger crashed" in str(exc)
+    else:  # pragma: no cover - assertion path
+        raise AssertionError("LlmSpendLedgerError must not be downgraded to Board FAIL")
 
 
 def test_recorded_role_is_authoritative() -> None:
