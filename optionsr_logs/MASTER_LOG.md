@@ -1371,3 +1371,11 @@ derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
 **feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** p13b iv_surface v2 derivation still running and not disturbed; `iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged.
 
 **Verification:** touched-file ruff clean; `PYTHONPATH=src .venv/bin/pytest tests/agents/research -q` 439 passed; `PYTHONPATH=src .venv/bin/pytest tests/agents/research tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py -q` 489 passed; `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` clean. Full unscoped ruff still reports pre-existing archaeology/test lint outside this PR's write set.
+
+## 2026-07-13 — P3.5 crash recovery PR
+
+**Code:** added standing-loop crash recovery / mutual exclusion. `run_loop_cycle.py` now runs a P3.5 preflight sweep before any new cycle state is written: stale dead-PID `CYCLE.lock` files are removed, live locks cause a clean SKIPPED_LOCKED tick, staged-but-uncommitted prereg markdown is unstaged so it cannot ride the next commit, and `promo/*` branches with no GitHub PR are deleted. Each recovery/skip event appends to the seeded `optionsr_logs/research/CYCLES_LEDGER.md`; the cycle lock itself is gitignored runtime state, and the cycles ledger is included in the research artifact mirror.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses queue:** unchanged. **Standing local state:** p13b iv_surface v2 derivation still running and not disturbed; `iv_surface_validation.json` remains reserved for the v2 evidence path and was not staged. No P3.1 arming occurred.
+
+**Verification:** touched-file ruff clean; format check clean; `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research tests/scripts/test_run_loop_cycle.py tests/lib/test_persist.py -q` 496 passed; `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` clean. Full unscoped ruff still reports pre-existing archaeology/test lint outside this PR's write set.

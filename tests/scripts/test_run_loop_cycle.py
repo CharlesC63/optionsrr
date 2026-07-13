@@ -259,6 +259,24 @@ def _make_stub_cfg(cid: str = "CAMP-stub") -> types.SimpleNamespace:
     return types.SimpleNamespace(cid_factory=lambda: cid)
 
 
+@dataclass
+class _FakeLease:
+    released: bool = False
+
+    def release(self) -> None:
+        self.released = True
+
+
+def _install_recovery_ok(monkeypatch, mod: ModuleType) -> _FakeLease:
+    lease = _FakeLease()
+    monkeypatch.setattr(
+        mod,
+        "_preflight_crash_recovery",
+        lambda: types.SimpleNamespace(run_allowed=True, reason="", lock=lease),
+    )
+    return lease
+
+
 def test_mirror_called_after_cycle(monkeypatch) -> None:
     """_mirror_after_cycle must be called once after a successful armed cycle."""
     mod = _load()
@@ -270,6 +288,7 @@ def test_mirror_called_after_cycle(monkeypatch) -> None:
         mirror_calls.append(correlation_id)
 
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    lease = _install_recovery_ok(monkeypatch, mod)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", _fake_mirror)
 
@@ -281,6 +300,7 @@ def test_mirror_called_after_cycle(monkeypatch) -> None:
     rc = mod.main()
     assert rc == 0
     assert mirror_calls == ["CAMP-mirror-test"]
+    assert lease.released is True
 
 
 def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
@@ -293,6 +313,7 @@ def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
         raise RuntimeError("S3 completely unreachable — should not propagate")
 
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    _install_recovery_ok(monkeypatch, mod)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", _raising_mirror)
 
@@ -415,6 +436,7 @@ def test_cycle_error_tombstone_lands_in_ledger(monkeypatch, tmp_path: Path) -> N
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    lease = _install_recovery_ok(monkeypatch, mod)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg("CAMP-stub"))
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
@@ -428,6 +450,7 @@ def test_cycle_error_tombstone_lands_in_ledger(monkeypatch, tmp_path: Path) -> N
 
     with pytest.raises(RuntimeError, match="injected failure"):
         mod.main()
+    assert lease.released is True
 
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     records = read_activity("research", today, activity_root=activity_root)
@@ -449,6 +472,7 @@ def test_cycle_error_tombstone_captures_cid_when_factory_fired(monkeypatch, tmp_
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    _install_recovery_ok(monkeypatch, mod)
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
 
@@ -488,6 +512,7 @@ def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    _install_recovery_ok(monkeypatch, mod)
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
@@ -790,6 +815,7 @@ def test_reject_sweep_runs_at_cycle_preflight(monkeypatch) -> None:
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     order: list[str] = []
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    _install_recovery_ok(monkeypatch, mod)
     monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: order.append("sweep"))
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
@@ -805,3 +831,32 @@ def test_reject_sweep_runs_at_cycle_preflight(monkeypatch) -> None:
     monkeypatch.setattr(loop_mod, "run_cycle", _run)
     assert mod.main() == 0
     assert order == ["sweep", "cycle"]
+
+
+def test_p35_locked_tick_exits_before_reject_sweep_or_cycle(monkeypatch, capsys) -> None:
+    """P3.5: a live cycle lock makes this scheduled tick SKIPPED_LOCKED."""
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(
+        mod,
+        "_preflight_crash_recovery",
+        lambda: types.SimpleNamespace(
+            run_allowed=False,
+            reason="cycle lock held by live pid 123",
+            lock=None,
+        ),
+    )
+    monkeypatch.setattr(
+        mod,
+        "_route_rejected_promotions",
+        lambda: (_ for _ in ()).throw(AssertionError("sweep must not run")),
+    )
+    monkeypatch.setattr(
+        mod,
+        "build_loop_config",
+        lambda **_kw: (_ for _ in ()).throw(AssertionError("cycle must not build")),
+    )
+
+    assert mod.main() == 0
+    assert "cycle lock held by live pid 123" in capsys.readouterr().out
