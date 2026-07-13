@@ -38,11 +38,17 @@ def _load() -> ModuleType:
 def test_disabled_main_refuses_and_returns_zero(monkeypatch, capsys) -> None:
     mod = _load()
     monkeypatch.setattr(mod, "_is_armed", lambda: False)
+    rows: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod, "_append_tick_ledger", lambda **kw: rows.append(kw))
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
     rc = mod.main()
     assert rc == 0
     out = capsys.readouterr().out
     assert "not running this tick" in out
     assert "disabled" in out
+    assert rows[-1]["disposition"] == "SKIPPED"
+    assert rows[-1]["admits"] == 0
+    assert rows[-1]["halts"] == 1
 
 
 def test_monthly_budget_breach_refuses_to_arm_and_writes_notice(
@@ -54,6 +60,9 @@ def test_monthly_budget_breach_refuses_to_arm_and_writes_notice(
     monkeypatch.setenv("RESEARCH_LLM_MONTHLY_CEILING_USD", "1")
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", str(tmp_path / "llm_spend_ledger.jsonl"))
     monkeypatch.setattr(mod, "_LLM_BUDGET_NOTICE", tmp_path / "LLM_BUDGET_NOTICE.md")
+    rows: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod, "_append_tick_ledger", lambda **kw: rows.append(kw))
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
 
     from optionsr.agents.research.spend_ledger import LlmSpendLedger
 
@@ -78,6 +87,8 @@ def test_monthly_budget_breach_refuses_to_arm_and_writes_notice(
     assert "monthly LLM spend rail breached" in out
     assert "not running this tick" in out
     assert (tmp_path / "LLM_BUDGET_NOTICE.md").is_file()
+    assert rows[-1]["disposition"] == "HALTED"
+    assert "known_usd=1.00" in rows[-1]["budget"]
 
 
 def test_artifact_sha256_hashes_a_file(tmp_path: Path) -> None:
@@ -222,6 +233,8 @@ def test_disabled_default_cannot_run(monkeypatch) -> None:
     # main() never constructs it (preflight halts first).
     mod = _load()
     monkeypatch.setattr(mod, "_is_armed", lambda: False)
+    monkeypatch.setattr(mod, "_append_tick_ledger", lambda **_kw: None)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
 
     def _boom(**_kwargs):
         raise AssertionError("build_loop_config must not be called when disabled")
@@ -243,6 +256,7 @@ class _FakeCycleOutcome:
     correlation_id: str = "CAMP-test-cid"
     hypothesis: Any = None
     promoted: bool = False
+    halt_reason: str = ""
 
 
 def _make_fake_run_cycle(outcome: _FakeCycleOutcome):
@@ -277,6 +291,12 @@ def _install_recovery_ok(monkeypatch, mod: ModuleType) -> _FakeLease:
     return lease
 
 
+def _capture_tick_rows(monkeypatch, mod: ModuleType) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod, "_append_tick_ledger", lambda **kw: rows.append(kw))
+    return rows
+
+
 def test_mirror_called_after_cycle(monkeypatch) -> None:
     """_mirror_after_cycle must be called once after a successful armed cycle."""
     mod = _load()
@@ -289,6 +309,7 @@ def test_mirror_called_after_cycle(monkeypatch) -> None:
 
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     lease = _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", _fake_mirror)
 
@@ -301,6 +322,8 @@ def test_mirror_called_after_cycle(monkeypatch) -> None:
     assert rc == 0
     assert mirror_calls == ["CAMP-mirror-test"]
     assert lease.released is True
+    assert rows[-1]["cid"] == "CAMP-mirror-test"
+    assert rows[-1]["disposition"] == "FAIL"
 
 
 def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
@@ -314,6 +337,7 @@ def test_raising_mirror_does_not_change_cycle_outcome(monkeypatch) -> None:
 
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     _install_recovery_ok(monkeypatch, mod)
+    _capture_tick_rows(monkeypatch, mod)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", _raising_mirror)
 
@@ -437,6 +461,7 @@ def test_cycle_error_tombstone_lands_in_ledger(monkeypatch, tmp_path: Path) -> N
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     lease = _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg("CAMP-stub"))
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
@@ -451,6 +476,8 @@ def test_cycle_error_tombstone_lands_in_ledger(monkeypatch, tmp_path: Path) -> N
     with pytest.raises(RuntimeError, match="injected failure"):
         mod.main()
     assert lease.released is True
+    assert rows[-1]["disposition"] == "CRASHED"
+    assert rows[-1]["cid"] == "CYCLE-ERR-" or rows[-1]["cid"].startswith("CYCLE-ERR-")
 
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     records = read_activity("research", today, activity_root=activity_root)
@@ -473,6 +500,7 @@ def test_cycle_error_tombstone_captures_cid_when_factory_fired(monkeypatch, tmp_
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
 
@@ -497,6 +525,8 @@ def test_cycle_error_tombstone_captures_cid_when_factory_fired(monkeypatch, tmp_
     err_records = [r for r in records if r["event"] == "research.cycle_error"]
     assert err_records, "research.cycle_error not found"
     assert err_records[0]["correlation_id"] == known_cid
+    assert rows[-1]["cid"] == known_cid
+    assert rows[-1]["disposition"] == "CRASHED"
 
 
 def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
@@ -513,6 +543,7 @@ def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
     activity_root = tmp_path / "activity"
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
     monkeypatch.setattr(mod, "_ACTIVITY_ROOT", activity_root)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
@@ -532,6 +563,8 @@ def test_cycle_error_tombstone_fallback_cid_when_factory_never_fired(
     err_records = [r for r in records if r["event"] == "research.cycle_error"]
     assert err_records, "research.cycle_error not found"
     assert err_records[0]["correlation_id"].startswith("CYCLE-ERR-")
+    assert rows[-1]["cid"].startswith("CYCLE-ERR-")
+    assert rows[-1]["disposition"] == "CRASHED"
 
 
 # ---------------------------------------------------------------------------
@@ -816,6 +849,7 @@ def test_reject_sweep_runs_at_cycle_preflight(monkeypatch) -> None:
     order: list[str] = []
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
     _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
     monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: order.append("sweep"))
     monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _make_stub_cfg())
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
@@ -831,6 +865,7 @@ def test_reject_sweep_runs_at_cycle_preflight(monkeypatch) -> None:
     monkeypatch.setattr(loop_mod, "run_cycle", _run)
     assert mod.main() == 0
     assert order == ["sweep", "cycle"]
+    assert rows[-1]["disposition"] == "FAIL"
 
 
 def test_p35_locked_tick_exits_before_reject_sweep_or_cycle(monkeypatch, capsys) -> None:
@@ -838,6 +873,8 @@ def test_p35_locked_tick_exits_before_reject_sweep_or_cycle(monkeypatch, capsys)
     mod = _load()
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
     monkeypatch.setattr(
         mod,
         "_preflight_crash_recovery",
@@ -860,3 +897,27 @@ def test_p35_locked_tick_exits_before_reject_sweep_or_cycle(monkeypatch, capsys)
 
     assert mod.main() == 0
     assert "cycle lock held by live pid 123" in capsys.readouterr().out
+    assert rows[-1]["disposition"] == "SKIPPED_LOCKED"
+    assert rows[-1]["halts"] == 1
+
+
+def test_quant_army_crash_writes_crashed_cycle_ledger_row(monkeypatch) -> None:
+    """P3.2: even a Quant-Army exception must leave a CRASHED tick row."""
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "_army_armed", lambda: True)
+    _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+    monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: None)
+
+    def _raise_army() -> int:
+        raise RuntimeError("army exploded")
+
+    monkeypatch.setattr(mod, "_run_army", _raise_army)
+
+    with pytest.raises(RuntimeError, match="army exploded"):
+        mod.main()
+    assert rows[-1]["disposition"] == "CRASHED"
+    assert rows[-1]["cid"].startswith("ARMY-ERR-")

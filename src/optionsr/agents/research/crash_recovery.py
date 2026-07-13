@@ -28,12 +28,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from optionsr.agents.research.cycle_ledger import CycleLedgerRow, append_cycle_ledger_row
 from optionsr.lib.activity_log import log_activity
-
-try:
-    import fcntl as _fcntl
-except ImportError:  # pragma: no cover - non-POSIX fallback
-    _fcntl = None  # type: ignore[assignment]
 
 __all__ = [
     "CleanupEvent",
@@ -46,13 +42,6 @@ RunGit = Callable[..., str]
 RunGh = Callable[..., str]
 PidAliveFn = Callable[[int], bool]
 
-_LEDGER_HEADER = (
-    "# OptionsRR Research Cycle Ledger\n\n"
-    "P3.5 crash-recovery events are appended here before P3.2 adds the full "
-    "per-tick ledger rows.\n\n"
-    "| ts_utc | cid | disposition | event | detail |\n"
-    "|---|---|---|---|---|\n"
-)
 _TIMESTAMP_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -162,28 +151,20 @@ def _read_json_file(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _ledger_escape(value: str) -> str:
-    return value.replace("\n", " ").replace("|", "\\|")
-
-
 def _append_cycle_ledger(path: Path, *, cid: str, event: CleanupEvent) -> None:
-    """Append one markdown row; small, append-only, lock-serialized."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    row = (
-        f"| {_utc_stamp()} | {_ledger_escape(cid)} | {_ledger_escape(event.disposition)} | "
-        f"{_ledger_escape(event.event)} | {_ledger_escape(event.detail)} |\n"
+    """Append one crash-recovery row to the shared P3.2 cycle ledger."""
+    append_cycle_ledger_row(
+        path,
+        CycleLedgerRow(
+            cid=cid,
+            admits="",
+            halts=1 if event.disposition == "SKIPPED_LOCKED" else 0,
+            budget="",
+            disposition=event.disposition,
+            event=event.event,
+            detail=event.detail,
+        ),
     )
-    with path.open("a+", encoding="utf-8") as fh:
-        if _fcntl is not None:
-            _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX)
-        fh.seek(0, os.SEEK_END)
-        if fh.tell() == 0:
-            fh.write(_LEDGER_HEADER)
-        fh.write(row)
-        fh.flush()
-        os.fsync(fh.fileno())
-        if _fcntl is not None:
-            _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
 
 
 def _record_event(
