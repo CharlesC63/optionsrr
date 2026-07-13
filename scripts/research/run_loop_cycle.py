@@ -290,24 +290,41 @@ def _open_promotion_pr_for_survivor(
         bridge = importlib.import_module("optionsr.agents.research.promotion_bridge")
         held_path = _HELD_PROMOTIONS_DIR / f"{key}.json"
         promo_record = Path(auto_promotion_record) if auto_promotion_record else None
-        artifact_paths = [
-            p
-            for p in (a1_path, memo_path, held_path, promo_record)
-            if p is not None and p.is_file()
-        ]
         board_votes_digest = (
             hashlib.sha256(promo_record.read_bytes()).hexdigest()
             if promo_record is not None and promo_record.is_file()
             else ""
         )
-        bridge.open_promotion_pr(
+        required_paths = {
+            "held_record_path": held_path,
+            "a1_path": a1_path,
+            "memo_path": memo_path,
+            "auto_promo_path": promo_record,
+        }
+        missing = [
+            name
+            for name, path in required_paths.items()
+            if path is None or not Path(path).is_file()
+        ]
+        if missing:
+            raise RuntimeError(
+                "missing promotion packet artifact(s): " + ", ".join(sorted(missing))
+            )
+        result = bridge.open_promotion_pr(
             key=key,
             correlation_id=correlation_id,
-            metrics=dict(metrics or {}),
-            artifact_paths=artifact_paths,
-            board_votes_digest=board_votes_digest,
+            held_record_path=held_path,
+            a1_path=a1_path,
+            memo_path=memo_path,
+            auto_promo_path=promo_record,
             repo_root=_REPO_ROOT,
+            board_votes_digest=board_votes_digest,
+            now=dt.datetime.now(dt.UTC),
         )
+        state = getattr(result, "state", "opened")
+        if state == "error":
+            detail = getattr(result, "detail", "unknown bridge error")
+            raise RuntimeError(str(detail))
         print(f"promotion-bridge: promo PR opened for {key!r} (cid={correlation_id})")
     except Exception as exc:
         _log_bridge_error("open_promotion_pr", correlation_id, exc)
@@ -335,7 +352,10 @@ def _route_rejected_promotions() -> None:
         from optionsr.agents.research.retest_queue import append_retest_entry
 
         bridge = importlib.import_module("optionsr.agents.research.promotion_bridge")
-        rejections = bridge.detect_rejected_promotions(state_dir=_PROMOTIONS_STATE_DIR)
+        rejections = bridge.detect_rejected_promotions(
+            state_dir=_PROMOTIONS_STATE_DIR,
+            now=dt.datetime.now(dt.UTC),
+        )
         for rej in rejections or ():
 
             def _field(name: str, default: str = "", *, _rej: Any = rej) -> Any:

@@ -266,6 +266,8 @@ def _git_commit_registry(key: str, slot: str, mode: str = "create") -> str:
     msg = f"promote(registry): {slot}.{key} via scripts/promote.py (LOCK-002)"
 
     git_args = [
+        "-c",
+        "commit.gpgSign=false",
         "commit",
         "--trailer=X-Promoted-By: promote.py",
     ]
@@ -408,7 +410,7 @@ def _load_existing_entry(registry: dict[str, Any], slot: str, key: str) -> dict[
 # ---------------------------------------------------------------------------
 
 
-class LoopLivePromotionRejected(RuntimeError):
+class LoopLivePromotionRejected(RuntimeError):  # noqa: N818
     """Raised when a ``current_live`` promotion lacks an explicit human grant (LOCK-030).
 
     ``current_live`` (real capital) is human-gated and **fails closed**: it is
@@ -427,7 +429,7 @@ class LoopLivePromotionRejected(RuntimeError):
 _LIVE_GRANT_INITIATORS = frozenset({"human"})
 
 
-class LoopPaperPromotionRejected(RuntimeError):
+class LoopPaperPromotionRejected(RuntimeError):  # noqa: N818
     """Raised when a loop-initiated ``current_paper`` promotion lacks the
     merged-manifest proof (LOCK-030 amendment 001).
 

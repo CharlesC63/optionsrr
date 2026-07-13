@@ -504,10 +504,13 @@ def _install_bridge_stub(
     calls: dict[str, list[dict[str, Any]]] = {"open": [], "detect": []}
     stub = types.ModuleType("optionsr.agents.research.promotion_bridge")
 
-    def _open(**kwargs: Any) -> None:
+    def _open(**kwargs: Any) -> Any:
         if raise_on_call:
             raise RuntimeError("gh unreachable (injected)")
         calls["open"].append(kwargs)
+        return types.SimpleNamespace(
+            state="opened", detail="ok", pr_url="https://example.test/pr/1"
+        )
 
     def _detect(**kwargs: Any) -> list[Any]:
         if raise_on_call:
@@ -556,7 +559,12 @@ def test_bridge_opens_pr_for_armed_survivor(monkeypatch, tmp_path: Path, capsys)
     kw = calls["open"][0]
     assert kw["key"] == "SYS-test"
     assert kw["correlation_id"] == "CAMP-x"
-    assert set(kw["artifact_paths"]) == {a1, memo, held, promo_rec}
+    assert kw["held_record_path"] == held
+    assert kw["a1_path"] == a1
+    assert kw["memo_path"] == memo
+    assert kw["auto_promo_path"] == promo_rec
+    assert kw["repo_root"] == mod._REPO_ROOT
+    assert kw["now"].tzinfo is not None
     assert kw["board_votes_digest"] == hashlib.sha256(b"three board votes").hexdigest()
     assert "promo PR opened" in capsys.readouterr().out
 
@@ -608,6 +616,7 @@ def test_rejected_promotion_routes_one_retest_entry(monkeypatch, tmp_path: Path)
 
     assert len(calls["detect"]) == 1
     assert calls["detect"][0]["state_dir"] == mod._PROMOTIONS_STATE_DIR
+    assert calls["detect"][0]["now"].tzinfo is not None
     entries = load_retest_entries(queue)
     assert len(entries) == 1
     entry = entries[0]
