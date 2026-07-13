@@ -1340,3 +1340,11 @@ feature_registry: unchanged. discovery_inbox: unchanged (GEN-h3 re-enters via
 iv_surface vocabulary post-C-4; alias registry prevents twins). Hypotheses in
 queue: unchanged. Data: iv_surface v1 COMPLETE (evidence §P1.3); v2 deep
 derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
+
+## 2026-07-13 — P2.3 inventory hardening PR
+
+**Code:** fixed Quant Army `query_lake(symbols=[])` inventory serialization (structured `Inventory.as_dict()` instead of truncated repr), generalized inventory column-stat sampling from SPY-only to representative local-mirror ticker/window per dataset, threaded a local-bars loader seam through `sleeves.registry`, and hardened the optional live-S3 lake-conventions test against a hermetic stub collision. Rebuilt `optionsr_logs/research/column_stats.json` from the local ORATS/Massive mirrors; `iv_surface` now exposes real stats for `atm_iv_30d/60d/90d`, `skew_30d`, `term_slope_30_90`, `iv_pctile_1y`, `n_expiries_used_30d`, and `atm_support_30d`.
+
+**feature_registry:** unchanged. **discovery_inbox:** unchanged. **Hypotheses in queue:** unchanged; P2.3 only improves the quant inventory/reachability sidecar. **Standing local state:** `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains intentionally uncommitted-modified for the p13b iv_surface v2 evidence commit and was not staged here.
+
+**Verification:** scoped ruff on changed Python files clean; targeted affected pytest suites 88 passed plus d5/lake-conventions 21 passed/1 skipped; full `PYTHONPATH=src .venv/bin/pytest -q` 3926 passed, 13 skipped, 11 warnings; import-linter 8 contracts kept; `mypy --strict src/optionsr/contracts.py` clean.

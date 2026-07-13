@@ -134,6 +134,25 @@ def test_memo_submit_hard_rejects_without_dedup_consult(tmp_path: Path) -> None:
     assert out["reasons"] == ["dedup_gate_not_consulted"]
 
 
+def test_query_lake_inventory_returns_structured_columns(tmp_path: Path) -> None:
+    harness = _harness(tmp_path)
+    out = json.loads(harness.execute("query_lake", {"symbols": []}))
+
+    assert out["column_count"] == 1
+    assert out["datasets"] == {"cores": 1}
+    assert out["chain_universe_count"] == 4
+    assert out["inventory"]["columns"] == [
+        {
+            "dataset": "cores",
+            "column": "gen_test_col",
+            "open_gap": False,
+            "stats": {"min": 0.5, "p5": 0.8, "p50": 1.0, "p95": 1.3, "max": 1.5, "n": 1000},
+        }
+    ]
+    # Regression for P2.3: no dataclass repr truncation.
+    assert "Inventory(" not in json.dumps(out)
+
+
 def test_memo_submit_rejects_unacknowledged_collision(tmp_path: Path) -> None:
     harness = _harness(tmp_path)
     harness.execute("cemetery_search", {"hypothesis_sketch": "short IV forecast reversion"})

@@ -46,7 +46,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
@@ -117,6 +117,18 @@ _OOS_WINDOW = (
     _date_env("RESEARCH_OOS_START", dt.date(2024, 7, 1)),
     _date_env("RESEARCH_OOS_END", dt.date(2025, 6, 30)),
 )
+
+_LOCAL_ORATS_MIRROR = _REPO_ROOT / "data" / "cache" / "orats_lake"
+_LOCAL_MASSIVE_BARS_MIRROR = _REPO_ROOT / "data" / "cache" / "massive_bars"
+
+
+class _RepresentativeSample(NamedTuple):
+    """One ticker/window chosen for a dataset's inventory stats sampler."""
+
+    ticker: str
+    start: dt.date
+    end: dt.date
+    source: str
 
 
 def _is_armed() -> bool:
@@ -495,6 +507,114 @@ def _read_global_trial_count() -> int:
         return 0
 
 
+def _parse_partition_date(path: Path) -> dt.date | None:
+    """Best-effort date from a lake parquet partition filename/path."""
+    stem = path.stem
+    token = stem.rsplit("_", 1)[-1]
+    try:
+        if len(token) == 7:  # yyyy-mm ORATS MonthPartition
+            return dt.date.fromisoformat(f"{token}-01")
+        if len(token) == 4:  # yyyy Massive yearly partition
+            return dt.date(int(token), 1, 1)
+    except ValueError:
+        return None
+    return None
+
+
+def _month_end(month_start: dt.date) -> dt.date:
+    """Calendar-month end for an ORATS MonthPartition start date."""
+    if month_start.month == 12:
+        return dt.date(month_start.year, 12, 31)
+    return dt.date(month_start.year, month_start.month + 1, 1) - dt.timedelta(days=1)
+
+
+def _representative_orats_sample(dataset: str, universe: tuple[str, ...]) -> _RepresentativeSample:
+    """Choose a local-mirror ORATS ticker/window for inventory stats.
+
+    P2.3 retires the SPY-only sampler: derived ``iv_surface`` is now wide, and
+    future datasets may not carry SPY.  The selector prefers liquid universe
+    tickers for the dataset, but falls back to any local mirror ticker if the
+    liquid subset has no partitions.  It uses only ``data/cache/orats_lake``;
+    the subsequent loader receives a ``file://`` URI and ``cache_dir=None`` so a
+    stats rebuild never fetches from S3 unless the caller explicitly changes the
+    mirror path.
+    """
+    dataset_root = _LOCAL_ORATS_MIRROR / "historical"
+    ticker_order = list(dict.fromkeys((*universe, "SPY", "QQQ", "AAPL", "IWM", "DIA")))
+    preferred: list[tuple[int, int, str, list[Path]]] = []
+    for ticker in ticker_order:
+        root = dataset_root / ticker / dataset
+        if not root.is_dir():
+            continue
+        parts = sorted(root.glob("yyyy=*/mm=*/*.parquet"))
+        if parts:
+            preferred.append((len(parts), -ticker_order.index(ticker), ticker, parts))
+    if preferred:
+        _count, _rank, ticker, parts = max(preferred, key=lambda item: (item[0], item[1]))
+        dates = [d for p in parts if (d := _parse_partition_date(p)) is not None]
+        if not dates:
+            return _RepresentativeSample(
+                ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local"
+            )
+        return _RepresentativeSample(ticker, min(dates), _month_end(max(dates)), "local")
+
+    candidates: list[tuple[int, str, list[Path]]] = []
+    for root in dataset_root.glob(f"*/{dataset}"):
+        if not root.is_dir():
+            continue
+        parts = list(root.glob("yyyy=*/mm=*/*.parquet"))
+        if parts:
+            candidates.append((len(parts), root.parent.name.upper(), parts))
+    if not candidates:
+        raise FileNotFoundError(f"no local ORATS mirror partitions for dataset {dataset!r}")
+    _count, ticker, parts = max(candidates, key=lambda item: (item[0], item[1]))
+    dates = [d for p in parts if (d := _parse_partition_date(p)) is not None]
+    if not dates:
+        return _RepresentativeSample(ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local")
+    return _RepresentativeSample(ticker, min(dates), _month_end(max(dates)), "local")
+
+
+def _representative_bars_sample(universe: tuple[str, ...]) -> _RepresentativeSample:
+    """Choose a local Massive-bars ticker/window for system-score stats."""
+    bars_root = _LOCAL_MASSIVE_BARS_MIRROR / "massive-stocks" / "by-ticker"
+    ticker_order = list(dict.fromkeys((*universe, "SPY", "QQQ", "AAPL", "IWM", "DIA")))
+    preferred: list[tuple[int, int, str, list[Path]]] = []
+    for ticker in ticker_order:
+        root = bars_root / ticker
+        if not root.is_dir():
+            continue
+        parts = sorted(root.glob("*.parquet"))
+        if parts:
+            preferred.append((len(parts), -ticker_order.index(ticker), ticker, parts))
+    if preferred:
+        _count, _rank, ticker, parts = max(preferred, key=lambda item: (item[0], item[1]))
+        years = [d.year for p in parts if (d := _parse_partition_date(p)) is not None]
+        if not years:
+            return _RepresentativeSample(
+                ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local"
+            )
+        return _RepresentativeSample(
+            ticker, dt.date(min(years), 1, 1), dt.date(max(years), 12, 31), "local"
+        )
+
+    candidates: list[tuple[int, str, list[Path]]] = []
+    for root in bars_root.glob("*"):
+        if not root.is_dir():
+            continue
+        parts = list(root.glob("*.parquet"))
+        if parts:
+            candidates.append((len(parts), root.name.upper(), parts))
+    if not candidates:
+        raise FileNotFoundError("no local Massive bars mirror partitions")
+    _count, ticker, parts = max(candidates, key=lambda item: (item[0], item[1]))
+    years = [d.year for p in parts if (d := _parse_partition_date(p)) is not None]
+    if not years:
+        return _RepresentativeSample(ticker, _DISCOVERY_WINDOW[0], _DISCOVERY_WINDOW[1], "local")
+    return _RepresentativeSample(
+        ticker, dt.date(min(years), 1, 1), dt.date(max(years), 12, 31), "local"
+    )
+
+
 def _make_inventory_fn() -> Callable[[], Any]:
     """Bind the production runnable-inventory builder (lake + system-score samplers).
 
@@ -517,7 +637,7 @@ def _make_inventory_fn() -> Callable[[], Any]:
             n=len(s),
         )
 
-    def _lake_stats() -> dict[str, dict[str, Any]]:
+    def _lake_stats(chain_universe: tuple[str, ...]) -> dict[str, dict[str, Any]]:
         import pandas as pd
 
         from optionsr.data.orats_lake import DATASETS, load_iv
@@ -527,7 +647,15 @@ def _make_inventory_fn() -> Callable[[], Any]:
             if dataset == "strikes":  # raw per-contract chain, not a trigger series
                 continue
             try:
-                df = load_iv("SPY", dataset, start=_DISCOVERY_WINDOW[0], end=_DISCOVERY_WINDOW[1])
+                sample = _representative_orats_sample(dataset, chain_universe)
+                df = load_iv(
+                    sample.ticker,
+                    dataset,
+                    start=max(_DISCOVERY_WINDOW[0], sample.start),
+                    end=min(_DISCOVERY_WINDOW[1], sample.end),
+                    out_uri=f"file://{_LOCAL_ORATS_MIRROR}",
+                    cache_dir=None,
+                )
             except Exception:
                 continue
             if df is None or len(df) == 0:
@@ -542,9 +670,10 @@ def _make_inventory_fn() -> Callable[[], Any]:
                 out[dataset] = cols
         return out
 
-    def _system_stats() -> dict[str, dict[str, Any]]:
+    def _system_stats(chain_universe: tuple[str, ...]) -> dict[str, dict[str, Any]]:
         import pandas as pd
 
+        from optionsr.data.massive_bars_lake import load_adjusted_bars
         from optionsr.sleeves.registry import (
             SYSTEM_DATASET_PREFIX,
             SYSTEM_SCORES,
@@ -552,11 +681,49 @@ def _make_inventory_fn() -> Callable[[], Any]:
         )
 
         out: dict[str, dict[str, Any]] = {}
+        try:
+            sample = _representative_bars_sample(chain_universe)
+        except Exception:
+            return out
         for system_id in sorted(SYSTEM_SCORES):
             dataset = f"{SYSTEM_DATASET_PREFIX}{system_id}"
+
+            def _local_bars_loader(ticker: str, start: dt.date, end: dt.date) -> Any:
+                panel = load_adjusted_bars(
+                    [ticker],
+                    start=start,
+                    end=end,
+                    lake_uri=f"file://{_LOCAL_MASSIVE_BARS_MIRROR}",
+                    cache_dir=None,
+                    with_returns=False,
+                )
+                if panel is None or len(panel) == 0:
+                    return None
+                frame = panel.xs(ticker.upper(), level="ticker").sort_index()
+                if len(frame) == 0:
+                    return None
+                return pd.DataFrame(
+                    {
+                        "trade_date": [pd.Timestamp(d).date() for d in frame.index],
+                        "open": pd.to_numeric(frame["open"], errors="coerce").to_numpy(dtype=float),
+                        "high": pd.to_numeric(frame["high"], errors="coerce").to_numpy(dtype=float),
+                        "low": pd.to_numeric(frame["low"], errors="coerce").to_numpy(dtype=float),
+                        "close": pd.to_numeric(frame["close"], errors="coerce").to_numpy(
+                            dtype=float
+                        ),
+                        "volume": pd.to_numeric(frame["volume"], errors="coerce").to_numpy(
+                            dtype=float
+                        ),
+                    }
+                )
+
             try:
                 df = load_system_scores(
-                    "SPY", dataset, start=_DISCOVERY_WINDOW[0], end=_DISCOVERY_WINDOW[1]
+                    sample.ticker,
+                    dataset,
+                    start=max(_DISCOVERY_WINDOW[0], sample.start),
+                    end=min(_DISCOVERY_WINDOW[1], sample.end),
+                    bars_loader=_local_bars_loader,
                 )
             except Exception:
                 continue
@@ -570,24 +737,38 @@ def _make_inventory_fn() -> Callable[[], Any]:
 
     def _inventory() -> Any:
         from optionsr.agents.research.generated_hypothesis import build_runnable_inventory
+        from optionsr.data.massive_bars_lake import load_raw_bars
         from optionsr.data.universe import resolve_liquid_chain_universe
+
+        def _local_raw_bars(tickers: list[str], *, start: dt.date, end: dt.date) -> Any:
+            return load_raw_bars(
+                tickers,
+                start=start,
+                end=end,
+                lake_uri=f"file://{_LOCAL_MASSIVE_BARS_MIRROR}",
+                cache_dir=None,
+            )
 
         # LOCK-048 D2 (ratified 2026-07-10): the proposal-eligible universe is
         # chain-bearing AND liquid_priced (as-of the discovery end), resolved
         # once per cycle and cached. Fail-LOUD (P0.4): an unreadable/empty
         # coverage manifest raises StrikesUniverseManifestError and the tick
         # fails visibly — there is no roster fallback that could silently
-        # shrink the universe.
+        # shrink the universe. P2.3 binds the liquidity bars sweep to the
+        # operator's local Massive mirror; the only S3 read left here is the
+        # chain-universe manifest when the per-cycle cache is stale.
         chain_universe = resolve_liquid_chain_universe(
             on_date=_DISCOVERY_WINDOW[1],
             cache_path=_RESEARCH_DIR / "liquid_universe.json",
+            bars_loader=_local_raw_bars,
         )
+        chain_tuple = tuple(sorted(chain_universe))
         return build_runnable_inventory(
             discovery_window=_DISCOVERY_WINDOW,
             oos_window=_OOS_WINDOW,
-            lake_stats_fn=_lake_stats,
-            system_stats_fn=_system_stats,
-            chain_universe=tuple(sorted(chain_universe)),
+            lake_stats_fn=lambda: _lake_stats(chain_tuple),
+            system_stats_fn=lambda: _system_stats(chain_tuple),
+            chain_universe=chain_tuple,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             cache_path=_COLUMN_STATS_CACHE,
         )

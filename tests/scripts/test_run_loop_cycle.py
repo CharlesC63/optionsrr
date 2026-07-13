@@ -95,6 +95,53 @@ def test_build_loop_config_windows_are_disjoint() -> None:
     assert cfg is not None
 
 
+def test_representative_orats_sampler_prefers_dataset_available_ticker(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """P2.3: the inventory sampler must not hard-code SPY for every dataset."""
+    mod = _load()
+    monkeypatch.setattr(mod, "_LOCAL_ORATS_MIRROR", tmp_path / "orats_lake")
+    part = (
+        tmp_path
+        / "orats_lake"
+        / "historical"
+        / "AAPL"
+        / "iv_surface"
+        / "yyyy=2024"
+        / "mm=06"
+        / "AAPL_iv_surface_2024-06.parquet"
+    )
+    part.parent.mkdir(parents=True)
+    part.write_bytes(b"placeholder")
+
+    sample = mod._representative_orats_sample("iv_surface", ("SPY", "AAPL"))
+
+    assert sample.ticker == "AAPL"
+    assert sample.start.isoformat() == "2024-06-01"
+    assert sample.end.isoformat() == "2024-06-30"
+
+
+def test_representative_bars_sampler_prefers_widest_local_window(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """P2.3: system-score stats also choose a representative local ticker."""
+    mod = _load()
+    monkeypatch.setattr(mod, "_LOCAL_MASSIVE_BARS_MIRROR", tmp_path / "massive_bars")
+    aapl = tmp_path / "massive_bars" / "massive-stocks" / "by-ticker" / "AAPL"
+    spy = tmp_path / "massive_bars" / "massive-stocks" / "by-ticker" / "SPY"
+    aapl.mkdir(parents=True)
+    spy.mkdir(parents=True)
+    (aapl / "2023.parquet").write_bytes(b"placeholder")
+    (spy / "2022.parquet").write_bytes(b"placeholder")
+    (spy / "2023.parquet").write_bytes(b"placeholder")
+
+    sample = mod._representative_bars_sample(("AAPL", "SPY"))
+
+    assert sample.ticker == "SPY"
+    assert sample.start.isoformat() == "2022-01-01"
+    assert sample.end.isoformat() == "2023-12-31"
+
+
 def test_disabled_default_cannot_run(monkeypatch) -> None:
     # Belt-and-suspenders: even if build_loop_config is reachable, an unarmed
     # main() never constructs it (preflight halts first).
