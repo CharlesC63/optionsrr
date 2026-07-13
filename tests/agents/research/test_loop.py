@@ -183,6 +183,19 @@ def test_promotes_to_paper_on_passing_gate_and_unanimous_board(tmp_path: Path) -
     # auto-promotion record written with all three signatures
     assert out.auto_promotion_record is not None
     assert Path(out.auto_promotion_record).is_file()
+    assert out.campaign is not None
+    assert out.campaign.artifact_uri == "s3://optionsrr/art"
+    assert out.prereg_path is not None
+    assert Path(out.prereg_path).is_file()
+
+
+def test_cycle_outcome_carries_campaign_and_prereg_for_terminal_reports(tmp_path: Path) -> None:
+    for gate, expected_stage in ((FAIL, "gate_fail"), (UNDERPOWERED, "gate_underpowered")):
+        out = run_cycle(_config(tmp_path / expected_stage, gate=gate))
+        assert out.stage == expected_stage
+        assert out.campaign is not None
+        assert out.prereg_path is not None
+        assert Path(out.prereg_path).is_file()
 
 
 def test_no_promotion_when_any_board_member_blocks(tmp_path: Path) -> None:

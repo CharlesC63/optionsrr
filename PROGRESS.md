@@ -9495,3 +9495,47 @@ on purpose for the future iv_surface v2 evidence commit and was not staged into 
 2. Add `promo_branch_guard` as the 9th required check in GitHub ruleset `main-protection`
    (id `16496621`) after the workflow has executed on the PR; do not enable classic
    branch protection.
+
+## 2026-07-13 — P2.2 A1 complete memo PR opened (Sakana Fugu)
+
+Re-synced `main` after P2.1 closeout (PR #227 squash e4c89fe, LOCK-030 amendment
+001 ratified 5515207, ruleset 16496621 now with `promo_branch_guard` as 9th
+required check), then branched `p2.2-complete-memo`. Implemented the P2.2 A1
+upgrade to satisfy MASTER_PLAN §3.7: strategy/book/universe identity, verbatim
+pre-registration block, per-window four-metric table with Wilson hit-rate bounds,
+Disjoint-OOS Council row, Board votes rendered verbatim, per-trade summary stats,
+and known-debt flags (K49 liquid-universe as-of bias, survivorship caveat,
+t+1 basis for EOD-derived triggers, and open data holes from
+`config/data_coverage.yaml`). Added optional `CampaignResult` + prereg path
+plumbing through `CycleOutcome` and the Quant-Army A1 call so production A1s can
+render real campaign/prereg context; existing call sites remain backward-compatible.
+
+Uncertainty/known limitation disclosed in the PR: the current gate payload does not
+compute OOS AUC/path-IC, so the OOS row renders those cells as `n/a` unless a future
+gate payload supplies `oos_auc` / `oos_path_ic`; OOS net Sharpe and OOS DSR render from
+today's delta-1 metrics. P2.5 remains responsible for code-enforced R9/R10 window and
+embargo checks; P2.2 only discloses the t+1 EOD entry basis in the A1.
+
+### Files edited
+
+```
+src/optionsr/agents/reporting/a1_pre_paper.py
+src/optionsr/agents/research/types.py
+src/optionsr/agents/research/loop.py
+scripts/research/run_loop_cycle.py
+tests/agents/reporting/test_a1_pre_paper.py
+tests/agents/research/test_loop.py
+PROGRESS.md
+```
+
+`optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains uncommitted-modified
+on purpose for the future iv_surface v2 evidence commit and was not staged into P2.2.
+The p13b iv_surface v2 derivation was still running at the non-invasive probe (~900/12,252
+tickers done), so no v2 evidence/audit event path was taken.
+
+### Verification
+
+- `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/reporting tests/agents/research tests/scripts/test_run_loop_cycle.py -q` — 439 passed.
+- `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/reporting/test_a1_pre_paper.py tests/agents/research/test_loop.py tests/scripts/test_run_loop_cycle.py -q` — 53 passed.
+- `.venv/bin/ruff check src/optionsr/agents/reporting/a1_pre_paper.py src/optionsr/agents/research/types.py src/optionsr/agents/research/loop.py scripts/research/run_loop_cycle.py tests/agents/reporting/test_a1_pre_paper.py tests/agents/research/test_loop.py` — clean.
+- `.venv/bin/ruff format --check src/optionsr/agents/reporting/a1_pre_paper.py src/optionsr/agents/research/types.py src/optionsr/agents/research/loop.py scripts/research/run_loop_cycle.py tests/agents/reporting/test_a1_pre_paper.py tests/agents/research/test_loop.py` — clean.
