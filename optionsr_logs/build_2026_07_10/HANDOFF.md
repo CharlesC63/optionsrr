@@ -320,9 +320,9 @@ operator continues on Sakana Fugu.
 
 ## Operator items (in order)
 1. ~~Squash-merge PR #225, then #226~~ DONE 2026-07-13 (8a32010, 2194ee4).
-2. When P2.1's PR lands: hand-commit the staged LOCK-030_amendment_001
-   (= GATE 3 part b) per the LOCK-048 precedent (move from _staging/, status
-   -> RATIFIED, manifest append, §6 ledger row if required for amendments).
+2. ~~LOCK-030_amendment_001 hand-commit~~ DONE 2026-07-13 (5515207, on
+   explicit operator instruction; PR #227 merged e4c89fe; promo_branch_guard
+   added as 9th required check in ruleset 16496621). GATE 3 fully closed.
 3. Re-mirror the 83 truncated strike-day zips (config/truncated_strike_days.txt
    is now the committed disclosure — the P1.5 audit reconciles against it, so
    re-stamp that file in the same PR that heals them).
