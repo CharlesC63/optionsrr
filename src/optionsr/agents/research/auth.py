@@ -24,6 +24,9 @@ EXACTLY ONCE against the configured fallback model, then surfaces any further
 error. Every call logs ``research.llm_call`` with a ``cost_usd_estimate``
 computed from token counts x the registry-declared per-Mtok rates (cached input
 billed at ``1 - CACHED_INPUT_DISCOUNT`` of the input rate).
+P3.3 additionally appends the same usage/cost row to the durable monthly spend
+ledger before returning to the caller; if that append fails, the cycle fails
+closed so a paid LLM turn is never lost after a crash.
 """
 
 from __future__ import annotations
@@ -42,6 +45,7 @@ __all__ = [
     "ANTHROPIC_DOTFILE",
     "ANTHROPIC_ENV_VAR",
     "CACHED_INPUT_DISCOUNT",
+    "LITERATURE_ROLE",
     "REGISTRY_PATH",
     "AnthropicAuthError",
     "ModelConfigError",
@@ -51,6 +55,7 @@ __all__ = [
     "messages_create_with_fallback",
     "resolve_anthropic_key",
     "resolve_model",
+    "try_estimate_cost_usd",
 ]
 
 ANTHROPIC_ENV_VAR = "ANTHROPIC_API_KEY"
@@ -59,9 +64,11 @@ ANTHROPIC_DOTFILE = Path.home() / ".optionsrr" / ".env"
 # Repo root: this file is src/optionsr/agents/research/auth.py
 #   parents[0]=research parents[1]=agents parents[2]=optionsr parents[3]=src parents[4]=root
 REGISTRY_PATH = Path(__file__).resolve().parents[4] / "models" / "registry.yaml"
+PRICING_CONFIG_PATH = Path(__file__).resolve().parents[4] / "config" / "claude_models.yaml"
 
 # Anthropic prompt-cache reads are billed at a 90% discount to the input rate.
 CACHED_INPUT_DISCOUNT = 0.9
+LITERATURE_ROLE = "literature_agent"
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 _FALSY = frozenset({"0", "false", "no", "off"})
@@ -214,6 +221,14 @@ def estimate_cost_usd(
     the full input rate. Output is never discounted.
     """
     pricing = _load_claude_models(registry_path).get("pricing")
+    if (not isinstance(pricing, dict) or model not in pricing) and registry_path is None:
+        try:
+            config_block = yaml.safe_load(PRICING_CONFIG_PATH.read_text(encoding="utf-8")) or {}
+            config_pricing = config_block.get("pricing")
+            if isinstance(config_pricing, dict) and model in config_pricing:
+                pricing = config_pricing
+        except OSError:
+            pass
     if not isinstance(pricing, dict) or model not in pricing:
         raise ModelConfigError(f"no pricing entry for model {model!r} in claude_models.pricing")
     rates = pricing[model]
@@ -225,6 +240,36 @@ def estimate_cost_usd(
         uncached * in_rate + cached * in_rate * (1.0 - CACHED_INPUT_DISCOUNT)
     ) / 1_000_000.0 + int(output_tokens) * out_rate / 1_000_000.0
     return round(cost, 6)
+
+
+def try_estimate_cost_usd(
+    model: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cached_input_tokens: int = 0,
+    registry_path: Path | None = None,
+) -> tuple[float, bool, str | None]:
+    """Best-effort cost estimate for the safety ledger.
+
+    Known models use the registry pricing block.  Unknown/unpriced models return
+    ``(0.0, False, <reason>)`` so the monthly preflight can fail closed on an
+    unreconciled spend row without dropping the turn.
+    """
+    try:
+        return (
+            estimate_cost_usd(
+                model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                cached_input_tokens=cached_input_tokens,
+                registry_path=registry_path,
+            ),
+            True,
+            None,
+        )
+    except ModelConfigError as exc:
+        return 0.0, False, str(exc)
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +305,7 @@ def messages_create_with_fallback(
     fallback: str,
     correlation_id: str,
     activity_root: Path | None = None,
+    spend_ledger_path: Path | None = None,
     registry_path: Path | None = None,
     **create_kwargs: Any,
 ) -> tuple[Any, str]:
@@ -298,16 +344,27 @@ def messages_create_with_fallback(
     in_tok = int(getattr(usage, "input_tokens", 0) or 0)
     out_tok = int(getattr(usage, "output_tokens", 0) or 0)
     cached_tok = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
-    try:
-        cost = estimate_cost_usd(
-            used,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            cached_input_tokens=cached_tok,
-            registry_path=registry_path,
-        )
-    except ModelConfigError:
-        cost = 0.0  # pricing not declared for this model; ledger still gets the tokens
+    cost, pricing_known, pricing_error = try_estimate_cost_usd(
+        used,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        cached_input_tokens=cached_tok,
+        registry_path=registry_path,
+    )
+    from optionsr.agents.research.spend_ledger import LlmSpendLedger, resolve_spend_ledger_path
+
+    LlmSpendLedger(spend_ledger_path or resolve_spend_ledger_path()).append_turn(
+        role=role,
+        model=used,
+        correlation_id=correlation_id,
+        usage_input=in_tok,
+        usage_output=out_tok,
+        usage_cached_input=cached_tok,
+        cost_usd_estimate=cost,
+        pricing_known=pricing_known,
+        pricing_error=pricing_error,
+        prompt_sha256=phash,
+    )
     log_activity(
         "research.llm_call",
         domain="research",

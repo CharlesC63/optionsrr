@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from optionsr.agents.research.controls import AnomalyMonitor, SafetyControls
+from optionsr.agents.research.spend_ledger import LlmSpendLedger, MonthlySpendStatus
 
 
 def _controls(tmp_path: Path, **kw: object) -> SafetyControls:
@@ -14,6 +15,9 @@ def _controls(tmp_path: Path, **kw: object) -> SafetyControls:
         kill_file=tmp_path / "KILL",
         promotion_cap=2,
         cap_state_file=tmp_path / "cap.json",
+        monthly_spend_status_fn=lambda: MonthlySpendStatus(
+            month="2026-07", total_usd=0.0, ceiling_usd=300.0, entries=0
+        ),
     )
     defaults.update(kw)
     return SafetyControls(**defaults)  # type: ignore[arg-type]
@@ -55,6 +59,45 @@ def test_promotion_cap_resets_on_new_period(tmp_path: Path) -> None:
     # stale period -> count reads as 0
     assert c.promotions_this_period() == 0
     assert c.cap_reached() is False
+
+
+def test_monthly_llm_budget_halts_before_promotion_cap(tmp_path: Path) -> None:
+    c = _controls(
+        tmp_path,
+        promotion_cap=0,
+        monthly_spend_status_fn=lambda: MonthlySpendStatus(
+            month="2026-07", total_usd=300.0, ceiling_usd=300.0, entries=7
+        ),
+    )
+    reason = c.preflight_halt_reason()
+    assert reason is not None
+    assert "monthly LLM spend rail breached" in reason
+    assert "promotion cap" not in reason
+
+
+def test_monthly_llm_budget_halts_on_unknown_cost_entries(tmp_path: Path) -> None:
+    c = _controls(
+        tmp_path,
+        monthly_spend_status_fn=lambda: MonthlySpendStatus(
+            month="2026-07",
+            total_usd=12.0,
+            ceiling_usd=300.0,
+            entries=3,
+            unknown_cost_entries=1,
+        ),
+    )
+    reason = c.preflight_halt_reason()
+    assert reason is not None
+    assert "unknown-cost" in reason
+
+
+def test_unreadable_monthly_llm_ledger_halts(tmp_path: Path) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    ledger.write_text("{not-json}\n", encoding="utf-8")
+    c = _controls(tmp_path, llm_spend_ledger=LlmSpendLedger(ledger), monthly_spend_status_fn=None)
+    reason = c.preflight_halt_reason()
+    assert reason is not None
+    assert "monthly LLM spend rail unreadable" in reason
 
 
 def test_anomaly_halts_on_critical() -> None:

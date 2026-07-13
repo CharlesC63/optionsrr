@@ -18,14 +18,23 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from optionsr.agents.research.auth import LITERATURE_ROLE, messages_create_with_fallback
+from optionsr.agents.research.spend_ledger import LlmSpendLedgerError
 from optionsr.agents.research.types import Hypothesis
 
 if TYPE_CHECKING:  # pragma: no cover - typing only (anthropic is an operator dep)
     from anthropic import Anthropic
 
-__all__ = ["LITERATURE_MODEL", "LiteratureAgent", "LiteratureNote", "parse_literature_note"]
+__all__ = [
+    "LITERATURE_MODEL",
+    "LiteratureAgent",
+    "LiteratureNote",
+    "parse_literature_note",
+    "weak_empty_note",
+]
 
 LITERATURE_MODEL = "claude-sonnet-4-5"
 _PRIORS = ("weak", "moderate", "strong")
@@ -93,15 +102,21 @@ class LiteratureAgent:
         self,
         client_factory: Callable[[], Anthropic] | None = None,
         model: str = LITERATURE_MODEL,
+        activity_root: Path | None = None,
+        spend_ledger_path: Path | None = None,
     ) -> None:
         self._client_factory = client_factory
         self._model = model
+        self._activity_root = activity_root
+        self._spend_ledger_path = spend_ledger_path
 
     def summarize(self, hypothesis: Hypothesis) -> LiteratureNote:
         """One Claude call -> a grounded note. Any failure returns the weak default."""
         try:
             client = self._make_client()
             text = self._call(client, hypothesis)
+        except LlmSpendLedgerError:
+            raise
         except Exception:
             return weak_empty_note()  # never fabricate: a failed call is a weak prior
         return parse_literature_note(text)
@@ -136,8 +151,14 @@ class LiteratureAgent:
         )
 
     def _call(self, client: Anthropic, hypothesis: Hypothesis) -> str:
-        resp = client.messages.create(
-            model=self._model,
+        resp, _used = messages_create_with_fallback(
+            client,
+            role=LITERATURE_ROLE,
+            primary=self._model,
+            fallback=self._model,
+            correlation_id=f"LIT-{hypothesis.hypothesis_id}",
+            activity_root=self._activity_root,
+            spend_ledger_path=self._spend_ledger_path,
             max_tokens=1500,
             messages=[{"role": "user", "content": self._prompt(hypothesis)}],
         )

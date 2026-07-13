@@ -57,6 +57,7 @@ _RESEARCH_DIR = _REPO_ROOT / "optionsr_logs" / "research"
 _ENABLE_FLAG = _RESEARCH_DIR / "ENABLED"
 _KILL_FILE = _RESEARCH_DIR / "KILL"
 _CAP_STATE = _RESEARCH_DIR / "promotion_cap_state.json"
+_LLM_BUDGET_NOTICE = _RESEARCH_DIR / "LLM_BUDGET_NOTICE.md"
 
 _BACKLOG_PATH = _RESEARCH_DIR / "EDGE_BACKLOG.md"
 _CHARTER_PATH = _REPO_ROOT / "docs" / "charters" / "EDGE_CHARTER_SHARED.md"
@@ -1013,6 +1014,7 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
         kill_file=_KILL_FILE,
         promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
         cap_state_file=_CAP_STATE,
+        llm_monthly_ceiling_usd=_llm_monthly_ceiling_usd(),
     )
     # PR-HYP-GEN-049: generative mode is armed by HYPOTHESIS_GENERATIVE only
     # (separate from the loop ENABLED flag and the FABLE5_HYPOTHESIS model flag).
@@ -1108,6 +1110,25 @@ def _mirror_after_cycle(correlation_id: str) -> None:
 
 def _army_armed() -> bool:
     return os.environ.get("QUANT_ARMY", "").strip().lower() in ("1", "true", "yes")
+
+
+def _llm_monthly_ceiling_usd() -> float:
+    from optionsr.agents.research.spend_ledger import DEFAULT_LLM_MONTHLY_CEILING_USD
+
+    raw = os.environ.get("RESEARCH_LLM_MONTHLY_CEILING_USD", "").strip()
+    if not raw:
+        return DEFAULT_LLM_MONTHLY_CEILING_USD
+    return float(raw)
+
+
+def _write_monthly_llm_notice_if_needed(controls: Any, reason: str) -> None:
+    """Best-effort operator notice for P3.3 monthly preflight halts."""
+    try:
+        from optionsr.agents.research.spend_ledger import write_operator_notice
+
+        write_operator_notice(_LLM_BUDGET_NOTICE, controls.llm_monthly_spend_status(), reason)
+    except Exception:
+        pass
 
 
 def _run_army() -> int:
@@ -1237,9 +1258,12 @@ def main() -> int:
         kill_file=_KILL_FILE,
         promotion_cap=int(os.environ.get("RESEARCH_LOOP_PROMOTION_CAP", "1")),
         cap_state_file=_CAP_STATE,
+        llm_monthly_ceiling_usd=_llm_monthly_ceiling_usd(),
     )
     reason = preflight.preflight_halt_reason()
     if reason is not None:
+        if "monthly LLM spend rail" in reason:
+            _write_monthly_llm_notice_if_needed(preflight, reason)
         print(f"research-loop: not running this tick -- {reason}")
         return 0
 

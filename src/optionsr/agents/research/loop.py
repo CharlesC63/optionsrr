@@ -30,6 +30,7 @@ from optionsr.agents.research.gate import evaluate_gate
 from optionsr.agents.research.generated_manifest import GeneratedManifestResetError
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
 from optionsr.agents.research.retest_queue import append_retest_entry, pending_retest_edge_ids
+from optionsr.agents.research.spend_ledger import LlmSpendLedgerError
 from optionsr.agents.research.types import (
     BoardOutcome,
     CampaignResult,
@@ -231,7 +232,10 @@ def _every_cycle_board(
         "Sharpen the FAIL / UNDERPOWERED / BLOCKED read. You cannot promote anything here; "
         "return VERDICT: PASS / CONCERNS / FAIL with a one-paragraph rationale."
     )
-    board = run_board(cfg.reviewers, context=context)
+    try:
+        board = run_board(cfg.reviewers, context=context)
+    except LlmSpendLedgerError:
+        raise
     for v in board.verdicts:
         _log(cfg, "research.board_verdict", campaign.correlation_id, role=v.role, verdict=v.verdict)
     return board
@@ -296,6 +300,8 @@ def _write_memo(
             correlation_id=cid,
             now=cfg.now_fn(),
         )
+    except LlmSpendLedgerError:
+        raise
     except Exception as exc:
         _log(cfg, "research.memo_chain_error", cid, stage=stage, error=str(exc)[:300])
         return

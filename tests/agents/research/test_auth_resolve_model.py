@@ -20,6 +20,7 @@ from optionsr.agents.research.auth import (
     estimate_cost_usd,
     feature_flag_enabled,
     resolve_model,
+    try_estimate_cost_usd,
 )
 
 _FIXTURE = """
@@ -140,3 +141,12 @@ def test_estimate_cost_usd_unpriced_model_fails_loud(registry: Path) -> None:
         estimate_cost_usd(
             "claude-haiku-4-5", input_tokens=1, output_tokens=1, registry_path=registry
         )
+
+
+def test_try_estimate_cost_marks_unpriced_unknown(registry: Path) -> None:
+    cost, known, reason = try_estimate_cost_usd(
+        "claude-haiku-4-5", input_tokens=1, output_tokens=1, registry_path=registry
+    )
+    assert cost == 0.0
+    assert known is False
+    assert reason and "pricing" in reason

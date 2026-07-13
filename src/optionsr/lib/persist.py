@@ -99,6 +99,7 @@ _MIRROR_DIRS: tuple[str, ...] = (
 # Individual files to mirror.
 _MIRROR_FILES: tuple[str, ...] = (
     "optionsr_logs/trial_manifest.json",
+    "optionsr_logs/research/llm_spend_ledger.jsonl",
     "data/cemetery.parquet",
 )
 

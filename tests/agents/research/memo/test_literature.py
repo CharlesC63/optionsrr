@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
 
 from optionsr.agents.research.memo.literature import (
     LiteratureAgent,
@@ -18,6 +21,11 @@ from optionsr.agents.research.memo.literature import (
 from optionsr.agents.research.types import Hypothesis
 
 _NOW = datetime(2026, 6, 9, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _tmp_spend_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", str(tmp_path / "llm_spend_ledger.jsonl"))
 
 
 def _hyp() -> Hypothesis:
@@ -38,6 +46,11 @@ class _FakeContentBlock:
 class _FakeResponse:
     def __init__(self, text: str) -> None:
         self.content = [_FakeContentBlock(text)]
+        self.usage = type(
+            "Usage",
+            (),
+            {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 0},
+        )()
 
 
 class _FakeMessages:
@@ -97,6 +110,17 @@ def test_summarize_uses_injected_client_no_network() -> None:
     assert note.prior_strength == "strong"
     assert note.supporting_refs == ["X 2020"]
     assert fake.messages.calls == 1  # exactly one call, to the injected client
+
+
+def test_summarize_writes_injected_spend_ledger(tmp_path: Path) -> None:
+    payload = json.dumps(
+        {"prior_strength": "strong", "supporting_refs": ["X 2020"], "ex_ante_summary": "ok"}
+    )
+    fake = _FakeClient(payload)
+    ledger = tmp_path / "llm_spend_ledger.jsonl"
+    agent = LiteratureAgent(client_factory=lambda: fake, spend_ledger_path=ledger)
+    assert agent.summarize(_hyp()).prior_strength == "strong"
+    assert ledger.is_file()
 
 
 def test_summarize_on_client_failure_returns_weak_never_fabricates() -> None:

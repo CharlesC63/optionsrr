@@ -43,6 +43,11 @@ _GOOD_MECH = (
 )
 
 
+@pytest.fixture(autouse=True)
+def _tmp_spend_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", str(tmp_path / "llm_spend_ledger.jsonl"))
+
+
 def _stats() -> gh.ColumnStats:
     return gh.ColumnStats(min=0.5, p5=0.8, p50=1.0, p95=1.3, max=1.5, n=1000)
 

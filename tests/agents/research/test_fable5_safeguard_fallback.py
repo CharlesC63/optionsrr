@@ -13,6 +13,7 @@ raises a safeguard-class 4xx, the second succeeds. Asserts:
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -97,6 +98,7 @@ def registry(tmp_path: Path) -> Path:
 
 def test_safeguard_hit_falls_back_once_and_logs(tmp_path: Path, registry: Path) -> None:
     activity_root = tmp_path / "activity"
+    spend_ledger = tmp_path / "llm_spend_ledger.jsonl"
     client = _Client(errors=[_SafeguardError()])
 
     resp, used = messages_create_with_fallback(
@@ -107,6 +109,7 @@ def test_safeguard_hit_falls_back_once_and_logs(tmp_path: Path, registry: Path) 
         correlation_id="CAMP-test",
         activity_root=activity_root,
         registry_path=registry,
+        spend_ledger_path=spend_ledger,
         max_tokens=1200,
         messages=[{"role": "user", "content": _PROMPT}],
     )
@@ -131,11 +134,20 @@ def test_safeguard_hit_falls_back_once_and_logs(tmp_path: Path, registry: Path) 
     # Redacted prompt hash only -- the prompt text must never reach the ledger.
     assert len(hit["prompt_sha256"]) == 64
     assert _PROMPT not in str(hit)
+    spend_rows = [
+        json.loads(line) for line in spend_ledger.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(spend_rows) == 1
+    assert spend_rows[0]["event"] == "research.llm_spend"
+    assert spend_rows[0]["model"] == "claude-opus-4-8"
+    assert spend_rows[0]["cost_usd_estimate"] == pytest.approx(0.125)
+    assert _PROMPT not in str(spend_rows[0])
 
 
 def test_llm_call_records_nonzero_cost(tmp_path: Path, registry: Path) -> None:
     """The new ledger field: cost_usd_estimate from registry-declared rates."""
     activity_root = tmp_path / "activity"
+    spend_ledger = tmp_path / "llm_spend_ledger.jsonl"
     client = _Client(errors=[])
 
     _resp, used = messages_create_with_fallback(
@@ -146,6 +158,7 @@ def test_llm_call_records_nonzero_cost(tmp_path: Path, registry: Path) -> None:
         correlation_id="CAMP-test",
         activity_root=activity_root,
         registry_path=registry,
+        spend_ledger_path=spend_ledger,
         max_tokens=1200,
         messages=[{"role": "user", "content": _PROMPT}],
     )
@@ -163,6 +176,15 @@ def test_llm_call_records_nonzero_cost(tmp_path: Path, registry: Path) -> None:
     # 10k x $10/Mtok + 3k x $50/Mtok = $0.25 -- non-zero, exact.
     assert rec["cost_usd_estimate"] == pytest.approx(0.25)
     assert _PROMPT not in str(rec)
+    spend_rows = [
+        json.loads(line) for line in spend_ledger.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(spend_rows) == 1
+    spend = spend_rows[0]
+    assert spend["calendar_month"]
+    assert spend["cost_usd_estimate"] == pytest.approx(0.25)
+    assert spend["pricing_known"] is True
+    assert _PROMPT not in str(spend)
 
 
 def test_double_safeguard_surfaces_error(tmp_path: Path, registry: Path) -> None:
@@ -177,6 +199,7 @@ def test_double_safeguard_surfaces_error(tmp_path: Path, registry: Path) -> None
             correlation_id="CAMP-test",
             activity_root=tmp_path / "activity",
             registry_path=registry,
+            spend_ledger_path=tmp_path / "llm_spend_ledger.jsonl",
             messages=[{"role": "user", "content": _PROMPT}],
         )
     assert len(client.messages.calls) == 2  # never a third attempt
@@ -193,6 +216,7 @@ def test_non_safeguard_error_not_swallowed(tmp_path: Path, registry: Path) -> No
             correlation_id="CAMP-test",
             activity_root=tmp_path / "activity",
             registry_path=registry,
+            spend_ledger_path=tmp_path / "llm_spend_ledger.jsonl",
             messages=[{"role": "user", "content": _PROMPT}],
         )
     assert len(client.messages.calls) == 1  # 5xx is not a safeguard hit -> no fallback

@@ -38,11 +38,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from optionsr.agents.research.auth import try_estimate_cost_usd
 from optionsr.agents.research.quant_tools import (
     HARNESS_VERSION,
     QuantToolHarness,
     ToolBudgetExceededError,
 )
+from optionsr.agents.research.spend_ledger import LlmSpendLedger, resolve_spend_ledger_path
 from optionsr.agents.research.types import Hypothesis
 from optionsr.lib.redaction import redact
 
@@ -83,29 +85,37 @@ class LlmBudget:
     max_tokens: int = 1_500_000  # input+output, all quants combined
     calls: int = 0
     tokens: int = 0
+    cost_usd_estimate: float = 0.0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def charge(
-        self, *, input_tokens: int, output_tokens: int, cache_read_tokens: int = 0
+        self,
+        *,
+        input_tokens: int,
+        output_tokens: int,
+        cache_read_tokens: int = 0,
+        cost_usd_estimate: float = 0.0,
     ) -> None:
         # Cache reads bill at ~10% of fresh input; count them at that weight so
         # the ceiling tracks spend, not raw bytes.
         with self._lock:
             self.calls += 1
             self.tokens += int(input_tokens) + int(output_tokens) + int(cache_read_tokens) // 10
+            self.cost_usd_estimate += float(cost_usd_estimate)
             if self.calls > self.max_calls or self.tokens > self.max_tokens:
                 raise LlmBudgetExceededError(
                     f"LLM ceiling hit: calls {self.calls}/{self.max_calls}, tokens "
                     f"{self.tokens}/{self.max_tokens} — cycle HALTED (R4)"
                 )
 
-    def snapshot(self) -> dict[str, int]:
+    def snapshot(self) -> dict[str, int | float]:
         with self._lock:
             return {
                 "calls": self.calls,
                 "max_calls": self.max_calls,
                 "tokens": self.tokens,
                 "max_tokens": self.max_tokens,
+                "cost_usd_estimate": round(self.cost_usd_estimate, 6),
             }
 
 
@@ -273,10 +283,12 @@ class QuantRunner:
 
         harness = self._harness_factory(book, scratchpad)
         create = self._messages_create_fn
+        create_appends_spend = False
         if create is None:  # pragma: no cover - network default
             from optionsr.agents.research.auth import messages_create_with_fallback
 
             client = self._ensure_client()
+            create_appends_spend = True
 
             def create(**kwargs: Any) -> tuple[Any, str]:
                 return messages_create_with_fallback(
@@ -302,7 +314,7 @@ class QuantRunner:
                 # so each turn bills only the conversation delta.
                 tools = harness.anthropic_tools()
                 tools[-1]["cache_control"] = {"type": "ephemeral"}
-                resp, _used = create(
+                resp, used_model = create(
                     system=[
                         {
                             "type": "text",
@@ -315,10 +327,32 @@ class QuantRunner:
                     max_tokens=3000,
                 )
                 usage = getattr(resp, "usage", None)
+                input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
+                output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
+                cache_read_tokens = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
+                cost, pricing_known, pricing_error = try_estimate_cost_usd(
+                    used_model,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cached_input_tokens=cache_read_tokens,
+                )
+                if not create_appends_spend:
+                    LlmSpendLedger(resolve_spend_ledger_path()).append_turn(
+                        role="quant_army",
+                        model=used_model,
+                        correlation_id=quant_id,
+                        usage_input=input_tokens,
+                        usage_output=output_tokens,
+                        usage_cached_input=cache_read_tokens,
+                        cost_usd_estimate=cost,
+                        pricing_known=pricing_known,
+                        pricing_error=pricing_error,
+                    )
                 self._budget.charge(
-                    input_tokens=getattr(usage, "input_tokens", 0) or 0,
-                    output_tokens=getattr(usage, "output_tokens", 0) or 0,
-                    cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cache_read_tokens=cache_read_tokens,
+                    cost_usd_estimate=cost,
                 )
                 tool_uses = [b for b in resp.content if getattr(b, "type", "") == "tool_use"]
                 if not tool_uses:

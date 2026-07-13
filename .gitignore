@@ -78,6 +78,11 @@ optionsr_logs/.persist_mirror_state.json
 # PERSIST-034: activity JSONL ledger files are runtime outputs mirrored to S3;
 # they must not be committed to git (evidence lives in S3, not in the tree).
 optionsr_logs/activity/
+# P3.3: durable LLM spend ledger / budget notices are runtime state.
+# They are append-only on disk and mirrored by the research-artifact mirror,
+# not committed as source files.
+optionsr_logs/research/llm_spend_ledger.jsonl
+optionsr_logs/research/LLM_BUDGET_NOTICE.md
 # LOCK-046: the EOD regime snapshot is a runtime output (regenerated each EOD);
 # optionsr_logs/runtime/ is tracked via .gitkeep, but the artifact is not.
 optionsr_logs/runtime/regime-state.json
