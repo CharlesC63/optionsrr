@@ -441,7 +441,15 @@ it rides the v2 evidence commit).
 3. ~~P3.2~~ **DONE 2026-07-13 (#234 merged)** — 8-column CYCLES_LEDGER.md (ts/cid/admits/halts/budget/disposition/event/detail), one row per tick incl. SKIPPED/SKIPPED_LOCKED/CRASHED/army-summary paths, mirrored post-append. WATCH-ITEM: the ledger is TRACKED and runtime-appended — the standing loop will keep the working tree dirty by design; log_trial/prereg commits are pathspec-scoped so no contamination (verified), but revisit at GATE 4 whether the ledger should move to gitignored+mirrored like the activity log. Original spec: **P3.2 — cycle ledger:** every tick appends one row (cid, admits, halts,
    budget, disposition incl. SKIPPED/CRASHED) to
    optionsr_logs/research/CYCLES_LEDGER.md; artifacts auto-mirror post-cycle.
-4. **P3.4 — retest re-entry:** parked FAIL-PROVISIONAL / blocked-on-data
+4. ~~P3.4~~ **DONE 2026-07-13 (#235 merged, ac4d537)** — blocked-on-data
+   edges park as blocked_provisional_data and re-enter on recorded coverage
+   (fail-closed window_covered); GEN-h3 class re-enters via fresh iv_surface
+   proposal (alias-canonical dedup holds), disclosed in the PR body.
+   AUDIT NOTE: #236 (7518909) is a TREE-IDENTICAL no-op duplicate squash of
+   #235 — the Claude watcher and the Fugu session both held merge-on-green
+   for the same branch. File state correct; one redundant commit. PROTOCOL:
+   exactly ONE actor holds the merge seam per PR from now on.
+   **THE BUILD QUEUE IS NOW EMPTY.** Original spec: **P3.4 — retest re-entry:** parked FAIL-PROVISIONAL / blocked-on-data
    hypotheses re-enter when their recorded coverage lands (window_covered +
    the P1.4 alias registry); multiplicity through the LOCK-035 family counts.
 5. **P3.1 — arming: DO NOT EXECUTE without the operator's literal
