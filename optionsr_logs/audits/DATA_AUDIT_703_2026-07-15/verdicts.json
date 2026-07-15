@@ -1,0 +1,134 @@
+{
+  "as_of": "2026-07-15",
+  "dimensions": [
+    {
+      "checks": [
+        {
+          "check_id": "bars_manifest_reconciliation",
+          "detail": "",
+          "measured": "2016=8844, 2017=9452, 2018=9641, 2019=9895, 2020=10574, 2021=13149, 2022=13323, 2023=13040, 2024=12642, 2025=13418",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "every year 2016..2025 has >0 by-ticker partitions and per-year count >= floor = 8000"
+        },
+        {
+          "check_id": "bars_session_gaps",
+          "detail": "16 ticker(s) exceed the interior gap rate; 0 manifest-claimed ticker(s) loaded zero bars",
+          "measured": "25 ticker(s) sampled; worst interior gap rate 0.8390; 16 over threshold; 0 unreadable manifest claim(s)",
+          "n_exceptions": 5187,
+          "status": "FAIL",
+          "threshold": "interior missing-session rate per sampled ticker <= = 0.0050"
+        },
+        {
+          "check_id": "strikes_manifest_vs_sidecars",
+          "detail": "",
+          "measured": "12 of 120 in-window complete month(s) sampled (stratified, endpoints pinned); 0 (month,ticker) mismatch(es)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "each sampled in-window complete month: manifest tickers (n_rows>0) == sidecar published (rows>0) = exact set equality"
+        },
+        {
+          "check_id": "strikes_month_metadata_recon",
+          "detail": "",
+          "measured": "120 complete in-window month(s) reconciled; 0 inconsistent",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "complete in-window months with manifest/sidecar metadata inconsistency (any manifest n_days > sidecar staged-day count, or published-ticker count (rows>0) != manifest ticker count (n_rows>0)) <= = 0"
+        },
+        {
+          "check_id": "truncated_days_inventory",
+          "detail": "blast radius: per-year 2013=1, 2021=3, 2022=13, 2024=16, 2025=26, 2026=24; affected months: 2013-04, 2021-11, 2021-12, 2022-01, 2022-02, 2022-04, 2022-05, 2022-07, 2022-08, 2022-09, 2022-10, 2022-11, 2024-03, 2024-04, 2024-08, 2024-09, 2024-10, 2024-11, 2024-12, 2025-01, 2025-02, 2025-03, 2025-04, 2025-07, 2025-08, 2025-09, 2025-10, 2025-11, 2025-12, 2026-01, 2026-02, 2026-03, 2026-04, 2026-05, 2026-06",
+          "measured": "83 live failed day(s) vs 83 disclosed (pre-declared 83)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "live failed-day set == disclosed set AND len(disclosed) == DISCLOSED_TRUNCATED_COUNT = 83 days"
+        },
+        {
+          "check_id": "iv_surface_denominator",
+          "detail": "",
+          "measured": "coverage 1.0000 over 1029500 in-window strikes month(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "iv_surface coverage of strikes (n_rows>0) months within the derivation window == = 1.0"
+        }
+      ],
+      "dimension": "d1_completeness",
+      "n_exceptions": 5187,
+      "status": "FAIL",
+      "title": "Completeness vs the NYSE calendar"
+    },
+    {
+      "checks": [
+        {
+          "check_id": "strikes_pk_uniqueness",
+          "detail": "",
+          "measured": "0 duplicate PK rows across 25 sampled strikes partition(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0"
+        },
+        {
+          "check_id": "bars_pk_uniqueness",
+          "detail": "",
+          "measured": "0 duplicate (trade_date,ticker) rows across 25 sampled ticker(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0"
+        },
+        {
+          "check_id": "schema_conformance_bars",
+          "detail": "",
+          "measured": "0 column/dtype violation(s) across 25 sampled ticker(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0 column/dtype violations"
+        },
+        {
+          "check_id": "schema_conformance_strikes",
+          "detail": "",
+          "measured": "0 column/dtype violation(s) across 25 sampled partition(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0 column/dtype violations"
+        },
+        {
+          "check_id": "schema_conformance_iv_surface",
+          "detail": "",
+          "measured": "0 missing required column(s) across 25 sampled partition(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0 missing required columns"
+        },
+        {
+          "check_id": "identity_nonnull",
+          "detail": "",
+          "measured": "max identity null rate 0.0000 across 51 sampled frame(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0"
+        }
+      ],
+      "dimension": "d2_integrity",
+      "n_exceptions": 0,
+      "status": "PASS",
+      "title": "Integrity / keys / schema conformance"
+    },
+    {
+      "checks": [
+        {
+          "check_id": "d3_pit__crashed",
+          "detail": "R4 budget HALT: S3 budget ceiling hit: requests 20001/20000, bytes 215065917/8589934592. HALTED (rail R4) \u2014 resume requires an explicit operator proceed with a raised ceiling.",
+          "measured": "unhandled exception",
+          "n_exceptions": 0,
+          "status": "FAIL",
+          "threshold": "dimension completes without raising"
+        }
+      ],
+      "dimension": "d3_pit",
+      "n_exceptions": 0,
+      "status": "FAIL",
+      "title": "Point-in-time honesty"
+    }
+  ],
+  "verdict": "FAIL"
+}
