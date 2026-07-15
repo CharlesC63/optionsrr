@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pytest
 
 from optionsr.data.audit import d1_completeness as d1
 from optionsr.data.audit.types import FAIL, PASS, SKIPPED, AuditContext
@@ -123,6 +124,15 @@ _SESSIONS = [
 ]
 
 
+def _raw_seam(present: dict[str, set[str]]):
+    """raw_day_tickers fake: ISO date -> tickers in the raw vendor day file.
+
+    Any day not in ``present`` is a verifiable vendor no-trade day (empty set),
+    NOT an unverifiable one (None) — tests inject None explicitly.
+    """
+    return lambda day: present.get(day.isoformat(), set())
+
+
 def test_session_gaps_pass_and_boundary_sparsity_ignored() -> None:
     # AAA trades every session; BBB is listed late (first bar 01-06) so its
     # pre-listing days 04/05 are BEFORE its [first,last] and never count.
@@ -134,14 +144,16 @@ def test_session_gaps_pass_and_boundary_sparsity_ignored() -> None:
         bars_sha256_lines=_bars_lines_for(["AAA", "BBB"]),
         load_bars=lambda tickers, *, start, end: panel,
         trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({}),
     )
     check, exc = d1._check_session_gaps(ctx)
     assert check.status == PASS
     assert len(exc) == 0
 
 
-def test_session_gaps_fail_on_interior_hole() -> None:
-    # AAA is missing 01-06, which is INTERIOR to its [01-04, 01-08] span.
+def test_session_gaps_fail_on_raw_proven_interior_hole() -> None:
+    # AAA is missing 01-06 (interior to [01-04, 01-08]) AND the raw vendor day
+    # file carries AAA that day: a provable transcode loss -> FAIL.
     panel = _panel(
         [("2016-01-04", "AAA"), ("2016-01-05", "AAA"), ("2016-01-07", "AAA"), ("2016-01-08", "AAA")]
     )
@@ -149,6 +161,7 @@ def test_session_gaps_fail_on_interior_hole() -> None:
         bars_sha256_lines=_bars_lines_for(["AAA"]),
         load_bars=lambda tickers, *, start, end: panel,
         trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({"2016-01-06": {"AAA"}}),
     )
     check, exc = d1._check_session_gaps(ctx)
     assert check.status == FAIL
@@ -156,6 +169,105 @@ def test_session_gaps_fail_on_interior_hole() -> None:
     row = exc.iloc[0]
     assert row["ticker"] == "AAA"
     assert row["date"] == "2016-01-06"
+    assert row["key"] == "raw_present_derived_missing"
+
+
+def test_session_gaps_vendor_no_trade_day_is_not_a_fail() -> None:
+    # Same interior hole, but the raw day file does NOT carry AAA: vendor
+    # no-trade sparsity (the run-1 AACIU class) — inventoried, never failed.
+    panel = _panel(
+        [("2016-01-04", "AAA"), ("2016-01-05", "AAA"), ("2016-01-07", "AAA"), ("2016-01-08", "AAA")]
+    )
+    ctx = _ctx(
+        bars_sha256_lines=_bars_lines_for(["AAA"]),
+        load_bars=lambda tickers, *, start, end: panel,
+        trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({"2016-01-06": {"OTHER"}}),
+    )
+    check, exc = d1._check_session_gaps(ctx)
+    assert check.status == PASS
+    assert len(exc) == 0
+    assert "1 interior calendar-missing" in check.measured
+    assert "0 provable loss(es)" in check.measured
+
+
+def test_session_gaps_absent_raw_day_file_fails() -> None:
+    # An absent raw day file on a reconciled in-window session is itself a
+    # mirror-level completeness defect -> FAIL (an addressable exception row),
+    # never an "unverifiable" excuse: upstream mirror loss must not launder
+    # the derived gap it caused.
+    panel = _panel(
+        [("2016-01-04", "AAA"), ("2016-01-05", "AAA"), ("2016-01-07", "AAA"), ("2016-01-08", "AAA")]
+    )
+    ctx = _ctx(
+        bars_sha256_lines=_bars_lines_for(["AAA"]),
+        load_bars=lambda tickers, *, start, end: panel,
+        trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=lambda day: None,
+    )
+    check, exc = d1._check_session_gaps(ctx)
+    assert check.status == FAIL
+    assert len(exc) == 1
+    assert exc.iloc[0]["key"] == "raw_day_file_absent"
+    assert exc.iloc[0]["date"] == "2016-01-06"
+
+
+def test_session_gaps_ticker_sample_is_stratified_not_head() -> None:
+    # 30-ticker pool vs the default 25-ticker sample: the sample must be the
+    # deterministic stratified pick (endpoints pinned), NOT pool[:25] — the
+    # run-1 defect drew the alphabetical AAAD..AACPU SPAC cluster.
+    tickers = [f"T{i:02d}" for i in range(30)]
+    requested: list[str] = []
+
+    def load_bars(want, *, start, end):
+        requested.extend(want)
+        return _panel([(d.isoformat(), want[0]) for d in _SESSIONS])
+
+    ctx = _ctx(
+        bars_sha256_lines=_bars_lines_for(tickers),
+        load_bars=load_bars,
+        trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({}),
+    )
+    check, _ = d1._check_session_gaps(ctx)
+    assert check.status == PASS
+    assert len(requested) == 25
+    assert "T00" in requested and "T29" in requested  # endpoints pinned
+    assert set(requested) != set(tickers[:25])  # not the alphabetical head
+
+
+def test_session_gaps_multiplicity_first_recon_catches_common_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # With more missing days than the recon cap, the day missing from the MOST
+    # tickers is reconciled FIRST (a lake-wide one-day transcode drop is a
+    # multiplicity anomaly that a plain stratified pick could miss).
+    monkeypatch.setattr(d1, "_RAW_RECON_DAY_CAP", 2)
+    monkeypatch.setattr(d1, "_RAW_RECON_TOP_DAYS", 1)
+    # AAA and BBB both miss 01-06 (multiplicity 2); AAA also misses 01-05 and
+    # BBB also misses 01-07 (multiplicity 1 each). Cap 2 -> recon = {01-06 (top),
+    # one stratified of the rest}. The planted loss on 01-06 must be caught.
+    panel = _panel(
+        [
+            ("2016-01-04", "AAA"),
+            ("2016-01-07", "AAA"),
+            ("2016-01-08", "AAA"),
+            ("2016-01-04", "BBB"),
+            ("2016-01-05", "BBB"),
+            ("2016-01-08", "BBB"),
+        ]
+    )
+    ctx = _ctx(
+        bars_sha256_lines=_bars_lines_for(["AAA", "BBB"]),
+        load_bars=lambda tickers, *, start, end: panel,
+        trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({"2016-01-06": {"AAA", "BBB"}}),
+    )
+    check, exc = d1._check_session_gaps(ctx)
+    assert check.status == FAIL
+    losses = exc[exc["key"] == "raw_present_derived_missing"]
+    assert set(losses["date"]) == {"2016-01-06"}
+    assert set(losses["ticker"]) == {"AAA", "BBB"}
 
 
 def test_session_gaps_fail_when_manifest_claims_inwindow_bars_but_none_readable() -> None:
@@ -167,6 +279,7 @@ def test_session_gaps_fail_when_manifest_claims_inwindow_bars_but_none_readable(
         bars_sha256_lines=_bars_lines_for(["AAA", "GONE"]),
         load_bars=lambda tickers, *, start, end: panel,
         trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({}),
     )
     check, exc = d1._check_session_gaps(ctx)
     assert check.status == FAIL
@@ -184,6 +297,7 @@ def test_session_gaps_zero_bars_outside_window_is_not_a_fail() -> None:
         bars_sha256_lines=_bars_lines_for(["AAA"]) + _bars_lines_for(["OLD"], year=2010),
         load_bars=lambda tickers, *, start, end: panel,
         trading_sessions=lambda s, e: _SESSIONS,
+        raw_day_tickers=_raw_seam({}),
     )
     check, exc = d1._check_session_gaps(ctx)
     assert check.status == PASS
@@ -197,6 +311,14 @@ def test_session_gaps_skipped_paths() -> None:
         0
     ]
     assert no_manifest.status == SKIPPED
+    no_raw_seam = d1._check_session_gaps(
+        _ctx(
+            bars_sha256_lines=_bars_lines_for(["AAA"]),
+            load_bars=lambda tickers, *, start, end: _panel([]),
+        )
+    )[0]
+    assert no_raw_seam.status == SKIPPED
+    assert "raw_day_tickers" in no_raw_seam.detail
 
 
 # --- check 3: strikes_manifest_vs_sidecars ---------------------------------

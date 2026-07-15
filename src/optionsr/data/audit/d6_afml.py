@@ -43,6 +43,7 @@ from optionsr.data.audit.types import (
     Threshold,
     empty_exceptions,
     exceptions_frame,
+    stratified_sample,
 )
 
 DIMENSION: str = "d6_afml"
@@ -59,8 +60,20 @@ CHECK_ALIAS = "alias_registry_honored"
 #: A missing-session run this long or longer is inventoried as a candidate gap.
 _GAP_RUN_MIN: int = 3
 #: A single interior run this long can silently shorten a 20-bar vertical
-#: barrier by half, so it escalates the report-only inventory to a FAIL.
+#: barrier by half, so it escalates from inventory to the raw-reconciliation
+#: probe: only a PROVEN lake loss (raw-present, derived-missing) FAILs —
+#: a vendor no-trade run is a market fact the bars themselves encode, not a
+#: data hole (run-1 2026-07-15 false-positive class; liquid_priced already
+#: excludes non-trading names from tradability).
 _GAP_RUN_FAIL: int = 10
+#: Raw day files probed per qualifying run: the WHOLE run when it fits, else
+#: stratified across it with endpoints pinned (a loss cluster interior to a
+#: merged loss+sparsity run must not evade a fixed-point probe).
+_GAP_PROBE_DAYS_PER_RUN: int = 25
+#: Overall cap on raw day-file probes for this check (longest runs first —
+#: the most barrier-dangerous runs are always probed; partially-probed and
+#: unprobed runs are disclosed in measured).
+_GAP_PROBE_TOTAL: int = 150
 #: Fraction of sampled tickers whose bars must carry finite close+volume for the
 #: Charter §6.1 ``liquid_priced`` predicate to be computable universe-wide.
 _COMPUTABLE_MIN_RATE: float = 0.99
@@ -113,12 +126,25 @@ THRESHOLDS: tuple[Threshold, ...] = (
     ),
     Threshold(
         check_id=CHECK_GAP,
-        description="max interior missing-XNYS-session run per sampled ticker (report-only inventory)",
-        value=f"< {_GAP_RUN_FAIL} sessions (>= {_GAP_RUN_FAIL} => FAIL)",
+        description=(
+            "provable lake losses (raw-present, derived-missing) among probed "
+            f"interior missing-session runs >= {_GAP_RUN_FAIL} ="
+        ),
+        value="0 proven losses and 0 absent day files (runs inventoried from >= 3 sessions)",
         rationale=(
-            "an interior run of missing sessions shortens a horizon-counted barrier without "
-            "changing the bar count; a run >= 10 can halve a 20-bar vertical barrier, so it "
-            "escalates from inventory to FAIL while shorter runs are reported for the record"
+            "an interior run of LAKE-DROPPED sessions shortens a horizon-counted barrier "
+            f"without changing the bar count (a run >= {_GAP_RUN_FAIL} can halve a 20-bar "
+            "vertical barrier) — but the SIP publishes no bar on a zero-trade day, so a "
+            "calendar-missing run is vendor sparsity unless the raw mirror day file carries "
+            "the ticker (run-1 2026-07-15 proof: AACIU/AAAP). Qualifying runs are probed at "
+            f"up to {_GAP_PROBE_DAYS_PER_RUN} raw day files each (the whole run when it "
+            "fits, else stratified with endpoints pinned — a loss cluster inside a merged "
+            f"loss+sparsity run must not evade fixed points), longest runs first, "
+            f"{_GAP_PROBE_TOTAL} probes total; any proven loss FAILs; an absent day file on "
+            "a probed in-window session is itself a mirror-level defect and FAILs "
+            "(raw_day_file_absent); all runs from >= 3 sessions stay inventoried for the "
+            "record; qualifying runs with the raw seam unavailable are SKIPPED (with "
+            "reason), never silently passed"
         ),
     ),
     Threshold(
@@ -227,19 +253,19 @@ def _result(
 
 
 def _manifest_tickers(manifest: pd.DataFrame | None, n: int) -> list[str]:
-    """Sorted, de-duplicated ticker sample from a manifest frame (empty if absent)."""
+    """Stratified, de-duplicated ticker sample from a manifest frame (empty if absent)."""
     if manifest is None or "ticker" not in getattr(manifest, "columns", []):
         return []
-    return sorted({str(t) for t in manifest["ticker"]})[:n]
+    return stratified_sample(sorted({str(t) for t in manifest["ticker"]}), n)
 
 
 def _union_sample(ctx: AuditContext) -> list[str]:
-    """Union ticker sample across the strikes + iv_surface manifests."""
+    """Stratified union ticker sample across the strikes + iv_surface manifests."""
     pool: set[str] = set()
     for manifest in (ctx.strikes_manifest, ctx.iv_surface_manifest):
         if manifest is not None and "ticker" in getattr(manifest, "columns", []):
             pool.update(str(t) for t in manifest["ticker"])
-    return sorted(pool)[: ctx.sample_tickers]
+    return stratified_sample(sorted(pool), ctx.sample_tickers)
 
 
 # ---------------------------------------------------------------------------
@@ -417,22 +443,19 @@ def _ticker_bar_dates(panel: pd.DataFrame, ticker: str) -> set[pd.Timestamp]:
 
 def _interior_missing_runs(
     interior: list[pd.Timestamp], present: set[pd.Timestamp]
-) -> list[tuple[pd.Timestamp, int]]:
-    """(run_start, length) for every maximal missing run of length >= _GAP_RUN_MIN."""
-    runs: list[tuple[pd.Timestamp, int]] = []
-    run = 0
-    run_start: pd.Timestamp | None = None
+) -> list[list[pd.Timestamp]]:
+    """The missing-day list of every maximal missing run of length >= _GAP_RUN_MIN."""
+    runs: list[list[pd.Timestamp]] = []
+    current: list[pd.Timestamp] = []
     for s in interior:
         if s not in present:
-            if run == 0:
-                run_start = s
-            run += 1
+            current.append(s)
         else:
-            if run >= _GAP_RUN_MIN and run_start is not None:
-                runs.append((run_start, run))
-            run = 0
-    if run >= _GAP_RUN_MIN and run_start is not None:
-        runs.append((run_start, run))
+            if len(current) >= _GAP_RUN_MIN:
+                runs.append(current)
+            current = []
+    if len(current) >= _GAP_RUN_MIN:
+        runs.append(current)
     return runs
 
 
@@ -448,6 +471,7 @@ def _check_barrier_gap_inventory(ctx: AuditContext) -> tuple[CheckResult, pd.Dat
     lengths: list[int] = []
     max_run = 0
     tickers_with_gaps = 0
+    long_runs: list[tuple[str, list[pd.Timestamp]]] = []
     for tk in sample:
         present = _ticker_bar_dates(ctx.load_bars([tk], start=ctx.start, end=ctx.end), tk)
         if not present:
@@ -457,7 +481,8 @@ def _check_barrier_gap_inventory(ctx: AuditContext) -> tuple[CheckResult, pd.Dat
         runs = _interior_missing_runs(interior, present)
         if runs:
             tickers_with_gaps += 1
-        for run_start, length in runs:
+        for run_days in runs:
+            length = len(run_days)
             lengths.append(length)
             max_run = max(max_run, length)
             rows.append(
@@ -465,21 +490,102 @@ def _check_barrier_gap_inventory(ctx: AuditContext) -> tuple[CheckResult, pd.Dat
                     CHECK_GAP,
                     dataset="massive-stocks",
                     ticker=tk,
-                    date=run_start.date().isoformat(),
+                    date=run_days[0].date().isoformat(),
                     key="gap_run",
-                    detail=f"{length} consecutive missing XNYS session(s) starting {run_start.date()}",
+                    detail=(
+                        f"{length} consecutive missing XNYS session(s) "
+                        f"starting {run_days[0].date()}"
+                    ),
                 )
             )
+            if length >= _GAP_RUN_FAIL:
+                long_runs.append((tk, run_days))
 
     hist = dict(sorted(Counter(lengths).items()))
-    status = FAIL if max_run >= _GAP_RUN_FAIL else PASS
-    measured = (
+    inventory = (
         f"runs>=3 histogram {hist}; max_run={max_run}; "
         f"{tickers_with_gaps} of {len(sample)} sampled ticker(s) have a gap run"
     )
+
+    if not long_runs:
+        return _result(CHECK_GAP, status=PASS, measured=inventory, rows=rows)
+
+    if ctx.raw_day_tickers is None:
+        # Qualifying runs exist but cannot be attributed (lake loss vs vendor
+        # no-trade) without the raw seam: SKIPPED with the count, never a
+        # silent pass or a sparsity-driven false FAIL.
+        return _skipped(
+            CHECK_GAP,
+            f"{len(long_runs)} run(s) >= {_GAP_RUN_FAIL} sessions found but "
+            "ctx.raw_day_tickers is None — cannot attribute lake loss vs vendor no-trade",
+        )
+
+    # Probe the longest (most barrier-dangerous) runs first: the WHOLE run
+    # when it fits the per-run allotment, else stratified across it with
+    # endpoints pinned, within the pre-declared overall probe cap. An absent
+    # day file on a probed in-window session is itself a mirror-level defect.
+    long_runs.sort(key=lambda item: len(item[1]), reverse=True)
+    n_probes = 0
+    n_losses = 0
+    n_absent_files = 0
+    n_full_runs = 0
+    n_partial_runs = 0
+    for tk, run_days in long_runs:
+        room = _GAP_PROBE_TOTAL - n_probes
+        if room <= 0:
+            break
+        probe_days = stratified_sample(run_days, _GAP_PROBE_DAYS_PER_RUN)
+        if len(probe_days) > room:
+            probe_days = probe_days[:room]
+            n_partial_runs += 1
+        else:
+            n_full_runs += 1
+        for day in probe_days:
+            n_probes += 1
+            raw_names = ctx.raw_day_tickers(day.date())
+            if raw_names is None:
+                n_absent_files += 1
+                rows.append(
+                    _exc_row(
+                        CHECK_GAP,
+                        dataset="massive-stocks",
+                        ticker=tk,
+                        date=day.date().isoformat(),
+                        key="raw_day_file_absent",
+                        detail=(
+                            "raw mirror day file absent/unreadable on a probed in-window "
+                            "XNYS session (mirror chartered gap-free) — mirror-level loss "
+                            "is a defect, never an excuse for the derived gap it caused"
+                        ),
+                    )
+                )
+                continue
+            if tk in raw_names:
+                n_losses += 1
+                rows.append(
+                    _exc_row(
+                        CHECK_GAP,
+                        dataset="massive-stocks",
+                        ticker=tk,
+                        date=day.date().isoformat(),
+                        key="raw_present_derived_missing",
+                        detail=(
+                            f"PROVABLE LOSS inside a {len(run_days)}-session missing run: raw "
+                            "vendor day file carries this ticker but the derived table has no bar"
+                        ),
+                    )
+                )
+
+    status = FAIL if (n_losses or n_absent_files) else PASS
+    measured = (
+        f"{inventory}; {n_full_runs} fully + {n_partial_runs} partially probed of "
+        f"{len(long_runs)} run(s) >= {_GAP_RUN_FAIL} ({n_probes} raw day file(s)); "
+        f"{n_absent_files} absent day file(s); {n_losses} proven loss(es)"
+    )
     detail = (
-        f"a single interior run of {max_run} sessions can shorten a horizon barrier"
-        if (max_run >= _GAP_RUN_FAIL)
+        f"{n_losses} proven lake loss(es) and {n_absent_files} absent day file(s) "
+        f"inside missing runs >= {_GAP_RUN_FAIL} sessions"
+        if (n_losses or n_absent_files)
         else ""
     )
     return _result(CHECK_GAP, status=status, measured=measured, rows=rows, detail=detail)

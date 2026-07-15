@@ -244,6 +244,87 @@ def _smv_spot_sampler_factory(
     return _sample
 
 
+#: Mirror prefix of the raw Massive day files on the research bucket (the P1.1
+#: source-of-truth; matches ingest/massive_bars/config.py day_aggs_prefix).
+_DAY_AGGS_PREFIX = "massive/us_stocks_sip/day_aggs_v1"
+
+
+def _raw_line_ticker(line: str) -> str:
+    """The (normalized) ticker of one raw day-file DATA line, '' for a header.
+
+    Header detection is STRUCTURAL, not name-based: a data line's second field
+    (volume) parses as a number, a header's does not — so a vintage headed
+    ``Ticker,...``/``symbol,...`` can never inject its label as a ticker, and a
+    real one-letter name like ``T`` on a data line is never dropped. Names are
+    normalized with the SAME ``safe_ticker`` transform the by-ticker lake keys
+    use (upper, ``/``->``-``) so the derived-vs-raw membership test compares
+    one namespace — a verbatim mismatch could only ever produce a silent PASS.
+    """
+    fields = line.split(",", 2)
+    if len(fields) < 2:
+        return ""
+    try:
+        float(fields[1])
+    except ValueError:
+        return ""  # non-numeric second field: a header (or malformed) line
+    from optionsr.ingest.massive_bars.paths import safe_ticker
+
+    return safe_ticker(fields[0].strip())
+
+
+def _raw_day_tickers_factory(
+    client: Any, bucket: str
+) -> tuple[Callable[[date], set[str] | None], Callable[[date], set[str] | None]]:
+    """(folded, verbatim) raw day-file seams sharing one fetch + cache per day.
+
+    Folded (safe_ticker namespace) drives the d1/d6 raw-reconciliation:
+    ground truth for separating provable lake loss (raw-present,
+    derived-missing) from vendor no-trade sparsity — the SIP publishes no
+    daily bar on a zero-trade day. Verbatim drives the d2 namespace-collision
+    check (distinct SIP instruments folding onto one by-ticker key). One GET
+    per distinct day, memoized (the cache is bounded by the consuming checks'
+    pre-declared day caps, not here); missing-key -> None (the consuming
+    check records the absent file as a FAIL exception); credentials /
+    throttle / budget errors stay LOUD (R4 breaches propagate).
+    """
+    cache: dict[date, tuple[set[str], set[str]] | None] = {}
+
+    def _fetch(day: date) -> tuple[set[str], set[str]] | None:
+        if day in cache:
+            return cache[day]
+        key = f"{_DAY_AGGS_PREFIX}/{day.year:04d}/{day.month:02d}/{day.isoformat()}.csv.gz"
+        try:
+            body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
+        except Exception as exc:
+            if _is_missing_key_error(exc):
+                cache[day] = None
+                return None
+            raise
+        import gzip
+        import io
+
+        folded: set[str] = set()
+        verbatim: set[str] = set()
+        with gzip.open(io.BytesIO(body), mode="rt", encoding="utf-8") as fh:
+            for line in fh:
+                name = _raw_line_ticker(line)
+                if name:
+                    folded.add(name)
+                    verbatim.add(line.split(",", 1)[0].strip())
+        cache[day] = (folded, verbatim)
+        return cache[day]
+
+    def _folded(day: date) -> set[str] | None:
+        got = _fetch(day)
+        return None if got is None else got[0]
+
+    def _verbatim(day: date) -> set[str] | None:
+        got = _fetch(day)
+        return None if got is None else got[1]
+
+    return _folded, _verbatim
+
+
 def _alias_fold_probe() -> Sequence[tuple[str, str, str]]:
     """d6 alias seam — the driver (a script, outside the LOCK-007 src layer
     chain) may legally import the agents layer; the data-layer engine may not."""
@@ -327,13 +408,14 @@ def main() -> int:
 
     strikes_manifest = iv_surface_manifest = None
     bars_sha256_lines = corpactions = smv_sampler = None
-    load_iv = load_bars = None
+    load_iv = load_bars = raw_day_tickers = raw_day_verbatim = None
     if client is not None:
         # All lake reads (manifests here; per-partition reads inside the
         # loaders) flow through the SAME budgeted client (R4).
         factory = lambda: client  # noqa: E731 - one-line seam
         load_iv = functools.partial(orats_lake.load_iv, client_factory=factory)
         load_bars = functools.partial(massive_bars_lake.load_raw_bars, client_factory=factory)
+        raw_day_tickers, raw_day_verbatim = _raw_day_tickers_factory(client, bucket)
         strikes_manifest = _s3_parquet(client, bucket, orats_lake.UNIVERSE_MANIFEST_KEY)
         iv_surface_manifest = _s3_parquet(client, bucket, IV_SURFACE_MANIFEST_KEY)
         sha_text = _s3_text(client, bucket, MANIFEST_RELKEY)
@@ -370,6 +452,8 @@ def main() -> int:
             json.loads(_TRIAL_MANIFEST.read_text()) if _TRIAL_MANIFEST.exists() else None
         ),
         smv_spot_sampler=smv_sampler,
+        raw_day_tickers=raw_day_tickers,
+        raw_day_verbatim_tickers=raw_day_verbatim,
         alias_fold_probe=_alias_fold_probe,
         iv_surface_validation=(
             json.loads(_IV_VALIDATION.read_text()) if _IV_VALIDATION.exists() else None

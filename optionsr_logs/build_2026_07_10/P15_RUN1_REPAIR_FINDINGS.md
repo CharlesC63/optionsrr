@@ -84,3 +84,50 @@ Code defaults unchanged.
 2. Repair PR: d1/d3/d6 + driver `raw_day_tickers` seam + tests.
 3. Re-run full audit (same `--as-of 2026-07-15`, raised run budget); artifacts
    overwrite in place; exit 0 required for GATE 4.
+
+---
+
+## Post-review addendum (2026-07-15, pre-merge of the repair PR)
+
+### Adversarial review round
+
+An adversarial reviewer refuted two aspects of the first repair draft, both
+fixed in the same PR (see PROGRESS.md for the full list):
+
+1. An absent raw day FILE was "unverifiable" and excused — upstream
+   mirror-level loss would launder the derived loss it caused. Now: absent
+   day file on a reconciled/probed in-window session = addressable FAIL row
+   (`raw_day_file_absent`), tolerance 0, in d1 AND d6.
+2. Derived-side names are safe_ticker-normalized; raw-side names were
+   verbatim — the membership test could never match preferred-class names.
+   Now: the seam folds raw names through the SAME safe_ticker transform.
+
+### NEW FINDING — bars namespace collisions (the SPXW class, in the bars lake)
+
+Fixing (2) exposed a REAL pre-existing lake defect. The SIP encodes preferred
+classes with a lowercase 'p' marker; the raw 2023-01-09 day file carries
+hundreds of such names, and FOUR collide with real common tickers under
+safe_ticker's `.upper()`:
+
+    ALpA/ALPA · BCpC/BCPC · CpK/CPK · TpC/TPC
+
+The by-ticker ingest (`ingest.py:189` `drop_duplicates("date", keep="last")`)
+then keeps ONE row per date — silently interleaving two instruments in one
+series. Machine proof from the lake's own `massive-stocks/by-ticker/CPK/2023.parquet`:
+
+    2023-01-03  open 25.08   close 25.10    (Citigroup pref K)
+    2023-01-04  open 118.26  close 117.43   (Chesapeake Utilities)
+    ...
+    2023-01-11  open 25.40   close 25.35
+    2023-01-13  open 123.12  close 124.10
+
+Cross-boundary "returns" of ±370% in a liquid_priced-eligible name. BCPC
+(Balchem), TPC (Tutor Perini), ALPA are equally affected.
+
+**Audit response (this PR):** new pre-declared d2 check
+`bars_namespace_collisions` — 3 sampled raw day files (endpoints pinned),
+verbatim-vs-folded namespace comparison, 0-collision tolerance. The audit
+re-run will FAIL d2 with these addressable exceptions BY DESIGN: the repair
+(by-ticker key-scheme disambiguation + re-derivation of affected names) is a
+lake-contract change that needs an operator decision, so it is surfaced as a
+repair item, not silently patched.

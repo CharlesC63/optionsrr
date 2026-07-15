@@ -93,6 +93,29 @@ def test_strikes_pit_pass() -> None:
     assert check.n_exceptions == 0
 
 
+def test_strikes_pit_sample_is_stratified_not_head() -> None:
+    # 30-ticker sidecar universe vs the default 25 sample: endpoints pinned,
+    # not universe[:25] (the run-1 alphabetical-head defect).
+    tickers = [f"T{i:02d}" for i in range(30)]
+    sidecars = {
+        "2024-01": {
+            "published": {tk: 1 for tk in tickers},
+            "days_staged": {"2024-01-02": {"n_tickers": len(tickers)}},
+            "days_failed": {},
+        }
+    }
+    requested: list[str] = []
+
+    def load_iv(ticker: str, dataset: str, *, start: date, end: date) -> pd.DataFrame:
+        requested.append(ticker)
+        return pd.DataFrame({"trade_date": ["2024-01-02"], "ticker": [ticker]})
+
+    run(_ctx(load_iv=load_iv, month_sidecars=sidecars))
+    assert len(requested) == 25
+    assert "T00" in requested and "T29" in requested  # endpoints pinned
+    assert set(requested) != set(tickers[:25])  # not the alphabetical head
+
+
 def test_strikes_pit_fail_backfill_on_failed_day() -> None:
     sidecars = {
         "2024-01": {

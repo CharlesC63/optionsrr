@@ -141,6 +141,20 @@ class AuditContext:
     # --- cross-source recon seam (d5): yields (ticker, trade_date, stk_px) rows,
     #     plus a spot_px column when the raw source carries it ---
     smv_spot_sampler: Callable[..., pd.DataFrame] | None = None
+    # --- raw vendor day-file seam (d1/d6 raw-reconciliation): the set of
+    #     tickers present in the raw mirror day file for one session, or None
+    #     when that day file is absent/unreadable (unverifiable — disclosed in
+    #     measured, never a silent pass or fail). The SIP publishes no daily
+    #     bar on a zero-trade day, so the XNYS calendar is only a PROXY for
+    #     vendor presence; this seam is the ground truth that separates
+    #     provable lake loss (raw-present, derived-missing) from vendor
+    #     no-trade sparsity. Driver-injected through the SAME R4-budgeted
+    #     client; None -> the consuming reconciliation SKIPs with its reason. ---
+    raw_day_tickers: Callable[[date], set[str] | None] | None = None
+    # --- verbatim twin of raw_day_tickers (same fetch, same cache, NO
+    #     safe_ticker fold): d2 uses it to detect distinct SIP instruments
+    #     (CpK vs CPK) colliding onto one by-ticker lake key. ---
+    raw_day_verbatim_tickers: Callable[[date], set[str] | None] | None = None
     # --- d6 alias seam: the DATA layer may not import the agents layer
     #     (LOCK-007 one-way chain), so the driver — a script, outside the layer
     #     contract — provides a probe returning the occupied moratorium keys
@@ -166,6 +180,26 @@ def exceptions_frame(rows: Sequence[dict[str, Any]]) -> pd.DataFrame:
         return empty_exceptions()
     normalized = [{c: str(r.get(c, "")) for c in EXCEPTION_COLUMNS} for r in rows]
     return pd.DataFrame(normalized, columns=list(EXCEPTION_COLUMNS))
+
+
+def stratified_sample(items: Sequence[Any], k: int) -> list[Any]:
+    """At most ``k`` items evenly stratified across ``items``, endpoints always included.
+
+    ``items`` must be sorted; with ``len(items) > k >= 2`` the picks are strictly
+    increasing indices ``round(i * (n - 1) / (k - 1))``, so the first and last
+    items are always selected and the interior is evenly spread. Deterministic
+    by construction (no RNG) — the audit's ONLY sanctioned way to draw a ticker
+    or day sample. A head-slice (``pool[:k]``) is NOT a sample: run 1
+    (2026-07-15) drew AAAD..AACPU — 16 of 25 were the SPAC unit/warrant/right
+    cluster at the top of the alphabet, the sparsest-trading class in the lake.
+    """
+    n = len(items)
+    if n <= k:
+        return list(items)
+    if k <= 1:
+        return [items[0]] if items else []
+    picks = sorted({round(i * (n - 1) / (k - 1)) for i in range(k)})
+    return [items[i] for i in picks]
 
 
 # ---------------------------------------------------------------------------

@@ -30,6 +30,7 @@ from optionsr.data.audit.types import (
     DimensionResult,
     Threshold,
     exceptions_frame,
+    stratified_sample,
 )
 from optionsr.ingest.massive_bars.schemas import BAR_VALUE_COLUMNS
 from optionsr.ingest.orats.schemas import get_schema
@@ -94,6 +95,10 @@ _STRIKES_PK: tuple[str, ...] = ("trade_date", "ticker", "expir_date", "strike", 
 _BARS_PK: tuple[str, ...] = ("trade_date", "ticker")
 _IDENTITY: tuple[str, ...] = ("trade_date", "ticker")
 
+#: Raw day files probed for bars namespace collisions (first / middle / last
+#: in-window XNYS session — pre-declared, endpoints pinned).
+_NAMESPACE_SAMPLE_DAYS: int = 3
+
 
 THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
@@ -143,6 +148,25 @@ THRESHOLDS: tuple[Threshold, ...] = (
         value="0",
         rationale="trade_date+ticker are the join keys for every downstream merge; "
         "a null identity value orphans the row.",
+    ),
+    Threshold(
+        check_id="bars_namespace_collisions",
+        description=(
+            "distinct verbatim SIP tickers folding to one safe_ticker by-ticker key "
+            f"across {_NAMESPACE_SAMPLE_DAYS} sampled raw day files ="
+        ),
+        value="0 collisions",
+        rationale=(
+            "the SIP encodes preferred classes with a lowercase 'p' marker (CpK = "
+            "Citigroup pref K) which safe_ticker's .upper() folds onto real common "
+            "tickers (CPK = Chesapeake Utilities); the by-ticker ingest then keeps one "
+            "row per date (keep='last'), silently INTERLEAVING two instruments in one "
+            "series — machine-proven 2026-07-15 on the lake's CPK/2023 partition "
+            "($25 preferred bars spliced between $117-124 common bars = fake +-370% "
+            "returns). This is the SPXW-collision class the d2 charter names; zero "
+            "tolerance until the key scheme disambiguates and affected names are "
+            "re-derived. Absent day files on probed sessions FAIL (mirror defect)."
+        ),
     ),
 )
 
@@ -322,6 +346,78 @@ def _identity_exceptions(
         "key": "trade_date,ticker",
         "detail": "; ".join(detail_bits),
     }
+
+
+def _namespace_collision_check(ctx: AuditContext) -> tuple[CheckResult, list[dict[str, object]]]:
+    """Distinct verbatim SIP names folding onto one by-ticker key = merged instruments."""
+    check_id = "bars_namespace_collisions"
+    if ctx.raw_day_verbatim_tickers is None:
+        return _skip(check_id, "ctx.raw_day_verbatim_tickers seam is None"), []
+    sessions = list(ctx.trading_sessions(ctx.start, ctx.end))
+    if not sessions:
+        return _skip(check_id, "no in-window trading sessions to sample"), []
+    sampled_days = stratified_sample(sessions, _NAMESPACE_SAMPLE_DAYS)
+
+    from optionsr.ingest.massive_bars.paths import safe_ticker
+
+    rows: list[dict[str, object]] = []
+    n_collisions = 0
+    n_absent = 0
+    for day in sampled_days:
+        verbatim = ctx.raw_day_verbatim_tickers(day)
+        if verbatim is None:
+            n_absent += 1
+            rows.append(
+                {
+                    "dimension": DIMENSION,
+                    "check_id": check_id,
+                    "dataset": "massive-stocks",
+                    "date": day.isoformat(),
+                    "key": "raw_day_file_absent",
+                    "detail": (
+                        "raw mirror day file absent/unreadable on a probed in-window "
+                        "XNYS session (mirror chartered gap-free)"
+                    ),
+                }
+            )
+            continue
+        folds: dict[str, list[str]] = {}
+        for name in verbatim:
+            folds.setdefault(safe_ticker(name), []).append(name)
+        for folded, names in sorted(folds.items()):
+            if len(names) > 1:
+                n_collisions += 1
+                rows.append(
+                    {
+                        "dimension": DIMENSION,
+                        "check_id": check_id,
+                        "dataset": "massive-stocks",
+                        "ticker": folded,
+                        "date": day.isoformat(),
+                        "key": "namespace_collision",
+                        "detail": (
+                            f"distinct SIP instruments {sorted(names)} fold to one "
+                            f"by-ticker key {folded!r} — the ingest's keep='last' dedup "
+                            "interleaves their bars in a single series"
+                        ),
+                    }
+                )
+    return (
+        CheckResult(
+            check_id=check_id,
+            status=PASS if not rows else FAIL,
+            threshold=_TH[check_id].value,
+            measured=(
+                f"{n_collisions} collision(s) and {n_absent} absent day file(s) across "
+                f"{len(sampled_days)} sampled raw day file(s)"
+            ),
+            detail=""
+            if not rows
+            else f"{n_collisions} merged-instrument key(s); {n_absent} absent day file(s)",
+            n_exceptions=len(rows),
+        ),
+        rows,
+    )
 
 
 def _skip(check_id: str, reason: str) -> CheckResult:
@@ -555,6 +651,11 @@ def run(ctx: AuditContext) -> DimensionResult:
                 n_exceptions=len(exc),
             )
         )
+
+    # --- check 7: bars namespace collisions (the SPXW-collision class) -------
+    collision_check, collision_rows = _namespace_collision_check(ctx)
+    checks.append(collision_check)
+    all_exceptions.extend(collision_rows)
 
     return DimensionResult(
         dimension=DIMENSION,
