@@ -15,7 +15,7 @@
 # Day counts are holiday-naive weekdays (the cemetery moratorium convention);
 # the measured NYSE-session counts are recorded in each gap's note.
 schema_version: "1.0"
-last_updated: "2026-07-12"
+last_updated: "2026-07-15"
 owner: "Lead-Runtime"
 
 # Dataset-level coverage notes (additive; the gap-registry consumer
@@ -34,19 +34,22 @@ datasets:
     # explicit --derivation-version bump (R3', never a silent overwrite).
     provenance: "derived from strikes by scripts/ingest/derive_iv_surface.py"
     # Stamped by the evidence PR of each derivation run (C-4).
-    coverage_start: "2022-01-03"   # v1 working window, derivation_version=1
+    coverage_start: "2007-01-03"   # v2 deep window landed 2026-07-14
     coverage_end: "2026-06-24"     # strikes mirror edge (advances with top-ups)
     source: >-
       optionsr_logs/build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md §P1.3
-      (v1 rc=0 2026-07-12: manifest 313,369 (ticker,month) rows / 8,008
-      chain-bearing tickers, all derivation_version=1, months 2022-01 ->
-      2026-06; validation gate PASSED; C-4 dry probe PASSED)
+      (v1 2026-07-12: 313,369 ticker-months / 8,008 tickers, 2022-01 ->
+      2026-06; v2 deep 2026-07-14: 716,149 ticker-months, 2007-01 -> 2021-12;
+      manifest total 1,029,518 rows / 12,252 tickers, sha256 a724c4f9...;
+      validation gate PASSED both runs; C-4 dry probe PASSED)
     note: >-
-      Deep window 2007-01 -> 2021-12 derives as derivation_version=2
-      (launched 2026-07-12, supervisor p13b_iv_surface_v2); until it lands,
-      iv_pctile_1y baselines are immature near the 2022 window start (the
-      criteria-v2 disclosure) and pre-2022 iv_surface coverage is absent.
-      Re-stamp coverage_start when v2 completes.
+      Full window 2007-01 -> 2026-06 across all 12,252 chain-bearing tickers
+      (v1=derivation_version 1 for 2022+, v2=2 for the deep window). Every
+      iv_pctile_1y baseline is now mature — the criteria-v2 immaturity
+      disclosure is LIFTED for post-2008 windows (the first ~252 obs of 2007
+      remain warm-up NaN by the binding rule below). 1,489,211 ticker-months
+      with no derivable surface (sparse vintage chains) are honest absences
+      recorded only by manifest omission.
     warm_up:
       iv_pctile_1y: "NaN until 252 trailing obs"
     consumption_basis: "EOD-derived -> t+1 entry (R9)"
