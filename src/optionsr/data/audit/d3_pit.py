@@ -44,6 +44,7 @@ from optionsr.data.audit.types import (
     Threshold,
     empty_exceptions,
     exceptions_frame,
+    stratified_sample,
 )
 
 DIMENSION: str = "d3_pit"
@@ -204,7 +205,7 @@ def _check_strikes_pit(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
             "month sidecars carry no published ticker roster — cannot enumerate presence",
         )
 
-    sampled = universe[: ctx.sample_tickers]
+    sampled = stratified_sample(universe, ctx.sample_tickers)
     full_universe = len(sampled) == len(universe)
     claimed = _manifest_claimed_rows(ctx)
 

@@ -244,6 +244,51 @@ def _smv_spot_sampler_factory(
     return _sample
 
 
+#: Mirror prefix of the raw Massive day files on the research bucket (the P1.1
+#: source-of-truth; matches ingest/massive_bars/config.py day_aggs_prefix).
+_DAY_AGGS_PREFIX = "massive/us_stocks_sip/day_aggs_v1"
+
+
+def _raw_day_tickers_factory(client: Any, bucket: str) -> Callable[[date], set[str] | None]:
+    """d1/d6 raw-reconciliation seam: tickers present in one raw mirror day file.
+
+    Ground truth for separating provable lake loss (raw-present,
+    derived-missing) from vendor no-trade sparsity — the SIP publishes no
+    daily bar on a zero-trade day. One GET per distinct day, memoized;
+    missing-key -> None (unverifiable, disclosed by the consuming check);
+    credentials / throttle / budget errors stay LOUD (R4 breaches propagate).
+    """
+    cache: dict[date, set[str] | None] = {}
+
+    def _raw_day_tickers(day: date) -> set[str] | None:
+        if day in cache:
+            return cache[day]
+        key = f"{_DAY_AGGS_PREFIX}/{day.year:04d}/{day.month:02d}/{day.isoformat()}.csv.gz"
+        try:
+            body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
+        except Exception as exc:
+            if _is_missing_key_error(exc):
+                cache[day] = None
+                return None
+            raise
+        import gzip
+        import io
+
+        names: set[str] = set()
+        with gzip.open(io.BytesIO(body), mode="rt", encoding="utf-8") as fh:
+            header = next(fh, "")
+            first_col = header.split(",", 1)[0].strip()
+            if first_col != "ticker":  # headerless vintage: the first line is data
+                names.add(first_col)
+            for line in fh:
+                names.add(line.split(",", 1)[0].strip())
+        names.discard("")
+        cache[day] = names
+        return names
+
+    return _raw_day_tickers
+
+
 def _alias_fold_probe() -> Sequence[tuple[str, str, str]]:
     """d6 alias seam — the driver (a script, outside the LOCK-007 src layer
     chain) may legally import the agents layer; the data-layer engine may not."""
@@ -327,13 +372,14 @@ def main() -> int:
 
     strikes_manifest = iv_surface_manifest = None
     bars_sha256_lines = corpactions = smv_sampler = None
-    load_iv = load_bars = None
+    load_iv = load_bars = raw_day_tickers = None
     if client is not None:
         # All lake reads (manifests here; per-partition reads inside the
         # loaders) flow through the SAME budgeted client (R4).
         factory = lambda: client  # noqa: E731 - one-line seam
         load_iv = functools.partial(orats_lake.load_iv, client_factory=factory)
         load_bars = functools.partial(massive_bars_lake.load_raw_bars, client_factory=factory)
+        raw_day_tickers = _raw_day_tickers_factory(client, bucket)
         strikes_manifest = _s3_parquet(client, bucket, orats_lake.UNIVERSE_MANIFEST_KEY)
         iv_surface_manifest = _s3_parquet(client, bucket, IV_SURFACE_MANIFEST_KEY)
         sha_text = _s3_text(client, bucket, MANIFEST_RELKEY)
@@ -370,6 +416,7 @@ def main() -> int:
             json.loads(_TRIAL_MANIFEST.read_text()) if _TRIAL_MANIFEST.exists() else None
         ),
         smv_spot_sampler=smv_sampler,
+        raw_day_tickers=raw_day_tickers,
         alias_fold_probe=_alias_fold_probe,
         iv_surface_validation=(
             json.loads(_IV_VALIDATION.read_text()) if _IV_VALIDATION.exists() else None

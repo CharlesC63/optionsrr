@@ -2,9 +2,12 @@
 
 Six checks over the injectable :class:`~.types.AuditContext` seams (no S3, no
 network anywhere in this module): the Massive bars sha256 manifest reconciled to
-a pre-declared per-year partition floor, per-ticker interior session gaps
-against the XNYS calendar (a manifest-claimed in-window partition that loads
-zero bars is a FAIL, never a skip), the ORATS strikes coverage manifest vs the
+a pre-declared per-year partition floor, per-ticker interior missing sessions
+RAW-RECONCILED against the vendor day files (the SIP publishes no bar on a
+zero-trade day, so calendar-missing is only vendor sparsity unless the raw day
+file carries the ticker — that is a provable transcode loss, tolerance zero; a
+manifest-claimed in-window partition that loads zero bars is a FAIL, never a
+skip), the ORATS strikes coverage manifest vs the
 transcode month sidecars (12 in-window complete months, stratified with the
 endpoints pinned), a metadata-only recon of EVERY complete in-window month
 (sidecar staged-day and published-ticker counts vs the manifest), the
@@ -34,6 +37,7 @@ from optionsr.data.audit.types import (
     Threshold,
     empty_exceptions,
     exceptions_frame,
+    stratified_sample,
 )
 
 DIMENSION: str = "d1_completeness"
@@ -42,7 +46,11 @@ TITLE: str = "Completeness vs the NYSE calendar"
 # --- pre-declared constants (declared in code, before any measurement) ------
 _YEARS: tuple[int, ...] = tuple(range(2016, 2026))  # 2016..2025 inclusive
 _PARTITION_FLOOR: int = 8000  # smallest observed year 2016=8844
-_INTERIOR_GAP_RATE_MAX: float = 0.005  # 0.5% interior missing-session rate / ticker
+#: Cap on raw vendor day files fetched for the bars_session_gaps
+#: raw-reconciliation (stratified over the union of missing sessions,
+#: endpoints pinned). Bounds the R4 spend of the check; the reconciled/total
+#: split is disclosed in ``measured``.
+_RAW_RECON_DAY_CAP: int = 200
 _SIDECAR_SAMPLE_MONTHS: int = 12
 _METADATA_RECON_INCONSISTENT_MAX: int = 0  # complete in-window months allowed to disagree
 #: Pre-declared disclosed truncated-zip casualty count (79 in 2022-2026 + 4
@@ -60,13 +68,26 @@ THRESHOLDS: tuple[Threshold, ...] = (
     ),
     Threshold(
         check_id="bars_session_gaps",
-        description="interior missing-session rate per sampled ticker <=",
-        value=f"{_INTERIOR_GAP_RATE_MAX:.4f}",
+        description=(
+            "raw-present-but-derived-missing (ticker,session) rows over the "
+            "raw-reconciled sample of interior missing sessions ="
+        ),
+        value="0 provable losses",
         rationale=(
-            "listings are sparse BY DESIGN; only gaps INTERIOR to a ticker's own [first,last] "
-            "count, and 0.5% tolerates isolated vendor day-drops without masking a real hole; "
-            "a sampled ticker whose manifest claims in-window partitions but whose bars load "
-            "returns zero rows is a FAIL (manifest_claims_bars_but_none_readable), never a skip"
+            "the SIP publishes NO daily bar on a zero-trade day, so the XNYS calendar is only "
+            "a PROXY for vendor presence (run-1 proof 2026-07-15: AACIU absent from the raw "
+            "day files on its 'missing' sessions and value-identical on traded ones; AAAP is a "
+            "recycled symbol with a 3,056-day vendor-absent epoch gap). A missing interior "
+            "session is therefore a defect IFF the raw mirror day file carries the ticker while "
+            "the derived by-ticker table does not — provable transcode loss, tolerance ZERO "
+            "(stricter on real loss than the retired 0.5%-rate calendar proxy, blind to "
+            "vendor no-trade sparsity, which is inventoried in measured instead). The "
+            f"reconciliation is stratified (endpoints pinned) over at most {_RAW_RECON_DAY_CAP} "
+            "raw day files through the R4-budgeted client; a sampled ticker whose manifest "
+            "claims in-window partitions but whose bars load returns zero rows is a FAIL "
+            "(manifest_claims_bars_but_none_readable), never a skip; a wired raw seam that "
+            "yields nothing verifiable over a non-empty recon sample is a FAIL, never a "
+            "vacuous PASS"
         ),
     ),
     Threshold(
@@ -205,20 +226,8 @@ def _in_window_months(months: Iterable[str], start: date, end: date) -> list[str
     return sorted(out)
 
 
-def _stratified_sample(items: Sequence[str], k: int) -> list[str]:
-    """At most ``k`` items evenly stratified across ``items``, endpoints always included.
-
-    ``items`` must be sorted; with ``len(items) > k >= 2`` the picks are strictly
-    increasing indices ``round(i * (n - 1) / (k - 1))``, so the first and last
-    items are always selected and the interior is evenly spread.
-    """
-    n = len(items)
-    if n <= k:
-        return list(items)
-    if k <= 1:
-        return [items[0]]
-    picks = sorted({round(i * (n - 1) / (k - 1)) for i in range(k)})
-    return [items[i] for i in picks]
+#: Shared with d3/d6 — the audit's only sanctioned sampler (types.py).
+_stratified_sample = stratified_sample
 
 
 def _ticker_bar_dates(panel: Any, ticker: str) -> set[pd.Timestamp]:
@@ -283,6 +292,12 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
         return _skipped(
             check_id, "ctx.bars_sha256_lines is None — no manifest to draw the ticker sample from"
         )
+    if ctx.raw_day_tickers is None:
+        return _skipped(
+            check_id,
+            "ctx.raw_day_tickers is None — cannot separate provable lake loss from "
+            "vendor no-trade sparsity without the raw day-file seam",
+        )
     years_by_ticker: dict[str, set[int]] = {}
     for tk, year in _parse_bars_partitions(ctx.bars_sha256_lines):
         years_by_ticker.setdefault(tk, set()).add(year)
@@ -290,12 +305,13 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     if not pool:
         return _skipped(check_id, "bars manifest carries no by-ticker partitions to sample")
 
-    sample = pool[: ctx.sample_tickers]
+    sample = _stratified_sample(pool, ctx.sample_tickers)
     sessions = [pd.Timestamp(s).normalize() for s in ctx.trading_sessions(ctx.start, ctx.end)]
     rows: list[dict[str, str]] = []
     worst = 0.0
-    n_flagged = 0
+    n_missing_total = 0
     n_unreadable = 0
+    missing_by_day: dict[pd.Timestamp, list[str]] = {}
     for tk in sample:
         bar_dates = _ticker_bar_dates(ctx.load_bars([tk], start=ctx.start, end=ctx.end), tk)
         if not bar_dates:
@@ -325,24 +341,63 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
         if not interior:
             continue
         missing = [s for s in interior if s not in bar_dates]
-        rate = len(missing) / len(interior)
-        worst = max(worst, rate)
-        if rate > _INTERIOR_GAP_RATE_MAX:
-            n_flagged += 1
-            for s in missing:
+        n_missing_total += len(missing)
+        worst = max(worst, len(missing) / len(interior))
+        for s in missing:
+            missing_by_day.setdefault(s, []).append(tk)
+
+    # Raw reconciliation: vendor no-trade sparsity is NOT a lake defect; a
+    # session where the raw mirror day file carries the ticker but the derived
+    # table does not is a PROVABLE transcode loss (tolerance zero). Bounded by
+    # the pre-declared _RAW_RECON_DAY_CAP, endpoints pinned, one fetch per day.
+    recon_days = _stratified_sample(sorted(missing_by_day), _RAW_RECON_DAY_CAP)
+    n_losses = 0
+    n_unverifiable_days = 0
+    n_recon_pairs = 0
+    for day in recon_days:
+        raw_names = ctx.raw_day_tickers(day.date())
+        if raw_names is None:
+            n_unverifiable_days += 1
+            continue
+        for tk in missing_by_day[day]:
+            n_recon_pairs += 1
+            if tk in raw_names:
+                n_losses += 1
                 rows.append(
                     _exc_row(
                         check_id,
                         dataset="massive-stocks",
                         ticker=tk,
-                        date=s.date().isoformat(),
-                        detail=f"interior session missing ({len(missing)}/{len(interior)}={rate:.4f})",
+                        date=day.date().isoformat(),
+                        key="raw_present_derived_missing",
+                        detail=(
+                            "PROVABLE LOSS: raw vendor day file carries this ticker but "
+                            "the derived by-ticker table has no bar for the session"
+                        ),
                     )
                 )
+    if recon_days and n_unverifiable_days == len(recon_days):
+        # A wired raw seam that could verify nothing has verified nothing: the
+        # raw mirror read path is broken. FAIL, never a vacuous PASS.
+        rows.append(
+            _exc_row(
+                check_id,
+                dataset="massive-stocks",
+                key="zero_verifiable_recon_days",
+                detail=(
+                    f"all {len(recon_days)} reconciliation day file(s) unreadable/absent — "
+                    "nothing verifiable, the raw mirror read path is broken (FAIL, not PASS)"
+                ),
+            )
+        )
     exc = exceptions_frame(rows)
     measured = (
-        f"{len(sample)} ticker(s) sampled; worst interior gap rate {worst:.4f}; "
-        f"{n_flagged} over threshold; {n_unreadable} unreadable manifest claim(s)"
+        f"{len(sample)} ticker(s) sampled (stratified); {n_missing_total} interior "
+        f"calendar-missing session(s) inventoried (worst per-ticker rate {worst:.4f}); "
+        f"{n_recon_pairs} (ticker,session) pair(s) raw-reconciled over "
+        f"{len(recon_days)} of {len(missing_by_day)} missing day(s) "
+        f"({n_unverifiable_days} unverifiable); {n_losses} provable loss(es); "
+        f"{n_unreadable} unreadable manifest claim(s)"
     )
     return (
         CheckResult(
@@ -351,7 +406,7 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
             threshold=_criterion(check_id),
             measured=measured,
             detail=(
-                f"{n_flagged} ticker(s) exceed the interior gap rate; "
+                f"{n_losses} provable raw-present-but-derived-missing loss(es); "
                 f"{n_unreadable} manifest-claimed ticker(s) loaded zero bars"
             )
             if rows

@@ -9930,3 +9930,35 @@ evidence append + report GATE 4 ready; rc=2 -> fix skipped seams, re-run;
 rc=1 -> repair from report.md + exceptions.parquet, re-run. No code changes
 this session so far. P3.1 NOT touched (awaits the operator's literal
 `proceed GATE 4 <cadence>`).
+
+## 2026-07-15 — P1.5 repair: raw-reconciliation gap semantics + stratified sampling (PR, SESSION-9)
+
+Run-1 of the full audit FAILed (rc=1, artifacts + diagnosis committed e67d385;
+memo optionsr_logs/build_2026_07_10/P15_RUN1_REPAIR_FINDINGS.md). Two seams
+repaired, no thresholds weakened:
+
+- **bars_session_gaps (d1) redesigned to ground truth.** The old check FAILed
+  16/25 tickers on a calendar proxy: the SIP publishes NO daily bar on a
+  zero-trade day (machine proof: AACIU absent from the raw day files on its
+  "missing" sessions, value-identical on traded ones; AAAP = recycled symbol,
+  3,056-day epoch gap). New semantics: a missing interior session is a defect
+  IFF the raw mirror day file carries the ticker while the derived table does
+  not — provable transcode loss, tolerance ZERO (stricter than the retired
+  0.5% rate). Vendor no-trade sparsity is inventoried in measured. New
+  driver-injected `raw_day_tickers` seam reads
+  massive/us_stocks_sip/day_aggs_v1 day files through the SAME R4-budgeted
+  client (bounded: ≤200 stratified day files, endpoints pinned).
+- **barrier_gap_inventory (d6) same repair:** runs ≥10 sessions escalate to a
+  raw probe (first/middle/last missing day, longest runs first, ≤150 probes);
+  only PROVEN losses FAIL; vendor no-trade runs stay inventoried; seam absent
+  with qualifying runs -> SKIPPED (never a sparsity FAIL, never a silent pass).
+- **Sampling defect fixed everywhere:** `pool[:25]` head-slices (d1 bars,
+  d3 strikes PIT, d6 union/manifest samples) drew AAAD..AACPU — 16 of 25 were
+  the SPAC unit/warrant/right cluster. All now use the shared deterministic
+  `types.stratified_sample` (endpoints pinned, no RNG).
+- Wired seam smoke-tested against the real 2023-01-09 day file (10,953
+  tickers; AAPL present, AACIU absent). d3's R4 crash is a RUN-parameter fix,
+  not code: re-run uses explicit `--budget-requests 250000 --budget-gb 24`
+  (defaults unchanged; ceilings still hard; ~$0.10 of GETs).
+
+Tests: audit suite 151 passed (5 rewritten to the new semantics + 6 new).

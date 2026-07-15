@@ -266,7 +266,9 @@ def test_gap_pass_report_only_short_run() -> None:
     assert exc.iloc[0]["key"] == "gap_run"
 
 
-def test_gap_fail_long_run() -> None:
+def test_gap_fail_long_run_with_raw_proven_loss() -> None:
+    # A 10-session missing run whose probe days ARE in the raw vendor day
+    # files: provable lake loss -> FAIL (inventory row + loss rows).
     sessions, data = _session_world(range(5, 15))  # 10 missing interior sessions
     ctx = _ctx(
         start=sessions[0],
@@ -274,11 +276,64 @@ def test_gap_fail_long_run() -> None:
         trading_sessions=lambda s, e: [d for d in sessions if s <= d <= e],
         load_bars=_make_load_bars(data),
         strikes_manifest=_manifest(["AAA"]),
+        raw_day_tickers=lambda day: {"AAA"},
     )
     result, exc = d6._check_barrier_gap_inventory(ctx)
     assert result.status == FAIL
-    assert len(exc) == 1
-    assert "10 consecutive" in exc.iloc[0]["detail"]
+    keys = set(exc["key"])
+    assert "gap_run" in keys
+    assert "raw_present_derived_missing" in keys
+    assert any("10 consecutive" in d for d in exc["detail"])
+
+
+def test_gap_long_run_vendor_absent_passes() -> None:
+    # The same 10-session run, but the raw day files never carry the ticker:
+    # a vendor no-trade run (the run-1 AACIU/AAAP class) — inventoried, PASS.
+    sessions, data = _session_world(range(5, 15))
+    ctx = _ctx(
+        start=sessions[0],
+        end=sessions[-1],
+        trading_sessions=lambda s, e: [d for d in sessions if s <= d <= e],
+        load_bars=_make_load_bars(data),
+        strikes_manifest=_manifest(["AAA"]),
+        raw_day_tickers=lambda day: set(),
+    )
+    result, exc = d6._check_barrier_gap_inventory(ctx)
+    assert result.status == PASS
+    assert set(exc["key"]) == {"gap_run"}
+    assert "0 proven loss(es)" in result.measured
+
+
+def test_gap_long_run_without_raw_seam_skips() -> None:
+    # Qualifying runs exist but cannot be attributed without the raw seam:
+    # SKIPPED with the count — never a silent pass, never a sparsity FAIL.
+    sessions, data = _session_world(range(5, 15))
+    ctx = _ctx(
+        start=sessions[0],
+        end=sessions[-1],
+        trading_sessions=lambda s, e: [d for d in sessions if s <= d <= e],
+        load_bars=_make_load_bars(data),
+        strikes_manifest=_manifest(["AAA"]),
+    )
+    result, _ = d6._check_barrier_gap_inventory(ctx)
+    assert result.status == SKIPPED
+    assert "1 run(s) >= 10" in result.detail
+
+
+def test_gap_long_run_all_probes_unverifiable_fails() -> None:
+    # A wired raw seam that can verify nothing is a broken read path -> FAIL.
+    sessions, data = _session_world(range(5, 15))
+    ctx = _ctx(
+        start=sessions[0],
+        end=sessions[-1],
+        trading_sessions=lambda s, e: [d for d in sessions if s <= d <= e],
+        load_bars=_make_load_bars(data),
+        strikes_manifest=_manifest(["AAA"]),
+        raw_day_tickers=lambda day: None,
+    )
+    result, exc = d6._check_barrier_gap_inventory(ctx)
+    assert result.status == FAIL
+    assert "zero_verifiable_probe_days" in set(exc["key"])
 
 
 def test_gap_skipped_without_load_bars() -> None:
