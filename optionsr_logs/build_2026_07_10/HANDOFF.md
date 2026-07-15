@@ -530,3 +530,53 @@ caffeinate -i -w $! > /dev/null 2>&1 &
 
 Single-writer rule: never run two derivations concurrently (both merge the
 iv_surface universe manifest). Check `ps aux | grep derive_iv_surface` first.
+
+---
+
+# SESSION-8 HANDOFF (2026-07-15) — v2 DONE, build queue EMPTY, full audit IN FLIGHT
+
+**Bootstrap:** CLAUDE.md session-start reads → CLAUDE_CODE_RESEARCH_COMPLETE.md
+→ THIS section (§SESSION-7 for the GATE 4/5 runbooks + merge protocol;
+§SESSION-5 for harness portability).
+
+## Position
+- **BUILD QUEUE EMPTY.** P0 ✓ P1 ✓ P2 ✓ P3.2/P3.3/P3.4/P3.5 ✓ (PRs #216-#235;
+  #236 = tree-identical no-op duplicate of #235, documented).
+- **v2 deep derivation COMPLETE 2026-07-14** (evidence on main `fac811c`):
+  716,149 ticker-months 2007-01→2021-12; manifest 1,029,518 rows / 12,252
+  tickers, sha256 a724c4f9…; full iv_surface window 2007-01→2026-06; every
+  iv_pctile_1y baseline mature. Disposition disclosed in the evidence: python
+  hung in interpreter shutdown after `done.` and was terminated
+  post-verification (no rc line; `done. totals=` + S3 manifest read are the
+  completion artifacts). The old "iv_surface_validation.json intentionally
+  uncommitted" constraint is OBSOLETE — the file matches HEAD; tree clean.
+- **PR #237** (iv_surface coverage_start → 2007-01-03 re-stamp): open with a
+  merge-on-green watcher in the prior Claude session. IF you find it still
+  OPEN: verify checks + squash-merge per the §SESSION-7 self-serve protocol
+  (ONE merge actor only).
+- **FULL P1.5 AUDIT RUNNING** (launched 2026-07-15, detached; log
+  `optionsr_logs/build_2026_07_10/p15_full_audit.log`, ends with a
+  `p15_full_audit: exited rc=` line; artifacts →
+  `optionsr_logs/audits/DATA_AUDIT_703_2026-07-15/`).
+  - **rc=0 (PASS)** → commit the DATA_AUDIT_703 artifacts to main as evidence
+    + append a DONE-LINE-2 section to RESEARCH_COMPLETE_EVIDENCE.md. GATE 4
+    prerequisites are then ALL green (audit PASS + P3.3 + P3.5 + P2.1 +
+    ruleset) — report to the operator that `proceed GATE 4 <cadence>` is the
+    only remaining word.
+  - **rc=2 (PASS-WITH-SKIPS)** → read verdicts.json: which checks SKIPPED and
+    why; fix the seam (not the check) and re-run. Not GATE-4-satisfying.
+  - **rc=1 (FAIL)** → failures are repair items: read report.md +
+    exceptions.parquet, fix data/seams, re-run. Known candidates: the 83
+    truncated strike days (d1 reconciles vs config/truncated_strike_days.txt
+    — should PASS since the disclosure matches), d5 settlement-basis needs
+    ≥500 pairs.
+- After GATE 4 is acked: execute P3.1 EXACTLY per §SESSION-7 item 5 (launchd
+  only, flock exists via P3.5, no-new-data guard is part of the arming work).
+  NOTE: the strikes mirror edge is still 2026-06-24 — until the operator tops
+  up, an armed loop's no-new-data guard will SKIP ticks (expected, correct).
+
+## Operator standing items (unchanged)
+1. Re-mirror 83 truncated strike zips + re-stamp config/truncated_strike_days.txt
+   in the same PR. 2. Strikes mirror top-up past 2026-06-24. 3.
+   `proceed GATE 4 <cadence>` when the audit passes. 4. GATE 5 squash-merge
+   when the first survivor's promo PR appears.

@@ -9902,3 +9902,15 @@ still running (last observed 5500/12252 at 2026-07-13 17:23 EDT, no `done.
 totals=` / rc=0 yet) and was NOT disturbed. No P3.1 arming was executed.
 `optionsr_logs/build_2026_07_10/iv_surface_validation.json` remains reserved for
 the v2 evidence path and was not staged.
+
+## 2026-07-14/15 — v2 derivation DONE; audit launched; session close (Claude)
+
+v2 deep derivation COMPLETE (716,149 ticker-months 2007-2021; manifest
+1,029,518 rows / 12,252 tickers; budget 1.43M/6.3GB vs 4.5M/96GB; python hung
+post-done in interpreter shutdown, terminated after S3 verification —
+disclosed in evidence fac811c). Coverage re-stamp PR #237 opened
+(coverage_start -> 2007-01-03; merge-on-green watcher armed). FULL P1.5 audit
+launched detached (p15_full_audit.log). Sessions merged #232 #234 #235 (#233
+merged by Fugu on operator instruction; #236 tree-identical no-op — merge-seam
+protocol inscribed). BUILD QUEUE EMPTY. Remaining: audit PASS -> GATE 4 ack ->
+P3.1 arming -> GATE 5. Handoff §SESSION-8.
