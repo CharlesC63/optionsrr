@@ -171,6 +171,7 @@ def test_thresholds_are_predeclared_and_cover_every_check() -> None:
         "schema_conformance_strikes",
         "schema_conformance_iv_surface",
         "identity_nonnull",
+        "bars_namespace_collisions",
     }
     # each threshold carries a rationale (declared before the run)
     assert all(t.rationale for t in THRESHOLDS)
@@ -180,7 +181,12 @@ def test_thresholds_are_predeclared_and_cover_every_check() -> None:
 # all-PASS path
 # ---------------------------------------------------------------------------
 def test_all_checks_pass_on_clean_lake() -> None:
-    result = run(_ctx())
+    result = run(
+        _ctx(
+            trading_sessions=lambda s, e: [date(2024, 1, 2), date(2024, 1, 3)],
+            raw_day_verbatim_tickers=lambda day: {"SPY", "AAPL"},
+        )
+    )
     assert result.dimension == DIMENSION
     assert result.status == "PASS"
     checks = _by_id(result)
@@ -420,3 +426,56 @@ def test_identity_nonnull_skipped_when_no_frames() -> None:
     check = _by_id(result)["identity_nonnull"]
     assert check.status == "SKIPPED"
     assert "no sampled frames" in check.detail
+
+
+# --- check 7: bars_namespace_collisions --------------------------------------
+def test_namespace_collisions_skipped_without_seam() -> None:
+    result = run(_ctx())  # default ctx has no raw_day_verbatim_tickers
+    check = _by_id(result)["bars_namespace_collisions"]
+    assert check.status == "SKIPPED"
+    assert "raw_day_verbatim_tickers" in check.detail
+
+
+def test_namespace_collisions_pass_on_disjoint_folds() -> None:
+    result = run(
+        _ctx(
+            trading_sessions=lambda s, e: [date(2024, 1, 2), date(2024, 1, 3)],
+            raw_day_verbatim_tickers=lambda day: {"AAPL", "BRK.B", "CpK"},
+        )
+    )
+    check = _by_id(result)["bars_namespace_collisions"]
+    # CpK folds to CPK but no verbatim CPK coexists -> no collision.
+    assert check.status == "PASS"
+    assert check.n_exceptions == 0
+
+
+def test_namespace_collisions_fail_on_merged_instruments() -> None:
+    # The machine-proven run-1 class: CpK (Citigroup pref K) and CPK
+    # (Chesapeake Utilities) fold to one by-ticker key -> merged series.
+    result = run(
+        _ctx(
+            trading_sessions=lambda s, e: [date(2024, 1, 2)],
+            raw_day_verbatim_tickers=lambda day: {"CpK", "CPK", "AAPL"},
+        )
+    )
+    check = _by_id(result)["bars_namespace_collisions"]
+    assert check.status == "FAIL"
+    exc = result.exceptions
+    row = exc[exc["check_id"] == "bars_namespace_collisions"].iloc[0]
+    assert row["key"] == "namespace_collision"
+    assert row["ticker"] == "CPK"
+    assert "CPK" in row["detail"] and "CpK" in row["detail"]
+
+
+def test_namespace_collisions_absent_day_file_fails() -> None:
+    result = run(
+        _ctx(
+            trading_sessions=lambda s, e: [date(2024, 1, 2)],
+            raw_day_verbatim_tickers=lambda day: None,
+        )
+    )
+    check = _by_id(result)["bars_namespace_collisions"]
+    assert check.status == "FAIL"
+    exc = result.exceptions
+    row = exc[exc["check_id"] == "bars_namespace_collisions"].iloc[0]
+    assert row["key"] == "raw_day_file_absent"

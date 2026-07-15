@@ -180,3 +180,61 @@ def test_recon_tickers_caps_by_total_rows() -> None:
         }
     )
     assert driver._recon_tickers(manifest, cap=2) == frozenset({"AAA", "BBB"})
+
+
+# ---------------------------------------------------------------------------
+# raw day-file seam (d1/d6 raw-reconciliation)
+# ---------------------------------------------------------------------------
+def _gz(text: str) -> bytes:
+    import gzip as _gzip
+
+    return _gzip.compress(text.encode("utf-8"))
+
+
+def test_raw_line_ticker_structural_header_detection() -> None:
+    # Header detection is structural (second field non-numeric), never
+    # name-based: any header variant is dropped, and a one-letter DATA ticker
+    # like T (a real listed name) is never mistaken for a header.
+    assert driver._raw_line_ticker("ticker,volume,open,close,high,low,ws,n") == ""
+    assert driver._raw_line_ticker("Ticker,volume,open,close") == ""
+    assert driver._raw_line_ticker("symbol,vol,o,c") == ""
+    assert driver._raw_line_ticker("T,1000,22.1,22.3,22.5,22.0,1,5") == "T"
+    assert driver._raw_line_ticker("") == ""
+    assert driver._raw_line_ticker("LONE") == ""  # malformed single-field line
+
+
+def test_raw_line_ticker_normalizes_like_the_lake_keys() -> None:
+    # Raw names are folded into the SAME namespace as the by-ticker lake keys
+    # (safe_ticker: upper, '/'->'-') so derived-vs-raw membership can never
+    # silently miss a loss on a non-uppercase / slash spelling.
+    assert driver._raw_line_ticker("brk.b,100,1,1,1,1,1,1") == "BRK.B"
+    assert driver._raw_line_ticker("ABR/PD,100,1,1,1,1,1,1") == "ABR-PD"
+
+
+def test_raw_day_tickers_parses_memoizes_and_maps_missing_key() -> None:
+    body = _gz(
+        "ticker,volume,open,close,high,low,window_start,transactions\n"
+        "AAPL,10,1,1,1,1,1,1\naaciu,5,1,1,1,1,1,1\nCpK,7,1,1,1,1,1,1\n"
+    )
+    stub = _StubS3(body=body)
+    folded, verbatim = driver._raw_day_tickers_factory(stub, "bucket")
+    assert folded(date(2023, 1, 5)) == {"AAPL", "AACIU", "CPK"}
+    # verbatim twin: same fetch, no safe_ticker fold — CpK stays distinct.
+    assert verbatim(date(2023, 1, 5)) == {"AAPL", "aaciu", "CpK"}
+    assert folded(date(2023, 1, 5)) == {"AAPL", "AACIU", "CPK"}
+    assert stub.calls.count("get_object") == 1  # one shared, memoized GET per day
+
+    m_folded, m_verbatim = driver._raw_day_tickers_factory(_RaisingS3(_MissingKeyError()), "bucket")
+    assert m_folded(date(2023, 1, 9)) is None  # absent file -> None (check FAILs it)
+    assert m_verbatim(date(2023, 1, 9)) is None
+
+
+def test_raw_day_tickers_budget_and_loud_errors_propagate() -> None:
+    budget_seam, _ = driver._raw_day_tickers_factory(
+        _RaisingS3(S3BudgetExceededError("halt")), "bucket"
+    )
+    with pytest.raises(S3BudgetExceededError):
+        budget_seam(date(2023, 1, 5))
+    denied_seam, _ = driver._raw_day_tickers_factory(_RaisingS3(_AccessDeniedError()), "bucket")
+    with pytest.raises(_AccessDeniedError):
+        denied_seam(date(2023, 1, 5))

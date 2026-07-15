@@ -320,8 +320,10 @@ def test_gap_long_run_without_raw_seam_skips() -> None:
     assert "1 run(s) >= 10" in result.detail
 
 
-def test_gap_long_run_all_probes_unverifiable_fails() -> None:
-    # A wired raw seam that can verify nothing is a broken read path -> FAIL.
+def test_gap_absent_raw_day_files_fail() -> None:
+    # An absent raw day file on a probed in-window session is a mirror-level
+    # defect -> FAIL (one addressable row per absent file), never an
+    # "unverifiable" excuse.
     sessions, data = _session_world(range(5, 15))
     ctx = _ctx(
         start=sessions[0],
@@ -333,7 +335,41 @@ def test_gap_long_run_all_probes_unverifiable_fails() -> None:
     )
     result, exc = d6._check_barrier_gap_inventory(ctx)
     assert result.status == FAIL
-    assert "zero_verifiable_probe_days" in set(exc["key"])
+    absent = exc[exc["key"] == "raw_day_file_absent"]
+    assert len(absent) == 10  # the whole 10-day run is probed, every file absent
+    assert "10 absent day file(s)" in result.measured
+
+
+def test_gap_probes_whole_run_not_fixed_points() -> None:
+    # A loss cluster interior to a merged loss+sparsity run must not evade
+    # first/middle/last probing: day index 6 of the 10-day run is raw-present
+    # while the endpoints and middle are vendor-absent.
+    sessions, data = _session_world(range(5, 15))
+    missing_days = [d for i, d in enumerate(sessions) if i in range(5, 15)]
+    loss_day = missing_days[1]  # NOT first, middle, or last of the run
+    ctx = _ctx(
+        start=sessions[0],
+        end=sessions[-1],
+        trading_sessions=lambda s, e: [d for d in sessions if s <= d <= e],
+        load_bars=_make_load_bars(data),
+        strikes_manifest=_manifest(["AAA"]),
+        raw_day_tickers=lambda day: {"AAA"} if day == loss_day else set(),
+    )
+    result, exc = d6._check_barrier_gap_inventory(ctx)
+    assert result.status == FAIL
+    losses = exc[exc["key"] == "raw_present_derived_missing"]
+    assert list(losses["date"]) == [loss_day.isoformat()]
+
+
+def test_union_sample_is_stratified_not_head() -> None:
+    # 30-ticker manifest vs the default 25 sample: endpoints pinned, not the
+    # alphabetical head (the run-1 SPAC-cluster defect).
+    tickers = [f"T{i:02d}" for i in range(30)]
+    ctx = _ctx(strikes_manifest=_manifest(tickers))
+    sample = d6._union_sample(ctx)
+    assert len(sample) == 25
+    assert "T00" in sample and "T29" in sample
+    assert sample != tickers[:25]
 
 
 def test_gap_skipped_without_load_bars() -> None:

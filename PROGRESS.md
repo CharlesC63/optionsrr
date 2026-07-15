@@ -9962,3 +9962,51 @@ repaired, no thresholds weakened:
   (defaults unchanged; ceilings still hard; ~$0.10 of GETs).
 
 Tests: audit suite 151 passed (5 rewritten to the new semantics + 6 new).
+
+### Adversarial-review round (same PR, pre-merge)
+
+A spawned adversarial reviewer returned ISSUES (2 HIGH, 2 MEDIUM, 3 LOW, all
+fixed before merge; 1 INFO — R4 wiring confirmed sound):
+
+- **HIGH-1 (silent-pass channel):** an absent raw day FILE was counted as
+  "unverifiable" and excused — upstream mirror-level loss would launder the
+  derived loss it caused, and the all-or-nothing zero-verifiable FAIL was
+  dodgeable by a single readable file. FIXED: an absent day file on a
+  reconciled/probed in-window session is now an addressable FAIL row
+  (raw_day_file_absent, tolerance 0) in BOTH d1 and d6; the zero-verifiable
+  sentinels are gone (subsumed, and d6's no longer inflates the loss count).
+- **HIGH-2 (silent-pass channel):** derived-side tickers are safe_ticker-
+  normalized (upper, '/'->'-') but raw-side names were verbatim — losses on
+  non-uppercase/slash spellings were undetectable. FIXED: the seam folds raw
+  names through the SAME safe_ticker transform.
+- **MEDIUM-3:** recon-day selection was multiplicity-blind (a lake-wide
+  one-day transcode drop could stratify away). FIXED: 100 of the 200 recon
+  days are taken multiplicity-first (days missing from the MOST tickers),
+  remainder stratified.
+- **MEDIUM-4:** d6's first/middle/last probe geometry missed loss clusters
+  interior to merged loss+sparsity runs. FIXED: probe the whole run when it
+  fits, else stratified ≤25 days/run, endpoints pinned; full-vs-partial run
+  probing disclosed.
+- **LOW:** header detection is now structural (second-field-numeric), so a
+  'Ticker,'/'symbol,' vintage can't inject its label and a real one-letter
+  data ticker (T) is never dropped; probe accounting split full/partial.
+- **Tests:** sampling now pinned at every repaired call site (d1/d3/d6
+  30-ticker pools assert endpoints, not the head), and the driver seam has
+  stub-client tests (structural header, safe_ticker fold, memoization,
+  missing-key->None, budget/credential errors stay loud). Audit+driver
+  suites: 177 passed.
+
+### New finding surfaced by the review round: bars namespace collisions
+
+The safe_ticker fold fix exposed a REAL pre-existing lake defect: SIP
+preferred-class names (lowercase 'p' marker) collide with real common
+tickers under `.upper()` — ALpA/ALPA, BCpC/BCPC, CpK/CPK, TpC/TPC on
+2023-01-09 — and the ingest's keep='last' date-dedup silently INTERLEAVES the
+two instruments in one by-ticker series (machine proof: the lake's CPK/2023
+partition alternates $25 preferred bars with $117-124 Chesapeake bars = fake
++-370% returns in a liquid_priced-eligible name). Added pre-declared d2 check
+`bars_namespace_collisions` (3 sampled raw day files, verbatim vs folded
+namespaces, 0 tolerance) — the audit re-run will FAIL d2 on this BY DESIGN;
+the repair (key-scheme disambiguation + re-derive affected names) is a
+lake-contract change surfaced to the operator as a repair item. Full detail:
+P15_RUN1_REPAIR_FINDINGS.md addendum. Audit+driver suites: 181 passed.

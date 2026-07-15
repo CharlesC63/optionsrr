@@ -47,10 +47,15 @@ TITLE: str = "Completeness vs the NYSE calendar"
 _YEARS: tuple[int, ...] = tuple(range(2016, 2026))  # 2016..2025 inclusive
 _PARTITION_FLOOR: int = 8000  # smallest observed year 2016=8844
 #: Cap on raw vendor day files fetched for the bars_session_gaps
-#: raw-reconciliation (stratified over the union of missing sessions,
-#: endpoints pinned). Bounds the R4 spend of the check; the reconciled/total
+#: raw-reconciliation. Bounds the R4 spend of the check; the reconciled/total
 #: split is disclosed in ``measured``.
 _RAW_RECON_DAY_CAP: int = 200
+#: Of the cap, this many recon days are taken multiplicity-first (the days
+#: missing from the MOST sampled tickers, ties broken by date) — a lake-wide
+#: single-day transcode drop is a screaming multiplicity anomaly and must be
+#: deterministically un-missable; the remainder is stratified (endpoints
+#: pinned) across the other missing days.
+_RAW_RECON_TOP_DAYS: int = 100
 _SIDECAR_SAMPLE_MONTHS: int = 12
 _METADATA_RECON_INCONSISTENT_MAX: int = 0  # complete in-window months allowed to disagree
 #: Pre-declared disclosed truncated-zip casualty count (79 in 2022-2026 + 4
@@ -69,10 +74,10 @@ THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
         check_id="bars_session_gaps",
         description=(
-            "raw-present-but-derived-missing (ticker,session) rows over the "
-            "raw-reconciled sample of interior missing sessions ="
+            "raw-present-but-derived-missing (ticker,session) rows AND absent raw "
+            "day files over the raw-reconciled sample of interior missing sessions ="
         ),
-        value="0 provable losses",
+        value="0 provable losses and 0 absent day files",
         rationale=(
             "the SIP publishes NO daily bar on a zero-trade day, so the XNYS calendar is only "
             "a PROXY for vendor presence (run-1 proof 2026-07-15: AACIU absent from the raw "
@@ -81,13 +86,16 @@ THRESHOLDS: tuple[Threshold, ...] = (
             "session is therefore a defect IFF the raw mirror day file carries the ticker while "
             "the derived by-ticker table does not — provable transcode loss, tolerance ZERO "
             "(stricter on real loss than the retired 0.5%-rate calendar proxy, blind to "
-            "vendor no-trade sparsity, which is inventoried in measured instead). The "
-            f"reconciliation is stratified (endpoints pinned) over at most {_RAW_RECON_DAY_CAP} "
-            "raw day files through the R4-budgeted client; a sampled ticker whose manifest "
-            "claims in-window partitions but whose bars load returns zero rows is a FAIL "
-            "(manifest_claims_bars_but_none_readable), never a skip; a wired raw seam that "
-            "yields nothing verifiable over a non-empty recon sample is a FAIL, never a "
-            "vacuous PASS"
+            "vendor no-trade sparsity, which is inventoried in measured instead). The mirror "
+            "is chartered gap-free in-window, so an ABSENT raw day file on a reconciled "
+            "session is itself a mirror-level completeness defect — an addressable FAIL row "
+            "(raw_day_file_absent), never an excuse (upstream loss must not launder the "
+            f"derived loss it caused). The reconciliation fetches at most {_RAW_RECON_DAY_CAP} "
+            f"raw day files through the R4-budgeted client: the {_RAW_RECON_TOP_DAYS} highest-"
+            "multiplicity missing days first (a lake-wide one-day drop cannot hide from a "
+            "stratified pick), the rest stratified with endpoints pinned; a sampled ticker "
+            "whose manifest claims in-window partitions but whose bars load returns zero rows "
+            "is a FAIL (manifest_claims_bars_but_none_readable), never a skip"
         ),
     ),
     Threshold(
@@ -348,16 +356,37 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
 
     # Raw reconciliation: vendor no-trade sparsity is NOT a lake defect; a
     # session where the raw mirror day file carries the ticker but the derived
-    # table does not is a PROVABLE transcode loss (tolerance zero). Bounded by
-    # the pre-declared _RAW_RECON_DAY_CAP, endpoints pinned, one fetch per day.
-    recon_days = _stratified_sample(sorted(missing_by_day), _RAW_RECON_DAY_CAP)
+    # table does not is a PROVABLE transcode loss, and an ABSENT day file on a
+    # reconciled in-window session is a mirror-level completeness defect
+    # (tolerance zero for both — upstream loss must not launder derived loss).
+    # Bounded by _RAW_RECON_DAY_CAP: highest-multiplicity days first, the rest
+    # stratified with endpoints pinned; one memoized fetch per day.
+    by_multiplicity = sorted(missing_by_day, key=lambda d: (-len(missing_by_day[d]), d))
+    top_days = by_multiplicity[:_RAW_RECON_TOP_DAYS]
+    remainder = sorted(set(missing_by_day) - set(top_days))
+    recon_days = sorted(
+        set(top_days) | set(_stratified_sample(remainder, _RAW_RECON_DAY_CAP - len(top_days)))
+    )
     n_losses = 0
-    n_unverifiable_days = 0
+    n_absent_files = 0
     n_recon_pairs = 0
     for day in recon_days:
         raw_names = ctx.raw_day_tickers(day.date())
         if raw_names is None:
-            n_unverifiable_days += 1
+            n_absent_files += 1
+            rows.append(
+                _exc_row(
+                    check_id,
+                    dataset="massive-stocks",
+                    date=day.date().isoformat(),
+                    key="raw_day_file_absent",
+                    detail=(
+                        "raw mirror day file absent/unreadable on an in-window XNYS "
+                        "session (mirror chartered gap-free) — mirror-level loss is a "
+                        "defect, never an excuse for the derived gap it caused"
+                    ),
+                )
+            )
             continue
         for tk in missing_by_day[day]:
             n_recon_pairs += 1
@@ -376,28 +405,14 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
                         ),
                     )
                 )
-    if recon_days and n_unverifiable_days == len(recon_days):
-        # A wired raw seam that could verify nothing has verified nothing: the
-        # raw mirror read path is broken. FAIL, never a vacuous PASS.
-        rows.append(
-            _exc_row(
-                check_id,
-                dataset="massive-stocks",
-                key="zero_verifiable_recon_days",
-                detail=(
-                    f"all {len(recon_days)} reconciliation day file(s) unreadable/absent — "
-                    "nothing verifiable, the raw mirror read path is broken (FAIL, not PASS)"
-                ),
-            )
-        )
     exc = exceptions_frame(rows)
     measured = (
         f"{len(sample)} ticker(s) sampled (stratified); {n_missing_total} interior "
         f"calendar-missing session(s) inventoried (worst per-ticker rate {worst:.4f}); "
         f"{n_recon_pairs} (ticker,session) pair(s) raw-reconciled over "
         f"{len(recon_days)} of {len(missing_by_day)} missing day(s) "
-        f"({n_unverifiable_days} unverifiable); {n_losses} provable loss(es); "
-        f"{n_unreadable} unreadable manifest claim(s)"
+        f"({len(top_days)} multiplicity-first); {n_absent_files} absent day file(s); "
+        f"{n_losses} provable loss(es); {n_unreadable} unreadable manifest claim(s)"
     )
     return (
         CheckResult(
@@ -407,6 +422,7 @@ def _check_session_gaps(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
             measured=measured,
             detail=(
                 f"{n_losses} provable raw-present-but-derived-missing loss(es); "
+                f"{n_absent_files} absent raw day file(s); "
                 f"{n_unreadable} manifest-claimed ticker(s) loaded zero bars"
             )
             if rows

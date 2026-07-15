@@ -151,6 +151,10 @@ class AuditContext:
     #     no-trade sparsity. Driver-injected through the SAME R4-budgeted
     #     client; None -> the consuming reconciliation SKIPs with its reason. ---
     raw_day_tickers: Callable[[date], set[str] | None] | None = None
+    # --- verbatim twin of raw_day_tickers (same fetch, same cache, NO
+    #     safe_ticker fold): d2 uses it to detect distinct SIP instruments
+    #     (CpK vs CPK) colliding onto one by-ticker lake key. ---
+    raw_day_verbatim_tickers: Callable[[date], set[str] | None] | None = None
     # --- d6 alias seam: the DATA layer may not import the agents layer
     #     (LOCK-007 one-way chain), so the driver — a script, outside the layer
     #     contract — provides a probe returning the occupied moratorium keys
