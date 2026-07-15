@@ -240,3 +240,60 @@ ceilings ×3: 4.5M req / 90 GB) LAUNCHED 2026-07-12 14:56 EDT under supervisor
 `p13b_iv_surface_v2` (caffeinate attached, log
 `p13b_iv_surface_v2_derive.log`) — matures every `iv_pctile_1y` baseline;
 warm-up-affected months re-derive as an explicit manifest version bump (R3′).
+
+---
+
+## P1.3 — iv_surface deep window, v2 (COMPLETE 2026-07-14)
+
+Derivation v2 (2007-01 → 2021-12, `--derivation-version 2`, supervisor
+`p13b_iv_surface_v2`, launched 2026-07-12 14:56 EDT; literal final lines of
+`p13b_iv_surface_v2_derive.log`):
+
+```
+2026-07-14 19:53:20,582 INFO iv_surface: run complete {'published': 716149, 'byte_identical': 0, 'absent': 1489211, 'skipped_done': 0, 'tickers': 12252, 'manifest_rows': 1029518} [budget {'requests': 1432349, 'max_requests': 4500000, 'bytes_moved': 6319677268, 'max_bytes': 96636764160}]
+2026-07-14 19:53:20,656 INFO done. totals={'published': 716149, 'byte_identical': 0, 'absent': 1489211, 'skipped_done': 0, 'tickers': 12252, 'manifest_rows': 1029518} final budget: {'requests': 1432349, 'max_requests': 4500000, 'bytes_moved': 6319677268, 'max_bytes': 96636764160}
+```
+
+Budget: 1,432,349 requests / 6.32 GB vs ceilings 4.5M / 96 GB (×3 per the
+GATE 3 plan) — no overrun, no HALT.
+
+**Process disposition (disclosed):** after `done.` the python hung in
+interpreter shutdown (CPU frozen across 8 s, zero open TCP connections);
+supervisor + process were terminated at 20:01 EDT AFTER independently
+verifying the manifest on S3 — no `attempt N exited rc=` line exists for the
+final attempt; the `done. totals=` line plus the manifest read below are the
+completion artifacts.
+
+Coverage manifest `orats/_manifests/iv_surface_universe.parquet` (live S3
+read, 2026-07-14 ~19:55 EDT):
+
+```
+manifest sha256: a724c4f97f0849f891072816ea60cf687b0fa648a1969eb748c805f3e5c1a201
+rows: 1029518 | tickers: 12252
+derivation_version counts: {2: 716149, 1: 313369}
+v2 month range: 2007-01 -> 2021-12
+full-window month range: 2007-01 -> 2026-06
+total n_rows: 20848810
+```
+
+The full iv_surface window is now 2007-01 → 2026-06 across all 12,252
+chain-bearing tickers; every `iv_pctile_1y` baseline matures (the criteria-v2
+disclosure lifts for pre-2023 windows). `absent` = 1,489,211 ticker-months
+with no derivable surface (sparse vintage chains) — honest gaps, not errors.
+
+**Validation (disclosed provenance):** the v2 run's pre-publish gate PASSED
+at launch — literal lines from the run log:
+
+```
+2026-07-12 14:58:29,129 WARNING iv_surface validation: consistency.atm_support_low_rate: 0.558269 exceeds stated 0.2 (below the 3x hard-fail 0.6) — reported, not fatal
+2026-07-12 14:58:29,129 INFO iv_surface validation PASSED — full report at optionsr_logs/build_2026_07_10/iv_surface_validation.json
+2026-07-12 14:58:29,129 INFO validation PASSED — publishing may proceed (report: optionsr_logs/build_2026_07_10/iv_surface_validation.json)
+```
+
+The on-disk `iv_surface_validation.json` (sha256
+`aa5dec57107b4c280b028403b8b97c673e287e988b51aacfbb5d090492e41f4d`,
+`generated_at_utc 2026-07-12T07:24:16Z`, `passed: true`) is the v1-attempt
+report: the v2-written copy was inadvertently reverted to this version by a
+branch-maintenance `reset --hard` + diff re-apply on 2026-07-13. The run-log
+lines above are therefore the authoritative v2 verdict artifact; the JSON is
+committed with this note.
