@@ -9914,3 +9914,19 @@ launched detached (p15_full_audit.log). Sessions merged #232 #234 #235 (#233
 merged by Fugu on operator instruction; #236 tree-identical no-op — merge-seam
 protocol inscribed). BUILD QUEUE EMPTY. Remaining: audit PASS -> GATE 4 ack ->
 P3.1 arming -> GATE 5. Handoff §SESSION-8.
+
+## 2026-07-15 — SESSION-9 bootstrap: PR #237 confirmed merged; P1.5 audit in flight, watcher armed (Claude)
+
+Fresh-session bootstrap per HANDOFF §SESSION-8: main fast-forwarded
+b101400 -> 1b6a35b (the #237 squash — iv_surface coverage_start re-stamped to
+2007-01-03; scope verified config/data_coverage.yaml only; MERGED
+2026-07-15 19:16Z, so no second merge actor acted). CLAUDE.md session-start
+reads + binding-directive + §SESSION-8/7/5 re-reads done. FULL P1.5 audit
+still RUNNING (pid 87659, launched 15:11 EDT, on d3_pit of 6 at 15:31; no
+`exited rc=` line; artifacts dir not yet written) — NOT disturbed per
+§SESSION-8; a background watcher polls p15_full_audit.log for the rc line to
+trigger the branch: rc=0 -> commit DATA_AUDIT_703_2026-07-15 + DONE-LINE-2
+evidence append + report GATE 4 ready; rc=2 -> fix skipped seams, re-run;
+rc=1 -> repair from report.md + exceptions.parquet, re-run. No code changes
+this session so far. P3.1 NOT touched (awaits the operator's literal
+`proceed GATE 4 <cadence>`).
