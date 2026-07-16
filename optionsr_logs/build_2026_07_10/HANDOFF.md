@@ -658,3 +658,19 @@ execute EXACTLY §SESSION-7 item 5:
 - The bars lake roster shrank by design: 1,600 ghost names purged (evidence
   files above); per-year partition counts dropped ~450-660 but the d1 floor
   (8,000) holds everywhere (worst: 2016 = 8,284).
+
+## SESSION-9 amendment (2026-07-16, operator exchange) — cadence + first-tick expectation CORRECTED
+
+- Cadence: operator agreed **daily**.
+- **First-tick correction:** the earlier "expect SKIPPED until top-up" note
+  was WRONG for the first tick. The last recorded cycle's as-of is
+  2026-07-10 — BEFORE the deep strikes window, the full 2007→2026 iv_surface,
+  and the D-1/ghost repairs landed. Coverage has ADVANCED since that as-of,
+  so the FIRST armed tick MUST RUN and mine the full existing window (the
+  point of the project: work the data we have). Build the no-new-data guard
+  with exactly this semantic: compare current coverage against the as-of of
+  the LAST RECORDED CYCLE (ledger/prereg), not against the mirror edge.
+  Subsequent ticks SKIP only while coverage is unchanged since the previous
+  tick — multiplicity protection (no frozen-window re-mining inflating the
+  DSR trial count), not data-hunger. Later SKIPPED ticks still satisfy
+  DONE-LINE 5's "at least one SKIPPED-no-new-data".
