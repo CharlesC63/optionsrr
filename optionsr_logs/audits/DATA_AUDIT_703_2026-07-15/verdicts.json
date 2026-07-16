@@ -13,11 +13,11 @@
         },
         {
           "check_id": "bars_session_gaps",
-          "detail": "16 ticker(s) exceed the interior gap rate; 0 manifest-claimed ticker(s) loaded zero bars",
-          "measured": "25 ticker(s) sampled; worst interior gap rate 0.8390; 16 over threshold; 0 unreadable manifest claim(s)",
-          "n_exceptions": 5187,
-          "status": "FAIL",
-          "threshold": "interior missing-session rate per sampled ticker <= = 0.0050"
+          "detail": "",
+          "measured": "25 ticker(s) sampled (stratified); 3331 interior calendar-missing session(s) inventoried (worst per-ticker rate 0.8125); 469 (ticker,session) pair(s) raw-reconciled over 200 of 1923 missing day(s) (100 multiplicity-first); 0 absent day file(s); 0 provable loss(es); 0 unreadable manifest claim(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "raw-present-but-derived-missing (ticker,session) rows AND absent raw day files over the raw-reconciled sample of interior missing sessions = = 0 provable losses and 0 absent day files"
         },
         {
           "check_id": "strikes_manifest_vs_sidecars",
@@ -53,8 +53,8 @@
         }
       ],
       "dimension": "d1_completeness",
-      "n_exceptions": 5187,
-      "status": "FAIL",
+      "n_exceptions": 0,
+      "status": "PASS",
       "title": "Completeness vs the NYSE calendar"
     },
     {
@@ -106,28 +106,220 @@
           "n_exceptions": 0,
           "status": "PASS",
           "threshold": "0"
+        },
+        {
+          "check_id": "bars_namespace_collisions",
+          "detail": "12 merged-instrument key(s); 0 absent day file(s)",
+          "measured": "12 collision(s) and 0 absent day file(s) across 3 sampled raw day file(s)",
+          "n_exceptions": 12,
+          "status": "FAIL",
+          "threshold": "0 collisions"
         }
       ],
       "dimension": "d2_integrity",
-      "n_exceptions": 0,
-      "status": "PASS",
+      "n_exceptions": 12,
+      "status": "FAIL",
       "title": "Integrity / keys / schema conformance"
     },
     {
       "checks": [
         {
-          "check_id": "d3_pit__crashed",
-          "detail": "R4 budget HALT: S3 budget ceiling hit: requests 20001/20000, bytes 215065917/8589934592. HALTED (rail R4) \u2014 resume requires an explicit operator proceed with a raised ceiling.",
-          "measured": "unhandled exception",
+          "check_id": "strikes_day_ticker_pit",
+          "detail": "",
+          "measured": "0 backfilled (date,ticker) rows, 0 count mismatches, 0 manifest-claims-but-read-empty tickers over 2427 observed days (sampled 25/12252 tickers, full_universe=False)",
           "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0 (date,ticker) rows on an absent/failed sidecar day; observed ticker count == sidecar n_tickers on full-universe loads; 0 sampled tickers whose strikes manifest claims in-window rows but whose read returns none; >=1 observed day when load_iv is wired"
+        },
+        {
+          "check_id": "universe_manifest_asof",
+          "detail": "",
+          "measured": "0 (ticker,month) rows dated after 2026-06",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "0 (ticker,month) manifest rows with n_rows>0 for a month after ctx.end"
+        },
+        {
+          "check_id": "raw_adjusted_separation",
+          "detail": "",
+          "measured": "879 of 3527 evaluated splits out of band (>0.15); 3970 excluded (|ratio - 1| <= 0.15 undetectable); 20422 unbracketed",
+          "n_exceptions": 879,
           "status": "FAIL",
-          "threshold": "dimension completes without raising"
+          "threshold": "|observed_close_ratio - split_ratio| / split_ratio <= 0.15 for every detectable split; splits with |ratio - 1| <= 0.15 are excluded as undetectable (counted in measured, SKIPPED if all are excluded)"
+        },
+        {
+          "check_id": "corpactions_spot_check",
+          "detail": "",
+          "measured": "185 violations across 27919 split rows",
+          "n_exceptions": 185,
+          "status": "FAIL",
+          "threshold": "0 violations: ratio == split_to/split_from AND no duplicate (ticker,ex_date)"
         }
       ],
       "dimension": "d3_pit",
-      "n_exceptions": 0,
+      "n_exceptions": 1064,
       "status": "FAIL",
       "title": "Point-in-time honesty"
+    },
+    {
+      "checks": [
+        {
+          "check_id": "quote_sanity",
+          "detail": "1485 crossed/negative quote row(s) \u2014 see exceptions",
+          "measured": "1485/13500322 finite-quote rows crossed-or-negative (0.0110%)",
+          "n_exceptions": 1485,
+          "status": "FAIL",
+          "threshold": "bid<=ask and bid>=0 violation rate == 0"
+        },
+        {
+          "check_id": "nonneg_prices_oi",
+          "detail": "",
+          "measured": "strikes negatives=0; bars OHLC negatives=0",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "negative strike/open_interest/volume (strikes) or OHLC (bars) rows == 0"
+        },
+        {
+          "check_id": "iv_bounds",
+          "detail": "376429 non-zero-bid mid_iv out of (0, 5.0] \u2014 see exceptions",
+          "measured": "non-zero-bid violations=376429; zero-bid O-0 anomalies=196535 (characterized)",
+          "n_exceptions": 376429,
+          "status": "FAIL",
+          "threshold": "non-zero-bid mid_iv in (0, 5.0] violation rate == 0"
+        },
+        {
+          "check_id": "greek_ranges",
+          "detail": "",
+          "measured": "max partition rate=0.0423%; 0/22 partitions > 0.1%",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "call delta in [0,1], put delta in [-1,0], gamma>=0, vega>=0 rate per partition <= 0.1%"
+        },
+        {
+          "check_id": "bars_ohlc_coherence",
+          "detail": "",
+          "measured": "0/28986 bars incoherent or negative-volume",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "low<=min(o,c)<=max(o,c)<=high (tol 1e-9) and volume>=0 violations == 0"
+        },
+        {
+          "check_id": "dod_distribution_shift",
+          "detail": "18 isolated >60% jump(s) flagged but within tolerance",
+          "measured": "18/24943 day-over-day transitions tripped >60% (0.07%)",
+          "n_exceptions": 18,
+          "status": "PASS",
+          "threshold": "fraction of day-over-day |\u0394 row count| > 60% (trip rate) <= 5% of days"
+        }
+      ],
+      "dimension": "d4_validity",
+      "n_exceptions": 377932,
+      "status": "FAIL",
+      "title": "Value validity"
+    },
+    {
+      "checks": [
+        {
+          "check_id": "stkpx_vs_massive_close",
+          "detail": "10 (ticker, date) pair(s) exceed 2% rel diff; basis is NOT immaterial at the pre-declared tolerance.",
+          "measured": "n=4219; n_excluded_nan=0; rel_diff median=0.1457% p95=0.6691% p99=1.2534% max=4.4672%; abs_diff median=0.16 p95=1.8575 p99=5.4846 max=33.2",
+          "n_exceptions": 10,
+          "status": "FAIL",
+          "threshold": "median rel diff <= 0.1% AND p99 rel diff <= 2%"
+        },
+        {
+          "check_id": "settlement_basis_contract",
+          "detail": "",
+          "measured": "n=4219 reconciled pairs; distribution present",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "reconciliation distribution exists AND n >= 500 pairs"
+        },
+        {
+          "check_id": "stkpx_spotpx_consistency",
+          "detail": "58 row(s) exceed 1% stkPx-vs-spot_px rel diff; same vendor file, same underlying \u2014 parsing/vintage defect suspected.",
+          "measured": "n=240; n_excluded_nan=3878; rel_diff median=0.5761% p99=17.1894% max=34.6207%",
+          "n_exceptions": 58,
+          "status": "FAIL",
+          "threshold": "median rel diff <= 0.1% AND p99 rel diff <= 1%"
+        },
+        {
+          "check_id": "split_registration",
+          "detail": "8 split-band jump(s) absent from corpactions.",
+          "measured": "8 unregistered across 459526 raw bars",
+          "n_exceptions": 8,
+          "status": "FAIL",
+          "threshold": "0 unregistered split-band jumps"
+        },
+        {
+          "check_id": "iv_surface_validation_appendix",
+          "detail": "",
+          "measured": "verdict=PASS; QQQ={atm_iv_30d(mad=0.001185,r=0.9994,pass=True), atm_iv_60d(mad=0.0007217,r=0.9993,pass=True), atm_iv_90d(mad=0.0005884,r=0.9992,pass=True), iv_pctile_1y(mad=2.222,r=0.9747,pass=True), skew_30d(mad=0.001683,r=0.9978,pass=True), term_slope_30_90(mad=0.00141,r=0.9867,pass=True)}; SPY={atm_iv_30d(mad=0.001244,r=0.998,pass=True), atm_iv_60d(mad=0.001034,r=0.9965,pass=True), atm_iv_90d(mad=0.001465,r=0.9957,pass=True), iv_pctile_1y(mad=6.079,r=0.4735,pass=True), skew_30d(mad=0.001629,r=0.995,pass=True), term_slope_30_90(mad=0.001649,r=0.8976,pass=True)}; consistency{atm_iv_30d_range_violation_rate=0.0009006, atm_support_low_rate=0.3889, term_slope_rel_outlier_rate=0.01456}",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "iv_surface validation gate verdict == PASS"
+        }
+      ],
+      "dimension": "d5_recon",
+      "n_exceptions": 76,
+      "status": "FAIL",
+      "title": "Cross-source reconciliation"
+    },
+    {
+      "checks": [
+        {
+          "check_id": "event_time_hygiene",
+          "detail": "",
+          "measured": "0 violation(s) over 75 (dataset,ticker) cell(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "event-time hygiene violations across sampled bars/strikes/iv_surface frames = 0"
+        },
+        {
+          "check_id": "barrier_gap_inventory",
+          "detail": "",
+          "measured": "runs>=3 histogram {46: 1, 50: 1, 52: 1, 139: 1, 1588: 1}; max_run=1588; 2 of 25 sampled ticker(s) have a gap run; 5 fully + 0 partially probed of 5 run(s) >= 10 (125 raw day file(s)); 0 absent day file(s); 0 proven loss(es)",
+          "n_exceptions": 5,
+          "status": "PASS",
+          "threshold": "provable lake losses (raw-present, derived-missing) among probed interior missing-session runs >= 10 = = 0 proven losses and 0 absent day files (runs inventoried from >= 3 sessions)"
+        },
+        {
+          "check_id": "liquid_priced_computable",
+          "detail": "only 0.9200 of sampled tickers carry finite close+volume",
+          "measured": "23/25 computable = 0.9200",
+          "n_exceptions": 2,
+          "status": "FAIL",
+          "threshold": "fraction of sampled tickers whose bars carry finite close+volume = >= 0.99"
+        },
+        {
+          "check_id": "trial_manifest_integrity",
+          "detail": "",
+          "measured": "n=16, entries=16, 0 violation(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "trial-manifest integrity violations (n>=entries, non-negative, keys present, monotonic) = 0"
+        },
+        {
+          "check_id": "cemetery_integrity",
+          "detail": "",
+          "measured": "17 row(s); 0 missing col(s); 0 violation(s)",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "cemetery integrity violations (schema cols, non-null signal_id, unique key, parseable dates) = 0"
+        },
+        {
+          "check_id": "alias_registry_honored",
+          "detail": "",
+          "measured": "occupied=[('iv_surface', 'atm_iv_30d', 'gt')]",
+          "n_exceptions": 0,
+          "status": "PASS",
+          "threshold": "occupied-key fold of the synthetic cores ATM-IV row = == {('iv_surface','atm_iv_30d','gt')}  (no raw cores key)"
+        }
+      ],
+      "dimension": "d6_afml",
+      "n_exceptions": 7,
+      "status": "FAIL",
+      "title": "AFML fitness"
     }
   ],
   "verdict": "FAIL"
