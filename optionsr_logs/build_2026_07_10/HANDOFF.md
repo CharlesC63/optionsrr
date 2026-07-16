@@ -674,3 +674,25 @@ execute EXACTLY §SESSION-7 item 5:
   tick — multiplicity protection (no frozen-window re-mining inflating the
   DSR trial count), not data-hunger. Later SKIPPED ticks still satisfy
   DONE-LINE 5's "at least one SKIPPED-no-new-data".
+
+## SESSION-9 amendment 2 (2026-07-16, operator ruling) — frozen-data loop mode: DAILY, MINE-UNTIL-DRY
+
+Operator confirmed the dataset is frozen until a future bulk purchase
+(ORATS strikes edge 2026-06-24; Massive edge 2026-07-02; no UW) and ruled:
+**"I want this running daily"** — research the data we have. This modifies
+the P3.1 no-new-data guard semantics for the arming build:
+
+- A tick SKIPs only when BOTH hold: (a) coverage has not advanced since the
+  last recorded cycle's as-of, AND (b) the last **3 consecutive** completed
+  cycles admitted ZERO novel hypotheses (post-dedup/cemetery/alias). Until
+  the novelty well runs dry, daily ticks RUN against the frozen window.
+- Multiplicity honesty is the brake, not the gate: every trial increments N
+  and DSR deflates against it (log_trial as always); LOCK-035 family counts
+  bind; cemetery/dedup block repeats. Budget rails unchanged (per-cycle
+  120 calls / 1.5M tokens; $300/mo ledger — daily ≈ $150/mo projected).
+- When the 3-dry-cycle parking condition triggers, the tick logs
+  SKIPPED_DRY (new disposition, ledger-visible) — distinct from
+  SKIPPED-no-new-data. Any coverage advance (operator top-up) re-opens
+  ticks AND fires P3.4 retest re-entry automatically.
+- Expected dry-up horizon (projection, not measurement): 1-3 months of
+  daily cycles; DSR's rising bar makes late survivors rarer by design.
