@@ -152,20 +152,25 @@ THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
         check_id="bars_namespace_collisions",
         description=(
-            "distinct verbatim SIP tickers folding to one safe_ticker by-ticker key "
-            f"across {_NAMESPACE_SAMPLE_DAYS} sampled raw day files ="
+            "distinct INGESTIBLE (all-uppercase) verbatim SIP tickers folding to one "
+            f"safe_ticker by-ticker key across {_NAMESPACE_SAMPLE_DAYS} sampled raw day files ="
         ),
         value="0 collisions",
         rationale=(
-            "the SIP encodes preferred classes with a lowercase 'p' marker (CpK = "
-            "Citigroup pref K) which safe_ticker's .upper() folds onto real common "
-            "tickers (CPK = Chesapeake Utilities); the by-ticker ingest then keeps one "
-            "row per date (keep='last'), silently INTERLEAVING two instruments in one "
-            "series — machine-proven 2026-07-15 on the lake's CPK/2023 partition "
-            "($25 preferred bars spliced between $117-124 common bars = fake +-370% "
-            "returns). This is the SPXW-collision class the d2 charter names; zero "
-            "tolerance until the key scheme disambiguates and affected names are "
-            "re-derived. Absent day files on probed sessions FAIL (mirror defect)."
+            "the SIP encodes preferred/rights/sibling share classes with lowercase "
+            "marker chars in otherwise-uppercase tickers (CpK = Citigroup pref K, "
+            "PLMr = rights); safe_ticker's .upper() used to fold them onto real common "
+            "tickers (CPK = Chesapeake Utilities) and the by-ticker ingest's "
+            "keep='last' date-dedup silently INTERLEAVED two instruments in one "
+            "series — machine-proven 2026-07-15 on the lake's CPK/2023 partition. "
+            "Operator decision D-1 (2026-07-15, P15_RUN2_TRIAGE.md) chose "
+            "marker-exclusion re-derivation: is_equity_lake_ticker drops marker names "
+            "at the ingest seam, so this check now verifies the INGESTED namespace — "
+            "marker names are counted in measured as excluded by the D-1 ingest "
+            "contract, and only ingestible (all-uppercase) verbatim names participate "
+            "in the fold-collision test. Two ingestible names folding together (e.g. "
+            "a future slash-mapping collision) is still a zero-tolerance FAIL. Absent "
+            "day files on probed sessions FAIL (mirror defect)."
         ),
     ),
 )
@@ -349,7 +354,15 @@ def _identity_exceptions(
 
 
 def _namespace_collision_check(ctx: AuditContext) -> tuple[CheckResult, list[dict[str, object]]]:
-    """Distinct verbatim SIP names folding onto one by-ticker key = merged instruments."""
+    """Distinct INGESTIBLE verbatim SIP names folding onto one by-ticker key.
+
+    D-1 re-scope (operator decision 2026-07-15, P15_RUN2_TRIAGE.md): lowercase
+    marker names are excluded from the by-ticker lake at the ingest seam
+    (``paths.is_equity_lake_ticker``), so they no longer participate in the
+    fold-collision test — they are counted in measured as excluded by the D-1
+    ingest contract. Two ingestible (all-uppercase) verbatim names folding to
+    one key (e.g. a future slash-mapping collision) is still a FAIL.
+    """
     check_id = "bars_namespace_collisions"
     if ctx.raw_day_verbatim_tickers is None:
         return _skip(check_id, "ctx.raw_day_verbatim_tickers seam is None"), []
@@ -358,11 +371,12 @@ def _namespace_collision_check(ctx: AuditContext) -> tuple[CheckResult, list[dic
         return _skip(check_id, "no in-window trading sessions to sample"), []
     sampled_days = stratified_sample(sessions, _NAMESPACE_SAMPLE_DAYS)
 
-    from optionsr.ingest.massive_bars.paths import safe_ticker
+    from optionsr.ingest.massive_bars.paths import is_equity_lake_ticker, safe_ticker
 
     rows: list[dict[str, object]] = []
     n_collisions = 0
     n_absent = 0
+    n_marker_excluded = 0
     for day in sampled_days:
         verbatim = ctx.raw_day_verbatim_tickers(day)
         if verbatim is None:
@@ -381,8 +395,10 @@ def _namespace_collision_check(ctx: AuditContext) -> tuple[CheckResult, list[dic
                 }
             )
             continue
+        ingestible = [name for name in verbatim if is_equity_lake_ticker(name)]
+        n_marker_excluded += len(verbatim) - len(ingestible)
         folds: dict[str, list[str]] = {}
-        for name in verbatim:
+        for name in ingestible:
             folds.setdefault(safe_ticker(name), []).append(name)
         for folded, names in sorted(folds.items()):
             if len(names) > 1:
@@ -396,9 +412,10 @@ def _namespace_collision_check(ctx: AuditContext) -> tuple[CheckResult, list[dic
                         "date": day.isoformat(),
                         "key": "namespace_collision",
                         "detail": (
-                            f"distinct SIP instruments {sorted(names)} fold to one "
-                            f"by-ticker key {folded!r} — the ingest's keep='last' dedup "
-                            "interleaves their bars in a single series"
+                            f"distinct INGESTIBLE SIP instruments {sorted(names)} fold to "
+                            f"one by-ticker key {folded!r} — the ingest's keep='last' dedup "
+                            "interleaves their bars in a single series (not repairable by "
+                            "the D-1 marker exclusion)"
                         ),
                     }
                 )
@@ -408,8 +425,10 @@ def _namespace_collision_check(ctx: AuditContext) -> tuple[CheckResult, list[dic
             status=PASS if not rows else FAIL,
             threshold=_TH[check_id].value,
             measured=(
-                f"{n_collisions} collision(s) and {n_absent} absent day file(s) across "
-                f"{len(sampled_days)} sampled raw day file(s)"
+                f"{n_collisions} ingestible-namespace collision(s), {n_marker_excluded} "
+                "marker name(s) excluded by the D-1 ingest contract, and "
+                f"{n_absent} absent day file(s) across {len(sampled_days)} sampled "
+                "raw day file(s)"
             ),
             detail=""
             if not rows

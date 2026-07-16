@@ -10100,3 +10100,66 @@ Seams/wiring: `AuditContext.split_event_allowlist` (types.py), driver
 (PASS/FAIL/SKIP/characterized paths) — audit+driver suites 208 passed; full
 suite 4034 passed / 14 skipped (two known pre-existing main exclusions).
 NEXT: operator D-1 decision, then audit run 3.
+
+## 2026-07-15 — D-1 namespace-collision repair unit: marker-exclusion re-derivation (branch d1-marker-exclusion)
+
+Operator decision D-1 (P15_RUN2_TRIAGE.md option (ii), marker-exclusion
+re-derivation) built as CODE + TESTS ONLY — no S3 job executed, no PR opened.
+The SIP encodes preferred/rights/sibling share classes with lowercase marker
+chars (CpK = Citigroup pref K, PLMr = rights); safe_ticker's .upper() folded
+them onto real common tickers (CPK = Chesapeake Utilities) and the ingest's
+keep='last' date-dedup (ingest.py:189 pre-change) interleaved two instruments
+in one by-ticker series.
+
+- **Canonical predicate** — `paths.is_equity_lake_ticker(verbatim)`: True iff
+  the verbatim SIP ticker contains no lowercase char
+  (`verbatim == verbatim.upper()`). Docstring inscribes the D-1 contract:
+  marker instruments are excluded from the equities by-ticker lake because
+  (a) folding corrupts common-ticker series and (b) the ORATS chain namespace
+  carries zero marker names — never research-tradable.
+- **Ingest filter** — `source.download_day_frame` drops rows failing the
+  predicate BEFORE the uppercase fold; single call site, and every by-ticker
+  derivation flows through it (ingest_bars via ingest.py:279; the new
+  re-derive driver via collect_affected_rows). Grep audit of the other
+  `.upper()` sites in the massive_bars ingest: paths.py safe_ticker (now a
+  no-op on ingested names, kept as the key-construction fold),
+  ingest.py universe-scoping normalization + corpactions REST tickers (a
+  different, non-bars namespace), source.py REST URL scoping — none is a raw
+  by-ticker fold; no second filter site needed.
+- **d2 re-scope** — `bars_namespace_collisions` now verifies the INGESTED
+  namespace: only ingestible (all-uppercase) verbatim names participate in
+  the fold-collision test; marker names counted in measured as "excluded by
+  the D-1 ingest contract"; two INGESTIBLE names folding together (future
+  slash-mapping class) still FAILs; Threshold text/rationale cite the
+  operator decision. Audit driver raw seams split: `_raw_line_verbatim`
+  (all data-line names, feeds d2's exclusion count) vs `_raw_line_ticker`
+  (D-1 filter + safe_ticker fold, feeds d1/d6 raw-reconciliation) — a folded
+  CPK sourced from a CpK row can no longer create FALSE 'provable loss' hits.
+- **Scan + re-derive driver** — `scripts/ingest/rederive_collision_keys.py`
+  (NOT executed): pass 1 streams every raw day file in [start, end] (defaults
+  2016-07-05..2026-07-02), verbatim parse only, writes
+  `optionsr_logs/build_2026_07_10/D1_COLLISION_KEYS.json` (key -> sorted
+  variants, first/last day + day counts per variant, ingestible flag); pass 2
+  rebuilds affected keys' year files through the SAME conversion path
+  (download_day_frame + new `ingest.canonical_partition_frame` /
+  `ingest.partition_parquet_bytes`, extracted from `_write_bar_partition` so
+  byte-compatibility with BARS_SCHEMA is by construction), overwrites as an
+  explicit R3' versioned-derived event (version note + run-log JSON), deletes
+  marker-only-year partitions, skips (loudly) keys with >=2 ingestible
+  variants, and read-modify-writes ONLY the affected lines of
+  `_manifests/massive-stocks.sha256` (`update_manifest_lines`; no per-line
+  writer existed — only full-rehash write_manifest). Rails: S3Budget with CLI
+  ceilings (--budget-requests 10000 / --budget-gb 4 defaults), atomic
+  write-then-read-back-verify, --dry-run (pass 1 + plan, no lake write),
+  resumable (byte-identical rebuild -> skip).
+- **Tests** — hermetic throughout: predicate truth table (CpK/PLMr/aaciu
+  excluded; CPK/BRK.B/T kept), day-frame filter before upper, end-to-end
+  ingest exclusion (CPK partition carries only the $117 common bar), d2
+  marker-fold PASS-with-excluded-count + two-ingestible FAIL, driver seam
+  split (CpK line -> '' folded, verbatim retained), re-derive scan/plan/
+  collect/rederive/manifest on stub clients + file:// lakes (no live S3).
+
+ruff clean on all touched files. Audit+driver+massive-bars suites 488 passed
+/ 2 skipped; full suite 4052 passed / 14 skipped (same two known main
+exclusions). NEXT: operator reviews branch, runs the re-derive job
+(--dry-run first), then audit run 3.

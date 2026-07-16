@@ -161,6 +161,59 @@ def test_ingest_roundtrip_rows_schema_floatvolume_datefromkey(tmp_path: Path) ->
     assert [d.date() for d in dates] == [date(2024, 6, 6), date(2024, 6, 7)]
 
 
+def test_download_day_frame_drops_marker_rows_before_upper() -> None:
+    # D-1 ingest contract (P15_RUN2_TRIAGE.md, 2026-07-15): lowercase-marker
+    # instruments (CpK pref, PLMr rights, aaciu unit) are dropped from the
+    # day frame BEFORE the uppercase fold — otherwise .upper() lands them on
+    # real common tickers' by-ticker keys (CpK -> CPK = Chesapeake Utilities).
+    from optionsr.ingest.massive_bars import source as src
+
+    body = _csv_gz(
+        [
+            _row("CPK", 117.0),  # the common — kept
+            _row("CpK", 25.0),  # Citigroup pref K — dropped
+            _row("PLMr", 1.0),  # rights — dropped
+            _row("aaciu", 10.0),  # unit notation — dropped
+            _row("BRK.B", 400.0),  # dot class share — kept
+        ]
+    )
+    key = _day_key("2023-06-06")
+    frame = src.download_day_frame(_FakeSource({key: body}), "bucket", key)
+    assert sorted(frame["ticker"]) == ["BRK.B", "CPK"]
+    # The kept common's bar is intact — not the preferred's $25 bar.
+    assert float(frame.loc[frame["ticker"] == "CPK", "close"].iloc[0]) == 117.0
+    assert str(frame["volume"].dtype) == "float64"
+
+
+def test_ingest_excludes_marker_instruments_from_partitions(tmp_path: Path) -> None:
+    # End-to-end D-1: a day where BOTH CPK (common, $117) and CpK (pref, $25)
+    # trade must produce a CPK/2023 partition with ONLY the common's bar —
+    # pre-fix, keep='last' interleaved the two instruments in one series.
+    cfg = load_config()
+    lake = f"file://{tmp_path}"
+    days = {
+        _day_key("2023-06-06"): _csv_gz([_row("CPK", 117.0), _row("CpK", 25.0)]),
+        _day_key("2023-06-07"): _csv_gz([_row("CpK", 25.5)]),  # marker-only session
+    }
+    report = ingest_bars(
+        cfg=cfg,
+        start=date(2023, 6, 1),
+        end=date(2023, 6, 30),
+        lake_uri=lake,
+        source_client=_FakeSource(days),
+        dest_client=None,
+        force=True,
+    )
+    assert report.rows_written == 1  # the common bar only
+    panel = load_raw_bars(
+        ["CPK"], start=date(2023, 6, 1), end=date(2023, 6, 30), lake_uri=lake, cache_dir=None
+    )
+    assert len(panel) == 1
+    assert float(panel["close"].iloc[0]) == 117.0  # never the preferred's $25
+    got_dates = {d.date() for d in panel.index.get_level_values("trade_date")}
+    assert got_dates == {date(2023, 6, 6)}  # the marker-only session wrote nothing
+
+
 def test_ingest_clamps_below_floor(tmp_path: Path) -> None:
     cfg = load_config()
     # Window entirely below the 2016-06-20 floor -> no source reads, empty report.
@@ -398,16 +451,16 @@ def test_incremental_rerun_is_a_noop(aws) -> None:
     )
     r1 = ingest_bars(**kw)
     assert r1.partitions_written == 2 and r1.partitions_unchanged == 0
-    etag_before = s3.head_object(
-        Bucket=cfg.bucket, Key=BarPartition("NVDA", 2024).s3_key("")
-    )["ETag"]
+    etag_before = s3.head_object(Bucket=cfg.bucket, Key=BarPartition("NVDA", 2024).s3_key(""))[
+        "ETag"
+    ]
 
     r2 = ingest_bars(**kw)
     assert r2.partitions_written == 0  # nothing re-written
     assert r2.partitions_unchanged == 2
-    etag_after = s3.head_object(
-        Bucket=cfg.bucket, Key=BarPartition("NVDA", 2024).s3_key("")
-    )["ETag"]
+    etag_after = s3.head_object(Bucket=cfg.bucket, Key=BarPartition("NVDA", 2024).s3_key(""))[
+        "ETag"
+    ]
     assert etag_before == etag_after  # object untouched
 
 
