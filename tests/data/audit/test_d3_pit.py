@@ -277,8 +277,32 @@ def test_manifest_asof_skip_when_none() -> None:
 # ---------------------------------------------------------------------------
 # check 3 — raw_adjusted_separation
 # ---------------------------------------------------------------------------
-def _splits(records: list[tuple[str, str, float, float, float]]) -> pd.DataFrame:
-    return pd.DataFrame(records, columns=["ticker", "ex_date", "split_from", "split_to", "ratio"])
+def _splits(
+    records: list[tuple[str, str, float, float, float]], ids: list[str] | None = None
+) -> pd.DataFrame:
+    frame = pd.DataFrame(records, columns=["ticker", "ex_date", "split_from", "split_to", "ratio"])
+    frame["id"] = ids if ids is not None else [f"E{i:04d}" for i in range(len(records))]
+    return frame
+
+
+def _make_load_bars_ohlc(rows: list[tuple[str, str, float, float]]) -> Callable[..., pd.DataFrame]:
+    """rows: (trade_date, ticker, open, close) -> MultiIndex panel with open+close."""
+
+    def load_bars(tickers: Sequence[str], *, start: date, end: date) -> pd.DataFrame:
+        want = {t.upper() for t in tickers}
+        sel = [
+            (d, t, o, c)
+            for d, t, o, c in rows
+            if t.upper() in want and start <= date.fromisoformat(d) <= end
+        ]
+        idx = pd.MultiIndex.from_tuples(
+            [(pd.Timestamp(d), t) for d, t, *_ in sel], names=["trade_date", "ticker"]
+        )
+        return pd.DataFrame(
+            {"open": [o for _, _, o, _ in sel], "close": [c for *_, c in sel]}, index=idx
+        )
+
+    return load_bars
 
 
 def test_raw_adjusted_pass_jump_shows_split() -> None:
@@ -336,10 +360,10 @@ def test_raw_adjusted_skip_when_unbracketed() -> None:
 
 
 def test_raw_adjusted_excludes_undetectable_near_one_split() -> None:
-    # Pins LOW #8 (exclusion mechanism): TIN's 1.05 ratio sits inside
-    # RAW_ADJ_BAND, so a FLAT (adjusted-leaked) series is indistinguishable
-    # from a real jump — it must be EXCLUDED and reported in measured, not
-    # counted as confirming evidence. Old behavior evaluated it as in-band.
+    # Pins LOW #8 (exclusion mechanism): TIN's 1.05 net ratio sits inside the
+    # log-band around 1.0, so a FLAT (adjusted-leaked) series is
+    # indistinguishable from a real jump — it must be EXCLUDED and reported in
+    # measured, not counted as confirming evidence.
     splits = _splits(
         [
             ("SMH", "2023-05-05", 1.0, 2.0, 2.0),  # detectable, real RAW jump
@@ -362,14 +386,14 @@ def test_raw_adjusted_excludes_undetectable_near_one_split() -> None:
     )
     check = _find(result, CHECK_RAW_ADJ)
     assert check.status == PASS
-    assert "0 of 1 evaluated" in check.measured  # TIN not evaluated
+    assert "1 in-band of 1 evaluated" in check.measured  # TIN not evaluated
     assert "1 excluded" in check.measured
 
 
 def test_raw_adjusted_skip_when_all_splits_excluded() -> None:
-    # Pins LOW #8 (skip rule): when EVERY in-window split sits inside the
-    # undetectable band, nothing was verified — SKIPPED with that reason, not
-    # PASS. Old behavior evaluated both flat series as in-band and PASSed.
+    # Pins LOW #8 (skip rule): when EVERY in-window split group sits inside
+    # the undetectable band, nothing was verified — SKIPPED with that reason,
+    # not PASS.
     splits = _splits(
         [
             ("TIN", "2023-05-05", 20.0, 21.0, 1.05),
@@ -392,7 +416,116 @@ def test_raw_adjusted_skip_when_all_splits_excluded() -> None:
     )
     check = _find(result, CHECK_RAW_ADJ)
     assert check.status == SKIPPED
-    assert "all 2 in-window splits excluded" in check.detail
+    assert "all 2 in-window split groups excluded" in check.detail
+
+
+def test_raw_adjusted_compounds_same_day_actions_to_net_ratio() -> None:
+    # H-2(a): a same-day reverse+forward cash-out pair (the run-2 PMD
+    # 5000:1 + 1:5000 class) nets to 1.0 — excluded as undetectable instead
+    # of flagging CORRECT raw data as out of band.
+    splits = _splits(
+        [
+            ("SMH", "2023-05-05", 1.0, 2.0, 2.0),  # real detectable split
+            ("PMD", "2023-05-05", 5000.0, 1.0, 0.0002),  # reverse leg
+            ("PMD", "2023-05-05", 1.0, 5000.0, 5000.0),  # forward cash-out leg
+        ]
+    )
+    bars = [
+        ("2023-05-04", "SMH", 240.0),
+        ("2023-05-05", "SMH", 120.0),
+        ("2023-05-04", "PMD", 10.0),
+        ("2023-05-05", "PMD", 10.0),  # flat — CORRECT for a net-1:1 compound
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert check.n_exceptions == 0
+    assert "1 compounded same-day group(s)" in check.measured
+    assert "1 excluded" in check.measured  # the net-1.0 PMD group
+
+
+def test_raw_adjusted_measures_close_to_open_when_open_available() -> None:
+    # H-2(b): with an 'open' column the jump is pre_close -> ex-day OPEN.
+    # Close->close would read 100/45 = 2.22 vs net 4.0 (out of the log band);
+    # close->open reads 100/25 = 4.0 — in-band, so the split PASSes.
+    # 1:4 reverse split (net_ratio 0.25, detectable); observed = pre_close/ex_price.
+    splits = _splits([("MCP", "2023-05-05", 4.0, 1.0, 0.25)])
+    bars = [
+        ("2023-05-04", "MCP", 100.0, 100.0),
+        ("2023-05-05", "MCP", 400.0, 222.0),  # opened at 4x, drifted -44% intraday
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars_ohlc(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert "1 in-band of 1 evaluated" in check.measured
+
+
+def test_raw_adjusted_misdated_ex_date_is_warn_not_fail() -> None:
+    # H-2(d): flat at the registered ex_date but an in-band close->open jump
+    # sits +4d away (the run-2 BMI/CGNX misdated-vendor class) — a WARN
+    # exception row (key='ex_date_offset'), never a FAIL.
+    splits = _splits([("BMI", "2023-05-05", 1.0, 2.0, 2.0)])
+    bars = [
+        ("2023-05-02", "BMI", 240.0),
+        ("2023-05-04", "BMI", 240.0),
+        ("2023-05-05", "BMI", 240.0),  # flat at the registered ex_date
+        ("2023-05-08", "BMI", 240.0),
+        ("2023-05-09", "BMI", 120.0),  # the REAL jump, +4 calendar days
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert check.n_exceptions == 1
+    assert "1 ex_date_offset WARN(s)" in check.measured
+    ex = result.exceptions
+    warn = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "ex_date_offset")]
+    assert list(warn["ticker"]) == ["BMI"]
+    assert "2023-05-09" in warn.iloc[0]["detail"]
+    assert "+4d" in warn.iloc[0]["detail"]
+
+
+def test_raw_adjusted_out_of_band_without_fingerprint_is_disclosed_not_failed() -> None:
+    # H-2(e): out of band but NOT flat (observed 2.0 vs net 4.0) and no
+    # nearby in-band jump — counted + disclosed in measured, never a FAIL
+    # (the run-2 microcap-drift class the open leg usually removes).
+    splits = _splits([("MIC", "2023-05-05", 1.0, 4.0, 4.0)])
+    bars = [
+        ("2023-05-04", "MIC", 100.0),
+        ("2023-05-05", "MIC", 50.0),  # halved, not quartered
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert check.n_exceptions == 0
+    assert "1 out-of-band without leak fingerprint" in check.measured
 
 
 # ---------------------------------------------------------------------------
@@ -406,20 +539,52 @@ def test_corpactions_pass() -> None:
     assert check.n_exceptions == 0
 
 
-def test_corpactions_fail_ratio_and_duplicate() -> None:
+def test_corpactions_same_day_multi_action_group_is_legal() -> None:
+    # H-1: the run-2 AINC class — a same-day exact-inverse reverse+forward
+    # cash-out pair with DISTINCT vendor ids is legal data, never a duplicate.
+    splits = _splits(
+        [
+            ("AINC", "2022-08-05", 10000.0, 1.0, 0.0001),
+            ("AINC", "2022-08-05", 1.0, 10000.0, 10000.0),
+        ],
+        ids=["E0001", "E0002"],
+    )
+    result = run(_ctx(corpactions={"splits": splits}))
+    check = _find(result, CHECK_CORPACTIONS)
+    assert check.status == PASS
+    assert check.n_exceptions == 0
+    assert "1 same-day multi-action (ticker, ex_date) group(s)" in check.measured
+
+
+def test_corpactions_fail_ratio_duplicate_id_and_exact_duplicate() -> None:
+    # H-1: violations are keyed on the vendor id + exact-duplicate rows, no
+    # longer on (ticker, ex_date).
     splits = _splits(
         [
             ("BAD", "2022-06-01", 1.0, 2.0, 3.0),  # ratio 3.0 != 2/1
             ("DUP", "2024-01-05", 1.0, 2.0, 2.0),
-            ("DUP", "2024-01-05", 1.0, 2.0, 2.0),  # duplicate (ticker, ex_date)
-        ]
+            ("DUP", "2024-01-05", 1.0, 2.0, 2.0),  # exact-duplicate action row
+            ("DID", "2024-02-05", 1.0, 3.0, 3.0),
+            ("DID", "2024-02-06", 1.0, 4.0, 4.0),  # distinct action, REUSED vendor id
+        ],
+        ids=["E0001", "E0002", "E0003", "E0004", "E0004"],
     )
     result = run(_ctx(corpactions={"splits": splits}))
     check = _find(result, CHECK_CORPACTIONS)
     assert check.status == FAIL
     ex = result.exceptions
     corp = ex[ex["check_id"] == CHECK_CORPACTIONS]
-    assert set(corp["key"]) == {"ratio_mismatch", "duplicate"}
+    assert set(corp["key"]) == {"ratio_mismatch", "duplicate_exact_row", "duplicate_id"}
+
+
+def test_corpactions_missing_id_column_is_disclosed_not_failed() -> None:
+    # The hermetic seam may lack the vendor id column: the exact-duplicate and
+    # ratio classes still run; id-uniqueness is disclosed as not evaluable.
+    splits = _splits([("SMH", "2023-05-05", 1.0, 2.0, 2.0)]).drop(columns=["id"])
+    result = run(_ctx(corpactions={"splits": splits}))
+    check = _find(result, CHECK_CORPACTIONS)
+    assert check.status == PASS
+    assert "id-uniqueness not evaluable" in check.measured
 
 
 def test_corpactions_skip_when_none() -> None:

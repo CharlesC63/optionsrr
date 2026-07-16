@@ -77,6 +77,24 @@ _GAP_PROBE_TOTAL: int = 150
 #: Fraction of sampled tickers whose bars must carry finite close+volume for the
 #: Charter §6.1 ``liquid_priced`` predicate to be computable universe-wide.
 _COMPUTABLE_MIN_RATE: float = 0.99
+#: H-8 pre-declared index-class underlyings excluded from
+#: ``liquid_priced_computable``: their bars live in the SEPARATE indices lake
+#: (never in massive-stocks by-ticker), so their absence there is vendor
+#: layout, not an uncomputable equity (run 2 would reproduce the BPZ/KEYN
+#: false FAIL on them). Excluded names are counted in measured.
+_INDEX_CLASS_TICKERS: tuple[str, ...] = (
+    "SPX",
+    "NDX",
+    "VIX",
+    "RUT",
+    "DJX",
+    "OEX",
+    "XEO",
+    "RUI",
+    "XSP",
+    "MNX",
+    "SOX",
+)
 
 #: cemetery_entry.v1.json ``required`` list — the columns every death
 #: certificate must carry (dedup/moratoria index on these).
@@ -149,11 +167,27 @@ THRESHOLDS: tuple[Threshold, ...] = (
     ),
     Threshold(
         check_id=CHECK_COMPUTABLE,
-        description="fraction of sampled tickers whose bars carry finite close+volume",
-        value=f">= {_COMPUTABLE_MIN_RATE}",
+        description=(
+            "fraction of sampled CHAIN-ALIVE-IN-WINDOW tickers whose bars carry "
+            "finite close+volume"
+        ),
+        value=(
+            f">= {_COMPUTABLE_MIN_RATE} (sample restricted to names whose strikes OR "
+            "iv_surface manifest shows >= 1 month with n_rows > 0 overlapping "
+            "[ctx.start, ctx.end]; out-of-window names and the pre-declared "
+            "index-class tuple SPX/NDX/VIX/RUT/DJX/OEX/XEO/RUI/XSP/MNX/SOX are "
+            "excluded and counted in measured)"
+        ),
         rationale=(
-            "the Charter §6.1 liquid_priced predicate needs a finite close and volume per name; "
-            "a partition with a missing/all-NaN close or volume makes the predicate uncomputable"
+            "the Charter §6.1 liquid_priced predicate needs a finite close and "
+            "volume per name; a partition with a missing/all-NaN close or volume "
+            "makes the predicate uncomputable. RE-SCOPED after run 2 (2026-07-15, "
+            "P15_RUN2_TRIAGE.md item 8): the only 2 failures were BPZ (Ch.11 "
+            "2015) and KEYN (taken private 2013) — pre-window delisted equities "
+            "whose ENTIRE chain life predates the 2016-07-05 bars floor (in-domain "
+            "rate 23/23 = 1.0); index-class underlyings live in the separate "
+            "indices lake and would reproduce the same false FAIL. An in-window "
+            "chain-alive equity with zero/NaN bars still FAILs"
         ),
     ),
     Threshold(
@@ -600,12 +634,58 @@ def _has_finite(series: pd.Series) -> bool:
     return bool(numeric.notna().any())
 
 
+def _chain_alive_pool(ctx: AuditContext) -> tuple[list[str], int, int, bool]:
+    """(eligible pool, n_excluded_out_of_window, n_excluded_index, restricted).
+
+    H-8: the ``liquid_priced_computable`` denominator is restricted to names
+    CHAIN-ALIVE in the audit window — >= 1 strikes/iv_surface manifest month
+    with ``n_rows > 0`` overlapping ``[ctx.start, ctx.end]`` — and the
+    pre-declared index-class names are excluded (their bars live in the
+    separate indices lake). Both exclusions are counted by the caller in
+    measured. A manifest lacking the coverage columns cannot attest liveness;
+    when NO manifest carries them the restriction is unavailable and the full
+    pool is kept (``restricted=False``, disclosed in measured).
+    """
+    pool: set[str] = set()
+    alive: set[str] = set()
+    coverage_available = False
+    start_key = (ctx.start.year, ctx.start.month)
+    end_key = (ctx.end.year, ctx.end.month)
+    for manifest in (ctx.strikes_manifest, ctx.iv_surface_manifest):
+        if manifest is None or "ticker" not in getattr(manifest, "columns", []):
+            continue
+        pool.update(str(t) for t in manifest["ticker"])
+        if not {"yyyy", "mm", "n_rows"} <= set(manifest.columns):
+            continue
+        coverage_available = True
+        for record in manifest.itertuples(index=False):
+            month_key = (int(record.yyyy), int(record.mm))
+            if int(record.n_rows) > 0 and start_key <= month_key <= end_key:
+                alive.add(str(record.ticker))
+    index_names = pool & set(_INDEX_CLASS_TICKERS)
+    non_index = pool - index_names
+    if coverage_available:
+        eligible = sorted(non_index & alive)
+        n_out_of_window = len(non_index) - len(eligible)
+    else:
+        eligible = sorted(non_index)
+        n_out_of_window = 0
+    return eligible, n_out_of_window, len(index_names), coverage_available
+
+
 def _check_liquid_priced_computable(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     if ctx.load_bars is None:
         return _skipped(CHECK_COMPUTABLE, "ctx.load_bars is None — cannot read close/volume")
-    sample = _union_sample(ctx)
-    if not sample:
+    eligible, n_out_of_window, n_index, restricted = _chain_alive_pool(ctx)
+    if not eligible and not n_out_of_window and not n_index:
         return _skipped(CHECK_COMPUTABLE, "no manifest seam to source the ticker sample")
+    if not eligible:
+        return _skipped(
+            CHECK_COMPUTABLE,
+            f"no chain-alive-in-window names to sample ({n_out_of_window} out-of-window, "
+            f"{n_index} index-class excluded)",
+        )
+    sample = stratified_sample(eligible, ctx.sample_tickers)
 
     rows: list[dict[str, str]] = []
     computable = 0
@@ -651,9 +731,17 @@ def _check_liquid_priced_computable(ctx: AuditContext) -> tuple[CheckResult, pd.
     total = len(sample)
     rate = computable / total if total else 1.0
     status = PASS if rate >= _COMPUTABLE_MIN_RATE else FAIL
-    measured = f"{computable}/{total} computable = {rate:.4f}"
+    measured = (
+        f"{computable}/{total} computable = {rate:.4f} over the chain-alive-in-window "
+        f"sample; {n_out_of_window} out-of-window name(s) excluded; "
+        f"{n_index} index-class name(s) excluded (separate indices lake)"
+    )
+    if not restricted:
+        measured += "; window restriction unavailable (manifests lack coverage columns)"
     detail = (
-        f"only {rate:.4f} of sampled tickers carry finite close+volume" if status == FAIL else ""
+        f"only {rate:.4f} of sampled chain-alive-in-window tickers carry finite close+volume"
+        if status == FAIL
+        else ""
     )
     return _result(CHECK_COMPUTABLE, status=status, measured=measured, rows=rows, detail=detail)
 

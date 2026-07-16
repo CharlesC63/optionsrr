@@ -10034,3 +10034,69 @@ stkPx-vs-close median = 16:00-snapshot vs auction-close timing basis
 byte-exact, liquid_priced 2 failures = pre-window delisted equities
 (denominator, in-domain rate 1.0). NEXT: harness-fix PR (H-1..H-7) with all
 re-declared thresholds prominently disclosed, D-1 operator decision, run 3.
+
+## 2026-07-15 — P1.5 harness-fix PR (H-1..H-8): run-2 audit-model misfits repaired, every re-declared gate disclosed
+
+Implements the eight fix specs from P15_RUN2_TRIAGE.md (branch
+`p15-harness-fixes-run2`). Every re-declared threshold carries an explicit
+rationale citing the run-2 measurements — transparent, pre-declared gates,
+no silent widening. The D-1 namespace-collision defect is NOT touched here
+(operator decision pending).
+
+- **H-1 d3 `corpactions_spot_check`:** duplicate key (ticker, ex_date) →
+  vendor `id` (distinct on all 27,919 rows; the 185 "duplicates" were legal
+  same-day multi-action groups — 44 exact-inverse cash-out pairs, 95 dual
+  scrip factors). Exact-duplicate (ticker, ex_date, split_from, split_to)
+  rows are a second violation class; ratio==to/from arithmetic unchanged;
+  same-day groups disclosed in measured.
+- **H-2 d3 `raw_adjusted_separation`:** same-day rows compounded to
+  net_ratio=prod(ratio) (PMD 5000:1+1:5000 = net 1:1); jump measured
+  pre_close→ex-day OPEN (post-close fallback); band re-declared 0.15 rel →
+  log-symmetric 0.5 (DRYS 0.3004-vs-0.2000 rel 0.502 / OPGN 0.0618-vs-0.0500
+  rel 0.236 close→close false positives, 91% of 879); ±10d scan for misdated
+  ex_dates → WARN `ex_date_offset` (not FAIL); FAIL reserved for the leak
+  fingerprint (observed≈1 AND no nearby jump); other out-of-band groups
+  counted+disclosed, not failed.
+- **H-3 d4 `quote_sanity`:** hard-FAIL only negative bid OR ask (run 2: 0 in
+  13.5M rows; the old check missed negative asks); crossed = characterized
+  class behind a pre-declared 0.05% rate cap (run 2: 0.011%, median cross
+  $0.03, >$1 only on event days), written to exceptions as
+  `crossed_quote_characterized` without failing below the cap.
+- **H-4 d4 `iv_bounds`:** mid_iv==0 = O-0b vendor no-solution sentinel
+  regardless of bid (376,321 rows, both header vintages) — counted, never
+  failed; (5,10] = characterized event vol (108 rows, max 9.17); hard-FAIL
+  only <0, >10.0, or explicit ±inf. O-0b inscribed as a dated addendum in
+  O0_SCHEMA_CONTRACT.md (consumers treat mid_iv==0 as missing, never 0-vol).
+- **H-5 d5 `stkpx_spotpx_consistency`:** index-curve tickers (stkPx
+  non-constant within a day = per-expiration implied forward; all 58 run-2
+  rows were CBOE cash indices, VIX backwardation) excluded+counted; live
+  sampler now exposes `stkpx_nunique`; n=0 comparable → loud SKIP with the
+  pre-declared vendor-semantics reason; the uncounted spot_px==0.0 drop is
+  fixed (`n_excluded_nan_or_zero`).
+- **H-6 d5 `stkpx_vs_massive_close`:** median gate re-declared 0.1% → 0.25%
+  — a disclosed POST-MEASUREMENT re-declaration justified by the physical
+  ORATS-16:00-snapshot vs SIP-auction-close basis (half-day control
+  2016-11-25 = 0.0000%; calm ~0.075%, volatile 0.12–0.38%); p99≤2%
+  corruption gate unchanged.
+- **H-7 d5 `split_registration`:** split-like now requires a CLEAN overnight
+  gap (ex-day open/prev_close in the same band + intraday range not spanning
+  both levels at 15% margin + volume < 5x trailing-20-bar median; close-only
+  behavior kept when open unavailable) — bands NOT widened; plus the
+  operator-adjudicated allowlist `config/audit_split_event_allowlist.yaml`
+  (8 run-2 event days: GME x2, JNUG, NUGT x2, OXY, SRPT, UCO — each with
+  one-line evidence) loaded via the new `ctx.split_event_allowlist` seam,
+  skipped pairs counted in measured.
+- **H-8 d6 `liquid_priced_computable`:** denominator restricted to
+  chain-alive-in-window names (>=1 strikes/iv_surface manifest month with
+  n_rows>0 overlapping the window — BPZ/KEYN were pre-window delisted,
+  in-domain 23/23=1.0); pre-declared index-class tuple
+  (SPX/NDX/VIX/RUT/DJX/OEX/XEO/RUI/XSP/MNX/SOX) excluded (separate indices
+  lake); both exclusions counted in measured; in-window chain-alive equities
+  with zero/NaN bars still FAIL.
+
+Seams/wiring: `AuditContext.split_event_allowlist` (types.py), driver
+`_load_split_event_allowlist()` + sampler `stkpx_nunique` column
+(scripts/audit_research_lake.py). Tests: every changed semantic pinned
+(PASS/FAIL/SKIP/characterized paths) — audit+driver suites 208 passed; full
+suite 4034 passed / 14 skipped (two known pre-existing main exclusions).
+NEXT: operator D-1 decision, then audit run 3.

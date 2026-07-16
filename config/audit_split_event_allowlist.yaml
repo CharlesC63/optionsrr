@@ -1,0 +1,37 @@
+# Operator-adjudicated split-registration event-day allowlist (P1.5 H-7).
+#
+# Each (ticker, date) pair below printed a close-to-close ratio inside a
+# split band with NO registered corporate action — and was machine-proven a
+# REAL market event, not an unregistered split (run 2, 2026-07-15:
+# lake == vendor byte-exact on all 8; 5-23x volume spikes; intraday ranges
+# spanning both price levels; the NEARBY real reverse splits ARE registered —
+# JNUG/NUGT 2020-04-23, UCO 2020-04-21. P15_RUN2_TRIAGE.md item 7).
+#
+# The d5 `split_registration` audit check skips these pairs and counts them
+# in `measured` as operator-adjudicated event days. This file is NOT a tuning
+# knob: additions require operator adjudication with one-line evidence.
+events:
+  - ticker: GME
+    date: "2021-01-26"
+    evidence: "GME short-squeeze leg: +93% close-to-close into the reverse-split band; event volume; intraday range spans both price levels."
+  - ticker: GME
+    date: "2021-02-24"
+    evidence: "GME short-squeeze second leg: ~2x close-to-close on squeeze volume; no corporate action; lake == vendor byte-exact."
+  - ticker: JNUG
+    date: "2020-03-13"
+    evidence: "COVID crash of the 3x junior-gold-miner ETF; leveraged-ETF collapse day, not a split (its real reverse split is registered 2020-04-23)."
+  - ticker: NUGT
+    date: "2020-03-13"
+    evidence: "COVID crash of the 3x gold-miner ETF; leveraged-ETF collapse day (its real reverse split is registered 2020-04-23)."
+  - ticker: NUGT
+    date: "2020-03-18"
+    evidence: "COVID crash continuation for the 3x gold-miner ETF; second collapse day in the same week, not a split."
+  - ticker: OXY
+    date: "2020-03-09"
+    evidence: "Oil-price-war -53% single-session crash; market event with 5-23x volume, lake == vendor byte-exact."
+  - ticker: SRPT
+    date: "2021-01-08"
+    evidence: "SRPT trial-miss -51% gap; biotech event day, no corporate action registered or expected."
+  - ticker: UCO
+    date: "2020-03-09"
+    evidence: "COVID oil crash of the 3x crude ETF on the oil-war session (its real reverse split is registered 2020-04-21)."

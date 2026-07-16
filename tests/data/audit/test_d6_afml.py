@@ -378,6 +378,11 @@ def test_gap_skipped_without_load_bars() -> None:
 
 
 # --- check 3: liquid_priced_computable --------------------------------------
+def _manifest_cov(records: list[tuple[str, int, int, int]]) -> pd.DataFrame:
+    """Coverage-bearing manifest rows: (ticker, yyyy, mm, n_rows)."""
+    return pd.DataFrame(records, columns=["ticker", "yyyy", "mm", "n_rows"])
+
+
 def test_computable_pass() -> None:
     ctx = _ctx(
         load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),
@@ -386,6 +391,8 @@ def test_computable_pass() -> None:
     result, exc = d6._check_liquid_priced_computable(ctx)
     assert result.status == PASS
     assert len(exc) == 0
+    # the fixture manifest carries no coverage columns -> restriction disclosed
+    assert "window restriction unavailable" in result.measured
 
 
 def test_computable_fail_all_nan_close() -> None:
@@ -397,6 +404,76 @@ def test_computable_fail_all_nan_close() -> None:
     assert result.status == FAIL
     assert len(exc) == 1
     assert "close" in exc.iloc[0]["detail"]
+
+
+def test_computable_excludes_pre_window_delisted_names() -> None:
+    # H-8: BPZ-class names — every manifest month with n_rows > 0 predates the
+    # window — leave the denominator (excluded + counted), so the in-domain
+    # rate is 1.0 and the check PASSes. Run 2 failed 23/25 = 0.92 on exactly
+    # this class (BPZ Ch.11 2015, KEYN taken private 2013).
+    manifest = _manifest_cov(
+        [
+            ("AAA", 2024, 6, 100),  # chain-alive in the 2024 window
+            ("BPZ", 2015, 3, 100),  # entire chain life pre-window
+            ("KEYN", 2013, 5, 80),  # entire chain life pre-window
+        ]
+    )
+    ctx = _ctx(
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),
+        strikes_manifest=manifest,
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == PASS
+    assert len(exc) == 0
+    assert "1/1 computable" in result.measured
+    assert "2 out-of-window name(s) excluded" in result.measured
+
+
+def test_computable_excludes_index_class_names() -> None:
+    # H-8: index-class underlyings live in the separate indices lake — the
+    # pre-declared tuple excludes them from THIS check, counted in measured.
+    manifest = _manifest_cov(
+        [
+            ("AAA", 2024, 6, 100),
+            ("SPX", 2024, 6, 5000),  # chain-alive but index-class
+            ("VIX", 2024, 6, 4000),
+        ]
+    )
+    ctx = _ctx(
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),
+        strikes_manifest=manifest,
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == PASS
+    assert len(exc) == 0
+    assert "2 index-class name(s) excluded" in result.measured
+
+
+def test_computable_chain_alive_in_window_with_no_bars_still_fails() -> None:
+    # H-8 keeps the teeth: an in-window chain-alive equity with zero bars is
+    # still an uncomputable-predicate FAIL.
+    manifest = _manifest_cov([("AAA", 2024, 6, 100), ("BBB", 2024, 6, 100)])
+    ctx = _ctx(
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),  # BBB: no bars
+        strikes_manifest=manifest,
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == FAIL
+    assert list(exc["ticker"]) == ["BBB"]
+    assert "no bars in window" in exc.iloc[0]["detail"]
+
+
+def test_computable_skips_when_no_chain_alive_names() -> None:
+    # Nothing chain-alive in the window -> SKIPPED with the exclusion counts,
+    # never a vacuous PASS over an empty sample.
+    manifest = _manifest_cov([("BPZ", 2015, 3, 100)])
+    ctx = _ctx(
+        load_bars=_make_load_bars({}),
+        strikes_manifest=manifest,
+    )
+    result, _ = d6._check_liquid_priced_computable(ctx)
+    assert result.status == SKIPPED
+    assert "no chain-alive-in-window names" in result.detail
 
 
 def test_computable_skipped_without_load_bars() -> None:

@@ -167,6 +167,49 @@ def test_pick_sample_days_all_excluded_is_empty() -> None:
     assert driver._pick_sample_days(days, 5, excluded=["2024-01-02"]) == []
 
 
+def test_split_event_allowlist_parses_and_normalizes(tmp_path: Path) -> None:
+    # H-7: (ticker, date) pairs normalize to (UPPER, ISO string) even when
+    # yaml parses an unquoted date scalar; malformed entries are dropped.
+    f = tmp_path / "allow.yaml"
+    f.write_text(
+        "events:\n"
+        "  - ticker: gme\n"
+        "    date: 2021-01-26\n"
+        '    evidence: "squeeze"\n'
+        "  - ticker: OXY\n"
+        '    date: "2020-03-09"\n'
+        '    evidence: "oil war"\n'
+        "  - not-a-mapping\n"
+        "  - ticker: ''\n"
+        '    date: "2020-01-01"\n'
+    )
+    assert driver._load_split_event_allowlist(f) == (
+        ("GME", "2021-01-26"),
+        ("OXY", "2020-03-09"),
+    )
+
+
+def test_split_event_allowlist_missing_file_is_empty(tmp_path: Path) -> None:
+    assert driver._load_split_event_allowlist(tmp_path / "nope.yaml") == ()
+
+
+def test_seeded_split_event_allowlist_carries_the_eight_adjudicated_pairs() -> None:
+    # The committed config file is the pre-declared operator adjudication of
+    # the run-2 event days (P15_RUN2_TRIAGE.md item 7) — pin its contents.
+    pairs = driver._load_split_event_allowlist()
+    assert len(pairs) == 8
+    assert set(pairs) == {
+        ("GME", "2021-01-26"),
+        ("GME", "2021-02-24"),
+        ("JNUG", "2020-03-13"),
+        ("NUGT", "2020-03-13"),
+        ("NUGT", "2020-03-18"),
+        ("OXY", "2020-03-09"),
+        ("SRPT", "2021-01-08"),
+        ("UCO", "2020-03-09"),
+    }
+
+
 def test_recon_tickers_caps_by_total_rows() -> None:
     import pandas as pd
 
