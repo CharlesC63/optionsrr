@@ -1,0 +1,9 @@
+{
+ "ts": "2026-07-16T03:17:44.831070",
+ "event": "GHOST_BARS_PURGE (R3-prime versioned event; operator-ratified, extends D-1)",
+ "names": 1600,
+ "year_files_deleted": 6070,
+ "manifest_lines_removed": 6070,
+ "local_dirs_removed": 7,
+ "source_enumeration": "BARS_PROVENANCE_SCAN_2026-07-16.json"
+}

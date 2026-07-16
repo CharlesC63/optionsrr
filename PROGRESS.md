@@ -10247,3 +10247,24 @@ Code+tests only; no S3 jobs run.
 ruff check+format clean on all touched files. Audit+driver suites 222
 passed; full suite 4064 passed / 14 skipped / 2 deselected (same known main
 exclusions). NEXT: operator reviews p15-fixes-round3, then audit run 4.
+
+## 2026-07-16 — runs 3+4, round-3 fixes (#241), REAL adjusted-provenance find, ghost purge; run 5 launched (SESSION-9)
+
+Run 3 (post-#239/#240): 27/30 clean; 3 residual audit-model gaps fixed in
+round 3 (#241, operator-merged): d3 ±21d scan + raw-close vendor-mirror
+verification (heuristic -> proof), d5 spot_px re-scoped to the index-only
+invariant (structural SKIP eliminated), d6 raw-tape probe for chain-only
+names (SICP = vendor-universe boundary). Run 4: 29/30 — and d3's mirror
+machinery caught 2 REAL leaks: INNPF/MHPC carry full multi-year bar tables
+yet NEVER appear in the SIP tape (5/5 probes each) and glide through
+registered 1:65 / 1:6 reverse splits — split-ADJUSTED API-era provenance in
+the RAW surface (the chartered XOP class, caught in the wild). Full-mirror
+provenance enumeration (BARS_PROVENANCE_SCAN_2026-07-16.json, 2,513 day
+files): **1,600 lake names / 6,070 year files never in the tape** (mostly
+pre-D-1 folded marker keys + the API-era ghost class; only 5 chain-bearing,
+all long-dead). OPERATOR RATIFIED deletion of all 1,600 (extends D-1):
+purge executed (purge_ghost_bars.py; 6,070 verified deletes; 6,070 manifest
+lines removed, 121,566 kept; 7 local ghost dirs removed; run log
+GHOST_PURGE_RUNLOG_2026-07-16.json). d1 floor holds post-purge (worst year
+2016 = 8,284 vs 8,000). The lake is now 100% SIP-mirror-derivable RAW data.
+Audit run 5 launched — expected exit 0.
