@@ -10163,3 +10163,17 @@ ruff clean on all touched files. Audit+driver+massive-bars suites 488 passed
 / 2 skipped; full suite 4052 passed / 14 skipped (same two known main
 exclusions). NEXT: operator reviews branch, runs the re-derive job
 (--dry-run first), then audit run 3.
+
+## 2026-07-16 — D-1 repair EXECUTED + verified; audit run 3 launched (SESSION-9)
+
+Operator merged #239 (harness fixes) + #240 (D-1 marker-exclusion) and
+authorized the repair job. Enumeration scan (dry-run rc=0, 2,634 req/478MB):
+**27 collision keys** (all 11 machine-confirmed pairs + 16 discovered:
+AAPB ADSW DCOMP GEW HYTR IBMW KW LFTR LFTRW METW NTGR OP PKW RIFR SRVR
+TFINP) -> D1_COLLISION_KEYS.json. Live re-derive rc=0 (5,673 req/1.0GB of
+10k/6GB): 74 partitions REBUILT equity-rows-only, 26 marker-only years
+verified-DELETED, 102 unchanged (byte-identical), 0 unresolvable; manifest
+202 lines spliced; R3' run log D1_REDERIVE_RUNLOG_2026-07-16.json.
+VERIFIED on the machine-proven corrupt partition: CPK/2023 now single-
+instrument (close range 86.71-131.75, max |day return| 5.89%; the $25
+preferred rows are gone). Audit run 3 launched (same budget flags).

@@ -1,0 +1,444 @@
+{
+  "generated_at": "2026-07-16T03:55:46+00:00",
+  "decision": "D-1 marker-exclusion re-derivation (P15_RUN2_TRIAGE.md, 2026-07-15)",
+  "window": {
+    "start": "2016-07-05",
+    "end": "2026-07-02"
+  },
+  "n_day_files_scanned": 2513,
+  "n_affected_keys": 27,
+  "keys": {
+    "AAP": {
+      "variants": {
+        "AAP": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "AAp": {
+          "first_day": "2016-07-05",
+          "last_day": "2016-10-31",
+          "n_days": 59,
+          "ingestible": false
+        }
+      }
+    },
+    "AAPB": {
+      "variants": {
+        "AAPB": {
+          "first_day": "2022-08-09",
+          "last_day": "2026-07-02",
+          "n_days": 978,
+          "ingestible": true
+        },
+        "AApB": {
+          "first_day": "2016-07-05",
+          "last_day": "2016-10-31",
+          "n_days": 84,
+          "ingestible": false
+        }
+      }
+    },
+    "ADSW": {
+      "variants": {
+        "ADSW": {
+          "first_day": "2016-10-06",
+          "last_day": "2020-10-29",
+          "n_days": 1024,
+          "ingestible": true
+        },
+        "ADSw": {
+          "first_day": "2021-11-05",
+          "last_day": "2021-11-05",
+          "n_days": 1,
+          "ingestible": false
+        }
+      }
+    },
+    "ALPA": {
+      "variants": {
+        "ALPA": {
+          "first_day": "2021-09-23",
+          "last_day": "2023-07-14",
+          "n_days": 287,
+          "ingestible": true
+        },
+        "ALpA": {
+          "first_day": "2019-03-07",
+          "last_day": "2024-10-16",
+          "n_days": 1414,
+          "ingestible": false
+        }
+      }
+    },
+    "BCPC": {
+      "variants": {
+        "BCPC": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "BCpC": {
+          "first_day": "2019-03-08",
+          "last_day": "2026-07-02",
+          "n_days": 1840,
+          "ingestible": false
+        }
+      }
+    },
+    "CPK": {
+      "variants": {
+        "CPK": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "CpK": {
+          "first_day": "2016-07-05",
+          "last_day": "2023-11-14",
+          "n_days": 1855,
+          "ingestible": false
+        }
+      }
+    },
+    "CPL": {
+      "variants": {
+        "CPL": {
+          "first_day": "2016-07-05",
+          "last_day": "2020-01-27",
+          "n_days": 897,
+          "ingestible": true
+        },
+        "CpL": {
+          "first_day": "2016-07-05",
+          "last_day": "2019-01-10",
+          "n_days": 635,
+          "ingestible": false
+        }
+      }
+    },
+    "CPN": {
+      "variants": {
+        "CPN": {
+          "first_day": "2016-07-05",
+          "last_day": "2018-03-08",
+          "n_days": 423,
+          "ingestible": true
+        },
+        "CpN": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": false
+        }
+      }
+    },
+    "CPS": {
+      "variants": {
+        "CPS": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "CpS": {
+          "first_day": "2016-07-05",
+          "last_day": "2021-02-11",
+          "n_days": 1161,
+          "ingestible": false
+        }
+      }
+    },
+    "DCOMP": {
+      "variants": {
+        "DCOMP": {
+          "first_day": "2020-02-13",
+          "last_day": "2026-04-06",
+          "n_days": 1537,
+          "ingestible": true
+        },
+        "DCOMp": {
+          "first_day": "2026-04-07",
+          "last_day": "2026-07-02",
+          "n_days": 61,
+          "ingestible": false
+        }
+      }
+    },
+    "DSPC": {
+      "variants": {
+        "DSPC": {
+          "first_day": "2021-05-19",
+          "last_day": "2023-01-20",
+          "n_days": 402,
+          "ingestible": true
+        },
+        "DSpC": {
+          "first_day": "2016-12-29",
+          "last_day": "2022-12-30",
+          "n_days": 1074,
+          "ingestible": false
+        }
+      }
+    },
+    "GEW": {
+      "variants": {
+        "GEW": {
+          "first_day": "2025-09-25",
+          "last_day": "2026-07-02",
+          "n_days": 193,
+          "ingestible": true
+        },
+        "GEw": {
+          "first_day": "2019-02-14",
+          "last_day": "2024-04-01",
+          "n_days": 21,
+          "ingestible": false
+        }
+      }
+    },
+    "HYTR": {
+      "variants": {
+        "HYTR": {
+          "first_day": "2020-01-22",
+          "last_day": "2026-07-02",
+          "n_days": 1620,
+          "ingestible": true
+        },
+        "HYTr": {
+          "first_day": "2022-09-22",
+          "last_day": "2026-01-23",
+          "n_days": 24,
+          "ingestible": false
+        }
+      }
+    },
+    "IBMW": {
+      "variants": {
+        "IBMW": {
+          "first_day": "2026-04-08",
+          "last_day": "2026-07-02",
+          "n_days": 49,
+          "ingestible": true
+        },
+        "IBMw": {
+          "first_day": "2021-10-26",
+          "last_day": "2021-11-02",
+          "n_days": 3,
+          "ingestible": false
+        }
+      }
+    },
+    "KW": {
+      "variants": {
+        "KW": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-06-15",
+          "n_days": 2501,
+          "ingestible": true
+        },
+        "Kw": {
+          "first_day": "2023-09-27",
+          "last_day": "2023-09-28",
+          "n_days": 2,
+          "ingestible": false
+        }
+      }
+    },
+    "LFTR": {
+      "variants": {
+        "LFTR": {
+          "first_day": "2020-12-18",
+          "last_day": "2022-10-24",
+          "n_days": 460,
+          "ingestible": true
+        },
+        "LFTr": {
+          "first_day": "2022-01-19",
+          "last_day": "2022-02-10",
+          "n_days": 17,
+          "ingestible": false
+        }
+      }
+    },
+    "LFTRW": {
+      "variants": {
+        "LFTRW": {
+          "first_day": "2020-12-16",
+          "last_day": "2022-10-24",
+          "n_days": 448,
+          "ingestible": true
+        },
+        "LFTrw": {
+          "first_day": "2022-01-14",
+          "last_day": "2022-01-18",
+          "n_days": 2,
+          "ingestible": false
+        }
+      }
+    },
+    "METW": {
+      "variants": {
+        "METW": {
+          "first_day": "2025-06-18",
+          "last_day": "2026-07-02",
+          "n_days": 261,
+          "ingestible": true
+        },
+        "METw": {
+          "first_day": "2017-07-21",
+          "last_day": "2017-07-21",
+          "n_days": 1,
+          "ingestible": false
+        }
+      }
+    },
+    "NTGR": {
+      "variants": {
+        "NTGR": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "NTGr": {
+          "first_day": "2018-06-20",
+          "last_day": "2018-07-17",
+          "n_days": 19,
+          "ingestible": false
+        }
+      }
+    },
+    "OP": {
+      "variants": {
+        "OP": {
+          "first_day": "2021-11-30",
+          "last_day": "2025-11-14",
+          "n_days": 995,
+          "ingestible": true
+        },
+        "Op": {
+          "first_day": "2024-01-23",
+          "last_day": "2024-09-27",
+          "n_days": 173,
+          "ingestible": false
+        }
+      }
+    },
+    "PKW": {
+      "variants": {
+        "PKW": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "PKw": {
+          "first_day": "2016-12-13",
+          "last_day": "2017-01-03",
+          "n_days": 14,
+          "ingestible": false
+        }
+      }
+    },
+    "PLMR": {
+      "variants": {
+        "PLMR": {
+          "first_day": "2019-04-17",
+          "last_day": "2026-07-02",
+          "n_days": 1812,
+          "ingestible": true
+        },
+        "PLMr": {
+          "first_day": "2019-06-05",
+          "last_day": "2023-04-03",
+          "n_days": 27,
+          "ingestible": false
+        }
+      }
+    },
+    "PLPC": {
+      "variants": {
+        "PLPC": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "PLpC": {
+          "first_day": "2016-07-05",
+          "last_day": "2017-08-10",
+          "n_days": 279,
+          "ingestible": false
+        }
+      }
+    },
+    "RIFR": {
+      "variants": {
+        "RIFR": {
+          "first_day": "2025-05-14",
+          "last_day": "2026-07-02",
+          "n_days": 285,
+          "ingestible": true
+        },
+        "RIFr": {
+          "first_day": "2017-08-24",
+          "last_day": "2017-09-18",
+          "n_days": 17,
+          "ingestible": false
+        }
+      }
+    },
+    "SRVR": {
+      "variants": {
+        "SRVR": {
+          "first_day": "2018-05-16",
+          "last_day": "2026-07-02",
+          "n_days": 2041,
+          "ingestible": true
+        },
+        "SRVr": {
+          "first_day": "2023-11-22",
+          "last_day": "2025-12-10",
+          "n_days": 46,
+          "ingestible": false
+        }
+      }
+    },
+    "TFINP": {
+      "variants": {
+        "TFINP": {
+          "first_day": "2022-12-02",
+          "last_day": "2025-08-18",
+          "n_days": 644,
+          "ingestible": true
+        },
+        "TFINp": {
+          "first_day": "2025-08-19",
+          "last_day": "2026-07-02",
+          "n_days": 211,
+          "ingestible": false
+        }
+      }
+    },
+    "TPC": {
+      "variants": {
+        "TPC": {
+          "first_day": "2016-07-05",
+          "last_day": "2026-07-02",
+          "n_days": 2513,
+          "ingestible": true
+        },
+        "TpC": {
+          "first_day": "2020-02-21",
+          "last_day": "2026-07-02",
+          "n_days": 1599,
+          "ingestible": false
+        }
+      }
+    }
+  }
+}
