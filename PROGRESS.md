@@ -10278,3 +10278,11 @@ Remaining: operator's literal `proceed GATE 4 <cadence>` arms P3.1; GATE 5
 promotion squash-merge = research side DONE. Standing operator items
 unchanged (83 truncated strike zips re-mirror; strikes mirror top-up past
 2026-06-24 — armed loop will correctly SKIP ticks until fresh data lands).
+
+## 2026-07-16 — SESSION-9 CLOSE — handoff §SESSION-9 written; GATE 4 arming deferred to fresh session on the operator's literal ack
+
+Operator signalled `proceed GATE 4` intent for a fresh session (cadence word
+still to be given there). §SESSION-9 handoff written with the full PASS
+position, the P3.1 arming runbook pointer, and session-9 gotchas. NO arming
+was executed in this session (R6'/GATE 4 discipline: the literal
+`proceed GATE 4 <cadence>` lands in the fresh session).

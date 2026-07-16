@@ -580,3 +580,81 @@ iv_surface universe manifest). Check `ps aux | grep derive_iv_surface` first.
    in the same PR. 2. Strikes mirror top-up past 2026-06-24. 3.
    `proceed GATE 4 <cadence>` when the audit passes. 4. GATE 5 squash-merge
    when the first survivor's promo PR appears.
+
+---
+
+# SESSION-9 HANDOFF (2026-07-16 ~04:30 EDT) — AUDIT PASS exit=0; GATE 4 checklist ALL GREEN; next session ARMS on the operator's literal ack
+
+**Bootstrap:** CLAUDE.md session-start reads (items 1-7) →
+optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md → THIS section (§SESSION-7
+item 5 is the arming runbook; §SESSION-5 harness portability still applies).
+
+## Position — the P1.5 saga is CLOSED
+
+- **DATA AUDIT PASS: run 5, verdict=PASS, 34/34 checks, all six dimensions,
+  zero SKIPs, exit=0** (2026-07-16 04:07:51; DONE-LINE-2 in
+  RESEARCH_COMPLETE_EVIDENCE.md with the literal rc line; artifacts
+  `optionsr_logs/audits/DATA_AUDIT_703_2026-07-16/` committed).
+- Five audit runs, three harness PRs (#238 raw-reconciliation + stratified
+  sampling; #239 H-1..H-8 vendor-semantics re-scopes with disclosed gate
+  re-declarations; #241 vendor-mirror ground truth + spot_px invariant +
+  tape probes) and one data-repair PR (#240 D-1 marker exclusion), all
+  operator-merged. TWO real data defects repaired under explicit operator
+  decisions: (1) namespace-collision interleave — 27 keys re-derived
+  (D1_COLLISION_KEYS.json, D1_REDERIVE_RUNLOG_2026-07-16.json; CPK/2023
+  verified single-instrument); (2) ghost purge — 1,600 never-in-tape names
+  / 6,070 year files deleted+verified (BARS_PROVENANCE_SCAN_2026-07-16.json,
+  GHOST_PURGE_RUNLOG_2026-07-16.json). The bars lake is 100%
+  SIP-mirror-derivable RAW data; manifest spliced accordingly.
+- GATE 4 prerequisites ALL GREEN: audit PASS ✓ P3.3 (#232) ✓ P3.5 (#233) ✓
+  P2.1 bridge (#227) ✓ branch protection (ruleset 16496621, 9 checks) ✓.
+- Forensic/triage record: P15_RUN1_REPAIR_FINDINGS.md, P15_RUN2_TRIAGE.md,
+  runs 1-5 artifact commits (e67d385, 54a7cea, 208358e, 42100f2, 2df81c3,
+  135c149). Every re-declared gate carries its measured rationale in
+  data_contract.md.
+
+## THE ONE ACTION FOR THIS SESSION — P3.1 arming (GATE 4)
+
+The operator signalled intent to arm in THIS fresh session but the literal
+ack with a concrete cadence has NOT yet been given. **Do NOT arm until the
+operator replies with the literal `proceed GATE 4 <cadence>` (cadence word
+required, e.g. `proceed GATE 4 daily` — recommend daily).** On receipt,
+execute EXACTLY §SESSION-7 item 5:
+
+- launchd plist ONLY (cron forbidden — no serialization), wrapped in
+  `caffeinate -i`; cycle flock via the P3.5 preflight (R11); `ENABLED` flag
+  + `KILL` file honored per LLM turn; promotion held (R6′ — the bridge is
+  the only terminal); **no-new-data guard**: coverage not advanced since the
+  last as-of → tick logs SKIPPED and exits.
+- Windows/embargo derive from the coverage registry (P2.5, code-checked
+  R9/R10 inequalities; fail-LOUD on unreadable manifest).
+- NOTE: strikes mirror edge is STILL 2026-06-24 → until the operator tops
+  up the mirror, every tick will correctly log SKIPPED (expected — verifies
+  the guard; a SKIPPED tick counts toward DONE-LINE 5's "at least one
+  SKIPPED-no-new-data").
+- After arming: verify ≥3 consecutive unattended ticks at cadence (ledger
+  rows in optionsr_logs/research/CYCLES_LEDGER.md, ZERO registry diffs,
+  spend ledger reconciling) = DONE-LINE 5. Then the loop runs; GATE 5 =
+  operator's web-UI squash-merge of the first survivor's promo PR.
+
+## Operator standing items (unchanged)
+
+1. Re-mirror the 83 truncated strike-day zips (re-stamp
+   config/truncated_strike_days.txt in the SAME PR — the d1 check
+   reconciles against it).
+2. Strikes mirror top-up past 2026-06-24 (unblocks real ticks).
+3. GATE 5 squash-merge when the first survivor's promo PR appears.
+
+## Session-9 gotchas (new)
+
+- The audit driver ceilings are CLI flags; full runs use
+  `--budget-requests 250000 --budget-gb 24` (defaults 20k/8GB are
+  conservative; a default full run WILL budget-HALT).
+- The audit artifacts dir is ignored via .git/info/exclude — commit with
+  `git add -f`.
+- Merge protocol: the permission classifier blocks the agent merging its own
+  PRs; the operator authorizes each merge explicitly (in-session word).
+- data/cache is 283GB on disk (local mirrors) — flag if disk gets tight.
+- The bars lake roster shrank by design: 1,600 ghost names purged (evidence
+  files above); per-year partition counts dropped ~450-660 but the d1 floor
+  (8,000) holds everywhere (worst: 2016 = 8,284).
