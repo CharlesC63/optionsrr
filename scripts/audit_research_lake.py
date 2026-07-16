@@ -300,6 +300,31 @@ def _raw_line_verbatim(line: str) -> str:
     return fields[0].strip()
 
 
+def _raw_line_close(line: str) -> float | None:
+    """The CLOSE (4th CSV field) of one raw day-file DATA line, None otherwise.
+
+    The vendor flat-file field order is pinned:
+    ``ticker,volume,open,close,high,low,window_start,transactions`` — the
+    close is field index 3. Header/data discrimination is the SAME structural
+    rule as ``_raw_line_verbatim`` (a data line's second field parses as a
+    number), so a header can never contribute a close; a malformed or
+    non-numeric close yields None (the ticker then simply has no raw close
+    that day — the consuming d3 vendor-mirror check keeps its FAIL, never
+    fabricates equality).
+    """
+    fields = line.split(",", 4)
+    if len(fields) < 4:
+        return None
+    try:
+        float(fields[1])
+    except ValueError:
+        return None  # non-numeric second field: a header (or malformed) line
+    try:
+        return float(fields[3])
+    except ValueError:
+        return None
+
+
 def _raw_line_ticker(line: str) -> str:
     """The (normalized) INGESTIBLE ticker of one raw data line, '' otherwise.
 
@@ -325,8 +350,12 @@ def _raw_line_ticker(line: str) -> str:
 
 def _raw_day_tickers_factory(
     client: Any, bucket: str
-) -> tuple[Callable[[date], set[str] | None], Callable[[date], set[str] | None]]:
-    """(folded, verbatim) raw day-file seams sharing one fetch + cache per day.
+) -> tuple[
+    Callable[[date], set[str] | None],
+    Callable[[date], set[str] | None],
+    Callable[[date], dict[str, float] | None],
+]:
+    """(folded, verbatim, closes) raw day-file seams sharing one fetch + cache per day.
 
     Folded (INGESTIBLE names only, safe_ticker namespace — the D-1 ingest
     contract applied by ``_raw_line_ticker``) drives the d1/d6
@@ -335,15 +364,19 @@ def _raw_day_tickers_factory(
     publishes no daily bar on a zero-trade day, and a marker instrument is
     never ingested so it must never register as raw-present. Verbatim (ALL
     data-line names, marker names included) drives the d2 namespace-collision
-    check (ingestible fold collisions + the D-1 excluded-marker count). One
-    GET per distinct day, memoized (the cache is bounded by the consuming
-    checks' pre-declared day caps, not here); missing-key -> None (the
-    consuming check records the absent file as a FAIL exception); credentials
-    / throttle / budget errors stay LOUD (R4 breaches propagate).
+    check (ingestible fold collisions + the D-1 excluded-marker count).
+    Closes (per-ticker close, SAME D-1 filter + safe_ticker fold as folded;
+    the 4th CSV field per ``_raw_line_close``) drives the d3 vendor-mirror
+    verification of leak-fingerprint groups (lake close == raw close on both
+    bracket days => adjustment leak impossible by construction). One GET per
+    distinct day, memoized (the cache is bounded by the consuming checks'
+    pre-declared day caps, not here); missing-key -> None (the consuming
+    check records the absent file as a FAIL exception); credentials /
+    throttle / budget errors stay LOUD (R4 breaches propagate).
     """
-    cache: dict[date, tuple[set[str], set[str]] | None] = {}
+    cache: dict[date, tuple[set[str], set[str], dict[str, float]] | None] = {}
 
-    def _fetch(day: date) -> tuple[set[str], set[str]] | None:
+    def _fetch(day: date) -> tuple[set[str], set[str], dict[str, float]] | None:
         if day in cache:
             return cache[day]
         key = f"{_DAY_AGGS_PREFIX}/{day.year:04d}/{day.month:02d}/{day.isoformat()}.csv.gz"
@@ -359,6 +392,7 @@ def _raw_day_tickers_factory(
 
         folded: set[str] = set()
         verbatim: set[str] = set()
+        closes: dict[str, float] = {}
         with gzip.open(io.BytesIO(body), mode="rt", encoding="utf-8") as fh:
             for line in fh:
                 raw_name = _raw_line_verbatim(line)
@@ -368,7 +402,10 @@ def _raw_day_tickers_factory(
                 folded_name = _raw_line_ticker(line)
                 if folded_name:
                     folded.add(folded_name)
-        cache[day] = (folded, verbatim)
+                    close = _raw_line_close(line)
+                    if close is not None:
+                        closes[folded_name] = close
+        cache[day] = (folded, verbatim, closes)
         return cache[day]
 
     def _folded(day: date) -> set[str] | None:
@@ -379,7 +416,11 @@ def _raw_day_tickers_factory(
         got = _fetch(day)
         return None if got is None else got[1]
 
-    return _folded, _verbatim
+    def _closes(day: date) -> dict[str, float] | None:
+        got = _fetch(day)
+        return None if got is None else got[2]
+
+    return _folded, _verbatim, _closes
 
 
 def _alias_fold_probe() -> Sequence[tuple[str, str, str]]:
@@ -465,14 +506,14 @@ def main() -> int:
 
     strikes_manifest = iv_surface_manifest = None
     bars_sha256_lines = corpactions = smv_sampler = None
-    load_iv = load_bars = raw_day_tickers = raw_day_verbatim = None
+    load_iv = load_bars = raw_day_tickers = raw_day_verbatim = raw_day_closes = None
     if client is not None:
         # All lake reads (manifests here; per-partition reads inside the
         # loaders) flow through the SAME budgeted client (R4).
         factory = lambda: client  # noqa: E731 - one-line seam
         load_iv = functools.partial(orats_lake.load_iv, client_factory=factory)
         load_bars = functools.partial(massive_bars_lake.load_raw_bars, client_factory=factory)
-        raw_day_tickers, raw_day_verbatim = _raw_day_tickers_factory(client, bucket)
+        raw_day_tickers, raw_day_verbatim, raw_day_closes = _raw_day_tickers_factory(client, bucket)
         strikes_manifest = _s3_parquet(client, bucket, orats_lake.UNIVERSE_MANIFEST_KEY)
         iv_surface_manifest = _s3_parquet(client, bucket, IV_SURFACE_MANIFEST_KEY)
         sha_text = _s3_text(client, bucket, MANIFEST_RELKEY)
@@ -512,6 +553,7 @@ def main() -> int:
         split_event_allowlist=_load_split_event_allowlist(),
         raw_day_tickers=raw_day_tickers,
         raw_day_verbatim_tickers=raw_day_verbatim,
+        raw_day_closes=raw_day_closes,
         alias_fold_probe=_alias_fold_probe,
         iv_surface_validation=(
             json.loads(_IV_VALIDATION.read_text()) if _IV_VALIDATION.exists() else None

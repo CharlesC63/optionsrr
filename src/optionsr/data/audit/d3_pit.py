@@ -17,12 +17,18 @@ actually knew at as-of time:
    (the XOP de-registration bug — see docs/architecture/data_dictionary.md).
    Same-day split rows are compounded to a net ratio first; the jump is
    measured pre-close -> ex-day OPEN (post-close fallback) inside a
-   log-symmetric band; out-of-band groups are scanned ±10d for a misdated
-   ex_date (WARN, not FAIL); only the leak FINGERPRINT (observed ≈ 1 with no
-   matching jump anywhere in the scan) FAILs. Groups whose net ratio sits
-   inside the undetectable band are EXCLUDED from the scan (never counted as
-   confirming evidence); if every group is excluded the check is SKIPPED, not
-   PASS. (Re-declared per P15_RUN2_TRIAGE.md item 2.)
+   log-symmetric band; out-of-band groups are scanned ±21d for a misdated
+   ex_date (WARN, not FAIL — run-2/run-3 forensics located the real jumps at
+   +14/+16/+18 calendar days). A group still printing the leak FINGERPRINT
+   (observed ≈ 1 with no matching jump anywhere in the scan) is verified
+   against the raw vendor day files via ``ctx.raw_day_closes``: lake close ==
+   raw close (rel tol 1e-9) on BOTH bracket days proves the lake byte-mirrors
+   the vendor — an adjustment leak is impossible by construction, so the group
+   is reclassified ``vendor_row_anomaly`` (disclosed, not failed); any
+   mismatch, absent day file, or absent seam keeps the FAIL. Groups whose net
+   ratio sits inside the undetectable band are EXCLUDED from the scan (never
+   counted as confirming evidence); if every group is excluded the check is
+   SKIPPED, not PASS. (Re-declared per P15_RUN2_TRIAGE.md item 2 + run 3.)
 4. ``corpactions_spot_check`` — the splits reference table must be internally
    consistent (ratio == split_to/split_from, unique vendor ``id``, no
    exact-duplicate (ticker, ex_date, split_from, split_to) row). Same-day
@@ -80,10 +86,21 @@ RAW_ADJ_BAND = 0.5
 _BRACKET_DAYS = 10
 
 #: Calendar days either side of the registered ex_date scanned for an in-band
-#: close->open jump when the ex-date jump is out of band: run 2 found vendor-
-#: misdated ex_dates (e.g. BMI +18d, CGNX +18d); an offset hit is a WARN
+#: close->open jump when the ex-date jump is out of band. RE-DECLARED 10 -> 21
+#: after run 3 (2026-07-16): the vendor-misdated class sits BEYOND the old
+#: ±10d scan — run-2 forensics + the run-3 d3 investigation machine-located
+#: the real jumps at +18d (BMI: jump 1.997 on 2016-09-16 vs table ex
+#: 2016-08-29; CGNX +18d), +16d (HEI), +14d (BRBS) — so real vendor-misdated
+#: splits printed as false leak fingerprints. An offset hit is a WARN
 #: (``ex_date_offset``), never a FAIL — the split is real, the date is wrong.
-_OFFSET_SCAN_DAYS = 10
+_OFFSET_SCAN_DAYS = 21
+
+#: Relative tolerance for the lake-close vs raw-vendor-day-file-close
+#: byte-mirror comparison on a leak-fingerprint group's bracket days: equality
+#: at 1e-9 means the lake reproduces the vendor tape exactly, so an adjustment
+#: leak is impossible by construction (the registered split row is the
+#: anomaly, not the bars).
+_RAW_CLOSE_RTOL = 1e-9
 
 THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
@@ -119,12 +136,18 @@ THRESHOLDS: tuple[Threshold, ...] = (
             "0 leak-fingerprint groups: same-day split rows compounded to "
             "net_ratio = prod(ratio); jump measured pre_close -> ex-day OPEN "
             "(post_close fallback); in-band iff |log(observed/net_ratio)| <= "
-            "log(1.5); out-of-band groups scanned ±10d for an in-band "
-            "close->open jump (hit = WARN 'ex_date_offset', not FAIL); FAIL "
-            "only when observed is within the log-band of 1.0 AND no scan hit "
-            "exists; other out-of-band groups are counted in measured, not "
-            "failed; groups with |log(net_ratio)| <= log(1.5) are excluded as "
-            "undetectable (SKIPPED if all are excluded)"
+            "log(1.5); out-of-band groups scanned ±21d for an in-band "
+            "close->open jump (hit = WARN 'ex_date_offset', not FAIL); a "
+            "group with observed within the log-band of 1.0 AND no scan hit "
+            "is verified against the raw vendor day files: lake close == raw "
+            "close (rel tol 1e-9) on BOTH bracket days => reclassified "
+            "'vendor_row_anomaly' (disclosed, not failed — the lake "
+            "byte-mirrors the vendor, so an adjustment leak is impossible by "
+            "construction); any close mismatch, absent day file, or absent "
+            "raw_day_closes seam => FAIL; other out-of-band groups are "
+            "counted in measured, not failed; groups with |log(net_ratio)| "
+            "<= log(1.5) are excluded as undetectable (SKIPPED if all are "
+            "excluded)"
         ),
         rationale=(
             "RAW Massive bars must show splits; a FLAT series across a real "
@@ -137,10 +160,24 @@ THRESHOLDS: tuple[Threshold, ...] = (
             "2023-01-05 0.0618 vs 0.0500 rel 0.236 — both pass close->open), "
             "14 were un-netted same-day compound actions (PMD 5000:1 + 1:5000 "
             "= net 1:1, raw CORRECT), 7 were vendor-misdated ex_dates (BMI "
-            "+18d). AAPL 4:1 and TSLA 3:1 pass. Only the leak FINGERPRINT "
-            "(observed ≈ 1, no matching jump anywhere in ±10d) FAILs; the "
-            "widened log-band cannot mask it because a leaked series always "
-            "prints observed ≈ 1."
+            "+18d). AAPL 4:1 and TSLA 3:1 pass. RE-DECLARED again after run 3 "
+            "(2026-07-16): the ±10d scan was too narrow for the proven "
+            "misdated class — the run-3 d3 investigation machine-located the "
+            "real jumps at +18d (BMI jump 1.997 on 2016-09-16 vs table ex "
+            "2016-08-29; CGNX +18d), +16d (HEI), +14d (BRBS) — so the scan "
+            "widens to ±21d; and the remaining fingerprint groups were "
+            "price-neutral compound events (GSK 0.8 consolidation "
+            "simultaneous with the Haleon demerger; LQ reverse + CorePoint "
+            "spin; SPB merger conversion; SWSS/SWSSU SPAC unit records) or "
+            "spurious vendor rows (ASPS 2:1 registered on a $0.70 stock, no "
+            "jump ±45d) — NOT lake adjustment leaks (the fractional-volume "
+            "leak signature was refuted by the AAPL/TSLA 2026 control) — so "
+            "each surviving fingerprint is verified against the raw vendor "
+            "day files: equal closes on both bracket days prove the lake "
+            "byte-mirrors the vendor (leak impossible by construction, "
+            "reclassified vendor_row_anomaly for vendor-table follow-up); "
+            "any divergence keeps the FAIL. A true leak still FAILs: the "
+            "leaked lake series cannot equal the unadjusted vendor closes."
         ),
     ),
     Threshold(
@@ -462,6 +499,53 @@ def _measure_ex_jump(df: pd.DataFrame, ex_date: date) -> tuple[float, str] | Non
     return pre_close / price, leg
 
 
+def _vendor_mirror_verdict(
+    ctx: AuditContext, ticker: str, df: pd.DataFrame, ex_date: date
+) -> tuple[bool, str]:
+    """(is_vendor_row_anomaly, note) for a group printing the leak fingerprint.
+
+    True ONLY when the lake close equals the raw vendor day file's close
+    (rel tol ``_RAW_CLOSE_RTOL``) on BOTH bracket days actually used by the
+    jump measurement (the last pre-ex day and the first ex/post day): the lake
+    byte-mirrors the vendor there, so an adjustment leak is IMPOSSIBLE by
+    construction and the registered split row itself is the anomaly. An
+    absent ``raw_day_closes`` seam, an absent/unreadable day file, a ticker
+    the day file does not carry, or any close mismatch keeps the FAIL —
+    absence of evidence must never launder a leak fingerprint.
+    """
+    if ctx.raw_day_closes is None:
+        return False, "raw_day_closes seam is None — vendor mirror unverifiable, FAIL stands"
+    pre = df[df["_d"] < ex_date]
+    post = df[df["_d"] >= ex_date]
+    if pre.empty or post.empty:  # unreachable: the caller measured a jump
+        return False, "bracket days unavailable — vendor mirror unverifiable, FAIL stands"
+    bracket = [
+        (pre["_d"].iloc[-1], float(pre["close"].iloc[-1])),
+        (post["_d"].iloc[0], float(post["close"].iloc[0])),
+    ]
+    notes: list[str] = []
+    for day, lake_close in bracket:
+        closes = ctx.raw_day_closes(day)
+        if closes is None:
+            return False, (
+                f"raw day file {day.isoformat()} absent/unreadable — vendor "
+                "mirror unverifiable, FAIL stands"
+            )
+        raw_close = closes.get(ticker.upper())
+        if raw_close is None:
+            return False, (
+                f"raw day file {day.isoformat()} does not carry {ticker} — "
+                "lake-vs-vendor divergence, FAIL stands"
+            )
+        if not math.isclose(lake_close, float(raw_close), rel_tol=_RAW_CLOSE_RTOL, abs_tol=0.0):
+            return False, (
+                f"lake close {lake_close:.6g} != raw vendor close {float(raw_close):.6g} "
+                f"on {day.isoformat()} — true lake-vs-vendor divergence, FAIL stands"
+            )
+        notes.append(f"{day.isoformat()} close {lake_close:.6g} == raw")
+    return True, "; ".join(notes)
+
+
 def _offset_jump_scan(df: pd.DataFrame, ex_date: date, net_ratio: float) -> date | None:
     """First day within ±_OFFSET_SCAN_DAYS whose close->open jump is in-band, else None."""
     has_open = "open" in df.columns
@@ -518,6 +602,7 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     n_offset = 0
     n_oob_unexplained = 0
     n_leak = 0
+    n_vendor_anomaly = 0
     for (ticker, ex_date), net_ratio in sorted(net.items()):
         if abs(math.log(net_ratio)) <= math.log(1.0 + RAW_ADJ_BAND):
             # A near-1 net ratio sits inside the tolerance band: a flat
@@ -561,9 +646,35 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
             continue
         if abs(math.log(observed)) <= math.log(1.0 + RAW_ADJ_BAND):
             # The leak fingerprint: the series is FLAT across a detectable
-            # registered net ratio and no matching jump exists anywhere in the
-            # ±10d scan — adjusted data leaked into RAW (or a spurious /
-            # misdated-beyond-scan vendor row needing vendor follow-up).
+            # registered net ratio and no matching jump exists anywhere in
+            # the ±21d scan. Verify against the raw vendor day files before
+            # failing: a lake that byte-mirrors the vendor on both bracket
+            # days CANNOT be an adjustment leak — the registered split row
+            # itself is the anomaly (vendor-table follow-up, disclosed).
+            mirrored, note = _vendor_mirror_verdict(ctx, ticker, df, ex_date)
+            if mirrored:
+                n_vendor_anomaly += 1
+                rows.append(
+                    {
+                        "dimension": DIMENSION,
+                        "check_id": CHECK_RAW_ADJ,
+                        "dataset": "massive_bars",
+                        "ticker": ticker,
+                        "date": ex_date.isoformat(),
+                        "key": "vendor_row_anomaly",
+                        "detail": (
+                            f"VENDOR ROW ANOMALY: observed {leg} ratio {observed:.4f} "
+                            f"≈ 1 across registered net_ratio {net_ratio:.4f} with no "
+                            f"in-band jump within ±{_OFFSET_SCAN_DAYS}d, but the lake "
+                            f"byte-mirrors the raw vendor day file on both bracket "
+                            f"days ({note}; rel tol {_RAW_CLOSE_RTOL}) — an "
+                            "adjustment leak is impossible by construction; the "
+                            "registered split row is the anomaly (vendor-table "
+                            "follow-up, does not fail)"
+                        ),
+                    }
+                )
+                continue
             n_leak += 1
             rows.append(
                 {
@@ -576,7 +687,7 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
                     "detail": (
                         f"LEAK FINGERPRINT: observed {leg} ratio {observed:.4f} ≈ 1 "
                         f"across registered net_ratio {net_ratio:.4f} with no in-band "
-                        f"jump within ±{_OFFSET_SCAN_DAYS}d"
+                        f"jump within ±{_OFFSET_SCAN_DAYS}d; vendor mirror check: {note}"
                     ),
                 }
             )
@@ -602,7 +713,9 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
 
     status = FAIL if n_leak else PASS
     measured = (
-        f"{n_leak} leak-fingerprint FAIL(s), {n_offset} ex_date_offset WARN(s), "
+        f"{n_leak} leak-fingerprint FAIL(s), {n_vendor_anomaly} vendor_row_anomaly "
+        f"group(s) (lake byte-mirrors the raw vendor day files; vendor-table "
+        f"follow-up, not failed), {n_offset} ex_date_offset WARN(s), "
         f"{n_oob_unexplained} out-of-band without leak fingerprint (disclosed, not "
         f"failed), {in_band} in-band of {evaluated} evaluated split groups "
         f"({n_compound} compounded same-day group(s)); {excluded} excluded "

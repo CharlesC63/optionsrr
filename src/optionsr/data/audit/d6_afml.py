@@ -77,6 +77,14 @@ _GAP_PROBE_TOTAL: int = 150
 #: Fraction of sampled tickers whose bars must carry finite close+volume for the
 #: Charter §6.1 ``liquid_priced`` predicate to be computable universe-wide.
 _COMPUTABLE_MIN_RATE: float = 0.99
+#: Raw SIP day files probed (stratified, endpoints pinned) for a chain-alive
+#: sampled ticker with NO bars: sessions are drawn from the intersection of
+#: the ticker's chain-alive manifest months and the audit window. Absent from
+#: every READABLE probed file => 'vendor_tape_absent' (a vendor-universe
+#: boundary, not a lake hole — run 3 2026-07-16: SICP chain-alive
+#: 2023-05..2024-09 but never on the SIP tape); present in ANY probed file =>
+#: provable ingestion hole, the FAIL stands.
+_TAPE_PROBE_SESSIONS: int = 3
 #: H-8 pre-declared index-class underlyings excluded from
 #: ``liquid_priced_computable``: their bars live in the SEPARATE indices lake
 #: (never in massive-stocks by-ticker), so their absence there is vendor
@@ -176,7 +184,13 @@ THRESHOLDS: tuple[Threshold, ...] = (
             "iv_surface manifest shows >= 1 month with n_rows > 0 overlapping "
             "[ctx.start, ctx.end]; out-of-window names and the pre-declared "
             "index-class tuple SPX/NDX/VIX/RUT/DJX/OEX/XEO/RUI/XSP/MNX/SOX are "
-            "excluded and counted in measured)"
+            "excluded and counted in measured; a chain-alive name with NO bars "
+            f"is probed via the raw SIP day files on up to {_TAPE_PROBE_SESSIONS} "
+            "stratified in-window chain-alive sessions — absent from all "
+            "readable probed files => reclassified 'vendor_tape_absent' "
+            "(disclosed and excluded from the rate, not failed); present in ANY "
+            "probed file => FAIL (provable ingestion hole); raw seam None or no "
+            "readable probe => the FAIL stands)"
         ),
         rationale=(
             "the Charter §6.1 liquid_priced predicate needs a finite close and "
@@ -187,7 +201,17 @@ THRESHOLDS: tuple[Threshold, ...] = (
             "whose ENTIRE chain life predates the 2016-07-05 bars floor (in-domain "
             "rate 23/23 = 1.0); index-class underlyings live in the separate "
             "indices lake and would reproduce the same false FAIL. An in-window "
-            "chain-alive equity with zero/NaN bars still FAILs"
+            "chain-alive equity with zero/NaN bars still FAILs. RE-SCOPED again "
+            "after run 3 (2026-07-16): the only failure was SICP — chain-alive "
+            "2023-05..2024-09 in the ORATS manifest but NEVER present in the "
+            "Massive SIP raw tape (probed 2023-06-15/2023-11-15/2024-03-15/"
+            "2024-08-15: absent) — a vendor-universe boundary, not a lake hole; "
+            "a name with no SIP prices could never satisfy liquid_priced anyway, "
+            "so a no-bars ticker is probed against the ctx.raw_day_tickers "
+            "ground-truth seam: tape-absent names are reclassified "
+            "vendor_tape_absent (disclosed, not failed), tape-present names are "
+            "provable ingestion holes and FAIL, and absence of the seam or of "
+            "readable day files never launders a FAIL"
         ),
     ),
     Threshold(
@@ -634,20 +658,27 @@ def _has_finite(series: pd.Series) -> bool:
     return bool(numeric.notna().any())
 
 
-def _chain_alive_pool(ctx: AuditContext) -> tuple[list[str], int, int, bool]:
-    """(eligible pool, n_excluded_out_of_window, n_excluded_index, restricted).
+def _chain_alive_pool(
+    ctx: AuditContext,
+) -> tuple[list[str], int, int, bool, dict[str, set[tuple[int, int]]]]:
+    """(eligible pool, n_excluded_out_of_window, n_excluded_index, restricted,
+    per-ticker in-window chain-alive (yyyy, mm) months).
 
     H-8: the ``liquid_priced_computable`` denominator is restricted to names
     CHAIN-ALIVE in the audit window — >= 1 strikes/iv_surface manifest month
     with ``n_rows > 0`` overlapping ``[ctx.start, ctx.end]`` — and the
     pre-declared index-class names are excluded (their bars live in the
     separate indices lake). Both exclusions are counted by the caller in
-    measured. A manifest lacking the coverage columns cannot attest liveness;
-    when NO manifest carries them the restriction is unavailable and the full
-    pool is kept (``restricted=False``, disclosed in measured).
+    measured. The per-ticker alive months feed the no-bars raw-tape probe
+    (run-3 SICP re-scope): probe sessions are drawn only from months the
+    chain manifests attest the name alive. A manifest lacking the coverage
+    columns cannot attest liveness; when NO manifest carries them the
+    restriction is unavailable and the full pool is kept (``restricted=False``,
+    disclosed in measured; the alive-month map is then empty, so a no-bars
+    ticker keeps its FAIL — unattested liveness must not launder).
     """
     pool: set[str] = set()
-    alive: set[str] = set()
+    alive_months: dict[str, set[tuple[int, int]]] = {}
     coverage_available = False
     start_key = (ctx.start.year, ctx.start.month)
     end_key = (ctx.end.year, ctx.end.month)
@@ -661,22 +692,75 @@ def _chain_alive_pool(ctx: AuditContext) -> tuple[list[str], int, int, bool]:
         for record in manifest.itertuples(index=False):
             month_key = (int(record.yyyy), int(record.mm))
             if int(record.n_rows) > 0 and start_key <= month_key <= end_key:
-                alive.add(str(record.ticker))
+                alive_months.setdefault(str(record.ticker), set()).add(month_key)
     index_names = pool & set(_INDEX_CLASS_TICKERS)
     non_index = pool - index_names
     if coverage_available:
-        eligible = sorted(non_index & alive)
+        eligible = sorted(non_index & set(alive_months))
         n_out_of_window = len(non_index) - len(eligible)
     else:
         eligible = sorted(non_index)
         n_out_of_window = 0
-    return eligible, n_out_of_window, len(index_names), coverage_available
+    return eligible, n_out_of_window, len(index_names), coverage_available, alive_months
+
+
+def _probe_raw_tape(
+    ctx: AuditContext,
+    ticker: str,
+    alive_months: set[tuple[int, int]],
+    sessions: list[date],
+) -> tuple[bool, str]:
+    """(reclassify_as_vendor_tape_absent, note) for a no-bars chain-alive ticker.
+
+    True ONLY when >= 1 probed raw SIP day file inside the ticker's
+    chain-alive months was actually READ and NONE of the readable files
+    carries the ticker: the name never printed on the SIP tape there — a
+    vendor-universe boundary ``liquid_priced`` could never admit anyway (it
+    has no SIP prices). The ticker present in ANY probed file is a provable
+    ingestion hole (FAIL stands). Seam None, no probeable session, or every
+    probed day file absent/unreadable keeps the FAIL — absence of evidence
+    must not launder a missing-bars name.
+    """
+    if ctx.raw_day_tickers is None:
+        return False, "raw_day_tickers seam is None — tape presence unverifiable, FAIL stands"
+    if not alive_months:
+        return False, (
+            "no in-window chain-alive months attested — tape presence " "unverifiable, FAIL stands"
+        )
+    pool = [s for s in sessions if (s.year, s.month) in alive_months]
+    if not pool:
+        return False, (
+            "no XNYS session inside the chain-alive months — tape presence "
+            "unverifiable, FAIL stands"
+        )
+    probed = stratified_sample(pool, _TAPE_PROBE_SESSIONS)
+    n_readable = 0
+    for day in probed:
+        raw_names = ctx.raw_day_tickers(day)
+        if raw_names is None:
+            continue  # an absent day file proves nothing either way
+        n_readable += 1
+        if ticker in raw_names:
+            return False, (
+                f"raw SIP day file {day.isoformat()} CARRIES {ticker} — provable "
+                "ingestion hole (raw-present, derived-missing), FAIL stands"
+            )
+    if n_readable == 0:
+        return False, (
+            f"all {len(probed)} probed raw day file(s) absent/unreadable — tape "
+            "presence unverifiable, FAIL stands"
+        )
+    return True, (
+        f"absent from all {n_readable} readable of {len(probed)} probed raw SIP "
+        f"day file(s) ({', '.join(d.isoformat() for d in probed)}) inside the "
+        "chain-alive months — never on the SIP tape (vendor-universe boundary)"
+    )
 
 
 def _check_liquid_priced_computable(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     if ctx.load_bars is None:
         return _skipped(CHECK_COMPUTABLE, "ctx.load_bars is None — cannot read close/volume")
-    eligible, n_out_of_window, n_index, restricted = _chain_alive_pool(ctx)
+    eligible, n_out_of_window, n_index, restricted, alive_months = _chain_alive_pool(ctx)
     if not eligible and not n_out_of_window and not n_index:
         return _skipped(CHECK_COMPUTABLE, "no manifest seam to source the ticker sample")
     if not eligible:
@@ -689,16 +773,38 @@ def _check_liquid_priced_computable(ctx: AuditContext) -> tuple[CheckResult, pd.
 
     rows: list[dict[str, str]] = []
     computable = 0
+    n_vendor_absent = 0
+    sessions: list[date] | None = None  # lazily fetched once, only if a probe is needed
     for tk in sample:
         panel = ctx.load_bars([tk], start=ctx.start, end=ctx.end)
         if panel is None or len(panel) == 0:
+            if sessions is None:
+                sessions = [
+                    pd.Timestamp(s).date() for s in ctx.trading_sessions(ctx.start, ctx.end)
+                ]
+            reclassify, note = _probe_raw_tape(ctx, tk, alive_months.get(tk, set()), sessions)
+            if reclassify:
+                # Disclosed, never failed: the name has no SIP prices, so the
+                # liquid_priced predicate could never admit it — a vendor-
+                # universe boundary, excluded from the rate and counted.
+                n_vendor_absent += 1
+                rows.append(
+                    _exc_row(
+                        CHECK_COMPUTABLE,
+                        dataset="massive-stocks",
+                        ticker=tk,
+                        key="vendor_tape_absent",
+                        detail=f"no bars in window; {note}",
+                    )
+                )
+                continue
             rows.append(
                 _exc_row(
                     CHECK_COMPUTABLE,
                     dataset="massive-stocks",
                     ticker=tk,
                     key="not_computable",
-                    detail="no bars in window — predicate uncomputable",
+                    detail=f"no bars in window — predicate uncomputable; {note}",
                 )
             )
             continue
@@ -728,13 +834,18 @@ def _check_liquid_priced_computable(ctx: AuditContext) -> tuple[CheckResult, pd.
             continue
         computable += 1
 
-    total = len(sample)
+    # Vendor-tape-absent names leave the denominator (they could never
+    # satisfy liquid_priced — no SIP prices exist) but stay disclosed in
+    # measured and as addressable 'vendor_tape_absent' exception rows.
+    total = len(sample) - n_vendor_absent
     rate = computable / total if total else 1.0
     status = PASS if rate >= _COMPUTABLE_MIN_RATE else FAIL
     measured = (
         f"{computable}/{total} computable = {rate:.4f} over the chain-alive-in-window "
         f"sample; {n_out_of_window} out-of-window name(s) excluded; "
-        f"{n_index} index-class name(s) excluded (separate indices lake)"
+        f"{n_index} index-class name(s) excluded (separate indices lake); "
+        f"{n_vendor_absent} vendor-tape-absent name(s) reclassified (raw-probed, "
+        "never on the SIP tape; vendor-universe boundary, not failed)"
     )
     if not restricted:
         measured += "; window restriction unavailable (manifests lack coverage columns)"

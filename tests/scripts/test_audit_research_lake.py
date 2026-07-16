@@ -270,33 +270,52 @@ def test_raw_line_verbatim_keeps_marker_names_drops_headers() -> None:
     assert driver._raw_line_verbatim("") == ""
 
 
+def test_raw_line_close_parses_fourth_field_structurally() -> None:
+    # d3 vendor-mirror seam: the close is the 4th CSV field
+    # (ticker,volume,open,close,...) — NOT the 3rd (open) — and headers are
+    # rejected by the same structural second-field rule; a malformed close
+    # yields None (never a fabricated equality).
+    assert driver._raw_line_close("AAPL,10,3.1,2.5,4,2,1,1") == 2.5
+    assert driver._raw_line_close("ticker,volume,open,close,high,low,ws,n") is None
+    assert driver._raw_line_close("T,1000,22.1,22.3,22.5,22.0,1,5") == 22.3
+    assert driver._raw_line_close("AAPL,10,1") is None  # too few fields
+    assert driver._raw_line_close("AAPL,10,1,notaclose,1,1,1,1") is None
+    assert driver._raw_line_close("") is None
+
+
 def test_raw_day_tickers_parses_memoizes_and_maps_missing_key() -> None:
     body = _gz(
         "ticker,volume,open,close,high,low,window_start,transactions\n"
-        "AAPL,10,1,1,1,1,1,1\naaciu,5,1,1,1,1,1,1\nCpK,7,1,1,1,1,1,1\n"
+        "AAPL,10,3.1,2.5,4,2,1,1\naaciu,5,1,1,1,1,1,1\nCpK,7,1,1,1,1,1,1\n"
     )
     stub = _StubS3(body=body)
-    folded, verbatim = driver._raw_day_tickers_factory(stub, "bucket")
+    folded, verbatim, closes = driver._raw_day_tickers_factory(stub, "bucket")
     # Folded = INGESTIBLE namespace only (D-1): aaciu/CpK are marker names the
     # ingest drops, so they must not register as raw-present for d1/d6.
     assert folded(date(2023, 1, 5)) == {"AAPL"}
     # verbatim twin: same fetch, no fold, no exclusion — marker names stay
     # distinct so d2 can count them as D-1 exclusions.
     assert verbatim(date(2023, 1, 5)) == {"AAPL", "aaciu", "CpK"}
+    # closes twin (d3 vendor mirror): same D-1 filter + fold as folded, close
+    # = 4th field (2.5, not the 3.1 open); marker names never contribute.
+    assert closes(date(2023, 1, 5)) == {"AAPL": 2.5}
     assert folded(date(2023, 1, 5)) == {"AAPL"}
     assert stub.calls.count("get_object") == 1  # one shared, memoized GET per day
 
-    m_folded, m_verbatim = driver._raw_day_tickers_factory(_RaisingS3(_MissingKeyError()), "bucket")
+    m_folded, m_verbatim, m_closes = driver._raw_day_tickers_factory(
+        _RaisingS3(_MissingKeyError()), "bucket"
+    )
     assert m_folded(date(2023, 1, 9)) is None  # absent file -> None (check FAILs it)
     assert m_verbatim(date(2023, 1, 9)) is None
+    assert m_closes(date(2023, 1, 9)) is None  # absent file -> d3 keeps its FAIL
 
 
 def test_raw_day_tickers_budget_and_loud_errors_propagate() -> None:
-    budget_seam, _ = driver._raw_day_tickers_factory(
+    budget_seam, _, _ = driver._raw_day_tickers_factory(
         _RaisingS3(S3BudgetExceededError("halt")), "bucket"
     )
     with pytest.raises(S3BudgetExceededError):
         budget_seam(date(2023, 1, 5))
-    denied_seam, _ = driver._raw_day_tickers_factory(_RaisingS3(_AccessDeniedError()), "bucket")
+    denied_seam, _, _ = driver._raw_day_tickers_factory(_RaisingS3(_AccessDeniedError()), "bucket")
     with pytest.raises(_AccessDeniedError):
         denied_seam(date(2023, 1, 5))
