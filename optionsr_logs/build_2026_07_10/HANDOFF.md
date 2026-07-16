@@ -696,3 +696,31 @@ the P3.1 no-new-data guard semantics for the arming build:
   ticks AND fires P3.4 retest re-entry automatically.
 - Expected dry-up horizon (projection, not measurement): 1-3 months of
   daily cycles; DSR's rising bar makes late survivors rarer by design.
+
+## SESSION-9 amendment 3 (2026-07-16) — EXTERNAL METHODOLOGY AUDITS LANDED; fresh session triages THEN arms
+
+The operator commissioned two independent methodology audits of the research
+platform (Perplexity + Claude-with-Consensus, from the session-9 research
+brief) and committed them:
+- `optionsr_logs/options-research-methodology-audit.md` (169 lines)
+- `optionsr_logs/Quantitative Methodology Audit — Meta-Labeled
+  Options-Spread Research Platform.md` (187 lines; graded verdicts
+  strong/moderate/thin, per-question SOUND/QUESTIONABLE/CONTRADICTED)
+
+**Fresh-session sequence (REVISED — audit triage comes FIRST):**
+1. Read BOTH audit documents in full.
+2. Triage every recommendation into: (a) PRE-ARMING hardening (anything
+   that changes what a backtest can conclude — e.g. embargo scaling with
+   max label horizon, MinBTL quantification, Sharpe-inference corrections
+   for non-normal serially-correlated returns, fill-realism adjustments);
+   (b) POST-ARMING backlog (improvements that don't invalidate early
+   cycles); (c) no-action WITH stated rationale (where our rails already
+   cover it or the evidence is graded thin). Known context: LOCK-027
+   operationalizes the gates; constants live ONLY in lib/afml/gates.py;
+   gate/threshold changes need a LOCK amendment (staged via _staging/).
+3. Present the triage to the operator (a) items as a short list with
+   effort estimates. The operator then decides: harden first, or arm now
+   and harden in parallel.
+4. Arming still requires the operator's literal `proceed GATE 4 daily`
+   (mine-until-dry semantics per amendment 2). Do NOT arm before the
+   triage is presented.

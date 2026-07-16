@@ -10286,3 +10286,11 @@ still to be given there). §SESSION-9 handoff written with the full PASS
 position, the P3.1 arming runbook pointer, and session-9 gotchas. NO arming
 was executed in this session (R6'/GATE 4 discipline: the literal
 `proceed GATE 4 <cadence>` lands in the fresh session).
+
+## 2026-07-16 — SESSION-9 final close: external methodology audits committed; triage handed to fresh session
+
+Two operator-commissioned external audits (Perplexity; Claude+Consensus)
+of the research methodology committed to optionsr_logs/. HANDOFF §SESSION-9
+amendment 3 directs the fresh session: full audit triage (pre-arming
+hardening vs post-arming backlog vs no-action-with-rationale) BEFORE the
+GATE 4 ack is acted on. Session closed.
