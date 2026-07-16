@@ -10268,3 +10268,13 @@ lines removed, 121,566 kept; 7 local ghost dirs removed; run log
 GHOST_PURGE_RUNLOG_2026-07-16.json). d1 floor holds post-purge (worst year
 2016 = 8,284 vs 8,000). The lake is now 100% SIP-mirror-derivable RAW data.
 Audit run 5 launched — expected exit 0.
+
+## 2026-07-16 — AUDIT PASS exit=0 (run 5): GATE 4 prerequisites ALL GREEN (SESSION-9)
+
+Run 5 (post-ghost-purge): **verdict=PASS, 34/34 checks, all six dimensions,
+zero SKIPs, exit=0** — the P1.5 GATE 4 prerequisite is MET. DONE-LINE-2
+section appended to RESEARCH_COMPLETE_EVIDENCE.md with the literal rc line.
+Remaining: operator's literal `proceed GATE 4 <cadence>` arms P3.1; GATE 5
+promotion squash-merge = research side DONE. Standing operator items
+unchanged (83 truncated strike zips re-mirror; strikes mirror top-up past
+2026-06-24 — armed loop will correctly SKIP ticks until fresh data lands).

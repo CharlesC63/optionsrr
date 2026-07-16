@@ -6,7 +6,7 @@
         {
           "check_id": "bars_manifest_reconciliation",
           "detail": "",
-          "measured": "2016=8842, 2017=9449, 2018=9640, 2019=9891, 2020=10571, 2021=13146, 2022=13321, 2023=13038, 2024=12639, 2025=13417",
+          "measured": "2016=8284, 2017=8785, 2018=9037, 2019=9251, 2020=9996, 2021=12528, 2022=12806, 2023=12553, 2024=12180, 2025=12963",
           "n_exceptions": 0,
           "status": "PASS",
           "threshold": "every year 2016..2025 has >0 by-ticker partitions and per-year count >= floor = 8000"
@@ -14,7 +14,7 @@
         {
           "check_id": "bars_session_gaps",
           "detail": "",
-          "measured": "25 ticker(s) sampled (stratified); 3331 interior calendar-missing session(s) inventoried (worst per-ticker rate 0.8125); 469 (ticker,session) pair(s) raw-reconciled over 200 of 1923 missing day(s) (100 multiplicity-first); 0 absent day file(s); 0 provable loss(es); 0 unreadable manifest claim(s)",
+          "measured": "25 ticker(s) sampled (stratified); 3587 interior calendar-missing session(s) inventoried (worst per-ticker rate 0.8079); 497 (ticker,session) pair(s) raw-reconciled over 200 of 1978 missing day(s) (100 multiplicity-first); 0 absent day file(s); 0 provable loss(es); 0 unreadable manifest claim(s)",
           "n_exceptions": 0,
           "status": "PASS",
           "threshold": "raw-present-but-derived-missing (ticker,session) rows AND absent raw day files over the raw-reconciled sample of interior missing sessions = = 0 provable losses and 0 absent day files"
@@ -141,10 +141,10 @@
         },
         {
           "check_id": "raw_adjusted_separation",
-          "detail": "2 group(s) print a flat series across a detectable registered split with no nearby jump \u2014 adjusted-data leak fingerprint",
-          "measured": "2 leak-fingerprint FAIL(s), 30 vendor_row_anomaly group(s) (lake byte-mirrors the raw vendor day files; vendor-table follow-up, not failed), 6 ex_date_offset WARN(s), 48 out-of-band without leak fingerprint (disclosed, not failed), 3335 in-band of 3421 evaluated split groups (185 compounded same-day group(s)); 5532 excluded (|log(net_ratio)| <= log(1 + 0.5) undetectable); 18781 unbracketed",
-          "n_exceptions": 38,
-          "status": "FAIL",
+          "detail": "",
+          "measured": "0 leak-fingerprint FAIL(s), 30 vendor_row_anomaly group(s) (lake byte-mirrors the raw vendor day files; vendor-table follow-up, not failed), 6 ex_date_offset WARN(s), 48 out-of-band without leak fingerprint (disclosed, not failed), 3335 in-band of 3419 evaluated split groups (185 compounded same-day group(s)); 5532 excluded (|log(net_ratio)| <= log(1 + 0.5) undetectable); 18783 unbracketed",
+          "n_exceptions": 36,
+          "status": "PASS",
           "threshold": "0 leak-fingerprint groups: same-day split rows compounded to net_ratio = prod(ratio); jump measured pre_close -> ex-day OPEN (post_close fallback); in-band iff |log(observed/net_ratio)| <= log(1.5); out-of-band groups scanned \u00b121d for an in-band close->open jump (hit = WARN 'ex_date_offset', not FAIL); a group with observed within the log-band of 1.0 AND no scan hit is verified against the raw vendor day files: lake close == raw close (rel tol 1e-9) on BOTH bracket days => reclassified 'vendor_row_anomaly' (disclosed, not failed \u2014 the lake byte-mirrors the vendor, so an adjustment leak is impossible by construction); any close mismatch, absent day file, or absent raw_day_closes seam => FAIL; other out-of-band groups are counted in measured, not failed; groups with |log(net_ratio)| <= log(1.5) are excluded as undetectable (SKIPPED if all are excluded)"
         },
         {
@@ -157,8 +157,8 @@
         }
       ],
       "dimension": "d3_pit",
-      "n_exceptions": 38,
-      "status": "FAIL",
+      "n_exceptions": 36,
+      "status": "PASS",
       "title": "Point-in-time honesty"
     },
     {
@@ -322,5 +322,5 @@
       "title": "AFML fitness"
     }
   ],
-  "verdict": "FAIL"
+  "verdict": "PASS"
 }

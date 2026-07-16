@@ -1399,3 +1399,20 @@ derivation running. Next session (Sakana Fugu): HANDOFF §SESSION-5.
 **feature_registry:** unchanged. **discovery_inbox:** unchanged (gitignored runtime state; GEN-h3 re-entry is by fresh iv_surface proposal, not a code change). **Hypotheses queue:** unchanged. **Standing local state:** p13b iv_surface v2 derivation still running (5500/12252 at 2026-07-13 17:23 EDT) and not disturbed; `iv_surface_validation.json` reserved for the v2 evidence path, not staged. No P3.1 arming occurred — after P3.4 the build queue is EMPTY.
 
 **Verification:** touched-file ruff clean; format check clean; `PYTHONPATH=src .venv/bin/python -m pytest tests/agents/research tests/scripts/test_run_loop_cycle.py -q` 488 passed (+11 new); full `PYTHONPATH=src .venv/bin/python -m pytest -q` 3992 passed / 13 skipped (no regressions); `PYTHONPATH=src .venv/bin/python -m mypy --strict src/optionsr/contracts.py` clean; import-linter 8 contracts kept, 0 broken.
+
+## 2026-07-16 — SESSION-9: P1.5 institutional data audit driven to PASS (exit=0)
+
+Code: audit harness repaired across 3 PR rounds (#238 raw-reconciliation gap
+semantics + stratified sampling; #239 seven vendor-semantics re-scopes with
+disclosed gate re-declarations; #241 vendor-mirror ground-truth verification,
+spot_px invariant, tape-presence probes) + D-1 marker-exclusion unit (#240:
+is_equity_lake_ticker contract, ingest filter, d2 re-scope, re-derive driver).
+Data: TWO real defects found and repaired under operator decisions — (1)
+namespace-collision interleave (27 keys re-derived equity-only, 74 rebuilt /
+26 deleted; CPK/2023 verified single-instrument); (2) ghost purge of 1,600
+never-in-tape names / 6,070 year files (pre-D-1 folded marker keys + API-era
+split-ADJUSTED provenance, INNPF/MHPC proven) — the bars lake is now 100%
+SIP-mirror-derivable RAW. feature_registry: unchanged. discovery_inbox:
+unchanged. Hypotheses queue: unchanged (loop disarmed; GATE 4 pending).
+Audit trail: runs 1-5 artifacts + forensic triage + enumeration + run logs
+all committed. NEXT: operator `proceed GATE 4 <cadence>`.
