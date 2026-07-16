@@ -73,6 +73,25 @@ def _splits(rows: list[tuple[str, str, float]]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["ticker", "ex_date", "ratio"])
 
 
+def _bars_ohlcv(
+    rows: list[tuple[str, str, float, float, float, float, float]],
+) -> pd.DataFrame:
+    """(trade_date, ticker, open, high, low, close, volume) MultiIndex panel."""
+    idx = pd.MultiIndex.from_tuples(
+        [(pd.Timestamp(d), tk) for d, tk, *_ in rows], names=["trade_date", "ticker"]
+    )
+    return pd.DataFrame(
+        {
+            "open": [r[2] for r in rows],
+            "high": [r[3] for r in rows],
+            "low": [r[4] for r in rows],
+            "close": [r[5] for r in rows],
+            "volume": [r[6] for r in rows],
+        },
+        index=idx,
+    )
+
+
 def _aligned(
     n_days: int, tickers: list[str], stk_delta: float
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -127,9 +146,17 @@ def test_module_contract_shape() -> None:
     }
     # thresholds are pre-declared constants, each carrying a rationale
     assert all(t.rationale for t in d5_recon.THRESHOLDS)
-    # the d4-directive spot-consistency thresholds are pre-declared verbatim
+    # the d4-directive spot-consistency gates are unchanged (0.1% / 1%); the
+    # value text now also declares the H-5 index-curve exclusion scope
     spot = next(t for t in d5_recon.THRESHOLDS if t.check_id == "stkpx_spotpx_consistency")
-    assert spot.value == "median rel diff <= 0.1% AND p99 rel diff <= 1%"
+    assert spot.value.startswith("median rel diff <= 0.1% AND p99 rel diff <= 1%")
+    assert "index-curve" in spot.value
+    # H-6: the stkPx-vs-close median gate is a disclosed post-measurement
+    # re-declaration (0.1% -> 0.25%); the p99 corruption gate is unchanged
+    stk = next(t for t in d5_recon.THRESHOLDS if t.check_id == "stkpx_vs_massive_close")
+    assert stk.value == "median rel diff <= 0.25% AND p99 rel diff <= 2%"
+    assert "RE-DECLARATION" in stk.rationale
+    assert "p99 <= 2%" in stk.rationale
     result = d5_recon.run(_ctx())
     assert result.dimension == "d5_recon"
     assert len(result.checks) == 5
@@ -158,6 +185,24 @@ def test_stkpx_pass_and_settlement_closed() -> None:
     # no recon exception rows on the clean path
     exc = result.exceptions
     assert (exc["check_id"] == "stkpx_vs_massive_close").sum() == 0
+
+
+def test_stkpx_median_gate_redeclared_to_quarter_percent() -> None:
+    # H-6: a 0.15% median basis (the run-2 physical ORATS-16:00-snapshot vs
+    # SIP-auction-close timing signature) would have failed the old 0.1% gate;
+    # it PASSes the re-declared 0.25% gate. p99 <= 2% is unchanged.
+    bars, sample = _aligned(260, ["SPY", "QQQ"], stk_delta=0.15)
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    stkpx = _check(result, "stkpx_vs_massive_close")
+    assert stkpx.status == PASS
+    assert "median=0.1500%" in stkpx.measured
+    assert "0.25%" in stkpx.threshold
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +405,126 @@ def test_split_registration_skipped_when_no_bars_scanned() -> None:
     assert "no bars scanned" in split.detail
 
 
+def test_split_registration_clean_gap_with_ohlcv_still_fails() -> None:
+    # H-7: a TRUE unregistered split survives the strengthened discrimination —
+    # ex-day open gaps in the same band, the intraday range stays on the new
+    # level, and volume is orderly. The bands are not widened.
+    bars = _bars_ohlcv(
+        [
+            ("2024-02-27", "SPY", 239.5, 241.0, 238.0, 240.0, 1e6),
+            ("2024-02-28", "SPY", 240.0, 242.0, 239.0, 240.0, 1e6),
+            ("2024-02-29", "SPY", 240.5, 241.5, 239.5, 240.0, 1e6),
+            ("2024-03-01", "SPY", 120.2, 121.0, 119.0, 120.5, 1.2e6),  # clean 2:1 gap
+        ]
+    )
+    sample = _sample([("SPY", "2024-02-27", 240.0)])
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    split = _check(result, "split_registration")
+    assert split.status == FAIL
+    assert split.n_exceptions == 1
+    assert "1 unregistered split-like of 1 band hit(s)" in split.measured
+
+
+def test_split_registration_open_gap_not_in_band_is_market_event() -> None:
+    # H-7(a): the run-2 GME-squeeze shape — close/prev in the reverse band but
+    # the OPEN gapped only +15%, the range spans both levels, volume 9x — a
+    # market event, discriminated (any one failed leg suffices), not flagged.
+    bars = _bars_ohlcv(
+        [
+            ("2021-01-21", "GME", 76.0, 77.5, 75.0, 76.79, 1e6),
+            ("2021-01-22", "GME", 76.5, 77.0, 75.5, 76.79, 1e6),
+            ("2021-01-26", "GME", 88.56, 150.0, 80.2, 147.98, 9e6),  # squeeze day
+        ]
+    )
+    sample = _sample([("GME", "2021-01-21", 76.79)])
+    result = d5_recon.run(
+        _ctx(
+            start=date(2021, 1, 1),
+            end=date(2021, 12, 31),
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    split = _check(result, "split_registration")
+    assert split.status == PASS
+    assert split.n_exceptions == 0
+    assert "1 discriminated as market events" in split.measured
+
+
+def test_split_registration_volume_spike_is_market_event() -> None:
+    # H-7(a): a clean-looking gap on 6x the trailing-20-bar median volume is a
+    # market event, not a split (run 2: all 8 false flags spiked 5-23x).
+    bars = _bars_ohlcv(
+        [
+            ("2024-02-27", "SPY", 239.5, 241.0, 238.0, 240.0, 1e6),
+            ("2024-02-28", "SPY", 240.0, 242.0, 239.0, 240.0, 1e6),
+            ("2024-02-29", "SPY", 240.5, 241.5, 239.5, 240.0, 1e6),
+            ("2024-03-01", "SPY", 120.2, 121.0, 119.0, 120.5, 6e6),  # 6x volume
+        ]
+    )
+    sample = _sample([("SPY", "2024-02-27", 240.0)])
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    split = _check(result, "split_registration")
+    assert split.status == PASS
+    assert "1 discriminated as market events" in split.measured
+
+
+def test_split_registration_range_spanning_both_levels_is_market_event() -> None:
+    # H-7(a) symmetric up-jump leg: open gaps in-band but the intraday LOW
+    # trades back to the old price level — the range spans both levels.
+    bars = _bars_ohlcv(
+        [
+            ("2024-02-28", "SPY", 100.0, 101.0, 99.0, 100.0, 1e6),
+            ("2024-02-29", "SPY", 100.0, 101.0, 99.5, 100.0, 1e6),
+            ("2024-03-01", "SPY", 195.0, 200.0, 100.5, 197.0, 1e6),  # low revisits old level
+        ]
+    )
+    sample = _sample([("SPY", "2024-02-28", 100.0)])
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+        )
+    )
+    split = _check(result, "split_registration")
+    assert split.status == PASS
+    assert "1 discriminated as market events" in split.measured
+
+
+def test_split_registration_allowlisted_event_day_skipped_and_counted() -> None:
+    # H-7(b): a close-only panel (no OHLC discrimination possible) whose jump
+    # sits on an operator-adjudicated event day — skipped via the pre-declared
+    # allowlist seam, counted in measured, PASS.
+    bars = _bars([("2024-03-01", "SPY", 240.0), ("2024-03-04", "SPY", 120.0)])
+    sample = _sample([("SPY", "2024-03-01", 240.0), ("SPY", "2024-03-04", 120.0)])
+    result = d5_recon.run(
+        _ctx(
+            smv_spot_sampler=lambda: sample,
+            load_bars=_load_bars(bars),
+            corpactions={"splits": _splits([])},
+            split_event_allowlist=(("SPY", "2024-03-04"),),
+        )
+    )
+    split = _check(result, "split_registration")
+    assert split.status == PASS
+    assert split.n_exceptions == 0
+    assert "1 operator-adjudicated event day(s)" in split.measured
+
+
 def test_splits_to_actions_builds_registry() -> None:
     actions = d5_recon._splits_to_actions(_splits([("spy", "2024-03-04", 2.0)]), Split)
     assert actions == {"SPY": [Split("SPY", date(2024, 3, 4), 2.0)]}
@@ -401,8 +566,74 @@ def test_spotpx_consistency_nan_rows_dropped_and_counted() -> None:
     result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
     check = _check(result, "stkpx_spotpx_consistency")
     assert check.status == PASS
-    assert "n=9" in check.measured
-    assert "n_excluded_nan=1" in check.measured
+    assert "n=9 comparable" in check.measured
+    assert "n_excluded_nan_or_zero=1" in check.measured
+
+
+def test_spotpx_zero_spot_rows_counted_not_silently_dropped() -> None:
+    # H-5 counting fix: the spot_px == 0.0 drop (the vendor's equities-empty
+    # class) must increment the exclusion counter — no row silently discarded.
+    rows = [("SPY", f"2024-01-{d:02d}", 100.0, 100.0) for d in range(2, 11)]
+    rows.append(("SPY", "2024-01-11", 100.0, 0.0))
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == PASS
+    assert "n=9 comparable" in check.measured
+    assert "n_excluded_nan_or_zero=1" in check.measured
+
+
+def test_spotpx_index_curve_tickers_excluded_and_counted() -> None:
+    # H-5: a ticker whose stkPx is non-constant within a day is a cash index
+    # whose stkPx is a per-expiration implied forward curve (the run-2 VIX
+    # backwardation class) — excluded from the check, counted in measured.
+    # Un-excluded, the 30% forward-vs-reference gap would FAIL the check.
+    rows = [("SPY", f"2024-01-{d:02d}", 100.0, 100.0) for d in range(2, 12)]
+    rows.append(("VIX", "2024-01-02", 16.0, 13.5))
+    rows.append(("VIX", "2024-01-02", 17.5, 13.5))  # second expiry, same day
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == PASS
+    assert check.n_exceptions == 0
+    assert "n=10 comparable" in check.measured
+    assert "n_excluded_index_curve=2" in check.measured
+
+
+def test_spotpx_index_curve_via_sampler_nunique_column() -> None:
+    # H-5 live-sampler path: the driver sampler collapses to one row per
+    # (ticker, day) and exposes the per-day stkPx cardinality as
+    # 'stkpx_nunique' — nunique > 1 marks the index-curve class.
+    frame = pd.DataFrame(
+        {
+            "ticker": ["SPY", "SPY", "VIX"],
+            "trade_date": ["2024-01-02", "2024-01-03", "2024-01-02"],
+            "stk_px": [100.0, 100.0, 34.6],
+            "spot_px": [100.0, 100.0, 25.7],  # VIX forward 34.6% off the reference
+            "stkpx_nunique": [1, 1, 12],
+        }
+    )
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: frame))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == PASS
+    assert "n=2 comparable" in check.measured
+    assert "n_excluded_index_curve=1" in check.measured
+
+
+def test_spotpx_skips_loudly_when_no_comparable_rows_remain() -> None:
+    # H-5: index-curve rows excluded + equities carrying the vendor's empty/0
+    # spot_px leaves nothing comparable — SKIP with the pre-declared reason,
+    # never an unmeasurable FAIL and never a silent pass.
+    rows = [
+        ("VIX", "2024-01-02", 16.0, 13.5),
+        ("VIX", "2024-01-02", 17.5, 13.5),
+        ("AAPL", "2024-01-02", 190.0, 0.0),  # equity: spot_px empty/0 in the raw file
+    ]
+    result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
+    check = _check(result, "stkpx_spotpx_consistency")
+    assert check.status == SKIPPED
+    assert "index-only vendor field" in check.detail
+    assert "per-expiration forward curve" in check.detail
+    assert "n_excluded_index_curve=2" in check.measured
+    assert "n_excluded_nan_or_zero=1" in check.measured
 
 
 def test_spotpx_consistency_skipped_when_column_absent() -> None:

@@ -47,6 +47,7 @@ _CEMETERY = REPO_ROOT / "data" / "cemetery.parquet"
 _TRIAL_MANIFEST = REPO_ROOT / "optionsr_logs" / "trial_manifest.json"
 _IV_VALIDATION = REPO_ROOT / "optionsr_logs" / "build_2026_07_10" / "iv_surface_validation.json"
 _TRUNCATED_DISCLOSURE = REPO_ROOT / "config" / "truncated_strike_days.txt"
+_SPLIT_EVENT_ALLOWLIST = REPO_ROOT / "config" / "audit_split_event_allowlist.yaml"
 
 #: d5 recon universe cap (pre-declared): the SMV sample is intersected with the
 #: top-N strikes-manifest tickers by total ``n_rows`` before any bars read, so
@@ -162,6 +163,30 @@ def _disclosed_truncated_days(path: Path = _TRUNCATED_DISCLOSURE) -> tuple[str, 
     )
 
 
+def _load_split_event_allowlist(path: Path = _SPLIT_EVENT_ALLOWLIST) -> tuple[tuple[str, str], ...]:
+    """The operator-adjudicated (ticker, ISO-date) event-day pairs (H-7 seam).
+
+    Absent file -> empty tuple (the d5 check evaluates every candidate and
+    discloses 'allowlist' counts of 0); malformed entries are dropped rather
+    than voiding the run. Dates are normalized to ISO strings (yaml may parse
+    an unquoted date as datetime.date).
+    """
+    if not path.exists():
+        return ()
+    import yaml
+
+    doc = yaml.safe_load(path.read_text()) or {}
+    pairs: list[tuple[str, str]] = []
+    for entry in doc.get("events") or []:
+        if not isinstance(entry, dict):
+            continue
+        ticker = str(entry.get("ticker", "")).strip().upper()
+        day = str(entry.get("date", "")).strip()
+        if ticker and day:
+            pairs.append((ticker, day))
+    return tuple(pairs)
+
+
 def _pick_sample_days(
     days: Sequence[date], sample_days: int, excluded: Sequence[str]
 ) -> list[date]:
@@ -232,13 +257,19 @@ def _smv_spot_sampler_factory(
             grp = raw.groupby(raw["ticker"].astype(str))
             spot = grp["stkPx"].first().rename("stk_px").to_frame()
             spot["spot_px"] = grp["spot_px"].first()
+            # H-5: per-(ticker, day) stkPx cardinality — nunique > 1 marks a
+            # cash index whose stkPx is a per-expiration implied forward
+            # curve; the d5 consistency check excludes such tickers.
+            spot["stkpx_nunique"] = grp["stkPx"].nunique()
             spot = spot.reset_index()
             spot["trade_date"] = day.isoformat()
-            frames.append(spot[["ticker", "trade_date", "stk_px", "spot_px"]])
+            frames.append(spot[["ticker", "trade_date", "stk_px", "spot_px", "stkpx_nunique"]])
         if skipped:
             print(f"[audit] d5 sampler skipped {len(skipped)} day(s): {skipped}", flush=True)
         if not frames:
-            return pd.DataFrame(columns=["ticker", "trade_date", "stk_px", "spot_px"])
+            return pd.DataFrame(
+                columns=["ticker", "trade_date", "stk_px", "spot_px", "stkpx_nunique"]
+            )
         return pd.concat(frames, ignore_index=True)
 
     return _sample
@@ -452,6 +483,7 @@ def main() -> int:
             json.loads(_TRIAL_MANIFEST.read_text()) if _TRIAL_MANIFEST.exists() else None
         ),
         smv_spot_sampler=smv_sampler,
+        split_event_allowlist=_load_split_event_allowlist(),
         raw_day_tickers=raw_day_tickers,
         raw_day_verbatim_tickers=raw_day_verbatim,
         alias_fold_probe=_alias_fold_probe,

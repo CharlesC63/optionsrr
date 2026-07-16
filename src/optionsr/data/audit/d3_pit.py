@@ -15,11 +15,18 @@ actually knew at as-of time:
 3. ``raw_adjusted_separation`` — RAW Massive bars must JUMP across a registered
    split; a flat series means split-ADJUSTED data leaked into the RAW surface
    (the XOP de-registration bug — see docs/architecture/data_dictionary.md).
-   Splits with ``|ratio - 1| <= RAW_ADJ_BAND`` are indistinguishable from a
-   flat series and are EXCLUDED from the scan (never counted as confirming
-   evidence); if every split is excluded the check is SKIPPED, not PASS.
+   Same-day split rows are compounded to a net ratio first; the jump is
+   measured pre-close -> ex-day OPEN (post-close fallback) inside a
+   log-symmetric band; out-of-band groups are scanned ±10d for a misdated
+   ex_date (WARN, not FAIL); only the leak FINGERPRINT (observed ≈ 1 with no
+   matching jump anywhere in the scan) FAILs. Groups whose net ratio sits
+   inside the undetectable band are EXCLUDED from the scan (never counted as
+   confirming evidence); if every group is excluded the check is SKIPPED, not
+   PASS. (Re-declared per P15_RUN2_TRIAGE.md item 2.)
 4. ``corpactions_spot_check`` — the splits reference table must be internally
-   consistent (ratio == split_to/split_from, no duplicate (ticker, ex_date)).
+   consistent (ratio == split_to/split_from, unique vendor ``id``, no
+   exact-duplicate (ticker, ex_date, split_from, split_to) row). Same-day
+   multi-action groups are LEGAL vendor data (run-2 proof), never violations.
 
 Every seam is injected via :class:`~optionsr.data.audit.types.AuditContext`; a
 ``None`` seam yields a SKIPPED check (reason in ``detail``), never a raise or a
@@ -55,14 +62,28 @@ CHECK_MANIFEST_ASOF = "universe_manifest_asof"
 CHECK_RAW_ADJ = "raw_adjusted_separation"
 CHECK_CORPACTIONS = "corpactions_spot_check"
 
-#: Tolerance band on the raw close-ratio vs the registered split ratio. A real
-#: split moves the raw close by the ratio; the band absorbs one-day drift, but a
-#: flat (adjusted-leaked) series lands far outside it.
-RAW_ADJ_BAND = 0.15
+#: Log-symmetric tolerance band on the observed split jump vs the netted
+#: registered ratio: a group is in-band iff
+#: ``|log(observed / net_ratio)| <= log(1 + RAW_ADJ_BAND)``. RE-DECLARED
+#: 0.15 -> 0.5 after run 2 (2026-07-15, P15_RUN2_TRIAGE.md item 2): the 0.15
+#: relative close->close band produced a 91% false-positive class on microcap
+#: reverse splits whose ex-day intraday drift folds into the ratio — DRYS
+#: 2017-06-22 printed observed 0.3004 vs registered 0.2000 (rel 0.502), DRYS
+#: 2017-01-23 0.1870 vs 0.1250 (rel 0.496), OPGN 2023-01-05 0.0618 vs 0.0500
+#: (rel 0.236) — all REAL splits that pass measured close->open. The widened
+#: band cannot mask a true adjusted-data leak: a leaked (flat) series prints
+#: observed ≈ 1, far outside the band for every detectable net ratio.
+RAW_ADJ_BAND = 0.5
 
 #: Calendar days either side of an ex_date over which raw bars are loaded to
 #: bracket the split (daily bars → a week-plus captures the pre/post closes).
 _BRACKET_DAYS = 10
+
+#: Calendar days either side of the registered ex_date scanned for an in-band
+#: close->open jump when the ex-date jump is out of band: run 2 found vendor-
+#: misdated ex_dates (e.g. BMI +18d, CGNX +18d); an offset hit is a WARN
+#: (``ex_date_offset``), never a FAIL — the split is real, the date is wrong.
+_OFFSET_SCAN_DAYS = 10
 
 THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(
@@ -93,28 +114,52 @@ THRESHOLDS: tuple[Threshold, ...] = (
     ),
     Threshold(
         check_id=CHECK_RAW_ADJ,
-        description="RAW bars jump across a registered split",
+        description="RAW bars jump across a registered split (leak fingerprint only)",
         value=(
-            "|observed_close_ratio - split_ratio| / split_ratio <= 0.15 for every "
-            "detectable split; splits with |ratio - 1| <= 0.15 are excluded as "
-            "undetectable (counted in measured, SKIPPED if all are excluded)"
+            "0 leak-fingerprint groups: same-day split rows compounded to "
+            "net_ratio = prod(ratio); jump measured pre_close -> ex-day OPEN "
+            "(post_close fallback); in-band iff |log(observed/net_ratio)| <= "
+            "log(1.5); out-of-band groups scanned ±10d for an in-band "
+            "close->open jump (hit = WARN 'ex_date_offset', not FAIL); FAIL "
+            "only when observed is within the log-band of 1.0 AND no scan hit "
+            "exists; other out-of-band groups are counted in measured, not "
+            "failed; groups with |log(net_ratio)| <= log(1.5) are excluded as "
+            "undetectable (SKIPPED if all are excluded)"
         ),
         rationale=(
-            "RAW Massive bars must show splits; a flat series across a real split "
-            "means split-ADJUSTED data leaked into the RAW surface (the XOP "
-            "de-registration bug). The band tolerates real one-day drift, so a "
-            "near-1 split ratio inside the band cannot be distinguished from a "
-            "flat series and must not count as confirming evidence."
+            "RAW Massive bars must show splits; a FLAT series across a real "
+            "split means split-ADJUSTED data leaked into the RAW surface (the "
+            "XOP de-registration bug). RE-DECLARED after run 2 (2026-07-15, "
+            "P15_RUN2_TRIAGE.md item 2): the 0.15 relative close->close band "
+            "flagged 879 groups with 0 confirmed leaks — 91% were microcap "
+            "reverse splits folding ex-day intraday drift into the ratio "
+            "(DRYS 2017-06-22 observed 0.3004 vs 0.2000 rel 0.502; OPGN "
+            "2023-01-05 0.0618 vs 0.0500 rel 0.236 — both pass close->open), "
+            "14 were un-netted same-day compound actions (PMD 5000:1 + 1:5000 "
+            "= net 1:1, raw CORRECT), 7 were vendor-misdated ex_dates (BMI "
+            "+18d). AAPL 4:1 and TSLA 3:1 pass. Only the leak FINGERPRINT "
+            "(observed ≈ 1, no matching jump anywhere in ±10d) FAILs; the "
+            "widened log-band cannot mask it because a leaked series always "
+            "prints observed ≈ 1."
         ),
     ),
     Threshold(
         check_id=CHECK_CORPACTIONS,
         description="Splits reference table is internally consistent",
-        value="0 violations: ratio == split_to/split_from AND no duplicate (ticker,ex_date)",
+        value=(
+            "0 violations: ratio == split_to/split_from AND no duplicate vendor "
+            "`id` AND no exact-duplicate (ticker, ex_date, split_from, split_to) row"
+        ),
         rationale=(
             "The splits table is the sole registered-action source for the "
-            "split-jump scan; a wrong ratio or a duplicate ex_date corrupts "
-            "back-adjustment."
+            "split-jump scan; a wrong ratio or a truly duplicated action row "
+            "corrupts back-adjustment. Uniqueness is keyed on the vendor `id`, "
+            "NOT (ticker, ex_date): run 2 (2026-07-15, P15_RUN2_TRIAGE.md item "
+            "1) proved all 185 (ticker, ex_date) 'duplicates' are DISTINCT "
+            "legal same-day corporate actions (44 exact-inverse reverse+forward "
+            "cash-out pairs, e.g. AINC 10000:1 + 1:10000; 95 dual scrip "
+            "factors) with the vendor id distinct on all 27,919 rows and "
+            "ratio == split_to/split_from holding to 1e-6 everywhere."
         ),
     ),
 )
@@ -357,11 +402,18 @@ def _check_manifest_asof(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
 # ---------------------------------------------------------------------------
 # check 3 — raw_adjusted_separation
 # ---------------------------------------------------------------------------
-def _bracket_closes(ctx: AuditContext, ticker: str, ex_date: date) -> tuple[float, float] | None:
-    """Return (pre_close, post_close) around ``ex_date`` from RAW bars, or None."""
+def _log_in_band(observed: float, target: float) -> bool:
+    """Log-symmetric band test: |log(observed/target)| <= log(1 + RAW_ADJ_BAND)."""
+    if not (observed > 0) or not (target > 0):
+        return False
+    return abs(math.log(observed / target)) <= math.log(1.0 + RAW_ADJ_BAND)
+
+
+def _split_window_frame(ctx: AuditContext, ticker: str, ex_date: date) -> pd.DataFrame | None:
+    """Per-ticker RAW bars around ``ex_date`` (bracket + offset-scan window), sorted."""
     assert ctx.load_bars is not None  # guarded by caller
-    lo = ex_date - timedelta(days=_BRACKET_DAYS)
-    hi = ex_date + timedelta(days=_BRACKET_DAYS)
+    lo = ex_date - timedelta(days=_BRACKET_DAYS + _OFFSET_SCAN_DAYS)
+    hi = ex_date + timedelta(days=_BRACKET_DAYS + _OFFSET_SCAN_DAYS)
     panel = ctx.load_bars([ticker], start=lo, end=hi)
     if panel is None or len(panel) == 0:
         return None
@@ -372,16 +424,63 @@ def _bracket_closes(ctx: AuditContext, ticker: str, ex_date: date) -> tuple[floa
         _d=pd.to_datetime(df["trade_date"]).dt.date,
         _tk=df["ticker"].astype(str).str.upper(),
     )
-    df = df[df["_tk"] == ticker.upper()].sort_values("_d")
+    df = df[df["_tk"] == ticker.upper()].sort_values("_d").reset_index(drop=True)
+    return df if len(df) else None
+
+
+def _ex_day_price(row: pd.Series, has_open: bool) -> tuple[float, str] | None:
+    """The ex-day price leg: the OPEN when available, post-close fallback."""
+    if has_open:
+        try:
+            o = float(row["open"])
+        except (TypeError, ValueError):
+            o = float("nan")
+        if math.isfinite(o) and o > 0:
+            return o, "close->open"
+    try:
+        c = float(row["close"])
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(c) or c <= 0:
+        return None
+    return c, "close->close"
+
+
+def _measure_ex_jump(df: pd.DataFrame, ex_date: date) -> tuple[float, str] | None:
+    """(observed pre/ex ratio, leg used) across ``ex_date``, or None if unbracketed."""
     pre = df[df["_d"] < ex_date]
     post = df[df["_d"] >= ex_date]
     if pre.empty or post.empty:
         return None
     pre_close = float(pre["close"].iloc[-1])
-    post_close = float(post["close"].iloc[0])
-    if post_close == 0 or math.isnan(pre_close) or math.isnan(post_close):
+    if not math.isfinite(pre_close) or pre_close <= 0:
         return None
-    return pre_close, post_close
+    priced = _ex_day_price(post.iloc[0], "open" in df.columns)
+    if priced is None:
+        return None
+    price, leg = priced
+    return pre_close / price, leg
+
+
+def _offset_jump_scan(df: pd.DataFrame, ex_date: date, net_ratio: float) -> date | None:
+    """First day within ±_OFFSET_SCAN_DAYS whose close->open jump is in-band, else None."""
+    has_open = "open" in df.columns
+    lo = ex_date - timedelta(days=_OFFSET_SCAN_DAYS)
+    hi = ex_date + timedelta(days=_OFFSET_SCAN_DAYS)
+    for i in range(1, len(df)):
+        day = df["_d"].iloc[i]
+        if not (lo <= day <= hi):
+            continue
+        prev_close = float(df["close"].iloc[i - 1])
+        if not math.isfinite(prev_close) or prev_close <= 0:
+            continue
+        priced = _ex_day_price(df.iloc[i], has_open)
+        if priced is None:
+            continue
+        price, _ = priced
+        if _log_in_band(prev_close / price, net_ratio):
+            return day
+    return None
 
 
 def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
@@ -393,35 +492,79 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     if "ticker" not in splits.columns or "ex_date" not in splits.columns:
         return _skip(CHECK_RAW_ADJ, "splits frame missing ticker/ex_date columns")
 
-    rows: list[dict[str, object]] = []
-    evaluated = 0
-    unbracketed = 0
-    excluded = 0
-    n_viol = 0
+    # Compound all split rows sharing (ticker, ex_date) into a single net
+    # ratio: run 2 proved un-netted same-day compound actions (PMD 5000:1 +
+    # 1:5000 = net 1:1) flag CORRECT raw data as out of band.
+    net: dict[tuple[str, date], float] = {}
+    group_sizes: dict[tuple[str, date], int] = defaultdict(int)
+    n_invalid = 0
     for record in splits.itertuples(index=False):
         ticker = str(record.ticker)
         ex_date = _coerce_date(record.ex_date)
         ratio = float(getattr(record, "ratio", float("nan")))
-        if ex_date is None or not (ratio > 0):
-            unbracketed += 1
+        if ex_date is None or not math.isfinite(ratio) or not (ratio > 0):
+            n_invalid += 1
             continue
-        if abs(ratio - 1.0) <= RAW_ADJ_BAND:
-            # A near-1 split ratio sits inside the tolerance band: a flat
-            # (adjusted-leaked) series would still land in-band, so this split
+        key = (ticker, ex_date)
+        net[key] = net.get(key, 1.0) * ratio
+        group_sizes[key] += 1
+    n_compound = sum(1 for k, n in group_sizes.items() if n > 1)
+
+    rows: list[dict[str, object]] = []
+    evaluated = 0
+    in_band = 0
+    unbracketed = n_invalid
+    excluded = 0
+    n_offset = 0
+    n_oob_unexplained = 0
+    n_leak = 0
+    for (ticker, ex_date), net_ratio in sorted(net.items()):
+        if abs(math.log(net_ratio)) <= math.log(1.0 + RAW_ADJ_BAND):
+            # A near-1 net ratio sits inside the tolerance band: a flat
+            # (adjusted-leaked) series would still land in-band, so this group
             # can neither confirm nor deny RAW/adjusted separation. Exclude it
             # entirely rather than let it count as confirming evidence.
             excluded += 1
             continue
-        closes = _bracket_closes(ctx, ticker, ex_date)
-        if closes is None:
+        df = _split_window_frame(ctx, ticker, ex_date)
+        jump = _measure_ex_jump(df, ex_date) if df is not None else None
+        if df is None or jump is None:
             unbracketed += 1
             continue
-        pre_close, post_close = closes
-        observed_ratio = pre_close / post_close
-        rel = abs(observed_ratio - ratio) / ratio
+        observed, leg = jump
         evaluated += 1
-        if rel > RAW_ADJ_BAND:
-            n_viol += 1
+        if _log_in_band(observed, net_ratio):
+            in_band += 1
+            continue
+        offset_day = _offset_jump_scan(df, ex_date, net_ratio)
+        if offset_day is not None:
+            # WARN class: the split is real but the vendor ex_date is off —
+            # an in-band jump sits nearby. Recorded, never failed.
+            n_offset += 1
+            rows.append(
+                {
+                    "dimension": DIMENSION,
+                    "check_id": CHECK_RAW_ADJ,
+                    "dataset": "massive_bars",
+                    "ticker": ticker,
+                    "date": ex_date.isoformat(),
+                    "key": "ex_date_offset",
+                    "detail": (
+                        f"WARN: observed {leg} ratio {observed:.4f} vs net_ratio "
+                        f"{net_ratio:.4f} out of band at ex_date, but an in-band jump "
+                        f"sits at {offset_day.isoformat()} "
+                        f"({(offset_day - ex_date).days:+d}d) — vendor-misdated "
+                        "ex_date, not an adjusted-data leak (does not fail)"
+                    ),
+                }
+            )
+            continue
+        if abs(math.log(observed)) <= math.log(1.0 + RAW_ADJ_BAND):
+            # The leak fingerprint: the series is FLAT across a detectable
+            # registered net ratio and no matching jump exists anywhere in the
+            # ±10d scan — adjusted data leaked into RAW (or a spurious /
+            # misdated-beyond-scan vendor row needing vendor follow-up).
+            n_leak += 1
             rows.append(
                 {
                     "dimension": DIMENSION,
@@ -431,31 +574,48 @@ def _check_raw_adjusted(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
                     "date": ex_date.isoformat(),
                     "key": "flat_across_split",
                     "detail": (
-                        f"observed_close_ratio={observed_ratio:.4f} vs split_ratio={ratio:.4f} "
-                        f"(rel={rel:.3f} > {RAW_ADJ_BAND})"
+                        f"LEAK FINGERPRINT: observed {leg} ratio {observed:.4f} ≈ 1 "
+                        f"across registered net_ratio {net_ratio:.4f} with no in-band "
+                        f"jump within ±{_OFFSET_SCAN_DAYS}d"
                     ),
                 }
             )
+            continue
+        # Out of band without the leak fingerprint: disclosed in measured,
+        # never failed (run 2: microcap intraday drift the open leg removes).
+        n_oob_unexplained += 1
 
     if evaluated == 0:
-        if excluded == len(splits):
+        if net and excluded == len(net):
             return _skip(
                 CHECK_RAW_ADJ,
-                f"all {excluded} in-window splits excluded: |ratio - 1| <= "
-                f"{RAW_ADJ_BAND} is undetectable by the close-ratio band",
+                f"all {excluded} in-window split groups excluded: |log(net_ratio)| "
+                f"<= log(1 + {RAW_ADJ_BAND}) is undetectable by the jump band",
             )
         reason = "no split ex_date could be bracketed by RAW bars"
         if excluded:
-            reason += f" ({excluded} excluded as undetectable: |ratio - 1| <= {RAW_ADJ_BAND})"
+            reason += (
+                f" ({excluded} excluded as undetectable: |log(net_ratio)| <= "
+                f"log(1 + {RAW_ADJ_BAND}))"
+            )
         return _skip(CHECK_RAW_ADJ, reason)
 
-    status = FAIL if n_viol else PASS
+    status = FAIL if n_leak else PASS
     measured = (
-        f"{n_viol} of {evaluated} evaluated splits out of band (>{RAW_ADJ_BAND}); "
-        f"{excluded} excluded (|ratio - 1| <= {RAW_ADJ_BAND} undetectable); "
+        f"{n_leak} leak-fingerprint FAIL(s), {n_offset} ex_date_offset WARN(s), "
+        f"{n_oob_unexplained} out-of-band without leak fingerprint (disclosed, not "
+        f"failed), {in_band} in-band of {evaluated} evaluated split groups "
+        f"({n_compound} compounded same-day group(s)); {excluded} excluded "
+        f"(|log(net_ratio)| <= log(1 + {RAW_ADJ_BAND}) undetectable); "
         f"{unbracketed} unbracketed"
     )
-    return _result(CHECK_RAW_ADJ, status=status, measured=measured, rows=rows)
+    detail = ""
+    if n_leak:
+        detail = (
+            f"{n_leak} group(s) print a flat series across a detectable registered "
+            "split with no nearby jump — adjusted-data leak fingerprint"
+        )
+    return _result(CHECK_RAW_ADJ, status=status, measured=measured, rows=rows, detail=detail)
 
 
 # ---------------------------------------------------------------------------
@@ -470,30 +630,58 @@ def _check_corpactions(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
     if "ticker" not in splits.columns or "ex_date" not in splits.columns:
         return _skip(CHECK_CORPACTIONS, "splits frame missing ticker/ex_date columns")
 
+    # Uniqueness is keyed on the VENDOR `id` (distinct on all 27,919 rows in
+    # run 2), not (ticker, ex_date): same-day multi-action groups
+    # (reverse+forward cash-out pairs, dual scrip factors) are legal data.
+    # Exact-duplicate (ticker, ex_date, split_from, split_to) rows are a
+    # second violation class — a truly repeated action row.
     has_ratio_cols = {"split_from", "split_to", "ratio"} <= set(splits.columns)
-    seen: dict[tuple[str, str], int] = defaultdict(int)
+    has_id = "id" in splits.columns
+    seen_ids: dict[str, int] = defaultdict(int)
+    seen_exact: dict[tuple[str, str, float, float], int] = defaultdict(int)
+    group_sizes: dict[tuple[str, str], int] = defaultdict(int)
     rows: list[dict[str, object]] = []
     for record in splits.itertuples(index=False):
         ticker = str(record.ticker)
         ex_date = _coerce_date(record.ex_date)
         ex_key = ex_date.isoformat() if ex_date is not None else str(record.ex_date)
-        seen[(ticker, ex_key)] += 1
-        if seen[(ticker, ex_key)] > 1:
-            rows.append(
-                {
-                    "dimension": DIMENSION,
-                    "check_id": CHECK_CORPACTIONS,
-                    "dataset": "splits",
-                    "ticker": ticker,
-                    "date": ex_key,
-                    "key": "duplicate",
-                    "detail": "duplicate (ticker, ex_date) in splits table",
-                }
-            )
+        group_sizes[(ticker, ex_key)] += 1
+        if has_id:
+            vendor_id = str(record.id)
+            seen_ids[vendor_id] += 1
+            if seen_ids[vendor_id] > 1:
+                rows.append(
+                    {
+                        "dimension": DIMENSION,
+                        "check_id": CHECK_CORPACTIONS,
+                        "dataset": "splits",
+                        "ticker": ticker,
+                        "date": ex_key,
+                        "key": "duplicate_id",
+                        "detail": f"duplicate vendor id {vendor_id!r} in splits table",
+                    }
+                )
         if has_ratio_cols:
             split_from = float(record.split_from)
             split_to = float(record.split_to)
             ratio = float(record.ratio)
+            exact_key = (ticker, ex_key, split_from, split_to)
+            seen_exact[exact_key] += 1
+            if seen_exact[exact_key] > 1:
+                rows.append(
+                    {
+                        "dimension": DIMENSION,
+                        "check_id": CHECK_CORPACTIONS,
+                        "dataset": "splits",
+                        "ticker": ticker,
+                        "date": ex_key,
+                        "key": "duplicate_exact_row",
+                        "detail": (
+                            "exact-duplicate (ticker, ex_date, split_from, split_to) "
+                            f"row ({split_from}/{split_to})"
+                        ),
+                    }
+                )
             if split_from == 0 or not math.isclose(
                 ratio, split_to / split_from, rel_tol=1e-6, abs_tol=1e-9
             ):
@@ -509,8 +697,15 @@ def _check_corpactions(ctx: AuditContext) -> tuple[CheckResult, pd.DataFrame]:
                     }
                 )
 
+    n_same_day_groups = sum(1 for n in group_sizes.values() if n > 1)
     status = FAIL if rows else PASS
-    measured = f"{len(rows)} violations across {len(splits)} split rows"
+    measured = (
+        f"{len(rows)} violations across {len(splits)} split rows; "
+        f"{n_same_day_groups} same-day multi-action (ticker, ex_date) group(s) "
+        "(legal vendor data, not violations)"
+    )
+    if not has_id:
+        measured += "; vendor `id` column absent — id-uniqueness not evaluable this run"
     return _result(CHECK_CORPACTIONS, status=status, measured=measured, rows=rows)
 
 

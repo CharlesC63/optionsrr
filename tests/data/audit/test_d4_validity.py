@@ -164,7 +164,10 @@ def test_all_checks_pass_clean() -> None:
 
 
 # --- quote_sanity -----------------------------------------------------------
-def test_quote_sanity_fail_on_crossed_quote() -> None:
+def test_quote_sanity_fail_when_crossed_rate_exceeds_cap() -> None:
+    # H-3: crossed is a characterized class behind a 0.05% rate cap — 1 of 2
+    # finite-quote rows (50%) is far above it, so the check still FAILs, with
+    # the crossed row written under the characterized class key.
     rows = [
         _strike_row(strike=100.0, bid=1.0, ask=1.1),
         _strike_row(strike=105.0, bid=2.0, ask=1.5),  # crossed
@@ -177,11 +180,34 @@ def test_quote_sanity_fail_on_crossed_quote() -> None:
     res = d4_validity.run(ctx)
     chk = _by_id(res, "quote_sanity")
     assert chk.status == FAIL
+    assert "exceeds the pre-declared" in chk.detail
     assert chk.n_exceptions == 1
     exc = res.exceptions[res.exceptions["check_id"] == "quote_sanity"]
     assert len(exc) == 1
-    assert exc.iloc[0]["key"] == "2024-01-02|2024-02-16|105|C"
+    assert exc.iloc[0]["key"] == "crossed_quote_characterized"
+    assert "2024-01-02|2024-02-16|105|C" in exc.iloc[0]["detail"]  # PK moves to detail
     assert exc.iloc[0]["dataset"] == "strikes"
+
+
+def test_quote_sanity_crossed_below_cap_is_characterized_not_failed() -> None:
+    # H-3: 1 crossed row in 2001 finite-quote rows = 0.04998% <= the 0.05%
+    # pre-declared cap — counted in measured + written to exceptions under
+    # key='crossed_quote_characterized' WITHOUT failing (run 2: 0.011%,
+    # median cross $0.03, >$1 crosses on documented event days).
+    rows = [_strike_row(strike=float(100 + i % 90), bid=1.0, ask=1.1) for i in range(2000)]
+    rows.append(_strike_row(strike=999.0, bid=2.0, ask=1.5))  # crossed
+    ctx = _ctx(
+        load_iv=_mk_load_iv({"SPY": _strikes(rows)}),
+        load_bars=_mk_load_bars(_clean_bars()),
+        strikes_manifest=_manifest(["SPY"]),
+    )
+    res = d4_validity.run(ctx)
+    chk = _by_id(res, "quote_sanity")
+    assert chk.status == PASS
+    assert chk.n_exceptions == 1  # the characterized row is still addressable
+    assert "crossed=1/2001" in chk.measured
+    exc = res.exceptions[res.exceptions["check_id"] == "quote_sanity"]
+    assert list(exc["key"]) == ["crossed_quote_characterized"]
 
 
 def test_quote_sanity_fail_on_negative_bid() -> None:
@@ -194,6 +220,22 @@ def test_quote_sanity_fail_on_negative_bid() -> None:
     chk = _by_id(d4_validity.run(ctx), "quote_sanity")
     assert chk.status == FAIL
     assert chk.n_exceptions == 1
+    assert "negative" in chk.detail
+
+
+def test_quote_sanity_fail_on_negative_ask() -> None:
+    # H-3: a negative ASK is hard corruption too (the old check only tested bid).
+    rows = [_strike_row(bid=0.0, ask=-0.5)]
+    ctx = _ctx(
+        load_iv=_mk_load_iv({"SPY": _strikes(rows)}),
+        load_bars=_mk_load_bars(_clean_bars()),
+        strikes_manifest=_manifest(["SPY"]),
+    )
+    res = d4_validity.run(ctx)
+    chk = _by_id(res, "quote_sanity")
+    assert chk.status == FAIL
+    exc = res.exceptions[res.exceptions["check_id"] == "quote_sanity"]
+    assert "ask" in exc.iloc[0]["detail"]
 
 
 # --- nonneg_prices_oi -------------------------------------------------------
@@ -221,10 +263,16 @@ def test_nonneg_fail_across_both_datasets() -> None:
 
 
 # --- iv_bounds --------------------------------------------------------------
-def test_iv_bounds_zero_bid_characterized_not_failed() -> None:
+def test_iv_bounds_zero_sentinel_characterized_regardless_of_bid() -> None:
+    # H-4: mid_iv == 0 EXACTLY is the O-0b vendor no-solution sentinel
+    # REGARDLESS of bid (run 2: 376,321 rows; e.g. AAPL 295P bid 68.50 at
+    # intrinsic) — counted, never failed. Consumers treat it as missing.
     rows = [
         _strike_row(bid=1.0, ask=1.1, mid_iv=0.2),  # normal
-        _strike_row(strike=400.0, bid=0.0, ask=0.05, mid_iv=0.0),  # O-0 zero-bid anomaly
+        _strike_row(strike=400.0, bid=0.0, ask=0.05, mid_iv=0.0),  # zero-bid sentinel
+        _strike_row(
+            strike=295.0, otype="P", delta=-0.95, bid=68.50, ask=69.0, mid_iv=0.0
+        ),  # nonzero-bid
     ]
     ctx = _ctx(
         load_iv=_mk_load_iv({"SPY": _strikes(rows)}),
@@ -235,11 +283,35 @@ def test_iv_bounds_zero_bid_characterized_not_failed() -> None:
     chk = _by_id(res, "iv_bounds")
     assert chk.status == PASS
     assert chk.n_exceptions == 0
-    assert "zero-bid O-0 anomalies=1" in chk.measured
+    assert "O-0b no-solution sentinel rows=2" in chk.measured
 
 
-def test_iv_bounds_nonzero_bid_out_of_range_fails() -> None:
-    rows = [_strike_row(strike=110.0, bid=1.0, ask=1.1, mid_iv=6.0)]  # > 5.0, non-zero bid
+def test_iv_bounds_event_vol_5_to_10_characterized_not_failed() -> None:
+    # H-4: (5.0, 10.0] is genuine event vol (run 2: 108 rows, max 9.17 on
+    # 1-DTE earnings smiles) — counted, not failed.
+    rows = [
+        _strike_row(strike=110.0, bid=1.0, ask=1.1, mid_iv=6.0),
+        _strike_row(strike=115.0, bid=1.0, ask=1.1, mid_iv=9.17),
+    ]
+    ctx = _ctx(
+        load_iv=_mk_load_iv({"SPY": _strikes(rows)}),
+        load_bars=_mk_load_bars(_clean_bars()),
+        strikes_manifest=_manifest(["SPY"]),
+    )
+    res = d4_validity.run(ctx)
+    chk = _by_id(res, "iv_bounds")
+    assert chk.status == PASS
+    assert chk.n_exceptions == 0
+    assert "event-vol rows=2" in chk.measured
+
+
+def test_iv_bounds_hard_fail_above_ten_negative_and_inf() -> None:
+    # H-4: hard corruption is mid_iv < 0, mid_iv > 10.0, or an explicit ±inf.
+    rows = [
+        _strike_row(strike=110.0, bid=1.0, ask=1.1, mid_iv=10.5),
+        _strike_row(strike=115.0, bid=1.0, ask=1.1, mid_iv=-0.2),
+        _strike_row(strike=120.0, bid=1.0, ask=1.1, mid_iv=float("inf")),
+    ]
     ctx = _ctx(
         load_iv=_mk_load_iv({"SPY": _strikes(rows)}),
         load_bars=_mk_load_bars(_clean_bars()),
@@ -248,9 +320,25 @@ def test_iv_bounds_nonzero_bid_out_of_range_fails() -> None:
     res = d4_validity.run(ctx)
     chk = _by_id(res, "iv_bounds")
     assert chk.status == FAIL
-    assert chk.n_exceptions == 1
+    assert chk.n_exceptions == 3
     exc = res.exceptions[res.exceptions["check_id"] == "iv_bounds"]
     assert exc.iloc[0]["key"] == "2024-01-02|2024-02-16|110|C"
+    assert len(exc) == 3
+
+
+def test_iv_bounds_nan_is_missing_not_failed() -> None:
+    rows = [
+        _strike_row(bid=1.0, ask=1.1, mid_iv=0.2),
+        _strike_row(strike=105.0, bid=1.0, ask=1.1, mid_iv=float("nan")),
+    ]
+    ctx = _ctx(
+        load_iv=_mk_load_iv({"SPY": _strikes(rows)}),
+        load_bars=_mk_load_bars(_clean_bars()),
+        strikes_manifest=_manifest(["SPY"]),
+    )
+    chk = _by_id(d4_validity.run(ctx), "iv_bounds")
+    assert chk.status == PASS
+    assert "NaN mid_iv rows=1" in chk.measured
 
 
 # --- greek_ranges -----------------------------------------------------------

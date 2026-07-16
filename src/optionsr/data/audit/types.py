@@ -141,6 +141,14 @@ class AuditContext:
     # --- cross-source recon seam (d5): yields (ticker, trade_date, stk_px) rows,
     #     plus a spot_px column when the raw source carries it ---
     smv_spot_sampler: Callable[..., pd.DataFrame] | None = None
+    # --- d5 split_registration operator-adjudicated event-day allowlist:
+    #     (ticker, ISO-date) pairs the operator adjudicated as REAL market
+    #     events (not splits) with one-line evidence each, loaded by the driver
+    #     from config/audit_split_event_allowlist.yaml (P1.5 H-7). Allowlisted
+    #     pairs are skipped by the check and counted in measured; None means no
+    #     allowlist this run (every candidate is evaluated — loud, never a
+    #     silent pass). ---
+    split_event_allowlist: Sequence[tuple[str, str]] | None = None
     # --- raw vendor day-file seam (d1/d6 raw-reconciliation): the set of
     #     tickers present in the raw mirror day file for one session, or None
     #     when that day file is absent/unreadable (unverifiable — disclosed in

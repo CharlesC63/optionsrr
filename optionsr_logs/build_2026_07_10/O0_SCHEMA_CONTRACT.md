@@ -132,3 +132,24 @@ sidecar contract's documented retry behavior — all 207 failure months were in
 that state). The month gate now re-opens such months so failures retry on
 every resume; a still-broken day (e.g. the ~79 truncated zips awaiting the
 operator re-mirror) just re-records.
+
+---
+
+## Addendum — O-0b: `mid_iv == 0` is the vendor no-solution sentinel (2026-07-15, P1.5 run-2 triage H-4)
+
+*Dated addendum — appended 2026-07-15 per P15_RUN2_TRIAGE.md item 4; all text
+above this section is unchanged.*
+
+mid_iv == 0 with bid != 0 is the vendor no-solution sentinel (bidIv==askIv==0)
+at at-intrinsic deep-ITM and min-tick far-OTM strikes; consumers MUST treat
+mid_iv==0 as missing (NaN), never as a 0-vol observation.
+
+This is the undocumented SIBLING of the O-0 zero-bid class above (O-0 averages
+a `bidIv == 0` into a still-positive `mid_iv`; O-0b is the vendor emitting NO
+IV solution at all, so `mid_iv` is exactly 0 regardless of bid). Run-2
+evidence: 376,321 of the 376,429 `iv_bounds`-flagged rows are `mid_iv == 0`
+exactly, present continuously 2016→2026 in BOTH header vintages (example:
+AAPL 295P bid 68.50 at intrinsic ≈68 → no Black–Scholes root → bidIv=askIv=0).
+The d4 `iv_bounds` audit check counts this class (characterized, never
+failed); its hard bounds are `mid_iv < 0`, `mid_iv > 10.0`, or an explicit
+±inf.
