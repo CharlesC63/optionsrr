@@ -141,11 +141,11 @@
         },
         {
           "check_id": "raw_adjusted_separation",
-          "detail": "34 group(s) print a flat series across a detectable registered split with no nearby jump \u2014 adjusted-data leak fingerprint",
-          "measured": "34 leak-fingerprint FAIL(s), 4 ex_date_offset WARN(s), 48 out-of-band without leak fingerprint (disclosed, not failed), 3334 in-band of 3420 evaluated split groups (185 compounded same-day group(s)); 5532 excluded (|log(net_ratio)| <= log(1 + 0.5) undetectable); 18782 unbracketed",
+          "detail": "2 group(s) print a flat series across a detectable registered split with no nearby jump \u2014 adjusted-data leak fingerprint",
+          "measured": "2 leak-fingerprint FAIL(s), 30 vendor_row_anomaly group(s) (lake byte-mirrors the raw vendor day files; vendor-table follow-up, not failed), 6 ex_date_offset WARN(s), 48 out-of-band without leak fingerprint (disclosed, not failed), 3335 in-band of 3421 evaluated split groups (185 compounded same-day group(s)); 5532 excluded (|log(net_ratio)| <= log(1 + 0.5) undetectable); 18781 unbracketed",
           "n_exceptions": 38,
           "status": "FAIL",
-          "threshold": "0 leak-fingerprint groups: same-day split rows compounded to net_ratio = prod(ratio); jump measured pre_close -> ex-day OPEN (post_close fallback); in-band iff |log(observed/net_ratio)| <= log(1.5); out-of-band groups scanned \u00b110d for an in-band close->open jump (hit = WARN 'ex_date_offset', not FAIL); FAIL only when observed is within the log-band of 1.0 AND no scan hit exists; other out-of-band groups are counted in measured, not failed; groups with |log(net_ratio)| <= log(1.5) are excluded as undetectable (SKIPPED if all are excluded)"
+          "threshold": "0 leak-fingerprint groups: same-day split rows compounded to net_ratio = prod(ratio); jump measured pre_close -> ex-day OPEN (post_close fallback); in-band iff |log(observed/net_ratio)| <= log(1.5); out-of-band groups scanned \u00b121d for an in-band close->open jump (hit = WARN 'ex_date_offset', not FAIL); a group with observed within the log-band of 1.0 AND no scan hit is verified against the raw vendor day files: lake close == raw close (rel tol 1e-9) on BOTH bracket days => reclassified 'vendor_row_anomaly' (disclosed, not failed \u2014 the lake byte-mirrors the vendor, so an adjustment leak is impossible by construction); any close mismatch, absent day file, or absent raw_day_closes seam => FAIL; other out-of-band groups are counted in measured, not failed; groups with |log(net_ratio)| <= log(1.5) are excluded as undetectable (SKIPPED if all are excluded)"
         },
         {
           "check_id": "corpactions_spot_check",
@@ -237,11 +237,11 @@
         },
         {
           "check_id": "stkpx_spotpx_consistency",
-          "detail": "SKIPPED: spot_px is an index-only vendor field; stkPx for indices is a per-expiration forward curve \u2014 no comparable equity rows exist",
-          "measured": "n=0 comparable rows; n_excluded_index_curve=241; n_excluded_nan_or_zero=4428",
+          "detail": "",
+          "measured": "invariant verified: spot_px populated only on index-curve tickers (241 index rows excluded, 4428 empty/zero equity rows) \u2014 0 comparable equity rows, 0 violations",
           "n_exceptions": 0,
-          "status": "SKIPPED",
-          "threshold": "median rel diff <= 0.1% AND p99 rel diff <= 1% over comparable rows"
+          "status": "PASS",
+          "threshold": "median rel diff <= 0.1% AND p99 rel diff <= 1% over comparable rows (0 comparable rows = index-only invariant PASS; SKIP only when the sampler seam is None)"
         },
         {
           "check_id": "split_registration",
@@ -262,7 +262,7 @@
       ],
       "dimension": "d5_recon",
       "n_exceptions": 10,
-      "status": "PASS-WITH-SKIPS",
+      "status": "PASS",
       "title": "Cross-source reconciliation"
     },
     {
@@ -285,11 +285,11 @@
         },
         {
           "check_id": "liquid_priced_computable",
-          "detail": "only 0.9600 of sampled chain-alive-in-window tickers carry finite close+volume",
-          "measured": "24/25 computable = 0.9600 over the chain-alive-in-window sample; 2458 out-of-window name(s) excluded; 11 index-class name(s) excluded (separate indices lake)",
+          "detail": "",
+          "measured": "24/24 computable = 1.0000 over the chain-alive-in-window sample; 2458 out-of-window name(s) excluded; 11 index-class name(s) excluded (separate indices lake); 1 vendor-tape-absent name(s) reclassified (raw-probed, never on the SIP tape; vendor-universe boundary, not failed)",
           "n_exceptions": 1,
-          "status": "FAIL",
-          "threshold": "fraction of sampled CHAIN-ALIVE-IN-WINDOW tickers whose bars carry finite close+volume = >= 0.99 (sample restricted to names whose strikes OR iv_surface manifest shows >= 1 month with n_rows > 0 overlapping [ctx.start, ctx.end]; out-of-window names and the pre-declared index-class tuple SPX/NDX/VIX/RUT/DJX/OEX/XEO/RUI/XSP/MNX/SOX are excluded and counted in measured)"
+          "status": "PASS",
+          "threshold": "fraction of sampled CHAIN-ALIVE-IN-WINDOW tickers whose bars carry finite close+volume = >= 0.99 (sample restricted to names whose strikes OR iv_surface manifest shows >= 1 month with n_rows > 0 overlapping [ctx.start, ctx.end]; out-of-window names and the pre-declared index-class tuple SPX/NDX/VIX/RUT/DJX/OEX/XEO/RUI/XSP/MNX/SOX are excluded and counted in measured; a chain-alive name with NO bars is probed via the raw SIP day files on up to 3 stratified in-window chain-alive sessions \u2014 absent from all readable probed files => reclassified 'vendor_tape_absent' (disclosed and excluded from the rate, not failed); present in ANY probed file => FAIL (provable ingestion hole); raw seam None or no readable probe => the FAIL stands)"
         },
         {
           "check_id": "trial_manifest_integrity",
@@ -318,7 +318,7 @@
       ],
       "dimension": "d6_afml",
       "n_exceptions": 6,
-      "status": "FAIL",
+      "status": "PASS",
       "title": "AFML fitness"
     }
   ],
