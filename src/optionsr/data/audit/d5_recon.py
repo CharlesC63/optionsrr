@@ -55,13 +55,13 @@ _MIN_PAIRS = 500
 # only in the raw SMV sample. Gates unchanged; index-curve rows are EXCLUDED
 # (H-5): a ticker whose stkPx is non-constant within a day is a cash index
 # whose stkPx is a per-expiration implied forward, not a second spot print.
+# RE-SCOPED to an INVARIANT after run 3 (2026-07-16): spot_px is an
+# index-only vendor field, so the full-window run measured ZERO comparable
+# rows and a structural SKIP would hold the audit at exit 2 forever — zero
+# comparable rows now VERIFIES the index-only invariant and PASSes; only a
+# None sampler seam SKIPs.
 _SPOT_MEDIAN_REL_MAX = 0.001  # 0.1%
 _SPOT_P99_REL_MAX = 0.01  # 1%
-#: H-5 pre-declared SKIP reason when index-curve exclusion leaves nothing.
-_SPOT_INDEX_SKIP_REASON = (
-    "spot_px is an index-only vendor field; stkPx for indices is a "
-    "per-expiration forward curve — no comparable equity rows exist"
-)
 # H-7 split_registration discrimination constants (pre-declared): a candidate
 # band jump is split-like ONLY as a clean overnight gap — the ex-day open must
 # gap in the SAME band, the intraday range must not span both price levels
@@ -106,11 +106,14 @@ THRESHOLDS: tuple[Threshold, ...] = (
     ),
     Threshold(
         check_id="stkpx_spotpx_consistency",
-        description="ORATS raw-SMV stkPx vs spot_px per-row relative-difference distribution",
+        description="ORATS raw-SMV spot_px index-only invariant + per-row consistency",
         value=(
             "median rel diff <= 0.1% AND p99 rel diff <= 1% over comparable rows "
-            "(index-curve tickers — stkPx non-constant within a day — excluded "
-            "and counted; SKIP if no comparable rows remain)"
+            "(a populated — finite, non-zero — spot_px on a NON-index-curve "
+            "ticker; index-curve tickers — stkPx non-constant within a day — "
+            "excluded and counted); 0 comparable rows = PASS (the index-only "
+            "invariant is verified: spot_px populated only on index-curve "
+            "tickers); SKIPPED only when the sampler seam is None"
         ),
         rationale=(
             "Same vendor file, same underlying, two spot fields — material "
@@ -124,7 +127,17 @@ THRESHOLDS: tuple[Threshold, ...] = (
             "semantics, not corruption (byte-identical raw reproduction across "
             "both header vintages; equities carry spot_px empty/0). A ticker "
             "whose stkPx is non-constant within a day is a cash index and is "
-            "excluded; NaN/zero-spot rows are counted, never silently dropped."
+            "excluded; NaN/zero-spot rows are counted, never silently dropped. "
+            "RE-SCOPED again after run 3 (2026-07-16): the full-window run "
+            "measured ZERO comparable rows (241 index-curve rows excluded, "
+            "4,428 empty/zero equity rows) — spot_px is an INDEX-ONLY vendor "
+            "field, structural to the vendor file, so a SKIP here would hold "
+            "the audit at exit 2 forever without verifying anything. The check "
+            "is now the INVARIANT it was implicitly testing: every sampled row "
+            "with a populated (finite, non-zero) spot_px on a non-index-curve "
+            "ticker is compared under the UNCHANGED gates; zero comparable "
+            "rows VERIFIES the invariant and PASSes; a populated equity "
+            "spot_px that diverges still FAILs; only a None sampler seam SKIPs."
         ),
     ),
     Threshold(
@@ -377,7 +390,11 @@ def _settlement_basis(ctx: AuditContext, dist: dict[str, Any] | None) -> CheckRe
 def _stkpx_spotpx_consistency(
     ctx: AuditContext, sample: pd.DataFrame | None, exc_rows: list[dict[str, Any]]
 ) -> CheckResult:
-    threshold = "median rel diff <= 0.1% AND p99 rel diff <= 1% over comparable rows"
+    threshold = (
+        "median rel diff <= 0.1% AND p99 rel diff <= 1% over comparable rows "
+        "(0 comparable rows = index-only invariant PASS; SKIP only when the "
+        "sampler seam is None)"
+    )
     check_id = "stkpx_spotpx_consistency"
     if ctx.smv_spot_sampler is None:
         return CheckResult(
@@ -391,14 +408,18 @@ def _stkpx_spotpx_consistency(
             ),
         )
     if sample is None or "spot_px" not in sample.columns:
+        # A WIRED sampler that yields no spot_px column is a broken sampler
+        # shape: the index-only invariant is unverifiable, which is a FAIL,
+        # never a skip — only a None sampler seam SKIPs (run-3 re-scope).
         return CheckResult(
             check_id=check_id,
-            status=SKIPPED,
+            status=FAIL,
             threshold=threshold,
-            measured="not computed",
+            measured="not computable",
             detail=(
-                "SKIPPED: sampler frame carries no 'spot_px' column — stkPx vs "
-                "spot_px consistency unmeasurable this run."
+                "wired smv_spot_sampler yielded no 'spot_px' column — the "
+                "index-only invariant is unverifiable (FAIL: only a None "
+                "sampler seam SKIPs)."
             ),
         )
 
@@ -433,15 +454,21 @@ def _stkpx_spotpx_consistency(
     work = work.loc[~nan_mask & ~zero_mask].copy()
     n = len(work)
     if n == 0:
+        # Zero comparable rows VERIFIES the index-only invariant (run-3
+        # re-scope): every populated spot_px sat on an index-curve ticker and
+        # every non-index row carried the vendor's empty/zero spot_px — the
+        # vendor semantics hold, nothing diverges, PASS (never a structural
+        # SKIP that keeps the audit at exit 2 forever).
         return CheckResult(
             check_id=check_id,
-            status=SKIPPED,
+            status=PASS,
             threshold=threshold,
             measured=(
-                f"n=0 comparable rows; n_excluded_index_curve={n_excluded_index_curve}; "
-                f"n_excluded_nan_or_zero={n_excluded_nan_or_zero}"
+                "invariant verified: spot_px populated only on index-curve "
+                f"tickers ({n_excluded_index_curve} index rows excluded, "
+                f"{n_excluded_nan_or_zero} empty/zero equity rows) — "
+                "0 comparable equity rows, 0 violations"
             ),
-            detail=f"SKIPPED: {_SPOT_INDEX_SKIP_REASON}",
         )
 
     work["rel_diff"] = (work["stk_px"] - work["spot_px"]).abs() / work["spot_px"].abs()

@@ -163,6 +163,16 @@ class AuditContext:
     #     safe_ticker fold): d2 uses it to detect distinct SIP instruments
     #     (CpK vs CPK) colliding onto one by-ticker lake key. ---
     raw_day_verbatim_tickers: Callable[[date], set[str] | None] | None = None
+    # --- per-ticker CLOSE twin of raw_day_tickers (same fetch, same cache,
+    #     same D-1 is_equity_lake_ticker filter + safe_ticker fold; close
+    #     parsed as the 4th CSV field ticker,volume,open,close,...): d3 uses
+    #     it to verify a leak-fingerprint group against the raw vendor day
+    #     files — lake close == raw close (rel tol 1e-9) on BOTH bracket days
+    #     proves the lake byte-mirrors the vendor, so an adjustment leak is
+    #     impossible by construction (the registered split row itself is the
+    #     anomaly). None for an absent/unreadable day file — the consuming
+    #     group KEEPS its FAIL (absence must not launder). ---
+    raw_day_closes: Callable[[date], dict[str, float] | None] | None = None
     # --- d6 alias seam: the DATA layer may not import the agents layer
     #     (LOCK-007 one-way chain), so the driver — a script, outside the layer
     #     contract — provides a probe returning the occupied moratorium keys

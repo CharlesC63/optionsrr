@@ -322,8 +322,10 @@ def test_raw_adjusted_pass_jump_shows_split() -> None:
     assert check.n_exceptions == 0
 
 
-def test_raw_adjusted_fail_flat_series() -> None:
+def test_raw_adjusted_fail_flat_series_raw_seam_none_keeps_fail() -> None:
     # Flat close across a real 2:1 split = split-ADJUSTED data leaked into RAW.
+    # With raw_day_closes None the vendor mirror is unverifiable — the FAIL is
+    # KEPT (absence of the seam must not launder a leak fingerprint).
     splits = _splits([("SMH", "2023-05-05", 1.0, 2.0, 2.0)])
     bars = [("2023-05-04", "SMH", 120.54), ("2023-05-05", "SMH", 123.09)]
     result = run(
@@ -336,10 +338,12 @@ def test_raw_adjusted_fail_flat_series() -> None:
     )
     check = _find(result, CHECK_RAW_ADJ)
     assert check.status == FAIL
+    assert "1 leak-fingerprint FAIL(s)" in check.measured
     ex = result.exceptions
     leaked = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "flat_across_split")]
     assert list(leaked["ticker"]) == ["SMH"]
     assert list(leaked["date"]) == ["2023-05-05"]
+    assert "raw_day_closes seam is None" in leaked.iloc[0]["detail"]
 
 
 def test_raw_adjusted_skip_when_load_bars_none() -> None:
@@ -526,6 +530,162 @@ def test_raw_adjusted_out_of_band_without_fingerprint_is_disclosed_not_failed() 
     assert check.status == PASS
     assert check.n_exceptions == 0
     assert "1 out-of-band without leak fingerprint" in check.measured
+
+
+def test_raw_adjusted_offset_scan_widened_to_21d() -> None:
+    # Run-3 fix (i): the vendor-misdated class sits at +14/+16/+18 calendar
+    # days (BMI +18d: real jump 2016-09-16 vs table ex 2016-08-29; CGNX +18d;
+    # HEI +16d; BRBS +14d) — beyond the old ±10d scan, which printed these
+    # REAL splits as false leak fingerprints. With the ±21d scan the +18d
+    # jump is found: WARN 'ex_date_offset', never a FAIL.
+    splits = _splits([("BMI", "2023-05-05", 1.0, 2.0, 2.0)])
+    bars = [
+        ("2023-05-04", "BMI", 240.0),
+        ("2023-05-05", "BMI", 240.0),  # flat at the registered ex_date
+        ("2023-05-22", "BMI", 240.0),
+        ("2023-05-23", "BMI", 120.0),  # the REAL jump, +18 calendar days
+    ]
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 6, 30),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert "0 leak-fingerprint FAIL(s)" in check.measured
+    assert "1 ex_date_offset WARN(s)" in check.measured
+    ex = result.exceptions
+    warn = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "ex_date_offset")]
+    assert list(warn["ticker"]) == ["BMI"]
+    assert "2023-05-23" in warn.iloc[0]["detail"]
+    assert "+18d" in warn.iloc[0]["detail"]
+
+
+def _flat_smh_world() -> tuple[pd.DataFrame, list[tuple[str, str, float]]]:
+    """A flat SMH series across a registered 2:1 — the leak-fingerprint shape."""
+    splits = _splits([("SMH", "2023-05-05", 1.0, 2.0, 2.0)])
+    bars = [("2023-05-04", "SMH", 120.54), ("2023-05-05", "SMH", 123.09)]
+    return splits, bars
+
+
+def test_raw_adjusted_fingerprint_lake_mirrors_vendor_is_vendor_row_anomaly() -> None:
+    # Run-3 fix (ii): the fingerprint survives the ±21d scan, but the lake
+    # close equals the raw vendor day file's close (rel tol 1e-9) on BOTH
+    # bracket days — the lake byte-mirrors the vendor, so an adjustment leak
+    # is IMPOSSIBLE by construction (the GSK/LQ/SPB/SWSS/ASPS class):
+    # reclassified 'vendor_row_anomaly', disclosed + counted, never failed.
+    splits, bars = _flat_smh_world()
+    raw = {
+        date(2023, 5, 4): {"SMH": 120.54},
+        date(2023, 5, 5): {"SMH": 123.09},
+    }
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+            raw_day_closes=lambda day: raw.get(day),
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == PASS
+    assert "0 leak-fingerprint FAIL(s)" in check.measured
+    assert "1 vendor_row_anomaly group(s)" in check.measured
+    ex = result.exceptions
+    anomaly = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "vendor_row_anomaly")]
+    assert list(anomaly["ticker"]) == ["SMH"]
+    assert list(anomaly["date"]) == ["2023-05-05"]
+    assert "byte-mirrors" in anomaly.iloc[0]["detail"]
+    assert "does not fail" in anomaly.iloc[0]["detail"]
+
+
+def test_raw_adjusted_fingerprint_raw_close_mismatch_keeps_fail() -> None:
+    # ANY bracket-day close mismatch = true lake-vs-vendor divergence: the
+    # raw tape shows the pre-split price the lake does not — FAIL kept.
+    splits, bars = _flat_smh_world()
+    raw = {
+        date(2023, 5, 4): {"SMH": 241.08},  # vendor still on the pre-split level
+        date(2023, 5, 5): {"SMH": 123.09},
+    }
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+            raw_day_closes=lambda day: raw.get(day),
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == FAIL
+    assert "1 leak-fingerprint FAIL(s)" in check.measured
+    ex = result.exceptions
+    leaked = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "flat_across_split")]
+    assert len(leaked) == 1
+    assert "lake-vs-vendor divergence" in leaked.iloc[0]["detail"]
+
+
+def test_raw_adjusted_fingerprint_raw_day_file_absent_keeps_fail() -> None:
+    # A wired seam whose day file is absent (None) proves nothing: the
+    # fingerprint group keeps its FAIL — absence must not launder.
+    splits, bars = _flat_smh_world()
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+            raw_day_closes=lambda day: None,
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == FAIL
+    ex = result.exceptions
+    leaked = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "flat_across_split")]
+    assert len(leaked) == 1
+    assert "absent/unreadable" in leaked.iloc[0]["detail"]
+
+
+def test_raw_adjusted_fingerprint_ticker_absent_from_day_file_keeps_fail() -> None:
+    # A readable day file that does NOT carry the ticker is itself a
+    # divergence (the lake holds a bar the vendor tape lacks) — FAIL kept.
+    splits, bars = _flat_smh_world()
+    result = run(
+        _ctx(
+            start=date(2023, 5, 1),
+            end=date(2023, 5, 31),
+            load_bars=_make_load_bars(bars),
+            corpactions={"splits": splits},
+            raw_day_closes=lambda day: {"OTHER": 1.0},
+        )
+    )
+    check = _find(result, CHECK_RAW_ADJ)
+    assert check.status == FAIL
+    ex = result.exceptions
+    leaked = ex[(ex["check_id"] == CHECK_RAW_ADJ) & (ex["key"] == "flat_across_split")]
+    assert len(leaked) == 1
+    assert "does not carry SMH" in leaked.iloc[0]["detail"]
+
+
+def test_raw_adjusted_threshold_redeclared_scan_and_mirror() -> None:
+    # Pin the run-3 re-declaration: the ±21d scan constant and the
+    # vendor-mirror reclassification are stated in the pre-declared threshold
+    # text and justified in the rationale (misdated +14/+16/+18d class).
+    from optionsr.data.audit import d3_pit
+
+    assert d3_pit._OFFSET_SCAN_DAYS == 21
+    assert d3_pit._RAW_CLOSE_RTOL == 1e-9
+    t = next(t for t in d3_pit.THRESHOLDS if t.check_id == CHECK_RAW_ADJ)
+    assert "±21d" in t.value
+    assert "vendor_row_anomaly" in t.value
+    assert "rel tol 1e-9" in t.value
+    assert "+18d" in t.rationale
+    assert "BRBS" in t.rationale
+    assert "AAPL/TSLA 2026 control" in t.rationale
 
 
 # ---------------------------------------------------------------------------

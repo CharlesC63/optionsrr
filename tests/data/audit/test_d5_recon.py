@@ -147,10 +147,15 @@ def test_module_contract_shape() -> None:
     # thresholds are pre-declared constants, each carrying a rationale
     assert all(t.rationale for t in d5_recon.THRESHOLDS)
     # the d4-directive spot-consistency gates are unchanged (0.1% / 1%); the
-    # value text now also declares the H-5 index-curve exclusion scope
+    # value text declares the H-5 index-curve exclusion scope AND the run-3
+    # invariant re-scope: 0 comparable rows PASSes (verified index-only
+    # invariant), SKIPPED only when the sampler seam is None
     spot = next(t for t in d5_recon.THRESHOLDS if t.check_id == "stkpx_spotpx_consistency")
     assert spot.value.startswith("median rel diff <= 0.1% AND p99 rel diff <= 1%")
     assert "index-curve" in spot.value
+    assert "0 comparable rows = PASS" in spot.value
+    assert "SKIPPED only when the sampler seam is None" in spot.value
+    assert "INDEX-ONLY vendor field" in spot.rationale
     # H-6: the stkPx-vs-close median gate is a disclosed post-measurement
     # re-declaration (0.1% -> 0.25%); the p99 corruption gate is unchanged
     stk = next(t for t in d5_recon.THRESHOLDS if t.check_id == "stkpx_vs_massive_close")
@@ -618,10 +623,12 @@ def test_spotpx_index_curve_via_sampler_nunique_column() -> None:
     assert "n_excluded_index_curve=1" in check.measured
 
 
-def test_spotpx_skips_loudly_when_no_comparable_rows_remain() -> None:
-    # H-5: index-curve rows excluded + equities carrying the vendor's empty/0
-    # spot_px leaves nothing comparable — SKIP with the pre-declared reason,
-    # never an unmeasurable FAIL and never a silent pass.
+def test_spotpx_zero_comparable_rows_pass_verified_invariant() -> None:
+    # Run-3 re-scope: index-curve rows excluded + equities carrying the
+    # vendor's empty/0 spot_px leaves nothing comparable — that VERIFIES the
+    # index-only invariant (spot_px populated only on index-curve tickers)
+    # and PASSes with the counted exclusions; the old structural SKIP held
+    # the audit at exit 2 forever.
     rows = [
         ("VIX", "2024-01-02", 16.0, 13.5),
         ("VIX", "2024-01-02", 17.5, 13.5),
@@ -629,20 +636,24 @@ def test_spotpx_skips_loudly_when_no_comparable_rows_remain() -> None:
     ]
     result = d5_recon.run(_ctx(smv_spot_sampler=lambda: _sample_spot(rows)))
     check = _check(result, "stkpx_spotpx_consistency")
-    assert check.status == SKIPPED
-    assert "index-only vendor field" in check.detail
-    assert "per-expiration forward curve" in check.detail
-    assert "n_excluded_index_curve=2" in check.measured
-    assert "n_excluded_nan_or_zero=1" in check.measured
+    assert check.status == PASS
+    assert check.n_exceptions == 0
+    assert "invariant verified: spot_px populated only on index-curve tickers" in check.measured
+    assert "2 index rows excluded" in check.measured
+    assert "1 empty/zero equity rows" in check.measured
+    assert "0 comparable equity rows, 0 violations" in check.measured
 
 
-def test_spotpx_consistency_skipped_when_column_absent() -> None:
-    # Sampler present but the raw source carries no spot_px column.
+def test_spotpx_consistency_missing_column_is_fail_not_skip() -> None:
+    # Run-3 re-scope: SKIPPED is reserved for a None sampler seam. A WIRED
+    # sampler yielding no spot_px column is a broken sampler shape — the
+    # index-only invariant is unverifiable, which is a FAIL.
     sample = _sample([("SPY", "2024-01-02", 100.0)])
     result = d5_recon.run(_ctx(smv_spot_sampler=lambda: sample))
     check = _check(result, "stkpx_spotpx_consistency")
-    assert check.status == SKIPPED
-    assert "spot_px" in check.detail
+    assert check.status == FAIL
+    assert "no 'spot_px' column" in check.detail
+    assert "only a None sampler seam SKIPs" in check.detail
 
 
 # ---------------------------------------------------------------------------

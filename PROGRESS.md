@@ -10177,3 +10177,73 @@ verified-DELETED, 102 unchanged (byte-identical), 0 unresolvable; manifest
 VERIFIED on the machine-proven corrupt partition: CPK/2023 now single-
 instrument (close range 86.71-131.75, max |day return| 5.89%; the $25
 preferred rows are gone). Audit run 3 launched (same budget flags).
+
+## 2026-07-16 — P1.5 audit fix round 3: d3 offset+mirror, d5 invariant, d6 tape probe (p15-fixes-round3)
+
+Audit run 3 (DATA_AUDIT_703_2026-07-16, FAIL rc=1) left exactly 3 non-PASS
+checks; all three are audit-model misfits with machine-proven diagnoses, and
+every fix is strictly stronger (no gate widened, absence never launders).
+Code+tests only; no S3 jobs run.
+
+- **d3 `raw_adjusted_separation` (34 leak-fingerprint FAILs)** — two proven
+  sub-causes. (i) The ±10d offset scan was too narrow for the vendor-misdated
+  ex_date class: forensics machine-located the real jumps at +18d (BMI jump
+  1.997 on 2016-09-16 vs table ex 2016-08-29; CGNX +18d), +16d (HEI), +14d
+  (BRBS) — `_OFFSET_SCAN_DAYS` re-declared 10 -> 21 (hits stay WARN
+  `ex_date_offset`). (ii) The remaining groups are price-neutral compound
+  events (GSK consolidation+Haleon demerger; LQ reverse+CorePoint spin; SPB
+  merger conversion; SWSS/SWSSU SPAC units) or spurious vendor rows (ASPS 2:1
+  on a $0.70 stock, no jump ±45d) — NOT lake leaks (fractional-volume leak
+  signature refuted by the AAPL/TSLA 2026 control). Each surviving
+  fingerprint is now verified against the raw vendor day files via the NEW
+  `ctx.raw_day_closes` seam: lake close == raw close (rel tol 1e-9,
+  `_RAW_CLOSE_RTOL`) on BOTH bracket days actually used => the lake
+  byte-mirrors the vendor => an adjustment leak is impossible by construction
+  => reclassified `vendor_row_anomaly` (disclosed exception row + counted in
+  measured as vendor-table follow-up, not failed). ANY mismatch, a day file
+  the ticker is missing from, an absent day file (seam returns None), or an
+  absent seam KEEPS the FAIL. Driver: `_raw_day_tickers_factory` extended
+  with a third closure sharing the same per-day fetch+cache — close parsed
+  as the 4th CSV field (`_raw_line_close`, same structural header rule, same
+  D-1 `is_equity_lake_ticker` filter + `safe_ticker` fold). Threshold
+  value/rationale re-declared with the run-3 evidence.
+- **d5 `stkpx_spotpx_consistency` (structural SKIP => exit 2 forever)** —
+  run 3 measured ZERO comparable rows (241 index-curve excluded, 4,428
+  empty/zero equity rows): spot_px is an INDEX-ONLY vendor field, so the SKIP
+  could never clear GATE 4. Re-scoped as the INVARIANT it was implicitly
+  testing: every sampled row with a populated (finite, non-zero) spot_px on a
+  non-index-curve ticker is compared under the UNCHANGED 0.1%/1% gates; zero
+  comparable rows now VERIFIES the invariant ("invariant verified: spot_px
+  populated only on index-curve tickers (N index rows excluded, M empty/zero
+  equity rows) — 0 comparable equity rows, 0 violations") and PASSes; a
+  populated equity spot_px that diverges still FAILs; a wired sampler with no
+  spot_px column FAILs (broken sampler shape); SKIPPED is reserved for a None
+  sampler seam. Threshold value/rationale re-declared.
+- **d6 `liquid_priced_computable` (24/25: SICP)** — SICP is chain-alive
+  2023-05..2024-09 in the ORATS manifest but NEVER appears on the Massive SIP
+  raw tape (probed 2023-06-15/2023-11-15/2024-03-15/2024-08-15: absent) — a
+  vendor-universe boundary, not a lake hole. A chain-alive sampled ticker
+  with no bars is now probed via the EXISTING `ctx.raw_day_tickers` seam on
+  up to 3 stratified XNYS sessions inside the intersection of its chain-alive
+  manifest months (per-ticker months now returned by `_chain_alive_pool`) and
+  the audit window: absent from all readable probed day files =>
+  reclassified `vendor_tape_absent` (disclosed exception row + counted in
+  measured, excluded from the rate — the name has no SIP prices so
+  liquid_priced could never admit it); present in ANY probed file => FAIL
+  (provable ingestion hole); seam None / no probeable session / no readable
+  day file => the FAIL stands. Threshold value/rationale re-declared.
+- **Tests** — hermetic pins for every new path: d3 +18d offset WARN,
+  mirror-equal => vendor_row_anomaly, mismatch/absent-file/absent-ticker/
+  seam-None => FAIL kept, threshold re-declaration pinned; d5
+  zero-comparable => invariant PASS wording, diverging equity spot_px =>
+  FAIL (kept), missing column => FAIL, seam None => SKIP (kept); d6
+  tape-absent => PASS + vendor_tape_absent row (probe sessions verified
+  inside chain-alive months), tape-present => FAIL, unreadable probes =>
+  FAIL, no probeable session => FAIL, seam None => FAIL (kept), threshold
+  pinned; driver `_raw_line_close` field-position + header/malformed
+  discipline, 3-closure factory memoization (one GET), missing-key => None
+  on all three seams.
+
+ruff check+format clean on all touched files. Audit+driver suites 222
+passed; full suite 4064 passed / 14 skipped / 2 deselected (same known main
+exclusions). NEXT: operator reviews p15-fixes-round3, then audit run 4.

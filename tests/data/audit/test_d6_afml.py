@@ -451,7 +451,8 @@ def test_computable_excludes_index_class_names() -> None:
 
 def test_computable_chain_alive_in_window_with_no_bars_still_fails() -> None:
     # H-8 keeps the teeth: an in-window chain-alive equity with zero bars is
-    # still an uncomputable-predicate FAIL.
+    # still an uncomputable-predicate FAIL — here the raw_day_tickers seam is
+    # None, so the run-3 tape probe cannot launder it (FAIL stands).
     manifest = _manifest_cov([("AAA", 2024, 6, 100), ("BBB", 2024, 6, 100)])
     ctx = _ctx(
         load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),  # BBB: no bars
@@ -461,6 +462,103 @@ def test_computable_chain_alive_in_window_with_no_bars_still_fails() -> None:
     assert result.status == FAIL
     assert list(exc["ticker"]) == ["BBB"]
     assert "no bars in window" in exc.iloc[0]["detail"]
+    assert "raw_day_tickers seam is None" in exc.iloc[0]["detail"]
+
+
+def _june_sessions(s: date, e: date) -> list[date]:
+    return [d.date() for d in pd.bdate_range("2024-06-03", "2024-06-28") if s <= d.date() <= e]
+
+
+def test_computable_no_bars_tape_absent_reclassified_vendor_tape_absent() -> None:
+    # Run-3 fix: SICP-class — chain-alive in the ORATS manifest but NEVER on
+    # the Massive SIP raw tape. The probe reads stratified chain-alive
+    # sessions; the ticker absent from every readable day file =>
+    # 'vendor_tape_absent' (disclosed exception row, excluded from the rate,
+    # NOT failed — the name has no SIP prices, so liquid_priced could never
+    # admit it anyway).
+    manifest = _manifest_cov([("AAA", 2024, 6, 100), ("SICP", 2024, 6, 100)])
+    probed: list[date] = []
+
+    def raw_day_tickers(day: date) -> set[str]:
+        probed.append(day)
+        return {"AAA"}  # the tape never carries SICP
+
+    ctx = _ctx(
+        trading_sessions=_june_sessions,
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),  # SICP: no bars
+        strikes_manifest=manifest,
+        raw_day_tickers=raw_day_tickers,
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == PASS
+    assert "1/1 computable = 1.0000" in result.measured
+    assert "1 vendor-tape-absent name(s) reclassified" in result.measured
+    absent = exc[exc["key"] == "vendor_tape_absent"]
+    assert list(absent["ticker"]) == ["SICP"]
+    assert "never on the SIP tape" in absent.iloc[0]["detail"]
+    # up to 3 stratified sessions, all inside the chain-alive month (2024-06)
+    assert 1 <= len(probed) <= 3
+    assert all((d.year, d.month) == (2024, 6) for d in probed)
+
+
+def test_computable_no_bars_tape_present_is_provable_ingestion_hole() -> None:
+    # The probe finding the ticker ON the raw tape proves an ingestion hole
+    # (raw-present, derived-missing): the FAIL stands, never reclassified.
+    manifest = _manifest_cov([("AAA", 2024, 6, 100), ("BBB", 2024, 6, 100)])
+    ctx = _ctx(
+        trading_sessions=_june_sessions,
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),  # BBB: no bars
+        strikes_manifest=manifest,
+        raw_day_tickers=lambda day: {"AAA", "BBB"},
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == FAIL
+    hole = exc[exc["key"] == "not_computable"]
+    assert list(hole["ticker"]) == ["BBB"]
+    assert "provable ingestion hole" in hole.iloc[0]["detail"]
+    assert "0 vendor-tape-absent" in result.measured
+
+
+def test_computable_no_bars_unreadable_probe_files_keep_fail() -> None:
+    # Every probed day file absent/unreadable proves nothing — the FAIL
+    # stands (absence of evidence must not launder a missing-bars name).
+    manifest = _manifest_cov([("AAA", 2024, 6, 100), ("BBB", 2024, 6, 100)])
+    ctx = _ctx(
+        trading_sessions=_june_sessions,
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),
+        strikes_manifest=manifest,
+        raw_day_tickers=lambda day: None,
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == FAIL
+    hole = exc[exc["key"] == "not_computable"]
+    assert list(hole["ticker"]) == ["BBB"]
+    assert "absent/unreadable" in hole.iloc[0]["detail"]
+
+
+def test_computable_no_bars_no_probeable_session_keeps_fail() -> None:
+    # A wired seam but no XNYS session inside the chain-alive months (the
+    # hermetic default calendar is empty): nothing probeable — FAIL stands.
+    manifest = _manifest_cov([("AAA", 2024, 6, 100), ("BBB", 2024, 6, 100)])
+    ctx = _ctx(
+        load_bars=_make_load_bars({"AAA": [("2024-06-03", 100.0, 1e6)]}),
+        strikes_manifest=manifest,
+        raw_day_tickers=lambda day: set(),
+    )
+    result, exc = d6._check_liquid_priced_computable(ctx)
+    assert result.status == FAIL
+    hole = exc[exc["key"] == "not_computable"]
+    assert list(hole["ticker"]) == ["BBB"]
+    assert "no XNYS session inside the chain-alive months" in hole.iloc[0]["detail"]
+
+
+def test_computable_threshold_declares_tape_probe_reclassification() -> None:
+    # Pin the run-3 re-declaration in the pre-declared constant itself.
+    t = next(t for t in d6.THRESHOLDS if t.check_id == d6.CHECK_COMPUTABLE)
+    assert "vendor_tape_absent" in t.value
+    assert "provable ingestion hole" in t.value
+    assert "SICP" in t.rationale
+    assert "vendor-universe boundary" in t.rationale
 
 
 def test_computable_skips_when_no_chain_alive_names() -> None:
