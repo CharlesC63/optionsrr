@@ -246,12 +246,28 @@ def test_raw_line_ticker_structural_header_detection() -> None:
     assert driver._raw_line_ticker("LONE") == ""  # malformed single-field line
 
 
-def test_raw_line_ticker_normalizes_like_the_lake_keys() -> None:
-    # Raw names are folded into the SAME namespace as the by-ticker lake keys
-    # (safe_ticker: upper, '/'->'-') so derived-vs-raw membership can never
-    # silently miss a loss on a non-uppercase / slash spelling.
-    assert driver._raw_line_ticker("brk.b,100,1,1,1,1,1,1") == "BRK.B"
+def test_raw_line_ticker_excludes_marker_names() -> None:
+    # D-1 ingest contract: marker names are never ingested, so the FOLDED
+    # seam must never report them — a folded CPK sourced from a CpK row would
+    # create a FALSE 'provable loss' (derived CPK missing a day when only the
+    # preferred traded). Ingestible names still fold like the lake keys
+    # (safe_ticker: upper, '/'->'-').
+    assert driver._raw_line_ticker("CpK,7,1,1,1,1,1,1") == ""
+    assert driver._raw_line_ticker("PLMr,7,1,1,1,1,1,1") == ""
+    assert driver._raw_line_ticker("aaciu,5,1,1,1,1,1,1") == ""
+    assert driver._raw_line_ticker("brk.b,100,1,1,1,1,1,1") == ""  # lowercase = marker class
+    assert driver._raw_line_ticker("BRK.B,100,1,1,1,1,1,1") == "BRK.B"
     assert driver._raw_line_ticker("ABR/PD,100,1,1,1,1,1,1") == "ABR-PD"
+
+
+def test_raw_line_verbatim_keeps_marker_names_drops_headers() -> None:
+    # The verbatim twin feeds the d2 collision check, which needs marker
+    # names verbatim to count the D-1 exclusions; header detection stays
+    # structural.
+    assert driver._raw_line_verbatim("CpK,7,1,1,1,1,1,1") == "CpK"
+    assert driver._raw_line_verbatim("T,1000,22.1,22.3,22.5,22.0,1,5") == "T"
+    assert driver._raw_line_verbatim("ticker,volume,open,close") == ""
+    assert driver._raw_line_verbatim("") == ""
 
 
 def test_raw_day_tickers_parses_memoizes_and_maps_missing_key() -> None:
@@ -261,10 +277,13 @@ def test_raw_day_tickers_parses_memoizes_and_maps_missing_key() -> None:
     )
     stub = _StubS3(body=body)
     folded, verbatim = driver._raw_day_tickers_factory(stub, "bucket")
-    assert folded(date(2023, 1, 5)) == {"AAPL", "AACIU", "CPK"}
-    # verbatim twin: same fetch, no safe_ticker fold — CpK stays distinct.
+    # Folded = INGESTIBLE namespace only (D-1): aaciu/CpK are marker names the
+    # ingest drops, so they must not register as raw-present for d1/d6.
+    assert folded(date(2023, 1, 5)) == {"AAPL"}
+    # verbatim twin: same fetch, no fold, no exclusion — marker names stay
+    # distinct so d2 can count them as D-1 exclusions.
     assert verbatim(date(2023, 1, 5)) == {"AAPL", "aaciu", "CpK"}
-    assert folded(date(2023, 1, 5)) == {"AAPL", "AACIU", "CPK"}
+    assert folded(date(2023, 1, 5)) == {"AAPL"}
     assert stub.calls.count("get_object") == 1  # one shared, memoized GET per day
 
     m_folded, m_verbatim = driver._raw_day_tickers_factory(_RaisingS3(_MissingKeyError()), "bucket")

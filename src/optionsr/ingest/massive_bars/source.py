@@ -29,6 +29,8 @@ from typing import Any
 
 import pandas as pd
 
+from optionsr.ingest.massive_bars.paths import is_equity_lake_ticker
+
 LOGGER = logging.getLogger("optionsr.ingest.massive_bars.source")
 
 DEFAULT_ENV_FILE = Path.home() / ".optionsrr" / ".env"
@@ -153,11 +155,19 @@ def date_from_key(key: str) -> date:
 
 
 def download_day_frame(client: Any, bucket: str, key: str) -> pd.DataFrame:
-    """Download + parse one day file into a RAW bars frame for **all** tickers.
+    """Download + parse one day file into an equity-only RAW bars frame.
 
     Columns: ``ticker, date, open, high, low, close, volume(float), transactions,
     window_start_ns``. ``date`` comes from the key; ``volume`` is parsed as float
     (recent-era volume is fractional). Returns an empty frame for an empty file.
+
+    D-1 ingest contract (operator decision 2026-07-15, P15_RUN2_TRIAGE.md):
+    rows whose VERBATIM ticker fails :func:`paths.is_equity_lake_ticker`
+    (lowercase marker chars = preferred/rights/sibling share classes) are
+    dropped BEFORE the uppercase fold — folding ``CpK`` onto ``CPK`` would
+    interleave two instruments in one by-ticker series. This is the SINGLE
+    filter call site; every by-ticker derivation (``ingest.ingest_bars`` and
+    the D-1 re-derivation driver) reads day frames only through here.
     """
     obj = client.get_object(Bucket=bucket, Key=key)
     body = obj["Body"].read()
@@ -168,7 +178,9 @@ def download_day_frame(client: Any, bucket: str, key: str) -> pd.DataFrame:
     bar_date = date_from_key(key)
     df = df.rename(columns={"window_start": "window_start_ns"})
     df["date"] = bar_date
-    df["ticker"] = df["ticker"].astype(str).str.upper()
+    df["ticker"] = df["ticker"].astype(str)
+    df = df[df["ticker"].map(is_equity_lake_ticker)].copy()  # D-1: BEFORE .upper()
+    df["ticker"] = df["ticker"].str.upper()
     df["volume"] = df["volume"].astype("float64")  # FRACTIONAL — never int
     df["transactions"] = df["transactions"].fillna(0).astype("int64")
     df["window_start_ns"] = df["window_start_ns"].astype("int64")

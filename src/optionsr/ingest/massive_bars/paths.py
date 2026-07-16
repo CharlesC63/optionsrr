@@ -59,6 +59,27 @@ def safe_ticker(ticker: str) -> str:
     return ticker.upper().replace("/", "-")
 
 
+def is_equity_lake_ticker(verbatim: str) -> bool:
+    """True iff a verbatim SIP ticker is ingestible into the equities by-ticker lake.
+
+    A verbatim ticker is ingestible iff it contains no lowercase character
+    (i.e. ``verbatim == verbatim.upper()``).
+
+    Contract: the SIP encodes preferred ('p'), rights ('r'), and sibling
+    share-class markers as lowercase marker chars inside otherwise-uppercase
+    tickers (``CpK`` = Citigroup pref K, ``PLMr`` = rights). Such instruments
+    are EXCLUDED from the equities by-ticker lake by operator decision D-1
+    (2026-07-15, ``optionsr_logs/build_2026_07_10/P15_RUN2_TRIAGE.md``)
+    because (a) folding them through :func:`safe_ticker`'s ``.upper()``
+    corrupts real common-ticker series (``CpK`` -> ``CPK`` = Chesapeake
+    Utilities, whose by-ticker file then interleaves two instruments under
+    the ingest's ``keep='last'`` date-dedup), and (b) the ORATS chain
+    namespace contains zero marker names, so a marker instrument can never
+    be research-tradable.
+    """
+    return verbatim == verbatim.upper()
+
+
 @dataclass(frozen=True)
 class BarPartition:
     """One ``(ticker, year)`` bar partition."""

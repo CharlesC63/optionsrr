@@ -9,6 +9,7 @@ from optionsr.ingest.massive_bars.paths import (
     LAKE_FLOOR,
     BarPartition,
     corpactions_relkey,
+    is_equity_lake_ticker,
     iter_years,
     manifest_relkey,
     parse_lake_uri,
@@ -42,6 +43,16 @@ def test_bar_partition_never_emits_legacy_shape() -> None:
 def test_safe_ticker_preserves_dot_guards_slash() -> None:
     assert safe_ticker("brk.b") == "BRK.B"  # dot preserved, upper-cased
     assert safe_ticker("a/b") == "A-B"  # path separator neutralised
+
+
+def test_is_equity_lake_ticker_truth_table() -> None:
+    # D-1 ingest contract (P15_RUN2_TRIAGE.md, 2026-07-15): a verbatim SIP
+    # ticker is ingestible iff it carries NO lowercase char. Lowercase marker
+    # chars denote preferred ('p'), rights ('r'), and sibling share classes.
+    for kept in ("CPK", "BRK.B", "T", "AAPL", "TFINP", "ABR/PD", "PLMR"):
+        assert is_equity_lake_ticker(kept), kept
+    for excluded in ("CpK", "PLMr", "aaciu", "TFINp", "BCpC"):
+        assert not is_equity_lake_ticker(excluded), excluded
 
 
 def test_corpactions_relkey() -> None:

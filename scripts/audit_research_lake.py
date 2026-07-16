@@ -280,16 +280,15 @@ def _smv_spot_sampler_factory(
 _DAY_AGGS_PREFIX = "massive/us_stocks_sip/day_aggs_v1"
 
 
-def _raw_line_ticker(line: str) -> str:
-    """The (normalized) ticker of one raw day-file DATA line, '' for a header.
+def _raw_line_verbatim(line: str) -> str:
+    """The VERBATIM ticker of one raw day-file DATA line, '' for a header.
 
     Header detection is STRUCTURAL, not name-based: a data line's second field
     (volume) parses as a number, a header's does not — so a vintage headed
     ``Ticker,...``/``symbol,...`` can never inject its label as a ticker, and a
-    real one-letter name like ``T`` on a data line is never dropped. Names are
-    normalized with the SAME ``safe_ticker`` transform the by-ticker lake keys
-    use (upper, ``/``->``-``) so the derived-vs-raw membership test compares
-    one namespace — a verbatim mismatch could only ever produce a silent PASS.
+    real one-letter name like ``T`` on a data line is never dropped. No
+    normalization: marker names (``CpK``) stay distinct — the d2 namespace
+    check needs them verbatim to count the D-1 ingest exclusions.
     """
     fields = line.split(",", 2)
     if len(fields) < 2:
@@ -298,9 +297,30 @@ def _raw_line_ticker(line: str) -> str:
         float(fields[1])
     except ValueError:
         return ""  # non-numeric second field: a header (or malformed) line
-    from optionsr.ingest.massive_bars.paths import safe_ticker
+    return fields[0].strip()
 
-    return safe_ticker(fields[0].strip())
+
+def _raw_line_ticker(line: str) -> str:
+    """The (normalized) INGESTIBLE ticker of one raw data line, '' otherwise.
+
+    Applies the D-1 ingest contract BEFORE folding (operator decision
+    2026-07-15, P15_RUN2_TRIAGE.md): a lowercase-marker name (``CpK``, ``PLMr``)
+    returns '' because the by-ticker ingest drops it at source — after the D-1
+    re-derivation the derived table carries no marker rows, so a folded seam
+    that reported ``CPK`` present from a ``CpK`` row would create FALSE
+    'provable loss' hits in the d1/d6 raw-reconciliation. Ingestible names are
+    normalized with the SAME ``safe_ticker`` transform the by-ticker lake keys
+    use (upper, ``/``->``-``) so the derived-vs-raw membership test compares
+    one namespace — a verbatim mismatch could only ever produce a silent PASS.
+    """
+    name = _raw_line_verbatim(line)
+    if not name:
+        return ""
+    from optionsr.ingest.massive_bars.paths import is_equity_lake_ticker, safe_ticker
+
+    if not is_equity_lake_ticker(name):
+        return ""  # D-1: marker instrument — never ingested, never a lake loss
+    return safe_ticker(name)
 
 
 def _raw_day_tickers_factory(
@@ -308,15 +328,18 @@ def _raw_day_tickers_factory(
 ) -> tuple[Callable[[date], set[str] | None], Callable[[date], set[str] | None]]:
     """(folded, verbatim) raw day-file seams sharing one fetch + cache per day.
 
-    Folded (safe_ticker namespace) drives the d1/d6 raw-reconciliation:
-    ground truth for separating provable lake loss (raw-present,
-    derived-missing) from vendor no-trade sparsity — the SIP publishes no
-    daily bar on a zero-trade day. Verbatim drives the d2 namespace-collision
-    check (distinct SIP instruments folding onto one by-ticker key). One GET
-    per distinct day, memoized (the cache is bounded by the consuming checks'
-    pre-declared day caps, not here); missing-key -> None (the consuming
-    check records the absent file as a FAIL exception); credentials /
-    throttle / budget errors stay LOUD (R4 breaches propagate).
+    Folded (INGESTIBLE names only, safe_ticker namespace — the D-1 ingest
+    contract applied by ``_raw_line_ticker``) drives the d1/d6
+    raw-reconciliation: ground truth for separating provable lake loss
+    (raw-present, derived-missing) from vendor no-trade sparsity — the SIP
+    publishes no daily bar on a zero-trade day, and a marker instrument is
+    never ingested so it must never register as raw-present. Verbatim (ALL
+    data-line names, marker names included) drives the d2 namespace-collision
+    check (ingestible fold collisions + the D-1 excluded-marker count). One
+    GET per distinct day, memoized (the cache is bounded by the consuming
+    checks' pre-declared day caps, not here); missing-key -> None (the
+    consuming check records the absent file as a FAIL exception); credentials
+    / throttle / budget errors stay LOUD (R4 breaches propagate).
     """
     cache: dict[date, tuple[set[str], set[str]] | None] = {}
 
@@ -338,10 +361,13 @@ def _raw_day_tickers_factory(
         verbatim: set[str] = set()
         with gzip.open(io.BytesIO(body), mode="rt", encoding="utf-8") as fh:
             for line in fh:
-                name = _raw_line_ticker(line)
-                if name:
-                    folded.add(name)
-                    verbatim.add(line.split(",", 1)[0].strip())
+                raw_name = _raw_line_verbatim(line)
+                if not raw_name:
+                    continue
+                verbatim.add(raw_name)
+                folded_name = _raw_line_ticker(line)
+                if folded_name:
+                    folded.add(folded_name)
         cache[day] = (folded, verbatim)
         return cache[day]
 

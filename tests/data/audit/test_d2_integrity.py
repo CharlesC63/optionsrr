@@ -444,14 +444,19 @@ def test_namespace_collisions_pass_on_disjoint_folds() -> None:
         )
     )
     check = _by_id(result)["bars_namespace_collisions"]
-    # CpK folds to CPK but no verbatim CPK coexists -> no collision.
+    # CpK is a marker name: excluded by the D-1 ingest contract (and no
+    # verbatim CPK coexists anyway) -> no collision; exclusion is measured.
     assert check.status == "PASS"
     assert check.n_exceptions == 0
+    assert "2 marker name(s) excluded by the D-1 ingest contract" in check.measured
 
 
-def test_namespace_collisions_fail_on_merged_instruments() -> None:
-    # The machine-proven run-1 class: CpK (Citigroup pref K) and CPK
-    # (Chesapeake Utilities) fold to one by-ticker key -> merged series.
+def test_namespace_collisions_marker_fold_passes_with_excluded_count() -> None:
+    # D-1 re-scope (operator decision 2026-07-15, P15_RUN2_TRIAGE.md): the
+    # run-1/run-2 marker class — CpK (Citigroup pref K) folding onto CPK
+    # (Chesapeake Utilities) — is now EXCLUDED at the ingest seam, so the
+    # check verifies the INGESTED namespace and PASSes, counting the marker
+    # name in measured instead of failing.
     result = run(
         _ctx(
             trading_sessions=lambda s, e: [date(2024, 1, 2)],
@@ -459,12 +464,29 @@ def test_namespace_collisions_fail_on_merged_instruments() -> None:
         )
     )
     check = _by_id(result)["bars_namespace_collisions"]
+    assert check.status == "PASS"
+    assert check.n_exceptions == 0
+    assert "0 ingestible-namespace collision(s)" in check.measured
+    assert "1 marker name(s) excluded by the D-1 ingest contract" in check.measured
+
+
+def test_namespace_collisions_fail_on_two_ingestible_names() -> None:
+    # Two INGESTIBLE (all-uppercase) verbatim names folding to one by-ticker
+    # key — the future slash-mapping collision class — must still FAIL: the
+    # D-1 marker exclusion cannot repair it.
+    result = run(
+        _ctx(
+            trading_sessions=lambda s, e: [date(2024, 1, 2)],
+            raw_day_verbatim_tickers=lambda day: {"ABR/PD", "ABR-PD", "AAPL"},
+        )
+    )
+    check = _by_id(result)["bars_namespace_collisions"]
     assert check.status == "FAIL"
     exc = result.exceptions
     row = exc[exc["check_id"] == "bars_namespace_collisions"].iloc[0]
     assert row["key"] == "namespace_collision"
-    assert row["ticker"] == "CPK"
-    assert "CPK" in row["detail"] and "CpK" in row["detail"]
+    assert row["ticker"] == "ABR-PD"
+    assert "ABR/PD" in row["detail"] and "ABR-PD" in row["detail"]
 
 
 def test_namespace_collisions_absent_day_file_fails() -> None:

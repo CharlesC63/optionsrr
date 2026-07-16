@@ -158,6 +158,30 @@ def _year_done_key(year: int) -> str:
     return f"{INGEST_STATE_PREFIX}/year={year:04d}.done"
 
 
+def canonical_partition_frame(rows: pd.DataFrame) -> pd.DataFrame:
+    """One row per date via the ingest's canonical dedup semantics.
+
+    Sort by ``date``, ``drop_duplicates('date', keep='last')``, reset index —
+    the SAME dedup every (ticker, year) partition write applies. Shared with
+    the D-1 re-derivation driver (``scripts/ingest/rederive_collision_keys.py``)
+    so a rebuilt partition is dedup-identical by construction.
+    """
+    return rows.sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
+
+
+def partition_parquet_bytes(rows: pd.DataFrame) -> bytes:
+    """Canonical Parquet bytes for a (ticker, year) partition frame.
+
+    ``BARS_SCHEMA`` (volume float64, window_start_ns int64), snappy, no index —
+    the single serialisation path shared by :func:`_write_bar_partition` and
+    the D-1 re-derivation driver, so byte-compatibility with the lake is by
+    construction, not convention.
+    """
+    validate_bars_frame(rows)
+    table = pa.Table.from_pandas(rows, schema=BARS_SCHEMA, preserve_index=False)
+    return _table_bytes(table)
+
+
 def _write_bar_partition(
     lake_uri: str,
     partition: BarPartition,
@@ -186,9 +210,8 @@ def _write_bar_partition(
     if existing is not None:
         prior = pd.read_parquet(io.BytesIO(existing))
         rows = pd.concat([prior, rows], ignore_index=True)
-    rows = rows.sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
-    table = pa.Table.from_pandas(rows, schema=BARS_SCHEMA, preserve_index=False)
-    new_bytes = _table_bytes(table)
+    rows = canonical_partition_frame(rows)
+    new_bytes = partition_parquet_bytes(rows)
     if existing is not None and existing == new_bytes:
         return len(rows), False  # up-to-date: no destination write
     _put(lake_uri, key, new_bytes, dest_client, storage_class=storage_class)
@@ -454,8 +477,8 @@ def _iter_lake_parquet_relkeys(lake_uri: str, dest_client: Any | None) -> list[s
             if not root.exists():
                 continue
             for path in root.rglob("*.parquet"):
-                rel_to_lake = path.relative_to(local_base / base) if base else path.relative_to(
-                    local_base
+                rel_to_lake = (
+                    path.relative_to(local_base / base) if base else path.relative_to(local_base)
                 )
                 rels.append(rel_to_lake.as_posix())
     rels.sort()
