@@ -10010,3 +10010,27 @@ namespaces, 0 tolerance) — the audit re-run will FAIL d2 on this BY DESIGN;
 the repair (key-scheme disambiguation + re-derive affected names) is a
 lake-contract change surfaced to the operator as a repair item. Full detail:
 P15_RUN1_REPAIR_FINDINGS.md addendum. Audit+driver suites: 181 passed.
+
+## 2026-07-15 — P1.5 run 2 complete (all six dimensions) + six-agent forensic triage (SESSION-9)
+
+Run 2 (post-#238, budget 250k/24GB, used 30,366 req / 1.6 GB, 33 min):
+**22/30 checks PASS** incl. both repaired gap checks (zero provable transcode
+losses), all completeness/PK/schema/PIT/event-time/governance checks. 8 FAILs
+root-caused by six parallel read-only investigators (artifacts committed
+54a7cea; synthesis P15_RUN2_TRIAGE.md): **exactly ONE real data defect** —
+the bars namespace-collision class (11 confirmed concurrent pairs, BCPC/TPC
+interleaving in the CURRENT era; operator decision needed on the repair
+option, recommendation = marker-exclusion re-derivation of the collision
+keys). The other 7 FAILs are machine-proven audit-model misfits with vendor
+semantics: same-day compound corporate actions (185 legal, key too coarse),
+close→close split-band folding ex-day drift (91% of 879; 0 leaks; AAPL/TSLA
+pass), crossed quotes = event-day stale NBBOs (0.011%, 0 negatives),
+mid_iv==0 = vendor no-solution sentinel (O-0b class, 376,321 rows),
+stkPx-vs-spot_px = per-expiry implied-forward curve vs index reference (VIX
+backwardation, not corruption; + an uncounted zero-drop bug d5_recon.py:351),
+stkPx-vs-close median = 16:00-snapshot vs auction-close timing basis
+(half-day control 0.0000%; O-5 #4 debt CLOSED with n=4,219 distribution),
+8 "unregistered splits" = GME squeeze/COVID crashes with lake==vendor
+byte-exact, liquid_priced 2 failures = pre-window delisted equities
+(denominator, in-domain rate 1.0). NEXT: harness-fix PR (H-1..H-7) with all
+re-declared thresholds prominently disclosed, D-1 operator decision, run 3.
