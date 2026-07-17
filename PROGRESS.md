@@ -10680,3 +10680,23 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - Parallel (unchanged): A-Days-2/3 hardening wave building on Opus
   (wf_88863a57-ee1); data jobs iv_surface v2 + underlying_features + sec_master
   still running.
+
+## 2026-07-17 — SESSION-11 (cont. 5) — whole-project completion plan written
+
+- Operator asked for a whole-PROJECT status (not just the research side).
+  Honest assessment: the research/validation/governance MACHINE is ~built and
+  ARMED, but the fund does not exist yet — 0 ship-rule survivors, execution
+  half (Alpaca paper L1-L6) scaffolded not running, live (tastytrade/LOCK-029)
+  ~5%. Roughly halfway to a working PAPER fund; completion past here is gated
+  on an empirical unknown (does the panel hold a survivable edge), not just
+  build effort.
+- Written durably: **optionsr_logs/PROJECT_COMPLETION_PLAN_2026-07-17.md** —
+  arc-by-arc completion table, the two empirical gates, the 5-track roadmap
+  (research→GATE 5 / paper-execution build / paper→live LOCK-029 /
+  discretionary branch / steady-state), and an 8-milestone completion ladder.
+  This sits ABOVE CONSOLIDATED_PLAN_2026-07-16.md (which ends at GATE 5); keep
+  both in view.
+- Hardening wave progress (Opus): PRs #254 (R4 regime flag), #255 (P-2 PBO
+  diagnostic), #256 (R3 ship-constant single-source), #257 (P-3 prereg/A1
+  pins) up; P-6 leakage + hygiene still building. Data jobs still running.
+  0 ticks yet (first at 18:00).
