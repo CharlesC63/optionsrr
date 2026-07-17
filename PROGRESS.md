@@ -10630,3 +10630,25 @@ sound; new-defect sweep of the whole fix diff clean; 56/56 mirrors tests
 pass; no AI trailers. #248 hold LIFTED — the complete merge queue
 (#242→#243→#244→#245→#246→#247→#250-after-#243→#249→#251→#248) is verified
 green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
+
+## 2026-07-17 — SESSION-11 (cont. 3) — data jobs running; A-Days-2/3 wave relaunched on Opus; GATE 4 verified, arm handed to operator
+
+- Model switched to Opus 4.8 (Fable 5 hit usage credits mid-wave — the
+  A-Days-2/3 build agents errored on credits, zero work lost). Wave relaunched
+  on Opus (run wf_88863a57-ee1): R3 ship-constant single-source, R4 regime
+  auto-promote flag, P-2 PBO diagnostic, P-3 prereg/A1 pins, P-6 leakage
+  probes, hygiene batch.
+- Post-merge data jobs (all under R3/R4 rails, am-003 ceilings): iv_surface v2
+  publish (2007→2026, v3) + underlying_features (23,452 tickers) + sec_master
+  PIT snapshot — all RUNNING. CBOE mirror COMPLETE (1990→2026-07, #253 fixed a
+  live DATE,{SYMBOL} header the fixtures couldn't predict).
+- **GATE 4 verified GREEN, NOT armed.** Operator gave the literal
+  `proceed gate 4 daily`. arm_research_loop.sh header rule
+  ("No agent may ever execute this script — ARMING IS THE OPERATOR'S ACTION",
+  merged in PR #250) governs: the ack is the C2 authorization; the physical
+  launchctl bootstrap is the operator's keystroke. Read-only prereq probe:
+  windows discovery 2016-07-05→2025-02-14 / OOS 2025-04-21→2026-04-20 (R10
+  embargo gap satisfied); dry-guard first-tick = RUN (coverage advanced since
+  2026-07-10 as-of). status = disarmed (ENABLED absent, no plist, ledger
+  header-only). Daily tick = 18:00 local, RunAtLoad=false, caffeinate -i.
+  Arm command handed to operator; promotion held (R6') post-arm.
