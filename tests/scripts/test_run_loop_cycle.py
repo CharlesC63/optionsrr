@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import subprocess
+import sys
 import types
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,39 @@ def _load() -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(autouse=True)
+def _pin_dry_guard_to_run(monkeypatch) -> None:
+    """Pin the mine-until-dry guard to a deterministic RUN for every ``_load()``.
+
+    Tests in THIS module drive ``main()`` past the cycle flock to exercise the
+    cycle / mirror / tombstone machinery. Without this, ``main()`` calls the REAL
+    ``_evaluate_dry_guard`` against the PRODUCTION ledger / registry / prereg and
+    would flip to SKIPPED_DRY the day the novelty well runs dry, short-circuiting
+    ``main()`` before the behavior under test (a latent hermeticity coupling, C1
+    advisory). Wrap ``_load`` so every freshly-loaded module returns a pinned RUN;
+    tests that never reach the guard are unaffected. The guard's own logic is
+    covered against fixtures in test_run_loop_cycle_dry_guard.py (wiring) and
+    test_dry_guard.py (decision matrix), which stub / drive it explicitly.
+    """
+    from optionsr.agents.research.dry_guard import DryGuardDecision
+
+    real_load = _load
+
+    def _load_with_run_guard() -> ModuleType:
+        mod = real_load()
+        mod._evaluate_dry_guard = lambda: DryGuardDecision(  # type: ignore[attr-defined]
+            run=True,
+            reason="pinned RUN (test autouse _pin_dry_guard_to_run)",
+            coverage_token="test:2020-01-01..2020-01-02",
+            coverage_advanced=None,
+            consecutive_zero_novel=0,
+            baseline="test-pinned",
+        )
+        return mod
+
+    monkeypatch.setattr(sys.modules[__name__], "_load", _load_with_run_guard)
 
 
 def test_disabled_main_refuses_and_returns_zero(monkeypatch, capsys) -> None:
@@ -684,7 +718,6 @@ def _install_bridge_stub(
     """Inject a stub ``promotion_bridge`` module (the real one needs gh) and
     return its call recorder. run_loop_cycle imports the bridge lazily via
     ``importlib.import_module``, so a sys.modules entry is a full stand-in."""
-    import sys
 
     calls: dict[str, list[dict[str, Any]]] = {"open": [], "detect": []}
     stub = types.ModuleType("optionsr.agents.research.promotion_bridge")
