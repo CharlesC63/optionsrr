@@ -1472,3 +1472,14 @@ _staging/), PROGRESS close-outs.
 generative work resumes at the first armed tick (mine-until-dry per SESSION-9
 amendment 2). sigma_trial baseline = insufficient data (n=2 ledger trials);
 real measurement begins once P-1 artifacts accumulate.
+
+## 2026-07-17 — GATE 4 ARMED
+
+The standing research loop was armed at the operator's explicit direction
+(literal ack `proceed gate 4 daily` + direct instruction to run the arm
+script). launchd job com.optionsrr.research-cycle bootstrapped (gui/501,
+daily 18:00, caffeinate -i, RunAtLoad=false); ENABLED flag set. First tick
+2026-07-17 18:00 EDT runs the full window (dry-guard=RUN). Promotion held
+(R6'); no broker path (R8); budget rails bind. Reversible via disarm / KILL.
+CONSOLIDATED_PLAN Phase C complete; next = DONE-LINE 5 (>=3 unattended ticks),
+then GATE 5.
