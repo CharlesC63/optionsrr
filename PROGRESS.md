@@ -10565,3 +10565,56 @@ Open-decisions ledger embedded with defaults-if-silent.
   Phase C build (P3.1 arming per amendment-2 SKIPPED_DRY guard; sequenced
   after R5 merges — loop.py overlap). Arm ONLY on the operator's literal
   `proceed GATE 4 daily`. NOT ARMED.
+
+## 2026-07-17 — SESSION-11 (cont.) — build waves COMPLETE: 10 verified PRs open; NOT ARMED
+
+- Spend-limit interruption mid-wave: Phase A lost one verify, Phase B lost all
+  three builders (~615k tokens of uncommitted drafts). Recovery: Phase A
+  resumed from workflow cache (11 cached, 1 re-run); Phase B relaunched with
+  salvage pointers to the dead worktrees — drafts line-by-line re-reviewed by
+  the new builders, four real defects fixed during salvage.
+- **Phase A Day-1: all six PRs adversarially verified, ZERO blocking issues:**
+  #242 (R6 phantom zero-edge drop), #243 (R5 audits_dir anchor + held-record
+  promote_fn guard + loop narrative), #244 (A6 sigma_trial), #245 (R1 LOCK-040
+  §D4 gates.py lint-typo enforcement hole + charter.yaml lint unification),
+  #246 (P-1 per-trial persistence), #247 (R-8 delisting convention: sims
+  already fail-loud-skip; runner now surfaces sim_skips into artifacts + A1
+  known-debt disclosure).
+- **A6 finding:** the plan's ~16-trial premise was wrong — only 2 metric-
+  bearing gate_result events exist in the activity ledger (the other 14
+  manifest increments logged no per-trial Sharpe). sigma_trial baseline =
+  INSUFFICIENT DATA (measured 71.5 on n=2, dominated by one degenerate
+  board-blocked trial; 0.5-escalation correctly NOT triggered). D3
+  adjudication waits on P-1 artifacts accumulating.
+- **Phase B (am-002 build): #251 B1 iv_surface v2** (10 columns + binding
+  ROLES fail-closed registry + IV_SURFACE_V2_SPEC.md estimator pin +
+  version-3 manifest bump + code-enforced am-002 ceilings; approved, 0
+  blockers), **#249 B2 underlying_features** (idio_vol_21d anchor +
+  correl/ret/dollar-vol-pctile, chartered-writer rails; approved, 0
+  blockers), **#248 B3 free mirrors** (6 sources + reader-enforced R9'
+  publication-time rail + AST-based R8 isolation guard; 2 REAL blockers found
+  by adversarial review — 13F units cutover keyed to period_of_report instead
+  of the 2023-01-03 filing-acceptance basis; 13F put/call merged into equity
+  positions — both fixed in 991ef35; independent re-verify in flight).
+- **Phase C: #250 C1 arming machinery** (approved, 0 blockers): dry_guard.py
+  amendment-2 two-condition semantics (SKIPPED_DRY only on no-coverage-advance
+  AND 3 consecutive zero-novel COMPLETED cycles), CYCLES_LEDGER coverage_asof/
+  novel_admits tokens, launchd plist template (RunAtLoad=false, caffeinate -i),
+  arm_research_loop.sh hard-gated on the literal --operator-ack "proceed GATE 4
+  daily". FIRST-TICK-MUST-RUN proven read-only against PRODUCTION coverage/
+  ledger/prereg state. launchctl confirmed empty. Merge AFTER #243 (disjoint
+  run_loop_cycle.py hunks).
+- Known follow-ups pinned from advisories: loop tests exercise the real
+  dry-guard unstubbed (will flip to SKIPPED_DRY branch when the well actually
+  runs dry — needs an autouse stub before then); rr25_30d == -skew_30d
+  sign-twin not expressible in the alias registry (manual prereg-review check,
+  spec §3.11); iv_surface_v2 docstring says GiB where code enforces decimal GB;
+  'diagnostic' fifth role class for event_kink_days (stricter than
+  conditioner) to note in next LOCK housekeeping; old research-loop plist
+  .disabled + autonomous_loop.md doc drift.
+- Worktrees cleaned (11 build/salvage/review worktrees removed); local
+  feature branches deleted (all pushed to origin with open PRs).
+- MERGE QUEUE (operator): #242 → #243 → #244 → #245 → #246 → #247 → #250
+  (after #243) → #249 → #251 → #248 (after re-verify lands). Then post-merge
+  operator jobs (B1 --validate-only then publish, B2 derive, B3 mirror
+  fetches), then the literal `proceed GATE 4 daily`. NOT ARMED.
