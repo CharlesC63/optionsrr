@@ -45,9 +45,17 @@ except ImportError as exc:  # pragma: no cover
 ID_REGEX = re.compile(r"^[a-z][a-z0-9_-]{1,30}$")
 
 # LOCK-040 §D4 forbidden paths — blocked for all non-operator authority classes.
+# Every entry must match a real repo path, except entries explicitly annotated
+# as intentional shadow-path guards (tests/quants/test_lint_quant_write_scope.py
+# enforces this).
 FORBIDDEN_PATTERNS = (
     "src/optionsr/agents/broker/**",
     "src/optionsr/contracts.py",
+    "src/optionsr/lib/afml/gates.py",
+    # LOCK-040 §D4 writes the gate path as "lib/afml/gates.py" (repo-root
+    # shorthand; no file exists at that literal path today). Kept as an
+    # intentional shadow-path guard so a diff can never smuggle a copy of
+    # gates.py at the shorthand location.
     "lib/afml/gates.py",
     "models/registry.yaml",
     "optionsr_logs/decisions/**",
@@ -105,9 +113,7 @@ def _diff_files(repo_root: Path, base: str, head: str) -> list[str]:
         check=False,
     )
     if proc.returncode != 0:
-        raise LintError(
-            f"git diff failed (exit {proc.returncode}): {proc.stderr.strip()}"
-        )
+        raise LintError(f"git diff failed (exit {proc.returncode}): {proc.stderr.strip()}")
     return [line for line in proc.stdout.splitlines() if line]
 
 
@@ -138,9 +144,7 @@ def lint(
     files = _diff_files(repo_root, base, head)
     violations = check_files(files, charter["write_scope"], charter["authority_class"])
     if violations:
-        raise LintError(
-            "diff violates write_scope:\n  " + "\n  ".join(violations)
-        )
+        raise LintError("diff violates write_scope:\n  " + "\n  ".join(violations))
 
 
 def _extract_quant_id_from_ref(ref: str) -> str | None:

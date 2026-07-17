@@ -1,0 +1,925 @@
+"""Bars-derived ``underlying_features`` lake dataset (LOCK-048 amendment 002, A1b).
+
+Derives per-(ticker, trade_date) underlying-return features from the LOCAL
+Massive bars mirror (substrate 2016-07+) and publishes them as MonthPartitions
+in the research lake's MonthPartition store::
+
+    historical/{ticker}/underlying_features/yyyy=YYYY/mm=MM/
+        {ticker}_underlying_features_{YYYY-MM}.parquet
+
+Pinned estimators (B2-0 — the spec, ratified in LOCK-048 am-002 A1b; formula
+changes after the first partition write require a further amendment):
+
+* **Return basis** — split- AND dividend-back-adjusted close-to-close simple
+  returns, using the canonical read-time adjustment conventions of
+  :mod:`optionsr.data.massive_bars_lake` (the research loader) applied to the
+  RAW local bars. The factor is SPY's adjusted return series. Per-column
+  computations pair the ticker with SPY by ``trade_date`` (both finite); a
+  missing-SPY day contributes nothing and is skipped, never interpolated.
+* **idio_vol_21d** (ROLE alpha_candidate — the ANCHOR family, Cao & Han JFE
+  2013): at each date ``t``, OLS of the ticker's return on SPY's over the
+  trailing 252 paired observations (``min_periods=126``); the residual
+  standard deviation (ddof=1) over the trailing 21 paired observations
+  (``min_periods=15``) using the date-``t`` ``(alpha, beta)``. DAILY-return
+  units (not annualized — cross-sectional ranks are scale-invariant). NaN when
+  the window's SPY variance is 0.
+* **correl_spy_252d** (ROLE programme input + conditioner — NEVER a standalone
+  alpha trial, LOCK-048 am-002 cond. 3): Pearson correlation over the trailing
+  252 paired observations (``min_periods=126``).
+* **ret_21d** (ROLE alpha_candidate input — ONE family with
+  ``dollar_vol_pctile_21d``): ``adj_close(t) / adj_close(t - 21 obs) - 1``
+  over the ticker's own consecutive observations; NaN until 22 exist.
+* **dollar_vol_pctile_21d** (same single family — the DISCLOSED turnover proxy
+  until shares outstanding arrive with the A2 security master): dollar volume
+  := RAW close x RAW volume (the contemporaneous print; split-invariant);
+  trailing 21-observation mean (``min_periods=15``); then per ``trade_date``
+  the cross-sectional average-rank percentile (``rank / n * 100``, in
+  (0, 100]) among the run roster's finite values. Cross-sectionally
+  ROSTER-DEPENDENT by construction: publishing against a different roster
+  changes bytes and therefore REQUIRES a ``derivation_version`` bump (R3').
+
+Point-in-time honesty: every window is trailing-only and ends at ``t``; the
+SPY regression sees only data <= ``t``. Consumption basis: EOD-derived ->
+t+1 entry (R9). Warm-up boundaries (recorded in ``config/data_coverage.yaml``):
+correl/idio NaN until >= 126 paired observations; idio additionally needs
+>= 15 pairs among the trailing 21; ret_21d NaN until 22 observations;
+dollar_vol_pctile_21d NaN until 15 observations.
+
+Computation always anchors at the SUBSTRATE FLOOR (the ticker's first local
+bar), regardless of the publish window — so any month's bytes are independent
+of which months a given run publishes (byte-stability across top-up runs; the
+roster is the only cross-run degree of freedom, and it is version-guarded).
+
+Job rails (mirroring :mod:`optionsr.ingest.orats.iv_surface`):
+
+* **Local-only input (binding ingress doctrine, LOCK-048 am-002 cond. 2):**
+  the derivation reads the LOCAL bars mirror ONLY (zero data GETs — vendor or
+  otherwise). :class:`LocalOnlyClient` enforces this in code: the ONLY
+  ``get_object`` the job may issue is the single-writer read-modify-write of
+  its own coverage manifest (:data:`UNDERLYING_FEATURES_MANIFEST_KEY`).
+  Missing corporate-action tables or a missing SPY series are HARD errors —
+  silently-unadjusted returns would poison every column across every split.
+* **R3 atomic immutable writes + R3' versioned re-derivation:** local writes
+  are tmp + ``os.replace``; S3 PUTs are atomic. An existing S3 partition is
+  NEVER silently overwritten with different bytes — that requires an explicit
+  ``derivation_version`` bump above the manifest's recorded version, else
+  :class:`DerivationVersionError` halts the run. Byte-identical republish is
+  skipped (idempotent crash-resume).
+* **R4 budget:** every S3 call is charged against an
+  :class:`optionsr.lib.s3_budget.S3Budget` BEFORE it is issued, and
+  :func:`run_derivation` refuses any budget above the LOCK-048 am-002
+  Condition-2 ceilings (:data:`MAX_BUDGET_REQUESTS` /
+  :data:`MAX_BUDGET_UPLOAD_BYTES`) — the cap is code, not convention.
+* **Sidecar-only resume:** a per-ticker done-record JSON under the staging dir
+  is the ONLY resume signal. A completed (ticker, window, version) skips its
+  publishes; features are recomputed for the FULL roster regardless (the
+  cross-sectional percentile needs every name), and the byte-identity guard
+  makes any republish idempotent.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import io
+import json
+import logging
+import os
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from optionsr.data.massive_bars_lake import (
+    # The CANONICAL corporate-action adjustment (splits + dividends) — imported
+    # from the research read path so writer and reader can never drift. These
+    # are module-private there by convention; this writer is the one chartered
+    # consumer outside that module (LOCK-048 am-002 A1b).
+    _adjust_one_ticker,
+    _dividends_for,
+    _splits_for,
+    load_raw_bars,
+)
+from optionsr.ingest.massive_bars.paths import LAKE_FLOOR, corpactions_relkey
+from optionsr.ingest.orats.manifest import build_manifest
+from optionsr.ingest.orats.paths import CANONICAL_BUCKET, MonthPartition
+from optionsr.ingest.orats.schemas import validate_dataframe
+from optionsr.lib.s3_budget import S3Budget
+
+__all__ = [
+    "CORREL_MIN_PERIODS",
+    "CORREL_WINDOW",
+    "DV_MIN_PERIODS",
+    "DV_WINDOW",
+    "FACTOR_TICKER",
+    "MAX_BUDGET_REQUESTS",
+    "MAX_BUDGET_UPLOAD_BYTES",
+    "OUT_COLUMNS",
+    "REG_MIN_PERIODS",
+    "REG_WINDOW",
+    "RESID_MIN_PERIODS",
+    "RESID_WINDOW",
+    "RET_WINDOW",
+    "UNDERLYING_FEATURES_MANIFEST_KEY",
+    "BudgetCeilingError",
+    "DerivationVersionError",
+    "FactorSelfConsistencyError",
+    "LocalInputMissingError",
+    "LocalOnlyClient",
+    "LocalOnlyDoctrineError",
+    "TickerDoneRecord",
+    "attach_dollar_vol_pctile",
+    "compute_ticker_features",
+    "discover_local_bars_tickers",
+    "load_recorded_versions",
+    "merge_universe_manifest",
+    "month_table",
+    "run_derivation",
+]
+
+logger = logging.getLogger("optionsr.ingest.massive_bars.underlying_features")
+
+#: Coverage manifest for the derived dataset — one row per published
+#: (ticker, yyyy, mm) with its ``derivation_version`` (R3' record). Lives under
+#: the lake's top-level ``_manifests/`` prefix (the bars-lake convention,
+#: LOCK-045 §4.1) — NOT under ``orats/`` (the substrate is the bars lake).
+UNDERLYING_FEATURES_MANIFEST_KEY = "_manifests/underlying_features_universe.parquet"
+
+#: The one-factor market proxy (LOCK-048 am-002 A1b: "vs SPY").
+FACTOR_TICKER = "SPY"
+
+#: B2-0 pinned window constants (do not tune without a LOCK amendment).
+REG_WINDOW = 252  # trailing paired observations for the one-factor OLS
+REG_MIN_PERIODS = 126  # A1b pin: min_periods=126
+RESID_WINDOW = 21  # residual-std window (the "21d" in idio_vol_21d)
+RESID_MIN_PERIODS = 15  # mirrors the rv_21d min_periods=15 pin (am-002 A1 #3)
+CORREL_WINDOW = 252
+CORREL_MIN_PERIODS = 126
+RET_WINDOW = 21  # ret_21d lookback, in the ticker's own observations
+DV_WINDOW = 21  # trailing mean dollar-volume window
+DV_MIN_PERIODS = 15
+
+#: LOCK-048 am-002 Condition 2 ceilings — HARD code-enforced maxima for any
+#: run of this job (publish PUTs + mirrors): 100k S3 requests / 10 GB up.
+#: :func:`run_derivation` refuses a larger budget outright.
+MAX_BUDGET_REQUESTS = 100_000
+MAX_BUDGET_UPLOAD_BYTES = 10 * 1024**3
+
+#: The bars-lake floor (Massive GET-entitlement, recon 2026-06-17; imported from
+#: the writer's path module so the pin can never drift): computation always
+#: loads from here so published bytes never depend on the publish window.
+_SUBSTRATE_FLOOR = LAKE_FLOOR
+
+#: Output column order == the published parquet column order.
+OUT_COLUMNS: tuple[str, ...] = (
+    "trade_date",
+    "ticker",
+    "idio_vol_21d",
+    "correl_spy_252d",
+    "ret_21d",
+    "dollar_vol_pctile_21d",
+)
+
+#: Intermediate column carried between pass 1 and pass 2, never published.
+_DV_MEAN_COL = "dv_mean_21d"
+
+_OUT_ARROW_SCHEMA = pa.schema(
+    [
+        ("trade_date", pa.string()),
+        ("ticker", pa.string()),
+        ("idio_vol_21d", pa.float64()),
+        ("correl_spy_252d", pa.float64()),
+        ("ret_21d", pa.float64()),
+        ("dollar_vol_pctile_21d", pa.float64()),
+    ]
+)
+
+
+class DerivationVersionError(RuntimeError):
+    """An existing partition's bytes differ and no version bump authorises it (R3')."""
+
+
+class LocalOnlyDoctrineError(RuntimeError):
+    """The derivation job attempted an S3 data read (input is the LOCAL mirror only)."""
+
+
+class LocalInputMissingError(RuntimeError):
+    """A required LOCAL input (SPY bars, corp-action tables) is absent — HALT.
+
+    Fail-loud by doctrine: proceeding without the corporate-action tables would
+    silently publish split-poisoned returns; proceeding without SPY would
+    publish all-NaN factor columns as if they were honest warm-up.
+    """
+
+
+class FactorSelfConsistencyError(RuntimeError):
+    """The factor ticker's own row failed the structural self-check (pre-publish)."""
+
+
+class BudgetCeilingError(RuntimeError):
+    """A run was configured above the LOCK-048 am-002 Condition-2 ceilings."""
+
+
+class LocalOnlyClient:
+    """S3 client wrapper enforcing the ingress doctrine in code.
+
+    The derivation job's ONLY legal ``get_object`` is the single-writer
+    read-modify-write of its own coverage manifest. Any other GET — a bars
+    partition, a corp-actions table, anything — raises
+    :class:`LocalOnlyDoctrineError` instead of touching the wire.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def get_object(self, *, Bucket: str, Key: str, **kw: Any) -> Any:  # noqa: N803
+        if Key != UNDERLYING_FEATURES_MANIFEST_KEY:
+            raise LocalOnlyDoctrineError(
+                f"get_object({Key!r}) refused — the underlying_features derivation reads "
+                f"the LOCAL bars mirror only (LOCK-048 am-002 cond. 2); the sole legal GET "
+                f"is the coverage manifest {UNDERLYING_FEATURES_MANIFEST_KEY!r}."
+            )
+        return self._inner.get_object(Bucket=Bucket, Key=Key, **kw)
+
+    def head_object(self, *, Bucket: str, Key: str, **kw: Any) -> Any:  # noqa: N803
+        return self._inner.head_object(Bucket=Bucket, Key=Key, **kw)
+
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, **kw: Any) -> Any:  # noqa: N803
+        return self._inner.put_object(Bucket=Bucket, Key=Key, Body=Body, **kw)
+
+
+def _default_client_factory() -> Any:  # pragma: no cover - network
+    from optionsr.data.historical._orats_base import _get_s3_client
+
+    return _get_s3_client()
+
+
+def _refusing_bars_client_factory() -> Any:
+    """Injected into the bars reader so a non-``file://`` read can never happen."""
+    raise LocalOnlyDoctrineError(
+        "the underlying_features derivation reads the LOCAL bars mirror only — "
+        "an S3 bars client must never be constructed (LOCK-048 am-002 cond. 2)."
+    )
+
+
+# --------------------------------------------------------------------------
+# Local bars input (fail-loud) + canonical adjustment
+# --------------------------------------------------------------------------
+
+
+def discover_local_bars_tickers(bars_root: Path) -> list[str]:
+    """Every ticker with a local by-ticker bars mirror directory (sorted)."""
+    root = bars_root / "massive-stocks" / "by-ticker"
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if p.is_dir())
+
+
+def _load_corpactions(bars_root: Path) -> tuple[dict[str, list], dict[str, list]]:
+    """Load the LOCAL splits/dividends reference tables (HARD error if absent)."""
+    tables: dict[str, pd.DataFrame] = {}
+    for kind in ("splits", "dividends"):
+        path = bars_root / corpactions_relkey(kind)
+        if not path.is_file():
+            raise LocalInputMissingError(
+                f"local corp-actions table missing: {path} — the operator must mirror "
+                f"massive-stocks/corpactions/{kind}.parquet locally before deriving "
+                f"underlying_features (unadjusted returns would be split-poisoned; "
+                f"fail-loud, never silent)."
+            )
+        tables[kind] = pd.read_parquet(path)
+    return _splits_for(tables["splits"]), _dividends_for(tables["dividends"])
+
+
+def _load_ticker_series(
+    ticker: str,
+    *,
+    bars_root: Path,
+    end: dt.date,
+    splits: Mapping[str, list],
+    dividends: Mapping[str, list],
+) -> pd.DataFrame | None:
+    """One ticker's per-date inputs: adjusted close + raw dollar volume.
+
+    Loads from the SUBSTRATE FLOOR (never the publish window) so trailing
+    state is identical across runs. Returns ``None`` when the ticker has no
+    local bars at all. Index: ``trade_date`` (Timestamp); columns:
+    ``close_adj``, ``dollar_vol``.
+    """
+    raw = load_raw_bars(
+        [ticker],
+        start=_SUBSTRATE_FLOOR,
+        end=end,
+        lake_uri=f"file://{bars_root}",
+        cache_dir=None,
+        client_factory=_refusing_bars_client_factory,
+    )
+    if raw.empty:
+        return None
+    sub = raw.xs(ticker, level="ticker", drop_level=False)
+    adj = _adjust_one_ticker(
+        sub,
+        splits.get(ticker, []),
+        dividends.get(ticker, []),
+        adjust_splits=True,
+        adjust_dividends=True,
+    )
+    dates = sub.index.get_level_values("trade_date")
+    out = pd.DataFrame(
+        {
+            "close_adj": adj["close"].to_numpy(dtype=float),
+            # RAW close x RAW volume — the contemporaneous print (split-invariant).
+            "dollar_vol": sub["close"].to_numpy(dtype=float) * sub["volume"].to_numpy(dtype=float),
+        },
+        index=pd.DatetimeIndex(dates, name="trade_date"),
+    )
+    return out.sort_index()
+
+
+# --------------------------------------------------------------------------
+# Estimators (B2-0 pins)
+# --------------------------------------------------------------------------
+
+
+def compute_ticker_features(
+    ticker: str, series: pd.DataFrame, factor_ret: pd.Series
+) -> pd.DataFrame:
+    """Per-ticker feature rows (pass 1) — everything except the cross-sectional pctile.
+
+    Args:
+        ticker: upper-cased symbol.
+        series: index ``trade_date`` (Timestamp, ascending, unique), columns
+            ``close_adj`` and ``dollar_vol`` (see :func:`_load_ticker_series`).
+        factor_ret: SPY adjusted-return series indexed by ``trade_date``.
+
+    Returns:
+        One row per input date: ``trade_date`` (ISO string), ``ticker``, the
+        three per-ticker columns, ``dollar_vol_pctile_21d`` = NaN placeholder,
+        and the intermediate ``dv_mean_21d`` (consumed by
+        :func:`attach_dollar_vol_pctile`, never published).
+    """
+    close_adj = series["close_adj"].astype(float)
+    ret = close_adj.pct_change(fill_method=None)
+    ret_21d = close_adj.pct_change(RET_WINDOW, fill_method=None)
+    dv_mean = (
+        series["dollar_vol"].astype(float).rolling(DV_WINDOW, min_periods=DV_MIN_PERIODS).mean()
+    )
+
+    # --- paired-with-SPY sub-series (missing-SPY days contribute nothing) ---
+    joined = pd.DataFrame({"r": ret, "m": factor_ret.reindex(ret.index)}).dropna()
+    r, m = joined["r"], joined["m"]
+
+    correl = r.rolling(CORREL_WINDOW, min_periods=CORREL_MIN_PERIODS).corr(m)
+
+    mean_r = r.rolling(REG_WINDOW, min_periods=REG_MIN_PERIODS).mean()
+    mean_m = m.rolling(REG_WINDOW, min_periods=REG_MIN_PERIODS).mean()
+    cov_rm = r.rolling(REG_WINDOW, min_periods=REG_MIN_PERIODS).cov(m)
+    var_m = m.rolling(REG_WINDOW, min_periods=REG_MIN_PERIODS).var()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        beta = cov_rm / var_m
+    beta = beta.where(var_m > 0)  # degenerate factor window -> NaN, never inf
+    alpha = mean_r - beta * mean_m
+
+    # Residual std over the trailing RESID_WINDOW pairs under the date-t fit:
+    #   e_s = r_s - alpha_t - beta_t * m_s
+    # E[e] and E[e^2] over the window expand into five rolling-21 means, so the
+    # whole column vectorises (no per-date python loop).
+    m1_r = r.rolling(RESID_WINDOW, min_periods=RESID_MIN_PERIODS).mean()
+    m1_m = m.rolling(RESID_WINDOW, min_periods=RESID_MIN_PERIODS).mean()
+    m2_r = (r * r).rolling(RESID_WINDOW, min_periods=RESID_MIN_PERIODS).mean()
+    m2_m = (m * m).rolling(RESID_WINDOW, min_periods=RESID_MIN_PERIODS).mean()
+    m_rm = (r * m).rolling(RESID_WINDOW, min_periods=RESID_MIN_PERIODS).mean()
+    n21 = r.rolling(RESID_WINDOW, min_periods=RESID_MIN_PERIODS).count()
+    mean_e = m1_r - alpha - beta * m1_m
+    mean_e2 = (
+        m2_r
+        - 2.0 * alpha * m1_r
+        - 2.0 * beta * m_rm
+        + alpha**2
+        + 2.0 * alpha * beta * m1_m
+        + beta**2 * m2_m
+    )
+    var_pop = (mean_e2 - mean_e**2).clip(lower=0.0)  # fp guard; exact zero stays zero
+    idio = np.sqrt(var_pop * (n21 / (n21 - 1.0)))
+
+    out = pd.DataFrame(
+        {
+            "trade_date": series.index.strftime("%Y-%m-%d"),
+            "ticker": ticker,
+            "idio_vol_21d": idio.reindex(series.index).to_numpy(dtype=float),
+            "correl_spy_252d": correl.reindex(series.index).to_numpy(dtype=float),
+            "ret_21d": ret_21d.to_numpy(dtype=float),
+            "dollar_vol_pctile_21d": float("nan"),
+            _DV_MEAN_COL: dv_mean.to_numpy(dtype=float),
+        }
+    )
+    return out.reset_index(drop=True)
+
+
+def attach_dollar_vol_pctile(frames: Mapping[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Pass 2 — fill ``dollar_vol_pctile_21d`` cross-sectionally, drop the intermediate.
+
+    For each ``trade_date``, the average-rank percentile (``rank / n * 100``)
+    of ``dv_mean_21d`` among ALL roster tickers with a finite value that day.
+    NaN inputs stay NaN. The result is roster-dependent by construction — the
+    R3' version guard is what makes that safe (see module docstring).
+    """
+    if not frames:
+        return {}
+    pool = pd.concat(
+        [f[["trade_date", "ticker", _DV_MEAN_COL]] for f in frames.values()],
+        ignore_index=True,
+    )
+    pool = pool[np.isfinite(pool[_DV_MEAN_COL].to_numpy(dtype=float))]
+    if not pool.empty:
+        pool["pctile"] = (
+            pool.groupby("trade_date")[_DV_MEAN_COL].rank(method="average", pct=True) * 100.0
+        )
+    out: dict[str, pd.DataFrame] = {}
+    for ticker, frame in frames.items():
+        merged = frame.drop(columns=["dollar_vol_pctile_21d"])
+        if pool.empty:
+            merged["dollar_vol_pctile_21d"] = float("nan")
+        else:
+            merged = merged.merge(
+                pool.loc[pool["ticker"] == ticker, ["trade_date", "pctile"]],
+                on="trade_date",
+                how="left",
+            ).rename(columns={"pctile": "dollar_vol_pctile_21d"})
+        out[ticker] = merged[list(OUT_COLUMNS)].reset_index(drop=True)
+    return out
+
+
+def _check_factor_self_consistency(frame: pd.DataFrame) -> None:
+    """Structural tripwire: SPY-vs-SPY must give correl 1 and idio 0 (post warm-up)."""
+    correl = frame["correl_spy_252d"].dropna()
+    idio = frame["idio_vol_21d"].dropna()
+    if len(correl) and not np.allclose(correl, 1.0, atol=1e-6):
+        raise FactorSelfConsistencyError(
+            f"{FACTOR_TICKER} correl_spy_252d deviates from 1.0 "
+            f"(max |dev| = {float(np.max(np.abs(correl - 1.0))):.3e}) — the factor join "
+            f"or the estimator is broken; nothing may publish."
+        )
+    if len(idio) and not np.allclose(idio, 0.0, atol=1e-6):
+        raise FactorSelfConsistencyError(
+            f"{FACTOR_TICKER} idio_vol_21d deviates from 0.0 "
+            f"(max = {float(np.max(np.abs(idio))):.3e}) — the regression residuals are "
+            f"broken; nothing may publish."
+        )
+
+
+def month_table(frame: pd.DataFrame) -> pa.Table:
+    """Published-partition arrow table (pinned physical types)."""
+    return pa.Table.from_pandas(
+        frame[list(OUT_COLUMNS)], schema=_OUT_ARROW_SCHEMA, preserve_index=False
+    )
+
+
+# --------------------------------------------------------------------------
+# Done records (sidecar-only resume)
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class TickerDoneRecord:
+    """Per-ticker publish-progress record under the staging dir; the ONLY resume signal.
+
+    A ticker's publishes are skipped on resume iff ``complete`` AND the window
+    AND the derivation version match. Features are recomputed for the full
+    roster either way (the cross-sectional percentile needs every name); the
+    byte-identity guard makes any republish idempotent.
+    """
+
+    ticker: str
+    derivation_version: int
+    start_month: str  # "YYYY-MM"
+    end_month: str
+    months: dict[str, dict[str, int]] = field(default_factory=dict)  # "YYYY-MM" -> counts
+    months_absent: list[str] = field(default_factory=list)
+    complete: bool = False
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "ticker": self.ticker,
+                "derivation_version": self.derivation_version,
+                "start_month": self.start_month,
+                "end_month": self.end_month,
+                "months": self.months,
+                "months_absent": self.months_absent,
+                "complete": self.complete,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+
+    @classmethod
+    def load(cls, path: Path) -> TickerDoneRecord:
+        d = json.loads(path.read_text())
+        return cls(
+            ticker=d["ticker"],
+            derivation_version=int(d["derivation_version"]),
+            start_month=d["start_month"],
+            end_month=d["end_month"],
+            months=d.get("months", {}),
+            months_absent=list(d.get("months_absent", [])),
+            complete=bool(d.get("complete", False)),
+        )
+
+    def save(self, staging_root: Path) -> None:
+        staging_root.mkdir(parents=True, exist_ok=True)
+        path = staging_root / f"{self.ticker}.json"
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(self.to_json())
+        os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------
+# Publish (R3' version guard) + coverage manifest
+# --------------------------------------------------------------------------
+
+
+def _is_missing_key_error(exc: Exception) -> bool:
+    code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+    return code in ("NoSuchKey", "404", "NotFound")
+
+
+def load_recorded_versions(
+    client: Any, *, bucket: str, budget: S3Budget
+) -> dict[tuple[str, int, int], int]:
+    """(ticker, yyyy, mm) -> derivation_version from the coverage manifest (absent -> {})."""
+    try:
+        budget.charge(requests=1)
+        body = client.get_object(Bucket=bucket, Key=UNDERLYING_FEATURES_MANIFEST_KEY)["Body"].read()
+        budget.charge(requests=0, nbytes=len(body))
+    except Exception as exc:
+        if _is_missing_key_error(exc):
+            return {}
+        raise
+    df = pd.read_parquet(io.BytesIO(body))
+    return {
+        (str(t), int(y), int(m)): int(v)
+        for t, y, m, v in zip(
+            df["ticker"], df["yyyy"], df["mm"], df["derivation_version"], strict=True
+        )
+    }
+
+
+def _publish_partition(
+    client: Any,
+    *,
+    bucket: str,
+    prefix_base: str,
+    partition: MonthPartition,
+    frame: pd.DataFrame,
+    budget: S3Budget,
+    derivation_version: int,
+    recorded_versions: dict[tuple[str, int, int], int],
+    local_mirror: Path | None,
+) -> str:
+    """Publish one underlying_features MonthPartition under the R3' guard.
+
+    Returns ``"published"`` or ``"byte_identical"``. Raises
+    :class:`DerivationVersionError` when the S3 object exists with different
+    bytes and ``derivation_version`` does not exceed the recorded version —
+    a silent re-derivation is never allowed.
+    """
+    table = month_table(frame)
+    sink = io.BytesIO()
+    pq.write_table(table, sink)
+    blob = sink.getvalue()
+    manifest = build_manifest(
+        source="underlying_features",
+        ticker=partition.ticker,
+        year=partition.year,
+        month=partition.month,
+        df=frame,
+        parquet_bytes=blob,
+    )
+    data_key = partition.s3_key(prefix_base)
+    key3 = (partition.ticker, partition.year, partition.month)
+    recorded = recorded_versions.get(key3)
+    status = "published"
+
+    if recorded is not None:
+        if recorded > derivation_version:
+            raise DerivationVersionError(
+                f"{data_key}: manifest records derivation_version={recorded} > requested "
+                f"{derivation_version} — refusing to downgrade a re-derived partition (R3')."
+            )
+        budget.charge(requests=1)
+        try:
+            head = client.head_object(Bucket=bucket, Key=data_key)
+        except Exception as exc:
+            if not _is_missing_key_error(exc):
+                raise
+            head = None
+        if head is not None:
+            etag = str(head.get("ETag", "")).strip('"')
+            # put_object writes always carry the plain-MD5 ETag; an
+            # unverifiable (multipart) ETag is treated as "differs" — the safe
+            # direction under R3'.
+            if etag == hashlib.md5(blob).hexdigest():
+                status = "byte_identical"
+            elif derivation_version > recorded:
+                logger.warning(
+                    "underlying_features: RE-DERIVING %s v%d -> v%d (bytes differ; explicit "
+                    "version bump authorises the overwrite)",
+                    data_key,
+                    recorded,
+                    derivation_version,
+                )
+            else:
+                raise DerivationVersionError(
+                    f"{data_key}: exists with different bytes at derivation_version="
+                    f"{recorded}; overwriting requires --derivation-version > {recorded} "
+                    f"(R3' — re-derivation is an explicit, logged event, never silent; "
+                    f"a roster change is a re-derivation)."
+                )
+
+    if status == "published":
+        man_blob = manifest.to_json().encode()
+        budget.charge(requests=1, nbytes=len(blob))
+        client.put_object(Bucket=bucket, Key=data_key, Body=blob)
+        budget.charge(requests=1, nbytes=len(man_blob))
+        client.put_object(
+            Bucket=bucket, Key=partition.s3_key(prefix_base, manifest=True), Body=man_blob
+        )
+    if local_mirror is not None:
+        local = partition.local_path(local_mirror)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        tmp = local.with_suffix(".parquet.tmp")
+        tmp.write_bytes(blob)
+        os.replace(tmp, local)
+    recorded_versions[key3] = derivation_version
+    return status
+
+
+def merge_universe_manifest(
+    client: Any, *, bucket: str, budget: S3Budget, staging_root: Path
+) -> int:
+    """Merge every done-record's coverage rows into the underlying_features manifest.
+
+    Single-writer read-modify-write (the strikes/iv_surface universe-manifest
+    pattern): the GET/PUT pair is atomic per S3 object semantics, and this job
+    is the dataset's only writer. Returns the merged row count.
+    """
+    rows: list[dict[str, Any]] = []
+    for path in sorted(staging_root.glob("*.json")):
+        rec = TickerDoneRecord.load(path)
+        for month_str, counts in sorted(rec.months.items()):
+            yyyy, mm = (int(x) for x in month_str.split("-"))
+            rows.append(
+                {
+                    "ticker": rec.ticker,
+                    "yyyy": yyyy,
+                    "mm": mm,
+                    "n_days": int(counts["n_days"]),
+                    "n_rows": int(counts["n_rows"]),
+                    "derivation_version": rec.derivation_version,
+                }
+            )
+    columns = ["ticker", "yyyy", "mm", "n_days", "n_rows", "derivation_version"]
+    new = pd.DataFrame(rows, columns=columns)
+    try:
+        budget.charge(requests=1)
+        body = client.get_object(Bucket=bucket, Key=UNDERLYING_FEATURES_MANIFEST_KEY)["Body"].read()
+        budget.charge(requests=0, nbytes=len(body))
+        existing = pd.read_parquet(io.BytesIO(body))
+    except Exception as exc:
+        if not _is_missing_key_error(exc):
+            raise
+        existing = pd.DataFrame(columns=columns)
+
+    merged = (
+        pd.concat([existing, new], ignore_index=True)
+        .drop_duplicates(subset=["ticker", "yyyy", "mm"], keep="last")
+        .sort_values(["ticker", "yyyy", "mm"], kind="mergesort")
+        .reset_index(drop=True)
+    )
+    sink = io.BytesIO()
+    merged.to_parquet(sink, index=False)
+    blob = sink.getvalue()
+    budget.charge(requests=1, nbytes=len(blob))
+    client.put_object(Bucket=bucket, Key=UNDERLYING_FEATURES_MANIFEST_KEY, Body=blob)
+    return len(merged)
+
+
+# --------------------------------------------------------------------------
+# Run driver
+# --------------------------------------------------------------------------
+
+
+def _publish_ticker(
+    ticker: str,
+    frame: pd.DataFrame,
+    months: Sequence[tuple[int, int]],
+    *,
+    staging_root: Path,
+    budget: S3Budget,
+    client: Any,
+    bucket: str,
+    prefix_base: str,
+    derivation_version: int,
+    recorded_versions: dict[tuple[str, int, int], int],
+    local_mirror: Path | None,
+) -> dict[str, int]:
+    """Pass 3 — publish one ticker's requested months under the sidecar/version rails."""
+    start_month = f"{months[0][0]:04d}-{months[0][1]:02d}"
+    end_month = f"{months[-1][0]:04d}-{months[-1][1]:02d}"
+
+    done_path = staging_root / f"{ticker}.json"
+    if done_path.exists():
+        prior = TickerDoneRecord.load(done_path)
+        if (
+            prior.complete
+            and prior.derivation_version == derivation_version
+            and prior.start_month == start_month
+            and prior.end_month == end_month
+        ):
+            return {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 1}
+        # Incomplete or re-parameterised: republish, but remember what the
+        # crashed/previous run already published so the R3' guard applies even
+        # before the coverage manifest was merged.
+        for month_str in prior.months:
+            yyyy, mm = (int(x) for x in month_str.split("-"))
+            recorded_versions.setdefault((ticker, yyyy, mm), prior.derivation_version)
+
+    record = TickerDoneRecord(
+        ticker=ticker,
+        derivation_version=derivation_version,
+        start_month=start_month,
+        end_month=end_month,
+    )
+    stats = {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 0}
+    ym = frame["trade_date"].str.slice(0, 7)
+
+    for year, month in months:
+        month_str = f"{year:04d}-{month:02d}"
+        sub = frame.loc[ym == month_str]
+        if sub.empty:  # no bars that month (pre-listing / delisted tail) -> honest absence
+            stats["absent"] += 1
+            record.months_absent.append(month_str)
+            continue
+        sub = sub.sort_values("trade_date", kind="mergesort").reset_index(drop=True)
+        validate_dataframe(sub, "underlying_features")
+        partition = MonthPartition(
+            ticker=ticker, source="underlying_features", year=year, month=month
+        )
+        status = _publish_partition(
+            client,
+            bucket=bucket,
+            prefix_base=prefix_base,
+            partition=partition,
+            frame=sub,
+            budget=budget,
+            derivation_version=derivation_version,
+            recorded_versions=recorded_versions,
+            local_mirror=local_mirror,
+        )
+        stats[status] += 1
+        record.months[month_str] = {
+            "n_days": int(sub["trade_date"].nunique()),
+            "n_rows": len(sub),
+        }
+        record.save(staging_root)
+
+    record.complete = True
+    record.save(staging_root)
+    return stats
+
+
+def run_derivation(
+    months: Sequence[tuple[int, int]],
+    *,
+    tickers: Sequence[str] | None,
+    bars_root: Path,
+    staging_root: Path,
+    budget: S3Budget,
+    derivation_version: int = 1,
+    client_factory: Callable[[], Any] | None = None,
+    bucket: str = CANONICAL_BUCKET,
+    prefix_base: str = "historical",
+    local_mirror: Path | None = None,
+    merge_every: int = 500,
+) -> dict[str, int]:
+    """Derive + publish underlying_features for the roster over ``months``.
+
+    ``tickers=None`` (the ONLY roster a publishing run should use) derives the
+    whole local by-ticker mirror; an explicit allowlist exists for tests and
+    smoke runs — because ``dollar_vol_pctile_21d`` is cross-sectional, a
+    subset roster produces different bytes and the R3' guard will HALT any
+    attempt to overwrite full-roster partitions with it.
+
+    The budget is refused outright above the LOCK-048 am-002 Condition-2
+    ceilings (100k requests / 10 GB) — a mis-parameterised run cannot even
+    start (R4 HALT-never-degrade covers the in-run path).
+    """
+    if list(months) != sorted(months):
+        raise ValueError("months must be chronological")
+    if not months:
+        raise ValueError("months is empty; nothing to derive")
+    if budget.max_requests > MAX_BUDGET_REQUESTS or budget.max_bytes > MAX_BUDGET_UPLOAD_BYTES:
+        raise BudgetCeilingError(
+            f"budget (requests={budget.max_requests}, bytes={budget.max_bytes}) exceeds the "
+            f"LOCK-048 am-002 Condition-2 ceilings ({MAX_BUDGET_REQUESTS} requests / "
+            f"{MAX_BUDGET_UPLOAD_BYTES} bytes) — overruns require operator re-confirmation "
+            f"via a LOCK amendment, not a bigger flag."
+        )
+
+    end_year, end_month_ = months[-1]
+    window_end = (
+        dt.date(end_year + 1, 1, 1) if end_month_ == 12 else dt.date(end_year, end_month_ + 1, 1)
+    ) - dt.timedelta(days=1)
+
+    client = LocalOnlyClient((client_factory or _default_client_factory)())
+    recorded_versions = load_recorded_versions(client, bucket=bucket, budget=budget)
+    roster = (
+        sorted({t.strip().upper() for t in tickers})
+        if tickers is not None
+        else discover_local_bars_tickers(bars_root)
+    )
+    if not roster:
+        raise LocalInputMissingError(
+            f"no local by-ticker bars found under {bars_root} — the operator must mirror "
+            f"the bars lake locally before deriving underlying_features."
+        )
+
+    splits, dividends = _load_corpactions(bars_root)
+    factor = _load_ticker_series(
+        FACTOR_TICKER, bars_root=bars_root, end=window_end, splits=splits, dividends=dividends
+    )
+    if factor is None:
+        raise LocalInputMissingError(
+            f"local bars for the factor ticker {FACTOR_TICKER!r} are missing under "
+            f"{bars_root} — every idio_vol_21d/correl_spy_252d value would be a silent "
+            f"NaN masquerading as warm-up; HALT."
+        )
+    factor_ret = factor["close_adj"].pct_change(fill_method=None)
+
+    logger.info(
+        "underlying_features: deriving %d tickers x %d months (v%d) from local mirror %s",
+        len(roster),
+        len(months),
+        derivation_version,
+        bars_root,
+    )
+
+    # Pass 1 — per-ticker features (full roster ALWAYS; cross-section needs it).
+    frames: dict[str, pd.DataFrame] = {}
+    for ticker in roster:
+        series = _load_ticker_series(
+            ticker, bars_root=bars_root, end=window_end, splits=splits, dividends=dividends
+        )
+        if series is None:
+            continue  # no local bars at all; publish pass records absent months
+        frames[ticker] = compute_ticker_features(ticker, series, factor_ret)
+
+    # Pass 2 — cross-sectional dollar-volume percentile + factor tripwire.
+    frames = attach_dollar_vol_pctile(frames)
+    if FACTOR_TICKER in frames:
+        _check_factor_self_consistency(frames[FACTOR_TICKER])
+
+    # Pass 3 — publish under the sidecar/version/budget rails.
+    totals = {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 0, "tickers": 0}
+    since_merge = 0
+    empty = pd.DataFrame({c: pd.Series(dtype=object) for c in OUT_COLUMNS})
+    for ticker in roster:
+        stats = _publish_ticker(
+            ticker,
+            frames.get(ticker, empty),
+            months,
+            staging_root=staging_root,
+            budget=budget,
+            client=client,
+            bucket=bucket,
+            prefix_base=prefix_base,
+            derivation_version=derivation_version,
+            recorded_versions=recorded_versions,
+            local_mirror=local_mirror,
+        )
+        for k, v in stats.items():
+            totals[k] += v
+        totals["tickers"] += 1
+        since_merge += 1
+        if since_merge >= merge_every:
+            merge_universe_manifest(client, bucket=bucket, budget=budget, staging_root=staging_root)
+            since_merge = 0
+        if totals["tickers"] % 500 == 0:
+            logger.info(
+                "underlying_features: %d/%d tickers done [budget %s]",
+                totals["tickers"],
+                len(roster),
+                budget.snapshot(),
+            )
+    n_manifest = merge_universe_manifest(
+        client, bucket=bucket, budget=budget, staging_root=staging_root
+    )
+    totals["manifest_rows"] = n_manifest
+    logger.info("underlying_features: run complete %s [budget %s]", totals, budget.snapshot())
+    return totals

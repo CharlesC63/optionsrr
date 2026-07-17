@@ -178,6 +178,7 @@ class TestGuards:
             "monies_implied",
             "strikes",
             "summaries",
+            "underlying_features",  # bars-derived (LOCK-048 am-002 A1b)
         }
 
 

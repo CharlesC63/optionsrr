@@ -8,12 +8,20 @@ from pathlib import Path
 import pytest
 
 from scripts.lint_quant_write_scope import (
+    FORBIDDEN_PATTERNS,
     LintError,
     _extract_quant_id_from_ref,
     _load_charter,
     _match_pattern,
     check_files,
 )
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# FORBIDDEN_PATTERNS entries that intentionally match no repo path today
+# (annotated in scripts/lint_quant_write_scope.py). Everything else MUST
+# anchor to a real repo path, or the pattern silently enforces nothing.
+_INTENTIONAL_SHADOW_GUARDS = frozenset({"lib/afml/gates.py"})
 
 
 # ----- pattern matching -----
@@ -127,6 +135,43 @@ def test_operator_class_can_touch_forbidden_paths() -> None:
         "operator",
     )
     assert violations == []
+
+
+@pytest.mark.parametrize("authority_class", ["deterministic", "hybrid", "llm_advisory"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/optionsr/agents/broker/tasty.py",
+        "src/optionsr/contracts.py",
+        # Regression: FORBIDDEN_PATTERNS used to contain only the LOCK-040
+        # shorthand "lib/afml/gates.py", which never matched the real repo
+        # path — so a non-operator quant could write to gates.py unlinted.
+        "src/optionsr/lib/afml/gates.py",
+        # The LOCK-040 §D4 literal shorthand stays blocked as a shadow-path
+        # guard (a diff must not smuggle a copy of gates.py there).
+        "lib/afml/gates.py",
+        "models/registry.yaml",
+        "optionsr_logs/decisions/LOCK-099_foo.md",
+    ],
+)
+def test_every_forbidden_pattern_fires_for_non_operator(path: str, authority_class: str) -> None:
+    violations = check_files([path], ["**"], authority_class)
+    assert any(
+        "FORBIDDEN" in v for v in violations
+    ), f"{path} not rejected for authority_class={authority_class}"
+
+
+def test_forbidden_patterns_anchor_to_real_repo_paths() -> None:
+    """Every FORBIDDEN pattern must match a real repo path (or be an
+    explicitly annotated shadow-path guard) — a typo'd pattern silently
+    disables LOCK-040 §D4 enforcement."""
+    for pattern in FORBIDDEN_PATTERNS:
+        if pattern in _INTENTIONAL_SHADOW_GUARDS:
+            continue
+        base = pattern[:-3] if pattern.endswith("/**") else pattern
+        assert (
+            _REPO_ROOT / base
+        ).exists(), f"FORBIDDEN pattern {pattern!r} matches no real repo path"
 
 
 # ----- _load_charter -----

@@ -128,10 +128,16 @@ _BARE_THRESHOLD_PIN = (
     '"oos_net_stopfill": [-5.0, 30.0, 10.0, -5.0], "status": "ok"}'
 )
 
-# Amended once by PR-DATA-TRUST-048: the artifact gained the deterministic
+# Amended twice. PR-DATA-TRUST-048: the artifact gained the deterministic
 # "coverage" block (registry absent + no runtime tripwire attrs -> status
 # "unknown", covered=true — the fail-safe that keeps burial behaviour
-# identical). Every other byte is the pre-grid pin, unchanged.
+# identical). PR-P1-PER-TRIAL: the artifact gained the additive "per_trial"
+# evidence block (raw per-event net-PnL + event/exit times + unrounded
+# per-trial Sharpe; no gate/ledger consumer — the CampaignResult pin above
+# proves the gate inputs are byte-identical). Amended again by R-8
+# (delisting-mid-hold convention): the artifact gained the "sim_skips"
+# per-window skip-reason counts (empty here — the fake sim skips nothing).
+# Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "correlation_id": "CAMP-GOLDENPIN045",
   "coverage": {
@@ -167,7 +173,55 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
     "2023-07-01",
     "2023-12-31"
   ],
+  "per_trial": {
+    "discovery": {
+      "event_times": [
+        "2023-02-01T00:00:00+00:00",
+        "2023-03-01T00:00:00+00:00",
+        "2023-04-03T00:00:00+00:00",
+        "2023-06-01T00:00:00+00:00"
+      ],
+      "exit_times": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "net_pnls": [
+        -5.0,
+        -5.0,
+        10.0,
+        30.0
+      ],
+      "sharpe_per_event": 0.4522670168666454
+    },
+    "oos": {
+      "event_times": [
+        "2023-08-01T00:00:00+00:00",
+        "2023-09-01T00:00:00+00:00",
+        "2023-10-02T00:00:00+00:00",
+        "2023-11-01T00:00:00+00:00"
+      ],
+      "exit_times": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "net_pnls": [
+        -5.0,
+        30.0,
+        10.0,
+        -5.0
+      ],
+      "sharpe_per_event": 0.4522670168666454
+    }
+  },
   "regime_conditioning": false,
+  "sim_skips": {
+    "discovery": {},
+    "oos": {}
+  },
   "sleeve_id": "SIM-golden",
   "structure": "iron_condor",
   "structure_params": {
