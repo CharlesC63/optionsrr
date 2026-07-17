@@ -997,8 +997,9 @@ class EdgeCampaignRunner:
 
         No-op when ``shift == 0`` (t+0 datasets). A priced row whose entry has no
         recorded signal (should not happen — every entry came from a signal) is
-        left unchanged so it drops out of the downstream signal-keyed merge
-        rather than corrupting a date.
+        DROPPED: the downstream signal-keyed merge (``_series``) is a LEFT join
+        on the priced frame, so a kept row would survive it as a phantom
+        zero-edge event stamped with the wrong (entry) date.
         """
         import pandas as pd
 
@@ -1006,12 +1007,15 @@ class EdgeCampaignRunner:
             return pnl_df
         out = pnl_df.copy()
         restored: list[Any] = []
+        keep: list[bool] = []
         for _i, row in out.iterrows():
             tk = str(row["ticker"]).upper()
             entry = pd.Timestamp(row["trade_date"]).date()
-            restored.append(signal_by_entry.get((tk, entry), entry))
+            signal = signal_by_entry.get((tk, entry))
+            keep.append(signal is not None)
+            restored.append(signal if signal is not None else entry)
         out["trade_date"] = restored
-        return out
+        return out[keep]
 
     def _series(self, triggers: Any, pnl_df: Any) -> tuple[list[float], list[float], list[Any]]:
         """Join priced events back to their edge magnitude; return aligned series."""

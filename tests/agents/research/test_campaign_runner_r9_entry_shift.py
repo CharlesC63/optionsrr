@@ -108,3 +108,46 @@ def test_restore_signal_dates_is_noop_when_unshifted() -> None:
     pnl = pd.DataFrame({"ticker": ["SPY"], "trade_date": [dt.date(2023, 2, 3)], "net_pnl": [1.0]})
     out = EdgeCampaignRunner._restore_signal_dates(pnl, 0, {})
     assert list(out["trade_date"]) == [dt.date(2023, 2, 3)]
+
+
+def test_restore_signal_dates_drops_entries_with_no_recorded_signal(tmp_path: Path) -> None:
+    # Two priced rows: one whose entry maps back to a recorded signal, one with
+    # NO recorded signal. The unmapped row must be DROPPED — the downstream
+    # merge (_series) is a LEFT join on the priced frame, so keeping it would
+    # manufacture a phantom edge-0.0 event stamped with the entry date.
+    pnl = pd.DataFrame(
+        {
+            "ticker": ["SPY", "SPY"],
+            "trade_date": [dt.date(2023, 2, 3), dt.date(2023, 2, 10)],
+            "net_pnl": [1.0, -1.0],
+        }
+    )
+    signal_by_entry = {("SPY", dt.date(2023, 2, 3)): dt.date(2023, 2, 2)}
+    restored = EdgeCampaignRunner._restore_signal_dates(pnl, 1, signal_by_entry)
+
+    # The legitimate row is restored to its signal date and otherwise untouched.
+    assert list(restored["trade_date"]) == [dt.date(2023, 2, 2)]
+    assert list(restored["net_pnl"]) == [1.0]
+    # The unmapped row contributes NO event: neither its entry date nor an
+    # entry-dated leftover survives.
+    assert len(restored) == 1
+    assert dt.date(2023, 2, 10) not in list(restored["trade_date"])
+
+    # And through the signal-keyed merge: exactly one event, carrying the real
+    # edge — no phantom zero-edge event inflates the event count.
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_iv_loader,
+        chain_loader=lambda _t, _d: None,
+        underlying_loader=lambda _t, _d: None,
+        binom_test=lambda _k, _n, _p: 0.04,
+        artifact_dir=tmp_path / "art",
+    )
+    triggers = pd.DataFrame(
+        {"ticker": ["SPY"], "trade_date": [dt.date(2023, 2, 2)], "_edge": [42.0]}
+    )
+    net_pnls, edges, event_times = runner._series(triggers, restored)
+    assert net_pnls == [1.0]
+    assert edges == [42.0]
+    assert [t.date() for t in event_times] == [dt.date(2023, 2, 2)]
