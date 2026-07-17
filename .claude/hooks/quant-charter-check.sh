@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # LOCK-040 — Per-quant charter lint hook. Runs the charter lint on every
-# staged ``quants/<quant_id>/charter.md`` file. Block commits whose charters
+# staged ``quants/<quant_id>/charter.yaml`` (canonical, LOCK-041 §D5 —
+# the same file write_scope enforcement reads) or legacy
+# ``quants/<quant_id>/charter.md`` file. Block commits whose charters
 # fail validation.
 #
 # Install as a pre-commit hook (per-clone, opt-in until central wiring lands):
@@ -18,7 +20,7 @@
 set -eu
 
 STAGED_CHARTERS="$(git diff --cached --name-only --diff-filter=AM 2>/dev/null \
-    | grep -E '^quants/[a-z][a-z0-9_]*/charter\.md$' || true)"
+    | grep -E '^quants/[a-z][a-z0-9_]*/charter\.(md|yaml)$' || true)"
 
 if [ -z "$STAGED_CHARTERS" ]; then
     exit 0

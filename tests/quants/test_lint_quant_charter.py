@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
-from textwrap import dedent
 
 import pytest
 
@@ -88,11 +87,7 @@ def _write_charter(
         f"read_scope: {read_scope}",
         f"artifact_kinds: {artifact_kinds}",
     ]
-    fm_lines = [
-        line
-        for line in fm_lines
-        if not any(line.startswith(f"{k}:") for k in skip_keys)
-    ]
+    fm_lines = [line for line in fm_lines if not any(line.startswith(f"{k}:") for k in skip_keys)]
     if extra_frontmatter:
         for k, v in extra_frontmatter.items():
             fm_lines.append(f"{k}: {v}")
@@ -127,9 +122,7 @@ def test_valid_hybrid(tmp_path: Path) -> None:
 # D9.3 — valid llm_advisory
 # ---------------------------------------------------------------------------
 def test_valid_llm_advisory(tmp_path: Path) -> None:
-    path = _write_charter(
-        tmp_path, "soft_observer", authority_class="llm_advisory"
-    )
+    path = _write_charter(tmp_path, "soft_observer", authority_class="llm_advisory")
     lint_charter(path)
 
 
@@ -137,9 +130,7 @@ def test_valid_llm_advisory(tmp_path: Path) -> None:
 # D9.4 — invalid authority class
 # ---------------------------------------------------------------------------
 def test_invalid_authority_class(tmp_path: Path) -> None:
-    path = _write_charter(
-        tmp_path, "bad_class", authority_class="omniscient"
-    )
+    path = _write_charter(tmp_path, "bad_class", authority_class="omniscient")
     with pytest.raises(CharterLintError, match="authority_class invalid"):
         lint_charter(path)
 
@@ -235,9 +226,142 @@ def test_llm_advisory_out_of_scope(tmp_path: Path) -> None:
 def test_quant_id_must_match_parent(tmp_path: Path) -> None:
     path = _write_charter(tmp_path, "mismatch_a")
     # Hack: rewrite frontmatter quant_id to a value that doesn't match parent
-    text = path.read_text().replace(
-        "quant_id: mismatch_a", "quant_id: mismatch_b"
-    )
+    text = path.read_text().replace("quant_id: mismatch_a", "quant_id: mismatch_b")
     path.write_text(text)
     with pytest.raises(CharterLintError, match="does not match parent directory"):
         lint_charter(path)
+
+
+# ---------------------------------------------------------------------------
+# Canonical charter.yaml (LOCK-041 §D5 template schema) — the artifact that
+# write_scope enforcement (scripts/lint_quant_write_scope.py, the pre-commit
+# hook, and CI) actually reads.
+# ---------------------------------------------------------------------------
+def _write_yaml_charter(
+    tmp_path: Path,
+    quant_id: str,
+    *,
+    authority_class: str = "llm_advisory",
+    write_scope: list[str] | None = None,
+    skip_keys: tuple[str, ...] = (),
+) -> Path:
+    if write_scope is None:
+        write_scope = [
+            f"quants/{quant_id}/**",
+            f"optionsr_logs/memos/{quant_id}/**",
+            f"optionsr_logs/soft_signals/{quant_id}/**",
+        ]
+    lines = [
+        "lock_id: LOCK-041",
+        f'quant_id: "{quant_id}"',
+        f"authority_class: {authority_class}",
+        'created_at: "2026-07-08T23:32:07Z"',
+        'lock_ref: "LOCK-041"',
+        'charter_version: "1.1"',
+        'owner: "Charles Lyding (operator)"',
+        "write_scope:",
+        *[f'  - "{p}"' for p in write_scope],
+    ]
+    lines = [line for line in lines if not any(line.startswith(f"{k}:") for k in skip_keys)]
+    qdir = tmp_path / "quants" / quant_id
+    qdir.mkdir(parents=True, exist_ok=True)
+    path = qdir / "charter.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_valid_yaml_charter_template_shape(tmp_path: Path) -> None:
+    # Mirrors quants/_template/charter.yaml.template (and the instantiated
+    # hermes charter on branch quant/hermes) — must lint clean.
+    path = _write_yaml_charter(tmp_path, "hermes")
+    lint_charter(path)  # must not raise
+
+
+def test_yaml_charter_missing_required_key(tmp_path: Path) -> None:
+    path = _write_yaml_charter(tmp_path, "keyless", skip_keys=("lock_ref",))
+    with pytest.raises(CharterLintError, match="missing required keys"):
+        lint_charter(path)
+
+
+def test_yaml_charter_invalid_authority_class(tmp_path: Path) -> None:
+    path = _write_yaml_charter(tmp_path, "bad_class_yaml", authority_class="omniscient")
+    with pytest.raises(CharterLintError, match="authority_class invalid"):
+        lint_charter(path)
+
+
+def test_yaml_charter_gates_real_path_forbidden(tmp_path: Path) -> None:
+    path = _write_yaml_charter(
+        tmp_path,
+        "gate_grabber",
+        authority_class="hybrid",
+        write_scope=[
+            "quants/gate_grabber/**",
+            "quants/gate_grabber/notes/llm/**",
+            "src/optionsr/lib/afml/gates.py",  # FORBIDDEN (real path)
+        ],
+    )
+    with pytest.raises(CharterLintError, match="forbidden for 'hybrid'"):
+        lint_charter(path)
+
+
+def test_yaml_charter_gates_lock040_alias_forbidden(tmp_path: Path) -> None:
+    path = _write_yaml_charter(
+        tmp_path,
+        "alias_grabber",
+        authority_class="deterministic",
+        write_scope=[
+            "quants/alias_grabber/**",
+            "lib/afml/gates.py",  # FORBIDDEN (LOCK-040 §D4 literal shorthand)
+        ],
+    )
+    with pytest.raises(CharterLintError, match="forbidden for 'deterministic'"):
+        lint_charter(path)
+
+
+# ---------------------------------------------------------------------------
+# Regression — the gates.py alias in _FORBIDDEN_FOR_DET_HYB used to read
+# "lib/optionsr/afml/gates.py", which matched neither the real repo path nor
+# the LOCK-040 §D4 shorthand, so a charter.md claiming the shorthand passed.
+# ---------------------------------------------------------------------------
+def test_md_charter_gates_lock040_alias_forbidden(tmp_path: Path) -> None:
+    path = _write_charter(
+        tmp_path,
+        "md_alias_grabber",
+        authority_class="deterministic",
+        write_scope=[
+            "quants/md_alias_grabber/**",
+            "lib/afml/gates.py",  # FORBIDDEN (LOCK-040 §D4 literal shorthand)
+        ],
+    )
+    with pytest.raises(CharterLintError, match="forbidden for 'deterministic'"):
+        lint_charter(path)
+
+
+def test_md_charter_gates_real_path_forbidden(tmp_path: Path) -> None:
+    path = _write_charter(
+        tmp_path,
+        "md_gate_grabber",
+        authority_class="deterministic",
+        write_scope=[
+            "quants/md_gate_grabber/**",
+            "src/optionsr/lib/afml/gates.py",  # FORBIDDEN (real path)
+        ],
+    )
+    with pytest.raises(CharterLintError, match="forbidden for 'deterministic'"):
+        lint_charter(path)
+
+
+# ---------------------------------------------------------------------------
+# Pattern reality — every _FORBIDDEN_FOR_DET_HYB entry must anchor to a real
+# repo path, except entries explicitly annotated as intentional aliases.
+# ---------------------------------------------------------------------------
+_INTENTIONAL_ALIASES = frozenset({"lib/afml/gates.py"})
+
+
+def test_forbidden_patterns_anchor_to_real_repo_paths() -> None:
+    for prefix in _mod._FORBIDDEN_FOR_DET_HYB:
+        if prefix in _INTENTIONAL_ALIASES:
+            continue
+        assert (
+            _REPO_ROOT / prefix.rstrip("/")
+        ).exists(), f"forbidden prefix {prefix!r} matches no real repo path"

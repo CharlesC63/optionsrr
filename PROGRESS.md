@@ -10526,3 +10526,107 @@ incl. effective-N LOCK am, un-parked tests, Lucky-Factors gate,
 replication step, ML-activation checklist, governance hygiene) → Phase F
 GATE 5 exit. Critical path: 0.1+0.2 (minutes) → A-Day-1 (~1d) → arm.
 Open-decisions ledger embedded with defaults-if-silent.
+
+## 2026-07-16 — SESSION-11 — Phase 0 rulings COLLECTED + am-002 RATIFIED; Phase A Day-1 + Phase B build waves LAUNCHED
+
+- Bootstrap per SESSION-10 handoff: CLAUDE.md items 1-7, RESEARCH_COMPLETE
+  directive, CONSOLIDATED_PLAN in full, HANDOFF §SESSION-10. main clean at
+  56cf4e1 → now 7e0011f.
+- **Phase 0 rulings collected from the operator (in-session):**
+  - 0.1 **LOCK-048 amendment 002 v2 RATIFIED** — operator selected "ratify
+    now"; hand-commit executed on explicit direction (`b7e147c`: moved from
+    `_staging/`, status line updated, manifest hash appended — the
+    LOCK-030 am-001 precedent). Phase B unlocked.
+  - 0.2a/P-4/P-5 delegated to agent recommendation ("what do you
+    recommend"): **arm-now** (A-Day-1 → C1 → literal GATE 4 ack; hardening
+    parallel), **P-4 accept LOCK-035 + document** (E1 empirical Var[SR] is
+    the principled upgrade), **P-5 keep BH + written PRDS rationale**.
+    0.3 default applied: regime_v0_1_0 exempting note. ΔOI stays capped.
+  - Rulings staged durably for operator hand-commit:
+    `optionsr_logs/decisions/_staging/PHASE0_RULINGS_2026-07-16_DRAFT.md`
+    (`7e0011f`). No arming authority granted or implied.
+- **Phase A Day-1 workflow launched** (6 pipelines, isolated worktrees,
+  build → adversarial verify → fix; PRs for operator merge): P-1 per-trial
+  persistence (net-PnL + event-time arrays + unrounded SR into campaign
+  artifacts), R5 board audits_dir repo-anchor + loop.py narrative +
+  promote_fn assert, R1 write-scope FORBIDDEN_PATTERNS path typo + charter
+  lint unification, R6 _restore_signal_dates phantom zero-edge drop, R-8
+  delisting-mid-hold convention (investigate → pin + disclose), A6
+  sigma_trial baseline (evidence + re-runnable script).
+- **Phase B workflow launched in parallel** (3 pipelines; CODE PRs only,
+  no jobs run, no network ingest): B1 iv_surface v2 (am-002 A1 column set
+  with binding ROLES, pinned estimator spec IV_SURFACE_V2_SPEC.md,
+  versioned manifest bump, borrow_30d from vendor SMV financing fields),
+  B2 underlying_features (idio_vol_21d anchor + correl/ret/dollar-vol
+  pctile, bars 2016-07+), B3 free-source mirrors (SEC 8-K Item 2.02
+  earnings index, EDGAR security master PIT snapshots, FRED, CBOE, FINRA,
+  Form 4/13F) under the reader-enforced R9' publication-time rail.
+- Next: review workflow results → hand the operator the PR merge queue →
+  Phase C build (P3.1 arming per amendment-2 SKIPPED_DRY guard; sequenced
+  after R5 merges — loop.py overlap). Arm ONLY on the operator's literal
+  `proceed GATE 4 daily`. NOT ARMED.
+
+## 2026-07-17 — SESSION-11 (cont.) — build waves COMPLETE: 10 verified PRs open; NOT ARMED
+
+- Spend-limit interruption mid-wave: Phase A lost one verify, Phase B lost all
+  three builders (~615k tokens of uncommitted drafts). Recovery: Phase A
+  resumed from workflow cache (11 cached, 1 re-run); Phase B relaunched with
+  salvage pointers to the dead worktrees — drafts line-by-line re-reviewed by
+  the new builders, four real defects fixed during salvage.
+- **Phase A Day-1: all six PRs adversarially verified, ZERO blocking issues:**
+  #242 (R6 phantom zero-edge drop), #243 (R5 audits_dir anchor + held-record
+  promote_fn guard + loop narrative), #244 (A6 sigma_trial), #245 (R1 LOCK-040
+  §D4 gates.py lint-typo enforcement hole + charter.yaml lint unification),
+  #246 (P-1 per-trial persistence), #247 (R-8 delisting convention: sims
+  already fail-loud-skip; runner now surfaces sim_skips into artifacts + A1
+  known-debt disclosure).
+- **A6 finding:** the plan's ~16-trial premise was wrong — only 2 metric-
+  bearing gate_result events exist in the activity ledger (the other 14
+  manifest increments logged no per-trial Sharpe). sigma_trial baseline =
+  INSUFFICIENT DATA (measured 71.5 on n=2, dominated by one degenerate
+  board-blocked trial; 0.5-escalation correctly NOT triggered). D3
+  adjudication waits on P-1 artifacts accumulating.
+- **Phase B (am-002 build): #251 B1 iv_surface v2** (10 columns + binding
+  ROLES fail-closed registry + IV_SURFACE_V2_SPEC.md estimator pin +
+  version-3 manifest bump + code-enforced am-002 ceilings; approved, 0
+  blockers), **#249 B2 underlying_features** (idio_vol_21d anchor +
+  correl/ret/dollar-vol-pctile, chartered-writer rails; approved, 0
+  blockers), **#248 B3 free mirrors** (6 sources + reader-enforced R9'
+  publication-time rail + AST-based R8 isolation guard; 2 REAL blockers found
+  by adversarial review — 13F units cutover keyed to period_of_report instead
+  of the 2023-01-03 filing-acceptance basis; 13F put/call merged into equity
+  positions — both fixed in 991ef35; independent re-verify in flight).
+- **Phase C: #250 C1 arming machinery** (approved, 0 blockers): dry_guard.py
+  amendment-2 two-condition semantics (SKIPPED_DRY only on no-coverage-advance
+  AND 3 consecutive zero-novel COMPLETED cycles), CYCLES_LEDGER coverage_asof/
+  novel_admits tokens, launchd plist template (RunAtLoad=false, caffeinate -i),
+  arm_research_loop.sh hard-gated on the literal --operator-ack "proceed GATE 4
+  daily". FIRST-TICK-MUST-RUN proven read-only against PRODUCTION coverage/
+  ledger/prereg state. launchctl confirmed empty. Merge AFTER #243 (disjoint
+  run_loop_cycle.py hunks).
+- Known follow-ups pinned from advisories: loop tests exercise the real
+  dry-guard unstubbed (will flip to SKIPPED_DRY branch when the well actually
+  runs dry — needs an autouse stub before then); rr25_30d == -skew_30d
+  sign-twin not expressible in the alias registry (manual prereg-review check,
+  spec §3.11); iv_surface_v2 docstring says GiB where code enforces decimal GB;
+  'diagnostic' fifth role class for event_kink_days (stricter than
+  conditioner) to note in next LOCK housekeeping; old research-loop plist
+  .disabled + autonomous_loop.md doc drift.
+- Worktrees cleaned (11 build/salvage/review worktrees removed); local
+  feature branches deleted (all pushed to origin with open PRs).
+- MERGE QUEUE (operator): #242 → #243 → #244 → #245 → #246 → #247 → #250
+  (after #243) → #249 → #251 → #248 (after re-verify lands). Then post-merge
+  operator jobs (B1 --validate-only then publish, B2 derive, B3 mirror
+  fetches), then the literal `proceed GATE 4 daily`. NOT ARMED.
+
+## 2026-07-17 — SESSION-11 (cont. 2) — #248 re-verify PASSED; full 10-PR queue GREEN
+
+Independent adversarial re-review of the B3 fix commit 991ef35: both 13F
+blockers GENUINELY FIXED (units cutover keyed to the ET filing-acceptance
+date, exactly 2023-01-03, boundary-tested both sides incl. the UTC/ET edge;
+put_call in the form13f schema + PK + groupby with `or ""` so absent putCall
+cannot be dropped by groupby(dropna=True)); form4 joint-owner attribution
+sound; new-defect sweep of the whole fix diff clean; 56/56 mirrors tests
+pass; no AI trailers. #248 hold LIFTED — the complete merge queue
+(#242→#243→#244→#245→#246→#247→#250-after-#243→#249→#251→#248) is verified
+green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
