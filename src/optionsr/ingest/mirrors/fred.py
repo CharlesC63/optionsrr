@@ -1,4 +1,4 @@
-"""FRED market-observed series mirror, vintage-stamped (LOCK-048 am-002 A2 #3).
+"""FRED market-observed series mirror, vintage-stamped (LOCK-048 am-002 A2 v1).
 
 Real source (operator-run fetch; documented for the operator — this module
 performs NO network I/O): the FRED/ALFRED observations API::

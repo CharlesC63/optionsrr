@@ -1,4 +1,4 @@
-"""CBOE volatility index daily histories (LOCK-048 am-002 A2 #4).
+"""CBOE volatility index daily histories (LOCK-048 am-002 A2 v1).
 
 VIX / VIX3M / VVIX / SKEW full daily histories from CBOE's free CDN
 (operator-run fetch; documented for the operator — this module performs NO

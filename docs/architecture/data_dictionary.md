@@ -325,14 +325,17 @@ condition-2 pin — 100k S3 requests / 10 GB up
 | `cboe_index` | month | index trade date | event date 23:59:59 ET→UTC (same-evening publication pin) | `index_symbol` ∈ {VIX, VIX3M, VVIX, SKEW}, OHLC |
 | `finra_regsho` | month | trade date | event date 23:59:59 ET→UTC (published same evening) | `ticker`, `short_volume`, `short_exempt_volume`, `total_volume`, `market` |
 | `finra_short_interest` | month | settlement date | FINRA **dissemination date** (REQUIRED operator input; ~T+2wks) 23:59:59 ET→UTC | `ticker`, `short_interest_shares`, `avg_daily_volume`, `days_to_cover` |
-| `finra_ats` | month | week start date | FINRA publication date (REQUIRED; 2/4-week tier delay) 23:59:59 ET→UTC | `ticker`, `total_weekly_shares`, `total_weekly_trades`, `tier` |
-| `form4` | month | insider transaction date | filing `<ACCEPTANCE-DATETIME>` ET→UTC (up to T+2bd after the trade) | `issuer_cik`, `issuer_ticker`, `reporting_owner_cik`, `txn_seq` (PK ordinal within the filing), `transaction_code`, `acquired_disposed`, `shares`, `price_per_share`, `is_derivative` |
-| `form13f` | month | quarter end (period of report) | filing `<ACCEPTANCE-DATETIME>` ET→UTC (up to 45d after quarter end) | `manager_cik`, `cusip`, `value_usd` (pinned 2023 thousands→dollars cutover), `shares`, `share_type` |
+| `finra_ats` | month | week start date | FINRA publication date (REQUIRED; 2/4-week tier delay) 23:59:59 ET→UTC | `ticker`, `total_weekly_shares`, `total_weekly_trades`, `tier` — **issue-level aggregates only**: feed the `weeklySummary` dataset; the per-venue ATS/MPID breakdown is deliberately out of scope for the pinned schema (its grain collides on the PK and would need a further amendment) |
+| `form4` | month | insider transaction date | filing `<ACCEPTANCE-DATETIME>` ET→UTC (up to T+2bd after the trade) | `issuer_cik`, `issuer_ticker`, `reporting_owner_cik`, `txn_seq` (transaction ordinal within the filing), `transaction_code`, `acquired_disposed`, `shares`, `price_per_share`, `is_derivative` — joint filings emit **one row per (reporting owner, transaction)** (PK `(accession, reporting_owner_cik, txn_seq)`); issuer-level share sums must dedupe on `(accession, txn_seq)` first |
+| `form13f` | month | quarter end (period of report) | filing `<ACCEPTANCE-DATETIME>` ET→UTC (up to 45d after quarter end) | `manager_cik`, `cusip`, `value_usd` (thousands→dollars cutover keyed to the **acceptance instant ≥ 2023-01-03 ET**, never `periodOfReport` — Q4-2022-period reports and post-cutover amendments are already dollars), `shares`, `share_type`, `put_call` (`""`/`Put`/`Call` — options list under the underlying's CUSIP, so this is the only column separating stock from calls/puts; never aggregate across it) |
 
 - **Security-master point-in-time rule:** each mirror run appends one dated snapshot;
   readers use `MirrorReader.load_security_master(as_of)` = latest
   `snapshot_date ≤ t`, with the row-level rail still applied on top. Never join the
-  latest snapshot retroactively.
+  latest snapshot retroactively. `load_security_master` can return an **empty** frame
+  (when the only date-eligible snapshot was itself published after `as_of`); consumers
+  must treat empty as **"no data knowable at t"**, never as "no listings" — it is a
+  conservative rail cut, not a statement about the universe.
 - **Consumption basis:** as with the rest of the lake, EOD-published data enters
   features at t+1 (R9); the rail makes that mechanical rather than doctrinal.
 - Column sets are pinned in `optionsr.ingest.mirrors.schemas.MIRROR_SOURCES`; additions

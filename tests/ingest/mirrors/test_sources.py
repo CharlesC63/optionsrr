@@ -378,6 +378,26 @@ def test_form4_identical_size_transactions_at_different_prices_both_kept() -> No
     assert sorted(frame["price_per_share"].tolist()) == [185.64, 186.10]
 
 
+def test_form4_joint_filing_attributes_every_reporting_owner() -> None:
+    # Joint Form 4s (fund + GP filing together) carry multiple reportingOwner
+    # blocks; each owner gets a row per transaction (PK includes the owner
+    # CIK), so no transaction is misattributed to the first owner only.
+    joint = _FORM4_XML.replace(
+        "</reportingOwner>",
+        """</reportingOwner>
+  <reportingOwner>
+    <reportingOwnerId><rptOwnerCik>0001214157</rptOwnerCik></reportingOwnerId>
+  </reportingOwner>""",
+    )
+    accepted = pd.Timestamp("2024-01-16 18:05:00", tz="America/New_York")
+    frame = sec_ownership.normalize_form4([("0001214156-24-000001", joint, accepted)])
+    validate_mirror_frame(frame, "form4")
+    assert len(frame) == 2  # one transaction x two owners
+    assert sorted(frame["reporting_owner_cik"].tolist()) == [1214156, 1214157]
+    assert frame["txn_seq"].tolist() == [0, 0]  # SAME economic transaction
+    assert frame["shares"].tolist() == [10000.0, 10000.0]
+
+
 _13F_XML = """<?xml version="1.0"?>
 <informationTable xmlns="http://www.sec.gov/edgar/document/thirteenf/informationtable">
   <infoTable>
@@ -412,10 +432,12 @@ def test_13f_aggregates_split_positions_and_stamps_acceptance() -> None:
     assert row["event_date"] == "2023-12-31"  # quarter end
     assert row["published_at"] == accepted  # the 45-day-later filing instant
     assert row["shares"] == 15000.0
-    assert row["value_usd"] == 2775000.0  # post-2023 period: already dollars
+    assert row["value_usd"] == 2775000.0  # filed post-cutover: already dollars
+    assert row["put_call"] == ""  # long position — no putCall element
 
 
-def test_13f_pre_2023_values_scale_from_thousands() -> None:
+def test_13f_pre_2023_filings_scale_from_thousands() -> None:
+    # Accepted 2021-02-12 — before the 2023-01-03 EDGAR cutover -> thousands.
     frame = sec_ownership.normalize_13f(
         _13F_XML,
         accession="0000909012-20-000001",
@@ -424,6 +446,102 @@ def test_13f_pre_2023_values_scale_from_thousands() -> None:
         published_at=pd.Timestamp("2021-02-12 12:00:00", tz="UTC"),
     )
     assert frame.iloc[0]["value_usd"] == 2775000.0 * 1000
+
+
+def test_13f_units_cutover_keys_on_acceptance_not_period() -> None:
+    # The SEC whole-dollar change (EDGAR release of 2023-01-03) governs
+    # FILINGS from that date. The period-ending-2022-12-31 reports were due
+    # 2023-02-13 and FILED IN WHOLE DOLLARS — keying on periodOfReport would
+    # inflate every Q4-2022 holding by 1000x.
+    q4_2022 = sec_ownership.normalize_13f(
+        _13F_XML,
+        accession="0000909012-23-000045",
+        manager_cik=909012,
+        period_of_report=dt.date(2022, 12, 31),
+        published_at=pd.Timestamp("2023-02-14 10:00:00", tz="America/New_York"),
+    )
+    assert q4_2022.iloc[0]["value_usd"] == 2775000.0  # NOT scaled
+
+    # A 13F-HR/A amendment to a PRE-2023 period filed after the cutover is
+    # also whole dollars — the period plays no part in the units decision.
+    amendment = sec_ownership.normalize_13f(
+        _13F_XML,
+        accession="0000909012-23-000099",
+        manager_cik=909012,
+        period_of_report=dt.date(2020, 12, 31),
+        published_at=pd.Timestamp("2023-06-01 09:00:00", tz="America/New_York"),
+    )
+    assert amendment.iloc[0]["value_usd"] == 2775000.0  # NOT scaled
+
+    # Immediately before the cutover instant: still thousands. 2023-01-03
+    # 02:00 UTC is 2023-01-02 21:00 ET — the ET acceptance date decides.
+    before = sec_ownership.normalize_13f(
+        _13F_XML,
+        accession="0000909012-23-000001",
+        manager_cik=909012,
+        period_of_report=dt.date(2022, 9, 30),
+        published_at=pd.Timestamp("2023-01-03 02:00:00", tz="UTC"),
+    )
+    assert before.iloc[0]["value_usd"] == 2775000.0 * 1000
+
+    # First cutover morning (ET): whole dollars.
+    on_cutover = sec_ownership.normalize_13f(
+        _13F_XML,
+        accession="0000909012-23-000002",
+        manager_cik=909012,
+        period_of_report=dt.date(2022, 9, 30),
+        published_at=pd.Timestamp("2023-01-03 08:00:00", tz="America/New_York"),
+    )
+    assert on_cutover.iloc[0]["value_usd"] == 2775000.0
+
+
+_13F_PUTCALL_XML = """<?xml version="1.0"?>
+<informationTable xmlns="http://www.sec.gov/edgar/document/thirteenf/informationtable">
+  <infoTable>
+    <nameOfIssuer>APPLE INC</nameOfIssuer>
+    <cusip>037833100</cusip>
+    <value>1850000</value>
+    <shrsOrPrnAmt><sshPrnamt>10000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>APPLE INC</nameOfIssuer>
+    <cusip>037833100</cusip>
+    <value>92500</value>
+    <shrsOrPrnAmt><sshPrnamt>5000</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+    <putCall>Call</putCall>
+  </infoTable>
+  <infoTable>
+    <nameOfIssuer>APPLE INC</nameOfIssuer>
+    <cusip>037833100</cusip>
+    <value>46250</value>
+    <shrsOrPrnAmt><sshPrnamt>2500</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>
+    <putCall>Put</putCall>
+  </infoTable>
+</informationTable>
+"""
+
+
+def test_13f_put_call_positions_stay_distinct_from_stock() -> None:
+    # 13F instructions list options under the UNDERLYING's CUSIP with the
+    # underlying share count (type SH): stock + calls + puts on the same
+    # issuer share (cusip, share_type). They are economically distinct
+    # positions — the putCall bucket must keep them apart, never sum them.
+    frame = sec_ownership.normalize_13f(
+        _13F_PUTCALL_XML,
+        accession="0000909012-24-000777",
+        manager_cik=909012,
+        period_of_report=dt.date(2023, 12, 31),
+        published_at=pd.Timestamp("2024-02-14 12:00:00", tz="UTC"),
+    )
+    validate_mirror_frame(frame, "form13f")
+    assert len(frame) == 3  # stock / Call / Put — three PK rows
+    by_bucket = frame.set_index("put_call")
+    assert by_bucket.loc["", "shares"] == 10000.0
+    assert by_bucket.loc["", "value_usd"] == 1850000.0
+    assert by_bucket.loc["Call", "shares"] == 5000.0
+    assert by_bucket.loc["Call", "value_usd"] == 92500.0
+    assert by_bucket.loc["Put", "shares"] == 2500.0
+    assert by_bucket.loc["Put", "value_usd"] == 46250.0
 
 
 # --------------------------------------------------------------------------

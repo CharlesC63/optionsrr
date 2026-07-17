@@ -157,8 +157,9 @@ def _build_sec_master(args: argparse.Namespace, parser: argparse.ArgumentParser)
         tickers = tickers.head(args.limit_ciks)
     submissions: dict[int, dict[str, Any]] = {}
     facts: dict[int, dict[str, Any]] = {}
-    for cik in tickers["cik"].unique():
-        cik = int(cik)
+    ciks = [int(c) for c in tickers["cik"].unique()]
+    failures = 0
+    for cik in ciks:
         try:
             submissions[cik] = json.loads(
                 _fetch(_SEC_SUBMISSIONS.format(cik=cik), user_agent=ua, throttle=_SEC_THROTTLE_S)
@@ -167,7 +168,19 @@ def _build_sec_master(args: argparse.Namespace, parser: argparse.ArgumentParser)
                 _fetch(_SEC_FACTS.format(cik=cik), user_agent=ua, throttle=_SEC_THROTTLE_S)
             )
         except Exception as exc:
+            failures += 1
             LOGGER.warning("sec_master: cik %d fetch failed (%s) — empty fields", cik, exc)
+    # A throttled/blocked run must ABORT, not publish a mostly-empty PIT
+    # snapshot (repairing one costs an R3' --mirror-version bump). The
+    # snapshot is immutable once published; refuse it while it is still cheap.
+    failure_rate = failures / len(ciks) if ciks else 0.0
+    if failure_rate > args.max_cik_failure_rate:
+        raise RuntimeError(
+            f"sec_master: {failures}/{len(ciks)} per-CIK fetches failed "
+            f"({failure_rate:.1%} > --max-cik-failure-rate "
+            f"{args.max_cik_failure_rate:.1%}) — aborting the snapshot instead of "
+            "publishing a mostly-empty one; re-run when SEC stops throttling."
+        )
     frame = sec_master.build_snapshot(
         tickers, submissions, facts, snapshot_date=snapshot_date, fetched_at_utc=fetched_at
     )
@@ -273,18 +286,11 @@ def _build_ownership(args: argparse.Namespace, parser: argparse.ArgumentParser) 
                 published_at=header["published_at"],  # type: ignore[arg-type]
             )
         )
-    frame = (
-        pd.concat(frames, ignore_index=True)
-        if frames
-        else sec_ownership.normalize_13f(
-            "<informationTable></informationTable>",
-            accession="none",
-            manager_cik=0,
-            period_of_report=dt.date(args.year, 1, 1),
-            published_at=pd.Timestamp.now(tz="UTC"),
-        )
-    )
-    return frame, (idx_url,)
+    if not frames:
+        # Nothing to normalize; main() skips the publish on an empty frame.
+        LOGGER.info("form13f: no information tables under %s — nothing to publish", idx_url)
+        return pd.DataFrame(), (idx_url,)
+    return pd.concat(frames, ignore_index=True), (idx_url,)
 
 
 _BUILDERS = {
@@ -326,6 +332,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sec-user-agent", help="SEC fair-access User-Agent: 'name email'")
     parser.add_argument("--limit-ciks", type=int, help="cap EDGAR per-name fetch fan-out")
     parser.add_argument(
+        "--max-cik-failure-rate",
+        type=float,
+        default=0.02,
+        help="sec_master: abort the snapshot (no publish) when more than this "
+        "fraction of per-CIK fetches fail — a throttled run must never publish "
+        "a mostly-empty PIT snapshot (repair costs an R3' --mirror-version bump)",
+    )
+    parser.add_argument(
         "--mirror-version",
         type=int,
         default=1,
@@ -354,6 +368,10 @@ def main(argv: list[str] | None = None) -> int:
     frame, urls = _BUILDERS[args.source](args, parser)
     dataset = _SOURCE_DATASET[args.source]
     LOGGER.info("%s: normalized %d rows (dataset %s)", args.source, len(frame), dataset)
+
+    if frame.empty:
+        LOGGER.info("%s: 0 rows — nothing to publish.", args.source)
+        return 0
 
     if not args.publish:
         buf = io.StringIO()

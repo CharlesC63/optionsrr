@@ -1,6 +1,7 @@
-"""FINRA short-sale mirrors: Reg SHO daily, short interest, ATS weekly (A2 #5).
+"""FINRA short-sale mirrors: Reg SHO daily, short interest, ATS weekly.
 
-Three normalizers, one module (LOCK-048 am-002 A2). Real sources
+Three normalizers, one module — the FINRA members of the unnumbered LOCK-048
+am-002 A2 v1 set (#5/#6 are the two v2 EDGAR additions). Real sources
 (operator-run fetch; documented for the operator — this module performs NO
 network I/O):
 
@@ -28,9 +29,16 @@ network I/O):
 
       https://api.finra.org/data/group/otcMarket/name/weeklySummary
 
-  Weekly share/trade totals per (ATS, symbol, tier), disseminated on a 2-week
-  (Tier 1 NMS) / 4-week (Tier 2 / OTCE) delay. Same rule: ``published_date``
-  is REQUIRED from FINRA's dissemination calendar.
+  ISSUE-LEVEL weekly share/trade totals per (symbol, tier, week) — the
+  ``weeklySummary`` aggregate dataset, which is what the operator MUST feed
+  this normalizer. The per-venue ATS/MPID breakdown FINRA also publishes
+  (``weeklyDownloadDetails``) is deliberately OUT OF SCOPE for the pinned
+  schema — its (ATS, symbol, week) grain would collide on the
+  (ticker, event_date, tier) primary key and fail PK validation loudly;
+  admitting it is a column/grain addition and therefore a further LOCK
+  amendment (am-002 condition 4). Disseminated on a 2-week (Tier 1 NMS) /
+  4-week (Tier 2 / OTCE) delay. Same rule: ``published_date`` is REQUIRED
+  from FINRA's dissemination calendar.
 
 R9' mapping: ``event_date`` = trade date / settlement date / week start;
 ``published_at`` = same-evening pin (Reg SHO) or the REQUIRED operator-supplied

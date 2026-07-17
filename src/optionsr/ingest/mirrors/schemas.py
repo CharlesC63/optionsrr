@@ -190,7 +190,9 @@ MIRROR_SOURCES: dict[str, MirrorSchema] = {
                 ("price_per_share", pa.float64()),
                 ("is_derivative", pa.bool_()),
             ],
-            ("accession", "txn_seq"),
+            # Joint filings emit one row per (owner, transaction); issuer-level
+            # aggregation must dedupe on (accession, txn_seq) first.
+            ("accession", "reporting_owner_cik", "txn_seq"),
         ),
         _schema(
             "form13f",
@@ -202,11 +204,15 @@ MIRROR_SOURCES: dict[str, MirrorSchema] = {
                 ("accession", pa.string()),
                 ("issuer_name", pa.string()),
                 ("cusip", pa.string()),
-                ("value_usd", pa.float64()),  # already dollars post-2023 rule; see module
+                ("value_usd", pa.float64()),  # dollars; acceptance-keyed 2023-01-03 cutover
                 ("shares", pa.float64()),
                 ("share_type", pa.string()),  # SH / PRN
+                # 13F options are listed under the UNDERLYING's CUSIP with the
+                # underlying share count — putCall is the ONLY column separating
+                # stock / calls / puts on the same issuer. "" = long position.
+                ("put_call", pa.string()),  # "" / Put / Call
             ],
-            ("accession", "cusip", "share_type"),
+            ("accession", "cusip", "share_type", "put_call"),
         ),
     )
 }
