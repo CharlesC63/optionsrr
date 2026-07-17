@@ -1,8 +1,9 @@
-# LOCK-048 amendment 002 — DRAFT v2: derived feature expansion + free-source mirrors (evidence-reconciled)
+# LOCK-048 amendment 002 — derived feature expansion + free-source mirrors (evidence-reconciled, v2)
 
-**Status:** DRAFT v2 — staged 2026-07-16 per the D40/D55 seam; ratification is the
-operator's hand-commit out of `_staging/` with a manifest hash appended (the
-LOCK-048 am-001 precedent). Nothing in this draft is in force until then.
+**Status:** RATIFIED — operator direction in-session, 2026-07-16 (hand-commit
+executed on the operator's explicit direction: moved from `_staging/`, status
+line updated from the staged DRAFT v2 header, manifest hash appended in the
+same commit — the LOCK-030 am-001 precedent).
 
 **Amends:** LOCK-048 (RATIFIED 2026-07-10) and LOCK-048 amendment 001
 (RATIFIED 2026-07-11). Additive.
@@ -176,6 +177,6 @@ additions, with the R9′ publication-time rail binding on all of them
 
 ## Signatures
 
-- Operator: ____________ (hand-commit from `_staging/` ratifies)
+- Operator: Charles Lyding — RATIFIED by in-session direction, 2026-07-16
 - Drafted by: build session 2026-07-16 (Claude, D55 seam), staged only;
   v2 reconciled against the two operator-commissioned external tracks.
