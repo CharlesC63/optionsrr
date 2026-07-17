@@ -32,7 +32,7 @@ Rails (all inherited from v1, spec §1):
   still forbids any silent overwrite. Existing transcoded ``strikes``
   partitions are NEVER written by this job.
 * R4 — every S3 call charged to an :class:`optionsr.lib.s3_budget.S3Budget`
-  BEFORE issue; the am-002 Condition 2 ceilings (100k requests / 10 GiB) are
+  BEFORE issue; the am-003 A1 ceilings (4M requests / 30 GB decimal) are
   code-enforced here (:func:`enforce_am002_budget_ceiling`).
 * Sidecar-only resume — v1 :class:`TickerDoneRecord` done records; the
   financing staging keeps its own month sidecars.
@@ -123,11 +123,12 @@ SCHEMA_VERSION_V2 = 2
 #: window); the SCHEMA-v2 derivation must publish strictly above it.
 MIN_DERIVATION_VERSION_V2 = 3
 
-#: LOCK-048 am-002 Condition 2 — publish ceilings, CODE-enforced (R4 rail).
-#: Bytes use the DECIMAL reading of the amendment's "10 GB" (10^9-byte GB) —
-#: the smaller, conservative interpretation; HALT-never-degrade prefers it.
-AM002_MAX_REQUESTS = 100_000
-AM002_MAX_BYTES = 10 * 10**9  # 10 GB (decimal)
+#: LOCK-048 am-003 A1 — publish ceilings, CODE-enforced (R4 rail). Revised
+#: from am-002's 100k/10GB after the first production run measured ~94
+#: partition PUTs per ticker (MonthPartition shape, ~22x the am-002 figure).
+#: Bytes stay on the DECIMAL (10^9) reading — the conservative interpretation.
+AM002_MAX_REQUESTS = 4_000_000
+AM002_MAX_BYTES = 30 * 10**9  # 30 GB (decimal)
 
 # --- pinned estimator constants (spec §3; do not tune without an amendment) --
 SMILE_DELTA_LO = 0.10

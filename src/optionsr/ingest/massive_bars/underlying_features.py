@@ -164,11 +164,12 @@ RET_WINDOW = 21  # ret_21d lookback, in the ticker's own observations
 DV_WINDOW = 21  # trailing mean dollar-volume window
 DV_MIN_PERIODS = 15
 
-#: LOCK-048 am-002 Condition 2 ceilings — HARD code-enforced maxima for any
-#: run of this job (publish PUTs + mirrors): 100k S3 requests / 10 GB up.
-#: :func:`run_derivation` refuses a larger budget outright.
-MAX_BUDGET_REQUESTS = 100_000
-MAX_BUDGET_UPLOAD_BYTES = 10 * 1024**3
+#: LOCK-048 am-003 A1 ceilings — HARD code-enforced maxima for any run of
+#: this job: 4M S3 requests / 15 GB up (revised from am-002's 100k/10GB after
+#: the 2026-07-17 R4 HALT measured ~94 partition PUTs/ticker on the full
+#: roster). :func:`run_derivation` refuses a larger budget outright.
+MAX_BUDGET_REQUESTS = 4_000_000
+MAX_BUDGET_UPLOAD_BYTES = 15 * 10**9
 
 #: The bars-lake floor (Massive GET-entitlement, recon 2026-06-17; imported from
 #: the writer's path module so the pin can never drift): computation always
