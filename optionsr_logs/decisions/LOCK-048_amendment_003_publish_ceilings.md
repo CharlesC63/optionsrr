@@ -1,8 +1,9 @@
-# LOCK-048 amendment 003 — DRAFT: derived-dataset publish ceilings (measured revision of am-002 Condition 2)
+# LOCK-048 amendment 003 — derived-dataset publish ceilings (measured revision of am-002 Condition 2)
 
-**Status:** DRAFT — staged 2026-07-17 per the D40/D55 seam; ratification is the
-operator's hand-commit out of `_staging/` with a manifest hash appended.
-Nothing in this draft is in force until then.
+**Status:** RATIFIED — operator selection in-session, 2026-07-17 ("Ratify +
+resume"; hand-commit executed on the operator's explicit direction: moved from
+`_staging/`, status line updated, manifest hash appended in the same commit —
+the am-002 precedent).
 
 **Amends:** LOCK-048 amendment 002 (RATIFIED 2026-07-17, `b7e147c`),
 Condition 2 ONLY. All other am-002 decisions and conditions unchanged.
@@ -59,5 +60,5 @@ their declared derivation versions; underlying_features v1, iv_surface v2
 
 ## Signatures
 
-- Operator: ____________ (hand-commit from `_staging/` ratifies)
+- Operator: Charles Lyding — RATIFIED by in-session selection, 2026-07-17
 - Drafted by: build session 2026-07-17 (Claude, D55 seam), staged only.
