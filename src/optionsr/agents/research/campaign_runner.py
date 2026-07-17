@@ -296,9 +296,15 @@ class EdgeCampaignRunner:
         disc = self._slice(triggers, self._discovery)
         oos = self._slice(triggers, self._oos)
 
-        # 3. price via the reused simulator (per structure).
-        disc_pnl = self._price(spec, disc)
-        oos_pnl = self._price(spec, oos)
+        # 3. price via the reused simulator (per structure). The skips frames
+        #    carry the R-8 delisting-mid-hold disposition (see _price) and are
+        #    surfaced into the artifact — never silently discarded.
+        disc_pnl, disc_skips = self._price(spec, disc)
+        oos_pnl, oos_skips = self._price(spec, oos)
+        sim_skips = {
+            "discovery": _skip_reason_counts(disc_skips),
+            "oos": _skip_reason_counts(oos_skips),
+        }
 
         net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
         oos_net, _oos_edges, oos_times, oos_exit_times = self._series(oos, oos_pnl)
@@ -336,6 +342,7 @@ class EdgeCampaignRunner:
             oos_net=oos_net,
             regime_conditioning=regime_conditioning,
             coverage=coverage,
+            sim_skips=sim_skips,
             event_times=event_times,
             exit_times=exit_times,
             oos_times=oos_times,
@@ -465,8 +472,8 @@ class EdgeCampaignRunner:
                 )
             disc = self._slice(triggers, self._discovery)
             oos = self._slice(triggers, self._oos)
-            disc_pnl = self._price(cell_spec, disc)
-            oos_pnl = self._price(cell_spec, oos)
+            disc_pnl, disc_skips = self._price(cell_spec, disc)
+            oos_pnl, oos_skips = self._price(cell_spec, oos)
             net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
             oos_net, _oos_edges, oos_times, oos_exit_times = self._series(oos, oos_pnl)
             cell_rows.append(
@@ -481,6 +488,10 @@ class EdgeCampaignRunner:
                     "oos_net": oos_net,
                     "oos_times": oos_times,
                     "oos_exit_times": oos_exit_times,
+                    # R-8: per-cell sim-skip reason counts (delisting-mid-hold
+                    # disposition among them) — ledger-visible in the artifact.
+                    "sim_skips_discovery": _skip_reason_counts(disc_skips),
+                    "sim_skips_oos": _skip_reason_counts(oos_skips),
                     # Selection statistic: the DISCOVERY leg's drift-null
                     # binomial p. The OOS p is computed per cell for the record
                     # but only the SELECTED cell's OOS p feeds the gate.
@@ -615,6 +626,13 @@ class EdgeCampaignRunner:
             # PR-DATA-TRUST-048: the deterministic coverage report rides on the
             # artifact so the disposition is auditable from the artifact alone.
             "coverage": coverage,
+            # R-8: the GATE cell's per-window sim-skip reason counts (the series
+            # the gate consumes), mirroring the single-threshold artifact shape;
+            # per-cell counts ride on grid.cells below.
+            "sim_skips": {
+                "discovery": gate_row["sim_skips_discovery"],
+                "oos": gate_row["sim_skips_oos"],
+            },
             "structure_params": {
                 "long_delta": spec.long_delta,
                 "short_delta": spec.short_delta,
@@ -646,6 +664,8 @@ class EdgeCampaignRunner:
                         "binom_p_discovery": row["binom_p_discovery"],
                         "binom_p_oos": row["binom_p_oos"],
                         "bh_fdr_pass": passed,
+                        "sim_skips_discovery": row["sim_skips_discovery"],
+                        "sim_skips_oos": row["sim_skips_oos"],
                         # P-1: EVERY configuration (grid cell) durably records
                         # its raw per-event series + unrounded per-trial Sharpe
                         # (unrecoverable retroactively; E1 consumes them later).
@@ -970,11 +990,29 @@ class EdgeCampaignRunner:
         return triggers[(td >= lo) & (td <= hi)].reset_index(drop=True)
 
     # -- pricing (reuse the proven simulators) -------------------------------
-    def _price(self, spec: EdgeSpec, triggers: Any) -> Any:
+    def _price(self, spec: EdgeSpec, triggers: Any) -> tuple[Any, Any]:
+        """Price ``triggers`` via the structure's sim; return ``(pnl_df, skips_df)``.
+
+        R-8 delisting-mid-hold convention (pinned): a held position whose
+        settlement print is absent at the sim's exit date — the delisting /
+        merger / acquisition shape, where the name's chain/bars end between
+        entry and the chosen expiry — is EXCLUDED from the PnL sample by the
+        sims as a structured fail-loud skip (``missing_underlying_close`` /
+        ``missing_expiry_underlying`` / ``missing_settlement_underlying``).
+        It is never terminal-return modeled and never carried at a stale mark.
+        The skips frame is returned (not discarded) so the disposition is
+        ledger-visible: the campaign artifact records ``sim_skips`` reason
+        counts per window, and the A1 known-debt flags disclose the exclusion
+        bias (delistings correlate with extreme moves, so exclusion can
+        flatter short-premium PnL and understate long-premium tail wins).
+        """
         import pandas as pd
 
         if len(triggers) == 0:
-            return pd.DataFrame(columns=["ticker", "trade_date", "net_pnl"])
+            return (
+                pd.DataFrame(columns=["ticker", "trade_date", "net_pnl"]),
+                pd.DataFrame(columns=["ticker", "trade_date", "reason", "detail"]),
+            )
         chain_loader = self._chain_loader or self._default_chain_loader()
         underlying_loader = self._underlying_loader or self._default_underlying_loader()
         sim_triggers = triggers[["ticker", "trade_date"]].copy()
@@ -1007,7 +1045,7 @@ class EdgeCampaignRunner:
         if spec.structure == "iron_condor":
             # Back-compat: the iron-condor sim keeps its ``orats_chain_loader`` /
             # ``cost_bps`` signature (unchanged).
-            pnl_df, _skips = sim(
+            pnl_df, skips = sim(
                 sim_triggers,
                 orats_chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
@@ -1025,7 +1063,7 @@ class EdgeCampaignRunner:
             # [ticker, trade_date] frame (the LOCK-031 structural unit)
             # carries no exit_date — the sim self-determines the hold
             # (to the chosen expiry), like every other wired structure.
-            pnl_df, _skips = sim(
+            pnl_df, skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
@@ -1044,7 +1082,7 @@ class EdgeCampaignRunner:
             # the branches above today (the four sims' DTE params are typed
             # ints, not None-defaulting — extending the convention is a
             # follow-up PR).
-            pnl_df, _skips = sim(
+            pnl_df, skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
@@ -1052,7 +1090,7 @@ class EdgeCampaignRunner:
                 long_delta=spec.long_delta,
                 short_delta=spec.short_delta,
             )
-        return self._restore_signal_dates(pnl_df, shift, signal_by_entry)
+        return (self._restore_signal_dates(pnl_df, shift, signal_by_entry), skips)
 
     @staticmethod
     def _restore_signal_dates(
@@ -1153,6 +1191,7 @@ class EdgeCampaignRunner:
         oos_net: list[float],
         regime_conditioning: bool,
         coverage: dict[str, object] | None = None,
+        sim_skips: dict[str, dict[str, int]] | None = None,
         event_times: list[Any],
         exit_times: list[Any],
         oos_times: list[Any],
@@ -1176,6 +1215,10 @@ class EdgeCampaignRunner:
             # PR-DATA-TRUST-048: the deterministic coverage report rides on the
             # artifact so the disposition is auditable from the artifact alone.
             "coverage": coverage,
+            # R-8: per-window sim-skip reason counts, so honest sample loss —
+            # including the delisting-mid-hold exclusion (see _price) — is
+            # auditable from the artifact alone, never a silent drop.
+            "sim_skips": sim_skips or {"discovery": {}, "oos": {}},
             # PR-SIM-DV-FIX: record the priced structure policy so a campaign
             # artifact is auditable against its pre-registration (EDGE-13 is
             # the first seed to price non-default deltas/DTE; None -> the
@@ -1302,6 +1345,24 @@ class EdgeCampaignRunner:
         from optionsr.sleeves.A.debit_vertical_sim import CostModel
 
         return CostModel.from_yaml()
+
+
+def _skip_reason_counts(skips_df: Any) -> dict[str, int]:
+    """Aggregate a sim skips frame to ``{reason: count}`` (R-8 ledger visibility).
+
+    The delisting-mid-hold shape (settlement print absent because the name
+    delisted / merged / was acquired between entry and the sim's exit) arrives
+    here as the sims' structured settlement skips (``missing_underlying_close``
+    from the iron-condor sim, ``missing_expiry_underlying`` /
+    ``missing_exit_underlying`` from the debit/put-credit vertical sims,
+    ``missing_settlement_underlying`` from the PR-SIM-01 shared helpers). The
+    counts ride on the campaign artifact so honest sample loss is auditable
+    from the artifact alone.
+    """
+    if skips_df is None or len(skips_df) == 0:
+        return {}
+    counts = skips_df["reason"].value_counts()
+    return {str(reason): int(n) for reason, n in counts.items()}
 
 
 def _one_trigger_per_trade_date(triggers: Any) -> Any:

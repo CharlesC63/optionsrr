@@ -147,7 +147,9 @@ def test_restore_signal_dates_drops_entries_with_no_recorded_signal(tmp_path: Pa
     triggers = pd.DataFrame(
         {"ticker": ["SPY"], "trade_date": [dt.date(2023, 2, 2)], "_edge": [42.0]}
     )
-    net_pnls, edges, event_times = runner._series(triggers, restored)
+    net_pnls, edges, event_times, exit_times = runner._series(triggers, restored)
     assert net_pnls == [1.0]
     assert edges == [42.0]
     assert [t.date() for t in event_times] == [dt.date(2023, 2, 2)]
+    # P-1 widened _series to carry per-event exits; no sim exit_date here.
+    assert exit_times == [None]

@@ -134,8 +134,10 @@ _BARE_THRESHOLD_PIN = (
 # identical). PR-P1-PER-TRIAL: the artifact gained the additive "per_trial"
 # evidence block (raw per-event net-PnL + event/exit times + unrounded
 # per-trial Sharpe; no gate/ledger consumer — the CampaignResult pin above
-# proves the gate inputs are byte-identical). Every other byte is the
-# pre-grid pin, unchanged.
+# proves the gate inputs are byte-identical). Amended again by R-8
+# (delisting-mid-hold convention): the artifact gained the "sim_skips"
+# per-window skip-reason counts (empty here — the fake sim skips nothing).
+# Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "correlation_id": "CAMP-GOLDENPIN045",
   "coverage": {
@@ -216,6 +218,10 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
     }
   },
   "regime_conditioning": false,
+  "sim_skips": {
+    "discovery": {},
+    "oos": {}
+  },
   "sleeve_id": "SIM-golden",
   "structure": "iron_condor",
   "structure_params": {
