@@ -490,6 +490,7 @@ def _publish_partition(
     derivation_version: int,
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None,
+    table_fn: Callable[[pd.DataFrame], pa.Table] = month_table,
 ) -> str:
     """Publish one iv_surface MonthPartition under the R3' guard.
 
@@ -497,8 +498,12 @@ def _publish_partition(
     :class:`DerivationVersionError` when the S3 object exists with different
     bytes and ``derivation_version`` does not exceed the recorded version —
     a silent re-derivation is never allowed.
+
+    ``table_fn`` is the frame->arrow seam (default: the v1 :func:`month_table`;
+    the schema-v2 derivation passes ``iv_surface_v2.month_table_v2``) — the
+    version-guard mechanics are identical for both schemas.
     """
-    table = month_table(frame)
+    table = table_fn(frame)
     sink = io.BytesIO()
     pq.write_table(table, sink)
     blob = sink.getvalue()

@@ -55,6 +55,16 @@ Re-run after any schema or parser change. Hash-pinned in
 | `iv_pctile_1y` | `derived` | `iv_surface` |
 | `n_expiries_used_30d` | `derived` | `iv_surface` |
 | `atm_support_30d` | `derived` | `iv_surface` |
+| `rr25_30d` | `derived` | `iv_surface` |
+| `smile_curv_30d` | `derived` | `iv_surface` |
+| `iv_rv_gap_30d` | `derived` | `iv_surface` |
+| `vol_of_vol_30d` | `derived` | `iv_surface` |
+| `vol_spread_30d` | `derived` | `iv_surface` |
+| `net_gamma_oi` | `derived` | `iv_surface` |
+| `d_oi_net_1d` | `derived` | `iv_surface` |
+| `implied_event_move` | `derived` | `iv_surface` |
+| `event_kink_days` | `derived` | `iv_surface` |
+| `borrow_30d` | `derived` | `iv_surface` |
 | `trade_date` | `hist/ivrank` | `ivrank` |
 | `ticker` | `hist/ivrank` | `ivrank` |
 | `iv_rank` | `hist/ivrank` | `ivrank` |
@@ -575,7 +585,7 @@ bible covers this set.
 ### `iv_surface` (derived)
 
 - **Schema constant:** `_IV_SURFACE`
-- **Persisted columns:** ['atm_iv_30d', 'atm_iv_60d', 'atm_iv_90d', 'atm_support_30d', 'iv_pctile_1y', 'n_expiries_used_30d', 'skew_30d', 'term_slope_30_90', 'ticker', 'trade_date']
+- **Persisted columns:** ['atm_iv_30d', 'atm_iv_60d', 'atm_iv_90d', 'atm_support_30d', 'borrow_30d', 'd_oi_net_1d', 'event_kink_days', 'implied_event_move', 'iv_pctile_1y', 'iv_rv_gap_30d', 'n_expiries_used_30d', 'net_gamma_oi', 'rr25_30d', 'skew_30d', 'smile_curv_30d', 'term_slope_30_90', 'ticker', 'trade_date', 'vol_of_vol_30d', 'vol_spread_30d']
 - **Primary key:** `(trade_date, ticker)`
 - **Note:** computed from one or more raw endpoints; no live probe required.
 
