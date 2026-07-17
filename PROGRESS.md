@@ -10700,3 +10700,36 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   diagnostic), #256 (R3 ship-constant single-source), #257 (P-3 prereg/A1
   pins) up; P-6 leakage + hygiene still building. Data jobs still running.
   0 ticks yet (first at 18:00).
+
+## 2026-07-17 — SESSION-11 (cont. 6) — A-Days-2/3 hardening wave COMPLETE (6 PRs, all approved)
+
+- All 6 approved, ZERO blocking issues, no fix rounds:
+  #254 R4 (regime auto-promote → explicit --promote flag, default OFF),
+  #255 P-2 (CSCV PBO wired as REPORT-ONLY grid diagnostic; no gate change),
+  #256 R3 (ship-constants single-sourced from gates.py; DSR<=0.95 boundary
+  drift in ship_metrics.py fixed to strict; mutation-verified drift tests;
+  P-7 ship_rule.yaml pin STAGED in _staging/ for operator hand-commit),
+  #257 P-3 (prereg/A1 provenance pins + known-debt flags: early-assignment,
+  LLM parametric look-ahead, post-model-cutoff subsample; P-4/P-5 ruling
+  notes), #258 P-6 (leakage probes), #259 hygiene batch (6 commits: bucket/
+  IBKR doc drift, am-003 message + GiB→decimal-GB flag fix, dry-guard hostile-
+  row + hermeticity-stub tests, vacuous-assert fix).
+- **P-6 LEAKAGE AUDIT = PASS** (empirical look-ahead check of the armed loop,
+  real runner path on real lake mirrors, EDGE-SIM01 over 6 ETFs): (a)
+  shuffled-trigger GATE-CLEAN — random triggers do NOT advance (disc DSR
+  0.907→0.075, OOS binom_p 0.0001→0.95); (b) one-bar-shift (t+2) does NOT
+  advance and PRIMARY risk metrics degrade correctly (net Sharpe 3.06→1.55,
+  DSR 0.907→0.736). Production manifests proven byte-unchanged. overall_pass=
+  True.
+- **FOLLOW-UPS captured (Phase E backlog):**
+  1. **Sharpe boundary inconsistency** (found by #256, out of its DSR-only
+     scope): ship_metrics.py:392 + promotion/gate.py:222 use non-strict `<`
+     (sharpe==1.0 PASSES), while gates.py + the hook are strict >1.0. Same
+     class as the DSR drift #256 fixed. Needs a dedicated PR: unify Sharpe to
+     strict-greater + boundary test.
+  2. **P-6 shift-probe anomaly** (reported verbatim, not softened): under the
+     +1-day shift some SECONDARY metrics tick up (AUC +0.05, path-IC +0.137
+     crossing 0.04 in isolation, OOS Sharpe +1.27) even though the composite
+     gate still FAILs and primary Sharpe/DSR degrade correctly. Consistent with
+     small-sample noise on a 1-edge/6-ETF/1-window probe. Re-run the shift
+     probe on a larger universe + more edges to confirm it is noise.
