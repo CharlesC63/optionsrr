@@ -266,6 +266,43 @@ def test_crashed_and_halted_rows_break_but_never_extend_the_streak(tmp_path: Pat
     assert decision.run is False
 
 
+def test_crashed_row_with_both_tokens_is_excluded_by_the_never_completed_filter(
+    tmp_path: Path,
+) -> None:
+    """Second-defense filter: a CRASHED row bearing BOTH tokens is still excluded.
+
+    The primary filter in read_completed_cycle_records is token presence; the
+    belt-and-suspenders defense is the disposition check against
+    ``_NEVER_COMPLETED``. Hand-write a hostile CRASHED row carrying
+    ``coverage_asof=`` AND ``novel_admits=0`` (as if a future writer bug attached
+    them) as the NEWEST row: were it counted it would push the streak from 2 to 3
+    and PARK the guard, so RUN==True with streak==2 pins the disposition filter.
+    """
+    registry = _write_registry(tmp_path / "cov.yaml")
+    token = fingerprint_token(read_coverage_fingerprint(registry))
+    ledger = tmp_path / "CYCLES_LEDGER.md"
+    _append_completed(ledger, cid="ARMY-0", token=token, novel=0)
+    _append_completed(ledger, cid="ARMY-1", token=token, novel=0)
+    # Hand-written hostile row: CRASHED disposition but BOTH amendment-2 tokens
+    # present in the 8-column detail cell (tokens `;`-joined, matching the
+    # cycle_ledger writer's serialization). The token carries no `|`/`;`.
+    with ledger.open("a", encoding="utf-8") as fh:
+        fh.write(
+            f"| 2026-07-17T12:00:00Z | ARMY-CRASH-TOKENED | 0 | 1 | month=2026-07 "
+            f"| CRASHED | cycle_tick | coverage_asof={token}; novel_admits=0 |\n"
+        )
+
+    # The reader drops the hostile row despite its tokens (disposition defense).
+    records = read_completed_cycle_records(ledger)
+    assert [r.cid for r in records] == ["ARMY-0", "ARMY-1"]
+
+    decision = evaluate_dry_guard(
+        registry_path=registry, ledger_path=ledger, prereg_dir=tmp_path / "prereg"
+    )
+    assert decision.run is True  # streak 2 < 3 — NOT parked
+    assert decision.consecutive_zero_novel == 2  # the CRASHED row did not extend it
+
+
 def test_bootstrap_without_any_record_runs(tmp_path: Path) -> None:
     registry = _write_registry(tmp_path / "cov.yaml")
     decision = evaluate_dry_guard(
