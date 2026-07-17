@@ -406,6 +406,14 @@ def _settle(
       * ``"intrinsic_exit"`` — exit before expiry but the exit-date chain /
         legs are unavailable → intrinsic vs the exit-date underlying close;
         no exit trade cost (we could not transact).
+
+    Delisting mid-hold — pinned convention (R-8): a missing settlement print
+    (``missing_expiry_underlying`` on the expiry path,
+    ``missing_exit_underlying`` on the pre-expiry fallback) EXCLUDES the event
+    from the PnL sample as a structured skip — never terminal-return modeled,
+    never a stale carry-forward mark. The campaign runner surfaces skip counts
+    into the campaign artifact (``sim_skips``); the exclusion bias is disclosed
+    in the A1 known-debt flags.
     """
     expiry_date = expiry.date()
 
