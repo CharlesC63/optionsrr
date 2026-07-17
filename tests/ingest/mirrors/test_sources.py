@@ -237,6 +237,18 @@ def test_cboe_accepts_iso_dates_and_close_only_files() -> None:
     assert pd.isna(frame.iloc[0]["open"])
 
 
+def test_cboe_accepts_symbol_named_single_value_header() -> None:
+    # Live CBOE VVIX/SKEW histories publish DATE,{SYMBOL} — the symbol column
+    # IS the close (observed on the real VVIX_History.csv, 2026-07-17).
+    frame = cboe.normalize_cboe_history(b"DATE,VVIX\n01/02/2024,91.55\n", "VVIX")
+    validate_mirror_frame(frame, "cboe_index")
+    assert frame.iloc[0]["close"] == 91.55
+    assert pd.isna(frame.iloc[0]["high"])
+    # A symbol-named column for the WRONG symbol still fails loud.
+    with pytest.raises(ValueError, match="header"):
+        cboe.normalize_cboe_history(b"DATE,VVIX\n01/02/2024,91.55\n", "VIX")
+
+
 def test_cboe_rejects_unknown_symbols_and_headers() -> None:
     with pytest.raises(ValueError, match="pinned set"):
         cboe.normalize_cboe_history(_VIX_CSV, "VIX9D")

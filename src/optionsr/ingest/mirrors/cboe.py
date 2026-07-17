@@ -61,9 +61,14 @@ def normalize_cboe_history(raw: bytes | str, symbol: str) -> pd.DataFrame:
     text = raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw
     reader = csv.reader(io.StringIO(text))
     header = [c.strip().upper() for c in next(reader)]
-    if header[:1] != ["DATE"] or "CLOSE" not in header:
+    # Two live header shapes: OHLC files (VIX/VIX3M: DATE,OPEN,HIGH,LOW,CLOSE)
+    # and single-value files (VVIX/SKEW: DATE,{SYMBOL}) where the symbol column
+    # IS the close. Both are accepted; anything else fails loud.
+    if header[:1] != ["DATE"] or ("CLOSE" not in header and header != ["DATE", symbol.upper()]):
         raise ValueError(f"cboe {symbol}: unexpected header {header!r}")
     idx = {name: i for i, name in enumerate(header)}
+    if "CLOSE" not in idx:
+        idx["CLOSE"] = idx[symbol.upper()]
 
     rows = []
     for rec in reader:
