@@ -23,6 +23,8 @@ Safety invariants enforced here and proven by hermetic tests:
 
 from __future__ import annotations
 
+import hashlib
+import subprocess
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -174,6 +176,46 @@ def _log(cfg: LoopConfig, event: str, cid: str, **fields: object) -> None:
     )
 
 
+def _loop_repo_root() -> Path:
+    # src/optionsr/agents/research/loop.py -> repo root is parents[4].
+    return Path(__file__).resolve().parents[4]
+
+
+def _repo_head_commit() -> str:
+    """Best-effort repo HEAD sha, pinned at campaign start. Never raises.
+
+    Captured here because ``_write_prereg`` runs at campaign start (the loop's
+    git-order discipline: prereg committed FIRST, before the campaign runs), so
+    this is the true repo state a reader can check the campaign out against.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(_loop_repo_root()), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "unavailable (git rev-parse failed / not a checkout)"
+
+
+def _costs_sha256() -> str:
+    """sha256 of ``config/costs.yaml`` (LOCK-005). Honest note when unreadable.
+
+    The cost model the sims price with is loaded from this file
+    (``CostModel.from_yaml``); pinning its digest at campaign start makes the
+    priced transaction-cost assumptions auditable against the exact bytes.
+    """
+    path = _loop_repo_root() / "config" / "costs.yaml"
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return "unavailable (config/costs.yaml unreadable)"
+
+
 def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
     cfg.prereg_dir.mkdir(parents=True, exist_ok=True)
     path = cfg.prereg_dir / f"PREREG-{cid}.md"
@@ -182,7 +224,9 @@ def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
         f"**Committed:** {cfg.now_fn().isoformat()}\n"
         f"**Hypothesis:** {hypothesis.hypothesis_id}\n"
         f"**Sleeve:** {hypothesis.sleeve_id}\n"
-        f"**Edge:** {hypothesis.edge_id}\n\n"
+        f"**Edge:** {hypothesis.edge_id}\n"
+        f"**Repo HEAD (campaign start):** {_repo_head_commit()}\n"
+        f"**config/costs.yaml sha256 (LOCK-005):** {_costs_sha256()}\n\n"
         f"## Mechanism (required)\n{hypothesis.mechanism}\n\n"
         f"## Params\n{hypothesis.params}\n\n"
         "Committed FIRST, before the campaign runs (the git-order discipline). "

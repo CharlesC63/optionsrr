@@ -252,6 +252,18 @@ def test_prereg_committed_before_campaign_runs(tmp_path: Path) -> None:
     assert order.index("prereg") < order.index("campaign")
 
 
+def test_prereg_pins_repo_head_and_costs_sha(tmp_path: Path) -> None:
+    # P-3 pin completion: the prereg committed FIRST (at campaign start) pins the
+    # repo HEAD and the config/costs.yaml digest, so a reader can reconstruct the
+    # exact code + cost model the campaign priced against.
+    run_cycle(_config(tmp_path))
+    preregs = sorted((tmp_path / "prereg").glob("PREREG-*.md"))
+    assert preregs, "a prereg record must have been written"
+    body = preregs[0].read_text(encoding="utf-8")
+    assert "**Repo HEAD (campaign start):**" in body
+    assert "**config/costs.yaml sha256 (LOCK-005):**" in body
+
+
 def test_regime_agnostic_until_green(tmp_path: Path) -> None:
     amber = StubCampaignRunner(_campaign())
     run_cycle(_config(tmp_path, campaign=amber, regime="AMBER"))

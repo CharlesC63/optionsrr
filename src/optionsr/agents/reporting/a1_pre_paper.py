@@ -27,9 +27,12 @@ it is handed. The strategy key is ``hypothesis.sleeve_id``.
 from __future__ import annotations
 
 import hashlib
+import importlib
+import inspect
 import statistics
+import subprocess
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import yaml
@@ -58,6 +61,48 @@ _FOUR_METRICS: tuple[tuple[str, str], ...] = (
     ("path_ic", "path-IC"),
     ("dsr", "DSR"),
     ("net_sharpe", "net Sharpe"),
+)
+
+# Structure -> (sim module, sim function). Mirrors campaign_runner._SIM_DISPATCH
+# so the A1 can pin the ACTUAL frozen strike/expiry defaults the sim priced when
+# a spec left a leg param None -- read from the sim source (NO duplicated literal,
+# so the pin can never drift from what was priced).
+_STRUCTURE_SIM: dict[str, tuple[str, str]] = {
+    "iron_condor": ("optionsr.sleeves.A.iron_condor_sim", "simulate_iron_condor_pnl"),
+    "debit_vertical": ("optionsr.sleeves.A.debit_vertical_sim", "simulate_debit_vertical_pnl"),
+    "long_call": ("optionsr.sleeves.A.long_call_sim", "simulate_long_call_pnl"),
+    "long_put": ("optionsr.sleeves.A.long_put_sim", "simulate_long_put_pnl"),
+    "put_debit_vertical": (
+        "optionsr.sleeves.A.put_debit_vertical_sim",
+        "simulate_put_debit_vertical_pnl",
+    ),
+    "call_credit_vertical": (
+        "optionsr.sleeves.A.call_credit_vertical_sim",
+        "simulate_call_credit_vertical_pnl",
+    ),
+    "put_credit_vertical": (
+        "optionsr.sleeves.A.put_credit_vertical_sim",
+        "simulate_put_credit_vertical_pnl",
+    ),
+}
+
+#: Each priced leg/expiry param -> the sim module-level constant that names its
+#: frozen default (some sims carry the DTE band as a typed signature default
+#: instead; the resolver falls through to ``inspect.signature`` for those).
+_STRUCTURE_PARAM_CONST: dict[str, str] = {
+    "long_delta": "DEFAULT_LONG_DELTA",
+    "short_delta": "DEFAULT_SHORT_DELTA",
+    "target_dte": "DEFAULT_TARGET_DTE",
+    "target_dte_low": "DEFAULT_TARGET_DTE_LOW",
+    "target_dte_high": "DEFAULT_TARGET_DTE_HIGH",
+}
+
+_PRICED_PARAMS: tuple[str, ...] = (
+    "long_delta",
+    "short_delta",
+    "target_dte",
+    "target_dte_low",
+    "target_dte_high",
 )
 
 
@@ -93,6 +138,247 @@ def _repo_root() -> Path:
 
 def _coverage_registry_default() -> Path:
     return _repo_root() / "config" / "data_coverage.yaml"
+
+
+def _a1_costs_sha256() -> str:
+    """sha256 of ``config/costs.yaml`` (LOCK-005) as of A1 render. Honest note when unreadable."""
+    path = _repo_root() / "config" / "costs.yaml"
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return f"{HASH_UNAVAILABLE} (config/costs.yaml unreadable)"
+
+
+def _a1_repo_head_commit() -> str:
+    """Best-effort repo HEAD sha as of A1 render. Never raises."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(_repo_root()), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return f"{HASH_UNAVAILABLE} (git rev-parse failed / not a checkout)"
+
+
+def _sim_frozen_default(structure: str, param: str) -> object:
+    """The frozen default the sim prices for ``param`` when a spec leaves it None.
+
+    Read from the sim SOURCE (module-level ``DEFAULT_*`` constant preferred, else
+    the sim function's typed signature default) so the A1 pin can never drift from
+    what was actually priced. Returns None when the structure has no such leg
+    (e.g. ``iron_condor`` has no single ``long_delta``) or the sim is unavailable.
+    """
+    mod_fn = _STRUCTURE_SIM.get(structure)
+    if mod_fn is None:
+        return None
+    module_path, fn_name = mod_fn
+    try:
+        module = importlib.import_module(module_path)
+    except Exception:  # pragma: no cover - import guard
+        return None
+    const_name = _STRUCTURE_PARAM_CONST.get(param)
+    if const_name is not None:
+        val = getattr(module, const_name, None)
+        if val is not None:
+            return val
+    fn = getattr(module, fn_name, None)
+    if fn is None:
+        return None
+    try:
+        default = inspect.signature(fn).parameters[param].default
+    except (KeyError, ValueError, TypeError):
+        return None
+    return None if default is inspect.Parameter.empty else default
+
+
+def _fmt_param(value: object) -> str:
+    if isinstance(value, bool) or value is None:
+        return "n/a"
+    if isinstance(value, float):
+        return f"{value:.4f}"
+    if isinstance(value, int):
+        return str(value)
+    return str(value)
+
+
+def _spec_pin(hypothesis: Hypothesis, spec: object, param: str) -> object:
+    """The pre-registered value of ``param``: the seed spec's field when the edge
+    is seed-table (``campaign_runner`` uses the spec directly), else the
+    hypothesis params (the agent-proposed path builds the spec from these)."""
+    if spec is not None:
+        return getattr(spec, param, None)
+    return hypothesis.params.get(param)
+
+
+def _priced_structure_params(hypothesis: Hypothesis) -> list[str]:
+    """Pin the strike/expiry params ACTUALLY priced for the campaign's structure.
+
+    For each leg/expiry param: the pre-registered value when the spec set it,
+    else the sim's frozen default (read from the sim source) -- so a reader sees
+    the concrete deltas/DTE the backtest priced even where the spec left them None.
+    """
+    structure = str(hypothesis.params.get("structure", "")).strip()
+    if structure not in _STRUCTURE_SIM:
+        return [
+            f"- structure `{structure or '(unspecified)'}`: no wired PR-SIM-01 sim; "
+            "strike/expiry priced-defaults n/a."
+        ]
+    spec: object = None
+    try:
+        from optionsr.agents.research.edge_backlog import spec_for
+
+        spec = spec_for(hypothesis.edge_id)
+    except Exception:  # pragma: no cover - lookup guard
+        spec = None
+    rows = [
+        f"Structure `{structure}` priced with these strike/expiry params "
+        "(pre-registered where the spec set them, else the sim's frozen default):",
+        "",
+        "| leg/expiry param | pre-registered | priced | source |",
+        "| --- | --- | --- | --- |",
+    ]
+    for param in _PRICED_PARAMS:
+        pinned = _spec_pin(hypothesis, spec, param)
+        if pinned is not None:
+            priced, source = pinned, "spec pre-registered"
+        else:
+            priced = _sim_frozen_default(structure, param)
+            source = "sim frozen default" if priced is not None else "n/a for structure"
+        rows.append(f"| {param} | {_fmt_param(pinned)} | {_fmt_param(priced)} | {source} |")
+    return rows
+
+
+def _registry_path() -> Path:
+    return _repo_root() / "models" / "registry.yaml"
+
+
+def _generating_model_and_cutoff() -> tuple[str | None, str | None, str | None]:
+    """Read the generating (Hypothesis-agent) model + its knowledge cutoff from the
+    registry ``claude_models`` block (READ-ONLY; never written here).
+
+    Returns ``(primary, fallback, knowledge_cutoff)``. ``knowledge_cutoff`` is None
+    when the registry records none -- looked for on the ``hypothesis_agent`` block
+    first, then on a per-model block keyed by the primary model name (future-proof).
+    """
+    try:
+        raw = yaml.safe_load(_registry_path().read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return (None, None, None)
+    cm = raw.get("claude_models") if isinstance(raw, Mapping) else None
+    if not isinstance(cm, Mapping):
+        return (None, None, None)
+    hyp = cm.get("hypothesis_agent")
+    if not isinstance(hyp, Mapping):
+        return (None, None, None)
+    primary = hyp.get("primary")
+    fallback = hyp.get("fallback")
+    cutoff = hyp.get("knowledge_cutoff")
+    if cutoff is None and isinstance(primary, str):
+        model_block = cm.get(primary)
+        if isinstance(model_block, Mapping):
+            cutoff = model_block.get("knowledge_cutoff")
+    return (
+        str(primary) if primary is not None else None,
+        str(fallback) if fallback is not None else None,
+        str(cutoff) if cutoff is not None else None,
+    )
+
+
+def _oos_after_cutoff_row(campaign: CampaignResult | None, cutoff: date) -> str:
+    """Boundary + n_events for the OOS subsample past the generating model's cutoff.
+
+    Metrics are DEFERRED (per-window recompute on this subsample is heavy) -- the
+    row states the boundary and event count only, and discloses the deferral.
+    """
+    times = list(campaign.oos_event_times) if campaign is not None else []
+    after = [t for t in times if isinstance(t, datetime) and t.date() > cutoff]
+    return (
+        f"  - post-cutoff OOS subsample: boundary = events dated > {cutoff.isoformat()}; "
+        f"n_events = {len(after)} of {len(times)} OOS events. Per-window metrics on this "
+        "subsample are DEFERRED (heavy recompute; boundary + n_events only, disclosed)."
+    )
+
+
+def _llm_lookahead_flags(hypothesis: Hypothesis, campaign: CampaignResult | None) -> list[str]:
+    """Early-assignment + LLM parametric-look-ahead standing known-debt lines."""
+    del hypothesis  # structural/family flags, not per-hypothesis
+    lines = [
+        "- **Early assignment not modeled (short legs):** the sims price to the "
+        "chosen expiry and never model early exercise/assignment of a short leg "
+        "(American-style equity/ETF options). For credit/debit verticals and iron "
+        "condors this can overstate held-to-expiry premium capture on deep-ITM "
+        "short strikes near dividends; long-only structures are unaffected.",
+    ]
+    primary, fallback, cutoff = _generating_model_and_cutoff()
+    model_str = primary or "(registry claude_models.hypothesis_agent.primary unreadable)"
+    fallback_str = f", fallback {fallback}" if fallback else ""
+    llm = (
+        "- **LLM parametric look-ahead (generated hypotheses):** self-proposed "
+        f"hypotheses come from an LLM (generating model {model_str}{fallback_str}) "
+        "whose training data can cover the backtest window, so a 'discovered' edge "
+        "may reflect memorized outcomes rather than an out-of-sample relationship. "
+        "Memorization risk is MITIGATED (a required falsifiable mechanism statement + "
+        "cross-family dedup gate a bare curve-fit) but NOT eliminated; treat generated "
+        "families with this caveat."
+    )
+    lines.append(llm)
+    parsed_cutoff: date | None = None
+    if cutoff is not None:
+        try:
+            parsed_cutoff = date.fromisoformat(cutoff)
+        except ValueError:
+            parsed_cutoff = None
+    if parsed_cutoff is not None:
+        lines.append(_oos_after_cutoff_row(campaign, parsed_cutoff))
+    else:
+        lines.append(
+            "  - post-cutoff OOS subsample: the registry claude_models block records "
+            "NO knowledge_cutoff for the generating model, so the subsample boundary "
+            "cannot be pinned here. DEFERRED pending a registry cutoff field; the reader "
+            "computes boundary + n_events automatically once one is recorded (backlog E-class)."
+        )
+    return lines
+
+
+def _methodology_notes() -> list[str]:
+    """P-4 (DSR trial-count) + P-5 (Stage-A FDR) rulings, per PHASE0_RULINGS_2026-07-16."""
+    rulings = "optionsr_logs/decisions/PHASE0_RULINGS_2026-07-16.md"
+    return [
+        f"- **DSR trial-count semantics (LOCK-035; P-4, {rulings}):** the deflated-Sharpe "
+        "trial count N = local `n_study` + the generated-family cumulative floor "
+        "(`config/generated_multiplicity.yaml`); the global trial-ledger count is "
+        "ADVISORY-only. The principled upgrade -- empirical cross-trial Var[SR] via "
+        "`deflated_sharpe(trial_sharpes=...)` fed by per-trial persistence -- is scheduled "
+        "as backlog E1 and requires its own LOCK amendment (it changes verdict inputs).",
+        f"- **Stage-A FDR procedure (P-5, {rulings}):** multiple-testing control across the "
+        "Stage-A threshold grid is Benjamini-Hochberg, valid under the positive-regression-"
+        "dependence (PRDS) shape of nested one-sided threshold tests on co-monotone statistics "
+        "(Benjamini-Yekutieli 2001, Thm 1.2); the BY log(m) correction is NOT applied -- it "
+        "guards arbitrary dependence this grid does not have and would cost real power for no "
+        "added honesty.",
+    ]
+
+
+def _provenance_pins(hypothesis: Hypothesis) -> list[str]:
+    """config/costs.yaml sha256 + repo HEAD + the priced strike/expiry defaults."""
+    lines = [
+        "- **config/costs.yaml sha256 (LOCK-005 cost model priced into the sim):** "
+        f"`{_a1_costs_sha256()}` (as of A1 render)",
+        f"- **repo HEAD (as of A1 render):** `{_a1_repo_head_commit()}`",
+        "- The prereg record (verbatim above) pins the repo HEAD and costs.yaml sha256 "
+        "captured at campaign start (git-order discipline); these render-time pins are the "
+        "A1's self-contained copy.",
+        "",
+        "### Sim structure params priced",
+        "",
+        *_priced_structure_params(hypothesis),
+    ]
+    return lines
 
 
 def _book_identity(hypothesis: Hypothesis) -> str:
@@ -327,7 +613,11 @@ def _entry_basis(hypothesis: Hypothesis, coverage: Mapping[str, object]) -> str:
     )
 
 
-def _known_debt_flags(hypothesis: Hypothesis, coverage_registry_path: Path | None) -> list[str]:
+def _known_debt_flags(
+    hypothesis: Hypothesis,
+    coverage_registry_path: Path | None,
+    campaign: CampaignResult | None = None,
+) -> list[str]:
     coverage = _load_coverage_registry(coverage_registry_path)
     lines: list[str] = []
     universe = coverage.get("universe") if isinstance(coverage, Mapping) else None
@@ -353,6 +643,7 @@ def _known_debt_flags(hypothesis: Hypothesis, coverage_registry_path: Path | Non
         "exclusion can flatter short-premium PnL and understate long-premium tail wins."
     )
     lines.append(f"- **t+0/t+1 entry basis:** {_entry_basis(hypothesis, coverage)}")
+    lines.extend(_llm_lookahead_flags(hypothesis, campaign))
     datasets = coverage.get("datasets") if isinstance(coverage, Mapping) else None
     if isinstance(datasets, Mapping):
         lines.append("- **Dataset coverage stamps from config/data_coverage.yaml:**")
@@ -526,9 +817,17 @@ def write_a1_report(
     lines += [
         f"**Unanimous PASS:** {board.unanimous_pass}",
         "",
+        "## Provenance pins",
+        "",
+        *_provenance_pins(hypothesis),
+        "",
+        "## Methodology notes (P-4/P-5 rulings)",
+        "",
+        *_methodology_notes(),
+        "",
         "## Known-debt flags carried into paper",
         "",
-        *_known_debt_flags(hypothesis, coverage_registry_path),
+        *_known_debt_flags(hypothesis, coverage_registry_path, campaign),
         "",
         _ready_marker(gate, board),
         "",
