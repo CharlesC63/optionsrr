@@ -26,7 +26,7 @@ between requests: INTER_REQUEST_PAUSE_SECONDS.
 Retry: exponential back-off on 429 and 5xx (3 attempts, base 2s).
 
 Cache (parquet):
-  - S3:    s3://optionsrr-data-569016464204/historical/{ticker}/
+  - S3:    s3://optionsrr-703-research-569016464204/historical/{ticker}/
            uw_gex_{start}_{end}.parquet
   - Local: file://<path>/historical/{ticker}/uw_gex_{start}_{end}.parquet
 

@@ -2,7 +2,7 @@
 
 Partition layout (canonical, LOCK-012 bucket)::
 
-    s3://optionsrr-orats-569016464204/historical/
+    s3://optionsrr-703-research-569016464204/historical/
         {ticker}/{source}/yyyy=YYYY/mm=MM/{ticker}_{source}_{YYYY-MM}.parquet
         {ticker}/{source}/yyyy=YYYY/mm=MM/{ticker}_{source}_{YYYY-MM}.manifest.json
 

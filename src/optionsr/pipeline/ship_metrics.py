@@ -43,6 +43,12 @@ from sklearn.metrics import roc_auc_score
 
 from optionsr.io.labels_writer import LABELS_SCHEMA
 from optionsr.lib.afml.dsr import deflated_sharpe
+from optionsr.lib.afml.gates import (
+    SHIP_AUC_MIN,
+    SHIP_DSR_MIN,
+    SHIP_PATH_IC_MIN,
+    SHIP_SHARPE_MIN,
+)
 from optionsr.pipeline.models import (
     FoldResult,
     ShipMetricsReport,
@@ -322,15 +328,18 @@ def compute_ship_metrics(
         raise ValueError(f"mode must be 'hard' or 'soft' (got {mode!r})")
 
     # --- Soft-mode overrides (phase8.md §8.2 / PR-L.md §13.5) --------------
-    auc_threshold = 0.55
-    path_ic_threshold = 0.04
-    sharpe_threshold = 1.0
+    # Thresholds are single-sourced from lib/afml/gates.py (LOCK-027 §7); no
+    # ship-rule literal is hand-rolled here. Soft mode relaxes only the DSR
+    # hurdle to 0.5 and zeroes costs (phase8.md §8.2 / PR-L.md §13.5).
+    auc_threshold = SHIP_AUC_MIN
+    path_ic_threshold = SHIP_PATH_IC_MIN
+    sharpe_threshold = SHIP_SHARPE_MIN
     if mode == "soft":
         effective_cost_bps = 0.0
         dsr_threshold = 0.5
     else:
         effective_cost_bps = cost_bps
-        dsr_threshold = 0.95
+        dsr_threshold = SHIP_DSR_MIN
 
     # --- Compute the four metrics -----------------------------------------
     auc_v = auc_oos(matrix.y, wf_report.oos_predictions)
@@ -374,7 +383,11 @@ def compute_ship_metrics(
             path_ic_v,
             path_ic_threshold,
         )
-    if dsr_v < dsr_threshold:
+    # DSR is a STRICT-greater hurdle (DSR > 0.95), matching
+    # gates.stage_b_gate / gates.delta1_oos_verdict and promotion.gate; so
+    # dsr == threshold FAILS. (Was `< dsr_threshold`, which let dsr == 0.95
+    # pass — the single boundary drift the LOCK-027 canonical never had.)
+    if dsr_v <= dsr_threshold:
         failures.append("dsr")
     if sharpe_v < sharpe_threshold:
         failures.append("sharpe_post_cost")

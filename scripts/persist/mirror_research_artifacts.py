@@ -2,7 +2,7 @@
 """Mirror research artifacts to S3 (PR-PERSIST-034).
 
 Incrementally mirrors research evidence to
-``s3://optionsrr-data-569016464204/research_mirror/<hostname>/...``
+``s3://optionsrr-703-research-569016464204/research_mirror/<hostname>/...``
 so that trial proofs survive local working-tree loss.
 
 Usage
