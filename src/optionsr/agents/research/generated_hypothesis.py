@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from optionsr.agents.research.column_aliases import canonical_dataset_column
+from optionsr.agents.research.column_roles import standalone_alpha_rejection, trigger_eligible
 from optionsr.agents.research.data_coverage import (
     _gap_applies,
     load_known_gaps,
@@ -763,6 +764,20 @@ def validate_generated_proposal(
     if mech_rej is not None:
         rej.append(mech_rej)
 
+    # -- binding column ROLE (substantive; LOCK-048 am-002 Condition 3) -------
+    # control_filter / conditioner / diagnostic columns never consume a
+    # standalone alpha trial; experimental columns are capped at ONE occupied
+    # family across BOTH op directions. Checked OUTSIDE the inventory branch:
+    # build_runnable_inventory excludes role-forbidden columns, so a proposal
+    # naming one has inv_col=None — the substantive role rejection must still
+    # land (terminal), not just the syntactic unknown_column repair hint. Both
+    # the loop path and the quant memo_submit path funnel through here.
+    role_rej = standalone_alpha_rejection(
+        proposal.dataset, proposal.trigger_column, occupied=occupied
+    )
+    if role_rej is not None:
+        rej.append(Rejection("substantive", *role_rej))
+
     # The remaining checks need a valid inventory column; skip them if unknown
     # (the unknown_column syntactic reject already drives the repair pass).
     if inv_col is not None:
@@ -1165,6 +1180,13 @@ def build_runnable_inventory(
     for dataset in sorted(stats_map):
         open_gap = any(_gap_applies(g, dataset, chain_universe) for g in known_gaps)
         for column in sorted(stats_map[dataset]):
+            # Binding ROLE filter (LOCK-048 am-002 Condition 3): columns whose
+            # role forbids a standalone alpha trial never enter the runnable
+            # inventory, so the generator is never prompted with them. Applied
+            # HERE (after the cache branch) so a stale stats cache cannot
+            # resurrect an ineligible column.
+            if not trigger_eligible(dataset, column):
+                continue
             columns.append(
                 InventoryColumn(
                     dataset=dataset,

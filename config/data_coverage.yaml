@@ -52,7 +52,54 @@ datasets:
       recorded only by manifest omission.
     warm_up:
       iv_pctile_1y: "NaN until 252 trailing obs"
+      vol_of_vol_30d: "NaN until 15 trailing finite atm_iv_30d obs (window 21)"
+      d_oi_net_1d: "NaN on first obs and until 15 trailing total-OI obs (window 21)"
     consumption_basis: "EOD-derived -> t+1 entry (R9)"
+    # ---- SCHEMA v2 (LOCK-048 am-002 A1; pinned by
+    # optionsr_logs/build_2026_07_10/IV_SURFACE_V2_SPEC.md; NOT YET DERIVED —
+    # the v2 job runs post-merge with --derivation-version 3; the
+    # coverage_start/coverage_end stamps above still describe the v1 columns
+    # until the evidence PR of the v2 run re-stamps).
+    # ROLES are BINDING (am-002 Condition 3). The ENFORCING registry is code:
+    # src/optionsr/agents/research/column_roles.py; this block is its
+    # human-readable mirror and tests/agents/research/test_column_roles.py
+    # fails on any drift between the two.
+    v2_column_roles:
+      rr25_30d: alpha_candidate
+      smile_curv_30d: conditioner
+      iv_rv_gap_30d: alpha_candidate
+      vol_of_vol_30d: alpha_candidate
+      vol_spread_30d: control_filter
+      net_gamma_oi: conditioner
+      d_oi_net_1d: experimental
+      implied_event_move: alpha_candidate
+      event_kink_days: diagnostic
+      borrow_30d: control_filter
+    v2_nan_boundaries:
+      iv_rv_gap_30d: >-
+        NaN for the whole pre-2016-07 subpanel (bars lake floor) and any
+        ticker-date without local bars coverage; rv_21d needs 15 of 21
+        trailing log returns.
+      net_gamma_oi: >-
+        NaN without the raw-SMV spot for the day or without the trailing
+        bars dollar-volume normalizer (15 of 21 obs) — includes the whole
+        pre-2016-07 subpanel.
+      borrow_30d: >-
+        NaN on days absent from the local raw SMV mirror or without an
+        expiry meeting the dte>=5 bracket / [20,45] flat rules.
+      smile_curv_30d: "NaN without raw-SMV spot or with < 5 qualifying strikes"
+      implied_event_move: >-
+        NaN when no adjacent-expiry kink clears the 1.5x ratio pin (episodic
+        BY DESIGN — absence of an event signal, not missing data);
+        event_kink_days shares the boundary.
+    v2_notes: >-
+      Two-track certification (am-002 A1.3): iv_rv_gap_30d (and any
+      bar-dependent column) certifies on the 2016+ subpanel only —
+      chain-only full-history vs bar-augmented 2016+ carry the multiplicity
+      penalty across both tracks. d_oi_net_1d is ROLE experimental with a
+      HARD cap of ONE pre-registered campaign family (enforced in code:
+      experimental_family_cap). rr25_30d == -skew_30d by construction
+      (sign-twin limitation recorded in IV_SURFACE_V2_SPEC.md §3.11).
 
   # P1.4 coverage stamps (RESEARCH_COMPLETE P1.4). Windows are as-measured in
   # the cited evidence; edges advance only when the operator tops up the
