@@ -6,7 +6,7 @@ parquet and derives the IV term-structure slope per trade date.
 --- VIX parquet columns (discovered 2026-05-19) ---
 
 The existing parquet at:
-    s3://optionsrr-data-569016464204/historical/VIX/
+    s3://optionsrr-703-research-569016464204/historical/VIX/
         orats_cores_summaries_2010-01-01_2026-05-01.parquet
 
 has columns: trade_date, ticker, iv_pctile1y, iv90d, iv30d
@@ -51,7 +51,7 @@ Division-by-zero: if VX1 == 0 or NaN, slope is set to NaN.
     vix_slope_{start}_{end}.parquet        (output)
 
 Layout mirrors the other historical modules:
-    s3://optionsrr-data-569016464204/historical/{ticker}/vix_slope_{start}_{end}.parquet
+    s3://optionsrr-703-research-569016464204/historical/{ticker}/vix_slope_{start}_{end}.parquet
     file://<path>/historical/{ticker}/vix_slope_{start}_{end}.parquet
 
 --- Performance ---

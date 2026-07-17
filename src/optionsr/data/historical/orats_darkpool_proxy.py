@@ -41,7 +41,7 @@ Output schema (one row per trade date per ticker):
   n_unusual_strikes: int    — count of unusual strikes
 
 Cache key: ``orats_darkpool_proxy_{start}_{end}.parquet``
-  - S3:    s3://optionsrr-orats-569016464204/historical/{ticker}/
+  - S3:    s3://optionsrr-703-research-569016464204/historical/{ticker}/
   - Local: file://<path>/historical/{ticker}/
 
 Auth / retry / chunking mirror ``orats_cores.py`` (all helpers in ``_orats_base``).
