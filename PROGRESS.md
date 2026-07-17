@@ -10733,3 +10733,26 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
      gate still FAILs and primary Sharpe/DSR degrade correctly. Consistent with
      small-sample noise on a 1-edge/6-ETF/1-window probe. Re-run the shift
      probe on a larger universe + more edges to confirm it is noise.
+
+## 2026-07-17 — SESSION-11 (cont. 7) — FIRST ARMED TICK ran clean; machine works LIVE
+
+- The 18:00 tick fired on schedule (18:00:08 EDT), ran the full window, and
+  COMPLETED at 18:43:58 (~44 min); launchd exit code 0.
+- **Credits worked** — the $50 console top-up registered; the cycle authenticated
+  and made real Fable-5 calls. Spend: 31 LLM calls / 662,296 tokens /
+  ~$8 (ledger total $8.02, ~$42 of $50 remaining ≈ 5 more cycles). Well under
+  the per-cycle ceiling (120 calls / 1.5M tokens).
+- **Quant army did its job autonomously:** 3 quants (books H1/H2/H3), 3 novel
+  hypotheses generated + pre-registered + AFML-backtested:
+  - GEN-ivstress-pcs-01 (H1, H-d2342ed2) -> gate_fail
+  - GEN-skewrich-putcredit-h2-01 (H2, H-9d30a468) -> gate_underpowered
+  - GEN-h3-ivfcst-cheapvol-long-01 (H3, H-05cc6262) -> blocked
+- **No survivor** — all 3 correctly failed the gate (fail / underpowered /
+  blocked). Expected, healthy outcome (the ship rule kills most; a survivor is
+  rare by design).
+- **R6' invariant HELD under a live cycle:** promotion held, ZERO registry
+  writes (models/registry.yaml byte-clean). CYCLES_LEDGER row disposition
+  COMPLETED, novel_admits=3.
+- DONE-LINE 5 = tick 1 of >=3. Since novel_admits=3, tomorrow's 18:00 tick RUNS
+  again (well not dry -> not SKIPPED_DRY). GATE 5 (first survivor) remains the
+  empirical unknown.
