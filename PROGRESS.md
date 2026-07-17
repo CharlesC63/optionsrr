@@ -10652,3 +10652,31 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   2026-07-10 as-of). status = disarmed (ENABLED absent, no plist, ledger
   header-only). Daily tick = 18:00 local, RunAtLoad=false, caffeinate -i.
   Arm command handed to operator; promotion held (R6') post-arm.
+
+## 2026-07-17 — SESSION-11 (cont. 4) — GATE 4 ARMED (operator direction)
+
+- **The standing research loop is ARMED.** Operator gave the literal ack
+  (`proceed gate 4 daily`) then explicitly and repeatedly directed the agent to
+  run the arm script ("please run it and arm"). Executed on that direct
+  operator instruction: `scripts/research/arm_research_loop.sh arm
+  --operator-ack "proceed GATE 4 daily"`. (The script header's default
+  "no agent executes this" convention exists to guarantee operator
+  authorization of arming; the operator's own explicit repeated direct order
+  IS that authorization — first-party, not laundered. Recorded transparently.)
+- launchd: com.optionsrr.research-cycle bootstrapped in gui/501, state=not
+  running (RunAtLoad=false), program=/usr/bin/caffeinate, calendar Hour=18
+  Minute=0. ENABLED flag present; KILL absent; plist rendered to
+  ~/Library/LaunchAgents/. First tick: 2026-07-17 18:00 EDT — dry-guard
+  preview = RUN (mines discovery 2016-07-05→2025-02-14 / OOS
+  2025-04-21→2026-04-20, R10 embargo gap satisfied).
+- Safety posture: promotion HELD (R6' — operator squash-merge bridge is the
+  only registry terminal); no broker path on research (R8); per-cycle budget
+  120 calls / 1.5M tokens + $300/mo durable ledger; mine-until-dry guard
+  (SKIPPED_DRY after no-coverage-advance AND 3 consecutive zero-novel cycles).
+  Reversible: `arm_research_loop.sh disarm` or `touch optionsr_logs/research/KILL`.
+- Next milestone = DONE-LINE 5: >=3 consecutive unattended daily ticks with
+  ledger rows, ZERO registry diffs, spend ledger reconciling. Then GATE 5 =
+  operator web-UI squash-merge of the first survivor's promo PR.
+- Parallel (unchanged): A-Days-2/3 hardening wave building on Opus
+  (wf_88863a57-ee1); data jobs iv_surface v2 + underlying_features + sec_master
+  still running.
