@@ -29,8 +29,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import optionsr.pipeline.ship_metrics as ship_metrics_mod
 from optionsr.io.labels_writer import write_labels_partition
 from optionsr.lib.afml.dsr import deflated_sharpe
+from optionsr.lib.afml.gates import (
+    SHIP_AUC_MIN,
+    SHIP_DSR_MIN,
+    SHIP_PATH_IC_MIN,
+    SHIP_SHARPE_MIN,
+)
 from optionsr.pipeline.models import (
     FoldResult,
     ShipMetricsReport,
@@ -310,3 +317,34 @@ def test_promotion_gate_dsr_matches_lib() -> None:
     assert result.metrics["dsr"] == pytest.approx(
         float(deflated_sharpe(returns, trial_count=10)), abs=1e-12
     )
+
+
+# --- R3 single-source: thresholds derive from gates.py -----------------------
+
+
+def test_hard_thresholds_are_sourced_from_gates(tmp_path: Path) -> None:
+    """The hard-mode ship_rule thresholds are the canonical gates.py constants,
+    not hand-rolled literals (LOCK-027 §7 single-source)."""
+    report = _run_gate(tmp_path, _LABELS_2CLASS, _PROBA_RIGHT, _META_RET_EDGE)
+    sr = report.ship_rule
+    assert sr.mode == "hard"
+    assert sr.auc_threshold == SHIP_AUC_MIN
+    assert sr.path_ic_threshold == SHIP_PATH_IC_MIN
+    assert sr.dsr_threshold == SHIP_DSR_MIN
+    assert sr.sharpe_threshold == SHIP_SHARPE_MIN
+
+
+# --- R3 DSR boundary: strict-greater (dsr == 0.95 FAILS) ---------------------
+
+
+def test_dsr_boundary_is_strict_greater(tmp_path: Path, monkeypatch) -> None:
+    """dsr == SHIP_DSR_MIN (0.95) must FAIL the rule here exactly as it does in
+    gates.stage_b_gate / gates.delta1_oos_verdict / promotion.gate. Pins the
+    boundary against a `<`-vs-`<=` regression: pre-fix `dsr_v < dsr_threshold`
+    let an exact-0.95 DSR pass. Everything else is a known-PASS edge, so `dsr`
+    is the sole blocking failure."""
+    monkeypatch.setattr(ship_metrics_mod, "dsr", lambda *a, **k: SHIP_DSR_MIN)
+    report = _run_gate(tmp_path, _LABELS_2CLASS, _PROBA_RIGHT, _META_RET_EDGE)
+    assert report.metrics.dsr == SHIP_DSR_MIN
+    assert "dsr" in report.ship_rule.blocking_failures
+    assert report.ship_rule.passed is False

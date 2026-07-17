@@ -814,3 +814,42 @@ full)** → this section. Four-probe protocol binds.
    config/truncated_strike_days.txt in the SAME PR).
 2. Strikes/bars mirror top-ups when data is refreshed (auto re-opens ticks).
 3. GATE 5 squash-merge when the first survivor's promo PR appears.
+
+# SESSION-11 HANDOFF (2026-07-17) — GATE 4 ARMED; research loop LIVE; two plans now govern
+
+**Bootstrap:** CLAUDE.md session-start reads (1-7) →
+optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md → **BOTH plans:**
+optionsr_logs/CONSOLIDATED_PLAN_2026-07-16.md (research side → GATE 5) AND
+**optionsr_logs/PROJECT_COMPLETION_PLAN_2026-07-17.md (the whole-project map:
+research → paper execution → live → discretionary; the level above the
+consolidated plan — keep it in view)** → this section. Four-probe binds.
+
+## Position
+- **The standing research loop is ARMED (GATE 4 crossed, 2026-07-17 ~14:29
+  EDT)** on the operator's literal `proceed gate 4 daily` + explicit direct
+  order to run the arm script. launchd com.optionsrr.research-cycle
+  bootstrapped (gui/501, daily 18:00, caffeinate -i, RunAtLoad=false); ENABLED
+  flag set. First tick 2026-07-17 18:00 EDT = RUN (dry-guard preview). Promotion
+  HELD (R6'); reversible via `scripts/research/arm_research_loop.sh disarm` or
+  `touch optionsr_logs/research/KILL`. NOTE: a launchd tick is NOT
+  harness-tracked — no auto-notification; read CYCLES_LEDGER.md + the newest
+  cycle transcript to see tick results.
+- **Merged this session (all verified):** Phase A Day-1 #242-#247; Phase B
+  #248-#251 (iv_surface v2 / underlying_features / free mirrors); C1 arming
+  #250; am-003 publish-ceiling raise #252; CBOE header fix #253.
+- **In flight:** A-Days-2/3 hardening wave (#254 R4, #255 P-2 PBO, #256 R3,
+  #257 P-3 up; P-6 leakage + hygiene building — Opus). Data jobs publishing:
+  iv_surface v2 (v3), underlying_features (23,452 tickers), free mirrors
+  (CBOE done; sec_master running; 8-K/Form4/13F/FRED/FINRA pending — run the
+  SEC ones sequentially AFTER sec_master clears the rate-limited window).
+- **Ratified decisions:** LOCK-048 am-002 (b7e147c), PHASE0_RULINGS (b9cdc43),
+  LOCK-048 am-003 publish ceilings (9ba9539). Staged: SHIP_RULE_YAML pin (P-7,
+  in the R3 PR's _staging/ — operator hand-commit pending).
+
+## Next
+1. After 18:00: verify the first tick (ledger row + transcript); watch toward
+   DONE-LINE 5 (≥3 unattended ticks).
+2. Land the hardening wave PRs (operator merges).
+3. Run remaining SEC mirrors sequentially post-sec_master.
+4. Keep the PROJECT_COMPLETION_PLAN in view: after GATE 5 (first survivor), the
+   next major arc is Track 2 — building the Alpaca paper-execution runtime.
