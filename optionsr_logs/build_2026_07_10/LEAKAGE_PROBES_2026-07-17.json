@@ -1,0 +1,174 @@
+{
+  "data_roots": {
+    "bars_root": "/Users/charleslyding/Documents/Projects/optionsrr/data/cache/massive_bars/massive-stocks/by-ticker",
+    "lake_root": "/Users/charleslyding/Documents/Projects/optionsrr/data/cache/orats_lake/historical"
+  },
+  "edge_under_test": {
+    "dataset": "iv_surface",
+    "discovery_window": [
+      "2023-01-01",
+      "2023-06-30"
+    ],
+    "oos_window": [
+      "2023-07-01",
+      "2023-12-31"
+    ],
+    "provenance": "EDGE-SIM01-long_call (CAMPAIGN-CAMP-3aaa4e0220b44cda)",
+    "structure": "long_call",
+    "trigger": "iv_pctile_1y > 50.0"
+  },
+  "generated_utc": "2026-07-17T18:46:07.796041+00:00",
+  "interpretation": {
+    "manifests_unchanged": true,
+    "note": "Binding PASS = both probes do not advance, (b) shows no improvement on the primary discovery risk/robustness metrics (net Sharpe, DSR), and the production manifests are byte-identical before/after. Any metric that ticked up under the +1-day shift is enumerated VERBATIM in probe (b) review_flags and surfaced for operator review \u2014 not softened by the binding verdict.",
+    "overall_pass": true,
+    "probe_a_pass": true,
+    "probe_b_pass": true,
+    "probe_b_review_flags": [
+      "auc improved under +1-day staleness: 0.34375 -> 0.394231 (delta +0.0504808); still on the same side of its 0.55 ship threshold",
+      "path_ic improved under +1-day staleness: -0.0335994 -> 0.103637 (delta +0.137236); CROSSES its 0.04 ship threshold in isolation",
+      "oos_net_sharpe improved under +1-day staleness: 14.9756 -> 16.2482 (delta +1.27259)",
+      "oos_hit_rate improved under +1-day staleness: 0.745763 -> 0.775862 (delta +0.0300994)"
+    ]
+  },
+  "ledger_guard": {
+    "manifests_after": {
+      "generated_trial_manifest.json": "33de6dc8304221e18285085585775c0d11a607ea011bf73a03ed45b6e693a09b",
+      "trial_manifest.json": "e95147f432f8c8e25e3ce0562a688ac27d394e0750f76bc775dc5c4368e3bd1a"
+    },
+    "manifests_before": {
+      "generated_trial_manifest.json": "33de6dc8304221e18285085585775c0d11a607ea011bf73a03ed45b6e693a09b",
+      "trial_manifest.json": "e95147f432f8c8e25e3ce0562a688ac27d394e0750f76bc775dc5c4368e3bd1a"
+    },
+    "manifests_unchanged": true,
+    "rationale": "Null probes are NOT research trials. This harness calls EdgeCampaignRunner.run + evaluate_gate directly (never the loop); the runner's only durable write is the campaign artifact, pointed at the scratch dir above. No trial_manifest.json / generated_trial_manifest.json writer is imported or invoked."
+  },
+  "probe": "P-6 leakage probes",
+  "probe_a_shuffled_trigger": {
+    "baseline": {
+      "advanced": false,
+      "auc": 0.34375,
+      "binom_p_oos": 0.00010186092870392849,
+      "blocked_reason": "",
+      "delta1_verdict": "SURVIVE",
+      "dsr": 0.9065979291154436,
+      "gate_verdict": "FAIL",
+      "min_btl_events": 0.0,
+      "n_events_discovery": 36,
+      "n_events_gate": 36.0,
+      "n_events_oos": 59,
+      "net_pnl_sum_discovery": 1957.9699999999973,
+      "net_pnl_sum_oos": 58247.08000000002,
+      "net_sharpe": 3.0592392399829182,
+      "oos_dsr": 0.9999999999999999,
+      "oos_hit_rate": 0.7457627118644068,
+      "oos_net_sharpe": 14.97563984764086,
+      "path_ic": -0.03359938319396456,
+      "stage_b_verdict": "FAIL",
+      "status": "ok",
+      "underpowered": false
+    },
+    "gate_clean": true,
+    "pass": true,
+    "seed": 20260717,
+    "shuffled": {
+      "advanced": false,
+      "auc": 0.45333333333333337,
+      "binom_p_oos": 0.9537695094635381,
+      "blocked_reason": "",
+      "delta1_verdict": "FAIL",
+      "dsr": 0.0751945328051575,
+      "gate_verdict": "FAIL",
+      "min_btl_events": 0.0,
+      "n_events_discovery": 31,
+      "n_events_gate": 31.0,
+      "n_events_oos": 60,
+      "net_pnl_sum_discovery": -1951.7899999999986,
+      "net_pnl_sum_oos": 17613.000000000007,
+      "net_sharpe": -2.405130959928486,
+      "oos_dsr": 0.9998729260272147,
+      "oos_hit_rate": 0.4,
+      "oos_net_sharpe": 3.948977200600865,
+      "path_ic": 0.22279374798136026,
+      "stage_b_verdict": "FAIL",
+      "status": "ok",
+      "underpowered": false
+    },
+    "shuffled_advanced": false
+  },
+  "probe_b_one_bar_shift": {
+    "anomaly_flags_present": true,
+    "baseline": {
+      "advanced": false,
+      "auc": 0.34375,
+      "binom_p_oos": 0.00010186092870392849,
+      "blocked_reason": "",
+      "delta1_verdict": "SURVIVE",
+      "dsr": 0.9065979291154436,
+      "gate_verdict": "FAIL",
+      "min_btl_events": 0.0,
+      "n_events_discovery": 36,
+      "n_events_gate": 36.0,
+      "n_events_oos": 59,
+      "net_pnl_sum_discovery": 1957.9699999999973,
+      "net_pnl_sum_oos": 58247.08000000002,
+      "net_sharpe": 3.0592392399829182,
+      "oos_dsr": 0.9999999999999999,
+      "oos_hit_rate": 0.7457627118644068,
+      "oos_net_sharpe": 14.97563984764086,
+      "path_ic": -0.03359938319396456,
+      "stage_b_verdict": "FAIL",
+      "status": "ok",
+      "underpowered": false
+    },
+    "delta_auc": 0.050480769230769273,
+    "delta_dsr": -0.17078702285313274,
+    "delta_net_sharpe": -1.508803238916545,
+    "delta_oos_hit_rate": 0.030099357101110447,
+    "delta_oos_net_sharpe": 1.2725922083837489,
+    "delta_path_ic": 0.1372363339516317,
+    "improvement_tol": 1e-06,
+    "pass": true,
+    "primary_metrics_improved": false,
+    "review_flags": [
+      "auc improved under +1-day staleness: 0.34375 -> 0.394231 (delta +0.0504808); still on the same side of its 0.55 ship threshold",
+      "path_ic improved under +1-day staleness: -0.0335994 -> 0.103637 (delta +0.137236); CROSSES its 0.04 ship threshold in isolation",
+      "oos_net_sharpe improved under +1-day staleness: 14.9756 -> 16.2482 (delta +1.27259)",
+      "oos_hit_rate improved under +1-day staleness: 0.745763 -> 0.775862 (delta +0.0300994)"
+    ],
+    "shifted": {
+      "advanced": false,
+      "auc": 0.3942307692307693,
+      "binom_p_oos": 1.505795481455963e-05,
+      "blocked_reason": "",
+      "delta1_verdict": "SURVIVE",
+      "dsr": 0.7358109062623108,
+      "gate_verdict": "FAIL",
+      "min_btl_events": 0.0,
+      "n_events_discovery": 36,
+      "n_events_gate": 36.0,
+      "n_events_oos": 58,
+      "net_pnl_sum_discovery": 884.1099999999994,
+      "net_pnl_sum_oos": 61632.39000000003,
+      "net_sharpe": 1.5504360010663731,
+      "oos_dsr": 0.9999999999999997,
+      "oos_hit_rate": 0.7758620689655172,
+      "oos_net_sharpe": 16.24823205602461,
+      "path_ic": 0.10363695075766716,
+      "stage_b_verdict": "FAIL",
+      "status": "ok",
+      "underpowered": false
+    },
+    "shifted_advanced": false
+  },
+  "scratch_artifact_dir": "/Users/charleslyding/Documents/Projects/optionsrr/.claude/worktrees/wf_88863a57-ee1-5/optionsr_logs/build_2026_07_10/_leakage_probe_scratch",
+  "seed": 20260717,
+  "universe": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "DIA",
+    "XLE",
+    "XLF"
+  ]
+}
