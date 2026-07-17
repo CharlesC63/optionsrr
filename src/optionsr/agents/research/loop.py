@@ -3,14 +3,20 @@
 One cycle, in order: preflight controls -> Hypothesis agent (mechanism required,
 else skip) -> cemetery check -> commit prereg FIRST -> run campaign -> evaluate
 the FULL deterministic gate (binding) -> trial manifest +1 -> cemetery-write
-failures -> on a gate-clearing survivor, unanimous three-Opus Board sign-off ->
-self-promote to ``current_paper`` (only) + write the auto-promotion record.
+failures -> on a gate-clearing survivor, unanimous three-reviewer Board sign-off
+-> write the auto-promotion record + hand the survivor to ``promote_fn``, whose
+production wiring is ALWAYS the held-promotion-record writer.
 
 Safety invariants enforced here and proven by hermetic tests:
 - the deterministic gate is the binding pass/fail; the Board is only consulted on
   an ADVANCE survivor, so an LLM verdict can NEVER override a deterministic FAIL;
-- the loop self-promotes to ``current_paper`` ONLY (it passes
-  ``initiated_by="research_loop"`` so ``promote.py`` rejects any ``current_live``);
+- the loop NEVER writes the registry (R6', LOCK-030 am-001 A2): its only
+  promotion terminal is the held-record writer
+  (``optionsr_logs/research/held_promotions/<key>.json``); entry to
+  ``current_paper`` happens only OUTSIDE this process, via the operator's
+  squash-merge of the ``promo/<key>`` PR followed by
+  ``scripts/promote.py --from-merged-manifest`` (``current_live`` is unreachable
+  from research under any setting);
 - the kill file is checked at the top AND mid-cycle; the promotion cap and
   halt-on-anomaly bound the self-launching loop.
 """
@@ -720,10 +726,13 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             prereg_path=str(prereg_path),
         )
 
-    # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, promote.
-    #    Consume the per-period promotion-cap slot BEFORE the registry write
-    #    (fail-safe ordering: if promote_fn fails, the cap is over-counted, never
-    #    under-counted, so a failed write can never let an extra promotion slip).
+    # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, then
+    #    call promote_fn — in production ALWAYS the held-record writer (R6',
+    #    LOCK-030 am-001 A2), never a registry write; the operator's squash-merge
+    #    of the promo PR promotes outside this process. Consume the per-period
+    #    promotion-cap slot BEFORE calling promote_fn (fail-safe ordering: if
+    #    promote_fn fails, the cap is over-counted, never under-counted, so a
+    #    failed write can never let an extra promotion slip).
     cfg.controls.record_promotion()
     record_path = write_auto_promotion_record(
         cfg.auto_promo_dir,

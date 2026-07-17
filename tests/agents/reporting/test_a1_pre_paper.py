@@ -244,6 +244,10 @@ def test_complete_a1_sections_include_prereg_windows_stats_and_known_debt(tmp_pa
     assert "## Known-debt flags carried into paper" in text
     assert "K49 liquid-universe as-of bias" in text
     assert "Survivorship caveat" in text
+    # R-8: the delisting-mid-hold exclusion convention is a standing A1 flag.
+    assert "Delisting mid-hold convention (R-8)" in text
+    assert "missing_underlying_close" in text
+    assert "`sim_skips`" in text
     assert "iv_surface: EOD-derived -> t+1 entry (R9)" in text
     assert "test-hole" in text
 

@@ -1446,3 +1446,29 @@ all committed. NEXT: operator `proceed GATE 4 <cadence>`.
 - **Next session:** CONSOLIDATED_PLAN Phase 0 rulings → Phase A Day-1
   (P-1, R5, R1, R6, R-8, sigma_trial baseline) → Phase B parallel →
   arming only on the operator's literal `proceed GATE 4 daily`.
+
+## 2026-07-17 — SESSION-11: Phase 0 rulings + am-002 ratified; A-Day-1/B/C1 built as 10 verified PRs; NOT ARMED
+
+**Code (all on open PRs, none merged yet):** Phase A Day-1 hardening #242-#247
+(R6 phantom-event drop, R5 audits_dir anchor + held-record promote_fn guard,
+A6 sigma_trial script+evidence, R1 LOCK-040 §D4 lint enforcement hole,
+P-1 per-trial persistence, R-8 delisting convention + sim_skips surfacing);
+Phase B am-002 build #251/#249/#248 (iv_surface v2 + role registry +
+IV_SURFACE_V2_SPEC.md pin; underlying_features writer; free-source mirrors
+with reader-enforced R9' rail — two 13F blockers found by adversarial review,
+fixed in 991ef35, independently re-verified); Phase C #250 (dry_guard
+amendment-2 SKIPPED_DRY semantics, launchd template RunAtLoad=false,
+arm script gated on the literal GATE 4 ack; first-tick-must-RUN proven
+against production state). Direct-to-main commits: b7e147c (LOCK-048 am-002
+RATIFIED on operator direction), 7e0011f (Phase-0 rulings staged in
+_staging/), PROGRESS close-outs.
+
+**feature_registry:** unchanged (column roles land in config/data_coverage.yaml
++ column_roles.py via PR #251, not in feature_registry).
+
+**discovery_inbox:** untouched this session.
+
+**Hypotheses in queue:** none new — the standing loop is built but NOT armed;
+generative work resumes at the first armed tick (mine-until-dry per SESSION-9
+amendment 2). sigma_trial baseline = insufficient data (n=2 ledger trials);
+real measurement begins once P-1 artifacts accumulate.
