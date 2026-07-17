@@ -19,6 +19,16 @@ that expiry** against the underlying close (the campaign runner supplies only
 ``ticker``/``trade_date``, so the sim owns the hold, exactly like the
 iron-condor sim). No exit transaction cost is charged on an intrinsic expiry
 settlement (OCC auto-exercise / worthless expiry).
+
+Delisting mid-hold — pinned convention (R-8): when the settlement-date
+underlying print is absent (the name delisted / merged / was acquired between
+entry and the chosen expiry, so its bars end mid-hold), the event raises the
+structured skip ``missing_settlement_underlying`` and is EXCLUDED from the PnL
+sample — never terminal-return modeled, never carried at a stale mark. The
+campaign runner surfaces skip counts into the campaign artifact
+(``sim_skips``) so the exclusion is ledger-visible; the exclusion bias
+(delistings correlate with extreme moves) is disclosed in the A1 known-debt
+flags.
 """
 
 from __future__ import annotations
@@ -276,7 +286,13 @@ def settle_underlying_close(
     ticker: str,
     on_date: dt.date,
 ) -> float:
-    """Underlying close for intrinsic settlement; skip if missing/non-finite."""
+    """Underlying close for intrinsic settlement; skip if missing/non-finite.
+
+    R-8 pinned convention: a missing print here is the delisting-mid-hold shape
+    (bars end before the sim's exit date) — the event is excluded as the
+    structured skip ``missing_settlement_underlying``, never terminal-return
+    modeled or carried at a stale mark (module docstring, "Delisting mid-hold").
+    """
     s = underlying_loader(ticker, on_date)
     if s is None or not np.isfinite(s):
         raise OptionSimSkip("missing_settlement_underlying", f"{ticker}@{on_date}")

@@ -315,6 +315,15 @@ def _known_debt_flags(hypothesis: Hypothesis, coverage_registry_path: Path | Non
         "liquid/priced names available to the research lake; mid-window delistings and absent "
         "partitions are not a CRSP-like survivor-free universe."
     )
+    lines.append(
+        "- **Delisting mid-hold convention (R-8):** a held position whose settlement print is "
+        "absent at the sim's exit date (the name delisted / merged / was acquired mid-hold) is "
+        "EXCLUDED from the PnL sample as a structured sim skip (missing_underlying_close / "
+        "missing_expiry_underlying / missing_settlement_underlying), never terminal-return "
+        "modeled and never carried at a stale mark; skip counts are ledger-visible in the "
+        "campaign artifact (`sim_skips`). Bias: delistings correlate with extreme moves, so "
+        "exclusion can flatter short-premium PnL and understate long-premium tail wins."
+    )
     lines.append(f"- **t+0/t+1 entry basis:** {_entry_basis(hypothesis, coverage)}")
     datasets = coverage.get("datasets") if isinstance(coverage, Mapping) else None
     if isinstance(datasets, Mapping):

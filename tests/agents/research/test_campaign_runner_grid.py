@@ -131,7 +131,9 @@ _BARE_THRESHOLD_PIN = (
 # Amended once by PR-DATA-TRUST-048: the artifact gained the deterministic
 # "coverage" block (registry absent + no runtime tripwire attrs -> status
 # "unknown", covered=true — the fail-safe that keeps burial behaviour
-# identical). Every other byte is the pre-grid pin, unchanged.
+# identical). Amended again by R-8 (delisting-mid-hold convention): the
+# artifact gained the "sim_skips" per-window skip-reason counts (empty here —
+# the fake sim skips nothing). Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "correlation_id": "CAMP-GOLDENPIN045",
   "coverage": {
@@ -168,6 +170,10 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
     "2023-12-31"
   ],
   "regime_conditioning": false,
+  "sim_skips": {
+    "discovery": {},
+    "oos": {}
+  },
   "sleeve_id": "SIM-golden",
   "structure": "iron_condor",
   "structure_params": {

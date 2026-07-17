@@ -73,6 +73,18 @@ REALISM SPEC (O-5, 2026-07-10 build — the red-team-mandated statement)
    (``liquidity_columns_missing``) — fail-closed, a name is never filled
    at fantasy prices. This gate is the difference between a real edge
    and an artifact.
+6. **Delisting mid-hold — PINNED CONVENTION (R-8), KNOWN BIAS.** A
+   position whose settlement print is absent at the chosen expiry (the
+   name delisted / merged / was acquired between entry and expiry, so
+   its bars end mid-hold) is EXCLUDED from the PnL sample via the
+   structured skip ``missing_underlying_close`` — never terminal-return
+   modeled (no deal-terms / final-distribution data in the lake), never
+   carried at a stale mark. The campaign runner surfaces the skip
+   counts into the campaign artifact (``sim_skips``) so the exclusion
+   is ledger-visible, and the A1 known-debt flags disclose the bias:
+   delistings correlate with extreme moves (bankruptcy collapse /
+   deal-price pinning), so exclusion can flatter short-premium PnL and
+   understate long-premium tail wins.
 """
 
 from __future__ import annotations
