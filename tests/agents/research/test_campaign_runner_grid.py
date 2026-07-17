@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
+from optionsr.agents.research.campaign_runner import EdgeCampaignRunner, _grid_pbo
 from optionsr.agents.research.cemetery import write_failed_cells
 from optionsr.agents.research.edge_backlog import EdgeSpec
 from optionsr.agents.research.gate import evaluate_gate
@@ -488,6 +488,96 @@ def test_lock031_dedup_holds_per_cell(tmp_path: Path) -> None:
     # Triggers collapse to one event per (ticker, trade_date) in EVERY cell.
     assert [c.metrics["n_triggers_discovery"] for c in result.cells] == [8.0, 7.0, 6.0, 5.0, 4.0]
     assert [c.metrics["n_triggers_oos"] for c in result.cells] == [9.0, 7.0, 6.0, 5.0, 4.0]
+
+
+# --- P-2: report-only CSCV PBO diagnostic on grid campaigns -------------------
+def _pbo_cell(days: list[dt.datetime], net_pnls: list[float]) -> dict[str, object]:
+    """A minimal cell_rows entry carrying only what _grid_pbo reads."""
+    return {"event_times": days, "net_pnls": net_pnls}
+
+
+def _pbo_days(n: int) -> list[dt.datetime]:
+    return [datetime(2023, 1, 2, tzinfo=UTC) + dt.timedelta(days=i) for i in range(n)]
+
+
+def test_grid_pbo_flip_case_is_one(tmp_path: Path) -> None:
+    # Hand-computable CSCV: 2 cells over T=4 days -> S=2 slices of size 2, half=1,
+    # so 2 combinatorial splits. Cell A wins slice-0 in-sample but loses it out-of-
+    # sample (and vice-versa for cell B): the in-sample winner is at/below the OOS
+    # median in BOTH splits -> PBO = 1.0.
+    del tmp_path
+    days = _pbo_days(4)
+    a = _pbo_cell(days, [2.0, 1.0, -2.0, -1.0])
+    b = _pbo_cell(days, [-2.0, -1.0, 2.0, 1.0])
+    block = _grid_pbo([a, b])
+    assert block == {
+        "value": 1.0,
+        "n_configs": 2,
+        "n_days": 4,
+        "method": "cscv",
+        "reason": None,
+    }
+
+
+def test_grid_pbo_dominance_case_is_zero(tmp_path: Path) -> None:
+    # Cell A is above cell B in every slice, in-sample AND out-of-sample: the
+    # in-sample winner is always top OOS -> PBO = 0.0.
+    del tmp_path
+    days = _pbo_days(4)
+    a = _pbo_cell(days, [2.0, 1.0, 2.0, 1.0])
+    b = _pbo_cell(days, [-2.0, -1.0, -2.0, -1.0])
+    assert _grid_pbo([a, b])["value"] == 0.0
+
+
+def test_grid_pbo_null_reason_under_two_cells() -> None:
+    block = _grid_pbo([_pbo_cell(_pbo_days(8), [1.0] * 8)])
+    assert block["value"] is None
+    assert block["n_configs"] == 1
+    assert block["method"] == "cscv"
+    assert "needs >=2 grid cells" in str(block["reason"])
+
+
+def test_grid_pbo_null_reason_too_few_days() -> None:
+    days = _pbo_days(3)
+    block = _grid_pbo([_pbo_cell(days, [1.0, 2.0, 3.0]), _pbo_cell(days, [3.0, 2.0, 1.0])])
+    assert block["value"] is None
+    assert block["n_days"] == 3
+    assert "needs >=4 aligned discovery event-days" in str(block["reason"])
+
+
+def test_grid_campaign_reports_pbo_on_result_and_artifact(tmp_path: Path) -> None:
+    # The default 5-cell fixture: discovery union = 8 days across 5 cells ->
+    # CSCV runs and the value rides BOTH the result and the artifact. Report-
+    # only: it changes no verdict (the gate never reads .pbo).
+    runner = _make_runner(tmp_path)
+    result = runner.run(_grid_hyp(cid="CAMP-GRIDTEST000004"), regime_conditioning=False)
+    assert result.pbo == {
+        "value": 0.5,
+        "n_configs": 5,
+        "n_days": 8,
+        "method": "cscv",
+        "reason": None,
+    }
+    artifact = json.loads(Path(result.artifact_uri.removeprefix("file://")).read_text())
+    assert artifact["pbo"] == result.pbo
+
+
+def test_grid_campaign_pbo_null_reason_for_short_family(tmp_path: Path) -> None:
+    # A well-formed grid whose discovery union has < 4 event-days records an
+    # honest null-reason on the artifact — never a fabricated number.
+    def _short_loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+        disc = [dt.date(2023, 1, 9), dt.date(2023, 1, 16), dt.date(2023, 1, 23)]
+        oos = [dt.date(2023, 7, 3), dt.date(2023, 7, 10), dt.date(2023, 7, 17)]
+        vals = [55.0, 56.0, 57.0]  # every cell fires on every day (above thr 50)
+        return pd.DataFrame({"trade_date": disc + oos, "grid_signal": vals + vals})
+
+    runner = _make_runner(tmp_path, iv_loader=_short_loader)
+    result = runner.run(_grid_hyp(cid="CAMP-GRIDTEST000005"), regime_conditioning=False)
+    assert result.pbo is not None
+    assert result.pbo["value"] is None
+    assert "needs >=4 aligned discovery event-days" in str(result.pbo["reason"])
+    artifact = json.loads(Path(result.artifact_uri.removeprefix("file://")).read_text())
+    assert artifact["pbo"]["value"] is None
 
 
 # --- EdgeSpec pre-registration shape ------------------------------------------

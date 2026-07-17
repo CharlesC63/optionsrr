@@ -273,6 +273,34 @@ def _per_trade_summary(campaign: CampaignResult | None) -> list[str]:
     return rows
 
 
+def _pbo_diagnostic(campaign: CampaignResult | None) -> list[str]:
+    """The P-2 REPORTED-DIAGNOSTIC line: CSCV PBO across a grid family.
+
+    Report-only and clearly labeled NOT a gate (the campaign runner rides the
+    value on ``campaign.pbo`` exactly as it rides ``coverage``). Renders the
+    value for a grid campaign, an honest null-reason where CSCV could not run,
+    or n/a for a single-threshold / blocked campaign (no grid family).
+    """
+    header = ["", "## Reported diagnostics (not gates)", ""]
+    prefix = "- **PBO (CSCV, AFML Ch 11) — REPORTED DIAGNOSTIC, not a gate:** "
+    pbo = campaign.pbo if campaign is not None else None
+    if not isinstance(pbo, Mapping):
+        return [*header, f"{prefix}n/a (no grid family; single-threshold or blocked campaign)."]
+    value = pbo.get("value")
+    n_configs = pbo.get("n_configs")
+    method = pbo.get("method")
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return [
+            *header,
+            f"{prefix}{_fmt_metric(value)} across {n_configs} grid configs "
+            f"(method={method}); report-only, does not affect the gate verdict.",
+        ]
+    return [
+        *header,
+        f"{prefix}n/a — {pbo.get('reason')} (n_configs={n_configs}, method={method}); report-only.",
+    ]
+
+
 def _load_coverage_registry(path: Path | None) -> Mapping[str, object]:
     p = path or _coverage_registry_default()
     try:
@@ -462,6 +490,7 @@ def write_a1_report(
     if extra:
         lines += ["", "### Supplementary metrics", ""]
         lines += [f"- {k}: {_fmt_metric(v)}" for k, v in extra.items()]
+    lines += _pbo_diagnostic(campaign)
     lines += [
         "",
         "## Metrics by window (with Wilson hit-rate bounds)",
