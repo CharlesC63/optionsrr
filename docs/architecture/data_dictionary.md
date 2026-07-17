@@ -283,5 +283,65 @@ chains. Equity bars are back-adjusted at read by `load_adjusted_ohlcv`, whose
 
 ---
 
+## Free-source mirrors — `mirrors/` prefix (LOCK-048 am-002 A2)
+
+Operator-run ingestion (`scripts/ingest/mirror_free_sources.py`) mirrors six free
+public source families into the research bucket; the research loop consumes ONLY
+the mirrored parquet (R8) through the rail reader
+`optionsr.ingest.mirrors.rail.MirrorReader` (local cache `data/cache/mirrors/`).
+
+Layout (writer: `optionsr.ingest.mirrors.lake`):
+
+```
+mirrors/{source}/yyyy=YYYY/mm=MM/{source}_{YYYY-MM}.parquet          # month kind
+mirrors/{source}/snapshot_date=YYYY-MM-DD/{source}_{DATE}.parquet   # snapshot kind
+mirrors/_manifests/{source}_coverage.parquet                        # coverage + versions
+```
+
+Month-kind partitions key on the **published_at UTC month** so closed months freeze
+(R3 byte-stability); re-mirroring a partition with different bytes requires an explicit
+`--mirror-version` bump above the coverage manifest's recorded version (R3′), never a
+silent overwrite — the coverage manifest is saved after every changed partition, and an
+S3 partition found WITHOUT a coverage record is HEAD/ETag-verified before any write.
+Every partition carries a provenance `.manifest.json` (source URLs, fetch instant,
+sha256, row-key hash). Mirror runs are budget-capped in code at the LOCK-048 am-002
+condition-2 pin — 100k S3 requests / 10 GB up
+(`optionsr.ingest.mirrors.lake.mirrors_budget`; overrun HALTs, rail R4).
+
+> **⚠ THE R9′ PUBLICATION-TIME RAIL (binding, reader-enforced).** Every mirrored row
+> carries `(event_date, published_at)`: the economic date of the datum and the UTC
+> instant it became publicly knowable. Features may join mirror rows **only** where
+> `published_at ≤ t`. This is enforced IN CODE by the common loader
+> (`optionsr.ingest.mirrors.rail`: `pit_filter` / `pit_join` / `MirrorReader`) — a row
+> published after *t* cannot enter a feature frame at *t*; frames lacking the rail
+> columns, naive timestamps, and null `published_at` are hard errors. A plain-date
+> `as_of` is pinned to 23:59:59 US/Eastern of that date. There is no unfiltered load.
+
+| Dataset | Kind | event_date | published_at | Key columns |
+|---|---|---|---|---|
+| `sec_8k` | month | CONFORMED PERIOD OF REPORT (the earnings announcement date for Item 2.02) | `<ACCEPTANCE-DATETIME>` ET→UTC; fallback = filing date 23:59:59 ET | `cik`, `accession`, `items`, **`is_item_2_02`** (the realized earnings-event flag, Aug 2004→present, survivorship-free), `filing_date` |
+| `sec_master` | **snapshot** | = `snapshot_date` | mirror-run fetch instant | `cik`, `ticker`, `sic`, `sic_description`, `shares_outstanding` (dei fact, itself PIT-selected on `filed ≤ snapshot_date`), `shares_asof`, `shares_filed` |
+| `fred` | month | observation date | ALFRED vintage (`realtime_start`) 23:59:59 ET→UTC; every vintage kept | `series_id`, `value`, `realtime_start` |
+| `cboe_index` | month | index trade date | event date 23:59:59 ET→UTC (same-evening publication pin) | `index_symbol` ∈ {VIX, VIX3M, VVIX, SKEW}, OHLC |
+| `finra_regsho` | month | trade date | event date 23:59:59 ET→UTC (published same evening) | `ticker`, `short_volume`, `short_exempt_volume`, `total_volume`, `market` |
+| `finra_short_interest` | month | settlement date | FINRA **dissemination date** (REQUIRED operator input; ~T+2wks) 23:59:59 ET→UTC | `ticker`, `short_interest_shares`, `avg_daily_volume`, `days_to_cover` |
+| `finra_ats` | month | week start date | FINRA publication date (REQUIRED; 2/4-week tier delay) 23:59:59 ET→UTC | `ticker`, `total_weekly_shares`, `total_weekly_trades`, `tier` |
+| `form4` | month | insider transaction date | filing `<ACCEPTANCE-DATETIME>` ET→UTC (up to T+2bd after the trade) | `issuer_cik`, `issuer_ticker`, `reporting_owner_cik`, `txn_seq` (PK ordinal within the filing), `transaction_code`, `acquired_disposed`, `shares`, `price_per_share`, `is_derivative` |
+| `form13f` | month | quarter end (period of report) | filing `<ACCEPTANCE-DATETIME>` ET→UTC (up to 45d after quarter end) | `manager_cik`, `cusip`, `value_usd` (pinned 2023 thousands→dollars cutover), `shares`, `share_type` |
+
+- **Security-master point-in-time rule:** each mirror run appends one dated snapshot;
+  readers use `MirrorReader.load_security_master(as_of)` = latest
+  `snapshot_date ≤ t`, with the row-level rail still applied on top. Never join the
+  latest snapshot retroactively.
+- **Consumption basis:** as with the rest of the lake, EOD-published data enters
+  features at t+1 (R9); the rail makes that mechanical rather than doctrinal.
+- Column sets are pinned in `optionsr.ingest.mirrors.schemas.MIRROR_SOURCES`; additions
+  or role changes require a LOCK amendment (LOCK-048 am-002 condition 4).
+- **R8 isolation:** the fetch code exists ONLY in the operator script;
+  `optionsr.ingest.mirrors` imports no network-capable module (CI-enforced by
+  `tests/ingest/mirrors/test_r8_isolation.py`).
+
+---
+
 *Access: IAM user `MacOptionsRR` / boto3 `optionsrr` profile (Devs-Infra lane). Static keys
 are ROTATE-AFTER-USE and never committed (enforced by `.github/workflows/secret_scan.yml`).*
