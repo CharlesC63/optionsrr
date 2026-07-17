@@ -5,7 +5,7 @@ The OPERATOR runs this ONCE, by hand, to watch a single full cycle end-to-end on
 the REAL substrate:
 
     propose edge (Claude) -> backtest over the lake -> deterministic gate ->
-    (on a survivor) three-Opus Board -> edge report -> promote-to-paper OR
+    (on a survivor) three-Opus Board -> edge report -> held-promotion record OR
     cemetery OR blocked-on-data.
 
 This needs the Anthropic key + the network + the lake, so the Lead does NOT run
@@ -21,9 +21,13 @@ Prerequisites (operator):
 Run (from the repo root):
     PYTHONPATH=src python scripts/research/smoke_one_cycle.py
 
-Safety: the cycle self-promotes to ``current_paper`` ONLY (it passes
-``initiated_by="research_loop"`` so ``promote.py`` fail-closes ``current_live``).
-No live-order / broker path is reachable. The kill file
+Safety: the cycle NEVER writes the registry (LOCK-030 am-001 A2). A gate- and
+Board-clearing survivor is parked as a held-promotion record only
+(``optionsr_logs/research/held_promotions/<key>.json``); entry to
+``current_paper`` happens OUTSIDE this process, via the operator's squash-merge
+of the ``promo/<key>`` PR followed by ``scripts/promote.py --from-merged-manifest``
+(``current_live`` is unreachable from research under any setting). No live-order
+/ broker path is reachable. The kill file
 (``touch optionsr_logs/research/KILL``) halts immediately.
 """
 

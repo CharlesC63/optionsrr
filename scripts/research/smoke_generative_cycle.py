@@ -26,10 +26,13 @@ Prerequisites (operator):
 Run (from the repo root):
     PYTHONPATH=src python scripts/research/smoke_generative_cycle.py
 
-Safety: identical to smoke_one_cycle — the cycle self-promotes to ``current_paper``
-ONLY (``initiated_by="research_loop"`` fail-closes ``current_live``); no broker
-path is reachable; ``touch optionsr_logs/research/KILL`` halts immediately. The
-generated text is a STRUCTURED SPEC, parsed and validated, never executed.
+Safety: identical to smoke_one_cycle — the cycle NEVER writes the registry
+(LOCK-030 am-001 A2); a survivor is parked as a held-promotion record only, and
+entry to ``current_paper`` requires the operator's squash-merge of the
+``promo/<key>`` PR (``current_live`` is unreachable from research under any
+setting); no broker path is reachable; ``touch optionsr_logs/research/KILL``
+halts immediately. The generated text is a STRUCTURED SPEC, parsed and
+validated, never executed.
 """
 
 from __future__ import annotations
