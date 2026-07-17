@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  P3.1 launchd TEMPLATE for the standing daily research cycle (GATE 4).
+  BUILD ARTIFACT ONLY — this file arms NOTHING:
+
+  * It is a TEMPLATE: every __REPO_ROOT__ placeholder must be rendered by
+    scripts/research/arm_research_loop.sh (operator-only; refuses to arm
+    unless invoked with the literal operator ack "proceed GATE 4 daily").
+  * RunAtLoad is false: even a rendered+bootstrapped job fires NO cycle at
+    load — only at the daily StartCalendarInterval.
+  * The cycle entry (scripts/research/run_loop_cycle.py) additionally requires
+    the operator's ENABLED flag and honors the KILL file per LLM turn; the
+    P3.5 preflight flock (R11) makes concurrent ticks impossible; promotion
+    stays held (R6' — the operator squash-merge bridge is the only terminal).
+  * Mine-until-dry guard (SESSION-9 amendment 2): a tick SKIPs (SKIPPED_DRY)
+    only when coverage has not advanced since the last recorded cycle's as-of
+    AND the last 3 consecutive completed cycles admitted zero novel
+    hypotheses. Coverage advance re-opens ticks automatically.
+
+  launchd, NEVER cron (R11): launchd serializes with the cycle flock, fires
+  missed StartCalendarInterval events on wake (laptop-proof against sleep),
+  and /usr/bin/caffeinate -i prevents idle sleep MID-cycle. Secrets are NOT
+  in this file: ANTHROPIC_API_KEY resolves from ~/.optionsrr/.env inside the
+  process (agents/research/auth.py).
+
+  Halt at any time:  touch optionsr_logs/research/KILL   (honored per LLM turn)
+  Disarm:            scripts/research/arm_research_loop.sh disarm
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optionsrr.research-cycle</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/caffeinate</string>
+        <string>-i</string>
+        <string>__REPO_ROOT__/.venv/bin/python</string>
+        <string>__REPO_ROOT__/scripts/research/run_loop_cycle.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO_ROOT__</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>__REPO_ROOT__/src</string>
+        <!-- The standing loop is the Quant-Army cycle (LOCK-048 D1). -->
+        <key>QUANT_ARMY</key>
+        <string>1</string>
+        <!-- Station-5 convenience only: opens promo/<key> PRs for held
+             survivors; gates NO registry write (R6'). -->
+        <key>RESEARCH_PROMOTION_BRIDGE</key>
+        <string>1</string>
+        <key>AWS_MAX_ATTEMPTS</key>
+        <string>10</string>
+        <key>AWS_RETRY_MODE</key>
+        <string>adaptive</string>
+    </dict>
+    <!-- Daily cadence (operator ruling: `proceed GATE 4 daily`), 18:00 local
+         — after the EOD data day is closed. launchd fires a missed event on
+         wake instead of silently skipping it (the day-1 cron failure mode). -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>18</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>__REPO_ROOT__/optionsr_logs/research/launchd/research-cycle.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>__REPO_ROOT__/optionsr_logs/research/launchd/research-cycle.err.log</string>
+</dict>
+</plist>
