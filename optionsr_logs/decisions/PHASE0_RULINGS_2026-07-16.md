@@ -1,9 +1,11 @@
-# Phase-0 rulings record — 2026-07-16 (CONSOLIDATED_PLAN Phase 0) — DRAFT
+# Phase-0 rulings record — 2026-07-16 (CONSOLIDATED_PLAN Phase 0)
 
-**Status:** DRAFT — staged per the D40/D55 seam; the operator's hand-commit out
-of `_staging/` (manifest hash appended — the LOCK-048 am-002 precedent)
-ratifies. Nothing here changes a gate constant, a roster, or a threshold; every
-ruling below is documentation/sequencing under existing locks.
+**Status:** RATIFIED — operator direction in-session, 2026-07-17 ("lets do
+them", covering the presented next-steps list that named this hand-commit;
+executed per the LOCK-048 am-002 precedent: moved from `_staging/`, status
+line updated, manifest hash appended in the same commit). Nothing here changes
+a gate constant, a roster, or a threshold; every ruling below is
+documentation/sequencing under existing locks.
 
 **Provenance:** the operator collected the Phase-0 rulings in-session
 (2026-07-16 ~23:30 EDT). Ruling 1 (am-002) was an explicit operator selection;
@@ -86,5 +88,5 @@ plan's open-decisions ledger listed it.
 
 ## Signatures
 
-- Operator: ____________ (hand-commit from `_staging/` ratifies)
+- Operator: Charles Lyding — RATIFIED by in-session direction, 2026-07-17
 - Drafted by: build session 2026-07-16 (Claude, D55 seam), staged only.
