@@ -10618,3 +10618,15 @@ Open-decisions ledger embedded with defaults-if-silent.
   (after #243) → #249 → #251 → #248 (after re-verify lands). Then post-merge
   operator jobs (B1 --validate-only then publish, B2 derive, B3 mirror
   fetches), then the literal `proceed GATE 4 daily`. NOT ARMED.
+
+## 2026-07-17 — SESSION-11 (cont. 2) — #248 re-verify PASSED; full 10-PR queue GREEN
+
+Independent adversarial re-review of the B3 fix commit 991ef35: both 13F
+blockers GENUINELY FIXED (units cutover keyed to the ET filing-acceptance
+date, exactly 2023-01-03, boundary-tested both sides incl. the UTC/ET edge;
+put_call in the form13f schema + PK + groupby with `or ""` so absent putCall
+cannot be dropped by groupby(dropna=True)); form4 joint-owner attribution
+sound; new-defect sweep of the whole fix diff clean; 56/56 mirrors tests
+pass; no AI trailers. #248 hold LIFTED — the complete merge queue
+(#242→#243→#244→#245→#246→#247→#250-after-#243→#249→#251→#248) is verified
+green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
