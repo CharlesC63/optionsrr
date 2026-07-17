@@ -8,8 +8,17 @@
       "n_campaigns": 1,
       "n_configurations": 5,
       "ts": "2026-06-16T12:59:08Z"
+    },
+    {
+      "correlation_id": "CAMP-6b6a0dc05fcd4eca",
+      "edge_id": "GEN-ivstress-pcs-01",
+      "git_commit": "1170903b973612932adfd322f46fe886257693e8",
+      "grid_size": 4,
+      "n_campaigns": 2,
+      "n_configurations": 9,
+      "ts": "2026-07-17T22:18:51Z"
     }
   ],
-  "n_campaigns": 1,
-  "n_configurations": 5
+  "n_campaigns": 2,
+  "n_configurations": 9
 }
