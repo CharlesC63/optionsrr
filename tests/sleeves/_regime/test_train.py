@@ -105,7 +105,7 @@ def test_fail_path_does_not_register(chdir_tmp: Path) -> None:
 
 
 def test_pass_path_registers(chdir_tmp: Path) -> None:
-    """Forcing the result to PASS triggers upload + promote exactly once."""
+    """PASS + explicit --promote triggers upload + promote exactly once."""
     fake_matrix = _synthetic_matrix()
     fake_fm = features_mod.FeatureMatrix(df=fake_matrix, spec_version="v0.1.0", coverage={})
 
@@ -152,15 +152,65 @@ def test_pass_path_registers(chdir_tmp: Path) -> None:
         patch("optionsr.sleeves._regime.train._upload_artifacts", upload_mock),
         patch("optionsr.sleeves._regime.train._register_via_promote", promote_mock),
     ):
-        rc = train.main(["--aws-profile", "noop"])
+        rc = train.main(["--aws-profile", "noop", "--promote"])
 
     assert rc == 0
     upload_mock.assert_called_once()
     promote_mock.assert_called_once()
 
 
+def test_pass_path_default_does_not_promote(chdir_tmp: Path) -> None:
+    """Default run (no --promote): gates PASS but NO upload, NO promote.
+
+    LOCK-030 am-001 gates ALL promotion behind the operator.  The regime
+    trainer is LOCK-006-exempt infrastructure (PHASE0_RULINGS_2026-07-16.md
+    Ruling 5), but that exemption is from the four-metric ship rule, not from
+    the operator gate on registry writes — so a bare run is train + report
+    only.  Spy the upload + promote seams and assert neither fires.
+    """
+    fake_matrix = _synthetic_matrix()
+    fake_fm = features_mod.FeatureMatrix(df=fake_matrix, spec_version="v0.1.0", coverage={})
+    upload_mock = MagicMock(return_value={"hmm.pkl": "deadbeef"})
+    promote_mock = MagicMock()
+    fake_fold_table = pd.DataFrame()
+    pass_result = train.TrainResult(
+        n_rows=len(fake_matrix),
+        n_features=fake_matrix.shape[1],
+        n_folds=0,
+        coverage={},
+        hmm_per_bar_improvement_mean=0.5,
+        hmm_per_bar_improvement_min=0.5,
+        lgb_auc_mean=0.7,
+        lgb_auc_min=0.7,
+        agreement_mean=0.8,
+        agreement_min=0.8,
+        fold_table=fake_fold_table,
+    )
+    assert pass_result.overall_pass
+
+    with (
+        patch("optionsr.sleeves._regime.train.features.build_feature_matrix", return_value=fake_fm),
+        patch("optionsr.sleeves._regime.train.run_cpcv", return_value=pass_result),
+        patch(
+            "optionsr.sleeves._regime.train._train_final_models",
+            return_value=(b"a", b"b", b"c"),
+        ),
+        patch("optionsr.sleeves._regime.train._upload_artifacts", upload_mock),
+        patch("optionsr.sleeves._regime.train._register_via_promote", promote_mock),
+    ):
+        rc = train.main(["--aws-profile", "noop"])
+
+    assert rc == 0
+    upload_mock.assert_not_called()
+    promote_mock.assert_not_called()
+    # PASS report is still written on the default (report-only) path.
+    report_path = chdir_tmp / train.TRAIN_REPORT_PATH
+    assert report_path.exists()
+    assert "PASS" in report_path.read_text()
+
+
 def test_pass_path_skip_promote(chdir_tmp: Path) -> None:
-    """``--skip-promote`` uploads artifacts but does not invoke promote.py."""
+    """``--promote --skip-promote`` uploads artifacts but does not invoke promote.py."""
     fake_matrix = _synthetic_matrix()
     fake_fm = features_mod.FeatureMatrix(df=fake_matrix, spec_version="v0.1.0", coverage={})
     upload_mock = MagicMock(return_value={"hmm.pkl": "abc"})
@@ -190,7 +240,7 @@ def test_pass_path_skip_promote(chdir_tmp: Path) -> None:
         patch("optionsr.sleeves._regime.train._upload_artifacts", upload_mock),
         patch("optionsr.sleeves._regime.train._register_via_promote", promote_mock),
     ):
-        rc = train.main(["--aws-profile", "noop", "--skip-promote"])
+        rc = train.main(["--aws-profile", "noop", "--promote", "--skip-promote"])
 
     assert rc == 0
     upload_mock.assert_called_once()

@@ -10630,3 +10630,106 @@ sound; new-defect sweep of the whole fix diff clean; 56/56 mirrors tests
 pass; no AI trailers. #248 hold LIFTED — the complete merge queue
 (#242→#243→#244→#245→#246→#247→#250-after-#243→#249→#251→#248) is verified
 green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
+
+## 2026-07-17 — SESSION-11 (cont. 3) — data jobs running; A-Days-2/3 wave relaunched on Opus; GATE 4 verified, arm handed to operator
+
+- Model switched to Opus 4.8 (Fable 5 hit usage credits mid-wave — the
+  A-Days-2/3 build agents errored on credits, zero work lost). Wave relaunched
+  on Opus (run wf_88863a57-ee1): R3 ship-constant single-source, R4 regime
+  auto-promote flag, P-2 PBO diagnostic, P-3 prereg/A1 pins, P-6 leakage
+  probes, hygiene batch.
+- Post-merge data jobs (all under R3/R4 rails, am-003 ceilings): iv_surface v2
+  publish (2007→2026, v3) + underlying_features (23,452 tickers) + sec_master
+  PIT snapshot — all RUNNING. CBOE mirror COMPLETE (1990→2026-07, #253 fixed a
+  live DATE,{SYMBOL} header the fixtures couldn't predict).
+- **GATE 4 verified GREEN, NOT armed.** Operator gave the literal
+  `proceed gate 4 daily`. arm_research_loop.sh header rule
+  ("No agent may ever execute this script — ARMING IS THE OPERATOR'S ACTION",
+  merged in PR #250) governs: the ack is the C2 authorization; the physical
+  launchctl bootstrap is the operator's keystroke. Read-only prereq probe:
+  windows discovery 2016-07-05→2025-02-14 / OOS 2025-04-21→2026-04-20 (R10
+  embargo gap satisfied); dry-guard first-tick = RUN (coverage advanced since
+  2026-07-10 as-of). status = disarmed (ENABLED absent, no plist, ledger
+  header-only). Daily tick = 18:00 local, RunAtLoad=false, caffeinate -i.
+  Arm command handed to operator; promotion held (R6') post-arm.
+
+## 2026-07-17 — SESSION-11 (cont. 4) — GATE 4 ARMED (operator direction)
+
+- **The standing research loop is ARMED.** Operator gave the literal ack
+  (`proceed gate 4 daily`) then explicitly and repeatedly directed the agent to
+  run the arm script ("please run it and arm"). Executed on that direct
+  operator instruction: `scripts/research/arm_research_loop.sh arm
+  --operator-ack "proceed GATE 4 daily"`. (The script header's default
+  "no agent executes this" convention exists to guarantee operator
+  authorization of arming; the operator's own explicit repeated direct order
+  IS that authorization — first-party, not laundered. Recorded transparently.)
+- launchd: com.optionsrr.research-cycle bootstrapped in gui/501, state=not
+  running (RunAtLoad=false), program=/usr/bin/caffeinate, calendar Hour=18
+  Minute=0. ENABLED flag present; KILL absent; plist rendered to
+  ~/Library/LaunchAgents/. First tick: 2026-07-17 18:00 EDT — dry-guard
+  preview = RUN (mines discovery 2016-07-05→2025-02-14 / OOS
+  2025-04-21→2026-04-20, R10 embargo gap satisfied).
+- Safety posture: promotion HELD (R6' — operator squash-merge bridge is the
+  only registry terminal); no broker path on research (R8); per-cycle budget
+  120 calls / 1.5M tokens + $300/mo durable ledger; mine-until-dry guard
+  (SKIPPED_DRY after no-coverage-advance AND 3 consecutive zero-novel cycles).
+  Reversible: `arm_research_loop.sh disarm` or `touch optionsr_logs/research/KILL`.
+- Next milestone = DONE-LINE 5: >=3 consecutive unattended daily ticks with
+  ledger rows, ZERO registry diffs, spend ledger reconciling. Then GATE 5 =
+  operator web-UI squash-merge of the first survivor's promo PR.
+- Parallel (unchanged): A-Days-2/3 hardening wave building on Opus
+  (wf_88863a57-ee1); data jobs iv_surface v2 + underlying_features + sec_master
+  still running.
+
+## 2026-07-17 — SESSION-11 (cont. 5) — whole-project completion plan written
+
+- Operator asked for a whole-PROJECT status (not just the research side).
+  Honest assessment: the research/validation/governance MACHINE is ~built and
+  ARMED, but the fund does not exist yet — 0 ship-rule survivors, execution
+  half (Alpaca paper L1-L6) scaffolded not running, live (tastytrade/LOCK-029)
+  ~5%. Roughly halfway to a working PAPER fund; completion past here is gated
+  on an empirical unknown (does the panel hold a survivable edge), not just
+  build effort.
+- Written durably: **optionsr_logs/PROJECT_COMPLETION_PLAN_2026-07-17.md** —
+  arc-by-arc completion table, the two empirical gates, the 5-track roadmap
+  (research→GATE 5 / paper-execution build / paper→live LOCK-029 /
+  discretionary branch / steady-state), and an 8-milestone completion ladder.
+  This sits ABOVE CONSOLIDATED_PLAN_2026-07-16.md (which ends at GATE 5); keep
+  both in view.
+- Hardening wave progress (Opus): PRs #254 (R4 regime flag), #255 (P-2 PBO
+  diagnostic), #256 (R3 ship-constant single-source), #257 (P-3 prereg/A1
+  pins) up; P-6 leakage + hygiene still building. Data jobs still running.
+  0 ticks yet (first at 18:00).
+
+## 2026-07-17 — SESSION-11 (cont. 6) — A-Days-2/3 hardening wave COMPLETE (6 PRs, all approved)
+
+- All 6 approved, ZERO blocking issues, no fix rounds:
+  #254 R4 (regime auto-promote → explicit --promote flag, default OFF),
+  #255 P-2 (CSCV PBO wired as REPORT-ONLY grid diagnostic; no gate change),
+  #256 R3 (ship-constants single-sourced from gates.py; DSR<=0.95 boundary
+  drift in ship_metrics.py fixed to strict; mutation-verified drift tests;
+  P-7 ship_rule.yaml pin STAGED in _staging/ for operator hand-commit),
+  #257 P-3 (prereg/A1 provenance pins + known-debt flags: early-assignment,
+  LLM parametric look-ahead, post-model-cutoff subsample; P-4/P-5 ruling
+  notes), #258 P-6 (leakage probes), #259 hygiene batch (6 commits: bucket/
+  IBKR doc drift, am-003 message + GiB→decimal-GB flag fix, dry-guard hostile-
+  row + hermeticity-stub tests, vacuous-assert fix).
+- **P-6 LEAKAGE AUDIT = PASS** (empirical look-ahead check of the armed loop,
+  real runner path on real lake mirrors, EDGE-SIM01 over 6 ETFs): (a)
+  shuffled-trigger GATE-CLEAN — random triggers do NOT advance (disc DSR
+  0.907→0.075, OOS binom_p 0.0001→0.95); (b) one-bar-shift (t+2) does NOT
+  advance and PRIMARY risk metrics degrade correctly (net Sharpe 3.06→1.55,
+  DSR 0.907→0.736). Production manifests proven byte-unchanged. overall_pass=
+  True.
+- **FOLLOW-UPS captured (Phase E backlog):**
+  1. **Sharpe boundary inconsistency** (found by #256, out of its DSR-only
+     scope): ship_metrics.py:392 + promotion/gate.py:222 use non-strict `<`
+     (sharpe==1.0 PASSES), while gates.py + the hook are strict >1.0. Same
+     class as the DSR drift #256 fixed. Needs a dedicated PR: unify Sharpe to
+     strict-greater + boundary test.
+  2. **P-6 shift-probe anomaly** (reported verbatim, not softened): under the
+     +1-day shift some SECONDARY metrics tick up (AUC +0.05, path-IC +0.137
+     crossing 0.04 in isolation, OOS Sharpe +1.27) even though the composite
+     gate still FAILs and primary Sharpe/DSR degrade correctly. Consistent with
+     small-sample noise on a 1-edge/6-ETF/1-window probe. Re-run the shift
+     probe on a larger universe + more edges to confirm it is noise.
