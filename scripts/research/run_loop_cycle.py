@@ -220,6 +220,29 @@ def _promotion_bridge_armed() -> bool:
     return os.environ.get("RESEARCH_PROMOTION_BRIDGE", "").strip().lower() in ("1", "true", "yes")
 
 
+# Marker value stamped on the held-record writer so construction can PROVE the
+# wired promote_fn is the R6' terminal (see _assert_promote_fn_is_held_record_writer).
+_HELD_RECORD_TERMINAL = "held_record_writer"
+
+
+def _assert_promote_fn_is_held_record_writer(fn: Callable[..., None]) -> None:
+    """Fail-loud construction guard (R6', LOCK-030 am-001 A2).
+
+    The production ``LoopConfig`` may wire ONLY the held-record writer minted
+    by :func:`_make_promote_fn` as its promotion terminal. Any other callable
+    -- e.g. a resurrected direct ``scripts/promote.py`` pass-through -- raises
+    here, at construction, before a cycle can run: no direct-promote callable
+    can be silently wired in.
+    """
+    if getattr(fn, "__research_promote_terminal__", None) != _HELD_RECORD_TERMINAL:
+        raise RuntimeError(
+            "R6' violation: LoopConfig.promote_fn must be the held-record writer "
+            "minted by _make_promote_fn (optionsr_logs/research/held_promotions/), "
+            f"got {fn!r} -- there is NO loop->registry promote path "
+            "(LOCK-030 am-001 A2)"
+        )
+
+
 def _make_promote_fn() -> Callable[..., None]:
     """The loop's promotion terminal: ALWAYS the held-record writer (R6').
 
@@ -271,6 +294,9 @@ def _make_promote_fn() -> Callable[..., None]:
             flush=True,
         )
 
+    # Stamp the R6' terminal marker: build_loop_config fail-louds on any
+    # promote_fn that does not carry it.
+    _held.__research_promote_terminal__ = _HELD_RECORD_TERMINAL  # type: ignore[attr-defined]
     return _held
 
 
@@ -1023,6 +1049,11 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
     # OFF -> the agent is byte-identical to the curated-only Hypothesis agent;
     # the inventory sampler is bound only when armed (it touches the lake).
     _generative = _generative_armed()
+    # R6' construction guard: the ONLY promotion terminal the production loop
+    # may wire is the held-record writer. Fail-loud HERE, before any cycle can
+    # run, so a direct-promote callable can never be silently wired in.
+    promote_fn = _make_promote_fn()
+    _assert_promote_fn_is_held_record_writer(promote_fn)
     return LoopConfig(
         hypothesis_agent=hypothesis_agent
         or ClaudeHypothesisAgent(
@@ -1048,7 +1079,7 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
         ),
         reviewers=reviewers,
-        promote_fn=_make_promote_fn(),
+        promote_fn=promote_fn,
         controls=controls,
         backlog=load_edge_ids(_BACKLOG_PATH),
         prereg_dir=_PREREG_DIR,

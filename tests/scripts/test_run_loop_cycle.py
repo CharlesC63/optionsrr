@@ -921,3 +921,44 @@ def test_quant_army_crash_writes_crashed_cycle_ledger_row(monkeypatch) -> None:
         mod.main()
     assert rows[-1]["disposition"] == "CRASHED"
     assert rows[-1]["cid"].startswith("ARMY-ERR-")
+
+
+# --- R6' construction guard: promote_fn MUST be the held-record writer ---
+
+
+def test_promote_fn_guard_accepts_the_held_record_writer(monkeypatch, tmp_path: Path) -> None:
+    """The callable minted by _make_promote_fn carries the terminal marker and
+    passes the construction guard."""
+    mod = _load()
+    monkeypatch.setattr(mod, "_HELD_PROMOTIONS_DIR", tmp_path / "held")
+    fn = mod._make_promote_fn()
+    mod._assert_promote_fn_is_held_record_writer(fn)  # must not raise
+
+
+def test_promote_fn_guard_rejects_a_direct_promote_callable() -> None:
+    """Any promote_fn that is NOT the held-record writer fails loud at
+    construction -- a direct registry-promote callable can never be silently
+    wired in (R6', LOCK-030 am-001 A2)."""
+    mod = _load()
+
+    def _direct_promote(**_kw: Any) -> None:  # a would-be registry writer
+        raise AssertionError("must never be invoked")
+
+    with pytest.raises(RuntimeError, match="held-record writer"):
+        mod._assert_promote_fn_is_held_record_writer(_direct_promote)
+
+
+def test_build_loop_config_fail_louds_on_non_held_record_promote_fn(monkeypatch) -> None:
+    """build_loop_config itself refuses to construct a LoopConfig around an
+    unmarked promote_fn -- the guard runs at loop construction, not first use."""
+    mod = _load()
+    monkeypatch.setattr(mod, "_make_promote_fn", lambda: (lambda **_kw: None))
+    with pytest.raises(RuntimeError, match="held-record writer"):
+        mod.build_loop_config(enabled=False)
+
+
+def test_build_loop_config_wires_the_held_record_writer() -> None:
+    mod = _load()
+    cfg = mod.build_loop_config(enabled=False)
+    # The guard already ran inside build_loop_config; re-assert on the wired fn.
+    mod._assert_promote_fn_is_held_record_writer(cfg.promote_fn)
