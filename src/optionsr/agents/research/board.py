@@ -48,6 +48,15 @@ BOARD_ROLES: tuple[str, ...] = ("auditor", "tester", "risk")
 BOARD_MODEL = "claude-opus-4-8"
 BOARD_ROLE = "board_reviewer"
 
+# Repo root, derived like auth.py / autoroute.py:
+#   parents[0]=research parents[1]=agents parents[2]=optionsr parents[3]=src parents[4]=root
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+# Board reports MUST land in the repo-rooted audits dir the autoroute watcher
+# polls, regardless of launch cwd. A cwd-relative default silently detaches the
+# reports from the watcher on any non-repo launch dir -- the same failure mode
+# broker/risk.py's absolute-flag-path rule closes.
+_DEFAULT_AUDITS_DIR = _REPO_ROOT / "optionsr_logs" / "audits"
+
 
 def parse_board_verdict(text: str) -> str:
     """Map a reviewer's free text to PASS | CONCERNS | FAIL.
@@ -193,7 +202,10 @@ class ClaudeBoardReviewer:
         model: str | None = None,
     ) -> None:
         self._agent_prompt_dir = agent_prompt_dir
-        self._audits_dir = audits_dir or (Path("optionsr_logs") / "audits")
+        audits = _DEFAULT_AUDITS_DIR if audits_dir is None else audits_dir
+        # A relative override is anchored to the repo root (never the cwd) so
+        # behaviour is launch-dir-independent; an absolute override is kept as-is.
+        self._audits_dir = audits if audits.is_absolute() else _REPO_ROOT / audits
         self._model = model
         self._client = client
 

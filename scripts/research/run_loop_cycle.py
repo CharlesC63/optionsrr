@@ -6,7 +6,9 @@ it). It is **disabled by default**: the loop never self-arms. Arming is a
 separate, explicit operator action:
 
   1. create the enable flag:   touch optionsr_logs/research/ENABLED
-  2. (optionally) load launchd: launchctl load scripts/research/com.optionsrr.research-loop.plist
+  2. (optionally) install the daily launchd job (P3.1, operator-only, literal
+     GATE 4 ack required):
+       scripts/research/arm_research_loop.sh arm --operator-ack "proceed GATE 4 daily"
 
 The kill file halts immediately at any time:
 
@@ -220,6 +222,29 @@ def _promotion_bridge_armed() -> bool:
     return os.environ.get("RESEARCH_PROMOTION_BRIDGE", "").strip().lower() in ("1", "true", "yes")
 
 
+# Marker value stamped on the held-record writer so construction can PROVE the
+# wired promote_fn is the R6' terminal (see _assert_promote_fn_is_held_record_writer).
+_HELD_RECORD_TERMINAL = "held_record_writer"
+
+
+def _assert_promote_fn_is_held_record_writer(fn: Callable[..., None]) -> None:
+    """Fail-loud construction guard (R6', LOCK-030 am-001 A2).
+
+    The production ``LoopConfig`` may wire ONLY the held-record writer minted
+    by :func:`_make_promote_fn` as its promotion terminal. Any other callable
+    -- e.g. a resurrected direct ``scripts/promote.py`` pass-through -- raises
+    here, at construction, before a cycle can run: no direct-promote callable
+    can be silently wired in.
+    """
+    if getattr(fn, "__research_promote_terminal__", None) != _HELD_RECORD_TERMINAL:
+        raise RuntimeError(
+            "R6' violation: LoopConfig.promote_fn must be the held-record writer "
+            "minted by _make_promote_fn (optionsr_logs/research/held_promotions/), "
+            f"got {fn!r} -- there is NO loop->registry promote path "
+            "(LOCK-030 am-001 A2)"
+        )
+
+
 def _make_promote_fn() -> Callable[..., None]:
     """The loop's promotion terminal: ALWAYS the held-record writer (R6').
 
@@ -271,6 +296,9 @@ def _make_promote_fn() -> Callable[..., None]:
             flush=True,
         )
 
+    # Stamp the R6' terminal marker: build_loop_config fail-louds on any
+    # promote_fn that does not carry it.
+    _held.__research_promote_terminal__ = _HELD_RECORD_TERMINAL  # type: ignore[attr-defined]
     return _held
 
 
@@ -1023,6 +1051,11 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
     # OFF -> the agent is byte-identical to the curated-only Hypothesis agent;
     # the inventory sampler is bound only when armed (it touches the lake).
     _generative = _generative_armed()
+    # R6' construction guard: the ONLY promotion terminal the production loop
+    # may wire is the held-record writer. Fail-loud HERE, before any cycle can
+    # run, so a direct-promote callable can never be silently wired in.
+    promote_fn = _make_promote_fn()
+    _assert_promote_fn_is_held_record_writer(promote_fn)
     return LoopConfig(
         hypothesis_agent=hypothesis_agent
         or ClaudeHypothesisAgent(
@@ -1048,7 +1081,7 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
         ),
         reviewers=reviewers,
-        promote_fn=_make_promote_fn(),
+        promote_fn=promote_fn,
         controls=controls,
         backlog=load_edge_ids(_BACKLOG_PATH),
         prereg_dir=_PREREG_DIR,
@@ -1146,6 +1179,47 @@ def _preflight_crash_recovery() -> Any:
     )
 
 
+def _evaluate_dry_guard() -> Any:
+    """Evaluate the P3.1 mine-until-dry guard (module-level seam for tests).
+
+    SESSION-9 amendment 2 semantics (supersedes the plain no-new-data guard):
+    the tick SKIPs (disposition SKIPPED_DRY) only when coverage has NOT
+    advanced since the last RECORDED cycle's as-of (ledger/prereg record —
+    never the mirror edge) AND the last 3 consecutive completed cycles
+    admitted zero novel hypotheses. Raises WindowDerivationError on an
+    unreadable coverage registry (fail-LOUD, P2.5).
+    """
+    from optionsr.agents.research.dry_guard import evaluate_dry_guard
+
+    return evaluate_dry_guard(
+        registry_path=_COVERAGE_REGISTRY_PATH,
+        ledger_path=_CYCLE_LEDGER,
+        prereg_dir=_PREREG_DIR,
+    )
+
+
+# The dry-guard coverage fingerprint for the CURRENT tick (set by main() after
+# the guard says RUN; read by the ledger row writers). A one-element holder —
+# the same seam style as _WINDOWS_HOLDER / the cid holder — so the monkeypatch
+# surface of _run_army()/main() stays signature-stable for the hermetic tests.
+_GUARD_TOKEN_HOLDER: list[str] = [""]
+
+
+def _novel_admits_for_outcome(outcome: Any) -> int:
+    """Amendment-2 novelty count for one cycle outcome.
+
+    "Novel" = an admitted hypothesis that survived dedup/cemetery/alias: the
+    outcome carries a hypothesis AND its stage is not one of the loop's
+    ``skipped_*`` rejection stages (skipped_cemetery / skipped_retest_queue
+    carry the proposed-but-rejected hypothesis; skipped_no_mechanism carries
+    none). Everything past those checks (blocked, fail, promoted, ...) was a
+    novel admission regardless of how it was later disposed.
+    """
+    if getattr(outcome, "hypothesis", None) is None:
+        return 0
+    return 0 if str(getattr(outcome, "stage", "")).startswith("skipped_") else 1
+
+
 def _monthly_budget_summary(controls: Any) -> str:
     """Compact budget string for P3.2 ledger rows (best-effort)."""
     try:
@@ -1168,8 +1242,15 @@ def _append_tick_ledger(
     halts: int | str = "",
     budget: str = "",
     detail: str = "",
+    coverage_asof: str = "",
+    novel_admits: int | str = "",
 ) -> None:
-    """Append one P3.2 tick row; never obscure the cycle's own result."""
+    """Append one P3.2 tick row; never obscure the cycle's own result.
+
+    ``coverage_asof``/``novel_admits`` (P3.1 amendment-2 tokens) are set ONLY
+    for rows describing a cycle that genuinely ran to a disposition — they are
+    what the dry guard reads back as the durable completed-cycle record.
+    """
     try:
         from optionsr.agents.research.cycle_ledger import CycleLedgerRow, append_cycle_ledger_row
 
@@ -1183,6 +1264,8 @@ def _append_tick_ledger(
                 disposition=disposition,
                 event=event,
                 detail=detail,
+                coverage_asof=coverage_asof,
+                novel_admits=novel_admits,
             ),
         )
     except Exception as exc:
@@ -1226,6 +1309,11 @@ def _run_army() -> int:
     The deterministic pipeline per admitted memo is the UNCHANGED loop
     (prereg -> campaign -> gate -> board -> memo/report -> promote), so every
     governance invariant applies per quant.
+
+    ``_GUARD_TOKEN_HOLDER[0]`` (set by ``main()`` from the dry-guard decision)
+    is the coverage fingerprint this tick ran against; the army summary row
+    records it (plus the post-dedup/cemetery novelty count) as the durable
+    completed-cycle record for future dry-guard ticks.
     """
     from optionsr.agents.research.edge_backlog import load_edge_ids
     from optionsr.agents.research.loop import run_cycle
@@ -1344,6 +1432,12 @@ def _run_army() -> int:
         stage = str(getattr(outcome, "stage", "unknown"))
         stages[stage] = stages.get(stage, 0) + 1
     army_cid = f"ARMY-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    disposition = "PROMOTED" if promoted else ("HALTED" if halts else "COMPLETED")
+    # P3.1 amendment-2 tokens: a HALTED army did not complete its research, so
+    # it gets no completed-cycle record (conservative -> the dry streak breaks
+    # toward RUN). "Novel" = outcomes that survived dedup/cemetery/alias.
+    novel = sum(_novel_admits_for_outcome(outcome) for outcome in outcomes)
+    completed = disposition != "HALTED"
     _append_tick_ledger(
         cid=army_cid,
         admits=admits,
@@ -1353,9 +1447,11 @@ def _run_army() -> int:
             f"cycle_tokens={llm_budget.snapshot()['tokens']}; "
             f"cycle_cost_usd={llm_budget.snapshot()['cost_usd_estimate']}"
         ),
-        disposition="PROMOTED" if promoted else ("HALTED" if halts else "COMPLETED"),
+        disposition=disposition,
         event="cycle_tick",
         detail=f"quant_army; spawns={len(spawns)}; outcomes={stages}",
+        coverage_asof=_GUARD_TOKEN_HOLDER[0] if completed else "",
+        novel_admits=novel if completed else "",
     )
     _mirror_after_cycle(army_cid)
     return 0
@@ -1418,6 +1514,51 @@ def main() -> int:
 
     lease = recovery.lock
     try:
+        # P3.1 mine-until-dry guard (SESSION-9 amendment 2 — supersedes the
+        # plain no-new-data guard). Evaluated UNDER the cycle flock so the
+        # ledger read/decide/append sequence is serialized. SKIP requires BOTH:
+        # (a) coverage NOT advanced since the last recorded cycle's as-of
+        # (ledger coverage_asof token, prereg-record fallback — never the
+        # mirror edge) AND (b) the last 3 consecutive completed cycles admitted
+        # zero novel hypotheses. An unreadable coverage registry fails LOUD
+        # (P2.5) — ledger-visible as CRASHED, then re-raised.
+        try:
+            guard = _evaluate_dry_guard()
+        except Exception as exc:
+            guard_cid = f"GUARD-ERR-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+            _append_tick_ledger(
+                cid=guard_cid,
+                admits=0,
+                halts=1,
+                budget=budget,
+                disposition="CRASHED",
+                event="cycle_tick",
+                detail=f"dry-guard {type(exc).__name__}: {str(exc)[:300]}",
+            )
+            _mirror_after_cycle(guard_cid)
+            print(
+                f"research-loop: dry-guard FAILED LOUD -- {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+            raise
+        if not guard.run:
+            dry_cid = f"DRY-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+            _append_tick_ledger(
+                cid=dry_cid,
+                admits=0,
+                halts=0,
+                budget=budget,
+                disposition="SKIPPED_DRY",
+                event="cycle_tick",
+                detail=guard.reason,
+                coverage_asof=guard.coverage_token,
+            )
+            _mirror_after_cycle(dry_cid)
+            print(f"research-loop: not running this tick -- {guard.reason}")
+            return 0
+        _GUARD_TOKEN_HOLDER[0] = guard.coverage_token
+        print(f"research-loop: dry-guard RUN -- {guard.reason}")
+
         # A3 reject path (LOCK-030 am-001, staged): before this tick's research
         # work, sweep for promotion PRs the operator closed without merging and
         # park them in the retest queue. Gated by RESEARCH_PROMOTION_BRIDGE
@@ -1505,6 +1646,10 @@ def main() -> int:
         if outcome.hypothesis is not None:
             print(f"  edge={outcome.hypothesis.edge_id} promoted={outcome.promoted}")
 
+        # P3.1 amendment-2 tokens: a halted cycle did not complete its research,
+        # so it gets no completed-cycle record (conservative -> dry streak
+        # breaks toward RUN). A skipped_* stage IS a completed zero-novel cycle.
+        _cycle_completed = outcome.stage != "halted"
         _append_tick_ledger(
             cid=outcome.correlation_id,
             admits=1 if outcome.hypothesis is not None else 0,
@@ -1518,6 +1663,8 @@ def main() -> int:
                 f"promoted={outcome.promoted}; "
                 f"halt_reason={getattr(outcome, 'halt_reason', '')}"
             ),
+            coverage_asof=guard.coverage_token if _cycle_completed else "",
+            novel_admits=_novel_admits_for_outcome(outcome) if _cycle_completed else "",
         )
 
         # Mirror evidence artifacts to S3 (best-effort; failure never changes return value).

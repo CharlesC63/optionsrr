@@ -96,6 +96,12 @@ Re-run after any schema or parser change. Hash-pinned in
 | `iv_90d_smv` | `hist/summaries` | `summaries` |
 | `dlt25Iv30d` | `hist/summaries` | `summaries` |
 | `dlt75Iv30d` | `hist/summaries` | `summaries` |
+| `trade_date` | `derived` | `underlying_features` |
+| `ticker` | `derived` | `underlying_features` |
+| `idio_vol_21d` | `derived` | `underlying_features` |
+| `correl_spy_252d` | `derived` | `underlying_features` |
+| `ret_21d` | `derived` | `underlying_features` |
+| `dollar_vol_pctile_21d` | `derived` | `underlying_features` |
 | `trade_date` | `derived` | `vix_slope` |
 | `ticker` | `derived` | `vix_slope` |
 | `vix_slope` | `derived` | `vix_slope` |
@@ -570,6 +576,13 @@ bible covers this set.
 
 - **Schema constant:** `_IV_SURFACE`
 - **Persisted columns:** ['atm_iv_30d', 'atm_iv_60d', 'atm_iv_90d', 'atm_support_30d', 'iv_pctile_1y', 'n_expiries_used_30d', 'skew_30d', 'term_slope_30_90', 'ticker', 'trade_date']
+- **Primary key:** `(trade_date, ticker)`
+- **Note:** computed from one or more raw endpoints; no live probe required.
+
+### `underlying_features` (derived)
+
+- **Schema constant:** `_UNDERLYING_FEATURES`
+- **Persisted columns:** ['correl_spy_252d', 'dollar_vol_pctile_21d', 'idio_vol_21d', 'ret_21d', 'ticker', 'trade_date']
 - **Primary key:** `(trade_date, ticker)`
 - **Note:** computed from one or more raw endpoints; no live probe required.
 

@@ -124,3 +124,38 @@ def test_auto_promotion_record_carries_three_signatures_and_is_hash_logged(tmp_p
     import hashlib
 
     assert hashlib.sha256(text.encode()).hexdigest() in hashlog
+
+
+# --- audits_dir is repo-anchored, never cwd-relative ---------------------------
+# The autoroute watcher polls <repo>/optionsr_logs/audits; a cwd-relative
+# default would land Board reports outside the tree on any non-repo launch dir
+# (the failure mode broker/risk.py's absolute-flag-path rule closes).
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_default_audits_dir_is_repo_rooted_not_cwd(monkeypatch, tmp_path: Path) -> None:
+    from optionsr.agents.research.board import ClaudeBoardReviewer
+
+    monkeypatch.chdir(tmp_path)  # a non-repo launch dir must not move the reports
+    reviewer = ClaudeBoardReviewer(agent_prompt_dir=tmp_path)
+    assert reviewer._audits_dir.is_absolute()
+    assert reviewer._audits_dir == _REPO_ROOT / "optionsr_logs" / "audits"
+
+
+def test_explicit_absolute_audits_dir_override_is_preserved(tmp_path: Path) -> None:
+    from optionsr.agents.research.board import ClaudeBoardReviewer
+
+    override = tmp_path / "my_audits"
+    reviewer = ClaudeBoardReviewer(agent_prompt_dir=tmp_path, audits_dir=override)
+    assert reviewer._audits_dir == override
+
+
+def test_relative_audits_dir_override_is_repo_anchored(monkeypatch, tmp_path: Path) -> None:
+    from optionsr.agents.research.board import ClaudeBoardReviewer
+
+    monkeypatch.chdir(tmp_path)
+    reviewer = ClaudeBoardReviewer(
+        agent_prompt_dir=tmp_path, audits_dir=Path("optionsr_logs") / "audits"
+    )
+    assert reviewer._audits_dir == _REPO_ROOT / "optionsr_logs" / "audits"

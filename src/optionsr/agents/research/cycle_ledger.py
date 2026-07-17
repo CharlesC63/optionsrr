@@ -2,8 +2,17 @@
 
 ``optionsr_logs/research/CYCLES_LEDGER.md`` is the operator-readable audit
 surface for the standing research loop.  P3.2 requires one row for every
-scheduler tick (including SKIPPED and CRASHED ticks) with cid, admits, halts,
-budget, and disposition.  P3.5 crash-recovery cleanup rows use the same sink.
+scheduler tick (including SKIPPED / SKIPPED_LOCKED / SKIPPED_DRY and CRASHED
+ticks) with cid, admits, halts, budget, and disposition.  P3.5 crash-recovery
+cleanup rows use the same sink.
+
+P3.1 mine-until-dry additions (SESSION-9 amendment 2; backward-compatible):
+:class:`CycleLedgerRow` gains two optional fields — ``coverage_asof`` (the
+coverage-registry fingerprint the tick ran against) and ``novel_admits`` (the
+count of admitted hypotheses that survived dedup/cemetery/alias).  When set,
+they are serialized as trailing ``key=value`` tokens INSIDE the existing
+8-column ``detail`` cell, so the on-disk table shape and every existing row
+stay untouched; ``optionsr.agents.research.dry_guard`` parses them back.
 """
 
 from __future__ import annotations
@@ -23,8 +32,10 @@ __all__ = ["CYCLE_LEDGER_HEADER", "CycleLedgerRow", "append_cycle_ledger_row"]
 CYCLE_LEDGER_HEADER = (
     "# OptionsRR Research Cycle Ledger\n\n"
     "P3.2 appends one row for every scheduled research-loop tick (including "
-    "SKIPPED and CRASHED ticks) with cid, admits, halts, budget, and "
-    "disposition. P3.5 crash-recovery cleanup rows use the same ledger.\n\n"
+    "SKIPPED / SKIPPED_LOCKED / SKIPPED_DRY and CRASHED ticks) with cid, "
+    "admits, halts, budget, and disposition. P3.5 crash-recovery cleanup rows "
+    "use the same ledger. Completed-cycle rows carry coverage_asof= and "
+    "novel_admits= tokens in the detail cell (P3.1 mine-until-dry guard).\n\n"
     "| ts_utc | cid | admits | halts | budget | disposition | event | detail |\n"
     "|---|---:|---:|---:|---|---|---|---|\n"
 )
@@ -32,7 +43,14 @@ CYCLE_LEDGER_HEADER = (
 
 @dataclass(frozen=True)
 class CycleLedgerRow:
-    """One append-only row in ``CYCLES_LEDGER.md``."""
+    """One append-only row in ``CYCLES_LEDGER.md``.
+
+    ``coverage_asof`` / ``novel_admits`` are the P3.1 mine-until-dry fields
+    (SESSION-9 amendment 2).  They are OPTIONAL and, when set, render as
+    ``key=value`` tokens appended to the ``detail`` cell — the markdown table
+    keeps its original 8 columns, so rows written before this field existed
+    remain valid (and are simply never counted by the dry guard).
+    """
 
     cid: str
     disposition: str
@@ -41,6 +59,8 @@ class CycleLedgerRow:
     halts: int | str = ""
     budget: str = ""
     detail: str = ""
+    coverage_asof: str = ""
+    novel_admits: int | str = ""
 
 
 def _utc_stamp() -> str:
@@ -60,10 +80,18 @@ def append_cycle_ledger_row(path: Path | str, row: CycleLedgerRow) -> None:
     """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    # P3.1 (amendment 2): optional row fields render as detail-cell tokens so
+    # the table keeps its 8 columns (backward compatible with existing rows).
+    detail_parts = [row.detail] if row.detail else []
+    if row.coverage_asof:
+        detail_parts.append(f"coverage_asof={row.coverage_asof}")
+    if row.novel_admits != "":
+        detail_parts.append(f"novel_admits={row.novel_admits}")
+    detail = "; ".join(detail_parts)
     line = (
         f"| {_utc_stamp()} | {_escape(row.cid)} | {_escape(row.admits)} | "
         f"{_escape(row.halts)} | {_escape(row.budget)} | {_escape(row.disposition)} | "
-        f"{_escape(row.event)} | {_escape(row.detail)} |\n"
+        f"{_escape(row.event)} | {_escape(detail)} |\n"
     )
     with p.open("a+", encoding="utf-8") as fh:
         if _fcntl is not None:

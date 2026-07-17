@@ -164,6 +164,42 @@ error (R3′), never silent.
   twins are aliased; `skew_30d` and `iv_pctile_1y` are NOT (different
   estimators / percentile baselines). Table changes are LOCK-governed.
 
+### `underlying_features` — bars-DERIVED per-underlying return features (versioned-derived)
+
+**Provenance (LOCK-048 am-002 A1b — binding honesty):** derived per
+`(ticker, trade_date)` from the LOCAL Massive bars mirror (substrate 2016-07+;
+NOT an ORATS source at all) by `optionsr.ingest.massive_bars.underlying_features`
+(operator-run driver `scripts/ingest/derive_underlying_features.py`). Published
+into the same MonthPartition store
+(`historical/{ticker}/underlying_features/yyyy=/mm=/`) and read via
+`orats_lake.load_iv(..., "underlying_features", ...)`. Coverage manifest:
+`_manifests/underlying_features_universe.parquet` (bars-lake `_manifests/`
+prefix, not `orats/`), one row per published `(ticker, yyyy, mm)` including its
+`derivation_version` — a same-version overwrite with different bytes is a hard
+error (R3′). Return basis: split- AND dividend-back-adjusted close-to-close,
+using the exact adjustment code of the research reader
+(`optionsr.data.massive_bars_lake`); every window is trailing-only (data ≤ t).
+
+| Column | Type | ROLE (am-002 Condition 3, binding) | Units / notes |
+|---|---|---|---|
+| `trade_date` `ticker` | str / str | | |
+| `idio_vol_21d` | float | alpha_candidate (Cao & Han ANCHOR family) | daily-return units (not annualized); std (ddof=1) of trailing-21-pair residuals under the date-t OLS of ticker return on SPY over the trailing 252 pairs (`min_periods=126`; residual window `min_periods=15`); NaN on missing-SPY days and when window SPY variance is 0 |
+| `correl_spy_252d` | float | programme input + conditioner — **never a standalone alpha trial** | Pearson correlation vs SPY over the trailing 252 paired obs (`min_periods=126`) |
+| `ret_21d` | float | alpha_candidate input (ONE family with `dollar_vol_pctile_21d`) | `adj_close(t)/adj_close(t−21 obs) − 1` over the ticker's own observation grid; NaN until 22 obs |
+| `dollar_vol_pctile_21d` | float | alpha_candidate input (same single family) | cross-sectional average-rank percentile (0, 100] of the trailing-21-obs mean of RAW close × RAW volume (`min_periods=15`) among the run roster's finite values that day — the DISCLOSED turnover proxy until the A2 security master delivers shares outstanding. **Roster-dependent by construction**: a roster change is a re-derivation (version bump), never a silent overwrite |
+
+- **Consumption basis (R9):** EOD-derived → **t+1 entry**.
+- **Missing-SPY-day rule:** the ticker-vs-SPY pairing skips days without a
+  finite SPY return (never interpolates); `idio_vol_21d`/`correl_spy_252d` are
+  NaN on those dates, `ret_21d`/`dollar_vol_pctile_21d` are unaffected.
+- **Alias note (cemetery/dedup):** NO `column_aliases` entries — none of the
+  four columns has a cross-dataset twin (`hvs` `hv_*` are total-return realized
+  vols, not residual vols). Roles + warm-up boundaries are registered in
+  `config/data_coverage.yaml` `datasets.underlying_features`.
+- **Status:** code + pinned spec only; the first derivation job runs
+  post-merge under the LOCK-048 am-002 Condition-2 ceilings (100k S3 requests /
+  10 GB up, code-enforced in the writer and the driver).
+
 ### `dailies`, `hvs`, `ivrank`, `monies_forecast`, `monies_implied`
 
 Auxiliary EOD analytics (realised-vol history, IV-rank series, ORATS moneyness
