@@ -17,9 +17,10 @@ to the exact date window, and normalises the IV scale.
 
 Two entry points:
 
-* :func:`load_iv` — any of the nine EOD datasets
+* :func:`load_iv` — any of the ten EOD datasets
   (``cores dailies hvs ivrank monies_forecast monies_implied strikes summaries``
-  plus the chain-derived ``iv_surface``, LOCK-048 am-001 A3 / P1.3).
+  plus the chain-derived ``iv_surface``, LOCK-048 am-001 A3 / P1.3, and the
+  bars-derived ``underlying_features``, LOCK-048 am-002 A1b).
 * :func:`load_chain` — convenience wrapper for ``dataset="strikes"`` (the option
   chain), guarded to the predicate-derived chain-bearing universe (LOCK-048 D2,
   RATIFIED 2026-07-10): a ticker is chain-bearing iff it has at least one
@@ -93,12 +94,17 @@ LAKE_BUCKET = CANONICAL_BUCKET
 LAKE_OUT = f"s3://{LAKE_BUCKET}/historical/"
 
 #: The eight vendor EOD datasets materialised for the chain universe (audit
-#: 2026-06-08) plus ``iv_surface`` — chain-DERIVED per (ticker, trade_date)
-#: from the transcoded strikes lake (LOCK-048 am-001 A3, P1.3). ``iv_surface``
-#: is decimals throughout, versioned via ``derivation_version`` in
-#: ``orats/_manifests/iv_surface_universe.parquet``, and its ``iv_pctile_1y``
-#: is NaN until 252 trailing observations exist (the warm-up rule). It is
-#: never written into the frozen ``cores``/``summaries`` vendor datasets.
+#: 2026-06-08) plus two lake-DERIVED per-(ticker, trade_date) datasets:
+#: ``iv_surface`` — chain-derived from the transcoded strikes lake (LOCK-048
+#: am-001 A3, P1.3), decimals throughout, versioned via ``derivation_version``
+#: in ``orats/_manifests/iv_surface_universe.parquet``, ``iv_pctile_1y`` NaN
+#: until 252 trailing observations exist (the warm-up rule) — and
+#: ``underlying_features`` — bars-derived from the Massive bars lake
+#: (LOCK-048 am-002 A1b; substrate 2016-07+), versioned the same way via
+#: ``_manifests/underlying_features_universe.parquet``, with min_periods
+#: warm-up NaN boundaries per column (see the writer module
+#: ``optionsr.ingest.massive_bars.underlying_features``). Neither is ever
+#: written into the frozen ``cores``/``summaries`` vendor datasets.
 DATASETS: frozenset[str] = frozenset(
     {
         "cores",
@@ -110,6 +116,7 @@ DATASETS: frozenset[str] = frozenset(
         "monies_implied",
         "strikes",
         "summaries",
+        "underlying_features",
     }
 )
 

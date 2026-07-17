@@ -360,7 +360,7 @@ _VIX_SLOPE = SourceSchema(
 )
 
 
-# Lake-derived datasets with a dedicated chartered writer (1) ---------------
+# Lake-derived datasets with a dedicated chartered writer (2) ---------------
 
 _IV_SURFACE = SourceSchema(
     # Chain-DERIVED from the transcoded strikes lake (LOCK-048 am-001 A3;
@@ -408,6 +408,46 @@ _IV_SURFACE = SourceSchema(
     ),
 )
 
+_UNDERLYING_FEATURES = SourceSchema(
+    # Bars-DERIVED from the LOCAL Massive bars mirror (LOCK-048 am-002 A1b;
+    # substrate 2016-07+). NOT an ORATS source at all: registered here solely
+    # because the MonthPartition store's manifest/validation plumbing keys on
+    # this registry (the iv_surface precedent). Deliberately absent from
+    # RAW_SOURCES / DERIVED_SOURCES / ALL_SOURCES so the retired REST driver
+    # can never enumerate it. Sole writer:
+    # optionsr.ingest.massive_bars.underlying_features via
+    # scripts/ingest/derive_underlying_features.py. ``derived`` stays False:
+    # like iv_surface this source HAS a writer that must pass
+    # validate_dataframe.
+    name="underlying_features",
+    endpoint="derived",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "idio_vol_21d",
+        "correl_spy_252d",
+        "ret_21d",
+        "dollar_vol_pctile_21d",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "idio_vol_21d": "float64",  # daily-return units; 21d residual std, 252d OLS vs SPY
+        "correl_spy_252d": "float64",  # trailing-252-obs Pearson vs SPY
+        "ret_21d": "float64",  # adjusted-close 21-observation simple return
+        "dollar_vol_pctile_21d": "float64",  # cross-sectional percentile (0, 100]
+    },
+    primary_key=("trade_date", "ticker"),
+    # Warm-up months are all-NaN BY DESIGN (min_periods boundaries: 126 paired
+    # obs for idio/correl, 22 obs for ret_21d, 15 obs for the dollar-volume
+    # mean) — a new listing's first months publish as honest NaN coverage.
+    allow_all_nan_columns=(
+        "idio_vol_21d",
+        "correl_spy_252d",
+        "ret_21d",
+        "dollar_vol_pctile_21d",
+    ),
+)
+
 
 # ---------------------------------------------------------------------------
 # Registry
@@ -446,6 +486,7 @@ _REGISTRY: Final[dict[str, SourceSchema]] = {
     "gex_real": _GEX_REAL,
     "vix_slope": _VIX_SLOPE,
     "iv_surface": _IV_SURFACE,
+    "underlying_features": _UNDERLYING_FEATURES,
 }
 
 
@@ -454,7 +495,8 @@ def get_schema(source: str) -> SourceSchema:
 
     Raises:
         KeyError: if ``source`` is not one of the 13 LOCK-009 v2 sources or
-            the ``iv_surface`` lake-derived dataset (LOCK-048 am-001 A3).
+            the two lake-derived datasets — ``iv_surface`` (LOCK-048 am-001
+            A3) and ``underlying_features`` (LOCK-048 am-002 A1b).
     """
     if source not in _REGISTRY:
         raise KeyError(f"unknown ORATS source {source!r}; valid: {sorted(_REGISTRY.keys())}")

@@ -96,6 +96,69 @@ datasets:
       predicate-derived per LOCK-048 D2 (coverage manifest
       orats/_manifests/strikes_universe.parquet).
 
+  underlying_features:
+    # Bars-DERIVED per (ticker, trade_date) from the LOCAL Massive bars mirror
+    # (LOCK-048 amendment 002 Decision A1b; substrate 2016-07+). Versioned-
+    # derived: derivation_version lives in the coverage manifest
+    # _manifests/underlying_features_universe.parquet; re-derivation only via
+    # an explicit --derivation-version bump (R3', never a silent overwrite).
+    # A roster change IS a re-derivation: dollar_vol_pctile_21d is
+    # cross-sectional over the run roster.
+    provenance: >-
+      derived from the massive-stocks by-ticker bars lake by
+      scripts/ingest/derive_underlying_features.py (writer
+      optionsr.ingest.massive_bars.underlying_features); factor = SPY;
+      corporate-action adjustment identical to the research reader
+      (optionsr.data.massive_bars_lake)
+    # NOT YET DERIVED — the first derivation job runs post-merge
+    # (operator-run; LOCK-048 am-002 Condition-2 ceilings 100k S3 requests /
+    # 10 GB up are code-enforced in the writer AND the driver). Intended
+    # first-run window: 2016-07 -> the bars coverage_end above; the evidence
+    # PR of that run stamps coverage_start/coverage_end here (the iv_surface
+    # precedent). No stamps until then — this dataset is NOT a binding
+    # window-derivation dataset (windows.py reads iv_surface/strikes/bars
+    # only).
+    status: pending-first-derivation
+    # ROLES are BINDING (LOCK-048 am-002 Condition 3). idio_vol_21d is the
+    # Cao & Han ANCHOR family; ret_21d + dollar_vol_pctile_21d are inputs to
+    # ONE family (turnover-conditioned short-horizon momentum,
+    # Medhat-Schmeling; the dollar-volume percentile is the DISCLOSED
+    # turnover proxy until the A2 security master delivers shares
+    # outstanding); correl_spy_252d is programme input + conditioner — NEVER
+    # a standalone alpha trial. Code-side enforcement seam: the in-code role
+    # registry (column_roles.py, landing with the B1 iv_surface-v2 branch)
+    # must carry these four (dataset, column) pairs when both branches are
+    # merged; until the first derivation runs this dataset has no
+    # runnable-inventory stats, so nothing is triggerable either way.
+    column_roles:
+      idio_vol_21d: alpha_candidate
+      correl_spy_252d: conditioner
+      ret_21d: alpha_candidate  # ONE family with dollar_vol_pctile_21d
+      dollar_vol_pctile_21d: alpha_candidate  # same single family as ret_21d
+    warm_up:
+      idio_vol_21d: >-
+        NaN until >= 126 ticker-vs-SPY paired return observations (252-obs
+        OLS window, min_periods=126); the residual std over the trailing 21
+        paired obs additionally needs >= 15 (min_periods=15); NaN on any
+        trade_date without a finite SPY return (missing-SPY days are
+        skipped, never interpolated); NaN when the window's SPY variance
+        is 0
+      correl_spy_252d: >-
+        NaN until >= 126 paired observations (252-obs window,
+        min_periods=126); same missing-SPY-day rule
+      ret_21d: "NaN until 22 own-ticker observations (21-obs lag)"
+      dollar_vol_pctile_21d: >-
+        NaN until >= 15 of the trailing 21 dollar-volume observations
+        (min_periods=15); percentile pool = run-roster tickers with a
+        finite trailing mean that trade_date
+    consumption_basis: "EOD-derived -> t+1 entry (R9)"
+    note: >-
+      Alias/dedup: NO column_aliases entries — none of the four columns has
+      a cross-dataset twin (hvs hv_* are total-return realized vols, not
+      residual vols; no other dataset carries a 21d return or a
+      dollar-volume percentile). LOCK-035 family accounting: ret_21d and
+      dollar_vol_pctile_21d are pre-declared as ONE family from trial one.
+
 # Research-universe as-of policy (P1.4 documentation; consumed by humans and
 # quant charters, not by code — data_coverage.py reads only `gaps:`).
 universe:
