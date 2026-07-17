@@ -1,0 +1,1277 @@
+{
+  "summary": "Deep research: benchmark the research platform against published institutional standards (Consensus + academic tools), judge per criterion against code-verified facts",
+  "agentCount": 10,
+  "logs": [
+    "Fetching institutional criteria across 5 domains, judging each as it lands",
+    "Domains completed: 5/5"
+  ],
+  "result": [
+    {
+      "key": "protocol",
+      "criteria": [
+        {
+          "id": "ahm-1",
+          "criterion": "Ex-ante falsifiable economic hypothesis",
+          "requires": "A written, falsifiable economic hypothesis with a solid economic foundation must exist and be recorded BEFORE any test is run; ex-post economic stories fitted to mined results are flagged as red flags, and any suspicion the hypothesis was developed after looking at the data disqualifies the finding (Exhibit 2 items 1a-1b).",
+          "citation": "Arnott, Harvey & Markowitz, 2019, Journal of Financial Data Science 1(1):64-74, https://people.duke.edu/~charvey/Research/Published_Papers/P138_A_backtesting_protocol.pdf"
+        },
+        {
+          "id": "ahm-2",
+          "criterion": "Complete trial accounting (all models/variables tried)",
+          "requires": "The process must keep an auditable log of EVERY model, variable, and configuration tried — successful and unsuccessful — including a full combinatorial accounting of interaction variables (20 variables with pairwise interactions = 190 tests, not 22), and must complete the pre-declared research agenda rather than stopping at the first good model (Exhibit 2 items 2a-2c).",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 2)"
+        },
+        {
+          "id": "ahm-3",
+          "criterion": "Ex-ante sample, transformation, outlier and winsorization rules",
+          "requires": "Test sample, data transformations (scaling, standardization), outlier-exclusion rules, and winsorization levels must be justified and fixed in advance and never changed after research begins; results must be robust to minor transformation changes; only ONE winsorization rule may be tried (a model that works at 5% but fails at 1% winsorization is a faulty-process signature) (Exhibit 2 items 3a-3e).",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 3)"
+        },
+        {
+          "id": "ahm-4",
+          "criterion": "Out-of-sample governance: no iterated OOS, live trading is the only true OOS",
+          "requires": "Process controls must prevent modifying a model after observing out-of-sample failure and re-testing on the same holdout (iterated OOS = in-sample = overfitting); the process must document that researchers lived through the holdout period so no true OOS exists except live trading, and OOS analysis must be representative of live trading including trading costs and data revisions (Exhibit 2 items 4a-4c).",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 4)"
+        },
+        {
+          "id": "ahm-5",
+          "criterion": "Turnover/cost realism: transaction costs, borrow, and liquidity constraints",
+          "requires": "Transaction costs and implementation shortfall must be included in BOTH in-sample and out-of-sample analysis (statistical significance of many anomalies vanishes with modest costs); cost model must cover brokerage, spread, delay, market impact, and opportunity costs, plus short-borrow costs; position sizes capped at a percentage of average daily volume; universe pre-filtered for liquidity.",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS (item 4c, 'Do Not Ignore Trading Costs and Fees'); Joubert, Sestovic, Barziy, Distaso & López de Prado, 2024, 'Enhanced Backtesting for Practitioners' / 'The Three Types of Backtests', JPM / SSRN 4897573 (Costs and Constraints)"
+        },
+        {
+          "id": "ahm-6",
+          "criterion": "Model complexity discipline: simplicity, regularization, interpretability",
+          "requires": "The simplest practicable model specification must be preferred; a more complex model must beat the simpler benchmark by an economically significant margin before adoption; regularization must impose structure given limited financial data; ML predictions must be interpretable rather than a black box (Exhibit 2 items 6a-6c). Empirical support: live Sharpe deterioration of the most complex strategies exceeds the simplest by >30pp.",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS (Exhibit 2, Category 6); Suhonen, Lennkh & Perez, 2017, Journal of Portfolio Management ('Quantifying Backtest Overfitting in Alternative Beta Strategies')"
+        },
+        {
+          "id": "ahm-7",
+          "criterion": "Model dynamics: structural change, crowding, no live-model tweaking",
+          "requires": "The process must assess resilience to structural change/non-stationarity, explicitly account for the risk of crowding and alpha decay after discovery/publication, and prohibit tweaking a live model in response to disappointing performance (which compounds overfitting) (Exhibit 2 items 5a-5c).",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 5); McLean & Pontiff, 2016, Journal of Finance (post-publication decay evidence)"
+        },
+        {
+          "id": "ahm-8",
+          "criterion": "Research culture that rewards process, not winning backtests",
+          "requires": "Incentives must reward quality of science rather than discovery of winning strategies; management and researchers must share the explicit expectation that most experiments fail; delegated research must be monitored with clear truth-seeking (not please-the-supervisor) expectations (Exhibit 2 items 7a-7c).",
+          "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 7)"
+        },
+        {
+          "id": "hl-1",
+          "criterion": "Multiple-testing haircut on reported Sharpe ratios with explicit profit hurdle",
+          "requires": "Every reported Sharpe ratio must be discounted ('haircut') for the number of tests conducted by the researcher and predecessors, using a declared multiple-testing framework (Bonferroni / Holm / BHY), and a strategy must clear a computed minimum profit hurdle before being deemed significant — raw t-stat ~2.0 is not a meaningful benchmark when more than one strategy was tested.",
+          "citation": "Harvey & Liu, 2015, 'Backtesting', Journal of Portfolio Management 42(1):13-28, https://consensus.app/papers/details/26c79e6752075f64842d5bd2e1a67f72/"
+        },
+        {
+          "id": "bldp-1",
+          "criterion": "Deflated Sharpe Ratio gate using the False Strategy Theorem null",
+          "requires": "Before promotion, the strategy's Sharpe must be tested against SR0 = expected maximum Sharpe of K trials under a true null (False Strategy Theorem, E[maxSR] grows with Z^-1(1-1/K)), computing DSR with the number of trials, variance across trials, sample length, skewness and kurtosis; the effective number of independent trials K must itself be estimated (e.g., via hierarchical clustering of trial correlations), since correlated trials are not independent tests.",
+          "citation": "Bailey & López de Prado, 2014, 'The Deflated Sharpe Ratio', Journal of Portfolio Management 40(5):94-107; Bailey & López de Prado, 2021, American Mathematical Monthly 128(9); López de Prado, 2019, JFDS 1(1):99-110 (effective trial count)"
+        },
+        {
+          "id": "bldp-2",
+          "criterion": "Multi-path validation: PBO via combinatorial cross-validation, not single-path walk-forward",
+          "requires": "Strategy selection must not rest on a single historical walk-forward path: the process must estimate the Probability of Backtest Overfitting via combinatorially symmetric cross-validation (CSCV) or use combinatorial purged CV (CPCV) with purging and embargo against label leakage; hold-out alone is documented as unreliable for backtest evaluation. Controlled experiments show CPCV dominates walk-forward on PBO and DSR test statistics.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu, 2017 (SSRN 2013), 'The Probability of Backtest Overfitting', Journal of Computational Finance 20(4); López de Prado, 2018, Advances in Financial Machine Learning (Wiley); Arian et al., 2024, Knowledge-Based Systems"
+        },
+        {
+          "id": "bldp-3",
+          "criterion": "Sample-length adequacy: MinBTL / MinTRL versus number of trials",
+          "requires": "Backtest length must be checked against the Minimum Backtest Length required for the number of configurations tried (after ~7 trials, a 2-year backtest with Sharpe >1 is expected under a zero-Sharpe null), and track records must meet the Minimum Track Record Length for the target confidence given skewness/kurtosis (MinTRL formula); short samples supporting many trials must be rejected.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu, 2014, 'Pseudo-Mathematics and Financial Charlatanism', Notices of the AMS 61(5):458-471; Bailey & López de Prado, 2012, Journal of Risk 15(2) (PSR/MinTRL)"
+        },
+        {
+          "id": "fdp-1",
+          "criterion": "Standardized multiple-test disclosure template in every backtest report",
+          "requires": "Every backtest presented to clients, senior management, or an approval committee must include a disclosure template stating the number of trials in the family, their correlation structure, the family definition, and the resulting deflated statistics, so reviewers can independently assess selection bias; undisclosed trial counts invalidate the report.",
+          "citation": "Fabozzi & López de Prado, 2018, 'Being Honest in Backtest Reporting: A Template for Disclosing Multiple Tests', Journal of Portfolio Management 45(1):141-147, https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3232452"
+        },
+        {
+          "id": "hl-2",
+          "criterion": "Incremental-contribution testing of new factors/signals under a search-aware null (Lucky Factors)",
+          "requires": "A candidate factor/signal must demonstrate incremental explanatory power over the existing accepted set, tested via orthogonalization plus bootstrap so the null of no cross-sectional explanatory power holds exactly in-sample and the null distribution reflects the full search space of candidates tried — standalone t-statistics on the winning candidate are non-compliant.",
+          "citation": "Harvey & Liu, 2021, 'Lucky Factors', Journal of Financial Economics 141(2):413-435, https://people.duke.edu/~charvey/Research/Published_Papers/P146_Lucky_factors.pdf"
+        },
+        {
+          "id": "jou-1",
+          "criterion": "Simulation data hygiene: point-in-time, survivorship-free, look-ahead lag discipline, embargoed holdout",
+          "requires": "Backtests must use survivorship-bias-free universes and point-in-time (unrestated) data; signals must apply correct lags and compute statistics on rolling windows (never full-sample z-scores); an embargo holdout (typically the most recent 2-3 years) must be reserved, with all model fitting and design choices made on the in-sample period only and results produced on the embargo period once, when the strategy is final.",
+          "citation": "Joubert, Sestovic, Barziy, Distaso & López de Prado, 2024, 'Enhanced Backtesting for Practitioners' / 'The Three Types of Backtests', Journal of Portfolio Management / SSRN 4897573, https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4897573"
+        },
+        {
+          "id": "jou-2",
+          "criterion": "Pre-backtest causal rationale, deliberate backtest-type choice, and independent peer review",
+          "requires": "Before running a single backtest, researchers must document a causal graph/mechanism for the anomaly to be exploited; the backtest type (walk-forward vs resampling vs Monte Carlo) must be chosen deliberately with its documented limitations (walk-forward = single path, no mechanism requirement); and an independent peer review must check source code for bugs, validate claims, and re-run significance tests controlling for multiple testing. Backtesting validates a near-final strategy — it is not the driver of research.",
+          "citation": "Joubert et al., 2024, JPM / SSRN 4897573 (Performance Evaluation & Conclusion); López de Prado & Zoonekynd, 2024 (causal graphs); corroborated by Wiecki et al., 2016, Journal of Investing (backtest Sharpe R²<0.025 vs OOS; more backtests run → larger OOS decay)"
+        }
+      ],
+      "judgment": {
+        "domain": "protocol",
+        "domain_summary": "The platform's front-of-pipeline discipline is unusually strong for a research-only shop: economic hypotheses are code-enforced (fail-loud at three layers, git-committed prereg before any run, immutable threshold grids, re-run = new trial), and execution realism (full quoted-spread crossing plus tiered slippage plus a complete fee schedule from hash-controlled config, in both discovery and OOS) exceeds typical institutional backtest practice. The multiple-testing scaffolding exists in a real, binding form — append-only global trial ledger, DSR>0.95 gate with skew/kurtosis and family counts for self-proposed edges, BH FDR across grids, a minBTL/UNDERPOWERED floor, and code-enforced embargo plus a binding disjoint OOS window with moratorium and coverage-advance retest rules. However, the deflation layer has verified holes that keep several criteria at PARTIAL: no effective-N clustering, no empirical cross-trial Var[SR] (per-trial return series persisted nowhere), PBO/CSCV implemented but wired to nothing, Harvey-Liu haircut report-only, BH-vs-BY unresolved, and the binding validation path is single-path today. Lucky-Factors-style incremental-contribution testing is entirely absent, and independent peer review in the Joubert sense (code-level review with independent significance re-runs) is only partially covered by the machine Board and CI guards. Net: hypothesis governance and cost realism are at or above institutional grade; trial-correlation-aware deflation and multi-path validation are the identified frontier, with most of the gaps already on the queued hardening list.",
+        "verdicts": [
+          {
+            "id": "ahm-1",
+            "criterion": "Ex-ante falsifiable economic hypothesis",
+            "verdict": "EXCEEDS",
+            "rationale": "Facts sheet 'Hypothesis discipline': economic mechanism is REQUIRED and fail-loud at 3 layers (dataclass raises on empty; prereg has required Mechanism section; generator demands mechanism + who is on the losing side + why it persists + a falsifiable prediction, else no campaign). Pre-registration is committed to git BEFORE the run with full trigger/structure/universe/sample spec, threshold grids immutable at runtime, and spec changes cannot mutate in place (every re-run = new correlation id + new committed prereg + mandatory trial-ledger increment). This is code-enforced ex-ante falsifiability, stronger than the written-policy standard AHM Exhibit 2 items 1a-1b describe; ex-post story-fitting is structurally blocked because the prereg must exist before adjudication.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 1)"
+          },
+          {
+            "id": "ahm-2",
+            "criterion": "Complete trial accounting (all models/variables tried)",
+            "verdict": "MEETS",
+            "rationale": "Facts sheet 'Multiple-testing control': a global trial ledger is append-only, monotonic, has a sole legal writer script, CI trailer guard, HEAD-ancestry + multi-ref regression belt, and a durable git ref, and it increments once per adjudicated campaign REGARDLESS of verdict — failures are logged as first-class records (cemetery, UNDERPOWERED). Within-campaign combinatorics are captured: DSR N = grid size (n_study) and cumulative family configuration count for GENERATED edges (LOCK-035/036); grids are immutable at runtime and BH is applied across the full campaign grid, implying the pre-declared grid is completed rather than abandoned at the first good cell. Held back from EXCEEDS: per-trial return series are persisted nowhere (only 4dp per-trial SRs reconstructable from the activity ledger), and the DSR-N semantics ruling for curated re-runs (which deflate locally only) is a queued open item — the count accounting is complete, but the depth of the per-trial record is not.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 2)"
+          },
+          {
+            "id": "ahm-3",
+            "criterion": "Ex-ante sample, transformation, outlier and winsorization rules",
+            "verdict": "PARTIAL",
+            "rationale": "The core mechanism exists and is strong: prereg fixes trigger (dataset/column/op/threshold-or-grid), universe or named universe-policy resolved as-of discovery end, sample target, DTE band + deltas; threshold grids are immutable at runtime; the outlier-analog rule (events collapsed to one per ticker/trade_date, LOCK-031) is fixed in code; costs.yaml is hash-controlled (LOCK-005); winsorization is structurally moot for defined-risk bounded-payoff trades. Verified gaps keep this at PARTIAL: the cost-model hash / engine commit is NOT yet echoed into the prereg doc (explicitly listed as a queued fix — per judging rules a queued fix caps at PARTIAL), so the full configuration is not yet pinned ex-ante in the campaign record; and the facts sheet shows no evidence of robustness checks to minor transformation changes (Exhibit 2 item 3d).",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 3)"
+          },
+          {
+            "id": "ahm-4",
+            "criterion": "Out-of-sample governance: no iterated OOS, live trading is the only true OOS",
+            "verdict": "MEETS",
+            "rationale": "Facts sheet 'Validation architecture' + 'Multiple-testing control': discovery window → code-enforced embargo ≥ max label horizon → BINDING disjoint OOS confirmation window (most recent ~365d), fail-loud on unreadable coverage manifest; OOS verdict is adjudicated on the conservative post-cost net_stopfill column, so OOS is representative of implementation including costs; the lake is point-in-time (PIT honesty audited PASS). Iterated-OOS is structurally blocked: FAIL → 252-trading-day cemetery moratorium with alias-folded exact-key dedup; retest re-entry only on coverage advance and only as a full NEW trial with a new committed prereg and mandatory ledger increment — you cannot tweak-and-retest on the same holdout without it being counted. Held back from EXCEEDS: the facts sheet contains no documented acknowledgment that the researchers (here, LLM quants whose priors span the holdout period) 'lived through' the OOS window and that no true OOS exists before paper/live (Exhibit 2 item 4b), though LOCK-035's raised family-N for self-proposed edges partially compensates.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 4)"
+          },
+          {
+            "id": "ahm-5",
+            "criterion": "Turnover/cost realism: transaction costs, borrow, and liquidity constraints",
+            "verdict": "EXCEEDS",
+            "rationale": "Facts sheet 'Execution realism': entries cross the FULL quoted spread (long@ask, short@bid) at t+1, PLUS tiered half-spread slippage with upward-only IV-rank multipliers, PLUS a complete fee schedule (commission capped at 1% premium, exchange, clearing, SEC §31, ORF, TAF) from hash-controlled costs.yaml; multi-leg priced as sum of legs with no package discount; costs bind in BOTH windows (Stage-A requires mean NET ≥ 1bp with HAC t ≥ 2; OOS adjudicated on the conservative net_stopfill column). Liquidity is handled by a fail-closed per-leg gate (bid>0, OI≥1, volume≥1, relative spread ≤0.60 — names failing are excluded, never filled synthetically) and a pre-filtered universe (price≥$10, ADV≥$10M). Short-borrow is inapplicable to defined-risk option structures. This full-spread-plus-slippage-plus-full-fees stack is more conservative than the standard requires (most institutional backtests assume mid or half-spread). Residual documented biases (American early assignment not modeled; ORATS-vs-Massive EOD basis unreconciled) are payoff/settlement-model items outside this criterion's cost taxonomy and are disclosed as known debt.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS (item 4c); Joubert et al., 2024, JPM / SSRN 4897573 (Costs and Constraints)"
+          },
+          {
+            "id": "ahm-6",
+            "criterion": "Model complexity discipline: simplicity, regularization, interpretability",
+            "verdict": "MEETS",
+            "rationale": "Facts sheet 'Validation architecture': the research loop runs NO ML meta-labeler today — every campaign is a primary-only, rule-based evaluation, post-cost, i.e., the simplest and fully interpretable model class; scope confirms strategies are rule-triggered defined-risk structures. ML activation is fenced behind an explicit discipline checklist (t1 purging, calibration, clustered importance, hyperparams-count-as-trials), so complexity cannot creep in silently. Not EXCEEDS because the checklist, as verified, does not include an explicit requirement that a complex model beat the simple rule benchmark by an economically significant margin before adoption (Exhibit 2 item 6a) — that test is currently moot but undocumented for the future ML path.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS (Exhibit 2, Category 6); Suhonen, Lennkh & Perez, 2017, JPM"
+          },
+          {
+            "id": "ahm-7",
+            "criterion": "Model dynamics: structural change, crowding, no live-model tweaking",
+            "verdict": "PARTIAL",
+            "rationale": "Partial coverage of the three sub-requirements. (5a structural change): the Stage-A screen tests against the in-window drift null (not vs 0.5) and the binding OOS is by construction the most recent ~365d, which stress recency — but no explicit non-stationarity/regime-resilience assessment is evidenced. (5c no tweaking): pre-live, and the structural analogs are strong — immutable preregs, FAIL → 252-day moratorium, re-run only as a new counted trial — so post-deployment tweaking discipline has a credible enforcement skeleton. (5b crowding/alpha decay): NOTHING in the facts sheet addresses crowding risk or post-discovery/post-publication decay accounting — a verified absence. Mechanisms exist for two of three elements; the crowding element is a gap, so PARTIAL overall.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 5); McLean & Pontiff, 2016, Journal of Finance"
+          },
+          {
+            "id": "ahm-8",
+            "criterion": "Research culture that rewards process, not winning backtests",
+            "verdict": "MEETS",
+            "rationale": "The platform substitutes structural enforcement for human incentive culture, achieving the intent: verdicts are produced by a deterministic runner with gate constants legal in exactly one module and a CI tripwire against hand-rolled comparisons, so no researcher (LLM quant) can please a supervisor by shading a result; the trial ledger increments regardless of verdict and the cemetery institutionalizes the expectation that most experiments fail (failures get permanent records and moratoria, not deletion); UNDERPOWERED is reported without FAIL, removing pressure to over-claim. Delegated research is monitored (Exhibit 2 item 7c) via the evidence-chain verifier (manifest-vs-ledger, prereg reachability), a 3-reviewer machine Board, budget rails, and an operator-only promotion key with no code path from the loop to a registry write. Not EXCEEDS: culture-level expectations (e.g., an explicit written most-experiments-fail doctrine for humans) are inferred from architecture rather than verified as stated policy.",
+            "citation": "Arnott, Harvey & Markowitz, 2019, JFDS 1(1):64-74 (Exhibit 2, Category 7)"
+          },
+          {
+            "id": "hl-1",
+            "criterion": "Multiple-testing haircut on reported Sharpe ratios with explicit profit hurdle",
+            "verdict": "PARTIAL",
+            "rationale": "Binding deflation machinery exists: DSR>0.95 gates promotion with N = grid size, raised to the cumulative family configuration count for GENERATED edges (LOCK-035/036); Stage-A applies Benjamini-Hochberg FDR q=0.10 across the campaign grid; and an explicit economic profit hurdle binds (mean net ≥ 1bp AND Newey-West HAC t ≥ 2 with overlap-aware lag) — so raw t≈2 alone never passes. Verified gaps keep this at PARTIAL: the Harvey-Liu haircut itself is computed REPORT-ONLY (listed under Gaps); the raw GLOBAL ledger count is disclosure/prompt context, NOT the DSR input, and curated re-runs deflate locally only — i.e., the discount does not yet reflect 'tests conducted by the researcher and predecessors' platform-wide, with the DSR-N semantics ruling explicitly queued; and BH (not BY) is used within grid families with 'BH→BY-or-rationale' also queued.",
+            "citation": "Harvey & Liu, 2015, 'Backtesting', Journal of Portfolio Management 42(1):13-28"
+          },
+          {
+            "id": "bldp-1",
+            "criterion": "Deflated Sharpe Ratio gate using the False Strategy Theorem null",
+            "verdict": "PARTIAL",
+            "rationale": "The DSR gate exists and binds: Bailey-López de Prado 2014 formulation with Pearson kurtosis on the strategy-level per-event series, gating at >0.95, with trial count N = n_study (1 or grid size) raised fail-closed to the cumulative family configuration count for self-proposed edges (LOCK-035/036). But two components the criterion explicitly requires are verified ABSENT in the facts sheet's Gaps list: no ONC/effective-N clustering (K is a raw config count, never adjusted for trial correlation), and no empirical cross-trial Var[SR] (the deflated_sharpe trial_sharpes= hook exists but no production caller passes it, and per-trial return series are persisted nowhere, making the variance term uncomputable today). 'Persist per-trial return series' is on the queued hardening list — mechanism present, required inputs missing → PARTIAL.",
+            "citation": "Bailey & López de Prado, 2014, JPM 40(5):94-107; López de Prado, 2019, JFDS 1(1):99-110"
+          },
+          {
+            "id": "bldp-2",
+            "criterion": "Multi-path validation: PBO via combinatorial cross-validation, not single-path walk-forward",
+            "verdict": "PARTIAL",
+            "rationale": "Verified: PBO/CSCV is implemented (AFML §11.3) and tested, but 'wired to NOTHING in the loop'; the research loop runs NO CPCV — every binding verdict today comes from a single historical path (discovery window + one disjoint OOS window). The Phase-8 PurgedCPCV pipeline purges positionally (index embargo 1%), NOT on t1 label spans (explicit TODO), is off the loop path, and produces no binding verdicts. 'Wire PBO as reported diagnostic' is on the queued hardening list. Mitigants that keep this at PARTIAL rather than GAP: the CSCV code exists and is tested; campaigns are immutable-grid rule evaluations rather than iterative optimizer sweeps (reducing though not eliminating PBO exposure); and purging/embargo discipline exists at the window level (code-enforced embargo ≥ max label horizon). Nonetheless, strategy selection currently rests on a single path, which is exactly what this criterion prohibits.",
+            "citation": "Bailey, Borwein, López de Prado & Zhu, 2017, Journal of Computational Finance 20(4); López de Prado, 2018, AFML; Arian et al., 2024, Knowledge-Based Systems"
+          },
+          {
+            "id": "bldp-3",
+            "criterion": "Sample-length adequacy: MinBTL / MinTRL versus number of trials",
+            "verdict": "MEETS",
+            "rationale": "A minBTL floor derived from the False Strategy Theorem is implemented and consequential: below the floor the verdict is UNDERPOWERED — reported, with no FAIL and no cemetery row — so short samples supporting many trials cannot pass and cannot be laundered as informative failures either. The MinTRL side is functionally covered by the binding DSR>0.95 gate, which per the facts sheet incorporates sample length, skewness, and kurtosis (Pearson) against the trial-count-implied SR0 null — mathematically the PSR/MinTRL test in gate form. The facts sheet's own caveat (binary check, not a quantified power calculation) does not violate the criterion, which requires exactly a length-vs-trials adequacy check with rejection of underpowered samples.",
+            "citation": "Bailey, Borwein, López de Prado & Zhu, 2014, Notices of the AMS 61(5):458-471; Bailey & López de Prado, 2012, Journal of Risk 15(2)"
+          },
+          {
+            "id": "fdp-1",
+            "criterion": "Standardized multiple-test disclosure template in every backtest report",
+            "verdict": "PARTIAL",
+            "rationale": "A deterministic (no-LLM) A1 decision memo accompanies every promotion decision: strategy identity, verbatim prereg, four metrics per window (including the deflated DSR) with Wilson 80% bounds, disjoint-OOS council verdict, per-trade summary stats, known-debt flags, Board votes, and a content SHA-256 self-hash; the raw global trial-ledger count is explicitly maintained as disclosure context, and a family concept exists (LOCK-035 cumulative family configuration count for generated edges). What the criterion requires but the platform cannot deliver today: disclosure of the trials' CORRELATION STRUCTURE — per-trial return series are persisted nowhere (only 4dp per-trial SRs reconstructable from the activity ledger), so no reviewer can independently assess trial dependence; persisting per-trial series is a queued fix. The facts sheet also does not verify that the memo itself carries a standardized trial-count/family-definition section (vs. counts living in the ledger). Deflated statistics and trial counts: yes; correlation structure and a formal template: not yet → PARTIAL.",
+            "citation": "Fabozzi & López de Prado, 2018, Journal of Portfolio Management 45(1):141-147"
+          },
+          {
+            "id": "hl-2",
+            "criterion": "Incremental-contribution testing of new factors/signals under a search-aware null (Lucky Factors)",
+            "verdict": "GAP",
+            "rationale": "Nothing in the facts sheet evidences orthogonalization of a candidate signal against the existing accepted set, a bootstrap null that holds exactly in-sample, or any search-space-aware null distribution for incremental explanatory power: every campaign is adjudicated STANDALONE (per-campaign Stage-A binomial/HAC-t/BH, then DSR and OOS on that edge's own event series), which is precisely the standalone-statistics pattern Harvey & Liu (2021) call non-compliant. The cemetery's alias-folded exact-key dedup prevents re-testing literally near-identical (dataset, column, direction) triples but is not a correlation- or contribution-based test, and no such mechanism appears on the queued hardening list. The platform is pre-promotion (no accepted set yet), but the protocol machinery for incremental testing must exist before multiple edges pass, and it does not — GAP rather than N/A because signal-vs-roster redundancy is squarely a research-stage concern for a platform running many campaigns against one frozen lake.",
+            "citation": "Harvey & Liu, 2021, 'Lucky Factors', Journal of Financial Economics 141(2):413-435"
+          },
+          {
+            "id": "jou-1",
+            "criterion": "Simulation data hygiene: point-in-time, survivorship-free, look-ahead lag discipline, embargoed holdout",
+            "verdict": "PARTIAL",
+            "rationale": "Most elements meet or exceed the standard: PIT honesty and cross-source reconciliation verified by a six-dimension audit harness (final run PASS 34/34, exit=0, two real defects found and repaired); immutable atomic lake writes with versioned re-derivation; survivorship handled by a predicate-derived chain universe (no hardcoded roster) with the liquid_priced filter evaluated as-of; lag discipline is code-enforced (EOD triggers enter t+1 with an EMPTY exemption set) and all 21 indicators pass planted-look-ahead truncation-invariance CI; a code-enforced embargo ≥ max label horizon precedes a binding disjoint OOS window, with re-entry only on coverage advance as a new trial. Verified gaps force PARTIAL: universe membership is frozen as-of discovery end ACROSS discovery+OOS, a disclosed residual liquidity-momentum bias carried as a standing A1 known-debt flag (the OOS universe is not refreshed point-in-time as live trading would); the publication-time hygiene rail for external data (event_date vs published_at) is only DRAFTED; and the ~365d OOS window is shorter than the 2-3 year embargo the source recommends.",
+            "citation": "Joubert, Sestovic, Barziy, Distaso & López de Prado, 2024, JPM / SSRN 4897573"
+          },
+          {
+            "id": "jou-2",
+            "criterion": "Pre-backtest causal rationale, deliberate backtest-type choice, and independent peer review",
+            "verdict": "PARTIAL",
+            "rationale": "The causal-rationale leg is strong: no campaign runs without a mechanism, the identity of the losing side, why the edge persists, and a falsifiable prediction — enforced fail-loud at three layers before any backtest — which satisfies the mechanism-first intent even though no formal causal-graph artifact is evidenced. The backtest-type leg is implicit: the platform runs one fixed event-based design (discovery + single disjoint OOS) with its limitations documented as known-debt flags, but no per-campaign deliberate choice among walk-forward/resampling/Monte Carlo with documented limitations is verified, and the binding design is single-path (see bldp-2). The peer-review leg is the weakest: the 3-reviewer machine Board reviews decision documents and the evidence-chain verifier audits manifest-vs-ledger and prereg reachability, with CI guards on gate constants — but no INDEPENDENT review that checks source code for bugs and re-runs significance tests controlling for multiple testing is verified, and '26 test files parked from collection incl. doctrine guards' is a queued open item that weakens the code-verification story. Two of three legs partially satisfied → PARTIAL.",
+            "citation": "Joubert et al., 2024, JPM / SSRN 4897573; López de Prado & Zoonekynd, 2024; Wiecki et al., 2016, Journal of Investing"
+          }
+        ]
+      }
+    },
+    {
+      "key": "multiplicity",
+      "criteria": [
+        {
+          "id": "mt-1-trial-registry",
+          "criterion": "Complete trial registry (log every backtest run)",
+          "requires": "Every trial executed during a discovery campaign — including failed, abandoned, and parameter-variant runs — is automatically logged in a tamper-resistant registry (strategy config, parameters, sample, resulting performance), so that the true number of trials N is known, auditable, and cannot be silently understated. Performance inflation is a direct function of unreported N ('not controlling for the number of trials involved in a discovery leads to over-optimistic performance expectations').",
+          "citation": "Bailey & López de Prado (2014), 'The Deflated Sharpe Ratio', J. Portfolio Management 40(5):94-107, SSRN 2460551; operationalized in López de Prado, Advances in Financial Machine Learning (Wiley 2018), ch. 14"
+        },
+        {
+          "id": "mt-2-n-disclosure",
+          "criterion": "Standardized multiple-testing disclosure in every performance report",
+          "requires": "Any reported backtest/discovery (to Board, clients, or promotion gate) uses a disclosure template stating: the number of trials N, the family of related tests, the variance/correlation of outcomes across trials, sample length, and the deflation applied. A reported Sharpe with no accompanying trial-count disclosure is non-compliant.",
+          "citation": "Fabozzi & López de Prado (2018), 'Being Honest in Backtest Reporting: A Template for Disclosing Multiple Tests', J. Portfolio Management 45(1):141-147, https://jpm.pm-research.com/content/45/1/141"
+        },
+        {
+          "id": "mt-3-effective-n",
+          "criterion": "Effective number of independent trials estimated under correlation",
+          "requires": "Because trials are mutually correlated, raw N must be converted into an effective number of uncorrelated trials before any familywise/deflation computation — e.g., via clustering of the trial-returns correlation matrix (ONC algorithm) — and the method for estimating effective N is documented and reproducible. Using raw N (over-deflation) or ignoring multiplicity (under-deflation) both fail.",
+          "citation": "López de Prado & Lewis (2019), 'Detection of False Investment Strategies Using Unsupervised Learning Methods', Quantitative Finance 19(9):1555-1565, https://doi.org/10.1080/14697688.2019.1622311"
+        },
+        {
+          "id": "mt-4-dsr",
+          "criterion": "Deflated Sharpe Ratio computed against the expected maximum of N trials",
+          "requires": "Before declaring a discovery, compute DSR = PSR evaluated at SR* = E[max SR under N effective trials], using the False Strategy Theorem benchmark E[max] ≈ f(V[SR across trials], N); require DSR above a preregistered confidence level (e.g., 0.95). A candidate whose observed SR does not exceed the expected max of comparable random trials is rejected as a statistical fluke.",
+          "citation": "Bailey & López de Prado (2014), 'The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality', J. Portfolio Management 40(5):94-107"
+        },
+        {
+          "id": "mt-5-psr-nonnormal",
+          "criterion": "Sharpe inference adjusted for non-normality (PSR with skew/kurtosis terms)",
+          "requires": "No Sharpe-based decision assumes IID normal returns: standard errors of SR estimates incorporate the skewness and excess kurtosis of the realized return series (Probabilistic Sharpe Ratio), and negative-skew/fat-tail track records face correspondingly longer evidence requirements. Grading check: the SR variance formula in code includes gamma3/gamma4 terms.",
+          "citation": "Bailey & López de Prado (2012), 'The Sharpe Ratio Efficient Frontier', Journal of Risk 15(2):3-44, SSRN 1821643"
+        },
+        {
+          "id": "mt-6-minbtl",
+          "criterion": "Minimum backtest / track-record length enforced as a function of N",
+          "requires": "The process enforces MinTRL (minimum track record length for the claimed SR at stated confidence, given non-normality) and MinBTL (minimum backtest length that grows with the number of trials attempted): a backtest shorter than the required length for its trial count cannot pass a gate. Rationale: after ~7 trials a 2-year backtest with IS Sharpe > 1 is expected even when true OOS Sharpe is 0.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu (2014), 'Pseudo-Mathematics and Financial Charlatanism', Notices of the AMS 61(5):458-471, https://www.ams.org/notices/201405/rnoti-p458.pdf; Bailey & López de Prado (2012), J. Risk 15(2) for MinTRL"
+        },
+        {
+          "id": "mt-7-pbo-cscv",
+          "criterion": "Probability of Backtest Overfitting estimated via CSCV",
+          "requires": "For each strategy-selection campaign, retain the full trial-performance matrix and compute PBO using combinatorially symmetric cross-validation (the probability that the IS-best configuration ranks below median OOS); report PBO with the discovery and impose a preregistered ceiling (strategies from high-PBO searches are not promoted). Simple holdout is explicitly insufficient for this purpose.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu (2017), 'The Probability of Backtest Overfitting', Journal of Computational Finance 20(4):39-69, SSRN 2326253, https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf"
+        },
+        {
+          "id": "mt-8-fdr-dependence",
+          "criterion": "Formal MHT correction with elevated hurdle, chosen for the dependence structure",
+          "requires": "Discovery declarations never use the single-test t≈2.0 criterion; the process applies a named multiple-testing procedure appropriate to correlated trials — Bonferroni/Holm when FWER control is intended, Benjamini-Hochberg-Yekutieli (valid under arbitrary dependence) when FDR control is intended — with the choice and its error-rate target documented; the implied t-hurdle for new discoveries is ≥ 3.0.",
+          "citation": "Harvey, Liu & Zhu (2016), '…and the Cross-Section of Expected Returns', Review of Financial Studies 29(1):5-68; Harvey & Liu (2015), 'Backtesting', J. Portfolio Management 42(1):13-28, SSRN 2345489"
+        },
+        {
+          "id": "mt-9-haircut-sharpe",
+          "criterion": "Haircut Sharpe ratio reported for expected performance",
+          "requires": "Alongside the raw backtest Sharpe, report the multiple-testing haircut Sharpe (p-value adjusted for the number of tests, mapped back to SR units), recognizing the haircut is nonlinear — marginal strategies (SR near threshold) receive close-to-100% haircuts while strong ones receive small ones; ad-hoc flat discounts (e.g., 50%) are not a substitute.",
+          "citation": "Harvey & Liu (2015), 'Backtesting', J. Portfolio Management 42(1):13-28, SSRN 2345489, https://people.duke.edu/~charvey/Research/Published_Papers/P120_Backtesting.PDF"
+        },
+        {
+          "id": "mt-10-power-type2",
+          "criterion": "Type II error / power explicitly calibrated, not just Type I",
+          "requires": "The testing framework quantifies the miss rate at the chosen hurdle (e.g., via double-bootstrap simulation under realistic alternatives) and sets the hurdle by an explicit trade-off between false discoveries and missed discoveries (e.g., target FDR of 5% or a stated acceptable ratio of misses to false discoveries), with the cost asymmetry documented; a process that only controls Type I error is non-compliant.",
+          "citation": "Harvey & Liu (2020), 'False (and Missed) Discoveries in Financial Economics', Journal of Finance 75(5):2503-2553, arXiv:2006.04269"
+        },
+        {
+          "id": "mt-11-holdout-discipline",
+          "criterion": "Holdout discipline: single-use, access-counted out-of-sample data",
+          "requires": "A true holdout set exists, is inaccessible during research, and each consultation is logged; the process does not iterate strategy variants against the holdout (which converts OOS into IS), and does not treat one holdout pass as sufficient protection when many configurations were tried — holdout is known to be 'unreliable and inaccurate' under multiple trials and must be paired with mt-4/mt-7 corrections. Track record of data usage per dataset is kept.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu (2014), Notices of the AMS 61(5):458-471; Arnott, Harvey & Markowitz (2019), 'A Backtesting Protocol in the Era of Machine Learning', J. Financial Data Science 1(1):64-74, SSRN 3275654"
+        },
+        {
+          "id": "mt-12-prereg",
+          "criterion": "Ex-ante research protocol / preregistration of hypothesis and test",
+          "requires": "Before data is examined, the hypothesis, economic rationale, sample, primary metric, and success threshold are registered and timestamped; deviations (new variables, changed samples, transformed metrics) are recorded as additional trials rather than silently absorbed — closing off p-hacking and forking-path degrees of freedom. Grading check: a preregistration document predates the first backtest run for each promoted strategy.",
+          "citation": "Harvey (2017), 'Presidential Address: The Scientific Outlook in Financial Economics', Journal of Finance 72(4):1399-1440, https://onlinelibrary.wiley.com/doi/abs/10.1111/jofi.12530; Arnott, Harvey & Markowitz (2019), JFDS 1(1):64-74"
+        },
+        {
+          "id": "mt-13-sr-inference-standard",
+          "criterion": "No bare point estimates: SR reported with significance under realistic return dynamics",
+          "requires": "Every reported Sharpe carries a p-value/confidence interval computed from a sampling distribution that allows jointly non-normal and serially correlated returns (not the classical IID-normal t-statistic); p-values are never presented as the probability the null is true; and minimum sample-length requirements for the stated power are checked before inference is drawn. These are the five pitfalls of the 2026 reporting standard.",
+          "citation": "López de Prado, Lipton & Zoonekynd (2026), 'Sharpe Ratio Inference: A New Standard for Decision Making and Reporting', J. Portfolio Management (2026), https://consensus.app/papers/details/a5bf04463c2f5b8e8d1a6b474c79443f/"
+        },
+        {
+          "id": "mt-14-strategy-universe",
+          "criterion": "Hurdles calibrated to the full searchable strategy space, not just reported trials",
+          "requires": "Threshold calibration accounts for the multiplicity of strategies that could have been generated by the platform's search machinery (parameter grids, signal combinations), not merely the trials the researcher chose to report — e.g., MHT thresholds derived from the distribution of large random-strategy universes give t-hurdles of ~3.4 (cross-sectional) to ~3.8 (time-series); ignoring this implies ~45% false rejection rates.",
+          "citation": "Chordia, Goyal & Saretto (2020), 'Anomalies and False Rejections', Review of Financial Studies 33(5):2134-2179"
+        },
+        {
+          "id": "mt-15-shrinkage-monitoring",
+          "criterion": "IS-to-OOS shrinkage expected ex ante and monitored ex post",
+          "requires": "The process never treats backtest SR as an unbiased forecast of live SR: expected live performance is a shrunk/selection-corrected estimate (post-selection estimators such as James-Stein-type shrinkage or conditional inference on the max-SR pick), and realized paper/live performance is systematically compared to backtest to quantify degradation (documented median deterioration ≈73% in bank strategies; backtest Sharpe has near-zero OOS predictive power, R² < 0.025).",
+          "citation": "Suhonen, Lennkh & Perez (2017), 'Quantifying Backtest Overfitting in Alternative Beta Strategies', J. Portfolio Management 43(2):90-104; Wiecki, Campbell, Lent & Stauth (2016), J. Investing 25(3); Pav (2026), 'Post Selection Estimation of Sharpe Ratios', arXiv:2606.01650"
+        }
+      ],
+      "judgment": {
+        "domain": "multiplicity",
+        "domain_summary": "Multiplicity is the platform's most deliberately engineered domain and, on trial accounting and preregistration, it stands above typical institutional practice: a CI-guarded, append-only, monotonic global trial ledger (sole legal writer, HEAD-ancestry/multi-ref belt, durable git ref) and git-committed preregistrations where any spec change is forced to become a new counted trial. The binding deflation machinery is real and code-enforced — DSR>0.95 as a gate, BH FDR q=0.10 across each grid, a False-Strategy-Theorem minBTL floor with an UNDERPOWERED disposition, and family-cumulative N for self-generated edges — but its statistical inputs are incomplete: no effective-N/ONC clustering, no empirical cross-trial Var[SR] (the hook exists unwired, per-trial return series persisted nowhere), PBO/CSCV implemented and tested but wired to nothing, plain BH rather than BY under correlated trials, and no serial-correlation adjustment on the Sharpe inference itself. Reporting falls short of the full Fabozzi–López de Prado disclosure template, and the Harvey-Liu haircut is computed report-only rather than carried in the Board memo. Most weaknesses are self-identified and queued (persist per-trial series, wire PBO, DSR-N semantics ruling, BH→BY-or-rationale), which per the grading rule caps those criteria at PARTIAL; the one outright GAP is effective-N estimation under correlation.",
+        "verdicts": [
+          {
+            "id": "mt-1-trial-registry",
+            "criterion": "Complete trial registry (log every backtest run)",
+            "verdict": "EXCEEDS",
+            "rationale": "The global trial ledger is append-only, monotonic, has a sole legal writer script, a CI trailer guard, HEAD-ancestry + multi-ref regression protection, and a durable git ref; it increments once per adjudicated campaign regardless of verdict, so failed trials cannot be silently dropped. Spec changes cannot mutate in place — every re-run forces a new correlation id, a new committed prereg, and a mandatory monotonic ledger increment. Parameter variants are captured via per-campaign n_study/grid accounting and family configuration counts (LOCK-035/036), the append-only activity ledger records per-campaign gate metrics and trial events with 4dp per-trial SRs reconstructable, and cycle-ledger rows exist for every tick including SKIPPED/CRASHED, covering abandoned runs. The multi-mechanism tamper resistance (git-ref durability plus CI ancestry guards plus fail-closed monotonic guard) goes beyond the AFML ch.14 standard of merely keeping a trial log. Residual softness — per-trial return series not persisted — degrades granularity of stored performance but not the auditability of N.",
+            "citation": "facts sheet lines 26-27, 30-32, 35-37, 124-127, 131"
+          },
+          {
+            "id": "mt-2-n-disclosure",
+            "criterion": "Standardized multiple-testing disclosure in every performance report",
+            "verdict": "PARTIAL",
+            "rationale": "The deterministic A1 decision memo discloses verbatim prereg, four metrics per window with Wilson 80% bounds, per-trade sample stats (n/mean/.../max), coverage stamps, known-debt flags, and a content self-hash, and the raw global ledger count is explicitly disclosure/prompt context — so trial count, sample length, and the DSR deflation applied are surfaced. But the Fabozzi–LdP template also requires the variance/correlation of outcomes across trials, which is verified absent (no empirical cross-trial Var[SR]; per-trial return series persisted nowhere), and the memo's enumerated contents do not include an explicit N/family-of-tests field or the Harvey-Liu haircut (computed report-only). Mechanism exists; the template is incomplete.",
+            "citation": "facts sheet lines 36-37, 47-51, 119-123"
+          },
+          {
+            "id": "mt-3-effective-n",
+            "criterion": "Effective number of independent trials estimated under correlation",
+            "verdict": "GAP",
+            "rationale": "Verified absent per the facts sheet's own gap list: 'ONC/effective-N clustering; empirical cross-trial Var[SR] (the deflated_sharpe trial_sharpes= hook exists but no production caller passes it; per-trial return series persisted nowhere)'. DSR uses raw N (per-campaign n_study, or cumulative family configuration count for generated edges) — the source explicitly names raw-N use as a failure mode (over-deflation), and no documented, reproducible effective-N method exists. The queued fixes (persist per-trial return series; DSR-N semantics ruling) are prerequisites but do not queue the ONC/clustering computation itself, so this remains absent rather than merely deferred.",
+            "citation": "facts sheet lines 34-37, 47-50, 134-136"
+          },
+          {
+            "id": "mt-4-dsr",
+            "criterion": "Deflated Sharpe Ratio computed against the expected maximum of N trials",
+            "verdict": "PARTIAL",
+            "rationale": "DSR (Bailey–LdP 2014, Pearson kurtosis, strategy-level per-event series) is a binding gate at the preregistered >0.95 level, both at the ship rule and in the binding disjoint-OOS verdict, with N = per-campaign n_study raised to the cumulative family configuration count for GENERATED edges under a fail-closed monotonic guard (LOCK-035/036). However, the False Strategy Theorem benchmark requires V[SR across trials], and the empirical cross-trial variance input is verified absent (trial_sharpes hook has no production caller; per-trial return series persisted nowhere), curated re-runs deflate locally only, and the 'DSR-N semantics ruling' is a queued open item — capping this at PARTIAL despite a genuinely binding, preregistered DSR gate.",
+            "citation": "facts sheet lines 33-37, 47-50, 57-58, 136"
+          },
+          {
+            "id": "mt-5-psr-nonnormal",
+            "criterion": "Sharpe inference adjusted for non-normality (PSR with skew/kurtosis terms)",
+            "verdict": "MEETS",
+            "rationale": "The DSR implementation follows Bailey–López de Prado 2014 with the Pearson (non-excess) kurtosis convention explicitly noted, computed on the strategy-level per-event series — i.e., the SR variance formula carries the gamma3/gamma4 terms, satisfying the grading check, and gating at >0.95 means negative-skew/fat-tail records mechanically face longer evidence requirements. The known absence of a Lo eta(q) serial-correlation adjustment on the Sharpe is a serial-dependence issue graded under mt-13, not a non-normality failure; overlap is separately mitigated by collapsing events to one per (ticker, trade_date) and annualizing by sqrt(events/yr) on the cell's own event series.",
+            "citation": "facts sheet lines 33-34, 65-68"
+          },
+          {
+            "id": "mt-6-minbtl",
+            "criterion": "Minimum backtest / track-record length enforced as a function of N",
+            "verdict": "MEETS",
+            "rationale": "A minBTL floor derived from the False Strategy Theorem (hence N-dependent by construction) is enforced in the loop: below it the verdict is UNDERPOWERED — the campaign cannot PASS, and notably is not FAILed into the cemetery, avoiding mis-adjudication of low-power tests. MinTRL is not named separately, but the binding DSR>0.95 gate on the skew/kurtosis-adjusted PSR is mathematically the MinTRL condition at 95% confidence for the observed track length, so short samples cannot clear the gate for a claimed SR. The facts note it is a binary check rather than a quantified power calculation, but mt-6 requires length enforcement, not power quantification (that is mt-10).",
+            "citation": "facts sheet lines 33-34, 42-43, 57-58"
+          },
+          {
+            "id": "mt-7-pbo-cscv",
+            "criterion": "Probability of Backtest Overfitting estimated via CSCV",
+            "verdict": "PARTIAL",
+            "rationale": "PBO/CSCV is implemented per AFML §11.3 and tested, but is verified as 'wired to NOTHING in the loop' — no campaign computes or reports PBO today, no preregistered PBO ceiling exists, and the full trial-performance matrix CSCV needs is not retained (per-trial return series persisted nowhere). Both remediations sit in the queued open items ('wire PBO as reported diagnostic'; 'persist per-trial return series'), which under the grading rule caps this at PARTIAL rather than GAP; note that even the queued wiring is diagnostic-only, so a binding PBO ceiling would still be missing post-fix. Relevance is real: campaigns run threshold grids (n_study = grid size), so IS-best selection within a grid occurs without a PBO estimate.",
+            "citation": "facts sheet lines 47-51, 134-135"
+          },
+          {
+            "id": "mt-8-fdr-dependence",
+            "criterion": "Formal MHT correction with elevated hurdle, chosen for the dependence structure",
+            "verdict": "PARTIAL",
+            "rationale": "A named procedure with a documented error-rate target exists and is applied in-loop: Benjamini-Hochberg at FDR q=0.10 across the campaign grid, layered under a binomial-vs-drift-null screen, a Newey-West HAC t>=2 economic-effect leg, and a binding DSR>0.95 gate. But it is plain BH, not BHY, applied to mutually correlated grid trials — the platform itself queues 'BH->BY-or-rationale' as an open item — and the implied t-hurdle falls short of the >=3.0 standard: the HAC leg requires only t>=2, and for curated single-hypothesis runs (n_study=1) DSR>0.95 collapses toward PSR at ~1.65 sigma. The elevated family hurdle exists only for GENERATED edges via cumulative-N DSR deflation.",
+            "citation": "facts sheet lines 35-41, 57-58, 136"
+          },
+          {
+            "id": "mt-9-haircut-sharpe",
+            "criterion": "Haircut Sharpe ratio reported for expected performance",
+            "verdict": "PARTIAL",
+            "rationale": "The Harvey-Liu haircut — the named nonlinear, p-value-based method, not an ad-hoc flat discount — is computed, but the facts sheet lists it under verified gaps as 'computed REPORT-ONLY', and the A1 Board memo's enumerated contents (four ship-rule metrics with Wilson bounds, per-trade stats, known-debt flags) do not include it. So the mechanism exists but the facts do not establish that the haircut Sharpe accompanies the raw Sharpe in the decision-bearing report, which is the criterion's requirement ('alongside the raw backtest Sharpe'). No queued item addresses promoting it into the memo.",
+            "citation": "facts sheet lines 51, 119-123"
+          },
+          {
+            "id": "mt-10-power-type2",
+            "criterion": "Type II error / power explicitly calibrated, not just Type I",
+            "verdict": "PARTIAL",
+            "rationale": "There is a real, verified Type-II-aware mechanism: below the minBTL floor the verdict is UNDERPOWERED — reported, not FAILed, and no cemetery row/moratorium is created — so low-power nulls are not buried as misses, and cemetery retest re-entry on coverage advance lets them be re-examined with more data. An explicit Type-I target also exists (BH FDR q=0.10). But the facts sheet states it is a 'binary check, not a quantified power calc': there is no estimated miss rate at the chosen hurdles, no double-bootstrap under realistic alternatives, and no documented false-discovery-vs-missed-discovery trade-off or cost asymmetry, which the Harvey-Liu (2020) standard requires.",
+            "citation": "facts sheet lines 39-46"
+          },
+          {
+            "id": "mt-11-holdout-discipline",
+            "criterion": "Holdout discipline: single-use, access-counted out-of-sample data",
+            "verdict": "PARTIAL",
+            "rationale": "Strong structure exists: a code-enforced embargo >= max label horizon separates discovery from a binding disjoint OOS confirmation window (fail-loud on unreadable coverage manifest); every OOS consultation is a ledgered trial (new correlation id + committed prereg + mandatory ledger increment); FAIL triggers a 252-trading-day moratorium with alias-folded dedup; and retest re-entry requires coverage advance as a full new trial. However, the holdout (most recent ~365d of coverage) is shared across all campaigns rather than single-use, and the required pairing with mt-4/mt-7 corrections is incomplete: family-cumulative DSR deflation covers only GENERATED edges (curated re-runs 'deflate locally only' — the DSR-N semantics ruling is queued), and PBO is unwired. Access is counted and disciplined, but repeated approaches to the same static window by curated variants are not fully deflated.",
+            "citation": "facts sheet lines 26-27, 35-37, 44-46, 54-58, 136"
+          },
+          {
+            "id": "mt-12-prereg",
+            "criterion": "Ex-ante research protocol / preregistration of hypothesis and test",
+            "verdict": "EXCEEDS",
+            "rationale": "Preregistration is per-campaign, committed to git BEFORE the run (timestamped), and specifies trigger (dataset/column/op/threshold-or-grid), structure, confirmation, stops, sample target, universe resolved as-of and recorded, and DTE/deltas; threshold grids are immutable at runtime; success thresholds live in a single hash-guarded gate module. Economic rationale is not merely requested but fail-loud enforced at three layers, demanding mechanism, who is on the losing side, why it persists, and a falsifiable prediction — else no campaign. Deviations cannot be silently absorbed: any spec change is structurally forced into a new correlation id, new committed prereg, and a mandatory trial-ledger increment, which is exactly the forking-paths accounting Harvey (2017) calls for, here made mechanical rather than aspirational. The queued gap (cost-model hash/engine commit not echoed into the prereg doc) is a reproducibility pin outside the criterion's required elements.",
+            "citation": "facts sheet lines 17-27, 110-111"
+          },
+          {
+            "id": "mt-13-sr-inference-standard",
+            "criterion": "No bare point estimates: SR reported with significance under realistic return dynamics",
+            "verdict": "PARTIAL",
+            "rationale": "Sharpes do not travel bare: every gated SR carries the DSR>0.95 probabilistic statement built on a skew/kurtosis-adjusted sampling distribution, hit rates carry two-sided Wilson 80% bounds in the A1 memo, and minimum sample length is checked via the minBTL floor before inference (UNDERPOWERED otherwise). But the 2026 standard requires the SR sampling distribution to allow jointly non-normal AND serially correlated returns, and the facts sheet verifies 'no Lo eta(q) serial-correlation adjustment on the Sharpe itself' — HAC correction exists only on the separate t-stat leg of the Stage-A economic screen. Overlap mitigation (one event per ticker/date, sqrt(events/yr) annualization on the cell's own series) reduces but does not substitute for serial-dependence-adjusted SR inference.",
+            "citation": "facts sheet lines 33-34, 39-43, 65-68, 119-121"
+          },
+          {
+            "id": "mt-14-strategy-universe",
+            "criterion": "Hurdles calibrated to the full searchable strategy space, not just reported trials",
+            "verdict": "PARTIAL",
+            "rationale": "The platform has a genuine mechanism aimed at this: for GENERATED (self-proposed) edges, the DSR N is raised to the cumulative family configuration count under a fail-closed monotonic guard (LOCK-035/036), so the hurdle scales with what the search machinery has actually generated, not just the current campaign's reported grid. But calibration to the potential search space is incomplete: curated re-runs 'deflate locally only', the raw global ledger count is explicitly disclosure-only rather than a DSR input, the DSR-N semantics ruling is a queued open item, and there is no calibration against random-strategy-universe distributions of the kind that yields the ~3.4-3.8 t-hurdles in Chordia-Goyal-Saretto — for curated n_study=1 runs the effective hurdle is far below that.",
+            "citation": "facts sheet lines 34-37, 136"
+          },
+          {
+            "id": "mt-15-shrinkage-monitoring",
+            "criterion": "IS-to-OOS shrinkage expected ex ante and monitored ex post",
+            "verdict": "PARTIAL",
+            "rationale": "Ex ante, the platform does not treat discovery-window SR as the estimate: advancement is decided on a binding disjoint OOS confirmation window (mean>0, Sharpe>1, DSR>0.95 on the conservative net_stopfill column), and a selection-corrected estimate (Harvey-Liu haircut) is computed — but only report-only, and no James-Stein/post-selection shrinkage estimator produces an adopted expected-live-performance forecast. Ex post, systematic paper-vs-backtest degradation monitoring cannot yet have a track record (no live trading authority exists; paper arming pending), and the facts sheet evidences no framework prepared to quantify IS-to-paper deterioration once GATE 4 arms. The pre-live status excuses absent realized-degradation data, not the absent shrunk-forecast and monitoring machinery, so this is PARTIAL rather than N/A.",
+            "citation": "facts sheet lines 13-14, 51, 54-58"
+          }
+        ]
+      }
+    },
+    {
+      "key": "governance",
+      "criteria": [
+        {
+          "id": "mrm-1",
+          "criterion": "Independent validation with effective challenge",
+          "requires": "Every model/strategy is critically reviewed before use by qualified parties who did not develop, own, or use it; challengers have explicit incentives, competence, and organizational influence (compensation and reporting lines not tied to the model's business outcome), and their findings can block deployment. In a solo/agentic shop, a structurally independent challenge mechanism (separate adversarial agent/process with authority to fail a model, e.g. a deterministic gate the developer cannot amend) must exist and its independence must be demonstrable.",
+          "citation": "Board of Governors of the Federal Reserve System & OCC, SR 11-7 / OCC 2011-12, 'Supervisory Guidance on Model Risk Management', Apr 4 2011, https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm (superseded Apr 2026 by SR 26-2, which preserves these principles)"
+        },
+        {
+          "id": "mrm-2",
+          "criterion": "Three-element validation: conceptual soundness, ongoing monitoring, outcomes analysis",
+          "requires": "Each model undergoes (a) evaluation of conceptual soundness with developmental evidence (theory, assumptions, data suitability, alternatives considered), (b) ongoing monitoring including process verification and benchmarking against alternatives, and (c) outcomes analysis comparing model outputs to realized results (backtesting against live/paper outcomes), on a defined recurring schedule — not a one-time pre-deployment check.",
+          "citation": "SR 11-7 §V (Fed/OCC 2011); Sudjianto et al., 'Model Validation Practice in Banking: A Structured Approach', 2024, arXiv:2410.13877 line of work via Consensus [3]"
+        },
+        {
+          "id": "mrm-3",
+          "criterion": "Documentation to the third-party recreation standard",
+          "requires": "Model documentation covers purpose, data provenance and treatments, methodology rationale versus alternatives, testing performed with acceptance criteria, known limitations, and output definitions — detailed enough that a knowledgeable third party unfamiliar with the model could understand its operation, limitations, and key assumptions and re-create it without access to the developers.",
+          "citation": "SR 11-7 (Fed/OCC 2011); Alaghmandan & Streltchenko (OSFI), 'Lessons From Model Risk Management in Financial Institutions for Academic Research', 2024, arXiv:2406.14776 §4"
+        },
+        {
+          "id": "mrm-4",
+          "criterion": "Comprehensive model inventory with risk tiering",
+          "requires": "A firm-wide inventory lists every model in use, under development, or recently retired, with owner, purpose, restrictions on use, validation status, and last/next validation date; each entry carries a materiality/risk rating that determines the rigor and frequency of validation effort.",
+          "citation": "SR 11-7 §VI governance (Fed/OCC 2011); Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §5.1"
+        },
+        {
+          "id": "mrm-5",
+          "criterion": "Change control, versioning, and access control",
+          "requires": "Model code, parameters, and data pipelines are version-controlled; any material change requires a documented business case, approval by someone other than the change author, and revalidation before redeployment; overrides/manual adjustments are logged and periodically analyzed; write access to production models, registries, and locked parameters is restricted and enforced (not merely by convention).",
+          "citation": "SR 11-7 (Fed/OCC 2011) model change & controls provisions; de Jongh et al., 'A proposed best practice model validation framework for banks', 2017, SAJEMS"
+        },
+        {
+          "id": "mrm-6",
+          "criterion": "Escalation thresholds and kill authority",
+          "requires": "Performance-acceptability thresholds are fixed at validation time; documented procedure states that when monitoring breaches thresholds the model's use is restricted or ceases pending review, and identifies who (independent of the developer) holds authority to suspend, restrict, or decommission a model; rejected models are not used until validation findings are remediated.",
+          "citation": "SR 11-7 (Fed/OCC 2011); Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §2 ('model use must cease') and §5.2 (rejected model not used until issues resolved)"
+        },
+        {
+          "id": "mrm-7",
+          "criterion": "Governance reporting and third-line audit of the framework itself",
+          "requires": "Senior management/board (or the operator, in a solo shop) receives regular reports on model risk individually and in aggregate and on policy compliance; an internal-audit-equivalent function periodically verifies that the MRM framework itself operates as intended — validations actually performed, inventory complete, thresholds enforced — rather than only auditing individual models.",
+          "citation": "SR 11-7 §VI (Fed/OCC 2011); Garro, 'The evolution of model risk management processes', 2019, J. Risk Management in Financial Institutions"
+        },
+        {
+          "id": "mrm-8",
+          "criterion": "Named ownership and separation of duties",
+          "requires": "Every model has a named owner accountable across its lifecycle (data, methodology, testing, monitoring, documentation); owner, developer, validator, and auditor roles are held by different parties (or provably independent processes); no developer approves their own model into production, and the owner sits outside the validation/audit function.",
+          "citation": "Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §3; SR 11-7 (Fed/OCC 2011) roles & responsibilities"
+        },
+        {
+          "id": "mrm-9",
+          "criterion": "Trial accounting and multiplicity control",
+          "requires": "The research process records the number of strategy configurations/trials behind every reported backtest and adjusts significance for multiplicity (Deflated Sharpe Ratio, FWER/FDR, or Probability of Backtest Overfitting); a reported Sharpe ratio without its trial count is treated as unevaluable. Selection variance across trials must feed the rejection threshold SR*.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu, 'Pseudo-Mathematics and Financial Charlatanism', 2014, Notices of the AMS 61(5):458–471; Bailey & López de Prado, 'The Deflated Sharpe Ratio', 2014, J. Portfolio Management 40(5):94–107"
+        },
+        {
+          "id": "mrm-10",
+          "criterion": "Leakage-proof evaluation protocol",
+          "requires": "Cross-validation on overlapping financial labels uses purging of overlapping observations and embargoing of post-test observations; strategy performance is assessed on a distribution of paths (e.g., Combinatorial Purged CV) rather than a single walk-forward path; the evaluation protocol is fixed before results are inspected.",
+          "citation": "López de Prado, 'The 10 Reasons Most Machine Learning Funds Fail', 2018, J. Portfolio Management 44(6):120–133 (Pitfalls #8–#9), GARP whitepaper https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054x6lUAA.pdf"
+        },
+        {
+          "id": "mrm-11",
+          "criterion": "Backtesting is validation, not discovery",
+          "requires": "The process prohibits iterating data→model→backtest→repeat on the same dataset until an attractive result appears; hypotheses originate from theory/feature-importance analysis before any backtest, and each hypothesis is preregistered (documented with success criteria) before its backtest runs; repeated testing on the same data is logged and counted toward mrm-9's trial count.",
+          "citation": "López de Prado 2018, JPM 44(6) Pitfall #2, citing American Statistical Association, 'Ethical Guidelines for Statistical Practice', 2016, Discussion #4"
+        },
+        {
+          "id": "mrm-12",
+          "criterion": "Production-chain (meta-strategy) research organization",
+          "requires": "Research is organized as an assembly line of specialized stations (data curation, feature analysis, strategy, backtesting, deployment) with quality independently measured and monitored per station — not siloed individuals (or one undifferentiated agent) each producing end-to-end strategies whose only quality check is their own backtest.",
+          "citation": "López de Prado 2018, JPM 44(6) Pitfall #1/Solution #1; López de Prado, 'Quantitative Meta-Strategies', 2014, Practical Applications (II Journals) 2(3)"
+        },
+        {
+          "id": "mrm-13",
+          "criterion": "Backtest method matched to the hypothesis, including synthetic-data testing",
+          "requires": "The process explicitly selects among walk-forward, resampling, and Monte Carlo (synthetic data) backtests based on the strategy's hypothesis and regime assumptions, documents why the chosen method is adequate, and does not treat a single historical path as sufficient evidence; for tactical/regime-specific algorithms, testing on synthetic datasets from an estimated data-generating process is required.",
+          "citation": "López de Prado, 'Tactical Investment Algorithms', 2019, SSRN 3459866, https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3459866"
+        },
+        {
+          "id": "mrm-14",
+          "criterion": "Research objectivity: incentives and firewalls",
+          "requires": "No participant's compensation or standing is tied to producing favorable research conclusions; promotion/allocation decisions are insulated from parties who benefit from a favorable verdict (flat criteria or deterministic gates); adverse results are reported, not shelved; communications between conflicted functions are documented or firewalled.",
+          "citation": "CFA Institute, Research Objectivity Standards (2004) and Standards of Practice Handbook 12th ed. (2024), Standard I(B) Independence and Objectivity, https://www.cfainstitute.org/standards/professionals/code-ethics-standards/standards-of-practice-i-b"
+        },
+        {
+          "id": "mrm-15",
+          "criterion": "Independent replication from artifacts",
+          "requires": "Validators (human or automated) actually reproduce the model's logic, tests, and headline results from the documentation and versioned code/data alone — replication is an executed step with a recorded pass/fail outcome in a validation report, not an assumed property; irreproducible results block promotion.",
+          "citation": "Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §5.2 (Model Replication); SR 11-7 (Fed/OCC 2011) developmental-evidence review"
+        }
+      ],
+      "judgment": {
+        "domain": "governance",
+        "domain_summary": "On research-governance structure this platform is unusually strong for a solo/agentic shop: preregistration is git-committed before runs, trial accounting is CI-enforced through an append-only monotonic ledger, and promotion runs through a deterministic gate, machine Board, and operator-only squash-merge with no code path from the research loop to the registry. Where it falls short of full SR 11-7 institutional practice is in enforcement completeness and second-line depth: the gate-constants write protection has a verified hole (write-scope lint typo), ship_rule.yaml lacks its hash pin, 26 test files including doctrine guards are parked, empirical cross-trial selection variance does not feed the DSR rejection threshold, and PBO/path-distribution evaluation is implemented but unwired. Two capabilities are simply absent: hypothesis-matched backtest method selection with synthetic-data testing, and an executed independent-replication step with recorded pass/fail. Most gaps are disclosed and queued rather than hidden, which is itself good governance hygiene, but under the audit rule queued fixes cap those criteria at PARTIAL.",
+        "verdicts": [
+          {
+            "id": "mrm-1",
+            "criterion": "Independent validation with effective challenge",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 / OCC 2011-12 (Fed/OCC 2011)",
+            "rationale": "The structural challenge mechanism is real and strong: LLM quants only propose while a deterministic runner prices and gates (Scope, lines 13-14); gate constants are legal in exactly one module with a CI tripwire scanning src/ for hand-rolled verdict comparisons (lines 110-112); promotion requires deterministic gate PASS, a 3-reviewer machine Board, and operator squash-merge, with NO code path from the loop to a registry write and the env backdoor removed (lines 114-118). However the 'developer cannot amend the gate' property is not currently demonstrable: the queued fix list includes a write-scope lint path typo described as a 'gates.py protection hole' (line 136-137), the CI tripwire found real duplicated-threshold surfaces queued for single-sourcing (lines 112-113), and 26 test files including doctrine guards are parked from collection (line 138). Per the audit rule, independence that is fully enforced only after queued fixes grades PARTIAL."
+          },
+          {
+            "id": "mrm-2",
+            "criterion": "Three-element validation: conceptual soundness, ongoing monitoring, outcomes analysis",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 §V (Fed/OCC 2011); Sudjianto et al. 2024, arXiv:2410.13877",
+            "rationale": "Element (a) conceptual soundness is verified strong: economic mechanism is required fail-loud at 3 layers, with mechanism + losing counterparty + persistence rationale + falsifiable prediction demanded before any campaign (lines 17-19), and data suitability is evidenced by the six-dimension data audit passing 34/34 with a written data contract (lines 91-96). Elements (b) and (c) are not evidenced: the facts sheet shows no defined recurring monitoring schedule or benchmarking-against-alternatives program for gated strategies, and no outcomes-analysis harness comparing model outputs to realized paper results (partly premature since nothing is promoted and no live trading authority exists, line 14, but SR 11-7 expects the framework and schedule to exist before use). One of three elements is institutional-grade; the recurring-validation cycle is absent, so PARTIAL."
+          },
+          {
+            "id": "mrm-3",
+            "criterion": "Documentation to the third-party recreation standard",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 (Fed/OCC 2011); Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §4",
+            "rationale": "Documentation is detailed: prereg captures trigger (dataset/column/op/threshold-or-grid), structure, confirmation, stops, sample target, universe policy resolved as-of, and DTE band + deltas (lines 20-24); the A1 decision memo is deterministic Python carrying strategy identity, verbatim prereg, four metrics with Wilson bounds, per-trade summary stats, known-debt flags, Board votes, and a SHA-256 self-hash (lines 119-123); known limitations are explicitly documented (early assignment unmodeled, EOD basis unreconciled, survivorship residual bias, lines 85-88, 99-102). But the recreation standard is not yet met: the cost-model hash and engine commit are not echoed into the prereg doc — an acknowledged queued fix (lines 24-25, 135-136) — so a third party cannot pin exactly which engine version and cost schedule produced the results, and methodology-rationale-versus-alternatives is not evidenced. Queued fix caps this at PARTIAL."
+          },
+          {
+            "id": "mrm-4",
+            "criterion": "Comprehensive model inventory with risk tiering",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 §VI (Fed/OCC 2011); Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §5.1",
+            "rationale": "Inventory-like structures exist and are integrity-enforced: a registry writable only via one script (line 110), an append-only activity ledger recording every campaign's gate metrics, trial events, and hypothesis drafts (lines 124-126), a cycle ledger with rows for every tick including SKIPPED/CRASHED (line 131), and a cemetery of dead hypotheses with 252-trading-day moratoria and coverage-advance re-entry conditions — effectively next-eligible-review dates for retired items (lines 44-46). However the SR 11-7 §VI inventory fields are not all evidenced: no per-entry named owner, no restrictions-on-use field, and critically no materiality/risk rating that scales validation rigor and frequency — every campaign passes through the same uniform gate. Mechanism exists in fragments; risk tiering is absent, so PARTIAL."
+          },
+          {
+            "id": "mrm-5",
+            "criterion": "Change control, versioning, and access control",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 (Fed/OCC 2011); de Jongh et al. 2017, SAJEMS",
+            "rationale": "Versioning and change control are largely structural: prereg is committed to git before runs with immutable runtime grids (lines 20-24); spec changes cannot mutate in place — every re-run requires a new correlation id, new committed prereg, and mandatory ledger increment (lines 26-27); costs.yaml is hash-controlled (line 78); LOCK decision records are immutable and hash-pinned via CI (line 128); the registry has a single legal writer and promotion approval sits with the operator, not the authoring loop (lines 110, 114-118); overrides are logged as operator decisions (lines 94-96). But access-control enforcement has verified holes, all queued: the write-scope lint path typo leaves a 'gates.py protection hole' (line 136-137), config/ship_rule.yaml is missing its hash pin (lines 128-129, 137), and threshold single-sourcing is incomplete (lines 112-113, 137). Restriction of write access to locked parameters is not currently 'enforced, not merely by convention' — PARTIAL."
+          },
+          {
+            "id": "mrm-6",
+            "criterion": "Escalation thresholds and kill authority",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 (Fed/OCC 2011); Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §2, §5.2",
+            "rationale": "The rejection and kill machinery is well-defined: thresholds are fixed pre-run (DSR>0.95, immutable prereg grids, gate constants in one module — lines 23-24, 33-37, 110-112); FAIL triggers a 252-trading-day cemetery moratorium with re-entry only on coverage advance as a full new trial (lines 44-46) — the exact 'rejected model not used until issues resolved' rule; suspend authority sits with the operator (sole promotion key, per-turn KILL honor, lines 14, 130-131), independent of the proposing agents. However the fixity of the thresholds themselves depends on enforcement items still queued: the ship-rule threshold file (config/ship_rule.yaml) lacks its CI hash pin (lines 128-129), gates.py has a write-scope protection hole (line 136-137), and duplicated threshold surfaces await single-sourcing (lines 112-113). Because 'thresholds fixed at validation time' is fully guaranteed only after queued fixes, this grades PARTIAL despite otherwise meeting the standard."
+          },
+          {
+            "id": "mrm-7",
+            "criterion": "Governance reporting and third-line audit of the framework itself",
+            "verdict": "PARTIAL",
+            "citation": "SR 11-7 §VI (Fed/OCC 2011); Garro 2019, J. Risk Mgmt in Financial Institutions",
+            "rationale": "Framework-level verification exists: an evidence-chain verifier audits manifest-vs-ledger consistency and prereg reachability (lines 125-126) — a genuine check that validations were actually performed and artifacts are complete; CI guards protect ledger monotonicity (lines 30-32), and this session's own file:line codebase audit (lines 3-4) is a third-line exercise. Per-model reporting to the operator is strong via A1 memos (lines 119-123). But two elements fall short: no evidenced regular AGGREGATE model-risk or policy-compliance report to the operator on a defined cadence, and the framework's own self-checks were found partially disabled — 26 test files parked from collection including doctrine guards (line 138, queued) — which is precisely the failure mode third-line audit exists to catch. Mechanism present with verified gaps: PARTIAL."
+          },
+          {
+            "id": "mrm-8",
+            "criterion": "Named ownership and separation of duties",
+            "verdict": "PARTIAL",
+            "citation": "Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §3; SR 11-7 (Fed/OCC 2011)",
+            "rationale": "Separation of duties via provably independent processes is verified and strong: proposer (LLM quants), validator (deterministic runner + gate), reviewer (3-member machine Board), and approver (operator via GitHub web-UI squash-merge with web-flow signature) are distinct, and no developer can approve into production because NO code path exists from the loop to a registry write, with the env backdoor removed (lines 13-14, 114-118). However the 'named owner accountable across the lifecycle' half is not evidenced in the facts sheet — campaigns carry correlation ids and strategy identity (lines 119-120) but no per-model owner field with data/methodology/monitoring/documentation accountability appears anywhere; and the validator's own integrity has a queued write-protection hole (gates.py, line 136-137). Half the criterion is met structurally, half is unevidenced: PARTIAL."
+          },
+          {
+            "id": "mrm-9",
+            "criterion": "Trial accounting and multiplicity control",
+            "verdict": "PARTIAL",
+            "citation": "Bailey, Borwein, López de Prado & Zhu 2014, Notices AMS 61(5); Bailey & López de Prado 2014, JPM 40(5)",
+            "rationale": "Trial accounting itself is exemplary and CI-enforced: a global append-only monotonic trial ledger with a sole legal writer, trailer guard, HEAD-ancestry regression belt, and durable git ref, incrementing once per adjudicated campaign regardless of verdict (lines 30-32); DSR gates at >0.95 with N raised for self-proposed edges to the cumulative family configuration count under a fail-closed monotonic guard (lines 33-37); BH FDR q=0.10 across each grid plus a minBTL floor that returns UNDERPOWERED (lines 38-43). But the criterion's explicit requirement that selection variance across trials feed SR* is verified absent: the deflated_sharpe trial_sharpes= hook has no production caller, per-trial return series are persisted nowhere, PBO/CSCV is implemented but wired to nothing, and Harvey-Liu is report-only (lines 47-51); 'persist per-trial return series', 'wire PBO', and 'DSR-N semantics ruling' are all queued (lines 134-136). Mechanism exists with a verified core gap: PARTIAL."
+          },
+          {
+            "id": "mrm-10",
+            "criterion": "Leakage-proof evaluation protocol",
+            "verdict": "PARTIAL",
+            "citation": "López de Prado 2018, JPM 44(6), Pitfalls #8-#9",
+            "rationale": "The protocol is fixed before results are inspected (git-committed prereg with immutable grids, lines 20-24) and leakage controls on the single evaluation path are real: code-enforced embargo ≥ max label horizon between discovery and a binding disjoint OOS window (lines 54-56), events collapsed to one per (ticker, trade_date) after a real 7.4M-event cartesian incident (lines 66-67), all 21 indicators pass planted-look-ahead truncation-invariance CI, and t+1 entry has an empty exemption set (lines 69-72). But the path-distribution requirement is unmet: the loop runs NO CPCV — every campaign is a single discovery-plus-one-OOS-window evaluation (lines 59-60); PBO/CSCV is implemented and tested but wired to nothing (lines 50-51, queued at line 134-135); and the only PurgedCPCV in the codebase purges positionally, not on t1 label spans — an explicit TODO on a non-binding pipeline (lines 61-63). Mitigated by the absence of ML fitting in the loop, but strictly PARTIAL against the criterion as written."
+          },
+          {
+            "id": "mrm-11",
+            "criterion": "Backtesting is validation, not discovery",
+            "verdict": "EXCEEDS",
+            "citation": "López de Prado 2018, JPM 44(6) Pitfall #2; ASA Ethical Guidelines 2016",
+            "rationale": "Every element is present, verified, and structurally enforced rather than policy-based: hypotheses must originate from an economic mechanism, enforced fail-loud at 3 layers (dataclass raises, required prereg Mechanism section, generator demands mechanism + losing side + persistence + falsifiable prediction or no campaign, lines 17-19); pre-registration with success criteria is committed to git BEFORE the run with runtime-immutable threshold grids (lines 20-24); repeated testing on the same data is impossible to hide — every re-run requires a new correlation id, a new committed prereg, and a mandatory monotonic trial-ledger increment counted regardless of verdict (lines 26-27, 31-32); and iterate-until-attractive is further blocked by the cemetery's 252-day moratorium with alias-folded exact-key dedup (lines 44-46). CI-enforced git-committed preregistration plus a tamper-guarded trial ledger goes beyond the standard's requirement of documented preregistration and logged repeats, and no queued fix touches this criterion's core. EXCEEDS."
+          },
+          {
+            "id": "mrm-12",
+            "criterion": "Production-chain (meta-strategy) research organization",
+            "verdict": "MEETS",
+            "citation": "López de Prado 2018, JPM 44(6) Solution #1; López de Prado 2014, Quantitative Meta-Strategies",
+            "rationale": "Research is organized as differentiated stations with enforced interfaces, not one undifferentiated end-to-end agent: hypothesis generation (LLM quants), pricing/gating (deterministic runner), review (machine Board), and promotion (operator) are separate (lines 13-14, 114-116), bound by a three-group architecture with three legal interfaces and import-linter one-way layering enforced in CI (lines 109-110). Per-station quality is independently measured with executed evidence: the data-curation station passed a six-dimension audit 34/34 with pre-declared thresholds (lines 91-94), the feature/indicator station passes planted-look-ahead truncation-invariance CI suites (lines 69-71), the evaluation station has gate-constant tripwires (lines 110-112), and the evidence-chain verifier audits cross-station artifact consistency (lines 125-126). The 26 parked test files (line 138) slightly dent station monitoring, but the primary per-station quality measures are active and verified. MEETS."
+          },
+          {
+            "id": "mrm-13",
+            "criterion": "Backtest method matched to the hypothesis, including synthetic-data testing",
+            "verdict": "GAP",
+            "citation": "López de Prado 2019, 'Tactical Investment Algorithms', SSRN 3459866",
+            "rationale": "The facts sheet shows a single uniform evaluation protocol applied to every campaign — discovery window plus one embargoed disjoint historical OOS window (lines 54-58) — with no method-selection step at all: no Monte Carlo or synthetic-data backtesting appears anywhere in the sheet, no resampling-based evaluation is on the loop path (PBO/CSCV exists but is wired to nothing, lines 50-51), and no documentation is evidenced of why the chosen single-historical-path method is adequate per hypothesis. The platform's strategies are regime-sensitive (IV-rank-conditioned slippage tiers, line 77, imply regime awareness elsewhere in the stack), which is exactly the class for which the source requires testing against an estimated data-generating process. The capability is absent, not merely gapped, and it does not appear on the queued-fix list (lines 133-138). GAP."
+          },
+          {
+            "id": "mrm-14",
+            "criterion": "Research objectivity: incentives and firewalls",
+            "verdict": "MEETS",
+            "citation": "CFA Institute, Standards of Practice Handbook 12th ed. (2024), Standard I(B)",
+            "rationale": "Promotion is insulated from anyone who benefits from a favorable verdict by flat deterministic gates: constants live in exactly one module, verdicts come from a deterministic runner, and the proposing loop has no code path to the registry (lines 13-14, 110-118). Adverse results are structurally reported, not shelved: FAIL writes a cemetery row with a moratorium (lines 44-46), UNDERPOWERED is a reported verdict (lines 42-43), the ledger increments regardless of outcome (lines 31-32), and every A1 memo auto-carries known-debt flags including the disclosed survivorship bias and unreconciled basis (lines 85-88, 99-102, 121-123). Communications are documented via the append-only activity ledger recording hypothesis drafts and sharing correlation ids (lines 124-126). In an agentic shop there is no compensation channel to conflict, and the gate architecture is the required firewall equivalent. No queued fix touches this criterion's core. MEETS."
+          },
+          {
+            "id": "mrm-15",
+            "criterion": "Independent replication from artifacts",
+            "verdict": "GAP",
+            "citation": "Alaghmandan & Streltchenko 2024, arXiv:2406.14776 §5.2; SR 11-7 developmental-evidence review",
+            "rationale": "No executed replication step exists: nothing in the facts sheet shows any validator — human, Board, or automated — re-running a campaign from documentation plus versioned code/data alone and recording a pass/fail reproduction of headline metrics, nor does irreproducibility appear as a promotion blocker in the gate → Board → operator chain (lines 114-118). The adjacent machinery is artifact INTEGRITY, not replication: the evidence-chain verifier checks manifest-vs-ledger consistency and prereg reachability (lines 125-126), and memos carry SHA-256 self-hashes (line 123) — these verify linkage, not reproduction of results. Moreover, replication from artifacts is currently precluded by the queued prereg gaps: the cost-model hash and engine commit are not echoed into the prereg doc (lines 24-25, 135-136), so the exact producing configuration cannot be pinned from the artifacts. The deterministic, hash-controlled substrate (lines 78, 97-98) would support replication, but as an executed validation step it is absent. GAP."
+          }
+        ]
+      }
+    },
+    {
+      "key": "data",
+      "criteria": [
+        {
+          "id": "dq-1",
+          "criterion": "Survivorship-free universe construction",
+          "requires": "Backtest/research universes must be reconstructed from point-in-time listing and index-membership records that include delisted, merged, and dead securities as of each historical decision date; any universe derived from currently-listed tickers or a present-day constituent file is disqualifying, and the process must be able to show, for any as-of date, which names were in the tradable universe and why.",
+          "citation": "Brown, Goetzmann, Ibbotson & Ross (1992), 'Survivorship Bias in Performance Studies', Review of Financial Studies 5(4); Elton, Gruber & Blake (1996), 'Survivorship Bias and Mutual Fund Performance', RFS 9(4). https://consensus.app/papers/details/94e72b165d1952e0b49c510652434499/"
+        },
+        {
+          "id": "dq-2",
+          "criterion": "Delisting-event and terminal-return treatment",
+          "requires": "Securities must not silently drop out of return series at delist date: each delisting must carry an explicit terminal return (vendor delisting return where available, or a documented conservative proxy for performance-related delists, e.g. large negative corrected returns for bankruptcy/Nasdaq performance delists), and the convention must be stated and applied uniformly across backtests.",
+          "citation": "Shumway (1997), 'The Delisting Bias in CRSP Data', Journal of Finance 52(1):327-340; Shumway & Warther (1999), 'The Delisting Bias in CRSP's Nasdaq Data...', JF 54(6). https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1540-6261.1997.tb03818.x"
+        },
+        {
+          "id": "dq-3",
+          "criterion": "Point-in-time (as-first-reported) conditioning data",
+          "requires": "All fundamental, estimate, and reference data used as model inputs must be as-first-reported vintages keyed to their original release, never restated/backfilled current-vintage values; the platform must demonstrate that a signal computed for historical date t uses only the data vintage that existed at t (a PIT database or archived vintage store, not a live re-query).",
+          "citation": "Banz & Breen (1986), 'Sample-Dependent Results Using Accounting and Market Data: Some Evidence', Journal of Finance 41(4). https://consensus.app/papers/details/017315c357f2515c9272944260c9592b/"
+        },
+        {
+          "id": "dq-4",
+          "criterion": "Publication-lag / availability-date alignment for external data",
+          "requires": "Every external dataset must be lagged to its true public-availability timestamp (filing/release/dissemination time), or by a documented conservative lag convention when exact timestamps are unavailable (e.g. the Fama-French 6-month accounting lag; vintage/real-time series for macro data); the chosen lag per source must be written down and enforced in code, not left to per-study discretion.",
+          "citation": "Fama & French (1992), 'The Cross-Section of Expected Stock Returns', Journal of Finance 47(2) (6-month lag convention); Croushore & Stark (2001), 'A Real-Time Data Set for Macroeconomists', Journal of Econometrics 105(1)."
+        },
+        {
+          "id": "dq-5",
+          "criterion": "Immutable vendor snapshots and revision diffing",
+          "requires": "Because vendors demonstrably rewrite history (records altered, added, deleted across downloads), each vendor pull must be archived as an immutable, hash-pinned snapshot with its download date; re-downloads must be diffed against prior vintages, material revisions logged, and research must be reproducible against the specific snapshot it used.",
+          "citation": "Ljungqvist, Malloy & Marston (2009), 'Rewriting History', Journal of Finance 64(4):1935-1960 (1.6%-21.7% of I/B/E/S records changed between downloads). https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1540-6261.2009.01484.x"
+        },
+        {
+          "id": "dq-6",
+          "criterion": "Independent vendor cross-validation with documented screens",
+          "requires": "Each critical dataset must be reconciled at least once against an independent source (second vendor, exchange record, or regulatory filing), with quantified discrepancy rates and vendor-specific defect screens (coverage gaps, padded/stale series, misrecorded events) documented and applied; known-defect screens must be codified, not tribal knowledge.",
+          "citation": "Ince & Porter (2006), 'Individual Equity Return Data from Thomson Datastream: Handle with Care!', Journal of Financial Research 29(4):463-479; Elton, Gruber & Blake (2001), 'A First Look at the Accuracy of the CRSP Mutual Fund Database...', JF 56(6). https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1475-6803.2006.00189.x"
+        },
+        {
+          "id": "dq-7",
+          "criterion": "Standard option quote-filter battery",
+          "requires": "Options research data must pass a documented, versioned filter set: drop zero/negative bids, crossed quotes (bid > ask), quotes violating static no-arbitrage bounds (price below intrinsic value, monotonicity/convexity across strikes), missing implied volatility, non-standard settlement, and extreme moneyness/near-expiry screens; where violating quotes are repaired rather than dropped, minimal-perturbation repair must be used and disclosed, and filter attrition counts must be reported per study.",
+          "citation": "Goyal & Saretto (2009), 'Cross-Section of Option Returns and Volatility', Journal of Financial Economics 94(2); Cohen, Reisinger & Wang (2020), 'Detecting and Repairing Arbitrage in Traded Option Prices', Applied Mathematical Finance 27 (arXiv:2008.09454)."
+        },
+        {
+          "id": "dq-8",
+          "criterion": "Microstructure-noise-robust option return inference",
+          "requires": "Estimates of option returns/risk premia must correct for or bound quote-noise bias (bid-ask bounce, stale and wide quotes), which can exceed 50bp/day: use midpoint conventions with noise-robust estimators, liquidity weighting or trade-price validation, and show key results are robust to the noise correction rather than an artifact of it.",
+          "citation": "Duarte, Jones & Wang (2024), 'Very Noisy Option Prices and Inference Regarding the Volatility Risk Premium', Journal of Finance 79(5):3581-3621. https://onlinelibrary.wiley.com/doi/10.1111/jofi.13365"
+        },
+        {
+          "id": "dq-9",
+          "criterion": "Timestamp synchronization of options, underlyings, and vendor conventions",
+          "requires": "Option quotes and underlying prices used together must be timestamp-synchronized; known vendor timing conventions (e.g. OptionMetrics 3:59pm option snapshot vs 4:00pm equity close) must be identified and corrected or documented; apparent arbitrage violations and put-call-parity signals must be checked against nonsynchronous quoting before being treated as real.",
+          "citation": "Battalio & Schultz (2006), 'Options and the Bubble', Journal of Finance 61(5); Wallmeier (2024), 'Quality Issues of Implied Volatilities... in the OptionMetrics IvyDB Database', Journal of Futures Markets. https://consensus.app/papers/details/d75bfd2c0c9e54a78c9395aad6c05d57/"
+        },
+        {
+          "id": "dq-10",
+          "criterion": "Auditable corporate-action adjustment pipeline",
+          "requires": "Splits, dividends, symbol/CUSIP changes, mergers, spinoffs, and option contract adjustments must flow through a single auditable corporate-action pipeline: price/strike/position adjustments applied consistently, total returns inclusive of distributions, security identity tracked through ticker changes via a permanent identifier, and adjustment factors reproducible from raw events.",
+          "citation": "CRSP, 'CRSP US Stock & Indexes Database Guide' (crsp.org; delisting/distribution arrays, PERMNO identity conventions); Ince & Porter (2006), JFR 29(4) (misadjusted corporate actions as a dominant vendor-data failure mode)."
+        },
+        {
+          "id": "dq-11",
+          "criterion": "Published step-by-step intraday/quote cleaning rules with attrition accounting",
+          "requires": "High-frequency and end-of-day trade/quote data must be cleaned by an explicit ordered rule list (drop out-of-session records, zero/negative prices, crossed or locked quotes, bounce-back outliers vs a local window, exchange-condition codes), with the number of records removed at each step logged and reported so the cleaning itself is auditable and reproducible.",
+          "citation": "Barndorff-Nielsen, Hansen, Lunde & Shephard (2009), 'Realized Kernels in Practice: Trades and Quotes', Econometrics Journal 12(3):C1-C32; Andersen, Archakov, Cebiroglu & Hautsch (2021), 'A Descriptive Study of High-Frequency Trade and Quote Option Data', Journal of Financial Econometrics (OPRA cleaning recommendations)."
+        },
+        {
+          "id": "dq-12",
+          "criterion": "Quantified data-quality dimensions with monitored thresholds",
+          "requires": "The platform must define and continuously measure fit-for-use data quality along explicit dimensions — completeness (missing bars/chains vs expected calendar), validity (range/type checks), consistency (cross-field and cross-source coherence), timeliness (staleness), accuracy — each with numeric thresholds, automated checks in the ingestion path, and alerting/quarantine on breach rather than ad-hoc eyeballing.",
+          "citation": "Wang & Strong (1996), 'Beyond Accuracy: What Data Quality Means to Data Consumers', Journal of Management Information Systems 12(4):5-33; DAMA International (2017), DMBOK2 ch. 13 (Data Quality)."
+        },
+        {
+          "id": "dq-13",
+          "criterion": "Documented data lineage, provenance, and audit trail",
+          "requires": "Every dataset must carry written lineage: source and license, capture vintage, transformation steps from raw immutable capture to research-ready form, known defects and applied screens, and the results of periodic data audits — such that any research number can be traced to specific raw records and the audit itself is a versioned, re-runnable artifact rather than a one-off assertion.",
+          "citation": "Wang & Strong (1996), JMIS 12(4); López de Prado (2018), Advances in Financial Machine Learning, Wiley, chs. 1-2 (reproducible data pipelines as a precondition for valid backtests)."
+        },
+        {
+          "id": "dq-14",
+          "criterion": "Backfill/incubation bias control and graveyard retention",
+          "requires": "For any self-reported, consolidated, or internally-generated performance dataset (external fund databases, internal strategy/hypothesis records), history backfilled at entry must be flagged by database-entry date and excludable; dead/killed records must be retained in a graveyard rather than deleted, since single-database survivorship and hidden merger-era survivorship can add multiple percent per year of phantom performance.",
+          "citation": "Liang (2000), 'Hedge Funds: The Living and the Dead', JFQA 35(3); Fung & Hsieh (2009), 'Measurement Biases in Hedge Fund Performance Data: An Update', Financial Analysts Journal 65; Aggarwal & Jorion (2010), 'Hidden Survivorship in Hedge Fund Returns', FAJ 66(2)."
+        },
+        {
+          "id": "dq-15",
+          "criterion": "Parametric look-ahead control for LLM-derived signals",
+          "requires": "Any signal, label, or research judgment produced by an LLM and evaluated on history predating the model's training cutoff must control for training-data memorization (parametric look-ahead): use chronologically consistent or entity-anonymized inputs, run memorization probes/lookahead-propensity tests, or restrict evaluation to post-cutoff data — and document which control was applied for each LLM-touched artifact.",
+          "citation": "Glasserman & Lin (2023), 'Assessing Look-Ahead Bias in Stock Return Predictions Generated by GPT Sentiment Analysis' (SSRN/JFDS); Levy (2026), 'Caution Ahead: Numerical Reasoning and Look-Ahead Bias in AI Models', Journal of Accounting Research; He et al. (2025), 'Chronologically Consistent Large Language Models' (ChronoBERT/ChronoGPT)."
+        }
+      ],
+      "judgment": {
+        "domain": "data",
+        "domain_summary": "The platform's general-purpose data infrastructure is at or above institutional practice: a frozen, immutable, PIT-honest lake with byte-stable vendor partitions, a six-dimension pre-declared-threshold audit harness (PASS 34/34, exit=0, defects found and repaired under written data contracts), strong lineage/evidence-chain machinery, and graveyard/ledger retention that exceeds the published standard. Options-specific data hygiene is weaker: the quote-filter battery covers liquidity screens but not the no-arbitrage/crossed-quote/attrition-accounting standard, execution realism bounds quote noise conservatively but has no stress harness to demonstrate robustness, and the corporate-action adjustment pipeline is captured-but-unproven. Two holes would be disqualifying to a strict external reviewer: no delisting terminal-return convention exists anywhere in the sim, and — most material given the platform's core design of LLM quants proposing hypotheses evaluated on 2007-2026 history — there is no parametric look-ahead (memorization) control documented for any LLM-touched artifact, and none appears in the queued-fix list.",
+        "verdicts": [
+          {
+            "id": "dq-1",
+            "criterion": "Survivorship-free universe construction",
+            "verdict": "PARTIAL",
+            "rationale": "The construction mechanism meets the standard: the universe is predicate-derived from the point-in-time full-market chain lake (2007–2026, ~8,000 optionable names/day) with 'no hardcoded roster', the liquid_priced filter is 'evaluated as-of', and each campaign's universe or named universe-policy is 'resolved as-of discovery end, recorded in artifact' — so the platform can show which names were tradable and why for a given as-of date, and nothing derives from a present-day constituent file. The verified gap: 'membership frozen as-of discovery end across discovery+OOS — a DISCLOSED residual liquidity-momentum bias carried as a standing A1 known-debt flag'. Freezing on discovery-end liquidity conditions the discovery window on survival-to-window-end, a survivorship-adjacent bias that is disclosed in decision memos but not fixed, and per-as-of-date membership is not reconstructed within the window. Disclosed-but-unresolved is PARTIAL, not MEETS.",
+            "citation": "Facts sheet: Scope (lines 8-12); Data integrity lines 99-102 ('Survivorship handling... membership frozen as-of discovery end... DISCLOSED residual liquidity-momentum bias'); Hypothesis discipline lines 20-23; Governance line 122 (known-debt flags in A1 memo)."
+          },
+          {
+            "id": "dq-2",
+            "criterion": "Delisting-event and terminal-return treatment",
+            "verdict": "GAP",
+            "rationale": "No delisting terminal-return or terminal-settlement convention appears anywhere in the facts sheet. The platform holds defined-risk option positions 2d–8wk to expiry, so names can delist, merge, or be acquired mid-hold, yet the sim's own documented-bias list (American early assignment not modeled; no spread-stress harness; ORATS-vs-Massive EOD basis) does not include delist handling — indicating the issue is unaddressed rather than documented. The '1,600 ghost tickers purged' defect repair shows identifier hygiene, and corporate-action data exists in the lake, but neither constitutes an explicit, uniformly-applied convention for what happens to a position's return when its underlying delists. The criterion requires a stated convention; none is verified.",
+            "citation": "Facts sheet: Scope lines 11-12 (2d–8wk holds); Execution realism lines 85-88 (documented biases list omits delisting); Data integrity lines 93-96 (ghost-ticker purge); no delisting/terminal-return mechanism appears anywhere in the sheet."
+          },
+          {
+            "id": "dq-3",
+            "criterion": "Point-in-time (as-first-reported) conditioning data",
+            "verdict": "MEETS",
+            "rationale": "All conditioning data on the research path is market data (EOD option chains, OHLCV bars, corporate actions, derived IV surface) held in a 'frozen point-in-time lake' with 'immutable atomic lake writes' and 'byte-stability for vendor partitions'; no fundamental or estimate data is used, so restated-vintage risk is structurally avoided for the inputs that exist. The vintage-honesty demonstration required by the criterion is present: 'PIT honesty' is one of the six audited dimensions (final run PASS 34/34, exit=0), all 21 clean-room indicators pass 'truncation-invariance CI suites (planted-look-ahead self-tests)', and research reads only the project bucket/local mirrors (R8, CI grep/import-linter proof) — not a live re-query. Signals computed for historical date t demonstrably use only data available at t.",
+            "citation": "Facts sheet: Scope lines 8-11; Data integrity lines 91-98 ('PIT honesty' dimension, PASS 34/34; immutable atomic writes, byte-stability); lines 103-106 (R8, no vendor endpoint on research path); Validation lines 69-72 (truncation-invariance CI)."
+          },
+          {
+            "id": "dq-4",
+            "criterion": "Publication-lag / availability-date alignment for external data",
+            "verdict": "MEETS",
+            "rationale": "Every dataset currently on the research path is EOD market data, and the availability convention is written down and enforced in code, not left to per-study discretion: 'EOD-derived triggers enter t+1 in code with an EMPTY exemption set'. This is a uniform, code-enforced conservative lag covering all in-use sources. For future event-style external data the platform has a 'publication-time hygiene rail drafted for external data (event_date vs published_at)' — draft-only, so any new external dataset would need that rail enforced before use, but no such dataset is on the path today, so no in-use data violates the standard. The verdict holds only for the current EOD-only scope.",
+            "citation": "Facts sheet: Validation architecture lines 69-72 ('EOD-derived triggers enter t+1 in code with an EMPTY exemption set; publication-time hygiene rail drafted'); Scope lines 8-12 (all datasets are EOD market data)."
+          },
+          {
+            "id": "dq-5",
+            "criterion": "Immutable vendor snapshots and revision diffing",
+            "verdict": "PARTIAL",
+            "rationale": "The snapshot half of the standard is met: 'Immutable atomic lake writes, sidecar-only resume, byte-stability for vendor partitions; versioned re-derivation for derived data (manifest version bump)', a frozen lake, and evidence-chain verification make research reproducible against the specific capture it used. The revision-diffing half is not verified anywhere: no mechanism exists for diffing re-downloads against prior vintages or logging material vendor revisions (the Ljungqvist–Malloy–Marston concern). Because the lake is currently frozen the exposure is latent, but the criterion requires the diffing capability, and the facts sheet shows only immutability, not vintage comparison.",
+            "citation": "Facts sheet: Data integrity lines 97-98 ('Immutable atomic lake writes... byte-stability for vendor partitions; versioned re-derivation'); Scope line 8 ('Frozen point-in-time lake'); no re-download diff/revision-log mechanism appears in the sheet."
+          },
+          {
+            "id": "dq-6",
+            "criterion": "Independent vendor cross-validation with documented screens",
+            "verdict": "MEETS",
+            "rationale": "Cross-source reconciliation is a named dimension of the six-dimension audit harness, run 5 times 'with pre-declared thresholds', final run PASS 34/34 exit=0 — reconciliation against an independent source (ORATS options data vs Massive bars) with quantified thresholds, not eyeballing. Vendor-specific defect screens are codified, not tribal: 'two real data defects found and repaired under operator decisions (namespace collision re-derivation; 1,600 ghost tickers purged); every re-declared gate carries measured rationale in a written data contract', and the harness itself is re-runnable. The one residual — 'entry ORATS EOD chain vs settlement Massive close basis documented as unreconciled-at-EOD-granularity' — is a disclosed timing-basis limitation, documented per the standard rather than hidden.",
+            "citation": "Facts sheet: Data integrity lines 91-96 (six-dimension audit incl. cross-source reconciliation, pre-declared thresholds, PASS 34/34, defects repaired, written data contract); Execution realism lines 87-88 (documented unreconciled EOD basis)."
+          },
+          {
+            "id": "dq-7",
+            "criterion": "Standard option quote-filter battery",
+            "verdict": "PARTIAL",
+            "rationale": "A documented, code-enforced quote screen exists and is fail-closed: 'Per-leg liquidity gate fail-closed (bid>0, OI≥1, volume≥1, relative spread ≤0.60); names failing are excluded, never filled synthetically', plus a 'value validity' dimension in the audit harness. But the full Goyal–Saretto-style battery is not verified: nothing in the facts sheet covers crossed quotes (bid > ask), static no-arbitrage bounds (price below intrinsic, strike monotonicity/convexity), missing-IV screens, non-standard settlement/deliverable screens, or extreme-moneyness/near-expiry screens, and there is no per-study filter-attrition reporting. Zero-bid and wide-spread drops are the only elements of the standard battery evidenced.",
+            "citation": "Facts sheet: Execution realism lines 80-82 (per-leg liquidity gate, fail-closed, no synthetic fills); Data integrity lines 91-93 (value validity dimension); no crossed-quote/no-arb/attrition mechanisms appear in the sheet."
+          },
+          {
+            "id": "dq-8",
+            "criterion": "Microstructure-noise-robust option return inference",
+            "verdict": "PARTIAL",
+            "rationale": "The platform bounds quote-noise bias on the conservative side rather than using midpoints: entries 'cross the FULL quoted spread (long@ask, short@bid)' plus tiered upward-only slippage and full fees from hash-controlled costs.yaml, OOS gating reads 'the conservative net_stopfill column', and the 0.60 relative-spread gate excludes the widest quotes — so noise inflates measured costs, not profits, which is a legitimate bounding approach. What fails the standard is the robustness demonstration: the facts sheet verifies 'no spread-stress harness (platform sits at the most conservative fill point)', so key results are not shown robust to variation in the noise/fill assumption, and stale-quote effects beyond the spread gate are untreated. Bounding exists; the required sensitivity evidence does not.",
+            "citation": "Facts sheet: Execution realism lines 75-82 (full-spread crossing, tiered slippage, fees, liquidity gate) and lines 85-87 ('no spread-stress harness'); Validation line 58 (conservative net_stopfill column in binding OOS verdict)."
+          },
+          {
+            "id": "dq-9",
+            "criterion": "Timestamp synchronization of options, underlyings, and vendor conventions",
+            "verdict": "MEETS",
+            "rationale": "The architecture is EOD-only with code-enforced t+1 entry (empty exemption set), which removes intraday option-vs-underlying synchronization artifacts from the signal-to-fill path. The one known vendor timing convention — the ORATS EOD chain snapshot vs Massive settlement close, the direct analog of the OptionMetrics 3:59pm issue the criterion cites — is identified and 'documented as unreconciled-at-EOD-granularity', and the t+1 basis is propagated as a known-debt flag into every A1 decision memo. The criterion's own standard is 'identified and corrected or documented'; this basis is identified, documented, and carried into reporting. No put-call-parity or arbitrage-violation signals are claimed anywhere, so the nonsynchronous-quoting false-positive risk the criterion targets is not being exploited.",
+            "citation": "Facts sheet: Execution realism lines 87-88 (ORATS-vs-Massive basis documented unreconciled); Validation lines 70-71 (t+1 in code, empty exemption set); Governance lines 121-123 (A1 memo known-debt flags incl. 't+1 basis')."
+          },
+          {
+            "id": "dq-10",
+            "criterion": "Auditable corporate-action adjustment pipeline",
+            "verdict": "PARTIAL",
+            "rationale": "Raw corporate-action events are captured in the immutable lake ('daily OHLCV bars + corporate actions ~23k US equities 2016→2026'), PK integrity and cross-source reconciliation are audited dimensions (PASS 34/34), and identity defects have been actively found and repaired ('namespace collision re-derivation; 1,600 ghost tickers purged') under versioned re-derivation. But the pipeline the criterion requires is not verified: no single auditable adjustment path, no permanent-identifier tracking through ticker/CUSIP changes (the namespace-collision and ghost-ticker defects suggest ticker-keyed identity), no treatment of option contract adjustments (non-standard deliverables after splits/mergers), and no demonstration that adjustment factors are reproducible from raw events. Capture and audit exist; the adjustment pipeline itself is unevidenced.",
+            "citation": "Facts sheet: Scope lines 10-11 (corporate actions in lake); Data integrity lines 91-98 (PK integrity dimension, defect repairs, versioned re-derivation); no adjustment-pipeline, permanent-ID, or option-contract-adjustment mechanism appears in the sheet."
+          },
+          {
+            "id": "dq-11",
+            "criterion": "Published step-by-step intraday/quote cleaning rules with attrition accounting",
+            "verdict": "PARTIAL",
+            "rationale": "No intraday data exists (EOD-only platform), so the intraday portion is moot; for EOD quote data an explicit, ordered, code-enforced rule list does exist (bid>0, OI≥1, volume≥1, relative spread ≤0.60, fail-closed exclusion) alongside a completeness-vs-NYSE-calendar audit with pre-declared thresholds. The verified gap is attrition accounting: nothing in the facts sheet shows the number of records removed at each cleaning step being logged or reported per study, so the cleaning is enforced but not auditable in the Barndorff-Nielsen et al. sense of step-by-step removal counts. Rules exist and are reproducible; the required attrition ledger does not.",
+            "citation": "Facts sheet: Execution realism lines 80-82 (explicit fail-closed rule list); Data integrity lines 91-93 (completeness vs NYSE calendar, pre-declared thresholds); no per-step removal-count logging appears in the sheet."
+          },
+          {
+            "id": "dq-12",
+            "criterion": "Quantified data-quality dimensions with monitored thresholds",
+            "verdict": "MEETS",
+            "rationale": "The 'six-dimension institutional data audit harness (completeness vs NYSE calendar, PK integrity, PIT honesty, value validity, cross-source reconciliation, AFML fitness)' maps directly onto the Wang–Strong dimensions (completeness, validity, consistency, accuracy, fitness-for-use) with 'pre-declared thresholds', ran 5 times, final run PASS 34/34 with a machine-readable exit=0, and breaches produced quarantine-equivalent action (defects repaired under operator decisions, ghost tickers purged, gates re-declared only with 'measured rationale in a written data contract') rather than ad-hoc eyeballing. Continuous ingestion-path monitoring is the one element not shown, but the lake is frozen — there is no ongoing ingestion to monitor — so the re-runnable thresholded harness with automated pass/fail is the operative form of the standard for this platform state.",
+            "citation": "Facts sheet: Data integrity lines 91-96 (six dimensions, pre-declared thresholds, 5 runs, PASS 34/34 exit=0, defects repaired, written data contract); Scope line 8 (frozen lake)."
+          },
+          {
+            "id": "dq-13",
+            "criterion": "Documented data lineage, provenance, and audit trail",
+            "verdict": "MEETS",
+            "rationale": "Lineage from raw immutable capture to research-ready form is versioned and traceable: immutable atomic lake writes with byte-stable vendor partitions, 'versioned re-derivation for derived data (manifest version bump)', known defects and applied screens written into a data contract with measured rationale, and a survivorship/known-debt disclosure trail flowing into A1 memos (coverage stamps, data holes). The audit itself is a versioned, re-runnable artifact — it ran 5 times with pre-declared thresholds and exits with a code, and the facts sheet's own claims carry file:line evidence archived in optionsr_logs/audits/. An 'evidence-chain verifier audits manifest-vs-ledger and prereg reachability', and decision records are hash-pinned via CI. The one verified blemish — a missing manifest pin on config/ship_rule.yaml — is a config-pin gap, queued, and does not break dataset lineage.",
+            "citation": "Facts sheet: header lines 3-4 (file:line-evidenced audit archive); Data integrity lines 91-98; Governance lines 124-129 (evidence-chain verifier, hash-pinned LOCKs, one missing pin queued); Known open items lines 133-138."
+          },
+          {
+            "id": "dq-14",
+            "criterion": "Backfill/incubation bias control and graveyard retention",
+            "verdict": "EXCEEDS",
+            "rationale": "No external fund databases are used, so the internal-records half of the criterion governs, and the platform goes beyond it: dead hypotheses are retained in a cemetery with an enforced '252-trading-day moratorium', 'exact-key dedup on alias-folded (dataset, column, direction) with a code alias registry', and re-entry only on coverage advance as a full new trial — retention with teeth, not just storage. Entry-dating and non-deletability are structural: an append-only, monotonic global trial ledger with a 'sole legal writer script, CI trailer guard, HEAD-ancestry + multi-ref regression belt, durable git ref' that increments once per adjudicated campaign 'regardless of verdict'; UNDERPOWERED verdicts are reported rather than silently dropped; and the cycle ledger records every tick including SKIPPED/CRASHED. This tamper-evident, CI-enforced graveyard exceeds the flag-and-retain standard of the hedge-fund-database literature.",
+            "citation": "Facts sheet: Multiple-testing control lines 30-32 (append-only ledger, CI guards, durable ref), lines 42-46 (UNDERPOWERED reported; cemetery, moratorium, dedup, re-entry rule); Governance lines 124-131 (activity ledger, cycle ledger rows incl. SKIPPED/CRASHED)."
+          },
+          {
+            "id": "dq-15",
+            "criterion": "Parametric look-ahead control for LLM-derived signals",
+            "verdict": "GAP",
+            "rationale": "This criterion is squarely applicable: the core loop is 'LLM quants propose hypotheses' that are then evaluated on a 2007→2026 historical lake, almost all of which predates any plausible model training cutoff — the exact Glasserman–Lin parametric look-ahead exposure, since the model can propose triggers it 'remembers' worked. The facts sheet documents no control of any kind: no chronologically consistent or entity-anonymized inputs, no memorization probes or lookahead-propensity tests, no restriction of evaluation to post-cutoff data, and no per-artifact documentation of which control was applied. The disjoint most-recent-~365d binding OOS window incidentally includes some post-cutoff data, but it is not designed, sized, or documented as a memorization control, and the discovery windows are deep pre-cutoff history. The economic-mechanism requirement and DSR family-count inflation for GENERATED edges are hypothesis-quality and multiplicity controls, not memorization controls. Notably, this item does not even appear in the 'Known open items' queue — it is absent, not pending.",
+            "citation": "Facts sheet: Scope lines 13-14 ('LLM quants propose hypotheses'; lake 2007→2026); Validation lines 54-58 (recent-365d OOS window, not framed as a memorization control); Hypothesis discipline lines 17-19; Known open items lines 133-138 (no parametric look-ahead entry)."
+          }
+        ]
+      }
+    },
+    {
+      "key": "reproducibility",
+      "criteria": [
+        {
+          "id": "prereg-1",
+          "criterion": "Full-specification preregistration with a binding pre-analysis plan",
+          "requires": "Before any backtest runs, a timestamped, immutable document must fix the hypothesis, asset universe, sample period, signal construction, portfolio/trade construction, evaluation metrics, and pass/fail thresholds — in enough detail to constrain researcher decisions after data are seen. Registration without this level of detail is non-compliant: evidence shows bare preregistration (no PAP) does not reduce p-hacking, only detailed PAPs do.",
+          "citation": "Brodeur, Cook, Hartley & Heyes (2024), 'Do Preregistration and Preanalysis Plans Reduce p-Hacking and Publication Bias?', Journal of Political Economy Microeconomics; Simmons, Nelson & Simonsohn (2020), 'Pre-registration: Why and How', J. Consumer Psychology"
+        },
+        {
+          "id": "prereg-2",
+          "criterion": "Ex-ante fixing of all data-contingent analytic decisions (forking-path control)",
+          "requires": "Every decision that could plausibly depend on the data — outlier/winsorization rules, subsample splits, label definitions, feature transformations, rebalancing conventions, breakpoints — must be specified before analysis or the resulting finding must be labeled exploratory. The garden-of-forking-paths problem arises even with one analysis per dataset, so 'we only ran it once' is not a defense; the process must show the decision rules predate the data contact.",
+          "citation": "Gelman & Loken (2013), 'The Garden of Forking Paths', Columbia working paper, https://sites.stat.columbia.edu/gelman/research/unpublished/p_hacking.pdf; expanded as 'The Statistical Crisis in Science', American Scientist 102 (2014)"
+        },
+        {
+          "id": "prereg-3",
+          "criterion": "Spec-change accounting: logged, timestamped deviations from the preregistration",
+          "requires": "Any deviation from the preregistered specification must be recorded in an amendment log with timestamp, reason, and whether it occurred before or after seeing results; results produced after a deviation must be re-labeled exploratory/confirmatory accordingly. A process where deviations are silent or undated fails, since undisclosed deviation is the documented mechanism by which preregistration is circumvented.",
+          "citation": "Brodeur et al. (2024), JPE Micro; Bian et al. (2020), 'Are Preregistration and Registered Reports Vulnerable to Hacking?', Epidemiology 31(3)"
+        },
+        {
+          "id": "phack-1",
+          "criterion": "Complete trial registry including abandoned configurations and negative results",
+          "requires": "Every strategy/parameter configuration ever evaluated — including failures, abandoned variants, and dead hypotheses — must be recorded in a persistent registry so the true trial count N is auditable. Bailey et al. note 'the practical totality of published backtests do not report the number of trials'; without an honest N, no multiplicity correction is computable. Negative results must be retained (no file drawer), and moratoria on re-testing killed hypotheses enforced.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu (2014), 'Pseudo-Mathematics and Financial Charlatanism', Notices of the AMS 61(5); Harvey (2017), Presidential Address 'The Scientific Outlook in Financial Economics', Journal of Finance 72(4); Harvey (2021), 'Be Skeptical of Asset Management Research', SSRN 3906277"
+        },
+        {
+          "id": "phack-2",
+          "criterion": "Multiple-testing-adjusted significance hurdles (t ≥ 3.0 / FDR control)",
+          "requires": "Statistical gates must use hurdles adjusted for the family of tests actually run — e.g., a t-statistic threshold above ~3.0 for new discoveries, or explicit FWER/FDR procedures (Benjamini-Hochberg, double-bootstrap FDR) parameterized by the trial registry — not the single-test t > 2 convention. When Chordia et al. applied such corrections to 2.1 million strategies, almost all single-test 'discoveries' were false positives.",
+          "citation": "Harvey, Liu & Zhu (2016), '... and the Cross-Section of Expected Returns', Review of Financial Studies 29(1); Chordia, Goyal & Saretto (2020), 'Anomalies and False Rejections' / 'p-Hacking: Evidence from Two Million Trading Strategies', RFS; Harvey & Liu (2020), 'False (and Missed) Discoveries in Financial Economics', Journal of Finance 75(5)"
+        },
+        {
+          "id": "phack-3",
+          "criterion": "Selection-bias-deflated performance statistics (DSR, haircut Sharpe, PBO)",
+          "requires": "Reported performance must be deflated for the number of trials and non-normality: compute the Deflated Sharpe Ratio using the variance of Sharpe ratios across all trials and the true trial count; apply Harvey-Liu Sharpe haircuts; and estimate the Probability of Backtest Overfitting via combinatorially symmetric cross-validation. Raw in-sample Sharpe ratios as decision inputs are non-compliant.",
+          "citation": "Bailey & López de Prado (2014), 'The Deflated Sharpe Ratio', Journal of Portfolio Management 40(5); Harvey & Liu (2015), 'Backtesting', JPM 42(1); Bailey, Borwein, López de Prado & Zhu (2017), 'The Probability of Backtest Overfitting', Journal of Computational Finance 20(4)"
+        },
+        {
+          "id": "phack-4",
+          "criterion": "Backtest sample length scaled to the number of configurations tried (MinBTL)",
+          "requires": "The process must enforce a minimum backtest length that grows with the number of trials: with only ~7 configurations tried, a 2-year backtest is expected to yield an annualized Sharpe > 1 purely by chance when the true Sharpe is 0. A compliant gate checks trial count against sample length before accepting any result; short-window backtests over many trials must be automatically rejected.",
+          "citation": "Bailey, Borwein, López de Prado & Zhu (2014), 'Pseudo-Mathematics and Financial Charlatanism', Notices of the AMS 61(5); López de Prado (2013), 'What to Look for in a Backtest', SSRN"
+        },
+        {
+          "id": "phack-5",
+          "criterion": "Protected single-use holdout with leakage-controlled cross-validation",
+          "requires": "Out-of-sample data must be genuinely out-of-sample: a holdout used at most once per hypothesis (never iterated against), with in-sample model selection via purged/embargoed or combinatorial purged cross-validation (CPCV) rather than naive K-fold or repeated walk-forward peeking. Standard hold-out is provably unreliable when many models touch the same holdout; controlled experiments show CPCV yields lower PBO and better-calibrated DSR than walk-forward.",
+          "citation": "Bailey et al. (2014), Notices of the AMS; Arian, Norouzi, Seco et al. (2024), 'Backtest overfitting in the machine learning era', Knowledge-Based Systems 297"
+        },
+        {
+          "id": "phack-6",
+          "criterion": "Documented ex-ante economic rationale; HARKing prohibited (backtesting-protocol checklist)",
+          "requires": "Each hypothesis must record its economic mechanism BEFORE testing, and the research protocol must follow a checklist of the Arnott-Harvey-Markowitz type: establish an ex-ante economic foundation, track and report all variables/models tried, beware crossing the in-sample/out-of-sample wall, no post-hoc story changes after seeing results (HARKing), and document the research culture rules that reward process over outcome. A finding whose rationale was written after its backtest fails this criterion.",
+          "citation": "Arnott, Harvey & Markowitz (2019), 'A Backtesting Protocol in the Era of Machine Learning', Journal of Financial Data Science 1(1):64-74, https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3275654"
+        },
+        {
+          "id": "repro-1",
+          "criterion": "Executable replication package: versioned code + data regenerating exact published numbers",
+          "requires": "For every gated result there must be an archived, versioned bundle (code, frozen input data or immutable data references, environment/dependency specification) such that a clean re-run regenerates the exact reported numbers. Pérignon et al. found only 52% of finance results reproduced exactly from authors' own code and data — so the process must include an internal verification re-run (or third-party certification, cascad-style) before a result counts, not merely code retention.",
+          "citation": "Pérignon, Akmansoy, Hurlin et al. (2024), 'Computational Reproducibility in Finance: Evidence from 1,000 Tests', Review of Financial Studies 37(11); Chen & Zimmermann (2022), 'Open Source Cross-Sectional Asset Pricing', Critical Finance Review 11(2), https://github.com/OpenSourceAP/CrossSection"
+        },
+        {
+          "id": "repro-2",
+          "criterion": "Deterministic pipelines: seed logging, environment pinning, no manual steps",
+          "requires": "All stochastic components (sampling, ML training, bootstrap, CV splits) must log their random seeds; exact program/library versions must be recorded and pinned; every data transformation must be scripted (no manual spreadsheet edits); intermediate results and pipeline provenance tracked under version control. Compliance is testable: two independent re-runs of the pipeline on the same inputs must produce identical outputs.",
+          "citation": "Sandve, Nekrutenko, Taylor & Hovig (2013), 'Ten Simple Rules for Reproducible Computational Research', PLoS Computational Biology 9(10): e1003285"
+        },
+        {
+          "id": "repro-3",
+          "criterion": "Independent adversarial replication and nonstandard-error assessment before promotion",
+          "requires": "Before a strategy is promoted (e.g., to paper/live trading), at least one independent re-implementation from the written specification — not by re-running the original code — must confirm the result, and the process should quantify dispersion across defensible design variants (an NSE estimate). Menkveld et al. show evidence-generating-process variation across 164 teams produces nonstandard errors on par with standard errors, reduced by added peer-review stages; single-implementation evidence understates uncertainty.",
+          "citation": "Menkveld et al. (2024), 'Nonstandard Errors', Journal of Finance 79(3); Pérignon et al. (2024), RFS (peer verification guidelines)"
+        },
+        {
+          "id": "repro-4",
+          "criterion": "Specification-curve / multiverse robustness reporting instead of a single chosen spec",
+          "requires": "Results must be reported across the full set of theoretically justified, non-redundant specifications (breakpoints, weighting, microcap exclusion, rebalancing frequency, lag conventions), with joint inference over the curve — not one hand-picked specification. In asset pricing, the ratio of nonstandard error to standard error across such design choices exceeds 1, so a gate that sees only one specification cannot distinguish a robust effect from a fortunate fork.",
+          "citation": "Simonsohn, Simmons & Nelson (2020), 'Specification Curve Analysis', Nature Human Behaviour 4:1208-1214; Soebhag, van Vliet & Verwijmeren (2024), 'Non-standard errors in asset pricing: Mind your sorts', Journal of Empirical Finance 78"
+        },
+        {
+          "id": "decay-1",
+          "criterion": "Net-of-cost evaluation gate with realistic frictions and cost-mitigation accounting",
+          "requires": "All ship/no-ship metrics must be computed net of realistic transaction costs (effective bid-ask spreads measured for the actual instruments and era, not stylized constants), with capacity/turnover analysis and documented cost-mitigation rules. Chen & Velikov show the average published anomaly nets ~4 bps/month after spreads and post-publication effects; a process gating on gross returns will systematically ship strategies with zero or negative expected net returns.",
+          "citation": "Chen & Velikov (2023), 'Zeroing In on the Expected Returns of Anomalies', Journal of Financial and Quantitative Analysis 58(3); Novy-Marx & Velikov (2016), 'A Taxonomy of Anomalies and Their Trading Costs', Review of Financial Studies 29(1)"
+        },
+        {
+          "id": "decay-2",
+          "criterion": "Ex-ante decay haircut and live decay-monitoring plan with decommission triggers",
+          "requires": "Expected forward performance must be haircut relative to backtest at approval time (empirical anchors: ~26% out-of-sample and ~58% post-publication return decay for published predictors; ~73% median live Sharpe deterioration for bank strategies), and every deployed strategy must carry a written monitoring plan — live-vs-backtest performance tracked on a fixed cadence against pre-set degradation thresholds that trigger review or decommissioning. Absence of quantitative decay triggers fails this criterion.",
+          "citation": "McLean & Pontiff (2016), 'Does Academic Research Destroy Stock Return Predictability?', Journal of Finance 71(1):5-32; Suhonen, Lennkh & Perez (2017), 'Quantifying Backtest Overfitting in Alternative Beta Strategies', Journal of Portfolio Management 43(2); Falck, Rej & Thesmar (2022), 'Why and How Systematic Strategies Decay', Quantitative Finance / SSRN 3845928"
+        }
+      ],
+      "judgment": {
+        "domain": "reproducibility",
+        "domain_summary": "The platform's preregistration, trial-count accounting, and HARKing controls are at or above institutional practice: preregs are git-committed before runs with immutable grids, spec changes structurally cannot mutate in place (every re-run is a new committed prereg plus a mandatory trial-ledger increment), and the economic-mechanism requirement is machine-enforced fail-loud at three layers. Multiplicity and deflation machinery exists and binds (BH within grid, DSR>0.95, minBTL floor, cemetery with moratoria) but its inputs are incomplete: no empirical cross-trial Var[SR], PBO implemented but wired to nothing, Harvey-Liu haircut report-only, curated re-runs deflate locally only, and BH-vs-BY and DSR-N rulings are still queued. Replication packaging is close but not closed — cost-model hash/engine-commit pins into the prereg are queued, environment pinning and identical-re-run verification are unverified, and no independent re-implementation step exists before promotion. Execution-cost realism is strict and gate-binding (full quoted spread + tiered slippage + full fees on real per-strike quotes), but ex-ante decay haircuts do not bind at approval and no written decay-monitoring/decommission plan exists in the promotion pipeline.",
+        "verdicts": [
+          {
+            "id": "prereg-1",
+            "criterion": "Full-specification preregistration with a binding pre-analysis plan",
+            "verdict": "MEETS",
+            "citation": "Brodeur et al. (2024) JPE Micro; Simmons, Nelson & Simonsohn (2020)",
+            "rationale": "Per-campaign prereg is committed to git BEFORE the run and fixes trigger (dataset/column/op/threshold-or-grid), structure, confirmation, stops, sample target, universe or named universe-policy resolved as-of discovery end and recorded in the artifact, and DTE band + deltas; threshold grids are immutable at runtime. Economic mechanism is a required prereg section (fail-loud). Evaluation metrics and pass/fail thresholds are fixed ex ante and immutably outside the researcher's reach: gate constants are legal in exactly one module with a CI tripwire, and the OOS ADVANCE conditions (mean>0, Sharpe>1, DSR>0.95 on the conservative net column, drift-null binomial) are code-defined. This is a detailed PAP, not bare registration. The one verified prereg gap — cost-model hash/engine commit not echoed into the doc (queued) — concerns replication pinning, and the cost model is independently hash-controlled (LOCK-005), so researcher decisions remain constrained; that gap is graded under repro-1."
+          },
+          {
+            "id": "prereg-2",
+            "criterion": "Ex-ante fixing of all data-contingent analytic decisions (forking-path control)",
+            "verdict": "MEETS",
+            "citation": "Gelman & Loken (2013/2014)",
+            "rationale": "The process demonstrably shows decision rules predate data contact: preregs are git-committed before runs with runtime-immutable threshold grids; universe membership is resolved as-of discovery end and frozen across discovery+OOS; the discovery/OOS split is fixed by construction (code-enforced embargo >= max label horizon, OOS = most recent ~365d of coverage); entry convention is t+1 in code with an EMPTY exemption set; event overlap handling is locked (one event per ticker/trade_date, LOCK-031); costs are hash-controlled. Critically, spec changes cannot mutate in place — every re-run is a new correlation id, new committed prereg, and a mandatory trial-ledger increment — so any post-hoc fork is forced into the auditable trial count rather than silently absorbed. Residual family-level rulings still queued (DSR-N semantics, BH vs BY) affect multiplicity calibration and are graded under phack-2/3, not the forking-path mechanism itself."
+          },
+          {
+            "id": "prereg-3",
+            "criterion": "Spec-change accounting: logged, timestamped deviations from the preregistration",
+            "verdict": "EXCEEDS",
+            "citation": "Brodeur et al. (2024); Bian et al. (2020)",
+            "rationale": "The platform does not merely log deviations — it makes silent or in-place deviation structurally impossible: 'Spec changes cannot mutate in place: every re-run = new correlation id + new committed prereg + mandatory monotonic trial-ledger increment,' with git commits supplying timestamps, an append-only activity ledger recording trial events and correlation ids, and an evidence-chain verifier auditing manifest-vs-ledger and prereg reachability. Because every deviation becomes a fully re-registered new trial counted against multiplicity, results after a deviation can never masquerade as confirmatory under the old prereg — which is the documented circumvention mechanism the criterion targets. This is stronger than an amendment log; the only element not explicitly verified is a required free-text 'reason' field, which the forced re-registration regime renders largely moot."
+          },
+          {
+            "id": "phack-1",
+            "criterion": "Complete trial registry including abandoned configurations and negative results",
+            "verdict": "EXCEEDS",
+            "citation": "Bailey, Borwein, Lopez de Prado & Zhu (2014); Harvey (2017, 2021)",
+            "rationale": "The global trial ledger is append-only, monotonic, has a sole legal writer script, CI trailer guard, HEAD-ancestry + multi-ref regression belt, and a durable git ref, and 'increments once per adjudicated campaign regardless of verdict' — so the true N is auditable and negative results are counted, not drawered. Grid campaigns carry n_study = grid size, and GENERATED edges deflate against the cumulative family configuration count (LOCK-035, fail-closed monotonic guard LOCK-036). The cemetery enforces a 252-trading-day moratorium on FAILs with exact-key dedup on alias-folded (dataset, column, direction) and re-entry only on coverage advance as a full new trial; UNDERPOWERED outcomes are reported; crashed/skipped cycles get ledger rows. Every element of the criterion (complete N, retained negatives, enforced moratoria) is present, and the cryptographic/CI enforcement machinery goes beyond the persistent-registry standard."
+          },
+          {
+            "id": "phack-2",
+            "criterion": "Multiple-testing-adjusted significance hurdles (t >= 3.0 / FDR control)",
+            "verdict": "PARTIAL",
+            "citation": "Harvey, Liu & Zhu (2016); Chordia, Goyal & Saretto (2020); Harvey & Liu (2020)",
+            "rationale": "Adjusted hurdles exist and bind: Stage-A applies Benjamini-Hochberg FDR q=0.10 across the campaign grid on top of a drift-null binomial (stricter than vs 0.5) and an overlap-aware Newey-West HAC t >= 2 with a minimum economic effect; DSR > 0.95 gates with N raised to the cumulative family configuration count for GENERATED edges. Verified gaps keep this at PARTIAL: BH is plain (not BY) despite likely dependence across overlapping option strategies, with 'BH->BY-or-rationale' explicitly queued; BH is applied only within one grid family, and curated re-runs 'deflate locally only' — the raw global ledger count is disclosure context, NOT the DSR input; the DSR-N semantics ruling is queued; ONC/effective-N clustering is verified absent; and the raw t-hurdle sits at 2, not the ~3.0 discovery standard, relying on the other legs to make up the difference."
+          },
+          {
+            "id": "phack-3",
+            "criterion": "Selection-bias-deflated performance statistics (DSR, haircut Sharpe, PBO)",
+            "verdict": "PARTIAL",
+            "citation": "Bailey & Lopez de Prado (2014); Harvey & Liu (2015); Bailey et al. (2017)",
+            "rationale": "DSR (Bailey-Lopez de Prado 2014, Pearson kurtosis, per-event series) is a binding gate at >0.95, so raw in-sample Sharpe is not the decision input. But the facts sheet verifies three material gaps, all on the queued-fix list: (1) no empirical cross-trial Var[SR] — 'the deflated_sharpe trial_sharpes= hook exists but no production caller passes it; per-trial return series persisted nowhere' (only 4dp SRs reconstructable from the activity ledger), so the DSR's variance input is not estimated from the actual trial family; (2) 'PBO/CSCV implemented (AFML 11.3, tested) but wired to NOTHING in the loop'; (3) 'Harvey-Liu haircut computed REPORT-ONLY.' The deflation mechanism exists and binds, but two of the three required statistics do not gate and the third runs on incomplete inputs — a criterion satisfied only after queued fixes is PARTIAL."
+          },
+          {
+            "id": "phack-4",
+            "criterion": "Backtest sample length scaled to the number of configurations tried (MinBTL)",
+            "verdict": "MEETS",
+            "citation": "Bailey, Borwein, Lopez de Prado & Zhu (2014); Lopez de Prado (2013)",
+            "rationale": "A minBTL (False Strategy Theorem) floor is enforced in the loop: below the floor the verdict is UNDERPOWERED — reported, with no FAIL and no cemetery row — so short-window results over the trial family can never be accepted (ADVANCE requires the full OOS gate set) and are also not spuriously killed. This is exactly what the criterion requires: trial count checked against sample length before any result is accepted, with automatic rejection of underpowered configurations. The facts sheet's caveat that it is 'a binary check, not a quantified power calc' matches the MinBTL construct itself, which is a binary length floor, so it does not reduce the verdict."
+          },
+          {
+            "id": "phack-5",
+            "criterion": "Protected single-use holdout with leakage-controlled cross-validation",
+            "verdict": "PARTIAL",
+            "citation": "Bailey et al. (2014); Arian, Norouzi, Seco et al. (2024)",
+            "rationale": "Strong per-hypothesis holdout protection exists: discovery window -> code-enforced embargo >= max label horizon -> binding disjoint OOS confirmation window, fail-loud on unreadable coverage manifests; exact-key dedup plus the 252-day moratorium make the holdout single-use per hypothesis, and retests require coverage advance (genuinely new data) as a full new trial. Leakage controls are verified (t+1 with empty exemption set, truncation-invariance CI on all 21 indicators, event collapsing per LOCK-031). Gaps: the loop runs NO CPCV — acceptable while campaigns are primary-only rule evaluations with no ML fitting, but the one PurgedCPCV implementation that exists 'purges positionally... NOT on t1 label spans — an explicit TODO'; and the OOS window is the same most-recent ~365d for every hypothesis, so the family as a whole repeatedly touches one shared holdout with family-wise DSR deflation applied only to GENERATED edges (curated re-runs deflate locally only). The Bailey warning about many models touching the same holdout is therefore only partially answered."
+          },
+          {
+            "id": "phack-6",
+            "criterion": "Documented ex-ante economic rationale; HARKing prohibited (backtesting-protocol checklist)",
+            "verdict": "EXCEEDS",
+            "citation": "Arnott, Harvey & Markowitz (2019)",
+            "rationale": "The economic mechanism is REQUIRED and machine-enforced fail-loud at three layers: the dataclass raises on empty, the prereg has a required Mechanism section committed before the run, and the generator demands 'mechanism + who is on the losing side + why it persists + a falsifiable prediction, else no campaign.' HARKing is structurally blocked: the A1 decision memo reproduces the prereg verbatim alongside results, so the story cannot be rewritten after the backtest. The other AHM checklist elements are verified: all trials tracked (append-only ledger, increments regardless of verdict), the IS/OOS wall is code-enforced (embargo + binding disjoint OOS), and process-over-outcome culture is encoded (UNDERPOWERED is not FAIL; deterministic gates; operator-only promotion). Machine enforcement of what the checklist asks humans to self-police goes beyond the standard."
+          },
+          {
+            "id": "repro-1",
+            "criterion": "Executable replication package: versioned code + data regenerating exact published numbers",
+            "verdict": "PARTIAL",
+            "citation": "Perignon et al. (2024) RFS; Chen & Zimmermann (2022)",
+            "rationale": "Most bundle components are verified: a frozen point-in-time lake with immutable atomic writes and byte-stability for vendor partitions, versioned re-derivation for derived data, git-committed preregs, hash-controlled costs.yaml (LOCK-005), an A1 memo with a content SHA-256 self-hash, and an evidence-chain verifier auditing manifest-vs-ledger and prereg reachability. But exact-regeneration is not closed: the cost-model hash / engine commit is 'not yet echoed into the prereg doc (queued fix)', so the exact code version that produced a gated number is not pinned per-result; one LOCK hash pin is missing (config/ship_rule.yaml, queued); no environment/dependency specification is verified in the facts sheet; and no internal verification re-run (Perignon-style) is part of the process before a result counts. Per the grading rule, a criterion whose satisfaction awaits queued pin fixes is PARTIAL."
+          },
+          {
+            "id": "repro-2",
+            "criterion": "Deterministic pipelines: seed logging, environment pinning, no manual steps",
+            "verdict": "PARTIAL",
+            "citation": "Sandve, Nekrutenko, Taylor & Hovig (2013)",
+            "rationale": "The pipeline is largely deterministic by construction: the runner and A1 memo generator are deterministic Python (no LLM in the gate path), the loop runs no ML training or CV today, data writes are immutable and atomic with sidecar-only resume and versioned re-derivation, and both data defects found were repaired by scripted re-derivation under operator decisions — no manual-edit path appears anywhere. However, the criterion's testable requirements are not verified: no seed logging is mentioned (mostly moot absent stochastic components, but not demonstrated), exact program/library versions are not recorded per-run (the engine-commit echo into the prereg is a queued fix), and no two-independent-re-runs-identical test is evidenced (the data audit's 5 runs were iterative repair cycles under pre-declared thresholds, not a determinism test). Mechanism exists; the compliance proof does not."
+          },
+          {
+            "id": "repro-3",
+            "criterion": "Independent adversarial replication and nonstandard-error assessment before promotion",
+            "verdict": "GAP",
+            "citation": "Menkveld et al. (2024); Perignon et al. (2024)",
+            "rationale": "The promotion path is deterministic gate PASS -> machine Board (3 reviewers) -> auto-generated promotion PR -> operator squash-merge. The Board is a review-and-vote stage, not an independent re-implementation: nothing in the facts sheet shows any result being re-implemented from the written specification rather than produced by the original engine, and no dispersion/NSE estimate across defensible design variants exists anywhere in the pipeline. This is not N/A: the promotion machinery exists and adjudicates ADVANCE verdicts today, and the criterion attaches at promotion design time. The detailed preregs would make spec-based re-implementation feasible, but the step itself is absent, so single-implementation evidence flows to the Board and operator with understated uncertainty."
+          },
+          {
+            "id": "repro-4",
+            "criterion": "Specification-curve / multiverse robustness reporting instead of a single chosen spec",
+            "verdict": "PARTIAL",
+            "citation": "Simonsohn, Simmons & Nelson (2020); Soebhag, van Vliet & Verwijmeren (2024)",
+            "rationale": "One dimension of the multiverse is handled properly: campaigns run preregistered threshold grids with joint inference via BH FDR q=0.10 across the grid family, and A1 memos report four metrics per window with Wilson 80% bounds. But design-choice dimensions (weighting, universe breakpoints, rebalancing/hold conventions, fill assumptions) are evaluated at a single platform-wide specification. That spec is fixed ex ante and deliberately conservative ('the platform sits at the most conservative fill point'), which removes the hand-picked-fork concern the criterion targets, yet robustness across defensible variants is never quantified — the facts sheet verifies 'no spread-stress harness' as a known bias, and no specification-curve or NSE-style dispersion reporting exists. A gate that sees the grid but only one execution/universe design cannot distinguish a robust effect from sensitivity to the locked conventions."
+          },
+          {
+            "id": "decay-1",
+            "criterion": "Net-of-cost evaluation gate with realistic frictions and cost-mitigation accounting",
+            "verdict": "MEETS",
+            "citation": "Chen & Velikov (2023); Novy-Marx & Velikov (2016)",
+            "rationale": "All binding metrics are computed net of costs measured for the actual instruments and era: entries cross the FULL quoted per-strike spread (long@ask, short@bid) from the frozen chain data at t+1, plus tiered half-spread slippage with upward-only IV-rank multipliers, plus a complete fee schedule (commission, exchange, clearing, SEC 31, ORF, TAF) from hash-controlled costs.yaml; multi-leg costs are sum-of-legs with no package discount; Stage-A imposes a minimum economic effect (mean net >= 1bp) and the OOS verdict reads the conservative net_stopfill column. Fail-closed per-leg liquidity gates (bid>0, OI>=1, volume>=1, relative spread <=0.60) plus the price>=$10 / ADV>=$10M universe provide crude capacity discipline. Held at MEETS rather than EXCEEDS because explicit capacity/turnover analysis is not evidenced, American-style early assignment is unmodeled (a disclosed understatement of short-leg losses), and no spread-stress harness exists."
+          },
+          {
+            "id": "decay-2",
+            "criterion": "Ex-ante decay haircut and live decay-monitoring plan with decommission triggers",
+            "verdict": "PARTIAL",
+            "citation": "McLean & Pontiff (2016); Suhonen, Lennkh & Perez (2017); Falck, Rej & Thesmar (2022)",
+            "rationale": "Not N/A: ADVANCE adjudications and the promotion pipeline exist today, so the approval-time haircut half of the criterion applies now. A haircut mechanism exists but does not bind — the 'Harvey-Liu haircut [is] computed REPORT-ONLY' (a verified gap in the facts sheet), and DSR deflation addresses selection multiplicity, not forward decay; no quantitative ex-ante decay discount (McLean-Pontiff/Suhonen-style) is applied to expected forward performance at approval. The monitoring half is absent from the facts sheet: no written live-vs-backtest monitoring plan, no fixed-cadence degradation thresholds, no decommission triggers appear anywhere in the promotion machinery — the cemetery/moratorium apparatus covers research FAILs, not deployed-strategy decay. The pre-live state mitigates urgency but the framework should exist at promotion design time, so this is PARTIAL, not N/A."
+          }
+        ]
+      }
+    }
+  ],
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Standards"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Judge"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "standards:protocol",
+      "phaseIndex": 1,
+      "phaseTitle": "Standards",
+      "agentId": "afa52ff161718c67e",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249201352,
+      "queuedAt": 1784249199176,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Backtesting protocol & research-process discipline",
+      "promptPreview": "You are one searcher in an institutional-grade audit of a quantitative options-research platform. Your ONLY job in this stage: fetch the published STANDARDS/CRITERIA for your assigned domain — what the literature says an institutional-quality quant research process must do. Do NOT assess the platform yet.\n\nTOOLS: First call ToolSearch with query \"select:mcp__claude_ai_Consensus__search\" and also t…",
+      "lastProgressAt": 1784249532086,
+      "tokens": 90887,
+      "toolCalls": 16,
+      "durationMs": 330733,
+      "resultPreview": "{\"domain\":\"Backtesting protocol & research-process discipline\",\"criteria\":[{\"id\":\"ahm-1\",\"criterion\":\"Ex-ante falsifiable economic hypothesis\",\"requires\":\"A written, falsifiable economic hypothesis with a solid economic foundation must exist and be recorded BEFORE any test is run; ex-post economic stories fitted to mined results are flagged as red flags, and any suspicion the hypothesis was develo…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "standards:multiplicity",
+      "phaseIndex": 1,
+      "phaseTitle": "Standards",
+      "agentId": "a2d638f9afcd73d6f",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249200528,
+      "queuedAt": 1784249199176,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Multiple testing, selection bias & performance inference",
+      "promptPreview": "You are one searcher in an institutional-grade audit of a quantitative options-research platform. Your ONLY job in this stage: fetch the published STANDARDS/CRITERIA for your assigned domain — what the literature says an institutional-quality quant research process must do. Do NOT assess the platform yet.\n\nTOOLS: First call ToolSearch with query \"select:mcp__claude_ai_Consensus__search\" and also t…",
+      "lastProgressAt": 1784249488877,
+      "tokens": 73924,
+      "toolCalls": 14,
+      "durationMs": 288349,
+      "resultPreview": "{\"domain\":\"Multiple testing, selection bias & performance inference\",\"criteria\":[{\"id\":\"mt-1-trial-registry\",\"criterion\":\"Complete trial registry (log every backtest run)\",\"requires\":\"Every trial executed during a discovery campaign — including failed, abandoned, and parameter-variant runs — is automatically logged in a tamper-resistant registry (strategy config, parameters, sample, resulting perf…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "standards:governance",
+      "phaseIndex": 1,
+      "phaseTitle": "Standards",
+      "agentId": "a47c9b37ee4259df0",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249200610,
+      "queuedAt": 1784249199176,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Model risk management & institutional research governance",
+      "promptPreview": "You are one searcher in an institutional-grade audit of a quantitative options-research platform. Your ONLY job in this stage: fetch the published STANDARDS/CRITERIA for your assigned domain — what the literature says an institutional-quality quant research process must do. Do NOT assess the platform yet.\n\nTOOLS: First call ToolSearch with query \"select:mcp__claude_ai_Consensus__search\" and also t…",
+      "lastProgressAt": 1784249459215,
+      "tokens": 94610,
+      "toolCalls": 18,
+      "durationMs": 258605,
+      "resultPreview": "{\"domain\":\"Model risk management & institutional research governance\",\"criteria\":[{\"id\":\"mrm-1\",\"criterion\":\"Independent validation with effective challenge\",\"requires\":\"Every model/strategy is critically reviewed before use by qualified parties who did not develop, own, or use it; challengers have explicit incentives, competence, and organizational influence (compensation and reporting lines not …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "standards:data",
+      "phaseIndex": 1,
+      "phaseTitle": "Standards",
+      "agentId": "aa4591b49364d4429",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249201213,
+      "queuedAt": 1784249199176,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Data quality, point-in-time integrity & survivorship for fi…",
+      "promptPreview": "You are one searcher in an institutional-grade audit of a quantitative options-research platform. Your ONLY job in this stage: fetch the published STANDARDS/CRITERIA for your assigned domain — what the literature says an institutional-quality quant research process must do. Do NOT assess the platform yet.\n\nTOOLS: First call ToolSearch with query \"select:mcp__claude_ai_Consensus__search\" and also t…",
+      "lastProgressAt": 1784249431398,
+      "tokens": 71825,
+      "toolCalls": 13,
+      "durationMs": 230185,
+      "resultPreview": "{\"domain\":\"Data quality, point-in-time integrity & survivorship for financial research\",\"criteria\":[{\"id\":\"dq-1\",\"criterion\":\"Survivorship-free universe construction\",\"requires\":\"Backtest/research universes must be reconstructed from point-in-time listing and index-membership records that include delisted, merged, and dead securities as of each historical decision date; any universe derived from c…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "standards:reproducibility",
+      "phaseIndex": 1,
+      "phaseTitle": "Standards",
+      "agentId": "a618b80452abb1631",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249201068,
+      "queuedAt": 1784249199176,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Preregistration, p-hacking control & reproducibility in fin…",
+      "promptPreview": "You are one searcher in an institutional-grade audit of a quantitative options-research platform. Your ONLY job in this stage: fetch the published STANDARDS/CRITERIA for your assigned domain — what the literature says an institutional-quality quant research process must do. Do NOT assess the platform yet.\n\nTOOLS: First call ToolSearch with query \"select:mcp__claude_ai_Consensus__search\" and also t…",
+      "lastProgressAt": 1784249428384,
+      "tokens": 109086,
+      "toolCalls": 19,
+      "durationMs": 227315,
+      "resultPreview": "{\"domain\":\"Preregistration, p-hacking control & reproducibility in finance\",\"criteria\":[{\"id\":\"prereg-1\",\"criterion\":\"Full-specification preregistration with a binding pre-analysis plan\",\"requires\":\"Before any backtest runs, a timestamped, immutable document must fix the hypothesis, asset universe, sample period, signal construction, portfolio/trade construction, evaluation metrics, and pass/fail …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "judge:reproducibility",
+      "phaseIndex": 2,
+      "phaseTitle": "Judge",
+      "agentId": "a8c464aafe4ec4cdd",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249431543,
+      "queuedAt": 1784249430074,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "reproducibility",
+      "promptPreview": "You are a judge in an institutional-grade audit of a quantitative options-research platform (research side only — no live trading exists).\n\nSTEP 1: Read the code-verified facts sheet at /private/tmp/claude-501/-Users-charleslyding-Documents-Projects-optionsrr/01d4b9f7-e8a6-473a-be2e-9c6732b88fa6/scratchpad/institutional_facts_sheet.md in full. These facts were verified at file:line level; treat th…",
+      "lastProgressAt": 1784249712490,
+      "tokens": 32880,
+      "toolCalls": 2,
+      "durationMs": 280947,
+      "resultPreview": "{\"domain\":\"reproducibility\",\"domain_summary\":\"The platform's preregistration, trial-count accounting, and HARKing controls are at or above institutional practice: preregs are git-committed before runs with immutable grids, spec changes structurally cannot mutate in place (every re-run is a new committed prereg plus a mandatory trial-ledger increment), and the economic-mechanism requirement is mach…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "judge:data",
+      "phaseIndex": 2,
+      "phaseTitle": "Judge",
+      "agentId": "ab335661acdd7dfea",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249434459,
+      "queuedAt": 1784249432633,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "data",
+      "promptPreview": "You are a judge in an institutional-grade audit of a quantitative options-research platform (research side only — no live trading exists).\n\nSTEP 1: Read the code-verified facts sheet at /private/tmp/claude-501/-Users-charleslyding-Documents-Projects-optionsrr/01d4b9f7-e8a6-473a-be2e-9c6732b88fa6/scratchpad/institutional_facts_sheet.md in full. These facts were verified at file:line level; treat th…",
+      "lastProgressAt": 1784249689955,
+      "tokens": 32479,
+      "toolCalls": 2,
+      "durationMs": 255496,
+      "resultPreview": "{\"domain\":\"data\",\"domain_summary\":\"The platform's general-purpose data infrastructure is at or above institutional practice: a frozen, immutable, PIT-honest lake with byte-stable vendor partitions, a six-dimension pre-declared-threshold audit harness (PASS 34/34, exit=0, defects found and repaired under written data contracts), strong lineage/evidence-chain machinery, and graveyard/ledger retentio…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "judge:governance",
+      "phaseIndex": 2,
+      "phaseTitle": "Judge",
+      "agentId": "a601f58983db6c105",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249463189,
+      "queuedAt": 1784249460712,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "governance",
+      "promptPreview": "You are a judge in an institutional-grade audit of a quantitative options-research platform (research side only — no live trading exists).\n\nSTEP 1: Read the code-verified facts sheet at /private/tmp/claude-501/-Users-charleslyding-Documents-Projects-optionsrr/01d4b9f7-e8a6-473a-be2e-9c6732b88fa6/scratchpad/institutional_facts_sheet.md in full. These facts were verified at file:line level; treat th…",
+      "lastProgressAt": 1784249717988,
+      "tokens": 31752,
+      "toolCalls": 2,
+      "durationMs": 254798,
+      "resultPreview": "{\"domain\":\"governance\",\"domain_summary\":\"On research-governance structure this platform is unusually strong for a solo/agentic shop: preregistration is git-committed before runs, trial accounting is CI-enforced through an append-only monotonic ledger, and promotion runs through a deterministic gate, machine Board, and operator-only squash-merge with no code path from the research loop to the regis…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 9,
+      "label": "judge:multiplicity",
+      "phaseIndex": 2,
+      "phaseTitle": "Judge",
+      "agentId": "a6f9400c2c76e93f5",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249492677,
+      "queuedAt": 1784249490609,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "multiplicity",
+      "promptPreview": "You are a judge in an institutional-grade audit of a quantitative options-research platform (research side only — no live trading exists).\n\nSTEP 1: Read the code-verified facts sheet at /private/tmp/claude-501/-Users-charleslyding-Documents-Projects-optionsrr/01d4b9f7-e8a6-473a-be2e-9c6732b88fa6/scratchpad/institutional_facts_sheet.md in full. These facts were verified at file:line level; treat th…",
+      "lastProgressAt": 1784249777547,
+      "tokens": 32545,
+      "toolCalls": 2,
+      "durationMs": 284870,
+      "resultPreview": "{\"domain\":\"multiplicity\",\"domain_summary\":\"Multiplicity is the platform's most deliberately engineered domain and, on trial accounting and preregistration, it stands above typical institutional practice: a CI-guarded, append-only, monotonic global trial ledger (sole legal writer, HEAD-ancestry/multi-ref belt, durable git ref) and git-committed preregistrations where any spec change is forced to be…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 10,
+      "label": "judge:protocol",
+      "phaseIndex": 2,
+      "phaseTitle": "Judge",
+      "agentId": "ad7c0eb785c9c4547",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1784249535121,
+      "queuedAt": 1784249533589,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "protocol",
+      "promptPreview": "You are a judge in an institutional-grade audit of a quantitative options-research platform (research side only — no live trading exists).\n\nSTEP 1: Read the code-verified facts sheet at /private/tmp/claude-501/-Users-charleslyding-Documents-Projects-optionsrr/01d4b9f7-e8a6-473a-be2e-9c6732b88fa6/scratchpad/institutional_facts_sheet.md in full. These facts were verified at file:line level; treat th…",
+      "lastProgressAt": 1784249810302,
+      "tokens": 32516,
+      "toolCalls": 2,
+      "durationMs": 275181,
+      "resultPreview": "{\"domain\":\"protocol\",\"domain_summary\":\"The platform's front-of-pipeline discipline is unusually strong for a research-only shop: economic hypotheses are code-enforced (fail-loud at three layers, git-committed prereg before any run, immutable threshold grids, re-run = new trial), and execution realism (full quoted-spread crossing plus tiered slippage plus a complete fee schedule from hash-controlle…"
+    }
+  ],
+  "totalTokens": 602504,
+  "totalToolCalls": 90
+}

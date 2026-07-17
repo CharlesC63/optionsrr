@@ -724,3 +724,93 @@ brief) and committed them:
 4. Arming still requires the operator's literal `proceed GATE 4 daily`
    (mine-until-dry semantics per amendment 2). Do NOT arm before the
    triage is presented.
+
+# SESSION-10 HANDOFF (2026-07-16 ~23:30 EDT) — all audits COMPLETE; CONSOLIDATED PLAN written; am-002 v2 STAGED; NOT ARMED
+
+**Bootstrap:** CLAUDE.md session-start reads (items 1-7) →
+optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md →
+**optionsr_logs/CONSOLIDATED_PLAN_2026-07-16.md (THE forward plan — read in
+full)** → this section. Four-probe protocol binds.
+
+## What SESSION-10 produced (all durable, all committed)
+
+1. **Pre-arming methodology triage DONE** (per §SESSION-9 amendment 3): both
+   external audits read; every premise grounded in code by an 8-probe
+   verification workflow (optionsr_logs/audits/CODEBASE_AUDIT_2026-07-16/
+   methodology_verification_8probes.json). Pre-arming list P-1..P-7 presented.
+   Key verified facts: plain BH (not BY) within-grid; PBO implemented but
+   unwired; DSR N = local n_study + generated-family cumulative floor
+   (LOCK-035) — the GLOBAL ledger count is advisory-only; per-trial return
+   series persisted NOWHERE (P-1 fixes); loop runs NO CPCV and NO meta-labeler
+   (R9 t+1 + R10 window embargo cover the active path); fills cross full
+   quoted spread at t+1 (conservative).
+2. **Full-codebase learn+audit 36/36 groups** (954 files digested, 214
+   findings) → repairs R1-R8 triaged into the plan. Artifacts:
+   optionsr_logs/audits/CODEBASE_AUDIT_2026-07-16/ (findings_extract.txt +
+   learn_audit_36groups_full.json — grep the JSON instead of re-reading the
+   tree).
+3. **Institutional-grade audit COMPLETE**: 76 cited criteria across 5 domains
+   judged vs code-verified facts — EXCEEDS 9 / MEETS 19 / PARTIAL 41 / GAP 7.
+   optionsr_logs/audits/INSTITUTIONAL_GRADE_AUDIT_2026-07-16/scorecard.md.
+   Verdict: institutional-grade in structure; gaps = second-order statistics
+   + independent verification (all scheduled in the plan).
+4. **Operator approved the two $0 data tiers**; BOTH external data-edge
+   tracks ran and were reconciled → **LOCK-048_amendment_002 DRAFT v2 staged**
+   (decisions/_staging/). KEY REPO FACT the tracks lacked: raw SMV strikes
+   zips carry vendor iRate/divRate/residualRateData + smoothSmvVol on EVERY
+   row 2007→2026 (strikes_transcode.py:93-101) — the borrow/financing signal
+   is in files we already own. Column ROLES (alpha/control/conditioner/
+   experimental) are binding in the draft; SEC 8-K Item 2.02 mirror solves
+   historical earnings dates at $0; idio_vol is the new anchor family.
+5. **CONSOLIDATED_PLAN_2026-07-16.md** — Phases 0 (operator rulings) / A
+   (pre-arming hardening; Day-1 = P-1, R5, R1, R6, R-8, sigma_trial baseline)
+   / B (data expansion, needs am-002 ratification) / C (arming build per
+   amendment-2 guard, SKIPPED_DRY) / D (DONE-LINE 5 + payoff-transport
+   validation + sigma_trial monitoring) / E (11-item backlog) / F (GATE 5).
+   Includes the open-decisions ledger WITH defaults-if-silent.
+
+## THE FRESH SESSION'S SEQUENCE
+
+1. Bootstrap reads above. git checkout main && git pull --ff-only.
+2. Collect the Phase-0 rulings from the operator: (a) am-002 v2 hand-commit;
+   (b) harden-first vs arm-now + P-4 (DSR-N) + P-5 (BH/BY); (c) regime_v0_1_0
+   registry note. If the operator says "defaults", apply the plan's
+   defaults-if-silent ledger (accept LOCK-035 + document; keep BH + PRDS
+   rationale; exempt-note; ΔOI capped).
+3. Execute **Phase A Day-1** (the ONLY work that must precede the first armed
+   tick): P-1 per-trial persistence, R5 board audits-dir repo-anchor, R1
+   write-scope lint typo fix, R6 R9-restore drop fix, R-8 delisting-mid-hold
+   verification, sigma_trial baseline from the activity ledger.
+4. Phase B (iv_surface v2 + underlying_features + free mirrors with the R9'
+   publication-time rail) in parallel once am-002 is ratified.
+5. Phase C: build P3.1 (launchd + caffeinate, ENABLED/KILL per-turn, flock,
+   amendment-2 guard: skip only on no-coverage-advance AND 3 consecutive
+   zero-novel cycles → SKIPPED_DRY). **Arm ONLY on the operator's literal
+   `proceed GATE 4 daily`.**
+
+## Session-10 gotchas (new)
+
+- The Claude account's monthly usage limit killed 6 subagents mid-workflow
+  once; Workflow resumeFromRunId replayed 30 cached groups free and re-ran
+  the failures cleanly. If a resumed group returns EMPTY, inspect
+  journal.jsonl and force a rerun by perturbing that agent's prompt/label.
+- optionsr_logs/audits/ is git-excluded — commit artifacts with `git add -f`
+  (unchanged SESSION-9 gotcha).
+- **DO NOT run scripts/new_quant.sh smoketest** until R7 lands — its cleanup
+  `rm -rf`'s the ENTIRE quants worktree parent dir.
+- Ship-rule constants currently exist in FOUR places (gates.py canonical +
+  ship_metrics.py + config/ship_rule.yaml [manifest pin MISSING] +
+  .claude/hooks/ship-rule-check.sh). R3 single-sources them — do not add a
+  fifth copy meanwhile.
+- board.py audits_dir is cwd-relative until R5 — launch loop components from
+  the repo root only.
+- registry_guard/trial_manifest_guard CI are trailer-grep honor-system; the
+  real registry firewall is branch protection + CODEOWNERS. chaos-replay.yml
+  invokes a nonexistent script (backlog E8).
+
+## Operator standing items (unchanged)
+
+1. Re-mirror the 83 truncated strike-day zips (re-stamp
+   config/truncated_strike_days.txt in the SAME PR).
+2. Strikes/bars mirror top-ups when data is refreshed (auto re-opens ticks).
+3. GATE 5 squash-merge when the first survivor's promo PR appears.

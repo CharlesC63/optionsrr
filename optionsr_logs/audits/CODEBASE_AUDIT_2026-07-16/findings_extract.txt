@@ -1,0 +1,500 @@
+================================================================================
+GROUP g00 — 5 findings
+[test-gap] conftest.py
+    collect_ignore_glob parks 26 test files including doctrine-enforcing guards unrelated to strategy_005: tests/dashboard/test_import_boundary.py, tests/agents/research/test_dispatch_table.py, tests/sleeves/test_bars.py, tests/sleeves/H2+H3 *_spec.py, tests/data/test_lake_audit.py, tests/data/test_adjusted.py. These are silently uncollected, so their invariants (import boundaries, dispatch table, sleeve specs, lake audit) currently have zero CI coverage; PROGRESS/handoff test counts exclude them.
+[doctrine-drift] optionsr_logs/archaeology/root_scratch/audit_s3_check.py
+    References bucket 'optionsrr-research-lake', not the doctrinal s3://optionsrr-703-research-569016464204. Archaeology scratch, harmless, but a stale bucket name that could mislead if copied.
+[dead-code] optionsr_logs/archaeology/strategy_005/scripts_strategy_005/run_lock_018_gate.py
+    All archaeology scripts in this group import the retired optionsr.strategies.strategy_005_vrp_ic_index package and cannot execute; several also contain pre-LOCK-027 hand-rolled gate/verdict logic (run_lock_018_gate_rerun._hurdle_set_verdict, band_sensitivity_sweep.classify_band_verdict, sensitivity_sweep.summarize_verdict, run_beta_alpha_diagnostic verdict tree). Acceptable only because they are frozen archaeology, not on the research path — any revival must route through lib/afml/gates.py.
+[look-ahead-risk] optionsr_logs/archaeology/strategy_005/scripts_strategy_005/run_lock_018_gate.py
+    The straddle_proxy label source synthesizes seeded paths and injects ~30% flat paths to satisfy num_class=3 — the code itself flags it as the artifact behind the historical DSR=1.0 / Sharpe=12.58 LIVE reports. Correctly deprecated in-file; useful precedent record for why LOCK-027 centralized labeling.
+[other] optionsr_logs/archaeology/strategy_005/src_strategy_005_vrp_ic_index/base_edge_sweep.py
+    close_at_NNpct MTM prices legs with entry-day frozen IVs via Black-Scholes bisection with a silent 0.20 IV fallback on pathological inputs — a silent-fallback pattern the current doctrine would require to fail loud; archaeology only.
+================================================================================
+GROUP g01 — 6 findings
+[dead-code] optionsr_logs/archaeology/strategy_005/src_strategy_005_vrp_ic_index/l1_features.py
+    _pivot_state_from_quant_pivots line 91: condition (close > l1) & (close <= l1) is logically impossible — the intended between-inner-pivots branch never fires (harmless only because state defaults to 0). If this module is ever resurrected, fix to (close > l1) & (close < h1).
+[doctrine-drift] optionsr_logs/archaeology/strategy_005/src_strategy_005_vrp_ic_index/lock_018_gate.py
+    Hand-rolled advancement-hurdle logic (DSR fallback for n<30, PBO, CV PASS thresholds embedded in docstrings) lives outside lib/afml/gates.py. Acceptable as frozen archaeology predating LOCK-027 section 7, but it is a copy-paste landmine: DSR partially delegates to lib but keeps a local small-n hurdle formula.
+[landmine] optionsr_logs/archaeology/strategy_005/src_strategy_005_vrp_ic_index/orats_loader.py
+    Loader (and chain_loader.py) shells out to the ORATS CLI, i.e. vendor api.orats.io on a research-feature path. Archived and unreachable today, but resurrecting any strategy_005 module would violate R8 (research data must come from the research bucket/local mirrors only).
+[landmine] optionsr_logs/build_2026_07_10/purge_ghost_bars.py
+    Delete-then-manifest-splice is non-transactional: if the manifest put_object fails after 44k deletes, sha256 manifest and lake diverge silently (counter to R3 atomic-write spirit). Verify loop uses bare `except Exception: pass`, so a credentials/network error on head_object is miscounted as 'object absent'. One-off, operator-ratified, but hazardous if rerun.
+[landmine] optionsr_logs/handoffs/parked/market_state_producer.py
+    Parked producer hits live ORATS (ORATS_BASE_URL) and UW endpoints, hand-rolls the EDT/EST DST transition instead of zoneinfo (correct only to the hour near the 2am switch), and silently falls back realized_vol_5d -> 0.0 when non-finite (a downstream regime classifier would see fake zero vol). Also `except (UwAuthError, UwRateLimitError, Exception)` swallows everything. Must be reworked before unparking; fine while under optionsr_logs/handoffs/parked.
+[dead-code] optionsr_logs/archaeology/strategy_005/tests_strategy_005/test_subset_audit.py
+    All archived tests import from optionsr.strategies.strategy_005_vrp_ic_index and scripts.strategy_005, namespaces that were moved into archaeology — none of these tests are collectable as-archived. Intentional (provenance snapshot), noted so no one 'fixes' the imports and reanimates the retired strategy without a LOCK.
+================================================================================
+GROUP g02 — 6 findings
+[dead-code] optionsr_logs/handoffs/parked/test_market_state_producer.py
+    Parked tests import optionsr.data.market_state_producer and cite pre-Charter-v2 LOCK-007/LOCK-010; harmless in optionsr_logs but would fail if ever re-collected by pytest since the module is retired.
+[doctrine-drift] scripts/backfill_massive.py
+    Legacy LOCK-014 driver still writes to s3://optionsrr-data-569016464204/historical/massive/ and consumes files.massive.com; superseded by backfill_massive_bars/indices writing the LOCK-045 research lake. Two parallel Massive writers with different destinations invite operator confusion — candidate for retirement or a banner pointing at the M1.x writers.
+[landmine] scripts/compute_ship_metrics.py
+    --mode soft (line ~139) loosens DSR + zeroes cost_bps inside compute_ship_metrics, and §13.9 silently drops unknown CLI args (parse_known_args). A soft-mode report is byte-shaped identically to a hard one; nothing in this CLI stamps the output JSON path or filename with the mode, so downstream consumers must rely on the report's internal mode field — verify promotion tooling rejects mode!=hard.
+[other] scripts/backfill_orats.py
+    empty-response reclassification (line ~859) turns any 200-with-zero-rows into status=stub with exit 0 — a vendor-side silent data gap for an in-coverage ticker/month registers as 'legitimately no data'; only the post-run integrity audit would catch it.
+[test-gap] scripts/audit/build_schema_bible.py
+    Parser introspection is regex-based over pullers.py source (assignment-pattern match); a refactor to helper functions or dict comprehension would silently produce '(derived/computed)' rows in the bible rather than failing — drift test covers raw-key coverage but not the persisted->raw mapping accuracy.
+[other] scripts/audit/probe_orats_endpoints.py
+    Calls the live ORATS API via S_IV OratsClient from a scripts/audit path; legal as one-off audit tooling (not on the research loop path), but it is an api.orats.io reachability that an R8 grep sweep will hit — keep it out of any research-path import graph.
+================================================================================
+GROUP g03 — 6 findings
+[landmine] scripts/lint_quant_write_scope.py
+    FORBIDDEN_PATTERNS protects 'lib/afml/gates.py' — a path that does not exist; the real gate file is src/optionsr/lib/afml/gates.py. A charter whose write_scope is a broad glob like 'src/optionsr/lib/**' passes charter lint (which only prefix-checks scope DECLARATIONS) and this diff lint would then allow a quant commit that edits gates.py, defeating the LOCK-027/LOCK-040 §D4 gate-constants protection. lint_quant_charter.py line 52 carries the same 'lib/optionsr/afml/gates.py' typo as a 'tolerated alias'.
+[dead-code] scripts/eod_backtester_greenlight.py
+    Imports optionsr.strategies.strategy_005_vrp_ic_index (lines 73-89), but src/optionsr/strategies/ now contains only __init__.py and validator.py; the strategy_005 package lives only under optionsr_logs/archaeology/strategy_005/src_strategy_005_vrp_ic_index (verified: ls + find both empty for the src path). The script raises ImportError if run today — orphaned harness from the pre-Charter-v2 strategy_005 era.
+[doctrine-drift] scripts/lint_quant_charter.py
+    Lints quants/<id>/charter.md with YAML frontmatter + prose sections, while lint_quant_write_scope.py and the repo template (quants/_template/charter.yaml.template) use charter.yaml as the LOCK-040 artifact. Two divergent charter formats/loaders under the same LOCK; the md-linter's required-key set (7 keys) also differs from the yaml template schema.
+[other] scripts/log_trial.py
+    _commit_manifest runs 'git add <manifest>' then 'git commit -- <manifest>': if unrelated files are already staged the pathspec-limited commit leaves them staged but any pre-commit hooks run against a HEAD that now includes the trial commit; more practically, commit/push failures exit 0 by design (documented best-effort), so durability depends on the operator noticing the stderr warning — acceptable per docstring but worth knowing.
+[test-gap] scripts/fit_per_ticker_d.py
+    No test exercises _find_d / _load_close_series (tests/quants and tests/registry cover the linters, not the fitter). Bare 'except Exception: continue' in _find_d and in the per-key parquet reads silently skips failures — a systematically failing mlfinpy/adfuller call degrades to 'no d found' warnings rather than failing loud; comment at line 272 hard-codes the '22 current eligible cards are price-based' assumption with no assertion.
+[doctrine-drift] scripts/indicator_verification/truncation_probe.py
+    Docstring and ADAPTERS cover the legacy '9 indicators / 73 sub-parts' layer (top-level optionsr.indicators), which Charter v2 froze for dead-campaign consumers only; the 13 TOS / 8 TSP clean-room layers are not probed here (they have their own truncation tests). Harmless standalone probe but its framing predates LOCK-034.
+================================================================================
+GROUP g04 — 6 findings
+[doctrine-drift] scripts/research/smoke_one_cycle.py
+    Docstring (lines 9-10, 24-26) still says the cycle 'self-promotes to current_paper ONLY' and that promote.py fail-closes live; under R6' (LOCK-030 am-001 A2) promote_fn is the held-record writer and the loop never touches promote.py. smoke_generative_cycle.py line 30 repeats the same stale claim. Prose-only drift; wiring is correct.
+[other] scripts/upload_orats_bulk.py
+    EXPECTED_ZIP_COUNT=4905 while probe_orats_bulk.py hard-HALTs on exactly 4903 zips for the same bulk root — the two inventory constants disagree by 2; whichever is stale will trip warnings/HALT on a re-run.
+[landmine] scripts/sleeve_A/backfill_gex.py
+    _pull swallows ALL exceptions into a bare fail counter (no error type/message logged) — a systematic auth/endpoint failure looks identical to legitimately empty data; also references the retired '23 ETFs' universe in its docstring and hits ORATS live via fetch_orats_gex_real (acceptable only as a one-shot operator backfill, not on the research path).
+[test-gap] scripts/secret_scan.py
+    _SKIP_DIRS excludes the entire data/ directory from scanning, so a key accidentally written into a committed data/ artifact (e.g. a yaml/json under data/) would pass CI secret scan.
+[other] scripts/promote.py
+    TODO(PR-P.2.1.1) at line 102: --verify-artifacts S3 re-hash verification deferred — registry sha256 entries are operator-asserted, never re-verified against the actual S3 bytes.
+[landmine] scripts/regime_validation/causal_audit.py
+    Monkeypatches the private seam features._read_parquet and pins recorded_lightgbm_auc=0.7240908451543279 as a hardcoded literal; silently 'continue's on LinAlg/LightGBM errors per fold, so a mostly-failing run still emits a plausible-looking JSON with few folds (n_folds_used is reported, but nothing halts).
+================================================================================
+GROUP g05 — 7 findings
+[landmine] scripts/zero_dte/backfill_massive_intraday.py
+    --series parser `t, res, mult, span = s.split(':')` cannot parse the docstring's own example `I:SPX:1m:1:minute` (5 fields) — ValueError for any index ticker containing ':'; default series works only because it bypasses the parser.
+[landmine] scripts/zero_dte/verify_capture_fired.py
+    Freshness cutoff hardcodes 09:30 ET = 13:30Z (line 39), true only during DST; in standard time a 13:25Z cutoff accepts runs an hour before the open and misjudges freshness. Minor for a self-test but wrong half the year.
+[doctrine-drift] src/optionsr/agents/broker/errors.py
+    Module + LiveTradingNotEnabled docstrings still say raised 'whenever env is not cert' / 'outside the cert sandbox' — stale vs LOCK-029 amd-1 dual-venue (Alpaca adapter asserts env=='paper'). Docstring-only; enforcement code is correct.
+[other] scripts/zero_dte/run_signal_study.py
+    _append_cemetery silently no-ops when data/cemetery.parquet is absent (FAIL burials dropped without a warning), and the rewrite is a direct to_parquet with no tmp+rename — softer than the R3 atomic posture used elsewhere. Same pattern in run_confluence_study.py and run_delta1_momcont_oos.py/run_nearmiss_oos.py.
+[other] scripts/zero_dte/run_signal_study.py
+    Stage-B cost calibration reads sorted(glob('date=*.parquet'))[0] — the OLDEST capture partition, not the latest; if intentional (first-capture anchor) it is undocumented, and run_confluence_study.py repeats it.
+[other] scripts/warm_marketstate_cache.py
+    Calls provider._load_parquet_table (private method) — cache-warming reaches through the HistoricalMarketStateProvider seam; a rename breaks the script silently until run.
+[look-ahead-risk] scripts/zero_dte/run_excursion_exit.py
+    Top-5 scoreboard cell selection is explicitly post-hoc ('post-hoc selection OK — descriptive'); safe only while outputs stay descriptive — any promotion of these curves into a thesis would be selection-biased. Guarded by comments, not code.
+================================================================================
+GROUP g06 — 6 findings
+[landmine] src/optionsr/agents/regime.py
+    _verify_artifact silently SKIPS sha256 verification when an artifact name is absent from the registry manifest (debug log only), then the bytes are pickle.loads'd. A partially-populated artifact_sha256 block yields unverified pickle deserialization from S3 — should fail loud.
+[landmine] src/optionsr/agents/regime.py
+    Load-bearing invariants (state_map bijection, 4 states, no 'crisis' label at load and at serve) use bare `assert`, which vanish under python -O; the crisis_rule check nearby correctly raises ValueError. Inconsistent enforcement of a safety invariant.
+[landmine] src/optionsr/agents/research/board.py
+    ClaudeBoardReviewer default audits_dir is the RELATIVE Path('optionsr_logs')/'audits' — cwd-dependent, so reports can land outside the repo tree depending on launch dir (contrast risk.py, which rejects relative kill-file paths for exactly this reason). Autoroute daemon watching the repo-rooted audits dir would then miss them.
+[other] src/optionsr/agents/monitor.py
+    LIVE_REGIME_ARTIFACT_KEY hard-coded to regime_v0_1_0 with a standing TODO(regime_v0_2_0); a second regime promote would be silently un-monitored until the glob/live_regime-pointer follow-up lands.
+[other] src/optionsr/agents/broker/risk.py
+    Known-debt (documented in code): position-limit check assumes positions-table symbols share OrderLeg.occ_symbol's space; normalization ownership is deferred to the reconciliation driver. Also all five substantive checks can be operator-disabled, leaving only kill/halt — intentional per null-scaffold doctrine but worth noting.
+[other] src/optionsr/agents/research/auth.py
+    estimate_cost_usd falls back to config/claude_models.yaml pricing only when registry_path is None — callers passing an explicit registry_path (tests/fixtures) get stricter behavior than production; minor asymmetry, cost is best-effort via try_estimate_cost_usd anyway.
+================================================================================
+GROUP g07 — 6 findings
+[doctrine-drift] src/optionsr/agents/research/campaign_runner.py
+    _restore_signal_dates docstring (line ~999) claims an entry with no recorded signal 'drops out of the downstream signal-keyed merge' — but _series does a LEFT join on the PRICED frame, so such a row is kept with _edge NaN->fillna(0.0) and a wrong (entry) date, silently counted as an event with edge 0 rather than dropped. Comment/behavior mismatch on the R9 restore path.
+[look-ahead-risk] src/optionsr/agents/research/campaign_runner.py
+    _next_weekday is holiday-naive: a Friday signal before a Monday holiday 'enters' on the holiday; the chain loader returns nothing and the sim skips the event (conservative — event loss, not leakage), but effective entry lag is inconsistent around holidays. Low severity.
+[landmine] src/optionsr/agents/research/cemetery.py
+    _lifted_ids validates lift retest_condition shape with bare assert statements inside try/except (AssertionError, ValueError) (~line 159). Under python -O the asserts vanish; a malformed condition (e.g. window not a 2-list) then raises uncaught TypeError/IndexError instead of failing safe. Same -O caveat for 'assert spec is not None' in hypothesis.py:_try_generate.
+[other] src/optionsr/agents/research/cemetery.py
+    write_failed_cells stamps s3_certificate_path 's3://optionsr-cemetery/<id>/death_certificate.json' — a bucket/artifact no code in this group writes; looks like a schema-required placeholder pointing at a nonexistent object (stale provenance in an audit column).
+[other] src/optionsr/agents/research/generated_hypothesis.py
+    Imports the private _gap_applies from data_coverage (cross-module private dependency); and data_coverage.windows_fully_covered re-reads/parses the gap YAML a second time just to compute status ('covered' vs 'unknown') — correctness fine, mild coupling/efficiency wart.
+[other] src/optionsr/agents/research/campaign_runner.py
+    Cell p_value semantics differ by path: single-threshold cell.p_value = OOS binom_p; grid cells' p_value = discovery binom_p. Both recorded honestly in metrics, but a consumer comparing p_value across path types would misread — cosmetic inconsistency worth a docstring.
+================================================================================
+GROUP g08 — 6 findings
+[landmine] src/optionsr/agents/research/quant_tools.py
+    _memo_submit pops cemetery_ack from the shared args dict BEFORE execute() writes the audit log entry (line ~520 vs _log_call after handler), so the JSONL tool log's args_sha256/args_preview never records the acknowledged collision ids — a gap against the charter's 'every call logged with arguments' rule and against auditing what a quant acked.
+[doctrine-drift] src/optionsr/agents/research/loop.py
+    Module docstring and step 9 still describe direct 'self-promote to current_paper' via promote_fn; LOCK-030 am-001 (and promotion_bridge in this same group) makes the held-promotion record + operator squash-merge the only registry path. Safety rests entirely on production wiring binding promote_fn to the held-record writer (run_loop_cycle) — the in-file narrative is stale and a naive rewire of promote_fn to scripts/promote.py would bypass am-001.
+[look-ahead-risk] src/optionsr/agents/research/reports.py
+    On the memo path the loop's already-adjudicated BoardOutcome parameter is explicitly ignored ('kept for back-compat; ignored on the memo path') and run_critique re-consults the reviewers — duplicate LLM spend per terminal outcome and the published memo's Board section can diverge from the binding board record the loop acted on.
+[landmine] src/optionsr/agents/research/quant_runner.py
+    _run_quant's try only catches LlmBudgetExceededError/ToolBudgetExceededError; a ToolRefusedError from harness.execute (or any raise outside handler dispatch) propagates through ThreadPoolExecutor.map and crashes the entire spawn_cycle rather than halting one quant. Low probability (API constrains tool names to the provided six) but the allowlist breach the harness is designed to refuse gracefully would take down the cycle.
+[other] src/optionsr/agents/research/memo/critique.py
+    Docstring claims 'the Board is consulted on every cycle now' but LoopConfig.board_on_every_cycle defaults False — minor doc drift that could mislead a future wirer into assuming every-cycle Board is already on.
+[other] src/optionsr/agents/swarm/dispatch.py
+    _LOCK_TTL_HOURS is read from SWARM_LOCK_TTL_HOURS at import time only; env changes after module import are ignored (minor operational surprise for a long-lived dispatcher).
+================================================================================
+GROUP g09 — 7 findings
+[landmine] src/optionsr/dashboard/backend/agents/market_data.py
+    The primary adjusted-bars path is effectively dead: adjusted.load_massive_panel is now a raising stub (strategy_005 archaeologized, adjusted.py:64-73), and _load_panel_tickers catches MassiveLoadError and returns {} (lines 122-135). Every ticker therefore silently falls through to massive_lake raw day_aggs — unadjusted bars with the UnregisteredSplitError guard bypassed — while source labels still advertise 'massive:adjusted' as a possible value. adjusted.py's stated 'fail LOUD at CALL time' contract is swallowed here; a split in the radar universe would poison indicators/RS ranks without any visible error.
+[doctrine-drift] src/optionsr/contracts.py
+    TradingState (lines 198, 207) still says 'IBKR account identifier' / 'Unfilled IBKR orders' — IBKR/ib_async is retired (LOCK-028/034; broker = tastytrade/Alpaca). Descriptions only, but this is the mypy-strict contract file.
+[doctrine-drift] src/optionsr/contracts.py
+    HypothesisSpec.sleeve_id description (line 225) says 'One of the 12 strategy sleeves' — the 12 chart-timeframe sleeves were retired by Charter v2 (LOCK-034); rosters are now the 4 H0-H3 books.
+[other] src/optionsr/agents/swarm/spawn.py
+    Real-spawn path launches the Popen BEFORE queue.claim (lines 41-61): if claim raises (AlreadyClaimedError/GuildMismatch), the Lead process is already running against an unclaimed order, and the order stays 'queued' for a second spawn attempt. The guild lock in spawn_lead partially mitigates, but lock and claim are separate artifacts.
+[other] src/optionsr/agents/swarm/launcher.py
+    spawn_lead writes the forensic session log to the cwd-relative Path('optionsr_logs/swarm') (line 349) while everything else resolves via _REPO_ROOT/_MAIN_REPO_ROOT; invoked from a non-root cwd the log lands elsewhere or errors. Also the guild lock is never released by code here (relies on scripts/swarm/clear_stale_locks.py).
+[test-gap] src/optionsr/data/audit/d4_validity.py
+    _sample_tickers (line 249) takes the first N alphabetically sorted manifest tickers, unlike d1/d3 which use the sanctioned stratified_sample from types.py — d4's validity verdicts are drawn from an alphabetically biased (numeric/A-prefix heavy) slice of the lake, weakening the 'stratified, endpoints pinned' sampling doctrine the sibling dimensions declare.
+[look-ahead-risk] src/optionsr/dashboard/backend/agents/radar.py
+    Low severity/by design: RS percentiles and range position are trailing-window only (causal); no look-ahead found in the dashboard compute path. Recorded as verified-clean rather than a defect.
+================================================================================
+GROUP g10 — 7 findings
+[doctrine-drift] src/optionsr/data/historical/_orats_base.py
+    ORATS_BASE_URL='https://api.orats.io/datav2/' is hard-coded in an importable src/optionsr/data module (likewise api.unusualwhales.com in uw_darkpool.py). Under the R8 rail (no module reachable from the research path may reference vendor endpoints) these data-layer clients are a boundary case: they are backfill/ingest clients but live inside optionsr.data, importable by research code. cli.py imports them lazily, which limits exposure, but nothing structurally prevents a research module from importing fetch_orats_cores_summaries and hitting the vendor directly.
+[landmine] src/optionsr/data/historical/_orats_base.py
+    _write_parquet_s3 swallows terminal S3-upload failure (logs ERROR, returns without raising). cmd_backfill then counts the task [OK] with its row count and can exit 0 even though nothing reached S3 — a silent-fallback that should fail loud (the local /tmp staging copy is the only artifact). Contrast: the deprecated uw_darkpool.py's own _write_parquet_s3 raises on failure.
+[doctrine-drift] src/optionsr/data/historical/__init__.py
+    Stale docstring: cites LOCK-012 buckets optionsrr-orats-569016464204 / optionsrr-data-569016464204 and 'IBKR equity bars'; cli.py states those split buckets were deleted 2026-07-04 (LOCK-045 am-003 canonical research bucket), and IBKR is retired doctrine. Same stale bucket paths appear in orats_cores.py/orats_gex_real.py/proxy docstrings.
+[other] src/optionsr/data/historical/orats_gex_real.py
+    _iter_days loops every CALENDAR day (weekends/holidays included) issuing one /hist/strikes GET each — ~40% of calls burn vendor quota on guaranteed-empty days; no R4-style code-enforced budget on this backfill path (spend is only bounded by the date range). Also the ORATS token rides as a query-string param, so any URL-level logging would capture it (redaction depends on loggers never printing params).
+[dead-code] src/optionsr/data/historical/orats_gex_proxy.py
+    _s3_key helpers in orats_gex_proxy.py and orats_darkpool_proxy.py are defined but never called (keys built inline in the fetch functions). SUMMARIES_ENDPOINT and _parse_summaries_rows in orats_cores.py are kept only for test-mock compatibility, documented as such. All in deprecated modules — low risk, but confirms these files are frozen legacy.
+[other] src/optionsr/data/historical/orats_cores.py
+    _parse_rows back-compat shim intentionally omits the /100 percent->decimal conversion that _parse_cores_rows applies; any non-test caller using it on live /hist/cores payloads would store IV 100x too large. Docstring flags it, but nothing at runtime prevents misuse.
+[other] src/optionsr/data/audit/d5_recon.py
+    Doctrine-consistent but note-worthy: the median gate 0.1%->0.25% (stkpx_vs_massive_close) and both run-2/run-3 re-scopes of stkpx_spotpx_consistency and split_registration are POST-measurement re-declarations. They are loudly documented in-code with physical justification and the corruption p99 gates unchanged — audit-honest, but they are precedent for relaxing a pre-declared gate after a FAIL.
+================================================================================
+GROUP g11 — 8 findings
+[landmine] src/optionsr/data/marketstate/historical_provider.py
+    _trading_days hardcodes only 2024 US holidays (_US_HOLIDAYS_2024); get_range over any other year treats holidays as trading days, yielding spurious per-day misses/NaNs (compute_volspread_history NaN on e.g. 2025-07-04). Fine for PR-Q.4 tests, wrong as a general iterator.
+[doctrine-drift] src/optionsr/data/uw.py
+    Vendor endpoint https://api.unusualwhales.com lives in src/optionsr/data (also massive.py api.massive.com, uw_gex.py, intraday.py). These are capture/live clients, but they sit in the same package as research read paths and are importable from research code — R8 compliance rests entirely on the allowlist tests (tests/test_lake_access_allowlist.py), not on package structure. Worth confirming the allowlist covers data/massive.py and data/intraday.fetch_uw_ohlc.
+[doctrine-drift] src/optionsr/data/historical/uw_gex.py
+    Docstring cites cache bucket s3://optionsrr-data-569016464204 while code uses OPTIONSRR_RESEARCH_BUCKET; historical_provider.py and vix_slope.py docstrings likewise cite stale bucket names (optionsrr-orats-/optionsrr-data-569016464204). Doc-only drift vs the lib/buckets constant.
+[landmine] src/optionsr/data/query_lake.py
+    check_freshness floor is midnight ET of the deadline business day: a last_sync_at at 00:01 of that day passes the SLA even though it cannot contain that day's prior-EOD data written later; the '>= floor' check is weaker than the stated 'must contain yesterday's EOD by 08:30 ET' contract.
+[dead-code] src/optionsr/data/query_lake.py
+    In stocks()/indices() the `if not frames:` empty-frame branch is unreachable — the year loop always appends (a missing S3 key raises inside _read_parquet instead). Missing-year partitions therefore fail loud rather than returning the typed empty frame the code implies.
+[look-ahead-risk] src/optionsr/data/universe.py
+    resolve_liquid_chain_universe freezes membership as-of discovery-window end across discovery AND OOS — residual liquidity-momentum bias. Disclosed by design (P1.4 / MASTER_PLAN K49 standing debt); recorded here so downstream sweeps do not double-flag it as an unknown.
+[other] src/optionsr/data/intraday.py
+    load_massive_store silently drop_duplicates(keep='last') on read while load_intraday fails loud on duplicates in the merged frame — dedup-on-read of overlapping month partitions is by design, but a corrupt single partition with internal dups is silently collapsed before the integrity check can see it.
+[test-gap] src/optionsr/data/marketstate/_cache.py
+    _maybe_evict calls _total_bytes() (full rglob+stat) once per eviction-loop iteration — O(N^2) file stats on a large cache; LRU JSON is also read/rewritten whole on every get() touch. Correctness fine, but no test covers behavior at the 20GiB ceiling with many files.
+================================================================================
+GROUP g12 — 5 findings
+[look-ahead-risk] src/optionsr/indicators/tos/swing_levels.py
+    Metadata series swing_high_pivot/swing_low_pivot place the pivot price at the PIVOT bar k, which is only known 100 bars later; docstring warns 'not for trading at k' but nothing prevents a feature-surface consumer treating them as causal columns. Primary swing_high/swing_low latches are safe.
+[doctrine-drift] src/optionsr/indicators/momentum_continuation.py
+    Legacy port intentionally deviates from the TOS source (task-brief tightening: 1.3x vol/20-bar VA/strict hist sign vs PH<=5/VA(50)/>=0) while the tos/ port follows the original — same class name MomentumContinuation in both layers with different math; safe only while the legacy layer stays frozen to dead-campaign consumers.
+[dead-code] src/optionsr/indicators/hi_lo_pro.py
+    Entire legacy layer (hi_lo_pro, quant_pivots, ready_aim_fire, reversal_signals, squeeze_ultra, ten_x_bars, momentum_continuation) is superseded by tos/; kept intentionally for Strategy 005/006 dead-campaign parity per tos/__init__ docstring — dead-by-design, not orphaned.
+[other] src/optionsr/indicators/tos/ready_aim_fire.py
+    _sc_machine NaN branch carries prev sc unchanged instead of applying the Min(0,.)/Max(0,.) clamp — self-documented as an arbitrary choice ('to avoid guessing'); only affects warmup bars, but is an acknowledged parity ambiguity vs TOS.
+[other] src/optionsr/indicators/tos/hilo_elite.py
+    ob_os_band docstring says '(#OB levels above top) minus below (bottom)' but code computes only the count of OB thresholds strictly below SlowD (0..15 staircase) — doc/code mismatch, cosmetic.
+================================================================================
+GROUP g13 — 5 findings
+[doctrine-drift] src/optionsr/ingest/massive/__init__.py
+    Docstring pins target bucket s3://optionsrr-data-569016464204/... but paths.py actually uses OPTIONSRR_RESEARCH_BUCKET (703-research). Stale bucket reference in doc only; code is correct.
+[landmine] src/optionsr/ingest/massive/pullers.py
+    pull_day_aggregates classifies missing-file via substring match on exception text ('404'/'NoSuchKey'/'Not Found' in str(exc)) instead of botocore error codes — a transient error whose message contains '404' would be misreported as FileNotFoundError (skipped day) rather than retried/raised.
+[landmine] src/optionsr/indicators/tos/true_momentum_score.py
+    _true_momentum silently falls back to week_id=np.arange(n) when the index is not a DatetimeIndex — every bar becomes its own 'week', reintroducing exactly the per-bar cadence over-smoothing bug the docstring says was fixed. Should raise instead of silently degrading.
+[other] src/optionsr/indicators/tsp/flow_panel.py
+    flow_panel_from_uw / dark_pool_levels_from_uw perform live UW pulls from inside the indicators layer. Documented as discretionary-support data displays (fail-loud, no lake table exists), but they are importable from research-side code; R8 safety rests on nothing on the research path calling them — no guard beyond convention.
+[other] src/optionsr/ingest/massive/pullers.py
+    MASSIVE_INDEX_NAMESPACE env var silently changes vendor↔universe ticker mapping at runtime; a stray env value would mis-map every index symbol with no warning.
+================================================================================
+GROUP g14 — 7 findings
+[doctrine-drift] src/optionsr/ingest/massive_indices/config.py
+    source endpoint defaults to vendor host https://files.massive.com (line 79) and source.py routes creds through the legacy vendor puller — asymmetric with massive_bars, which was retrofitted (P1.1/R8) to default to the own-bucket mirror with vendor mode explicit-only. If the M1.2 indices ingest counts as research-path-reachable, this is an R8 violation; at minimum it drifts from the bars package's stated doctrine.
+[other] src/optionsr/ingest/orats/pullers.py
+    Hardcoded vendor endpoint _ORATS_V1_BASE=https://api.orats.io/data/ (line 558) plus ORATS_BASE_URL import; module is the (per schemas.py comment) 'retired REST driver' ingest side, not the research read path, but it remains importable and R8 audits keying on api.orats.io will hit it.
+[landmine] src/optionsr/ingest/massive_bars/ingest.py
+    _is_forbidden (line 63) classifies entitlement-skip by free-text substring ('403'/'AccessDenied'/'Forbidden') on the exception message — the same file's _get deliberately uses structured Error.Code to avoid exactly this; a throttle/other error whose text contains '403' would be silently skipped as an entitlement day. ingest_indices (massive_indices/ingest.py line 215) repeats the pattern.
+[landmine] src/optionsr/ingest/massive_indices/ingest.py
+    ingest_indices swallows every non-403 source exception per day (partial_failures counter, warning log, continue) and returns success — a systemic failure (bad creds, wrong bucket) yields an empty-but-successful run; no fail-loud threshold, contrasting with orats' CorpActionsPullError fail-loud doctrine.
+[landmine] src/optionsr/ingest/orats/universe.py
+    DEFAULT_UNIVERSE_PATH is the relative Path('config/universe_v2.yaml') — cwd-dependent, unlike massive_bars/massive_indices configs which resolve _REPO_ROOT from __file__; load_universe called from a non-repo-root cwd raises FileNotFoundError (or worse, reads a different file).
+[other] src/optionsr/ingest/orats/iv_surface.py
+    run_ticker's empty-strikes branch (line 705) appends to record.months_absent without the duplicate check the missing-file branch has (line 698); repeated resume over an empty month duplicates entries in the done record. Cosmetic (list, not a counter).
+[other] src/optionsr/ingest/massive_bars/ingest.py
+    Year done-marker payload records report.partitions_written, which is cumulative across all years processed in the run, not the year's own count — marker content is misleading as evidence, though it is only an existence flag functionally.
+================================================================================
+GROUP g15 — 7 findings
+[doctrine-drift] src/optionsr/pipeline/ship_metrics.py
+    compute_ship_metrics hand-rolls a four-metric pass/fail verdict with locally hard-coded thresholds (auc 0.55, path_ic 0.04, dsr 0.95/0.5-soft, sharpe 1.0, lines 325-334) instead of importing SHIP_* constants from lib/afml/gates.py. Predates/parallels LOCK-027 section 7 (which names the 0DTE engine), but it is a live duplicated-threshold surface: a future re-calibration in gates.py would silently not propagate here or to config/ship_rule.yaml (a third copy consumed by promotion/gate.py).
+[look-ahead-risk] src/optionsr/pipeline/walk_forward.py
+    No t1-based purging (explicit TODO phase-9, line 205): PurgedCPCV uses only an index-percentage embargo (default 0.01). R10 requires embargo >= max label horizon; nothing enforces embargo_pct*n_rows >= vert bars, so overlapping triple-barrier labels can leak train/test at fold boundaries when label horizon exceeds 1% of the dataset.
+[doctrine-drift] src/optionsr/lib/persist.py
+    Module docstring (line 3) says mirrors go to s3://optionsrr-data-569016464204/research_mirror/ but the code uses OPTIONSRR_RESEARCH_BUCKET (optionsrr-703-research-569016464204 via lib/buckets.py). Stale doc only; code is correct per LOCK-045 am-003.
+[other] src/optionsr/pipeline/labels.py
+    n_pt/n_sl/n_vert (lines 289-291) are counted from label sign, not the barrier column: a vertical-barrier exit with nonzero return gets label +/-1 and is counted as pt/sl. pt_touch/sl_touch columns use barrier correctly, so the report's barrier-hit counts silently disagree with the written data semantics.
+[landmine] src/optionsr/pipeline/backfill.py
+    Universe guard pins config/universe.yaml (line 111) while config/universe_v2.yaml exists (LOCK-033 universe expansion pending); a ticker in the v2 universe but not v1 would be rejected by the phase-8 backfill harness — verify which file is canonical before reusing this harness.
+[other] src/optionsr/pipeline/ship_metrics.py
+    _read_meta_ret reads the union of all label_names under _labels/ and merges validate=one_to_one; if a second label_name is ever written for the same (ticker, as_of), the merge raises. Acknowledged as PoC-only in comments — fail-loud, not silent, but a phase-9 landmine.
+[test-gap] src/optionsr/lib/afml/gates.py
+    No gap in gates itself (tests/afml/test_gates.py exists); noting the seam: promotion/gate.py DSR uses '<= dsr_min' strict-greater fail while ship_metrics.py uses '< dsr_threshold' — a DSR exactly equal to 0.95 passes the pipeline verdict but fails the promotion gate. Boundary inconsistency between the two non-canonical verdict surfaces.
+================================================================================
+GROUP g16 — 6 findings
+[doctrine-drift] src/optionsr/signals/S_IV/client.py
+    Hardcodes https://api.orats.io and S3 bucket optionsrr-orats (not the research bucket). S_IV is importable from the research chain (sleeves->signals); R8 forbids vendor endpoints reachable from the research path. The compute functions are payload-pure so live fetches are avoidable, but the endpoint reference lives in the sleeve package itself — verify the R8 forbidden-endpoint linter carves this out intentionally.
+[other] src/optionsr/signals/S_GEX/_common.py
+    Docstring says f7 uses the flip crossing 'nearest to current spot', but zero_gamma_flip returns the FIRST low-to-high cumulative-GEX crossing regardless of spot; with multiple crossings f7's distance can be computed against a far flip. Doc/impl mismatch.
+[landmine] src/optionsr/signals/S_IV/f5b.py
+    Silent scale heuristic: values in (1.0,1.5] are clamped to 1.0 as '0-1 outliers', >1.5 divided by 100. A genuine 0-100 percentile of e.g. 1.4% would be clamped to 1.0 instead of 0.014 — ambiguity resolved silently rather than failing loud.
+[look-ahead-risk] src/optionsr/sims/zero_dte_study/regime.py
+    vol_tercile_cuts computed from the FULL sample then applied to all sessions (in-sample dependence). Explicitly declared descriptive-only with exported as-of cuts, so acceptable, but any future gating use of vol_bin would inherit look-ahead.
+[other] src/optionsr/sims/zero_dte_study/confluence.py
+    delta1_table silently falls back to 252 events/yr annualization when entry_et is absent from the events frame — a silent fallback that changes Sharpe scale; upstream always supplies entry_et today, so latent only.
+[other] src/optionsr/sims/zero_dte_study/scoreboard.py
+    Imports private helpers _b/_f/_cross_up/_cross_down from triggers.py — cross-module private coupling; a triggers refactor would break the scoreboard without a public-API signal.
+================================================================================
+GROUP g17 — 9 findings
+[other] src/optionsr/sims/zero_dte_study/stage_b.py
+    load_prior_eod_smile makes LIVE ORATS API pulls (ORATS_BASE_URL via data/historical/_orats_base) from inside src/optionsr/sims — a vendor endpoint reachable from study code. Docstring cites an operator final ruling (bounded pulls, cached, ORATS-only), but this is the one R8-adjacent vendor path in the group; confirm the 0DTE study is formally outside the research-loop path.
+[landmine] src/optionsr/sims/zero_dte_study/tier_f.py
+    in_power_window = hour >= 15 AND minute >= 30 is wrong for any hour > 15 with minute < 30 (e.g. 16:05 -> False despite being past 15:30). Compare the correctly-structured in_charm computation on the line above (line ~550).
+[landmine] src/optionsr/sims/zero_dte_study/tier_f.py
+    daily_forward_scorecard darkpool else-branch sets available = (dp_df is not None and not dp_df.empty): when dp_df is non-empty but spot is None, available=True while levels=() and note says 'unavailable' — inconsistent availability flag.
+[other] src/optionsr/sims/zero_dte_study/tier_f.py
+    compute_signed_delta_notional docstring says it returns a timestamp-indexed Series but the code returns sdn.values (ndarray); callers compensate ('caller indexes by timestamp') — doc drift only.
+[landmine] src/optionsr/sims/zero_dte_study/structure_pnl.py
+    load_crossed_cost_model indexes sorted(glob)[0] on data/capture/zero_dte/{chain,spot} — raises bare IndexError with no message if capture files are absent, and silently uses the earliest capture date regardless of staleness.
+[other] src/optionsr/sims/zero_dte_study/stage_b.py
+    Fail-soft smile cache: an empty ORATS response is cached as an empty parquet, so all future runs silently skip that expiry's events (returns None) with no re-probe; documented as 'reported' but the skip count only shows up as reduced n_events.
+[dead-code] src/optionsr/sleeves/A2/__init__.py
+    11 retired-sleeve packages (A2, A_195, B1, B3, D, I39, I78, M, MR, QB, _0DTE) are empty __init__ stubs — importable no-op namespaces kept post-Charter-v2; harmless but pure placeholders.
+[other] src/optionsr/sleeves/A/campaign.py
+    Docstring self-reports a known CPCV limitation: PurgedCPCV purges positionally with fixed-fraction embargo, cross-ticker concurrency NOT purged — recorded in REPORT, worth remembering when reading Sleeve-A DSR claims.
+[look-ahead-risk] src/optionsr/sims/zero_dte_study/triggers.py
+    _turtle short_fire = low < prior chan20_lo fires on the SAME bar whose low breaches (uses shift(1) channel so it is causal at bar close, but an intraday breach is treated as an end-of-bar event) — consistent with the frozen prereg table, flagged for awareness only.
+================================================================================
+GROUP g18 — 7 findings
+[doctrine-drift] src/optionsr/sleeves/_regime/train.py
+    On gate PASS, main() auto-invokes scripts/promote.py --slot current_paper (line ~802) unless --no-upload/--skip-promote is passed. Promotion is operator-only per LOCK-030 am-001; this pre-LOCK-030 code path lets a training run register current_paper without operator action. It goes through promote.py, but the default-on autonomy is drift.
+[landmine] src/optionsr/sleeves/_regime/train.py
+    TrainResult.__post_init__ comment says 'min for agreement (the floor matters there)' but gate_pass_agreement actually uses agreement_mean (line 110). Code/comment contradiction on a gate decision; also GATE_* constants 'mirror spec.yaml' by hand — no assertion pins them equal, so spec/code can drift silently.
+[look-ahead-risk] src/optionsr/sleeves/_regime/lightgbm_twin.py
+    LOCK-006 CPCV validates against GaussianHMM.predict (full-sequence Viterbi smoothing) labels — state at t uses bars t+1..T — while the deployed server decodes single-obs argmax. causal_decode.py exists as audit tooling acknowledging the mismatch, but the shipped gate metrics are still computed on the smoothing decode.
+[landmine] src/optionsr/sleeves/_regime/features.py
+    VIX parquet reads swallow ALL exceptions with bare 'except Exception: pass' (lines 319-323); docstring claims failures 'surface as a warning' but nothing is logged. Also the spot-column fallback chain includes spot_gamma_strike — if the production cores parquet ever loses 'close', x1 silently computes from a GEX-strike proxy instead of failing loud.
+[landmine] src/optionsr/sleeves/_regime/train.py
+    run_cpcv silently drops folds on hmmlearn ValueError/LinAlgError, degenerate log-lik floor (-10 nats), small folds, and LightGBM errors; gates aggregate over survivors with no minimum-fold-count check — a run where e.g. 5/28 folds survive still yields a PASS-eligible mean (fold count only reported in the card, not gated).
+[dead-code] src/optionsr/sleeves/_common/sim_helpers.py
+    CostModel.mid_cap_half_spread_cents is loaded from costs.yaml but never used — half_spread_dollars routes everything non-mega-cap to the large-cap tier (acknowledged in docstring, but the field is dead).
+[test-gap] src/optionsr/sleeves/_regime/train.py
+    No tests in this group (or evident elsewhere in tests/afml) for the train.py orchestration path — gate verdict aggregation, degenerate-fold skipping, promote invocation, and the coverage object.__setattr__ hack on a frozen-style dataclass are all untested load-bearing logic.
+================================================================================
+GROUP g19 — 4 findings
+[doctrine-drift] tests/agents/research/test_board.py
+    write_auto_promotion_record / 'AUTO-PROMO-*.md' naming predates LOCK-030 am-001 operator-only promotion. Verified it only writes a hash-logged markdown record (board.py has no registry write path), so behavior is compliant — but the name invites confusion that the loop can promote. Cosmetic rename candidate.
+[landmine] tests/agents/broker/test_sizing.py
+    test_reader_uses_packaged_fixture_by_default pins that ReconciliationAccountReader silently falls back to a shipped $100k fixture equity when state.db is missing (it does log broker.sizing.fixture_fallback). Sizing against fabricated equity is a soft fail-open; consider whether paper-mode should hard-fail instead of fixture-fallback.
+[test-gap] tests/agents/research/test_campaign_runner_coverage.py
+    Coverage tests only exercise the iv_fcst_ratio_coverage_end attr key even when the trigger column is iv_pctile_1y — no test that a coverage_end attr for a different column/dataset is picked up, so a hardcoded attr-key lookup in the runner would pass unnoticed.
+[other] tests/agents/research/memo/test_composer.py
+    Snapshot regen path (UPDATE_SNAPSHOTS=1) writes into the repo tree from a test; benign but is the one write-outside-tmp_path escape hatch in the group.
+================================================================================
+GROUP g20 — 5 findings
+[look-ahead-risk] tests/agents/research/test_campaign_runner_r9_entry_shift.py
+    R9 t+1 shift is pinned as holiday-NAIVE weekday arithmetic (docstring calls it the convention): a Friday signal before a Monday holiday would 'enter' on a non-trading day. Not look-ahead, but a mild execution-realism gap the tests codify rather than flag.
+[other] tests/agents/research/test_loop.py
+    Loop tests assert an auto-promotion path (slot=current_paper, initiated_by=research_loop, AUTO-PROMO record). Under LOCK-030 am-001 operator-only promotion this is legal only if the wired promote_fn is a bridge (promo branch/PR), never a direct registry write — the seam here is a stub, so the constraint is enforced elsewhere (tests/registry/test_promote_loop_rejection.py, group g28); no violation observed in this group but the invariant is not testable from these files alone.
+[test-gap] tests/agents/research/test_cemetery_lifts.py
+    test_committed_operator_files_integration_pin reads live committed repo files (data/cemetery.parquet, config/data_coverage.yaml, retest_queue.md) with a frozen as_of=2026-06-12: it will flip red the moment the operator's harvest PR closes the seeded gaps — an intentional tripwire, but a repo-state-coupled test that will need a coordinated update in that PR.
+[other] tests/agents/research/test_generated_hypothesis.py
+    test_generated_text_is_never_executed uses a fixed global sentinel /tmp/pwned_by_gen_049 (not tmp_path); parallel test runs on shared hosts could collide. Cosmetic only.
+[other] tests/agents/research/test_campaign_runner_grid.py
+    Byte-identical pins embed float reprs (e.g. 0.050000000000000044 in the system-seam pin, exact JSON key order) — deliberate regression armor but fragile to any numpy/pandas float-formatting change; a failure here means 'behavior changed', not necessarily 'bug'.
+================================================================================
+GROUP g21 — 5 findings
+[test-gap] tests/contracts/test_contracts.py
+    First-run golden auto-write: if a golden file is deleted (or never committed for a new contract), the schema test regenerates it and PASSES with only a warning — schema drift can slip through by deleting the golden in the same PR. Consider failing in CI when a golden is absent.
+[dead-code] tests/agents/test_monitor.py
+    _agent_with_fixture (line ~74) is defined, docstring says it returns a MonitorAgent, but it actually returns the fixture Path and is never called by any test — dead helper with a misleading docstring.
+[other] tests/agents/research/test_retest_queue.py
+    test_committed_seed_queue_parses_and_is_pending_today asserts both seeded gaps (EDGE-01/EDGE-13) are OPEN against the live config/data_coverage.yaml — a legitimate harvest PR that closes either gap will break this test; it must be updated in the same PR (intentional coupling, but a known future red).
+[other] tests/dashboard/test_import_boundary.py
+    Runtime boundary check documents that importing optionsr.data.adjusted pulls the retired strategy_005 package via eager __init__ re-exports (side-effect import of pipeline.labels -> io.labels_writer). Not a violation here, but a live coupling of the dashboard/data path to archaeology-era strategy_005 code worth untangling.
+[other] tests/dashboard/test_config.py
+    DEFAULT_RADAR_TICKERS is pinned equal to the retired 22-ETF CHAIN_UNIVERSE (LOCK-048 D2/P0.4 documented decision, not drift) — when the universe expansion (pending LOCK-033) lands, this pin forces a conscious divergence decision.
+================================================================================
+GROUP g22 — 3 findings
+[test-gap] tests/data/historical/test_backfill_massive.py
+    TestResolveCredsPriorityOrder (lines ~587-700): every test monkeypatches resolve_massive_s3_creds with a local reimplementation of the expected fallback logic, then asserts against the patch — the REAL SM>env>.env priority code in optionsr.ingest.massive.pullers is never executed. The 'required test #3' is effectively tautological.
+[landmine] tests/data/audit/test_d5_recon.py
+    Lines 25-43: must register an in-memory sys.modules stub for optionsr.strategies.strategy_005_vrp_ic_index.massive_loader BEFORE importing optionsr.data.adjusted — confirms the data layer (adjusted.py) still transitively imports a strategies-layer module that archaeology moved out of src (acknowledged 'strategy_005 import fix' work item; also an import-chain inversion: data -> strategies).
+[test-gap] tests/data/historical/test_backfill_massive.py
+    test_fetch_exception_marks_day_skipped asserts only n_ok == 0 (n_fail/n_skip not asserted), so a silently-swallowed day-level error is indistinguishable from a correctly logged skip — a silent-fallback risk in the driver would pass this test.
+================================================================================
+GROUP g23 — 5 findings
+[test-gap] tests/data/historical/test_orats_gex_real.py
+    TestUrlPattern.test_request_uses_query_string_token_not_auth_header (line ~293-327) never actually asserts token is in query params or that no Authorization header is set — the body ends with a comment admitting the check is not performed. The PR-P.0.6 502 regression guard for the auth-header axis is effectively vacuous; only the companion tradeDate-param test has real assertions.
+[test-gap] tests/data/historical/test_uw_gex.py
+    test_http_404_skips_date asserts `len(df) <= 2`, which is always true — it does not verify that the 404 date was actually skipped (should assert len(df) == 1 or check which date survived).
+[doctrine-drift] tests/data/historical/test_orats_cores.py
+    _make_three_endpoint_mock is a shim that silently ignores the summaries payload because production moved to two endpoints (dailies + cores), yet class/test names and docstrings still describe a 'three-endpoint join' and assert 'iv30d must be populated from summaries' while values actually come from cores. Misleading naming; tests pass only because cores and summaries fixtures carry identical values.
+[other] tests/data/historical/test_orats_base.py
+    Tests codify that _write_parquet_s3 swallows all S3 upload failures (returns None after 3 attempts, ERROR log only). Deliberate local-durability design with recovery command, but nothing upstream is tested to check the return/failure — a backfill run can report exit 0 while some partitions never reached S3 unless the operator runs the upload recovery command.
+[other] tests/data/historical/test_orats_lake.py
+    CHAIN_UNIVERSE is asserted at exactly 22 legacy ETFs — this is intentionally the retired-universe write-protection list (LOCK-048 D2/P0.4), not a live universe; not drift, but any reader treating CHAIN_UNIVERSE as a membership gate elsewhere would be.
+================================================================================
+GROUP g24 — 5 findings
+[doctrine-drift] tests/data/test_massive_indices_config.py
+    Indices ingest config still pins the vendor endpoint https://files.massive.com/flatfiles as source, while bars config was migrated to the own-bucket mirror per R8/P1.1 (source_endpoint=''). Ingest is write-side, but if indices are re-ingested during the frozen-data research phase this is an R8-adjacent asymmetry worth a ruling.
+[doctrine-drift] tests/data/test_massive_bars_config.py
+    Docstring says '2016-06-20 entitlement floor' but the test asserts cfg.floor_date == date(2016, 7, 5) (own-bucket mirror first day), while paths.LAKE_FLOOR remains 2016-06-20 (test_massive_bars_paths.py). Two floors coexist; the stale docstring invites confusion.
+[test-gap] tests/indicators/test_hi_lo_pro.py
+    TOS parity tests (here and test_momentum_continuation.py) are permanently skipped — operator CSV fixtures never delivered — and their docstrings/marker paths reference the retired libs/optionsr_core layout. The >99% parity acceptance bar is unverified for these two indicators.
+[other] tests/data/marketstate/test_historical_provider_cache_hit.py
+    Marketstate provider tests pin the legacy historical/{ticker}/{src}/yyyy=/mm= key shape, while the bars/indices lakes moved to LOCK-045 flat by-ticker keys — the two key conventions coexist in the same bucket; fine today but a migration hazard.
+[other] tests/data/test_lake_conventions.py
+    Live s3-marked test depends on the archived Strategy-005 massive_loader module (optionsr.strategies.strategy_005_vrp_ic_index) and notes other tests install an in-memory stub of it — fragile cross-test coupling on an archaeology module.
+================================================================================
+GROUP g25 — 5 findings
+[test-gap] tests/indicators/test_quant_pivots.py
+    All five legacy TestParityVsTOS suites (quant_pivots, ready_aim_fire, reversal_signals, squeeze_ultra, ten_x_bars) skip permanently: fixtures like spy_daily_quant_pivots.csv were never delivered, and docstrings reference the retired path libs/optionsr_core/... — the parity acceptance thresholds have never actually run.
+[doctrine-drift] tests/indicators/test_ready_aim_fire.py
+    Legacy-layer test file (and its four parity siblings) cites source paths under libs/optionsr_core/src/optionsr_core/indicators/, a directory layout that no longer exists (code lives in src/optionsr/indicators/). Stale @pytest.mark.parity metadata.
+[dead-code] tests/indicators/tos/test_momentum_reversal.py
+    Line 144: 'assert res.metadata["upper_band"].iloc[4] < high.iloc[4] if False else True' is a vacuous always-True assertion (and high is a list, so .iloc would fail if the guard were removed) — the intended band-pierce check is never exercised.
+[look-ahead-risk] tests/indicators/tos/test_swing_levels.py
+    Not a defect — positive note: SwingLevels' causal deviation from the look-ahead TOS original is explicitly pinned by a per-bar truncation test and recorded in params['causal_deviation']; daily default lf=lb=100 implies a 100-bar confirmation lag consumers must account for.
+[other] tests/indicators/test_regime_axes.py
+    regime_axes.gamma() is a pinned unavailable stub (source 'not_yet_available'); trend/vol/skew degrade to available=False on None/short inputs — silent-unavailability by design, callers must check .available or an axis silently drops out of the composite.
+================================================================================
+GROUP g26 — 3 findings
+[test-gap] tests/indicators/tsp/test_kde_support_resistance.py
+    test_min_separation_enforced_within_side ends with 'assert found_multi or True' — vacuously true; min_separation_atr enforcement is effectively untested (only distinctness of published levels is checked, and even that is waived).
+[other] tests/indicators/tsp/test_ma_lines.py
+    Documented quirk: with custom sma_band, metadata keys keep conventional names (e.g. 'sma_32' holds SMA(5)) — potential downstream confusion if a consumer trusts the key name for the length.
+[other] tests/indicators/tos/test_truncation_invariance.py
+    Both truncation suites check only 4 cut points (400/560/720/899); CUTS[-1]=N-1 truncates nothing (acknowledged in-suite for QuantPivots vacuity guard). Adequate but a leak confined to bars <400 or between cuts would pass; interior-cut anchor guard exists only for QuantPivots variants.
+================================================================================
+GROUP g27 — 6 findings
+[doctrine-drift] tests/quants/test_lint_quant_charter.py
+    Charter format split: this suite lints quants/<id>/charter.md (YAML frontmatter + prose sections) while test_lint_quant_write_scope.py and CLAUDE.md (LOCK-040) reference quants/<id>/charter.yaml. Two lint scripts target two different charter files for the same quant — verify both artifacts are intentional and kept in sync, else write_scope enforcement could read a stale/absent charter.yaml while the .md passes lint.
+[other] tests/pipeline/test_ship_metrics.py
+    Ship-rule thresholds (0.55/0.04/0.95/1.0, soft-mode 0.5/cost 0) are asserted against compute_ship_metrics and separately against promotion/gate + config/ship_rule.yaml. Audit lens says gate constants live ONLY in lib/afml/gates.py (LOCK-027 §7); tests do not establish that ship_metrics.py / promotion/gate.py import those constants from gates.py rather than hard-coding — source readers (g15) should confirm the seam.
+[landmine] tests/registry/test_log_trial.py
+    Fixture docstring documents that log_trial.py's HEAD-ancestry/regression-belt guard degrades to 'tolerate, proceed' when git calls fail (non-git dir). Silent-fallback: outside a git checkout the anti-regression belt for the trial manifest is a no-op — acceptable for tests, but worth confirming the production path can never legitimately run outside the repo.
+[test-gap] tests/integration/__init__.py
+    tests/integration/ contains only an empty __init__.py — no integration tests exist despite the package being scaffolded.
+[dead-code] tests/pipeline/test_stubs.py
+    File contains zero tests (intentional placeholder after PR-H..L replaced all stubs); harmless but could be deleted.
+[look-ahead-risk] tests/pipeline/test_walk_forward.py
+    Anchor #2 explicitly verifies PurgedCPCV does index-window percentage embargo, NOT t1-based purging (PR-K §13.3). With 30-min label horizons on 1-min bars this is fine, but if label horizons ever exceed the embargo row-band the split leaks — R10 (embargo >= max label horizon) is enforced only by convention here, not by the splitter.
+================================================================================
+GROUP g28 — 4 findings
+[test-gap] tests/scripts/test_backfill_orats_redaction_full.py
+    TestInstallRedactionFilterWrapsHandlers.test_root_handlers_wrapped mutates the global root logger (adds a StreamHandler if none, wraps ALL root handlers with RedactingFormatter) and never restores it — cross-test pollution: every later test in the session logs through RedactingFormatter. The e2e test does remove its capturing handler but leaves other handlers wrapped.
+[landmine] tests/runtime/test_regime_node.py
+    TestLatency gates warm-cache median <5ms with a hard assert — timing-based test can flake on loaded CI runners; also TestLoader pins live repo state (models/registry.yaml must carry current_paper.regime_v0_1_0 with a 6-entry sha256 block), so any registry churn (e.g. Charter v2 'every v2 system begins at RESEARCH' cleanups) breaks the suite.
+[doctrine-drift] tests/registry/test_log_trial_durability.py
+    Tests confirm log_trial swallows git commit AND push failures (exit 0) — durability of the count then rests solely on the local manifest + activity ledger event until a later commit; documented behavior (persist.trial_commit_failed), but it is a silent-continue on the evidence chain worth knowing about.
+[other] tests/registry/test_promotion_manifest_parity.py
+    scripts/promote.py deliberately duplicates the promotion-manifest schema rather than importing optionsr.* (standalone-by-design); this parity test is the ONLY guard against drift — constants equality + round-trip. If new required fields are added, both files and this test must move in the same PR.
+================================================================================
+GROUP g29 — 5 findings
+[test-gap] tests/scripts/test_run_loop_cycle.py
+    Line 480: `rows[-1]['cid'] == 'CYCLE-ERR-' or rows[-1]['cid'].startswith('CYCLE-ERR-')` — the equality branch is subsumed by startswith; effectively one weak assertion, harmless but sloppy.
+[other] tests/scripts/test_pullers_query_modes.py
+    TestPerDayHoliday404Resilience locks in silent per-day 404 skipping in fetch_month: a genuine missing trade date is now indistinguishable from a holiday (deliberate PR-Q.2.5 regression fix, but it is a test-enforced silent fallback with no per-day skip telemetry asserted).
+[other] tests/scripts/test_compute_ship_metrics.py
+    §13.9 lock asserts unknown CLI args are SILENTLY dropped (test_unknown_args_tolerated) — a typo'd flag on the ship-metrics CLI (e.g. --strictt) passes rc=0; contradicts fail-loud doctrine but is explicitly pinned by spec.
+[other] tests/scripts/test_log_redaction.py
+    Module-level _load_mod()+_install_redaction_filter() mutate the process-global root/httpx/botocore loggers at import time and never uninstall; cross-test-suite logger pollution (acknowledged as 'adds another filter instance if called again').
+[other] tests/signals/S_GEX/conftest.py
+    Group boundary: S_GEX package has conftest + fixtures but its test_client/test_features files fall in another partition group — no gap in this group itself.
+================================================================================
+GROUP g30 — 5 findings
+[dead-code] tests/signals/S_IV/conftest.py
+    orats_vcr fixture (and CASSETTES_DIR) is defined but never consumed by any test in S_IV — same for uw_vcr in S_NETP/S_SM conftests; all client tests use MockTransport instead. Harmless but stale scaffolding; conftest also references tests/signals/S_IV/record_fixtures.py as the re-record path (unverified here).
+[test-gap] tests/sims/zero_dte_study/test_no_handrolled_gates.py
+    Tripwire _GATE_VALUES={0.95,0.04,0.55} omits the Sharpe>1.0 threshold from the four-metric ship rule (1.0 is likely too common a literal to scan safely, but a hand-rolled `sharpe > 1.0` gate elsewhere in src would not trip this test).
+[other] tests/signals/S_SM/test_features_compute.py
+    test_f13_top_n_one docstring documents that select_top_leaders ranks members by trade count BEFORE the ticker filter — a member heavy in other tickers can displace a ticker-specific leader. Documented, not look-ahead, but a known behavioral quirk of f13.
+[other] tests/signals/S_GEX/test_client.py
+    Snapshotter failures are asserted to be fully silent across all four UW sleeve clients (S_GEX/S_NETP/S_SM). Since UW is capture-dependent with no historical API (CLAUDE.md), a persistently-failing snapshotter loses capture data with no test-pinned alerting path — intentional contract, but a data-loss landmine if the S3 sidecar breaks quietly.
+[test-gap] tests/sims/zero_dte_study/test_oos_trial.py
+    TestGate assertions compare r.delta1_net_sharpe > 1.0 and r.delta1_dsr > 0.95 with literals inside the test — fine (tests are outside the src tripwire scope), but if gate constants ever change in lib/afml/gates.py these tests will pin the old values rather than referencing the named constants (test_nearmiss_oos.py, by contrast, imports BH_FDR_Q from gates).
+================================================================================
+GROUP g31 — 5 findings
+[landmine] tests/sleeves/S_FLOW_meta/conftest.py
+    SyntheticUWReplayClient seeds RNGs via Python hash() over str-containing tuples (_rng_for and synthetic_close_path use hash((ticker, as_of.isoformat(), axis, seed))). Python str hashing is salted per-process, so the 'pinned seed 20260519' is NOT deterministic across processes unless PYTHONHASHSEED is fixed; the >=30/>=30 class-balance guard and downstream degenerate-fold sentinel can flake or silently sample a different fixture per run. Verify pytest/CI pins PYTHONHASHSEED, or reseed via a stable digest (e.g. zlib.crc32/sha256 of the key).
+[landmine] tests/strategies/test_charter_validator.py
+    test_verify_raises_on_unpinned_file_in_charter_dir and test_verify_raises_on_hash_drift write into the real checked-in feature_registry/strategy_charter/ (create a file; rewrite a pinned charter's bytes) with try/finally cleanup. A hard kill mid-test or parallel (xdist) run leaves the repo with a drifted pinned charter or stray file — hash-pinned governance artifacts mutated by tests should use tmp_path fixtures instead.
+[doctrine-drift] tests/sleeves/_regime/test_train.py
+    The regime train orchestrator's PASS path auto-fires _register_via_promote (promote.py) from train.main — a code path from a training run to a models/registry.yaml write. Promotion is operator-only (LOCK-030 am-001); acceptable only if train.py is strictly an operator-invoked script and unreachable from the autonomous research loop. Worth confirming against src/optionsr/sleeves/_regime/train.py's invocation surface.
+[doctrine-drift] tests/sleeves/H3/test_squeeze_ultra_e2e.py
+    Fixture docstrings in all three system e2e suites (raf_full, weekly_wires, squeeze_ultra) still say 'the other 21 universe tickers are a cache miss' — stale reference to the retired 22-ETF universe now superseded by liquid_chain policy (the tests themselves inject universe_resolver={'SPY'} correctly). Comment-only drift.
+[test-gap] tests/sleeves/H3/test_squeeze_ultra_truncation.py
+    squeeze_ultra and raf_full truncation suites use only 4 fixed interior cuts; weekly_wires later added transition-inclusive cuts plus a per-component (discrete-leg) planted look-ahead test after discovering fixed cuts are vacuous for binary legs. squeeze_ultra's binary trend_alignment and raf_full's discrete exhaustion ladder have the same blind spot — the improved harness was never backported.
+================================================================================
+GROUP g32 — 7 findings
+[landmine] .github/workflows/chaos-replay.yml
+    Workflow invokes scripts/chaos_replay.py which is absent (four-probe verified: ls exact path, find basename, grep chaos_replay in src/tests/scripts all empty except the workflow). Quarterly cron + workflow_dispatch will fail at 'Run chaos replay' and open a chaos-regression issue for a nonexistent script.
+[doctrine-drift] tests/swarm/test_allowlists_match_claude_md.py
+    Parity check is one-way: it asserts CLAUDE.md globs exist in the YAML but never that YAML allows are limited to CLAUDE.md+carveouts. guild_allowlists.yaml carries un-audited extra allows (.github/**, .claude/hooks/**, scripts/swarm/**, docs/architecture/** for lead-platform; terraform/** for lead-infra; src/optionsr/broker/** for lead-runtime; universal tests/**) despite CLAUDE.md claiming 'any drift ... fails CI'.
+[doctrine-drift] .claude/hooks/ship-rule-check.sh
+    Hard-codes the four ship-rule thresholds (0.55/0.04/0.95/1.0) in awk, duplicating constants that LOCK-027 says live ONLY in src/optionsr/lib/afml/gates.py; a gates.py change would silently diverge from this prompt gate.
+[doctrine-drift] .claude/hooks/quant-charter-check.sh
+    Lints quants/<id>/charter.md, but CLAUDE.md/LOCK-040 and quant-write-scope-check.sh define authority via charter.yaml (template is charter.yaml.template). The .md-pattern hook can never fire for real charters.
+[dead-code] tests/strategies/test_strategy_005_card_runtime_consistency.py
+    All 12 strategy_005 test files in this group import retired modules (optionsr.strategies.strategy_005_vrp_ic_index, scripts/strategy_005 — both absent, code lives under optionsr_logs/archaeology). Intentionally parked via conftest collect_ignore_glob (PR-CLEAN-002/003), so zero coverage but no collection error.
+[test-gap] tests/swarm/test_smoke_lead_a_dispatch.py
+    Seven 'smoke dispatch' files (lead a/b/c/infra/platform/platform_dispatch/runtime) are bare 'assert True' placeholders providing no coverage while their names imply per-guild dispatch smoke tests.
+[other] .claude/hooks/progress-required.sh
+    When the session-start marker is missing, any PROGRESS.md touched within the last 8h satisfies the stop gate — a prior session's update can mask a no-trace session.
+================================================================================
+GROUP g33 — 10 findings
+[doctrine-drift] config/massive_indices_lake.yaml
+    source.endpoint is https://files.massive.com (vendor) with bucket 'flatfiles' — unlike massive_bars_lake.yaml, which was redirected to the own research bucket per R8 (endpoint: ""). If the indices ingest path is reachable from research, this config violates R8's no-vendor-endpoint rule; at minimum it drifts from the bars-lake bucket-only doctrine and lacks the R8 annotation.
+[doctrine-drift] config/ship_rule.yaml
+    Claims to be 'sole source of truth for promotion thresholds' (LOCK-018) and carries the four-metric constants, while CLAUDE.md/LOCK-027 §7 says gate constants live ONLY in lib/afml/gates.py. Two anointed homes for the same numbers = silent-divergence risk; needs a parity test or a superseded banner.
+[doctrine-drift] config/costs.yaml
+    broker.name is 'ibkr' with the full IBKR tiered commission schedule; IBKR/ib_async were retired by LOCK-028 (live=tastytrade, paper=Alpaca). The cost model applied at backtest/paper/live still prices the retired broker.
+[landmine] .github/workflows/registry_guard.yml
+    Enforcement is a grep for a 'Signed-off-by: promote.py' commit-message trailer — any author can hand-add the trailer to a manual registry.yaml edit and pass CI. Same weakness in trial_manifest_guard.yml. Firewall is honor-system, not cryptographic.
+[test-gap] .github/workflows/ship-rule.yml
+    When data/_features is absent (always true in CI checkout) the job exits 0 with warnings, so the four-metric check is vacuously green on every PR; real-data runs deferred to a 'phase-9 scheduled job (#27)' that per this sweep's evidence has not shipped.
+[look-ahead-risk] optionsr_logs/build_2026_07_10/arm_d1_once.sh
+    Armed cycle's RESEARCH_OOS_END=2025-05-31 overlaps the recorded structural blind window 2025-05-01..2025-06-30 (config/data_coverage.yaml open gaps for summaries/iv_fcst_ratio) — the final OOS month of that arming ran on data where legacy IV triggers cannot fire (historical script; noting for evidence-trail honesty).
+[other] optionsr_logs/pr-q.4.1/driver.sh
+    Does 'aws s3 rm --recursive' on each ticker's summaries prefix before re-backfilling — destructive lake rewrite predating the R3 atomic/immutable-write doctrine; if reused as a template it contradicts R3.
+[doctrine-drift] pyproject.toml
+    Import-linter Contract 2 still names the 12 retired chart-timeframe sleeves (A, A_195, ... M) as live modules, and the FUGU retirement plan phases (sleeve/strategy_005/swarm archival) remain unexecuted — retired code is still importable on the research path pending the LOCK-042/034 cleanup PRs.
+[plan-drift] models/registry.yaml
+    regime_v0_1_0 remains at current_paper (promoted 2026-05-20, pre-Charter-v2) while LOCK-034 reset 'every v2 system begins at RESEARCH'; if the regime model is exempt as infrastructure, no LOCK note in the registry says so.
+[dead-code] config/feature_slots.yml
+    References strategies (001, 005 ship_ready, 012) whose charters were closed as historical by LOCK-034 and whose strategy_005 code is slated for archival in the FUGU plan; status fields (ship_ready/planned) are stale relative to the all-RESEARCH reset.
+================================================================================
+GROUP g34 — 9 findings
+[landmine] scripts/new_quant.sh
+    Line 233 smoketest cleanup runs rm -rf on "$(dirname "${WORKTREE_ROOT}")" — that is the whole ~/Documents/Projects/optionsrr-quants/ directory, which would wipe every OTHER quant's worktree if any exist when a smoketest runs.
+[landmine] scripts/new_quant.sh
+    Smoketest cleanup does `git reset --hard HEAD^` on main (line 230): destroys any uncommitted operator working-tree/staged changes present when the script runs, not just the registry commit.
+[doctrine-drift] scripts/new_quant.sh
+    Header says smoketest id is "_smoketest" (line 22) but code checks QUANT_ID == "smoketest" (line 98); "_smoketest" can never pass ID_REGEX (^[a-z]...). Also the ERR rollback trap is skipped in smoketest mode (line 116), so a mid-run smoketest failure leaves branch/worktree/registry-commit debris.
+[doctrine-drift] scripts/new_quant.sh
+    VALID_CLASSES omits "operator" although CLAUDE.md/LOCK-040 define four authority classes (deterministic, hybrid, llm_advisory, operator) — possibly intentional (operator is not a quant) but undocumented in the script.
+[doctrine-drift] src/optionsr/signals/S_IV/spec.yaml
+    feeds_strategy_sleeves lists A, A_195, A2, B1, D, M — all 12 chart-timeframe sleeves were retired by Charter v2 (LOCK-034); spec still presents them as live consumers. Stale doctrine reference.
+[look-ahead-risk] src/optionsr/signals/S_IV/spec.yaml
+    R8 exposure to verify: base_url https://api.orats.io/datav2/ declared in a config under src/optionsr/signals/ — if any research-path module loads these specs or their clients, this is a vendor-endpoint reference on the research path. Same applies to the five UW specs (api.unusualwhales.com). The specs are canonical live-client declarations, so compliance hinges on the research loop never importing signals/*/client.py.
+[doctrine-drift] src/optionsr/sleeves/S_FLOW_meta/config.yaml
+    References the "Full 113-ticker universe" and config/universe.yaml signal_eligibility_defaults — pre-LOCK-033/LOCK-048 universe language; drifted from the liquid_chain policy the v2 SystemSpecs use.
+[test-gap] tests/hooks/test_guild_check.sh
+    Case 6's "ok" branch does not increment the pass counter (it runs in a subshell and only echoes), so the summary undercounts passes by one; correctness of the exit code is unaffected since only fail is checked.
+[other] src/optionsr/sleeves/_regime/spec.yaml
+    artifacts_uri points at s3://optionsrr-703-research-.../_regime/v0.1.0/ with an inline note that the predecessor models bucket was deleted 2026-07-04 and artifacts require re-materialization — the registered regime bundle may currently be un-fetchable until re-materialized.
+================================================================================
+GROUP g35 — 6 findings
+[doctrine-drift] feature_registry/cards/f1.yaml
+    ticker_scope 'ALL_40_UNIVERSE' appears on all ~99 cards, but the universe expanded (121 per_ticker files, config/universe_v2.yaml, v2 charters use liquid_chain over 8,000+ chain-bearing tickers). Stale 40-name scope token never updated after LOCK-033/universe-policy amendment.
+[dead-code] feature_registry/per_ticker/AAPL.yaml
+    All 121 per_ticker files are identical empty stubs (frac_diff/calibration/regime_tags all {}), pinned universe_version v1-2026-05, last_updated 2026-05-17, never populated in ~14 months — either populate via pipeline or note as intentionally deferred; also tagged v1 while universe_v2.yaml exists.
+[doctrine-drift] feature_registry/feature_cards/strategy_005_vrp_ic_index.yaml
+    Operational card still says status: paper while the canonical charter (strategy_charter/strategy_005) is status: deprecated (LOCK-026 DOUBLE-RED); card also omits confluence_weights (Patch 6) which the charter carries. Header rule 'charter wins' mitigates, but the card was never re-synced after LOCK-026.
+[other] feature_registry/cards/f1.yaml
+    f1/f2 internal inconsistency: description says z-score of ATM 30d call/put IV change, but lineage cites ORATS cVolu/pVolu (VOLUME fields, 'call volume proxy'). Ambiguous provenance for two S_IV features; verify against src/optionsr/signals/S_IV/f1.py before relying on the card.
+[look-ahead-risk] feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml
+    Disclosed (not hidden) data-peek: realized score distribution observed before the 2026-06-12 grid amendment; mitigations (n_study=5 deflation, BH-FDR, largest-surviving-threshold, untouched disjoint OOS leg) recorded in the amendment record. Informational — matches the trial-consuming-act accounting.
+[other] feature_registry/cards/b3_ensemble__gate_sector_breadth.yaml
+    Card notes reference 'Universe: spec-target 150-200 + 11 sector ETFs' — OptionsR carry-forward universe text conflicting with the card's own ALL_40_UNIVERSE ticker_scope; stale provenance prose.

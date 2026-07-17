@@ -10294,3 +10294,235 @@ of the research methodology committed to optionsr_logs/. HANDOFF §SESSION-9
 amendment 3 directs the fresh session: full audit triage (pre-arming
 hardening vs post-arming backlog vs no-action-with-rationale) BEFORE the
 GATE 4 ack is acted on. Session closed.
+
+## 2026-07-16 — SESSION-10 OPEN — bootstrap done; both external audits read; code-verification fan-out launched (pre-arming triage in flight)
+
+Fresh-session takeover per §SESSION-9 amendment 3. Bootstrap complete:
+main clean/up-to-date; CLAUDE.md session reads 1-7 done (state: current_live
+empty; current_paper = regime_v0_1_0 only; all v2 systems RESEARCH; latest
+LOCK change = LOCK-030 am-001 operator squash-merge promotion). Binding
+directive + HANDOFF §SESSION-9 (all 3 amendments) re-read. Both external
+methodology audits read IN FULL. Key tension found: Perplexity Q3 says the
+1% embargo is adequate IFF purging operates on full label spans; Consensus
+Q3 says size embargo to horizon (40-60d) — resolution depends on what
+lib/afml CPCV actually does. Launched an 8-agent verification workflow
+(wt7qmth5l) grounding every audit claim in code with file:line evidence
+(four-probe on absences): CPCV purge/embargo, DSR inputs (N, moments,
+Var[SR]), gates.py constants + BH-vs-BY, PBO/CSCV presence, fill/mark/cost
+model, trial-ledger semantics, A1 memo/prereg contents, meta-labeler
+status. NEXT: synthesize triage (pre-arming vs post-arming vs no-action),
+present pre-arming list with effort estimates. NO arming — operator's
+literal `proceed GATE 4 daily` still required.
+
+## 2026-07-16 — SESSION-10 (cont., fresh session) — audit triage COMPLETE; pre-arming list presented; awaiting operator harden-vs-arm ruling
+
+Prior session ended mid-verification; this session re-ran the fan-out fresh
+(workflow wf_4697f6e7-732, 8/8 probes returned, four-probe on all absences).
+Verified facts that settle the audits:
+
+- **BH not BY** — plain Benjamini-Hochberg at `lib/afml/gates.py:101-124`
+  (`thresh = q*(rank/m)`, c(M)=1), applied WITHIN one campaign's grid only.
+- **PBO/CSCV implemented, zero production callers** — `lib/afml/pbo.py`
+  (AFML §11.3, tested) is called by nothing in the loop/gate/A1; the campaign
+  path builds NO CPCV splits (per-config OOS slices needed to feed it).
+- **DSR N ≠ the global ledger** — `deflated_sharpe(trial_count=n_study)`
+  where n_study = 1 or len(grid), raised for GENERATED edges only to the
+  cumulative generated-family configuration count (LOCK-035 Option A,
+  `loop.py:545-569`). The global `trial_manifest.json` count (n=16) is
+  advisory LLM-prompt context ONLY — never fed to DSR. Amendment-2's
+  "rising bar" brake binds the quant-army/generated path, NOT curated
+  re-runs or retest re-entries (each re-run = +1 global N, local DSR N).
+- **Per-trial return series persisted NOWHERE** — campaign artifacts store
+  counts/p-values only; activity ledger has 4dp SR per trial (joinable by
+  cid); `deflated_sharpe(trial_sharpes=)` empirical-sigma hook exists but
+  no production caller passes it; ONC/effective-N absent (four-probe).
+- **CPCV purges positionally** (no t1 label spans — TODO(phase-9) at
+  `walk_forward.py:205`; symmetric 1%-of-rows embargo) — but the LOOP runs
+  no CPCV at all: R9 t+1 entry (exempt set EMPTY) + R10 window inequalities
+  (`windows.py`, fail-LOUD, embargo ≥ max label horizon both seams) cover
+  the active path. Perplexity Q3's condition fails code-side but is moot
+  for arming; Consensus Q3's horizon-sized embargo is exactly R10.
+- **Fills conservative, coupling broken** — entries cross the FULL quoted
+  spread at t+1 (long@ask/short@bid) + tiered half-spread + fees; exits
+  cross the exit-date chain; multi-leg = sum-of-legs. Signal(t)/fill(t+1)
+  decoupled. Spread-stress harness absent. H1/H2/H3 sims model no stops
+  (hold-to-expiry) — the stop-fill-leakage class doesn't apply; 0DTE
+  study's net_stopfill convention is separate (H0 data-blocked).
+- **No meta-labeler fires in the loop** — every campaign is a PRIMARY-ONLY
+  post-cost evaluation (the audits' #1 ask is already the operating mode);
+  340-feature/calibration/AUPRC/hyperparam-trial concerns are bound to
+  future ML activation, not arming. Mechanism statement code-enforced.
+- **Governance nit** — `config/ship_rule.yaml` claims a LOCK-018 hash-pin
+  in `lock_manifest.txt`; grep shows NO such manifest entry (pin absent).
+
+Triage presented to the operator: PRE-ARMING candidates P-1 persist
+per-trial evidence arrays (~0.5d, no LOCK), P-2 wire PBO report-only
+(~1d, no LOCK — manual §0/§5.8 already mandate it for promotion),
+P-3 prereg/A1 pin completion + early-assignment known-debt flag (~2-4h),
+P-4 DSR-N semantics ruling (0 or ~0.5d + LOCK-035 amendment),
+P-5 BH→BY or documented PRDS rationale (~2h + LOCK-027 amendment, or 0),
+P-6 optional one-off leakage probes (~0.5d), P-7 stage the ship_rule.yaml
+manifest pin (minutes, hand-commit). Post-arming backlog and no-action
+rationales in the session presentation. NO ARMING — operator's literal
+`proceed GATE 4 daily` still required (amendment-3 sequence honored).
+
+## 2026-07-16 — SESSION-10 (cont. 2) — full-codebase learn+audit sweep (30/36 groups); consolidated plan presented; data-edge briefs written; institutional audit blocked on spend limit
+
+Operator directives mid-session: (1) audit plan + codebase + RESEARCH_COMPLETE
+and create a plan; (2) audit data/indicator sufficiency + alt-data by cost +
+write Perplexity(Wiley)/Claude(Consensus) co-work prompts; (3) perform an
+institutional-grade deep research audit of the research side.
+
+- 36-group full-source read+audit workflow (wf_d2a2c80d-f42): 30/36 groups
+  complete (830 py files partitioned ~6k lines/group; every file read in
+  full). g29-g33 + g35 (tests/signals+sleeves+strategies, CI yamls part,
+  feature_registry cards) FAILED on the account MONTHLY SPEND LIMIT —
+  resumable via resumeFromRunId (30 groups cached). Artifacts persisted:
+  optionsr_logs/audits/CODEBASE_AUDIT_2026-07-16/ (full JSON + findings
+  extract + the 8-probe methodology verification JSON).
+- Top NEW findings (repair queue, full list in findings_extract.txt):
+  (R1) scripts/lint_quant_write_scope.py FORBIDDEN_PATTERNS protects the
+  nonexistent path 'lib/afml/gates.py' (real: src/optionsr/lib/afml/gates.py)
+  — gates.py edit-protection hole vs LOCK-027 §7 / LOCK-040 D4; same typo in
+  lint_quant_charter.py:52; plus charter.md-vs-charter.yaml lint split.
+  (R2) root conftest.py collect_ignore_glob parks 26 test files incl.
+  doctrine guards (import-boundary, dispatch-table, lake-audit, sleeve
+  specs) — zero CI coverage for those invariants.
+  (R3) ship-rule thresholds duplicated in 3 places (gates.py canonical;
+  pipeline/ship_metrics.py hard-codes incl. soft-mode DSR 0.5;
+  config/ship_rule.yaml consumed by promotion/gate.py; boundary mismatch
+  <= vs < at DSR=0.95 exactly; ship_rule.yaml manifest pin MISSING).
+  (R4) sleeves/_regime/train.py auto-invokes promote.py --slot
+  current_paper on gate PASS by default — pre-LOCK-030-am-001 autonomy
+  drift. (R5) research board.py audits_dir is cwd-relative (launchd arming
+  hazard for the autoroute watcher); loop.py stale self-promote narrative.
+  (R6) campaign_runner._restore_signal_dates keeps no-signal rows with
+  edge fillna(0.0) + wrong date instead of dropping (doc/behavior
+  mismatch on the R9 path). (R7) new_quant.sh smoketest cleanup rm -rf's
+  the ENTIRE quants worktree parent dir + broken smoketest trigger regex
+  — DO NOT run new_quant.sh smoketest until fixed. Plus: quant_runner
+  ToolRefusedError crashes whole spawn_cycle; memo path re-consults
+  reviewers (duplicate LLM spend, memo/board divergence);
+  true_momentum_score silent week_id fallback; regime.py unverified
+  pickle when sha absent + bare asserts; various stale-bucket/IBKR/12-
+  sleeve doc drift (contracts.py descriptions); massive_indices ingest
+  still defaults vendor endpoint (R8 asymmetry, write-side).
+- Data-edge co-work briefs WRITTEN (uncommitted):
+  optionsr_logs/DATA_EDGE_BRIEF_perplexity_wiley_2026-07-16.md and
+  optionsr_logs/DATA_EDGE_BRIEF_claude_consensus_2026-07-16.md.
+- Institutional-grade Consensus deep-research fan-out: BLOCKED by the
+  monthly spend limit; literature-anchored preliminary scorecard delivered
+  in-session (AHM-2019 protocol + AFML standards vs code-verified facts).
+- Consolidated plan presented (Phase A hardening P1-P7+R1..R6 ~3-4d;
+  Phase B arming build per amendment-2 guard semantics; Phase C DONE-LINE
+  5; Phase D post-arming backlog; Phase E GATE 5). NO ARMING — literal
+  `proceed GATE 4 daily` still required. Operator actions pending: raise
+  spend limit to resume 6 reading groups + run institutional deep
+  research; harden-first vs arm-now ruling.
+
+## 2026-07-16 — SESSION-10 (cont. 3) — spend window reset; sweep COMPLETE 36/36 (954 files, 214 findings); $0 data options approved + LOCK-048 am-002 staged; institutional audit in flight
+
+- Operator approved the two $0 data tiers ("lets go with these options for
+  now"). STAGED: decisions/_staging/LOCK-048_amendment_002_DRAFT_derived_
+  chain_features_and_free_mirrors.md — A1 ten iv_surface v2 columns with
+  pinned estimators (rr25/bf25/smile_curv/iv_rv_gap/vol_spread/net_gamma_oi/
+  d_oi_net/os_ratio/event_kink+implied_move/borrow_proxy), A2 free-source
+  mirror set (FRED/CBOE/FINRA/EDGAR) with the NEW R9' publication-time rail
+  (event_date vs published_at; reader-enforced), A3 pre-declared validation +
+  alias/multiplicity registration. Awaits operator hand-commit.
+- Usage window reset; sweep resumed and COMPLETED 36/36 (954 files digested,
+  214 findings). Artifacts updated in optionsr_logs/audits/
+  CODEBASE_AUDIT_2026-07-16/ (learn_audit_36groups_full.json + regenerated
+  findings_extract.txt). Notable NEW findings from the final 6 groups:
+  registry_guard/trial_manifest_guard CI are trailer-grep honor-system (real
+  firewall = branch protection + CODEOWNERS); ship-rule.yml CI vacuously
+  green (data/_features absent in CI); config/ship_rule.yaml claims
+  sole-source vs LOCK-027 gates.py-only (4th constants copy in
+  .claude/hooks/ship-rule-check.sh) -> folded into repair R3;
+  costs.yaml still prices retired IBKR broker (conservative vs Alpaca paper;
+  LOCK-005 amendment post-arming); chaos-replay.yml invokes a NONEXISTENT
+  script; guild-allowlist parity test is one-way (YAML carries un-audited
+  extra allows); quant-charter-check.sh lints charter.md while authority is
+  charter.yaml (folds into R1); pyproject import-linter Contract 2 still
+  names 12 retired sleeves (FUGU retirement phases unexecuted);
+  models/registry.yaml regime_v0_1_0 current_paper predates the Charter-v2
+  all-RESEARCH reset (needs LOCK note or ruling); PYTHONHASHSEED-dependent
+  test fixtures (S_FLOW_meta); charter-validator tests mutate real pinned
+  charters; weekly_wires' improved planted-lookahead harness never
+  backported to squeeze_ultra/raf_full discrete legs; feature_registry
+  hygiene batch (ALL_40_UNIVERSE stale scope, 121 empty per_ticker stubs,
+  strategy_005 card status desync).
+- Institutional-grade audit workflow (wf_39200099-c1b) COMPLETE: 5 domains
+  (AHM-2019 protocol, BLdP multiplicity, SR 11-7 governance, data/PIT,
+  reproducibility), 76 cited criteria judged against the code-verified
+  facts sheet. TALLY: EXCEEDS 9, MEETS 19, PARTIAL 41, GAP 7. Artifacts:
+  optionsr_logs/audits/INSTITUTIONAL_GRADE_AUDIT_2026-07-16/ (scorecard.md
+  + full_criteria_and_verdicts.json). EXCEEDS cluster: prereg/mechanism
+  enforcement, trial registry, spec-change accounting, cost realism,
+  cemetery retention. The 7 GAPs: (1) Lucky-Factors incremental-
+  contribution testing vs the accepted set (campaigns adjudicated
+  standalone); (2) effective-N under correlation (known, = P-1/Phase D);
+  (3) no per-hypothesis backtest-method selection / synthetic-data
+  testing; (4) no independent replication-from-artifacts step before
+  promotion; (5) delisting/terminal-return convention undefined for
+  mid-hold delistings (NEW — verify sim behavior, R-8 ~2-4h); (6)
+  parametric look-ahead for LLM-generated hypotheses (Glasserman-Lin
+  class: the LLM may 'remember' pre-cutoff history — NEW; mitigation =
+  post-model-cutoff subsample reporting in A1 + the recent OOS window);
+  (7) no adversarial replication / nonstandard-error assessment. Most of
+  the 41 PARTIALs map to already-queued Phase A/D items.
+- NO ARMING — literal `proceed GATE 4 daily` still required.
+
+## 2026-07-16 — SESSION-10 (cont. 4) — both external data-edge tracks returned; am-002 revised to DRAFT v2; vendor financing fields FOUND in raw SMV zips
+
+Operator ran both co-work briefs and committed the results:
+DATA_EDGE_DECISION_claude_consensus_2026-07-16.md (Rev 3, itemized
+self-corrections) + "Data-Sufficiency Audit  Systematic EOD Options
+Platform.md" (Perplexity/Wiley). Reconciliation:
+- REPO FACT the tracks lacked: raw SMV strikes zips carry vendor iRate/
+  divRate/residualRateData + smoothSmvVol on EVERY row 2007→2026
+  (strikes_transcode.py:93-101) — the borrow/financing signal is a vendor
+  field in files we already own (untranscoded), NOT a purchase and NOT
+  merely a parity derivation. Consensus Rev-3's "you own ORATS borrow30/
+  volOfVol/wksNextErn/intraday" is WRONG for our entitlements (cores/
+  summaries/earnings/intraday are live-API-only per LOCK-048 am-001 A1.3),
+  but its direction was right via the raw files.
+- Convergent verdicts folded into am-002 DRAFT v2: DROP os_ratio; MERGE
+  butterfly→smile_curv; DEMOTE vol_spread to control (borrow-spanning,
+  Cremers-Weinbaum decay); borrow_30d from vendor residualRateData with
+  ROLE=exclusion filter (MPP: not harvestable net); net_gamma=conditioner
+  (below MDE); d_oi_net=experimental capped (RECORDED CONFLICT: Consensus
+  DROP vs Perplexity on-horizon keep); event columns reframed MAGNITUDE-only
+  (chain-only date inference = literature SILENT); ADD vol_of_vol_30d; NEW
+  A1b underlying_features dataset (idio_vol_21d = Consensus ANCHOR #1
+  Cao-Han, correl_spy_252d, turnover-momentum inputs); A2 ADDS SEC 8-K
+  Item 2.02 earnings index (realized dates 2004+, $0 — SOLVES historical
+  event timing; forward calendar deferred to paper/live) + EDGAR security
+  master (SIC sectors + shares outstanding); A3 ADDS sigma_trial
+  measurement, payoff-transport validation campaign (delta-hedged →
+  vertical; both tracks' top unaddressed risk), panel-length-primacy
+  doctrine note; capped-fundamentals family RECORDED for future amendment
+  (track conflict documented). Column ROLES (alpha/control/conditioner/
+  experimental) now binding in the amendment.
+- Awaiting operator hand-commit of am-002 v2. NO ARMING.
+
+## 2026-07-16 — SESSION-10 (cont. 5) — CONSOLIDATED PLAN written
+
+Operator asked to consolidate the complete plan. Written durably to
+`optionsr_logs/CONSOLIDATED_PLAN_2026-07-16.md`: Phase 0 operator rulings
+(am-002 hand-commit; harden-vs-arm + P-4/P-5; regime_v0_1_0; standing data
+items) → Phase A pre-arming hardening (Day-1 must-precede-tick set: P-1
+per-trial persistence, R5 audits-dir, R1 write-scope typo, R6 R9-restore,
+R-8 delisting check, A6 sigma_trial baseline; Days 2-3: R3 threshold
+single-sourcing + P-7 pin, R4, P-2 PBO wiring, P-3 prereg pins) → Phase B
+data expansion (iv_surface v2 with binding column ROLES incl. vendor
+financing fields from raw SMV; underlying_features incl. idio_vol anchor;
+free mirrors incl. 8-K Item 2.02 earnings + EDGAR security master under
+the R9' publication-time rail) → Phase C arming build per amendment-2
+guard semantics + literal ack → Phase D standing operation (DONE-LINE 5;
+payoff-transport validation campaign; sigma_trial monitoring;
+panel-length primacy) → Phase E ordered post-arming backlog (11 items
+incl. effective-N LOCK am, un-parked tests, Lucky-Factors gate,
+replication step, ML-activation checklist, governance hygiene) → Phase F
+GATE 5 exit. Critical path: 0.1+0.2 (minutes) → A-Day-1 (~1d) → arm.
+Open-decisions ledger embedded with defaults-if-silent.

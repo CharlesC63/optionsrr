@@ -1416,3 +1416,33 @@ SIP-mirror-derivable RAW. feature_registry: unchanged. discovery_inbox:
 unchanged. Hypotheses queue: unchanged (loop disarmed; GATE 4 pending).
 Audit trail: runs 1-5 artifacts + forensic triage + enumeration + run logs
 all committed. NEXT: operator `proceed GATE 4 <cadence>`.
+
+## SESSION-10 — 2026-07-16 — audits complete (methodology 8-probe, codebase 36/36, institutional 76-criteria); data-edge tracks reconciled; am-002 v2 staged; CONSOLIDATED PLAN written; NOT armed
+
+- **Code changed:** NONE (src/ untouched; docs/logs/staging only).
+- **feature_registry:** unchanged (hygiene findings recorded for backlog E8:
+  stale ALL_40_UNIVERSE scopes, 121 empty per_ticker stubs, strategy_005
+  card/charter status desync).
+- **discovery_inbox:** unchanged.
+- **Hypotheses in queue:** unchanged — loop NOT armed; global trial manifest
+  n=16; curated backlog + retest queue as SESSION-9 left them.
+- **Session outputs (committed):** HANDOFF §SESSION-10; PROGRESS.md
+  SESSION-10 entries (open → cont.5); CONSOLIDATED_PLAN_2026-07-16.md (the
+  forward plan, Phases 0/A/B/C/D/E/F + defaults-if-silent ledger);
+  decisions/_staging/LOCK-048_amendment_002_DRAFT_derived_chain_features_
+  and_free_mirrors.md (v2, evidence-reconciled — awaiting operator
+  hand-commit); DATA_EDGE_BRIEF_{perplexity_wiley,claude_consensus}
+  _2026-07-16.md (paste-ready co-work prompts; operator ran both, results
+  committed: DATA_EDGE_DECISION_claude_consensus_2026-07-16.md +
+  "Data-Sufficiency Audit  Systematic EOD Options Platform.md");
+  optionsr_logs/audits/CODEBASE_AUDIT_2026-07-16/ (8-probe methodology
+  verification + 36-group learn/audit, 954 files, 214 findings);
+  optionsr_logs/audits/INSTITUTIONAL_GRADE_AUDIT_2026-07-16/ (scorecard:
+  EXCEEDS 9 / MEETS 19 / PARTIAL 41 / GAP 7).
+- **Key repo fact discovered:** raw SMV strikes zips carry vendor
+  iRate/divRate/residualRateData + smoothSmvVol on every row 2007→2026
+  (strikes_transcode.py:93-101; untranscoded) — borrow/financing signal is
+  already owned.
+- **Next session:** CONSOLIDATED_PLAN Phase 0 rulings → Phase A Day-1
+  (P-1, R5, R1, R6, R-8, sigma_trial baseline) → Phase B parallel →
+  arming only on the operator's literal `proceed GATE 4 daily`.
