@@ -107,6 +107,54 @@ def _universe_repr(universe: tuple[str, ...], head: int = 8) -> str:
     return f"{list(universe[:head])} … ({len(universe)} tickers total)"
 
 
+# P-1 per-trial evidence persistence: campaign artifacts durably record each
+# adjudicated trial's raw per-event series (net-PnL + event/exit times) and its
+# unrounded per-trial Sharpe. Persistence-only — NO gate verdict, gate constant,
+# DSR input, or ledger schema reads these blocks today; backlog item E1 consumes
+# them later (effective-N / empirical Var[SR] via ``deflated_sharpe``'s
+# ``trial_sharpes`` parameter) behind its own LOCK amendment.
+def _per_event_sharpe(net_pnls: list[float]) -> float | None:
+    """Unrounded per-event Sharpe (mean / std, ddof=1) of one trial's series.
+
+    The exact unit ``lib.afml.dsr.deflated_sharpe`` computes internally
+    (``observed_sr``) and its ``trial_sharpes`` parameter consumes for the
+    empirical cross-trial ``sigma_SR``. None (JSON null) below 2 events or at
+    zero variance — the statistic is undefined there, and NaN is not JSON.
+    """
+    import numpy as np
+
+    arr = np.asarray(net_pnls, dtype=np.float64)
+    arr = arr[np.isfinite(arr)]
+    if arr.size < 2:
+        return None
+    std = float(arr.std(ddof=1))
+    # min == max, not std == 0.0: an identical-but-not-exactly-representable
+    # value leaves ~1 ULP in the two-pass std (same guard as dsr.py).
+    if std == 0.0 or float(arr.min()) == float(arr.max()):
+        return None
+    return float(arr.mean()) / std
+
+
+def _per_trial_leg(
+    net_pnls: list[float],
+    event_times: list[Any],
+    exit_times: list[Any],
+) -> dict[str, Any]:
+    """One leg (discovery or OOS) of an artifact's ``per_trial`` block.
+
+    ``event_times`` are the runner's canonical signal-keyed per-event
+    timestamps (the gate's annualization input); ``exit_times`` align
+    per-event and are null where the sim self-determines the hold and
+    reports no ``exit_date`` (every wired sim except the debit vertical).
+    """
+    return {
+        "net_pnls": [float(x) for x in net_pnls],
+        "event_times": [t.isoformat() for t in event_times],
+        "exit_times": [None if t is None else t.isoformat() for t in exit_times],
+        "sharpe_per_event": _per_event_sharpe(net_pnls),
+    }
+
+
 # PR-SIM-01 sim dispatch: structure -> (override-attr, default-factory-attr). The
 # override attr is an optional injected sim (hermetic CI seam); when None the
 # default factory lazy-imports the production sim. _STRUCTURES_WITH_ENGINE is the
@@ -252,8 +300,8 @@ class EdgeCampaignRunner:
         disc_pnl = self._price(spec, disc)
         oos_pnl = self._price(spec, oos)
 
-        net_pnls, edges, event_times = self._series(disc, disc_pnl)
-        oos_net, _oos_edges, oos_times = self._series(oos, oos_pnl)
+        net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
+        oos_net, _oos_edges, oos_times, oos_exit_times = self._series(oos, oos_pnl)
 
         # 4. binom_p: drift-null binomial input statistic on the OOS sample
         #    (NOT a gate verdict). evaluate_gate feeds campaign.binom_p into the
@@ -288,6 +336,10 @@ class EdgeCampaignRunner:
             oos_net=oos_net,
             regime_conditioning=regime_conditioning,
             coverage=coverage,
+            event_times=event_times,
+            exit_times=exit_times,
+            oos_times=oos_times,
+            oos_exit_times=oos_exit_times,
         )
 
         return CampaignResult(
@@ -415,8 +467,8 @@ class EdgeCampaignRunner:
             oos = self._slice(triggers, self._oos)
             disc_pnl = self._price(cell_spec, disc)
             oos_pnl = self._price(cell_spec, oos)
-            net_pnls, edges, event_times = self._series(disc, disc_pnl)
-            oos_net, _oos_edges, oos_times = self._series(oos, oos_pnl)
+            net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
+            oos_net, _oos_edges, oos_times, oos_exit_times = self._series(oos, oos_pnl)
             cell_rows.append(
                 {
                     "threshold": float(threshold),
@@ -425,8 +477,10 @@ class EdgeCampaignRunner:
                     "net_pnls": net_pnls,
                     "edges": edges,
                     "event_times": event_times,
+                    "exit_times": exit_times,
                     "oos_net": oos_net,
                     "oos_times": oos_times,
+                    "oos_exit_times": oos_exit_times,
                     # Selection statistic: the DISCOVERY leg's drift-null
                     # binomial p. The OOS p is computed per cell for the record
                     # but only the SELECTED cell's OOS p feeds the gate.
@@ -592,6 +646,17 @@ class EdgeCampaignRunner:
                         "binom_p_discovery": row["binom_p_discovery"],
                         "binom_p_oos": row["binom_p_oos"],
                         "bh_fdr_pass": passed,
+                        # P-1: EVERY configuration (grid cell) durably records
+                        # its raw per-event series + unrounded per-trial Sharpe
+                        # (unrecoverable retroactively; E1 consumes them later).
+                        "per_trial": {
+                            "discovery": _per_trial_leg(
+                                row["net_pnls"], row["event_times"], row["exit_times"]
+                            ),
+                            "oos": _per_trial_leg(
+                                row["oos_net"], row["oos_times"], row["oos_exit_times"]
+                            ),
+                        },
                     }
                     for row, passed in zip(cell_rows, bh_pass, strict=True)
                 ],
@@ -1017,12 +1082,14 @@ class EdgeCampaignRunner:
         out["trade_date"] = restored
         return out[keep]
 
-    def _series(self, triggers: Any, pnl_df: Any) -> tuple[list[float], list[float], list[Any]]:
+    def _series(
+        self, triggers: Any, pnl_df: Any
+    ) -> tuple[list[float], list[float], list[Any], list[Any]]:
         """Join priced events back to their edge magnitude; return aligned series."""
         import pandas as pd
 
         if pnl_df is None or len(pnl_df) == 0:
-            return ([], [], [])
+            return ([], [], [], [])
         priced = pnl_df.copy()
         priced["trade_date"] = pd.to_datetime(priced["trade_date"]).dt.date
         merged = priced.merge(triggers, on=["ticker", "trade_date"], how="left").sort_values(
@@ -1033,7 +1100,26 @@ class EdgeCampaignRunner:
         event_times = [
             dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC) for d in merged["trade_date"]
         ]
-        return (net_pnls, edges, event_times)
+        # P-1 per-trial persistence: carry the priced frame's OPTIONAL
+        # ``exit_date`` column (today only the debit-vertical sim reports one;
+        # the other sims self-determine the hold and report none) so the
+        # artifact can persist per-event exit timestamps. Aligned per event;
+        # None where absent/NaT. Artifact-only — no gate consumes exits.
+        if "exit_date" in merged.columns:
+            exit_times = [
+                None
+                if pd.isna(x)
+                else dt.datetime(
+                    pd.Timestamp(x).year,
+                    pd.Timestamp(x).month,
+                    pd.Timestamp(x).day,
+                    tzinfo=dt.UTC,
+                )
+                for x in merged["exit_date"]
+            ]
+        else:
+            exit_times = [None] * len(net_pnls)
+        return (net_pnls, edges, event_times, exit_times)
 
     # -- statistics -----------------------------------------------------------
     def _binom_p(self, net_pnls: list[float]) -> float:
@@ -1067,6 +1153,10 @@ class EdgeCampaignRunner:
         oos_net: list[float],
         regime_conditioning: bool,
         coverage: dict[str, object] | None = None,
+        event_times: list[Any],
+        exit_times: list[Any],
+        oos_times: list[Any],
+        oos_exit_times: list[Any],
     ) -> str:
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
         path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
@@ -1096,6 +1186,13 @@ class EdgeCampaignRunner:
                 "target_dte": spec.target_dte,
                 "target_dte_low": spec.target_dte_low,
                 "target_dte_high": spec.target_dte_high,
+            },
+            # P-1: the trial's raw per-event evidence (net-PnL + event/exit
+            # times + unrounded per-trial Sharpe) — unrecoverable retroactively;
+            # additive persistence only (no gate/ledger consumer today).
+            "per_trial": {
+                "discovery": _per_trial_leg(net_pnls, event_times, exit_times),
+                "oos": _per_trial_leg(oos_net, oos_times, oos_exit_times),
             },
         }
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
