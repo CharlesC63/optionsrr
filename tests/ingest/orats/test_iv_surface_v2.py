@@ -641,8 +641,8 @@ def test_run_derivation_v2_refuses_oversized_budget(tmp_path: Path) -> None:
 
 
 def test_am002_ceiling_constants_pinned() -> None:
-    assert AM002_MAX_REQUESTS == 100_000
-    assert AM002_MAX_BYTES == 10 * 10**9  # decimal GB — the conservative reading
+    assert AM002_MAX_REQUESTS == 4_000_000  # LOCK-048 am-003 A1
+    assert AM002_MAX_BYTES == 30 * 10**9  # decimal GB — the conservative reading (am-003)
 
 
 def test_run_derivation_v2_publishes_v2_schema_and_manifest(tmp_path: Path) -> None:

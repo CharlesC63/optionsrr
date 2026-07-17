@@ -12,7 +12,7 @@ the dollar-volume normalizer; corpactions tables must be mirrored alongside
 for the adjusted closes). Absent inputs degrade columns to NaN and are caught
 by the §6 coverage floors (V2-E1/E2) — never fetched. S3 spend is publish
 PUTs, charged against an S3Budget capped at the am-002 Condition 2 ceilings
-(100k requests / 10 GiB), enforced in code before anything runs.
+(am-003: 4M requests / 30 GB decimal), enforced in code before anything runs.
 
 Stage the financing tables once (pure local, zero network):
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_iv_surface_v2.py \
@@ -25,7 +25,7 @@ Run the validation harness FIRST (fail = stop, publish nothing):
 Publish (validation always re-runs in-process first; version bump explicit):
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_iv_surface_v2.py \
         --start-month 2007-01 --end-month 2026-06 \
-        --budget-requests 100000 --budget-gb 10 --derivation-version 3
+        --budget-requests 4000000 --budget-gb 30 --derivation-version 3
 """
 
 from __future__ import annotations
@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end-month", required=True, help="range end YYYY-MM")
     parser.add_argument("--tickers", help="comma-separated allowlist (default: whole local mirror)")
     parser.add_argument(
-        "--budget-requests", type=int, help="R4 request ceiling (required to publish; <= 100000)"
+        "--budget-requests", type=int, help="R4 request ceiling (required to publish; <= 4000000, LOCK-048 am-003)"
     )
     parser.add_argument(
         "--budget-gb", type=float, help="R4 bytes ceiling, GB (required to publish; <= 10)"

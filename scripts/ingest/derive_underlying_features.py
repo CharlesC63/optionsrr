@@ -7,7 +7,7 @@ coverage manifest, enforced in code by ``LocalOnlyClient``. Missing local
 inputs (SPY bars, the corpactions splits/dividends tables) are HARD errors,
 never silent degradations. S3 spend is publish PUTs, HALTED by the R4 budget;
 the budget itself is refused above the LOCK-048 am-002 Condition-2 ceilings
-(100,000 requests / 10 GB up) — overruns require operator re-confirmation via
+(4,000,000 requests / 15 GB up, LOCK-048 am-003) — overruns require operator re-confirmation via
 a LOCK amendment, not a bigger flag.
 
 Full-mirror publish run (the ONLY roster a publishing run should use —
@@ -17,7 +17,7 @@ partitions)::
 
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_underlying_features.py \\
         --start-month 2016-07 --end-month 2026-07 \\
-        --budget-requests 100000 --budget-gb 10
+        --budget-requests 4000000 --budget-gb 15
 
 Re-derivation (e.g. after a bars-mirror top-up changes history, or a roster
 change) is the SAME command with ``--derivation-version 2`` — the explicit
