@@ -27,6 +27,8 @@ from optionsr.agents.research.types import (
     Hypothesis,
 )
 
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
 _NOW = datetime(2026, 7, 10, 14, 30, tzinfo=UTC)
 
 _METRICS = {"auc": 0.61, "path_ic": 0.052, "dsr": 0.97, "net_sharpe": 1.31}
@@ -250,6 +252,58 @@ def test_complete_a1_sections_include_prereg_windows_stats_and_known_debt(tmp_pa
     assert "`sim_skips`" in text
     assert "iv_surface: EOD-derived -> t+1 entry (R9)" in text
     assert "test-hole" in text
+
+
+def test_provenance_pins_costs_head_and_priced_structure_defaults(tmp_path: Path) -> None:
+    # P-3 pin completion: config/costs.yaml sha256 + repo HEAD + the sim strike/
+    # expiry defaults ACTUALLY priced when the spec leaves them None (debit_vertical
+    # frozen defaults: 0.50/0.30 @ band 18-28, target 23, read from the sim source).
+    costs = _REPO_ROOT / "config" / "costs.yaml"
+    costs_sha = hashlib.sha256(costs.read_bytes()).hexdigest()
+    text = _write(tmp_path, campaign=_campaign()).read_text(encoding="utf-8")
+    assert "## Provenance pins" in text
+    assert "config/costs.yaml sha256 (LOCK-005 cost model priced into the sim):" in text
+    assert costs_sha in text
+    assert "**repo HEAD (as of A1 render):**" in text
+    assert "### Sim structure params priced" in text
+    assert "Structure `debit_vertical` priced" in text
+    assert "| long_delta | n/a | 0.5000 | sim frozen default |" in text
+    assert "| short_delta | n/a | 0.3000 | sim frozen default |" in text
+    assert "| target_dte | n/a | 23 | sim frozen default |" in text
+    assert "| target_dte_low | n/a | 18 | sim frozen default |" in text
+    assert "| target_dte_high | n/a | 28 | sim frozen default |" in text
+
+
+def test_methodology_notes_dsr_and_fdr_cite_rulings(tmp_path: Path) -> None:
+    # P-4/P-5 rulings surfaced in the A1 (the only tracked data-contract surface is
+    # the dated audit-dir snapshot; placement is the A1 per the four-probe finding).
+    text = _write(tmp_path, campaign=_campaign()).read_text(encoding="utf-8")
+    assert "## Methodology notes (P-4/P-5 rulings)" in text
+    assert "DSR trial-count semantics (LOCK-035; P-4," in text
+    assert "the global trial-ledger count is ADVISORY-only" in text
+    assert "scheduled as backlog E1" in text
+    assert "Stage-A FDR procedure (P-5," in text
+    assert "Benjamini-Hochberg" in text
+    assert "positive-regression-dependence (PRDS)" in text
+    assert "optionsr_logs/decisions/PHASE0_RULINGS_2026-07-16.md" in text
+
+
+def test_known_debt_gains_early_assignment_and_llm_lookahead(tmp_path: Path) -> None:
+    # (a) early-assignment for short legs; (b) LLM parametric look-ahead with the
+    # generating model read from the registry claude_models block (read-only), and
+    # the post-cutoff subsample row honestly DEFERRED (no cutoff recorded there).
+    text = _write(
+        tmp_path,
+        campaign=_campaign(),
+        coverage_registry_path=_coverage_yaml(tmp_path),
+    ).read_text(encoding="utf-8")
+    assert "Early assignment not modeled (short legs):" in text
+    assert "LLM parametric look-ahead (generated hypotheses):" in text
+    assert "generating model claude-fable-5, fallback claude-opus-4-8" in text
+    assert "Memorization risk is MITIGATED" in text
+    assert "post-cutoff OOS subsample:" in text
+    assert "records NO knowledge_cutoff for the generating model" in text
+    assert "DEFERRED pending a registry cutoff field" in text
 
 
 def test_board_verdicts_rendered_per_role(tmp_path: Path) -> None:
