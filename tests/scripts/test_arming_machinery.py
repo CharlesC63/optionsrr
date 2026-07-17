@@ -91,8 +91,15 @@ def test_plist_template_passes_plutil_lint(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _run_script(*argv: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
-    """Run the helper with a tripwire launchctl/plutil shim FIRST on PATH."""
+def _run_script(
+    *argv: str, tmp_path: Path, script: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run the helper with a tripwire launchctl/plutil shim FIRST on PATH.
+
+    ``script`` defaults to the real ``_ARM_SCRIPT``; pass a tmp-rooted copy to
+    make the script's self-derived ``REPO_ROOT`` (and thus the ENABLED flag
+    path) test-controlled rather than the real repo's.
+    """
     shim_dir = tmp_path / "shims"
     shim_dir.mkdir(exist_ok=True)
     for tool in ("launchctl", "plutil"):
@@ -106,7 +113,7 @@ def _run_script(*argv: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
     env["PATH"] = f"{shim_dir}:{env['PATH']}"
     env["HOME"] = str(tmp_path / "home")  # never touch the real LaunchAgents dir
     return subprocess.run(
-        ["bash", str(_ARM_SCRIPT), *argv],
+        ["bash", str(script or _ARM_SCRIPT), *argv],
         capture_output=True,
         text=True,
         env=env,
@@ -132,9 +139,24 @@ def test_arm_refuses_a_wrong_ack_phrase(tmp_path: Path) -> None:
 
 
 def test_refused_arm_leaves_no_enabled_flag_or_plist(tmp_path: Path) -> None:
-    _run_script("arm", tmp_path=tmp_path)
-    assert not (_REPO / "optionsr_logs" / "research" / "ENABLED").exists() or True
-    # The refusal happens before ANY side effect: no rendered plist in the fake HOME.
+    # Run a tmp-rooted COPY of the arm script so REPO_ROOT (which the script
+    # derives from its own BASH_SOURCE, NOT from cwd) — and therefore the
+    # ENABLED flag path — is fully test-controlled, instead of the real repo's
+    # optionsr_logs/research/ENABLED (which may exist and forced the old
+    # vacuous `... or True`).
+    repo = tmp_path / "repo"
+    script = repo / "scripts" / "research" / "arm_research_loop.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text(_ARM_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+    enabled_flag = repo / "optionsr_logs" / "research" / "ENABLED"
+
+    result = _run_script("arm", tmp_path=tmp_path, script=script)
+
+    assert result.returncode != 0  # refused: no operator ack
+    assert "refusing to arm" in result.stderr
+    # The refusal fires before `touch "$ENABLED_FLAG"`, so no flag is created.
+    assert not enabled_flag.exists()
+    # And no rendered plist in the fake HOME (the refusal is side-effect-free).
     assert not (tmp_path / "home" / "Library").exists()
 
 

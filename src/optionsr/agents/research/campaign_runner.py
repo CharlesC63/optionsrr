@@ -155,6 +155,74 @@ def _per_trial_leg(
     }
 
 
+# P-2 (CONSOLIDATED_PLAN 2026-07-16 A-Day-3): the CSCV Probability of Backtest
+# Overfitting diagnostic on a GRID campaign's cells. ``lib.afml.pbo.compute_pbo``
+# (AFML Ch 11) estimates the probability the discovery-selected grid cell
+# underperforms out-of-sample by re-slicing each candidate's return series into
+# combinatorially-symmetric in/out halves (the plan's "OOS slices"). This is a
+# REPORTED DIAGNOSTIC only: it never feeds ``evaluate_gate``, never changes a
+# verdict, and touches no gate constant (LOCK-027). The manual (§0 invariant 4,
+# §5.8) mandates PBO for promotion; LOCK-027 operationalized the gate without it,
+# so this closes the report-only half without a gate-constant change.
+#
+# The candidate series are built from the DISCOVERY legs only -- grid SELECTION
+# (BH-FDR) happens on discovery, so that is where selection multiplicity lives,
+# and CSCV forms its own in/out slices from them. The campaign's disjoint-OOS
+# window is left untouched, reserved for the confirmatory delta-1 gate (#113).
+def _grid_pbo(cell_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Report-only CSCV PBO across a grid family's cells (AFML Ch 11).
+
+    Each grid cell is one candidate configuration; its return series is the
+    per-day book PnL over the UNION of the family's discovery event days
+    (0.0 on a day a cell did not fire -- flat / no position), so cells that
+    trade rarely dilute to a lower Sharpe exactly as a real book would. The
+    aligned per-cell series feed :func:`compute_pbo`.
+
+    Records ``value=None`` with a ``reason`` -- NEVER a fabricated number --
+    when the family cannot support CSCV (<2 cells, or too few aligned event
+    days). ``compute_pbo``'s own ``ValueError`` guards are caught and surfaced
+    as a reason for the same fail-quiet-honest disposition.
+    """
+    n_configs = len(cell_rows)
+    block: dict[str, Any] = {
+        "value": None,
+        "n_configs": n_configs,
+        "n_days": 0,
+        "method": "cscv",
+        "reason": None,
+    }
+    if n_configs < 2:
+        block["reason"] = f"CSCV needs >=2 grid cells; family has {n_configs}"
+        return block
+
+    import pandas as pd
+
+    from optionsr.lib.afml.pbo import compute_pbo
+
+    # Per-cell daily book return: sum a day's per-event net-PnLs (>1 only when
+    # several tickers fire the same day; the LOCK-031 dedup keeps one event per
+    # (ticker, trade_date)). Keying on the day makes the alignment robust to
+    # same-day multi-ticker events, which a bare timestamp union would collide.
+    per_cell_daily: list[dict[Any, float]] = []
+    for row in cell_rows:
+        daily: dict[Any, float] = {}
+        for when, pnl in zip(row["event_times"], row["net_pnls"], strict=True):
+            daily[when] = daily.get(when, 0.0) + float(pnl)
+        per_cell_daily.append(daily)
+    all_days = sorted({when for daily in per_cell_daily for when in daily})
+    block["n_days"] = len(all_days)
+    if len(all_days) < 4:
+        block["reason"] = f"CSCV needs >=4 aligned discovery event-days; family has {len(all_days)}"
+        return block
+
+    folds = [pd.Series([daily.get(day, 0.0) for day in all_days]) for daily in per_cell_daily]
+    try:
+        block["value"] = float(compute_pbo(folds))
+    except ValueError as exc:  # compute_pbo re-guards T>=4 / >=2 strategies
+        block["reason"] = f"CSCV declined: {exc}"
+    return block
+
+
 # PR-SIM-01 sim dispatch: structure -> (override-attr, default-factory-attr). The
 # override attr is an optional injected sim (hermetic CI seam); when None the
 # default factory lazy-imports the production sim. _STRUCTURES_WITH_ENGINE is the
@@ -558,6 +626,10 @@ class EdgeCampaignRunner:
             )
 
         coverage = self._coverage_report(spec, coverage_attrs)
+        # P-2: CSCV PBO across the grid family's cells — REPORTED DIAGNOSTIC
+        # (never feeds the gate; the value or null-reason rides the artifact and
+        # the result exactly as ``coverage`` does).
+        pbo = _grid_pbo(cell_rows)
         artifact_uri = self._write_grid_artifact(
             spec=spec,
             hypothesis=hypothesis,
@@ -569,6 +641,7 @@ class EdgeCampaignRunner:
             gate_row=gate_row,
             regime_conditioning=regime_conditioning,
             coverage=coverage,
+            pbo=pbo,
         )
 
         return CampaignResult(
@@ -590,6 +663,8 @@ class EdgeCampaignRunner:
             # LOCAL grid multiplicity); the loop raises it to the cumulative
             # generated-family floor when this edge is generated (LOCK-035).
             generated=spec.generated,
+            # P-2: the report-only CSCV PBO diagnostic across the grid family.
+            pbo=pbo,
         )
 
     def _write_grid_artifact(
@@ -605,6 +680,7 @@ class EdgeCampaignRunner:
         gate_row: dict[str, Any],
         regime_conditioning: bool,
         coverage: dict[str, object] | None = None,
+        pbo: dict[str, Any] | None = None,
     ) -> str:
         """Grid-campaign artifact: the single-threshold payload + the family."""
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -626,6 +702,9 @@ class EdgeCampaignRunner:
             # PR-DATA-TRUST-048: the deterministic coverage report rides on the
             # artifact so the disposition is auditable from the artifact alone.
             "coverage": coverage,
+            # P-2: report-only CSCV PBO across the grid family (value or an
+            # honest null-reason). Diagnostic only — NOT a gate (LOCK-027).
+            "pbo": pbo,
             # R-8: the GATE cell's per-window sim-skip reason counts (the series
             # the gate consumes), mirroring the single-threshold artifact shape;
             # per-cell counts ride on grid.cells below.

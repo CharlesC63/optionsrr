@@ -10,8 +10,14 @@ End-to-end runner:
    next K=5 bars" labels from the HMM Viterbi sequence, fit LightGBM twin,
    compute the three LOCK-006 gate metrics.
 4. Aggregate across folds → final pass/fail verdict.
-5. On PASS: train final HMM + LightGBM + StandardScaler on the full
-   matrix, pickle everything, upload to S3, register via promote.py.
+5. On PASS: train the final HMM + LightGBM + StandardScaler on the full
+   matrix and write the PASS train report.  Artifact upload to S3 +
+   registry promotion via promote.py fire ONLY under the explicit
+   ``--promote`` flag (default OFF); a bare run is train + report only.
+   Promotion is operator-gated (LOCK-030 am-001); the regime classifier is
+   LOCK-006-exempt infrastructure (PHASE0_RULINGS_2026-07-16.md Ruling 5)
+   but that exemption is from the four-metric ship rule, not from the
+   operator gate on registry writes.
 6. On FAIL: write the train report with the failing metrics + a debug
    plan; do NOT upload artifacts; exit 1.
 
@@ -609,7 +615,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--skip-promote",
         action="store_true",
-        help="Train + upload artifacts but skip the registry promotion step.",
+        help=(
+            "Within a --promote run, upload artifacts but skip the registry "
+            "promotion step. No effect without --promote (default is already "
+            "report-only)."
+        ),
+    )
+    parser.add_argument(
+        "--promote",
+        action="store_true",
+        help=(
+            "Explicitly authorize artifact upload + registry promotion on a "
+            "gate PASS. DEFAULT OFF: a bare run trains + writes the report "
+            "only. Post LOCK-030 am-001 ALL promotion is operator-gated; this "
+            "regime trainer is LOCK-006-exempt infrastructure (regime_v0_1_0 "
+            "is a classifier, not a strategy — PHASE0_RULINGS_2026-07-16.md "
+            "Ruling 5), but that exemption is from the four-metric ship rule, "
+            "NOT from the operator gate on registry writes. Pass this flag "
+            "only under explicit operator direction."
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -793,7 +817,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     artifacts["model_card.md"] = model_card.encode("utf-8")
 
-    if args.no_upload:
+    if not args.promote:
+        # LOCK-030 am-001: promotion is operator-gated.  A bare run is
+        # train + report only — the trained artifacts are held in-process
+        # and are neither uploaded to S3 nor registered without the explicit
+        # --promote flag.  The regime classifier is LOCK-006-exempt
+        # infrastructure (PHASE0_RULINGS_2026-07-16.md Ruling 5), but that
+        # exemption is from the four-metric ship rule, not from the operator
+        # gate on registry writes.
+        print(
+            "[report-only] gates passed; artifacts trained but NOT uploaded or "
+            "promoted (no --promote flag). Registry promotion is operator-gated "
+            "(LOCK-030 am-001).",
+            flush=True,
+        )
+    elif args.no_upload:
         print("[no-upload] skipping S3 upload + promotion (smoke mode).", flush=True)
     else:
         checksums = _upload_artifacts(artifacts, profile=args.aws_profile)

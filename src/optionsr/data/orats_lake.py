@@ -5,7 +5,7 @@ and ``docs/architecture/data_dictionary.md`` for the dataset/column contract.
 
 The lake is the LOCK-009-v2 ``MonthPartition`` store::
 
-    s3://optionsrr-orats-569016464204/historical/
+    s3://optionsrr-703-research-569016464204/historical/
         {ticker}/{dataset}/yyyy=YYYY/mm=MM/{ticker}_{dataset}_{YYYY-MM}.parquet
 
 This module **reads** those already-backfilled parquets — it is the research-side

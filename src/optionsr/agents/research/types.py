@@ -100,6 +100,15 @@ class CampaignResult:
     # loop deflates the gate against the cumulative generated-family multiplicity
     # (LOCK-035) before routing the campaign into the four-metric / delta-1 gate.
     generated: bool = False
+    # P-2 (CONSOLIDATED_PLAN 2026-07-16): the CSCV Probability of Backtest
+    # Overfitting diagnostic across a GRID campaign's cells (lib/afml/pbo.py,
+    # AFML Ch 11). REPORT-ONLY -- it never feeds evaluate_gate, changes a
+    # verdict, or touches a gate constant (LOCK-027). Rides the result exactly
+    # as ``coverage`` does so the A1 writer can render the reported-diagnostic
+    # line without re-parsing the artifact. None for single-threshold / blocked
+    # campaigns (no grid family) -> the golden result pin is byte-identical
+    # (the pin never serializes this field, same as ``coverage``/``generated``).
+    pbo: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)

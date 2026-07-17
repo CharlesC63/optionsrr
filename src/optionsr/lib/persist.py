@@ -1,6 +1,6 @@
 """Off-machine durability for research artifacts (PR-PERSIST-034, LOCK-034).
 
-Mirrors research evidence to ``s3://optionsrr-data-569016464204/research_mirror/``
+Mirrors research evidence to ``s3://optionsrr-703-research-569016464204/research_mirror/``
 so that trial proofs survive a catastrophic loss of the local working tree.
 Motivation: FABLE5 audit findings S6-V5 (sustained) + S2-V6 (FAIL) — prereg
 commits, cemetery rows, activity ledgers, and trial-manifest increments all lived

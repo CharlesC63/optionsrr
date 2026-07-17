@@ -2,7 +2,7 @@
 
 Sole legal writer to the LOCK-014 carve-out::
 
-    s3://optionsrr-data-569016464204/historical/massive/
+    s3://optionsrr-703-research-569016464204/historical/massive/
         indices/{^TICKER}/yyyy=YYYY/mm=MM/{^TICKER}_indices_{YYYY-MM}.parquet
         equities/{TICKER}/yyyy=YYYY/mm=MM/{TICKER}_equities_{YYYY-MM}.parquet
 
@@ -180,12 +180,12 @@ class RateLimiter:
 
 
 # ---------------------------------------------------------------------------
-# S3 helpers — destination bucket (optionsrr-data-*); lazy boto3 import
+# S3 helpers — destination bucket (CANONICAL_BUCKET = OPTIONSRR_RESEARCH_BUCKET); lazy boto3 import
 # ---------------------------------------------------------------------------
 
 
 def _get_dest_s3_client() -> Any:
-    """Return a boto3 S3 client for the *destination* bucket (optionsrr-data-*)."""
+    """Return a boto3 S3 client for the *destination* bucket (CANONICAL_BUCKET)."""
     from boto3 import Session  # type: ignore[import-untyped]
 
     return Session(profile_name="optionsrr").client("s3", region_name="us-east-1")

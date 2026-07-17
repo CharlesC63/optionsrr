@@ -379,3 +379,40 @@ def test_a1_from_cycle_hashes_memo_and_local_artifacts(tmp_path: Path) -> None:
     # self-hash still verifies on the from-cycle path
     body, embedded = _split_self_hash(path)
     assert hashlib.sha256(body.encode("utf-8")).hexdigest() == embedded
+
+
+# --- P-2: the report-only CSCV PBO diagnostic line ----------------------------
+def _campaign_with_pbo(pbo: dict[str, object] | None) -> CampaignResult:
+    base = _campaign()
+    return CampaignResult(**{**base.__dict__, "pbo": pbo})
+
+
+def test_pbo_diagnostic_line_renders_value_and_is_labeled_not_a_gate(tmp_path: Path) -> None:
+    campaign = _campaign_with_pbo(
+        {"value": 0.25, "n_configs": 5, "n_days": 8, "method": "cscv", "reason": None}
+    )
+    text = _write(tmp_path, campaign=campaign).read_text(encoding="utf-8")
+    assert "## Reported diagnostics (not gates)" in text
+    assert "PBO (CSCV, AFML Ch 11) — REPORTED DIAGNOSTIC, not a gate:" in text
+    assert "0.2500 across 5 grid configs" in text
+    assert "does not affect the gate verdict" in text
+
+
+def test_pbo_diagnostic_line_renders_null_reason(tmp_path: Path) -> None:
+    campaign = _campaign_with_pbo(
+        {
+            "value": None,
+            "n_configs": 1,
+            "n_days": 0,
+            "method": "cscv",
+            "reason": "CSCV needs >=2 grid cells; family has 1",
+        }
+    )
+    text = _write(tmp_path, campaign=campaign).read_text(encoding="utf-8")
+    assert "PBO (CSCV, AFML Ch 11) — REPORTED DIAGNOSTIC, not a gate:** n/a — " in text
+    assert "CSCV needs >=2 grid cells; family has 1" in text
+
+
+def test_pbo_diagnostic_line_na_for_single_threshold_campaign(tmp_path: Path) -> None:
+    text = _write(tmp_path, campaign=_campaign_with_pbo(None)).read_text(encoding="utf-8")
+    assert "no grid family; single-threshold or blocked campaign" in text

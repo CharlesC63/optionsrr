@@ -2,7 +2,7 @@
 
 Partition layout (LOCK-014 carve-out under LOCK-012)::
 
-    s3://optionsrr-data-569016464204/historical/massive/
+    s3://optionsrr-703-research-569016464204/historical/massive/
         indices/{^TICKER}/yyyy=YYYY/mm=MM/{^TICKER}_indices_{YYYY-MM}.parquet
         equities/{TICKER}/yyyy=YYYY/mm=MM/{TICKER}_equities_{YYYY-MM}.parquet
 

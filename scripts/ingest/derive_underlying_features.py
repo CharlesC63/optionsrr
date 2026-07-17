@@ -6,9 +6,9 @@ ONLY — zero data GETs, vendor or otherwise; the sole GET is the job's own
 coverage manifest, enforced in code by ``LocalOnlyClient``. Missing local
 inputs (SPY bars, the corpactions splits/dividends tables) are HARD errors,
 never silent degradations. S3 spend is publish PUTs, HALTED by the R4 budget;
-the budget itself is refused above the LOCK-048 am-002 Condition-2 ceilings
-(4,000,000 requests / 15 GB up, LOCK-048 am-003) — overruns require operator re-confirmation via
-a LOCK amendment, not a bigger flag.
+the budget itself is refused above the LOCK-048 am-003 Condition-2 ceilings
+(4,000,000 requests / 15 GB decimal up) — overruns require operator
+re-confirmation via a LOCK amendment, not a bigger flag.
 
 Full-mirror publish run (the ONLY roster a publishing run should use —
 ``dollar_vol_pctile_21d`` is cross-sectional, so a subset roster produces
@@ -83,14 +83,14 @@ def main(argv: list[str] | None = None) -> int:
         "--budget-requests",
         type=int,
         required=True,
-        help=f"R4 request ceiling (hard max {MAX_BUDGET_REQUESTS}, LOCK-048 am-002 cond. 2)",
+        help=f"R4 request ceiling (hard max {MAX_BUDGET_REQUESTS}, LOCK-048 am-003 cond. 2)",
     )
     parser.add_argument(
         "--budget-gb",
         type=float,
         required=True,
-        help=f"R4 bytes ceiling, GB (hard max {MAX_BUDGET_UPLOAD_BYTES / 1024**3:.0f}, "
-        f"LOCK-048 am-002 cond. 2)",
+        help=f"R4 bytes ceiling, decimal GB (10^9 bytes; hard max "
+        f"{MAX_BUDGET_UPLOAD_BYTES / 10**9:.0f}, LOCK-048 am-003 cond. 2)",
     )
     parser.add_argument(
         "--derivation-version",
@@ -124,17 +124,20 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--start-month precedes the bars substrate floor (2016-07)")
     months = _month_range(start, end)
 
-    # LOCK-048 am-002 Condition-2 ceilings — enforced here AND inside
+    # LOCK-048 am-003 Condition-2 ceilings — enforced here AND inside
     # run_derivation (belt and braces; the module raises BudgetCeilingError).
+    # --budget-gb is DECIMAL GB (10^9 bytes), matching the decimal-GB module
+    # constant and derive_iv_surface_v2's driver, so --budget-gb 15 lands
+    # exactly at (not over) the 15 GB ceiling.
     if args.budget_requests > MAX_BUDGET_REQUESTS:
         parser.error(
-            f"--budget-requests {args.budget_requests} exceeds the LOCK-048 am-002 "
+            f"--budget-requests {args.budget_requests} exceeds the LOCK-048 am-003 "
             f"ceiling {MAX_BUDGET_REQUESTS}"
         )
-    if int(args.budget_gb * 1024**3) > MAX_BUDGET_UPLOAD_BYTES:
+    if int(args.budget_gb * 10**9) > MAX_BUDGET_UPLOAD_BYTES:
         parser.error(
-            f"--budget-gb {args.budget_gb} exceeds the LOCK-048 am-002 ceiling "
-            f"{MAX_BUDGET_UPLOAD_BYTES / 1024**3:.0f} GB"
+            f"--budget-gb {args.budget_gb} GB (decimal, 10^9 bytes) exceeds the "
+            f"LOCK-048 am-003 ceiling {MAX_BUDGET_UPLOAD_BYTES / 10**9:.0f} GB"
         )
 
     tickers = [t.strip().upper() for t in args.tickers.split(",")] if args.tickers else None
@@ -143,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
             "--tickers subset roster: dollar_vol_pctile_21d is cross-sectional; these "
             "bytes are NOT comparable to a full-mirror run (smoke/test use only)."
         )
-    budget = S3Budget(max_requests=args.budget_requests, max_bytes=int(args.budget_gb * 1024**3))
+    budget = S3Budget(max_requests=args.budget_requests, max_bytes=int(args.budget_gb * 10**9))
 
     try:
         totals = run_derivation(

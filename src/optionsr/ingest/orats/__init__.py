@@ -9,7 +9,7 @@ The 13 ORATS sources for Phase 9 Sleeve A are partitioned as:
                           path enumeration but never writes to them.
 
 Sole writer: ``scripts/backfill_orats.py``. Nothing else in the codebase
-may produce objects under ``s3://optionsrr-orats-569016464204/historical/``.
+may produce objects under ``s3://optionsrr-703-research-569016464204/historical/``.
 """
 
 from optionsr.ingest.orats.schemas import (
