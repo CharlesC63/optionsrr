@@ -1,8 +1,10 @@
-# DRAFT — hash-pin `config/ship_rule.yaml` in `lock_manifest.txt` (P-7)
+# hash-pin `config/ship_rule.yaml` in `lock_manifest.txt` (P-7)
 
-**Status:** STAGED for operator hand-commit. NOT applied. This file is a draft
-note in the writable `_staging/` seam; it does NOT itself modify
-`optionsr_logs/decisions/lock_manifest.txt` (operator-only, LOCK-040 §D4).
+**Status:** APPLIED — operator hand-commit 2026-07-17 (executed on the operator's
+explicit direction, "please do the hand commit"; moved from `_staging/`, pin
+line appended to `lock_manifest.txt` in the same commit). sha256 re-verified
+against merged main (`4cc7eec8…`, byte-identical to the staged value — #256 did
+not touch the yaml) before applying.
 
 **Date:** 2026-07-17
 **Item:** r3-ship-constants / P-7 (SESSION-10 audit finding)
