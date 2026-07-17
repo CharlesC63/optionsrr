@@ -1,0 +1,273 @@
+"""Hermetic scheduler tests for the P3.1 mine-until-dry guard wiring.
+
+SESSION-9 amendment-2 semantics at the cycle preflight seam: the guard is
+evaluated UNDER the cycle flock, a parked tick logs SKIPPED_DRY and exits
+cleanly, a RUN tick threads the coverage fingerprint + novelty count into its
+completed-cycle ledger row, and a guard failure is fail-LOUD (CRASHED row,
+exception propagates). Kept in a separate file from test_run_loop_cycle.py so
+this PR's hunks stay disjoint from the open board/promote PRs.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import types
+from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+_REPO = Path(__file__).resolve().parents[2]
+_SCRIPT = _REPO / "scripts" / "research" / "run_loop_cycle.py"
+
+
+def _load() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("run_loop_cycle_dry_guard_under_test", _SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@dataclass
+class _FakeCycleOutcome:
+    stage: str = "gate_fail"
+    correlation_id: str = "CAMP-test-cid"
+    hypothesis: Any = None
+    promoted: bool = False
+    halt_reason: str = ""
+
+
+@dataclass
+class _FakeLease:
+    released: bool = False
+
+    def release(self) -> None:
+        self.released = True
+
+
+@dataclass(frozen=True)
+class _FakeGuardDecision:
+    run: bool
+    reason: str = "test-reason"
+    coverage_token: str = "strikes:2007-01-03..2026-06-24"
+    coverage_advanced: bool | None = False
+    consecutive_zero_novel: int = 0
+    baseline: str = "test-baseline"
+
+
+def _install_recovery_ok(monkeypatch, mod: ModuleType) -> _FakeLease:
+    lease = _FakeLease()
+    monkeypatch.setattr(
+        mod,
+        "_preflight_crash_recovery",
+        lambda: types.SimpleNamespace(run_allowed=True, reason="", lock=lease),
+    )
+    return lease
+
+
+def _capture_tick_rows(monkeypatch, mod: ModuleType) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    monkeypatch.setattr(mod, "_append_tick_ledger", lambda **kw: rows.append(kw))
+    return rows
+
+
+def _arm(monkeypatch, mod: ModuleType) -> None:
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
+    monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+    monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: None)
+
+
+def _patch_run_cycle(monkeypatch, outcome: _FakeCycleOutcome) -> None:
+    import optionsr.agents.research.loop as loop_mod
+
+    monkeypatch.setattr(loop_mod, "run_cycle", lambda cfg: outcome)
+
+
+def _stub_cfg(cid: str = "CAMP-stub") -> types.SimpleNamespace:
+    return types.SimpleNamespace(cid_factory=lambda: cid)
+
+
+def test_dry_guard_skip_logs_skipped_dry_and_runs_nothing(monkeypatch, capsys) -> None:
+    mod = _load()
+    _arm(monkeypatch, mod)
+    lease = _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(
+        mod,
+        "_evaluate_dry_guard",
+        lambda: _FakeGuardDecision(run=False, reason="well is dry", consecutive_zero_novel=3),
+    )
+
+    def _boom(**_kw: Any) -> Any:
+        raise AssertionError("a SKIPPED_DRY tick must never build the loop config")
+
+    monkeypatch.setattr(mod, "build_loop_config", _boom)
+
+    assert mod.main() == 0
+    assert lease.released is True
+    assert rows[-1]["disposition"] == "SKIPPED_DRY"
+    assert rows[-1]["cid"].startswith("DRY-")
+    assert rows[-1]["detail"] == "well is dry"
+    assert rows[-1]["coverage_asof"] == "strikes:2007-01-03..2026-06-24"
+    assert "novel_admits" not in rows[-1]  # NOT a completed-cycle record
+    assert "well is dry" in capsys.readouterr().out
+
+
+def test_dry_guard_run_threads_tokens_into_the_completed_row(monkeypatch) -> None:
+    mod = _load()
+    _arm(monkeypatch, mod)
+    _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", lambda: _FakeGuardDecision(run=True))
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _stub_cfg())
+    hypothesis = types.SimpleNamespace(edge_id="GEN-h3-test")
+    _patch_run_cycle(
+        monkeypatch,
+        _FakeCycleOutcome(stage="blocked", correlation_id="CAMP-run", hypothesis=hypothesis),
+    )
+
+    assert mod.main() == 0
+    row = rows[-1]
+    assert row["cid"] == "CAMP-run"
+    assert row["disposition"] == "BLOCKED"
+    assert row["coverage_asof"] == "strikes:2007-01-03..2026-06-24"
+    assert row["novel_admits"] == 1  # admitted AND survived dedup/cemetery/alias
+
+
+def test_cemetery_skipped_stage_records_zero_novel(monkeypatch) -> None:
+    """A proposed-but-cemetery-rejected hypothesis is a completed ZERO-novel cycle."""
+    mod = _load()
+    _arm(monkeypatch, mod)
+    _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", lambda: _FakeGuardDecision(run=True))
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _stub_cfg())
+    hypothesis = types.SimpleNamespace(edge_id="EDGE-01-dead")
+    _patch_run_cycle(
+        monkeypatch,
+        _FakeCycleOutcome(
+            stage="skipped_cemetery", correlation_id="CAMP-dead", hypothesis=hypothesis
+        ),
+    )
+
+    assert mod.main() == 0
+    row = rows[-1]
+    assert row["admits"] == 1  # existing P3.2 admits semantics unchanged
+    assert row["novel_admits"] == 0  # amendment-2 novelty: did NOT survive cemetery
+    assert row["coverage_asof"] == "strikes:2007-01-03..2026-06-24"
+
+
+def test_halted_cycle_gets_no_completed_record_tokens(monkeypatch) -> None:
+    mod = _load()
+    _arm(monkeypatch, mod)
+    _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", lambda: _FakeGuardDecision(run=True))
+    monkeypatch.setattr(mod, "build_loop_config", lambda **_kw: _stub_cfg())
+    _patch_run_cycle(
+        monkeypatch,
+        _FakeCycleOutcome(stage="halted", correlation_id="CAMP-halt", halt_reason="kill file"),
+    )
+
+    assert mod.main() == 0
+    row = rows[-1]
+    assert row["disposition"] == "HALTED"
+    assert row["coverage_asof"] == ""
+    assert row["novel_admits"] == ""
+
+
+def test_guard_failure_is_fail_loud_with_crashed_row(monkeypatch) -> None:
+    mod = _load()
+    _arm(monkeypatch, mod)
+    lease = _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+
+    def _unreadable() -> Any:
+        raise RuntimeError("coverage registry unreadable (P2.5 fail-LOUD)")
+
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", _unreadable)
+
+    with pytest.raises(RuntimeError, match="coverage registry unreadable"):
+        mod.main()
+    assert lease.released is True
+    assert rows[-1]["disposition"] == "CRASHED"
+    assert rows[-1]["cid"].startswith("GUARD-ERR-")
+    assert "dry-guard" in rows[-1]["detail"]
+
+
+def test_flock_precedes_the_dry_guard(monkeypatch) -> None:
+    """A live-locked tick logs SKIPPED_LOCKED and never consults the guard."""
+    mod = _load()
+    _arm(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(
+        mod,
+        "_preflight_crash_recovery",
+        lambda: types.SimpleNamespace(
+            run_allowed=False, reason="cycle lock held by live pid 123", lock=None, cid="LOCKED-x"
+        ),
+    )
+
+    def _boom() -> Any:
+        raise AssertionError("guard must not run while another tick holds the flock")
+
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", _boom)
+
+    assert mod.main() == 0
+    assert rows[-1]["disposition"] == "SKIPPED_LOCKED"
+
+
+def test_disarmed_preflight_precedes_the_dry_guard(monkeypatch) -> None:
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
+    monkeypatch.setattr(mod, "_is_armed", lambda: False)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+    rows = _capture_tick_rows(monkeypatch, mod)
+
+    def _boom() -> Any:
+        raise AssertionError("guard must not run on a disarmed tick")
+
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", _boom)
+
+    assert mod.main() == 0
+    assert rows[-1]["disposition"] == "SKIPPED"
+
+
+def test_army_summary_row_carries_guard_tokens(monkeypatch) -> None:
+    """The QUANT_ARMY path records the guard fingerprint + novelty on its row."""
+    mod = _load()
+    _arm(monkeypatch, mod)
+    _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_army_armed", lambda: True)
+    monkeypatch.setattr(
+        mod,
+        "_evaluate_dry_guard",
+        lambda: _FakeGuardDecision(run=True, coverage_token="bars:2016-07-05..2026-07-02"),
+    )
+
+    def _fake_army() -> int:
+        # main() published the token before dispatching to the army.
+        assert mod._GUARD_TOKEN_HOLDER[0] == "bars:2016-07-05..2026-07-02"
+        mod._append_tick_ledger(
+            cid="ARMY-x",
+            admits=1,
+            halts=0,
+            budget="b",
+            disposition="COMPLETED",
+            event="cycle_tick",
+            detail="quant_army",
+            coverage_asof=mod._GUARD_TOKEN_HOLDER[0],
+            novel_admits=1,
+        )
+        return 0
+
+    monkeypatch.setattr(mod, "_run_army", _fake_army)
+
+    assert mod.main() == 0
+    assert rows[-1]["coverage_asof"] == "bars:2016-07-05..2026-07-02"
+    assert rows[-1]["novel_admits"] == 1
