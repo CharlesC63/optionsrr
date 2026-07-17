@@ -10526,3 +10526,42 @@ incl. effective-N LOCK am, un-parked tests, Lucky-Factors gate,
 replication step, ML-activation checklist, governance hygiene) → Phase F
 GATE 5 exit. Critical path: 0.1+0.2 (minutes) → A-Day-1 (~1d) → arm.
 Open-decisions ledger embedded with defaults-if-silent.
+
+## 2026-07-16 — SESSION-11 — Phase 0 rulings COLLECTED + am-002 RATIFIED; Phase A Day-1 + Phase B build waves LAUNCHED
+
+- Bootstrap per SESSION-10 handoff: CLAUDE.md items 1-7, RESEARCH_COMPLETE
+  directive, CONSOLIDATED_PLAN in full, HANDOFF §SESSION-10. main clean at
+  56cf4e1 → now 7e0011f.
+- **Phase 0 rulings collected from the operator (in-session):**
+  - 0.1 **LOCK-048 amendment 002 v2 RATIFIED** — operator selected "ratify
+    now"; hand-commit executed on explicit direction (`b7e147c`: moved from
+    `_staging/`, status line updated, manifest hash appended — the
+    LOCK-030 am-001 precedent). Phase B unlocked.
+  - 0.2a/P-4/P-5 delegated to agent recommendation ("what do you
+    recommend"): **arm-now** (A-Day-1 → C1 → literal GATE 4 ack; hardening
+    parallel), **P-4 accept LOCK-035 + document** (E1 empirical Var[SR] is
+    the principled upgrade), **P-5 keep BH + written PRDS rationale**.
+    0.3 default applied: regime_v0_1_0 exempting note. ΔOI stays capped.
+  - Rulings staged durably for operator hand-commit:
+    `optionsr_logs/decisions/_staging/PHASE0_RULINGS_2026-07-16_DRAFT.md`
+    (`7e0011f`). No arming authority granted or implied.
+- **Phase A Day-1 workflow launched** (6 pipelines, isolated worktrees,
+  build → adversarial verify → fix; PRs for operator merge): P-1 per-trial
+  persistence (net-PnL + event-time arrays + unrounded SR into campaign
+  artifacts), R5 board audits_dir repo-anchor + loop.py narrative +
+  promote_fn assert, R1 write-scope FORBIDDEN_PATTERNS path typo + charter
+  lint unification, R6 _restore_signal_dates phantom zero-edge drop, R-8
+  delisting-mid-hold convention (investigate → pin + disclose), A6
+  sigma_trial baseline (evidence + re-runnable script).
+- **Phase B workflow launched in parallel** (3 pipelines; CODE PRs only,
+  no jobs run, no network ingest): B1 iv_surface v2 (am-002 A1 column set
+  with binding ROLES, pinned estimator spec IV_SURFACE_V2_SPEC.md,
+  versioned manifest bump, borrow_30d from vendor SMV financing fields),
+  B2 underlying_features (idio_vol_21d anchor + correl/ret/dollar-vol
+  pctile, bars 2016-07+), B3 free-source mirrors (SEC 8-K Item 2.02
+  earnings index, EDGAR security master PIT snapshots, FRED, CBOE, FINRA,
+  Form 4/13F) under the reader-enforced R9' publication-time rail.
+- Next: review workflow results → hand the operator the PR merge queue →
+  Phase C build (P3.1 arming per amendment-2 SKIPPED_DRY guard; sequenced
+  after R5 merges — loop.py overlap). Arm ONLY on the operator's literal
+  `proceed GATE 4 daily`. NOT ARMED.
