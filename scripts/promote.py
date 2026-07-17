@@ -2,7 +2,7 @@
 
 S3 / artifact storage context
 ------------------------------
-``s3://optionsrr-models/`` lives in AWS account 569016464204, region us-east-1.
+``s3://optionsrr-models-569016464204/`` lives in AWS account 569016464204, region us-east-1.
 It is assumed provisioned out-of-band; Terraform ships in a follow-up PR (see
 ``docs/infra/s3_bootstrap.md``).  AWS profile ``optionsrr`` must be configured
 via ``aws configure --profile optionsrr`` with credentials Charles provides.
@@ -15,7 +15,7 @@ Usage
     python scripts/promote.py \\
         --slot current_paper \\
         --key regime_v0_1_0 \\
-        --artifact-uri s3://optionsrr-models/_regime/v0.1.0/model.joblib \\
+        --artifact-uri s3://optionsrr-models-569016464204/_regime/v0.1.0/model.joblib \\
         [--metrics-json path/to/metrics.json] \\
         [--lock-ref LOCK-006] \\
         [--artifact-sha256 hmm.pkl=74127b25...ba9bdf6] \\

@@ -6,7 +6,7 @@ PR-P.0.7.1 (+ PR-P.0.8 close-column repair) into a single bar-grain matrix
 keyed on ``trade_date``.
 
 Parquet schemas (verified against
-``s3://optionsrr-data-569016464204/historical/`` on 2026-05-19 post
+``s3://optionsrr-703-research-569016464204/historical/`` on 2026-05-19 post
 PR-P.0.8):
 
 * ``orats_cores_summaries_*.parquet`` — columns:

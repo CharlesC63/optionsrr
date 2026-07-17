@@ -2,7 +2,7 @@
 
 Bucket layout (LOCK-012 / LOCK-015):
 
-    s3://optionsrr-orats-569016464204/historical/<TICKER>/<source>/
+    s3://optionsrr-703-research-569016464204/historical/<TICKER>/<source>/
         yyyy=YYYY/mm=MM/<TICKER>_<source>_YYYY-MM.parquet
         yyyy=YYYY/mm=MM/<TICKER>_<source>_YYYY-MM.parquet.manifest.json
 

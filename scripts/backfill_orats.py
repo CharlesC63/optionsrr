@@ -1,6 +1,6 @@
 """scripts/backfill_orats.py — ORATS v2 backfill driver (Phase 9 PR-Q.1).
 
-Sole legal writer to ``s3://optionsrr-orats-569016464204/historical/``
+Sole legal writer to ``s3://optionsrr-703-research-569016464204/historical/``
 (LOCK-012). Extends the v1 3-source driver to the 13 ORATS sources
 sanctioned by LOCK-009 v2 (11 raw endpoints + 2 derived path stubs).
 
@@ -8,7 +8,7 @@ Layout
 ------
 ::
 
-    s3://optionsrr-orats-569016464204/historical/
+    s3://optionsrr-703-research-569016464204/historical/
         {ticker}/{source}/yyyy=YYYY/mm=MM/
             {ticker}_{source}_{YYYY-MM}.parquet
             {ticker}_{source}_{YYYY-MM}.manifest.json
