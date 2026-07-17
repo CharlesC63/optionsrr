@@ -394,10 +394,30 @@ _IV_SURFACE = SourceSchema(
         "iv_pctile_1y": "float64",  # 0-100; NaN until 252 trailing obs (warm-up rule)
         "n_expiries_used_30d": "int64",
         "atm_support_30d": "int64",
+        # --- SCHEMA v2 columns (LOCK-048 am-002 A1; IV_SURFACE_V2_SPEC.md §3).
+        # In dtype_map (so the v2 writer passes the unknown-column gate) but
+        # deliberately NOT in required_columns — the monies_forecast precedent:
+        # the integrity audit stays green for v1 partitions written before the
+        # v2 re-derivation. The v2 writer enforces its full 20-column pin
+        # itself (iv_surface_v2._validate_v2_frame).
+        "rr25_30d": "float64",  # 25-delta callIV - putIV at 30d node (== -skew_30d)
+        "smile_curv_30d": "float64",  # quadratic IV-vs-log-moneyness coefficient
+        "iv_rv_gap_30d": "float64",  # atm_iv_30d - rv_21d (bars; NaN pre-2016-07)
+        "vol_of_vol_30d": "float64",  # trailing-21-obs std of atm_iv_30d (min 15)
+        "vol_spread_30d": "float64",  # OI-weighted strike-matched call-put IV spread
+        "net_gamma_oi": "float64",  # net dealer-gamma proxy / trailing $ volume
+        "d_oi_net_1d": "float64",  # d(call OI - put OI) / trailing-21 mean total OI
+        "implied_event_move": "float64",  # Dubinsky-class one-event sigma, decimal
+        "event_kink_days": "float64",  # dte of the kinked front expiry (diagnostic)
+        "borrow_30d": "float64",  # vendor residual financing rate at 30d, decimal
     },
     primary_key=("trade_date", "ticker"),
     # Warm-up months are all-NaN iv_pctile_1y BY DESIGN; sparse single-name
     # chains can produce whole months without an ATM node or a two-sided skew.
+    # Every v2 value column is structurally NaN-able too: warm-up windows
+    # (vol_of_vol/d_oi_net), absent local raw-SMV financing days (borrow,
+    # smile_curv, net_gamma_oi), the pre-2016-07 bars boundary (iv_rv_gap,
+    # net_gamma_oi), and episodic event kinks (implied_event_move).
     allow_all_nan_columns=(
         "atm_iv_30d",
         "atm_iv_60d",
@@ -405,6 +425,16 @@ _IV_SURFACE = SourceSchema(
         "skew_30d",
         "term_slope_30_90",
         "iv_pctile_1y",
+        "rr25_30d",
+        "smile_curv_30d",
+        "iv_rv_gap_30d",
+        "vol_of_vol_30d",
+        "vol_spread_30d",
+        "net_gamma_oi",
+        "d_oi_net_1d",
+        "implied_event_move",
+        "event_kink_days",
+        "borrow_30d",
     ),
 )
 
