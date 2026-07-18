@@ -23,6 +23,7 @@ from optionsr.agents.research.memo.critique import CritiqueBundle
 from optionsr.agents.research.memo.empirics import EmpiricalSummary
 from optionsr.agents.research.memo.literature import LiteratureNote
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
+from optionsr.lib.afml.haircut import haircut_from_returns
 from optionsr.lib.afml.lo_sharpe import LoSharpeResult
 
 __all__ = ["compose_memo"]
@@ -223,6 +224,37 @@ def _minbtl_cell(campaign: CampaignResult | None, gate: GateOutcome | None) -> s
     return _fmt(value, 1)
 
 
+def _haircut_line(campaign: CampaignResult | None) -> list[str]:
+    """Report-only Harvey & Liu (2015) multiple-testing haircut Sharpe line.
+
+    Surfaces the multiple-testing-adjusted ("haircut") Sharpe next to the raw
+    SR/DSR the gate table shows (institutional requirement #9/#25). Derived from
+    the campaign's per-event net-PnL series + study trial count via the shared lib
+    helper (the per-observation scale the DSR consumes). REPORT-ONLY (LOCK-025):
+    it never gates advancement or changes the verdict rendered above.
+    """
+    label = "Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015)"
+    if campaign is None:
+        return []
+    haircut = haircut_from_returns(campaign.net_pnls, n_trials=campaign.n_study)
+    if haircut is None:
+        return [
+            "",
+            f"**{label}:** n/a (fewer than 2 finite events or zero dispersion).",
+            "",
+        ]
+    return [
+        "",
+        f"**{label}:** {_fmt(haircut.haircut_sharpe)} on the per-observation (DSR) scale — "
+        f"the observed per-event Sharpe {_fmt(haircut.observed_sharpe)} deflated for "
+        f"N = {haircut.n_trials} simultaneous trials (Bonferroni; haircut ratio "
+        f"{_fmt(haircut.haircut_ratio)}, adjusted p = {_fmt(haircut.adjusted_pvalue)}). "
+        "A second multiple-testing lens alongside the DSR; report-only, it does NOT change "
+        "the gate verdict.",
+        "",
+    ]
+
+
 def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> list[str]:
     lines = ["## 4. Deterministic gate", ""]
     if gate is None:
@@ -247,6 +279,7 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
         "DSR>0.95, Sharpe>1.0) is the binding pass/fail. The disjoint-OOS delta-1 "
         "confirmation (#113 lesson) must also survive for an ADVANCE.",
     ]
+    lines += _haircut_line(campaign)
     if gate.reason:
         lines.append(f"Gate note: {gate.reason}")
     lines.append("")

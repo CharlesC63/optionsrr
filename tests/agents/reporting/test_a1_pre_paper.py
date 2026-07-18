@@ -416,3 +416,48 @@ def test_pbo_diagnostic_line_renders_null_reason(tmp_path: Path) -> None:
 def test_pbo_diagnostic_line_na_for_single_threshold_campaign(tmp_path: Path) -> None:
     text = _write(tmp_path, campaign=_campaign_with_pbo(None)).read_text(encoding="utf-8")
     assert "no grid family; single-threshold or blocked campaign" in text
+
+
+# --- institutional #9/#25: the report-only Harvey-Liu multiple-testing haircut --
+def _strong_campaign() -> CampaignResult:
+    # 37 wins of +1.0, 13 losses of -1.0 over 50 events -> a moderate per-event
+    # Sharpe whose Harvey-Liu haircut is PARTIAL (not the 0.0 no-op branch).
+    return CampaignResult(
+        hypothesis_id="HYP-0001",
+        sleeve_id="SYS-H1-EXAMPLE",
+        correlation_id="corr-abc123",
+        artifact_uri="file:///tmp/campaign.json",
+        n_study=25,
+        net_pnls=[1.0] * 37 + [-1.0] * 13,
+        edges=[0.7] * 50,
+        event_times=[_NOW] * 50,
+        oos_net_stopfill=[0.4, -0.2, 0.8],
+        oos_event_times=[_NOW, _NOW, _NOW],
+        binom_p=0.01,
+    )
+
+
+def test_haircut_diagnostic_report_only_with_hand_computed_value(tmp_path: Path) -> None:
+    # Hand-computed Harvey & Liu (2015) Bonferroni haircut on net=[+1]*37+[-1]*13:
+    #   per-event Sharpe = mean/std(ddof=1) = 0.12 / 0.22147... = 0.54170
+    #   t = 0.54170*sqrt(50) = 3.83035;  p = norm.sf(t) = 6.40e-5
+    #   p_adj = min(1, 25*p) = 0.0016  ;  t_adj = norm.ppf(1 - p_adj) = 2.94781
+    #   haircut = 0.54170*(t_adj/t) = 0.4169 ;  ratio = 1 - t_adj/t = 0.2304
+    text = _write(tmp_path, campaign=_strong_campaign()).read_text(encoding="utf-8")
+    assert "Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015):" in text
+    assert "0.4169 on the per-observation" in text
+    assert "observed per-event Sharpe 0.5417" in text
+    assert "N = 25 simultaneous trials" in text
+    assert "haircut ratio 0.2304" in text
+    assert "adjusted p = 0.0016" in text
+    assert "does NOT change the gate verdict" in text
+    # report-only: the promotion marker is still driven only by gate + Board.
+    assert "\nREADY-FOR-PAPER: yes\n" in text
+
+
+def test_haircut_diagnostic_na_without_campaign(tmp_path: Path) -> None:
+    text = _write(tmp_path).read_text(encoding="utf-8")  # campaign defaults to None
+    assert (
+        "Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015):** "
+        "n/a (no campaign series)." in text
+    )

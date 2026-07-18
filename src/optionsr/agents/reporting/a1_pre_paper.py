@@ -39,6 +39,7 @@ import yaml
 
 from optionsr.agents.research.types import BoardOutcome, CampaignResult, GateOutcome, Hypothesis
 from optionsr.lib.afml.gates import wilson_score_interval
+from optionsr.lib.afml.haircut import haircut_from_returns
 
 __all__ = [
     "HASH_LINE_PREFIX",
@@ -673,6 +674,32 @@ def _known_debt_flags(
     return lines
 
 
+def _haircut_diagnostic(campaign: CampaignResult | None) -> list[str]:
+    """The report-only Harvey & Liu (2015) multiple-testing haircut Sharpe line.
+
+    Institutions require the multiple-testing-adjusted ("haircut") Sharpe reported
+    alongside the raw SR/DSR (institutional #9/#25). Computed here from the
+    campaign's per-event net-PnL series and its study trial count (``n_study``)
+    via the shared lib helper — the same per-observation scale the DSR consumes.
+    REPORT-ONLY (LOCK-025): it never changes the gate verdict or the four-metric
+    ship-rule pass/fail.
+    """
+    label = "Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015)"
+    if campaign is None:
+        return [f"- **{label}:** n/a (no campaign series)."]
+    haircut = haircut_from_returns(campaign.net_pnls, n_trials=campaign.n_study)
+    if haircut is None:
+        return [f"- **{label}:** n/a (fewer than 2 finite events or zero dispersion)."]
+    return [
+        f"- **{label}:** {_fmt_metric(haircut.haircut_sharpe)} on the per-observation "
+        f"(DSR) scale — the observed per-event Sharpe {_fmt_metric(haircut.observed_sharpe)} "
+        f"deflated for N = {haircut.n_trials} simultaneous trials (Bonferroni; haircut ratio "
+        f"{_fmt_metric(haircut.haircut_ratio)}, adjusted p = {_fmt_metric(haircut.adjusted_pvalue)}). "
+        "A second multiple-testing lens alongside the DSR; report-only, it does NOT change "
+        "the gate verdict."
+    ]
+
+
 def _ready_marker(gate: GateOutcome, board: BoardOutcome) -> str:
     """The literal promotion marker. ``yes`` ONLY on gate-advanced + unanimous PASS."""
     if gate.advanced and board.unanimous_pass:
@@ -774,6 +801,7 @@ def write_a1_report(
             f"**{label}:** {_fmt_metric(gate.metrics.get(key, metrics.get(key)))}"
             for key, label in _FOUR_METRICS
         ),
+        *_haircut_diagnostic(campaign),
     ]
     if gate.reason:
         lines.append(f"- **reason:** {gate.reason}")

@@ -17,7 +17,7 @@ import pandas as pd
 import yaml
 
 from optionsr.lib.afml.dsr import deflated_sharpe
-from optionsr.lib.afml.haircut import harvey_liu_haircut
+from optionsr.lib.afml.haircut import haircut_from_returns
 from optionsr.lib.afml.minbtl import false_strategy_min_backtest_length
 
 ConfluenceGrade = Literal[
@@ -205,19 +205,12 @@ def check_promotion_eligibility(
     # Harvey & Liu (2015) multiple-testing haircut — REPORT-ONLY (LOCK-025).
     # A second, independent multiple-testing lens reported alongside the DSR;
     # it never gates eligibility (the DSR is the binding selection-bias hurdle).
-    ret_arr = inputs.returns.to_numpy(dtype=np.float64)
-    ret_arr = ret_arr[np.isfinite(ret_arr)]
-    if ret_arr.size >= 2:
-        ret_std = float(np.std(ret_arr, ddof=1))
-        if ret_std > 0.0:
-            per_obs_sr = float(np.mean(ret_arr)) / ret_std
-            haircut = harvey_liu_haircut(
-                observed_sharpe=per_obs_sr,
-                n_obs=int(ret_arr.size),
-                n_trials=inputs.trial_count,
-            )
-            metrics["haircut_sharpe"] = haircut.haircut_sharpe
-            metrics["haircut_ratio"] = haircut.haircut_ratio
+    haircut = haircut_from_returns(
+        inputs.returns.to_numpy(dtype=np.float64), n_trials=inputs.trial_count
+    )
+    if haircut is not None:
+        metrics["haircut_sharpe"] = haircut.haircut_sharpe
+        metrics["haircut_ratio"] = haircut.haircut_ratio
 
     if inputs.post_cost_sharpe < ship_rule.post_cost_sharpe_min:
         failures.append(

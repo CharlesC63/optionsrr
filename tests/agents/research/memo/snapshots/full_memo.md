@@ -53,6 +53,9 @@ The variance risk premium is a documented, durable premium.
 | minBTL events | N/A (n_study=1) | n_study=1 |
 
 The four-metric advancement gate (LOCK-030; ship rule AUC≥0.55, path-IC≥0.04, DSR>0.95, Sharpe>1.0) is the binding pass/fail. The disjoint-OOS delta-1 confirmation (#113 lesson) must also survive for an ADVANCE.
+
+**Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015):** 0.0000 on the per-observation (DSR) scale — the observed per-event Sharpe 0.0000 deflated for N = 1 simultaneous trials (Bonferroni; haircut ratio 0.0000, adjusted p = 0.5000). A second multiple-testing lens alongside the DSR; report-only, it does NOT change the gate verdict.
+
 Gate note: discovery DSR nan; net Sharpe below 1.0
 
 ## 5. Empirical analysis
