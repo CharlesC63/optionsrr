@@ -99,7 +99,7 @@
     ]
   },
   "failures": [],
-  "generated_at_utc": "2026-07-17T09:15:29.630292Z",
+  "generated_at_utc": "2026-07-17T18:30:42.949480Z",
   "golden": {
     "QQQ": {
       "atm_masking_drift_rate": 0.0,
