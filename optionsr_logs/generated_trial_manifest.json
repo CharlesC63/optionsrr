@@ -35,8 +35,17 @@
       "n_campaigns": 4,
       "n_configurations": 17,
       "ts": "2026-07-18T08:00:11Z"
+    },
+    {
+      "correlation_id": "CAMP-e572eae594284ea7",
+      "edge_id": "GEN-ivrank-elevated-condor-h3",
+      "git_commit": "99a7577f16d670e0c2e356f10999cf88787b86cb",
+      "grid_size": 3,
+      "n_campaigns": 5,
+      "n_configurations": 20,
+      "ts": "2026-07-18T08:07:32Z"
     }
   ],
-  "n_campaigns": 4,
-  "n_configurations": 17
+  "n_campaigns": 5,
+  "n_configurations": 20
 }
