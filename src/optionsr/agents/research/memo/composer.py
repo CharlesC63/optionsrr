@@ -22,6 +22,10 @@ from optionsr.agents.research.edge_backlog import spec_for
 from optionsr.agents.research.memo.critique import CritiqueBundle
 from optionsr.agents.research.memo.empirics import EmpiricalSummary
 from optionsr.agents.research.memo.literature import LiteratureNote
+from optionsr.agents.research.payoff_transport import (
+    TransportReport,
+    render_transport_markdown,
+)
 from optionsr.agents.research.spread_stress import (
     SpreadStressSummary,
     render_spread_stress_markdown,
@@ -112,12 +116,17 @@ def compose_memo(
     correlation_id: str,
     now: datetime,
     spread_stress: SpreadStressSummary | None = None,
+    transport: TransportReport | None = None,
 ) -> str:
     """Compose the full quant-memo markdown. Returns the markdown string.
 
     ``spread_stress`` (institutional #54) is an OPTIONAL report-only sensitivity
     table (section 5.7); when None the memo is byte-identical to before, so the
     field never changes an existing memo or a golden snapshot.
+
+    ``transport`` (R5 payoff-transport) is likewise an OPTIONAL report-only table
+    (section 5.8); when None the memo is byte-identical to before. It never
+    changes a gate verdict (see ``research.payoff_transport``).
     """
     out: list[str] = []
     out += _header(hypothesis, outcome, correlation_id, now)
@@ -128,6 +137,7 @@ def compose_memo(
     out += _gate_section(campaign, gate)
     out += _empirics_section(empirics, charts, correlation_id)
     out += _spread_stress_section(spread_stress)
+    out += _transport_section(transport)
     out += _bootstrap_section(empirics)
     out += _cemetery_section(empirics)
     out += _board_section(critique)
@@ -412,6 +422,19 @@ def _spread_stress_section(spread_stress: SpreadStressSummary | None) -> list[st
     if spread_stress is None:
         return []
     return render_spread_stress_markdown(spread_stress)
+
+
+def _transport_section(transport: TransportReport | None) -> list[str]:
+    """Report-only R5 payoff-transport table (section 5.8).
+
+    Returns ``[]`` when no report was supplied, so a memo without a transport
+    campaign is byte-identical to before (the golden snapshot is unaffected).
+    NEVER changes a gate verdict (see ``research.payoff_transport``): the survival
+    descriptor is inert text and the config binding:false default keeps it so.
+    """
+    if transport is None:
+        return []
+    return render_transport_markdown(transport)
 
 
 def _bootstrap_section(empirics: EmpiricalSummary | None) -> list[str]:
