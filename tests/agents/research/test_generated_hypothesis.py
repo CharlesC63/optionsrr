@@ -1192,3 +1192,65 @@ def test_agent_rejection_log_inert_when_unwired(tmp_path: Path) -> None:
     agent = _agent(tmp_path, _proposal_json(mechanism="too short"))
     assert agent.propose(backlog=[], cemetery_signal_ids=[]) is None
     assert not (tmp_path / "generated_rejections.jsonl").exists()
+
+
+# =====================================================================================
+# R4 (LLM look-ahead controls) — default-off byte-identity regressions
+# =====================================================================================
+def test_r4_default_admission_unchanged_without_citation(no_gaps: Path) -> None:
+    # A proposal WITHOUT mechanism_citation still admits under the default config
+    # (require_pre2007_citation defaults False) -> R4 does not change admission.
+    outcome = _validate(_parse(), no_gaps_registry=no_gaps)
+    assert outcome.ok
+    assert outcome.edge_spec is not None
+    # The dropped citation is not part of the EdgeSpec (params-only carry).
+    assert not hasattr(outcome.edge_spec, "mechanism_citation")
+
+
+def test_r4_missing_citation_flag_only_by_default(no_gaps: Path) -> None:
+    # Default config: even a post-2007-style scenario is flag-only (no rejection).
+    outcome = _validate(_parse(mechanism_citation="Author 2020"), no_gaps_registry=no_gaps)
+    assert outcome.ok
+
+
+def test_r4_require_flag_rejects_absent_citation(no_gaps: Path) -> None:
+    cfg = gh.GeneratedHypothesisConfig(require_pre2007_citation=True)
+    outcome = gh.validate_generated_proposal(
+        _parse(),
+        inventory=_inventory(),
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        occupied=set(),
+        structures_with_engine=_STRUCTURES_WITH_ENGINE,
+        config=cfg,
+        coverage_registry_path=no_gaps,
+    )
+    assert not outcome.ok
+    assert any(r.code == "citation_missing" for r in outcome.rejections)
+
+
+def test_r4_build_prompt_default_has_no_citation_line() -> None:
+    prompt = gh.build_generation_prompt(
+        charter="c",
+        inventory=_inventory(),
+        structures_with_engine=_STRUCTURES_WITH_ENGINE,
+        cemetery_context=[],
+        retest_context=[],
+        trial_manifest_count=0,
+        config=gh.GeneratedHypothesisConfig(),
+    )
+    assert "mechanism_citation" not in prompt
+
+
+def test_r4_build_prompt_fincad_on_emits_citation_line() -> None:
+    prompt = gh.build_generation_prompt(
+        charter="c",
+        inventory=_inventory(),
+        structures_with_engine=_STRUCTURES_WITH_ENGINE,
+        cemetery_context=[],
+        retest_context=[],
+        trial_manifest_count=0,
+        config=gh.GeneratedHypothesisConfig(),
+        fincad_active=True,
+    )
+    assert '"mechanism_citation"' in prompt

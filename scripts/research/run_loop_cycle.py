@@ -99,6 +99,10 @@ _GENERATED_REJECTIONS = _RESEARCH_DIR / "generated_rejections.jsonl"
 _COLUMN_STATS_CACHE = _RESEARCH_DIR / "column_stats.json"
 _GENERATION_CADENCE = _RESEARCH_DIR / "generation_cadence.json"
 _GENERATIVE_CONFIG = _REPO_ROOT / "config" / "generated_hypothesis.yaml"
+# R4 (LLM look-ahead controls): generator slots + the three default-OFF policy
+# flags (FinCAD contract, ensemble-dedup, pre-2007 citation). With every flag off
+# the agent is byte-identical to the pre-R4 agent.
+_GENDIV_CONFIG = _REPO_ROOT / "config" / "generator_diversification.yaml"
 _ACTIVITY_ROOT = Path(
     os.environ.get("OPTIONSRR_ACTIVITY_ROOT", "").strip()
     or str(_REPO_ROOT / "optionsr_logs" / "activity")
@@ -1087,6 +1091,7 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
             rejection_log_path=_GENERATED_REJECTIONS,
             cadence_path=_GENERATION_CADENCE,
             generative_config_path=_GENERATIVE_CONFIG,
+            generator_diversification_config_path=_GENDIV_CONFIG,
             trial_count_fn=_read_global_trial_count,
             activity_root=_ACTIVITY_ROOT,
         ),

@@ -314,6 +314,14 @@ def _reproducibility_manifest(cfg: LoopConfig) -> str:
 def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
     cfg.prereg_dir.mkdir(parents=True, exist_ok=True)
     path = cfg.prereg_dir / f"PREREG-{cid}.md"
+    # R4: render a pre-2007 mechanism-citation section ONLY when the hypothesis
+    # actually carries one (params-only key, set by the generative agent under the
+    # FinCAD contract). Absent -> empty string -> the prereg is byte-identical to
+    # today for every curated/no-citation hypothesis (report-only default).
+    citation = hypothesis.params.get("mechanism_citation")
+    citation_block = (
+        f"## Mechanism citation (pre-2007, required)\n{citation}\n\n" if citation else ""
+    )
     body = (
         f"# PREREG {cid}\n\n"
         f"**Committed:** {cfg.now_fn().isoformat()}\n"
@@ -324,6 +332,7 @@ def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
         f"**config/costs.yaml sha256 (LOCK-005):** {_costs_sha256()}\n\n"
         f"{_reproducibility_manifest(cfg)}"
         f"## Mechanism (required)\n{hypothesis.mechanism}\n\n"
+        f"{citation_block}"
         f"## Params\n{hypothesis.params}\n\n"
         "Committed FIRST, before the campaign runs (the git-order discipline). "
         "The deterministic four-metric advancement gate disposes; the Hypothesis "

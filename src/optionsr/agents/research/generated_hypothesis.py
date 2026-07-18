@@ -77,6 +77,7 @@ __all__ = [
     "build_runnable_inventory",
     "canonical_column_key",
     "canonicalize_trigger_column",
+    "citation_rejection",
     "occupied_column_keys",
     "parse_generated_proposal",
     "proposal_to_edge_spec",
@@ -256,6 +257,11 @@ class GeneratedEdgeProposal:
     target_dte: int | None = None
     target_dte_low: int | None = None
     target_dte_high: int | None = None
+    # R4: optional pre-2007 mechanism citation. Absent ("") -> byte-identical to
+    # a pre-R4 proposal in every downstream path (parse round-trip, asdict audit,
+    # spec build, params). Only requested by the prompt when the FinCAD contract
+    # is active, and only rejection-binding when require_pre2007_citation is on.
+    mechanism_citation: str = ""
 
 
 @dataclass(frozen=True)
@@ -314,6 +320,13 @@ class GeneratedHypothesisConfig:
     # FIRST firing-rate convention in the repo (no prior X to copy); anchored to
     # the p5/p50/p95 sidecar and stated as such in the decision record.
     over_firing_max_fraction: float = 0.90
+    # R4: when True, a missing/post-2007 mechanism_citation is a SUBSTANTIVE
+    # rejection; default False keeps admission byte-identical (the citation is
+    # then only flagged, never rejected). The value is resolved by the agent
+    # from config/generator_diversification.yaml + the R4_REQUIRE_PRE2007_CITATION
+    # env override and injected here, so this loader defaults it False and the
+    # generated_hypothesis.yaml file need not carry the key.
+    require_pre2007_citation: bool = False
 
     @classmethod
     def from_yaml(cls, path: Path | None) -> GeneratedHypothesisConfig:
@@ -337,6 +350,9 @@ class GeneratedHypothesisConfig:
             rolling_window_days=int(raw.get("rolling_window_days", d.rolling_window_days)),
             over_firing_max_fraction=float(
                 raw.get("over_firing_max_fraction", d.over_firing_max_fraction)
+            ),
+            require_pre2007_citation=bool(
+                raw.get("require_pre2007_citation", d.require_pre2007_citation)
             ),
         )
 
@@ -426,6 +442,7 @@ def parse_generated_proposal(raw: str) -> GeneratedEdgeProposal:
             target_dte=_opt_int("target_dte"),
             target_dte_low=_opt_int("target_dte_low"),
             target_dte_high=_opt_int("target_dte_high"),
+            mechanism_citation=str(data.get("mechanism_citation", "") or ""),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, GeneratedProposalError):
@@ -639,6 +656,59 @@ def _mechanism_rejection(mechanism: str) -> Rejection | None:
     return None
 
 
+# R4: a 4-digit publication year token in the mechanism citation (1500-2099).
+_CITATION_YEAR_RE = re.compile(r"\b(1[5-9]\d{2}|20\d{2})\b")
+
+
+def _citation_year(citation: str) -> int | None:
+    """The LATEST plausible 4-digit year in the citation, or None if none found.
+
+    Uses the latest year so a citation that (mistakenly) names both a pre- and a
+    post-2007 year is judged by its most recent — the conservative reading for a
+    'must pre-date 2007' rule.
+    """
+    years = [int(m) for m in _CITATION_YEAR_RE.findall(citation)]
+    return max(years) if years else None
+
+
+def citation_rejection(proposal: GeneratedEdgeProposal, require: bool) -> Rejection | None:
+    """R4 pre-2007 mechanism-citation check.
+
+    ``require=False`` (the default) ALWAYS returns ``None`` — a missing or
+    post-2007 citation is flag-only, admission is byte-identical to pre-R4.
+    ``require=True`` makes it a SUBSTANTIVE rejection: absent/blank, or a latest
+    citation year >= 2007. A citation whose latest year is < 2007 passes in both
+    modes. Presence + a parseable pre-2007 year is the whole check; semantic
+    verification (is the source real/on-topic) is deferred to the Board reviewer.
+    """
+    if not require:
+        return None
+    text = (proposal.mechanism_citation or "").strip()
+    if not text:
+        return Rejection(
+            "substantive",
+            "citation_missing",
+            "require_pre2007_citation is on: a pre-2007 mechanism_citation is mandatory "
+            "and this proposal has none.",
+        )
+    year = _citation_year(text)
+    if year is None:
+        return Rejection(
+            "substantive",
+            "citation_no_year",
+            f"mechanism_citation {text!r} carries no parseable publication year; a pre-2007 "
+            "year is required.",
+        )
+    if year >= 2007:
+        return Rejection(
+            "substantive",
+            "citation_not_pre2007",
+            f"mechanism_citation year {year} is not pre-2007; the mechanism must be grounded "
+            "in prior theory, not hindsight fitted to the evaluation era.",
+        )
+    return None
+
+
 def validate_generated_proposal(
     proposal: GeneratedEdgeProposal,
     *,
@@ -763,6 +833,13 @@ def validate_generated_proposal(
     mech_rej = _mechanism_rejection(proposal.mechanism)
     if mech_rej is not None:
         rej.append(mech_rej)
+
+    # -- R4 pre-2007 mechanism citation (substantive) -------------------------
+    # No-op unless config.require_pre2007_citation is on (default OFF), so
+    # admission is byte-identical to pre-R4 in the default report-only mode.
+    cite_rej = citation_rejection(proposal, config.require_pre2007_citation)
+    if cite_rej is not None:
+        rej.append(cite_rej)
 
     # -- binding column ROLE (substantive; LOCK-048 am-002 Condition 3) -------
     # control_filter / conditioner / diagnostic columns never consume a
@@ -1239,6 +1316,7 @@ def build_generation_prompt(
     retest_context: Sequence[str],
     trial_manifest_count: int,
     config: GeneratedHypothesisConfig,
+    fincad_active: bool = False,
 ) -> str:
     """Compose the generative prompt: charter rules + a machine-generated literal
     inventory table (coverage-annotated, with the column_stats sidecar) + the
@@ -1267,6 +1345,16 @@ def build_generation_prompt(
     ]
     cemetery_txt = "\n".join(cemetery_lines) if cemetery_lines else "  (none)"
     retest_txt = "\n".join(f"  - {rid}" for rid in retest_context) if retest_context else "  (none)"
+
+    # R4: when the FinCAD suppression contract is active, request a pre-2007
+    # mechanism citation as an extra schema field. Default OFF -> empty string ->
+    # the prompt (and its redacted hash) is byte-identical to the pre-R4 prompt.
+    citation_field = (
+        '  "mechanism_citation": "<pre-2007 academic/practitioner source for the '
+        'ECONOMIC MECHANISM, with its publication year>",\n'
+        if fincad_active
+        else ""
+    )
 
     return (
         "You are the OptionsRR discovery quant. ORIGINATE ONE novel, "
@@ -1308,6 +1396,7 @@ def build_generation_prompt(
         '  "expected_events_per_year": [low, high],\n'
         '  "confirmation": "...", "stops": "...",\n'
         '  "long_delta": null, "short_delta": null,\n'
-        '  "target_dte": null, "target_dte_low": null, "target_dte_high": null\n'
-        "}\n"
+        '  "target_dte": null, "target_dte_low": null, "target_dte_high": null'
+        + (",\n" + citation_field.rstrip("\n") + "\n" if citation_field else "\n")
+        + "}\n"
     )

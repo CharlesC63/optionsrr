@@ -21,6 +21,7 @@ candidate-selection + param-build helpers below ARE unit-tested.
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -143,6 +144,11 @@ class ClaudeHypothesisAgent:
         rejection_log_path: Path | None = None,
         cadence_path: Path | None = None,
         generative_config_path: Path | None = None,
+        # R4 (LLM look-ahead controls). Default None -> the config loader returns
+        # the conservative defaults (two Anthropic slots, every flag OFF), so the
+        # agent is byte-identical to the pre-R4 agent: no `system` kwarg, single
+        # generation call, citation flag-only. Production wires the config path.
+        generator_diversification_config_path: Path | None = None,
         trial_count_fn: Callable[[], int] | None = None,
         now_fn: Callable[[], datetime] | None = None,
         activity_root: Path | None = None,
@@ -161,6 +167,7 @@ class ClaudeHypothesisAgent:
         self._rejection_log_path = rejection_log_path
         self._cadence_path = cadence_path
         self._generative_config_path = generative_config_path
+        self._gendiv_config_path = generator_diversification_config_path
         self._trial_count_fn = trial_count_fn
         self._now_fn = now_fn or (lambda: datetime.now(UTC))
         self._activity_root = activity_root
@@ -191,6 +198,38 @@ class ClaudeHypothesisAgent:
             self._client = anthropic.Anthropic(api_key=resolve_anthropic_key())
         return self._client
 
+    # -- R4: LLM look-ahead controls (config-gated, report-only default) ------
+    def _r4_config(self) -> object:
+        from optionsr.agents.research.generator_diversification import (
+            load_generator_diversification_config,
+        )
+
+        return load_generator_diversification_config(self._gendiv_config_path)
+
+    def _fincad_system(self) -> str | None:
+        """The FinCAD system contract when enabled, else None (no `system` kwarg).
+
+        None is load-bearing: callers build ``create_kwargs`` WITHOUT a ``system``
+        key when this returns None, so both ``messages.create`` and the redacted
+        ``_prompt_hash(messages, system)`` stay byte-identical to the pre-R4 call.
+        """
+        from optionsr.agents.research.fincad_contract import fincad_system
+        from optionsr.agents.research.generator_diversification import fincad_contract_enabled
+
+        return fincad_system(fincad_contract_enabled(self._r4_config(), os.environ))
+
+    def _ensemble_enabled(self) -> bool:
+        from optionsr.agents.research.generator_diversification import ensemble_diversify_enabled
+
+        return ensemble_diversify_enabled(self._r4_config(), os.environ)
+
+    def _require_citation(self) -> bool:
+        from optionsr.agents.research.generator_diversification import (
+            require_pre2007_citation_enabled,
+        )
+
+        return require_pre2007_citation_enabled(self._r4_config(), os.environ)
+
     def _sharpen_mechanism(self, spec: EdgeSpec, context: str) -> str | None:  # pragma: no cover
         """Ask Claude to sharpen the mechanism; ``None`` if it cannot state one."""
         from optionsr.agents.research.auth import messages_create_with_fallback
@@ -208,15 +247,21 @@ class ClaudeHypothesisAgent:
             f"exactly 'NO MECHANISM'.\n\nContext:\n{context[:8000]}"
         )
         active, fallback = self._resolve_models()
-        resp, _used = messages_create_with_fallback(
-            client,
-            role=HYPOTHESIS_ROLE,
-            primary=active,
-            fallback=fallback,
-            correlation_id=f"HYP-{uuid.uuid4().hex[:12]}",
-            max_tokens=1200,
-            messages=[{"role": "user", "content": prompt}],
-        )
+        call_kwargs: dict[str, object] = {
+            "role": HYPOTHESIS_ROLE,
+            "primary": active,
+            "fallback": fallback,
+            "correlation_id": f"HYP-{uuid.uuid4().hex[:12]}",
+            "max_tokens": 1200,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        # R4: add the FinCAD `system` contract ONLY when enabled. When disabled
+        # (_fincad_system() -> None) NO `system` key is added, so the call and its
+        # redacted prompt hash are byte-identical to today.
+        system = self._fincad_system()
+        if system is not None:
+            call_kwargs["system"] = system
+        resp, _used = messages_create_with_fallback(client, **call_kwargs)
         text = "".join(getattr(b, "text", "") for b in resp.content)  # type: ignore[attr-defined]
         if "NO MECHANISM" in text.upper() or not text.strip():
             return None
@@ -288,9 +333,18 @@ class ClaudeHypothesisAgent:
 
     # -- generative mode (PR-HYP-GEN-049) -------------------------------------
     def _gen_config(self) -> object:
+        from dataclasses import replace
+
         from optionsr.agents.research.generated_hypothesis import GeneratedHypothesisConfig
 
-        return GeneratedHypothesisConfig.from_yaml(self._generative_config_path)
+        cfg = GeneratedHypothesisConfig.from_yaml(self._generative_config_path)
+        # R4: fold the resolved require_pre2007_citation flag into the config the
+        # validator sees. Default OFF -> require == cfg.require_pre2007_citation
+        # (both False) -> no replace, byte-identical config object + admission.
+        require = self._require_citation()
+        if require != cfg.require_pre2007_citation:
+            cfg = replace(cfg, require_pre2007_citation=require)
+        return cfg
 
     def _try_generate(
         self, backlog: Sequence[str], cemetery_signal_ids: Sequence[str]
@@ -346,11 +400,23 @@ class ClaudeHypothesisAgent:
             retest_context=[],
             trial_manifest_count=self._trial_count(),
             config=cfg,
+            # R4: request a pre-2007 citation only when the FinCAD contract is
+            # active. Default OFF -> byte-identical prompt.
+            fincad_active=self._fincad_system() is not None,
         )
 
         repaired = False
-        raw = self._call_model(prompt, correlation_id=cid)
-        proposal, err = self._parse(raw)
+        raw = ""
+        # R4 ensemble-dedup (default OFF): call each active generator, dedup
+        # cross-model twins via the existing canonical_column_key machinery, take
+        # the first survivor. Default OFF -> the single Fable-5->Opus fallback
+        # call below is unchanged (byte-identical).
+        if self._ensemble_enabled():
+            proposal = self._ensemble_first_proposal(prompt, correlation_id=cid)
+            err = "" if proposal is not None else "ensemble produced no parseable proposal"
+        else:
+            raw = self._call_model(prompt, correlation_id=cid)
+            proposal, err = self._parse(raw)
         if proposal is None:  # SYNTACTIC parse failure -> the one repair pass
             raw = self._call_model(self._repair_prompt(prompt, err), correlation_id=cid)
             repaired = True
@@ -475,13 +541,23 @@ class ClaudeHypothesisAgent:
             repaired=repaired,
         )
         try:
+            # R4 params-only citation carry: spec_to_params(spec) is byte-identical
+            # to today; the optional pre-2007 citation rides params from the
+            # IN-SCOPE parsed `proposal` (EdgeSpec has no such field and
+            # proposal_to_edge_spec drops it), and loop._write_prereg reads the
+            # SAME `mechanism_citation` key. Guarded on truthiness so a proposal
+            # without a citation keeps byte-identical params.
+            params = spec_to_params(spec)
+            citation = getattr(proposal, "mechanism_citation", "")
+            if citation:
+                params["mechanism_citation"] = citation
             return Hypothesis(
                 hypothesis_id=f"H-{uuid.uuid4().hex[:8]}",
                 sleeve_id=spec.edge_id,
                 edge_id=spec.edge_id,
                 mechanism=spec.mechanism,
                 as_of=now,
-                params=spec_to_params(spec),
+                params=params,
             )
         except ValueError:
             return None
@@ -520,23 +596,63 @@ class ClaudeHypothesisAgent:
         except GeneratedProposalError as exc:
             return None, str(exc)
 
-    def _call_model(self, prompt: str, *, correlation_id: str) -> str:
-        """One generative model call through the cost-ledgered fallback wrapper."""
+    def _call_model(
+        self, prompt: str, *, correlation_id: str, model_override: str | None = None
+    ) -> str:
+        """One generative model call through the cost-ledgered fallback wrapper.
+
+        ``model_override`` (R4 ensemble only) pins BOTH primary and fallback to a
+        single resolved generator model; default None keeps the Fable-5->Opus
+        fallback pair, byte-identical to the pre-R4 call.
+        """
         from optionsr.agents.research.auth import messages_create_with_fallback
 
         client = self._ensure_client()
         active, fallback = self._resolve_models()
-        resp, _used = messages_create_with_fallback(
-            client,
-            role=HYPOTHESIS_ROLE,
-            primary=active,
-            fallback=fallback,
-            correlation_id=correlation_id,
-            activity_root=self._activity_root,
-            max_tokens=2000,
-            messages=[{"role": "user", "content": prompt}],
-        )
+        if model_override is not None:
+            active = fallback = model_override
+        call_kwargs: dict[str, object] = {
+            "role": HYPOTHESIS_ROLE,
+            "primary": active,
+            "fallback": fallback,
+            "correlation_id": correlation_id,
+            "activity_root": self._activity_root,
+            "max_tokens": 2000,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        # R4: thread the FinCAD `system` contract ONLY when enabled; omit the key
+        # entirely when disabled so the call + redacted hash stay byte-identical.
+        system = self._fincad_system()
+        if system is not None:
+            call_kwargs["system"] = system
+        resp, _used = messages_create_with_fallback(client, **call_kwargs)
         return "".join(getattr(b, "text", "") for b in resp.content)  # type: ignore[attr-defined]
+
+    def _ensemble_first_proposal(self, prompt: str, *, correlation_id: str) -> object | None:
+        """R4 ensemble: call each active generator, dedup twins, return the first.
+
+        Resolves the active generator slots (Anthropic slots always; a
+        non-Anthropic slot only when active AND keyed), calls each pinned model,
+        parses each reply, folds cross-model twins via ``dedup_across_generators``
+        (the existing ``canonical_column_key`` machinery), and returns the first
+        survivor (``max_admits_per_cycle`` is 1, so at most one is admitted; the
+        dedup guarantees a twin is never double-counted). ``None`` if none parse.
+        """
+        from optionsr.agents.research.generator_diversification import (
+            dedup_across_generators,
+            resolve_active_generators,
+        )
+
+        cfg = self._r4_config()
+        slots = resolve_active_generators(cfg.slots, os.environ)  # type: ignore[attr-defined]
+        proposals: list[object] = []
+        for slot in slots:
+            raw = self._call_model(prompt, correlation_id=correlation_id, model_override=slot.model)
+            parsed, _err = self._parse(raw)
+            if parsed is not None:
+                proposals.append(parsed)
+        deduped = dedup_across_generators(proposals)
+        return deduped[0] if deduped else None
 
     def _repair_prompt(self, original: str, errors: str) -> str:
         return (
