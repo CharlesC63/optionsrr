@@ -58,7 +58,9 @@ def test_campaign_runner_trigger_build_finds_the_column() -> None:
         oos_window=(date(2024, 5, 1), date(2024, 6, 30)),
     )
     spec = EDGE_SPECS["EDGE-01-ivfcst-revert-short"]
-    _triggers, missing_col, _coverage_attrs = runner._build_triggers(spec, start=_START, end=_END)
+    _triggers, missing_col, _coverage_attrs, _attrition = runner._build_triggers(
+        spec, start=_START, end=_END
+    )
     assert (
         missing_col is False
     ), "EDGE-01 trigger column still missing — derived column did not attach"
