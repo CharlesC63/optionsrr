@@ -66,6 +66,7 @@ from typing import Final
 import numpy as np
 import pandas as pd
 
+from optionsr.sleeves._common.quote_filters import QuoteFilterConfig, filter_entry_chain
 from optionsr.sleeves._common.sim_helpers import (
     CONTRACT_MULTIPLIER,
     CostModel,
@@ -177,6 +178,7 @@ def simulate_debit_vertical_pnl(
     target_dte_low: int | None = None,
     target_dte_high: int | None = None,
     target_dte: int | None = None,
+    quote_filter: QuoteFilterConfig | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate long debit call-vertical PnL on a trend-event panel.
 
@@ -265,6 +267,7 @@ def simulate_debit_vertical_pnl(
                     target_dte_low=dte_low,
                     target_dte_high=dte_high,
                     target_dte=dte_target,
+                    quote_filter=quote_filter,
                 )
             )
         except OptionSimSkip as skip:
@@ -311,18 +314,26 @@ def _price_one_event(
     target_dte_low: int,
     target_dte_high: int,
     target_dte: int,
+    quote_filter: QuoteFilterConfig | None = None,
 ) -> dict:
     """Price a single event; raise :class:`DebitVerticalSimSkip` to skip it.
 
     ``exit_date=None`` (no caller-supplied triple-barrier ``t1``) holds the
     spread to the chosen expiry and settles at intrinsic — the same
     self-determined hold as the iron-condor / PR-SIM-01 sims.
+
+    ``quote_filter`` runs the standard quote-hygiene battery
+    (:mod:`optionsr.sleeves._common.quote_filters`, institutional #53) over the
+    entry chain before strike selection. Default (``None`` -> report mode) is a
+    count-only pass that leaves the chain untouched — selection, PnL and every
+    gate verdict are byte-identical to the pre-battery behaviour.
     """
     chain = chain_loader(ticker, trade_date)
     if chain is None or len(chain) == 0:
         raise DebitVerticalSimSkip("missing_chain", f"{ticker}@{trade_date}")
     chain = chain.copy()
     chain["expirDate"] = pd.to_datetime(chain["expirDate"])
+    chain = filter_entry_chain(chain, config=quote_filter, logger=LOGGER)
 
     expiry = _pick_expiry(chain, low=target_dte_low, high=target_dte_high, target=target_dte)
     if exit_date is None:
