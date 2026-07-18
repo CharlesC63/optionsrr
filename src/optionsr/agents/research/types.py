@@ -171,7 +171,7 @@ class CycleOutcome:
 
     stage: str  # halted | skipped_no_mechanism | skipped_cemetery | skipped_retest_queue |
     # blocked | blocked_provisional_data | gate_fail | fail_provisional_data |
-    # gate_underpowered | board_blocked | promoted
+    # gate_underpowered | board_blocked | falsified_blocked | promoted
     correlation_id: str
     hypothesis: Hypothesis | None = None
     gate: GateOutcome | None = None
@@ -181,3 +181,8 @@ class CycleOutcome:
     promoted: bool = False
     auto_promotion_record: str | None = None
     halt_reason: str = ""
+    # R1 falsification-audit verdict (FalsificationVerdict.as_dict()), attached on
+    # the ADVANCE path when the audit ran. REPORT-ONLY: default None -> the field
+    # is never serialized by existing golden pins (same posture as coverage / pbo
+    # / generated), so a promoting cycle with the audit OFF is byte-identical.
+    falsification: dict[str, object] | None = None

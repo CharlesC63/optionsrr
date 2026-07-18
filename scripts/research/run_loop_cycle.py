@@ -1012,9 +1012,12 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
     from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
     from optionsr.agents.research.controls import SafetyControls
     from optionsr.agents.research.edge_backlog import load_edge_ids
+    from optionsr.agents.research.falsification_audit import run_falsification_audit
     from optionsr.agents.research.hypothesis import ClaudeHypothesisAgent
     from optionsr.agents.research.loop import LoopConfig
     from optionsr.agents.research.reports import write_edge_report
+    from optionsr.agents.research.types import CampaignResult
+    from optionsr.sleeves._common.sim_helpers import CostModel
 
     # Shared cell written by cid_factory (step 0), read by trial_increment_fn
     # (step 7) — both within the same run_cycle call.
@@ -1026,6 +1029,19 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
         return cid
 
     _gen_count, _gen_increment = _make_generated_family_seams()
+
+    def _make_falsification_fn() -> Callable[[CampaignResult], dict[str, object] | None]:
+        """R1 falsification-audit fn wired REPORT-ONLY: it computes + hash-logs the
+        Bonferroni family-wise verdict every ADVANCE and attaches it to
+        CycleOutcome, but blocks nothing unless RESEARCH_FALSIFICATION_BINDING is
+        set. Bucket-only: runs on in-memory synthetic nulls + the pinned
+        config/costs.yaml cost model (CostModel.from_yaml); no vendor endpoint."""
+        cost_model = CostModel.from_yaml()
+
+        def _fn(campaign: CampaignResult) -> dict[str, object] | None:
+            return run_falsification_audit(campaign, cost_model=cost_model).as_dict()
+
+        return _fn
 
     # P2.5 (R9+R10): auto-derive the discovery/OOS windows from the coverage
     # registry (fail-LOUD; env overrides validated by the same inequalities).
@@ -1105,6 +1121,13 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
         cid_factory=_cid_factory,
         # gate_fn defaults to evaluate_gate (lib/afml; no hand-rolled literals).
         board_on_every_cycle=os.environ.get("RESEARCH_BOARD_EVERY_CYCLE", "").strip().lower()
+        in ("1", "true", "yes"),
+        # R1 falsification audit: wired REPORT-ONLY (records the verdict every
+        # ADVANCE, attaches it to CycleOutcome). Binding is a SEPARATE operator
+        # flip behind RESEARCH_FALSIFICATION_BINDING (default unset -> False ->
+        # non-blocking), an exact mirror of the RESEARCH_BOARD_EVERY_CYCLE gate.
+        falsification_audit_fn=_make_falsification_fn(),
+        falsification_binding=os.environ.get("RESEARCH_FALSIFICATION_BINDING", "").strip().lower()
         in ("1", "true", "yes"),
     )
 
