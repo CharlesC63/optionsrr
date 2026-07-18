@@ -1483,3 +1483,20 @@ daily 18:00, caffeinate -i, RunAtLoad=false); ENABLED flag set. First tick
 (R6'); no broker path (R8); budget rails bind. Reversible via disarm / KILL.
 CONSOLIDATED_PLAN Phase C complete; next = DONE-LINE 5 (>=3 unattended ticks),
 then GATE 5.
+
+## 2026-07-17 — SESSION-11 close-out: loop LIVE, first clean tick; institutional plan; 3 decisions pending
+
+**Code merged:** Phase A Day-1 (#242-#247), Phase B iv_surface v2/underlying_features/free-mirrors
+(#248-#251), C1 arming (#250), am-003 publish ceilings (#252), CBOE header fix (#253), frontier
+harnesses LLM-look-ahead (#260) + independent-replication validator (#261). ship-rule-check.sh hook
+tightened to imperative-only. First armed cycle's durable record (cemetery/ledger/backlog) committed.
+**Decisions ratified:** LOCK-048 am-002 + am-003; PHASE0_RULINGS; P-7 ship_rule.yaml manifest pin.
+**Open (verified, NOT merged):** 6 code-closeable report-only PRs #262-#267.
+**feature_registry:** unchanged (iv_surface v2 column roles live in config/data_coverage.yaml + column_roles.py).
+**discovery_inbox:** untouched.
+**Hypotheses in queue:** the loop is ARMED and ran its first cycle (3 gated, none survived); daily
+18:00 ticks continue mine-until-dry; DONE-LINE 5 = tick 1 of ≥3. No survivor yet (GATE 5 pending, empirical).
+**Plans:** CONSOLIDATED_PLAN_2026-07-16 (research→GATE5), PROJECT_COMPLETION_PLAN_2026-07-17 (arcs),
+INSTITUTIONAL_COMPLETION_PLAN_2026-07-17 (literature-grounded methodology, THE forward plan).
+**Fresh session decides:** (1) merge #262-#267 as a batch; (2) launch R1 falsification-audit gate +
+R5 payoff-transport + R4 generator diversification; (3) R3 binding PBO/CPCV LOCK discussion.

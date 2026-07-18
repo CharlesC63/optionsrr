@@ -853,3 +853,72 @@ consolidated plan — keep it in view)** → this section. Four-probe binds.
 3. Run remaining SEC mirrors sequentially post-sec_master.
 4. Keep the PROJECT_COMPLETION_PLAN in view: after GATE 5 (first survivor), the
    next major arc is Track 2 — building the Alpaca paper-execution runtime.
+
+# SESSION-12 HANDOFF (2026-07-17 ~21:30 EDT) — loop LIVE + first clean tick; three operator DECISIONS pending; institutional plan written
+
+**Bootstrap:** CLAUDE.md session-start reads (1-7) →
+optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md → **THREE plans, in order:**
+CONSOLIDATED_PLAN_2026-07-16.md (research→GATE 5),
+PROJECT_COMPLETION_PLAN_2026-07-17.md (whole-project arcs),
+**INSTITUTIONAL_COMPLETION_PLAN_2026-07-17.md (literature-grounded, THE forward
+methodology plan — read in full)** → this section. Four-probe binds.
+
+## Position (verified 2026-07-17 21:30)
+- **Research loop ARMED and LIVE.** First tick (18:00 EDT) ran clean: COMPLETED,
+  ~$8 / 31 calls / 662K tokens, credits WORKED, 3 quants → 3 hypotheses, all
+  gated (gate_fail / underpowered / blocked), NO survivor (expected), promotion
+  HELD, zero registry diffs. DONE-LINE 5 = tick 1 of ≥3; next tick 2026-07-18
+  18:00. A launchd tick is NOT harness-tracked — read CYCLES_LEDGER.md +
+  optionsr_logs/research/launchd/*.log + the cycle memos to see results.
+- Credits: $8.02 of $50 spent (~$42 left ≈ 5 cycles). Top up console for longer
+  mine-until-dry runs. Loop uses ANTHROPIC_API_KEY (~/.optionsrr/.env), NOT the
+  Claude Code harness billing. Fable-5 primary; FABLE5_*=false forces the
+  cheaper Opus-4-8 (half cost) — same fallback model.
+- Data jobs FINISHED: iv_surface v2 publish, underlying_features, sec_master.
+  Remaining free mirrors (SEC 8-K Item 2.02, Form 4/13F, FRED[needs key],
+  FINRA[needs dissemination dates]) still to run on operator schedule.
+
+## THREE OPERATOR DECISIONS PENDING (the fresh session's first job)
+1. **Merge the 6 verified code-closeable PRs #262-#267** (repro-manifest,
+   lo-serial-corr Sharpe, haircut Sharpe, spread-stress, attrition, quote-filter
+   battery — all report-only, all verified, gates.py untouched). They OVERLAP on
+   reporting files (a1_pre_paper.py, composer.py, campaign_runner.py) → merge as
+   ONE careful batch with conflict-resolution + a full test pass (like the
+   earlier P-1/R-8 merge). Closes 6 institutional PARTIALs.
+2. **Launch the next methodology wave** from the institutional plan §5:
+   **R1 falsification-audit gate** (top add — 5 synthetic-null pre-deployment
+   gate per Nikolopoulos-26), **R5 payoff-transport campaign** (Cao-Han
+   delta-hedged→vertical), **R4 generator diversification + FinCAD look-ahead
+   control**. Buildable now, no survivor needed.
+3. **R3 binding PBO/CPCV** — a LOCK discussion (promotes PBO from report-only to
+   a gate / makes CPCV the binding path). Biggest trust lever; changes the
+   binding validation path → requires an explicit operator LOCK decision, NOT
+   built unilaterally.
+   **Agent recommendation: 1 then 2; hold 3 for the LOCK call.**
+
+## What merged/ratified THIS session (all on main)
+- Phase A Day-1 #242-#247; Phase B #248-#251; C1 arming #250; am-003 ceilings
+  #252; CBOE header fix #253; frontier harnesses #260 (LLM-look-ahead) + #261
+  (independent-replication validator).
+- Ratified: LOCK-048 am-002 (b7e147c), am-003 (9ba9539), PHASE0_RULINGS
+  (staged→committed), P-7 ship_rule.yaml manifest pin (d712a20).
+- ship-rule-check.sh hook FIXED: now fires only on imperative promotion commands
+  (`\bpromote\b`+target / "ship to paper/live"), not the descriptive noun
+  "promotion" (was false-blocking research/audit + subagent prompts).
+- First-cycle durable record committed (cemetery moratorium GEN-ivstress-pcs-01
+  252d; CYCLES_LEDGER; retest backlog).
+
+## Institutional posture (re-audit 2026-07-17, post-#242-#261)
+EXCEEDS 9 / MEETS 25 / PARTIAL 37 / GAP 3 (was 9/19/41/7). The 6 code-closeable
+PRs push MEETS further. Honest ceiling: ~19 structural-residual criteria need
+org scale, data breadth, and a forward track record — no merge closes them
+(see INSTITUTIONAL_COMPLETION_PLAN §4).
+
+## Session-12 gotchas
+- The 6 code-closeable PRs share reporting-file hunks → batch-merge + test pass,
+  do NOT merge one-at-a-time-then-diverge.
+- Golden artifact/memo byte-pins: additive keys follow the PR-DATA-TRUST-048
+  single-amendment procedure; CampaignResult pin stays byte-identical.
+- optionsr_logs/research/ ledger+backlog ARE tracked (commit them); only
+  llm_spend_ledger.jsonl / LLM_BUDGET_NOTICE.md / CYCLE.lock are gitignored.
+- Old PR #166 (bars-lake-write-perf) is pre-existing/unrelated — leave it.
