@@ -26,8 +26,17 @@
       "n_campaigns": 3,
       "n_configurations": 13,
       "ts": "2026-07-17T22:41:09Z"
+    },
+    {
+      "correlation_id": "CAMP-7e58b8cbec974100",
+      "edge_id": "GEN-termslope-calm-condor-01",
+      "git_commit": "fb07e00b06f03600e8294d6b42809ce1e21031fb",
+      "grid_size": 4,
+      "n_campaigns": 4,
+      "n_configurations": 17,
+      "ts": "2026-07-18T08:00:11Z"
     }
   ],
-  "n_campaigns": 3,
-  "n_configurations": 13
+  "n_campaigns": 4,
+  "n_configurations": 17
 }
