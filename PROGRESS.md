@@ -10756,3 +10756,22 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - DONE-LINE 5 = tick 1 of >=3. Since novel_admits=3, tomorrow's 18:00 tick RUNS
   again (well not dry -> not SKIPPED_DRY). GATE 5 (first survivor) remains the
   empirical unknown.
+
+## 2026-07-17 — SESSION-11 (cont. 8) — institutional re-audit + two frontier harnesses
+
+- Institutional re-audit on post-hardening main: MEETS 19->25, PARTIAL 41->37,
+  GAP 7->5 (8 criteria up, zero down; saved to
+  optionsr_logs/audits/INSTITUTIONAL_GRADE_AUDIT_2026-07-17_reaudit.md). Honest
+  3-bucket projection of the remaining 42: ~11 code-closeable (code ceiling
+  ~MEETS mid-30s), ~12 data/survivor-gated, ~19 structural-residual no merge
+  closes (org scale, data breadth, forward track record).
+- Frontier harnesses built + verified: #260 LLM-look-ahead control (approved;
+  ran on the real GEN-ivstress edge -> no memorization flagged because it failed
+  PRE-cutoff too, sensible); #261 independent-replication validator (adversarial
+  review caught a REAL honesty bug — provenance check was inert on real
+  campaigns because parse_prereg dropped the P-3 pin lines; fixed in f794306,
+  independent re-verify in flight).
+- Hook check: ship-rule-check.sh (UserPromptSubmit) false-positive-blocks on
+  "promote"/"ship" keywords (no ship_runs JSON exists). Confirmed it did NOT
+  derail the workflows (both completed). Offered to tighten the hook (operator's
+  call — not touched).
