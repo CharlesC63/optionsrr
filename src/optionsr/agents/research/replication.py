@@ -9,11 +9,15 @@ validates reproducibility on ANY completed campaign, including a gate_fail.
 The check is layered so it degrades honestly when a full lake re-run is not
 available (no data mounted, or the artifact predates a provenance pin):
 
-1. **Provenance** (:func:`check_provenance`). Does the artifact's recorded
-   ``config/costs.yaml`` sha256 + git HEAD commit match the current tree? A
-   MISMATCH (or an artifact that never recorded the pins -> UNKNOWN) means the
-   code/data moved since the campaign ran, so bit-for-bit reproduction cannot be
-   *asserted* -- the honest verdict is ``CANNOT_VERIFY``, never a false PASS.
+1. **Provenance** (:func:`check_provenance`). Does the campaign's recorded
+   ``config/costs.yaml`` sha256 + git HEAD commit match the current tree? P-3
+   pins these in the durable **prereg** (``**Repo HEAD (campaign start):**`` /
+   ``**config/costs.yaml sha256 (LOCK-005):**``); the completed artifact does not
+   carry a ``provenance`` block, so the pins are read from the artifact when it
+   has them and fall back to the parsed prereg otherwise. A MISMATCH (or neither
+   source recording the pins -> UNKNOWN) means the code/data moved since the
+   campaign ran, so bit-for-bit reproduction cannot be *asserted* -- the honest
+   verdict is ``CANNOT_VERIFY``, never a false PASS.
 
 2. **Selection recompute** (:func:`recompute_selection`). For a grid campaign,
    re-derive the Benjamini-Hochberg survivor mask, the selected/gate threshold,
@@ -41,7 +45,14 @@ available (no data mounted, or the artifact predates a provenance pin):
 Everything here is read-only against the completed artifact/prereg + the
 validator's own scratch output. It NEVER writes a production artifact, ledger,
 registry row, or gate constant, and it computes no advancement verdict of its
-own -- the fresh re-run is routed through the same ``evaluate_gate``.
+own: it compares the recorded-vs-fresh artifact fields (event counts, per-cell
+binomial p-values, BH mask, selected/gate thresholds) and reproduces the gate
+*routing* via :func:`recompute_selection`. It does NOT re-invoke the loop's
+``evaluate_gate`` -- the artifact does not persist the four gate metrics (AUC /
+path-IC / DSR / net Sharpe) or a verdict, which that gate (not the runner)
+computes, so the "verdict reproduces" guarantee is met indirectly, by
+reproducing the FAIL routing (``gate_basis`` / ``gate_threshold`` / forwarded
+``binom_p``) rather than by a metric-level comparison the artifact cannot support.
 """
 
 from __future__ import annotations
@@ -182,6 +193,10 @@ class PreregParse:
     edge_id: str | None
     mechanism: str
     params: dict[str, Any]
+    # P-3 provenance pins (recorded in the prereg, not the artifact). None when
+    # the prereg predates the pin.
+    head_commit: str | None = None
+    costs_yaml_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -218,6 +233,16 @@ def load_artifact(path: str | Path) -> dict[str, Any]:
 
 _PARAMS_HEADER_RE = re.compile(r"^##\s+Params\s*$", re.MULTILINE)
 _FIELD_RE = re.compile(r"^\*\*(?P<key>[A-Za-z]+):\*\*\s*(?P<val>.+?)\s*$", re.MULTILINE)
+# P-3 provenance pins: multi-word bold keys the single-word _FIELD_RE cannot
+# match. Captured with dedicated patterns so they land in PreregParse and feed
+# the provenance check's prereg fallback (the artifact has no provenance block).
+_HEAD_PIN_RE = re.compile(
+    r"^\*\*Repo HEAD \(campaign start\):\*\*\s*(?P<val>[0-9a-fA-F]+)\s*$", re.MULTILINE
+)
+_COSTS_PIN_RE = re.compile(
+    r"^\*\*config/costs\.yaml sha256 \(LOCK-005\):\*\*\s*(?P<val>[0-9a-fA-F]+)\s*$",
+    re.MULTILINE,
+)
 
 
 def parse_prereg(path: str | Path) -> PreregParse:
@@ -238,6 +263,11 @@ def parse_prereg(path: str | Path) -> PreregParse:
     hypothesis_id = fields.get("hypothesis")
     sleeve_id = fields.get("sleeve")
     edge_id = fields.get("edge")
+
+    m_head = _HEAD_PIN_RE.search(text)
+    head_commit = m_head.group("val").strip() if m_head else None
+    m_costs = _COSTS_PIN_RE.search(text)
+    costs_yaml_sha256 = m_costs.group("val").strip() if m_costs else None
 
     params: dict[str, Any] = {}
     m = _PARAMS_HEADER_RE.search(text)
@@ -275,6 +305,8 @@ def parse_prereg(path: str | Path) -> PreregParse:
         edge_id=edge_id,
         mechanism=mechanism or "(mechanism reconstructed for replication)",
         params=params,
+        head_commit=head_commit,
+        costs_yaml_sha256=costs_yaml_sha256,
     )
 
 
@@ -393,22 +425,36 @@ def _current_head(repo_root: Path) -> str | None:
     return out.stdout.strip() or None
 
 
-def check_provenance(artifact: dict[str, Any], repo_root: Path) -> ProvenanceCheck:
-    """Compare the artifact's recorded provenance pins to the current tree.
+def check_provenance(
+    artifact: dict[str, Any], repo_root: Path, prereg: PreregParse | None = None
+) -> ProvenanceCheck:
+    """Compare the campaign's recorded provenance pins to the current tree.
 
-    Reads a ``provenance`` block of the shape a P-3 pin writes::
+    The pins are the ``config/costs.yaml`` sha256 + git HEAD commit at campaign
+    start. They are read from the artifact's ``provenance`` block when present::
 
         "provenance": {"costs_yaml_sha256": "<hex>", "head_commit": "<sha>"}
 
-    An artifact that never recorded the block (every artifact predating the pin)
-    -> ``UNKNOWN``: the reproducibility check cannot *assert* code/data parity,
-    so the honest overall verdict is ``CANNOT_VERIFY`` rather than a false PASS.
-    A recorded pin that differs from the current tree -> ``MISMATCH`` (the code
-    or cost model moved since the campaign ran).
+    but P-3 records them in the durable **prereg**, not the artifact -- no
+    completed artifact carries the block -- so when the artifact lacks them and a
+    parsed ``prereg`` is supplied, the prereg's ``head_commit`` /
+    ``costs_yaml_sha256`` are used instead. When NEITHER source records a pin the
+    status is ``UNKNOWN``: the reproducibility check cannot *assert* code/data
+    parity, so the honest overall verdict is ``CANNOT_VERIFY`` rather than a false
+    PASS. A recorded pin that differs from the current tree -> ``MISMATCH`` (the
+    code or cost model moved since the campaign ran).
     """
     prov = artifact.get("provenance") or {}
     rec_sha = prov.get("costs_yaml_sha256")
     rec_head = prov.get("head_commit")
+    pin_source = "artifact"
+    if not rec_sha and not rec_head and prereg is not None:
+        # Fall back to the durable prereg pins: P-3 writes them there, and the
+        # completed artifact carries no provenance block.
+        rec_sha = prereg.costs_yaml_sha256
+        rec_head = prereg.head_commit
+        if rec_sha or rec_head:
+            pin_source = "prereg"
     cur_sha = _sha256_of(repo_root / "config" / "costs.yaml")
     cur_head = _current_head(repo_root)
 
@@ -420,9 +466,10 @@ def check_provenance(artifact: dict[str, Any], repo_root: Path) -> ProvenanceChe
             recorded_head_commit=None,
             current_head_commit=cur_head,
             detail=(
-                "artifact records no provenance pins (predates the P-3 costs.yaml "
-                "sha256 + HEAD-commit pin) -- bit-for-bit reproduction cannot be "
-                "asserted; structural checks below still run."
+                "neither the artifact nor its prereg records provenance pins "
+                "(predates the P-3 costs.yaml sha256 + HEAD-commit pin) -- "
+                "bit-for-bit reproduction cannot be asserted; structural checks "
+                "below still run."
             ),
         )
 
@@ -438,7 +485,11 @@ def check_provenance(artifact: dict[str, Any], repo_root: Path) -> ProvenanceChe
             current_costs_sha256=cur_sha,
             recorded_head_commit=rec_head,
             current_head_commit=cur_head,
-            detail="; ".join(mismatches) + " -- code/data moved since the campaign ran.",
+            detail=(
+                f"[pins from {pin_source}] "
+                + "; ".join(mismatches)
+                + " -- code/data moved since the campaign ran."
+            ),
         )
     return ProvenanceCheck(
         status="MATCH",
@@ -446,7 +497,10 @@ def check_provenance(artifact: dict[str, Any], repo_root: Path) -> ProvenanceChe
         current_costs_sha256=cur_sha,
         recorded_head_commit=rec_head,
         current_head_commit=cur_head,
-        detail="recorded costs.yaml sha256 + HEAD commit match the current tree.",
+        detail=(
+            f"[pins from {pin_source}] recorded costs.yaml sha256 + HEAD commit "
+            "match the current tree."
+        ),
     )
 
 
@@ -807,11 +861,17 @@ def replicate(
     injectable seam: tests pass a factory wiring deterministic loaders/sims;
     production passes ``None`` -> the default reads the read-only lake and writes
     the fresh artifact to ``scratch_dir`` (NEVER the production artifact dir).
+    ``scratch_dir`` is REQUIRED when ``do_rerun`` so every write lands outside the
+    repo tree (the driver always supplies ``--out-dir``).
     """
+    if do_rerun and scratch_dir is None:
+        raise ValueError(
+            "scratch_dir is required when do_rerun=True (writes must stay out of the repo tree)"
+        )
     now = dt.datetime.now(tz=dt.UTC).isoformat()
     notes: list[str] = []
 
-    provenance = check_provenance(artifact, repo_root)
+    provenance = check_provenance(artifact, repo_root, prereg=prereg)
     selection = recompute_selection(artifact)
     per_trial = crosscheck_per_trial(artifact, n_study=_grid_cell_count(artifact))
 
@@ -823,7 +883,6 @@ def replicate(
             fresh_artifact = _do_rerun(
                 artifact=artifact,
                 prereg=prereg,
-                repo_root=repo_root,
                 runner_factory=runner_factory,
                 scratch_dir=scratch_dir,
             )
@@ -869,7 +928,6 @@ def _do_rerun(
     *,
     artifact: dict[str, Any],
     prereg: PreregParse | None,
-    repo_root: Path,
     runner_factory: Callable[..., Any] | None,
     scratch_dir: Path | None,
 ) -> dict[str, Any] | None:
@@ -883,7 +941,9 @@ def _do_rerun(
 
     disc, oos = _windows_from_artifact(artifact)
     hypo = hypothesis_from_artifact(artifact, prereg)
-    out_dir = (scratch_dir or (repo_root / ".replication_scratch")) / "artifacts"
+    if scratch_dir is None:  # guarded in replicate(); belt-and-suspenders
+        raise ValueError("scratch_dir is required for a re-run")
+    out_dir = scratch_dir / "artifacts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if runner_factory is not None:

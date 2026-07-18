@@ -32,6 +32,7 @@ import pytest
 
 from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
 from optionsr.agents.research.replication import (
+    PreregParse,
     check_provenance,
     crosscheck_per_trial,
     hypothesis_from_artifact,
@@ -310,6 +311,90 @@ def test_provenance_mismatch_routes_cannot_verify_not_reproduced(tmp_path: Path)
     assert report.verdict == "CANNOT_VERIFY"
 
 
+# --- provenance: prereg-sourced pin fallback (real-corpus shape) ---------------
+def _prereg_with_pins(head: str | None, costs_sha: str | None) -> PreregParse:
+    """A parsed prereg carrying (only) P-3 provenance pins."""
+    return PreregParse(
+        correlation_id="CAMP-PIN",
+        hypothesis_id="H-PIN",
+        sleeve_id="SIM-pin",
+        edge_id="EDGE-PIN",
+        mechanism="pin fixture",
+        params={},
+        head_commit=head,
+        costs_yaml_sha256=costs_sha,
+    )
+
+
+def test_provenance_falls_back_to_prereg_pins_mismatch(tmp_path: Path) -> None:
+    # The real-corpus shape: the artifact carries NO provenance block, the pins
+    # live in the prereg. A prereg costs.yaml sha that differs from the current
+    # tree fires MISMATCH -- the 'code/data moved' control that was inert before.
+    repo_root = tmp_path / "repo"
+    (repo_root / "config").mkdir(parents=True)
+    (repo_root / "config" / "costs.yaml").write_text("real: costs\n", encoding="utf-8")
+    prereg = _prereg_with_pins(head=None, costs_sha="deadbeef" * 8)
+    check = check_provenance({"correlation_id": "CAMP-PIN"}, repo_root, prereg=prereg)
+    assert check.status == "MISMATCH"
+    assert "from prereg" in check.detail
+    assert check.recorded_costs_sha256 == "deadbeef" * 8
+
+
+def test_provenance_falls_back_to_prereg_pins_match(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    (repo_root / "config").mkdir(parents=True)
+    costs = repo_root / "config" / "costs.yaml"
+    costs.write_text("real: costs\n", encoding="utf-8")
+    costs_sha = hashlib.sha256(costs.read_bytes()).hexdigest()
+    prereg = _prereg_with_pins(head=None, costs_sha=costs_sha)
+    check = check_provenance({"correlation_id": "CAMP-PIN"}, repo_root, prereg=prereg)
+    assert check.status == "MATCH"
+    assert "from prereg" in check.detail
+
+
+def test_provenance_unknown_when_neither_artifact_nor_prereg_pins(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    (repo_root / "config").mkdir(parents=True)
+    (repo_root / "config" / "costs.yaml").write_text("a: 1\n", encoding="utf-8")
+    prereg = _prereg_with_pins(head=None, costs_sha=None)
+    check = check_provenance({"correlation_id": "CAMP-Q"}, repo_root, prereg=prereg)
+    assert check.status == "UNKNOWN"
+
+
+def test_provenance_artifact_pins_take_precedence_over_prereg(tmp_path: Path) -> None:
+    # When the artifact DOES carry its own block, a conflicting prereg pin must
+    # not override it (artifact is the primary source).
+    repo_root = tmp_path / "repo"
+    (repo_root / "config").mkdir(parents=True)
+    costs = repo_root / "config" / "costs.yaml"
+    costs.write_text("real: costs\n", encoding="utf-8")
+    costs_sha = hashlib.sha256(costs.read_bytes()).hexdigest()
+    art = {"provenance": {"costs_yaml_sha256": costs_sha, "head_commit": None}}
+    prereg = _prereg_with_pins(head=None, costs_sha="deadbeef" * 8)
+    check = check_provenance(art, repo_root, prereg=prereg)
+    assert check.status == "MATCH"
+    assert "from artifact" in check.detail
+
+
+def test_replicate_routes_prereg_pins_into_provenance(tmp_path: Path) -> None:
+    # End-to-end wiring: a real-shaped artifact (no provenance block) + a prereg
+    # carrying the pins. replicate() must route the prereg pins into the
+    # provenance check so the 'code moved' control actually fires (MISMATCH ->
+    # CANNOT_VERIFY, never a false PASS) instead of a silent UNKNOWN.
+    recorded = _record_campaign(tmp_path)  # runner writes NO provenance block
+    assert "provenance" not in recorded
+    repo_root = tmp_path / "repo"
+    (repo_root / "config").mkdir(parents=True)
+    (repo_root / "config" / "costs.yaml").write_text("real: costs\n", encoding="utf-8")
+    prereg = _prereg_with_pins(head=None, costs_sha="deadbeef" * 8)
+
+    report = replicate(artifact=recorded, prereg=prereg, repo_root=repo_root, do_rerun=False)
+    assert report.provenance.status == "MISMATCH"
+    assert "from prereg" in report.provenance.detail
+    assert report.selection_recompute.status == "PASS"
+    assert report.verdict == "CANNOT_VERIFY"
+
+
 # --- reconstruction from artifact ---------------------------------------------
 def test_hypothesis_from_artifact_reconstructs_grid(tmp_path: Path) -> None:
     recorded = _record_campaign(tmp_path)
@@ -351,6 +436,46 @@ def test_parse_real_prereg() -> None:
     assert parsed.params["trigger_column"] == "hv_5d"
     assert parsed.params["trigger_threshold_grid"] == [0.14, 0.16, 0.18, 0.2, 0.22]
     assert parsed.mechanism.strip()
+    # This fixture predates the P-3 provenance pins -> both pin fields are None.
+    assert parsed.head_commit is None
+    assert parsed.costs_yaml_sha256 is None
+
+
+_PIN_HEAD = "d712a20f47b882841af3b54625ec7996b805936f"
+_PIN_COSTS = "1736d5d3cc3972da8fc4e3d6cb7862d08e4837ab117a3452b1edc9a137a81a1b"
+
+
+def test_parse_prereg_captures_p3_pins(tmp_path: Path) -> None:
+    # The two P-3 pin lines have MULTI-word bold keys the single-word field regex
+    # cannot match; dedicated patterns must capture them (they feed the provenance
+    # check's prereg fallback). Mirrors the exact real prereg line format.
+    text = (
+        "# PREREG CAMP-PINNED01\n\n"
+        "**Committed:** 2026-07-17T22:10:40.246435+00:00\n"
+        "**Hypothesis:** H-pinned\n"
+        "**Sleeve:** SIM-pinned\n"
+        "**Edge:** EDGE-pinned\n"
+        f"**Repo HEAD (campaign start):** {_PIN_HEAD}\n"
+        f"**config/costs.yaml sha256 (LOCK-005):** {_PIN_COSTS}\n\n"
+        "## Mechanism (required)\nSynthetic mechanism for a pin-parsing fixture.\n\n"
+        "## Params\n{'edge_id': 'EDGE-pinned', 'dataset': 'cores', 'trigger_column': 'x'}\n"
+    )
+    prereg = tmp_path / "PREREG-CAMP-PINNED01.md"
+    prereg.write_text(text, encoding="utf-8")
+    parsed = parse_prereg(prereg)
+    assert parsed.head_commit == _PIN_HEAD
+    assert parsed.costs_yaml_sha256 == _PIN_COSTS
+    # The single-word bold fields must still parse alongside the pin lines.
+    assert parsed.edge_id == "EDGE-pinned"
+    assert parsed.params["dataset"] == "cores"
+
+
+def test_replicate_requires_scratch_dir_for_rerun(tmp_path: Path) -> None:
+    # do_rerun writes a fresh artifact; it must land outside the repo tree, so
+    # scratch_dir is required (the driver always supplies --out-dir).
+    recorded = _record_campaign(tmp_path)
+    with pytest.raises(ValueError, match="scratch_dir is required"):
+        replicate(artifact=recorded, prereg=None, repo_root=tmp_path / "repo", do_rerun=True)
 
 
 # --- re-run that comes back blocked is INCONCLUSIVE, not a failure ------------
