@@ -22,6 +22,10 @@ from optionsr.agents.research.edge_backlog import spec_for
 from optionsr.agents.research.memo.critique import CritiqueBundle
 from optionsr.agents.research.memo.empirics import EmpiricalSummary
 from optionsr.agents.research.memo.literature import LiteratureNote
+from optionsr.agents.research.spread_stress import (
+    SpreadStressSummary,
+    render_spread_stress_markdown,
+)
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
 
 __all__ = ["compose_memo"]
@@ -105,8 +109,14 @@ def compose_memo(
     outcome: str,
     correlation_id: str,
     now: datetime,
+    spread_stress: SpreadStressSummary | None = None,
 ) -> str:
-    """Compose the full quant-memo markdown. Returns the markdown string."""
+    """Compose the full quant-memo markdown. Returns the markdown string.
+
+    ``spread_stress`` (institutional #54) is an OPTIONAL report-only sensitivity
+    table (section 5.7); when None the memo is byte-identical to before, so the
+    field never changes an existing memo or a golden snapshot.
+    """
     out: list[str] = []
     out += _header(hypothesis, outcome, correlation_id, now)
     out += _executive_summary(hypothesis, gate, empirics, outcome)
@@ -115,6 +125,7 @@ def compose_memo(
     out += _edge_spec(hypothesis)
     out += _gate_section(campaign, gate)
     out += _empirics_section(empirics, charts, correlation_id)
+    out += _spread_stress_section(spread_stress)
     out += _bootstrap_section(empirics)
     out += _cemetery_section(empirics)
     out += _board_section(critique)
@@ -354,6 +365,19 @@ def _coherence_reading(c: dict[str, float]) -> str:
         "IS and OOS means DISAGREE in sign — the edge did not hold out of sample, a strong "
         "signal of overfit or regime dependence (#113 lesson)."
     )
+
+
+def _spread_stress_section(spread_stress: SpreadStressSummary | None) -> list[str]:
+    """Report-only spread-stress table (section 5.7, institutional #54).
+
+    Returns ``[]`` when no summary was supplied, so a memo without a spread
+    re-price is byte-identical to before (the golden snapshot is unaffected).
+    Unlike the ``cost_sensitivity`` sketch (5.5), this is a real per-event spread
+    re-price and NEVER changes a gate verdict (see ``research.spread_stress``).
+    """
+    if spread_stress is None:
+        return []
+    return render_spread_stress_markdown(spread_stress)
 
 
 def _bootstrap_section(empirics: EmpiricalSummary | None) -> list[str]:
