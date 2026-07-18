@@ -7,6 +7,7 @@ the composed markdown is byte-stable. Regenerate the golden with
 
 from __future__ import annotations
 
+import math
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from optionsr.agents.research.types import (
     GateOutcome,
     Hypothesis,
 )
+from optionsr.lib.afml.lo_sharpe import LoSharpeResult
 
 _NOW = datetime(2026, 6, 9, 12, 0, tzinfo=UTC)
 _CID = "CAMP-FIXED-0001"
@@ -127,6 +129,15 @@ def _empirics() -> EmpiricalSummary:
             "sharpe": "nan",
             "similarity_note": "2 shared edge-id token(s) with this campaign's sleeve",
         },
+        lo_sharpe=LoSharpeResult(
+            naive_sharpe=0.36,
+            q=12,
+            autocorrelations=(0.12, 0.05, 0.02, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+            eta=0.90 * math.sqrt(12),
+            correction_factor=0.90,
+            naive_annualized_sharpe=math.sqrt(12) * 0.36,
+            lo_annualized_sharpe=0.90 * math.sqrt(12) * 0.36,
+        ),
     )
 
 
@@ -210,3 +221,12 @@ def test_minbtl_numeric_when_multiple_study() -> None:
     memo = _compose(n_study=2)
     assert "N/A (n_study=1)" not in memo
     assert "minBTL events | 0.0" in memo  # numeric render at n_study>=2
+
+
+def test_lo_serial_correlation_line_is_reported_not_a_gate() -> None:
+    memo = _compose()
+    # The Lo (2002) line sits in §6 next to the naive Sharpe / bootstrap CI and
+    # is explicitly labeled report-only (never a gate input).
+    assert "Lo (2002) serial-correlation-adjusted Sharpe (REPORTED — not a gate)" in memo
+    assert "correction factor = 0.9000" in memo
+    assert "positive serial correlation deflates the annualized Sharpe" in memo

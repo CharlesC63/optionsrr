@@ -131,6 +131,7 @@ _Capacity is illustrative (no contract/notional data exists in CampaignResult)._
 ## 6. Sharpe bootstrap CI
 
 95% CI = (-0.1000, 0.3600, 0.8200); n_bootstrap = 1000; method = stationary block, block_size = sqrt(n).
+- **Lo (2002) serial-correlation-adjusted Sharpe (REPORTED — not a gate):** q=12; eta(q)/√q correction factor = 0.9000 (naive √q·SR = 1.2471 → Lo eta(q)·SR = 1.1224); positive serial correlation deflates the annualized Sharpe.
 
 ## 7. Nearest cemetery analog
 

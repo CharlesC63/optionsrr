@@ -23,6 +23,7 @@ from optionsr.agents.research.memo.critique import CritiqueBundle
 from optionsr.agents.research.memo.empirics import EmpiricalSummary
 from optionsr.agents.research.memo.literature import LiteratureNote
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
+from optionsr.lib.afml.lo_sharpe import LoSharpeResult
 
 __all__ = ["compose_memo"]
 
@@ -365,8 +366,36 @@ def _bootstrap_section(empirics: EmpiricalSummary | None) -> list[str]:
         *lines,
         f"95% CI = ({lo:.4f}, {point:.4f}, {hi:.4f}); n_bootstrap = 1000; "
         "method = stationary block, block_size = sqrt(n).",
+        _lo_sharpe_line(empirics.lo_sharpe),
         "",
     ]
+
+
+def _lo_sharpe_line(lo_sharpe: LoSharpeResult | None) -> str:
+    """One REPORT-ONLY line: Lo (2002) serial-correlation-adjusted Sharpe.
+
+    Surfaced next to the naive Sharpe / bootstrap CI; it is NOT a gate input and
+    changes no ship-rule verdict (the four-metric gate lives in lib/afml/gates).
+    """
+    label = "- **Lo (2002) serial-correlation-adjusted Sharpe (REPORTED — not a gate):**"
+    if lo_sharpe is None:
+        return f"{label} not computed (fewer events than the eta(q) horizon needs)."
+    cf = lo_sharpe.correction_factor
+    if math.isfinite(cf):
+        reading = (
+            "positive serial correlation deflates the annualized Sharpe"
+            if cf < 1.0
+            else "negative serial correlation inflates the annualized Sharpe"
+            if cf > 1.0
+            else "returns are serially independent at this horizon"
+        )
+    else:
+        reading = "eta(q) undefined (degenerate variance / small-sample negative q-period variance)"
+    return (
+        f"{label} q={lo_sharpe.q}; eta(q)/√q correction factor = {_fmt(cf)} "
+        f"(naive √q·SR = {_fmt(lo_sharpe.naive_annualized_sharpe)} → "
+        f"Lo eta(q)·SR = {_fmt(lo_sharpe.lo_annualized_sharpe)}); {reading}."
+    )
 
 
 def _cemetery_section(empirics: EmpiricalSummary | None) -> list[str]:
