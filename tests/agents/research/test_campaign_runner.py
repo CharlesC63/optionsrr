@@ -339,3 +339,25 @@ def test_real_seed_edges_are_resolvable() -> None:
     # Every seed edge id resolves to a spec the runner can classify.
     for edge_id in seed_edge_ids():
         assert spec_for(edge_id) is not None
+
+
+def test_price_discovery_panel_is_additive_and_run_unchanged(tmp_path: Path) -> None:
+    # R5 additive seam: price_discovery_panel neither mutates runner state nor
+    # changes run()'s series — run() is byte-identical whether or not the panel
+    # seam is exercised in between (regression pin on the additive method).
+    edge_id = _runnable_edge_id()
+
+    runner_a = _make_runner(artifact_dir=tmp_path / "a")
+    baseline = runner_a.run(_hyp(edge_id), regime_conditioning=False)
+
+    runner_b = _make_runner(artifact_dir=tmp_path / "b")
+    panel, _skips = runner_b.price_discovery_panel(_hyp(edge_id))  # exercise the seam
+    after = runner_b.run(_hyp(edge_id), regime_conditioning=False)
+
+    assert after.net_pnls == baseline.net_pnls
+    assert after.oos_net_stopfill == baseline.oos_net_stopfill
+    assert [e.isoformat() for e in after.event_times] == [
+        e.isoformat() for e in baseline.event_times
+    ]
+    # The panel's net_pnl matches run()'s discovery series (same priced events).
+    assert sorted(float(x) for x in panel["net_pnl"].to_numpy()) == sorted(baseline.net_pnls)
