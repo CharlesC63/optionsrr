@@ -47,6 +47,7 @@ from .gates import (
 from .haircut import HaircutResult, harvey_liu_haircut
 from .importance import mda, mdi, sfi, shap_importance
 from .labels import filtered_triple_barrier, triple_barrier_labels
+from .lo_sharpe import LoSharpeResult, lo_serial_correlation_sharpe
 from .minbtl import false_strategy_min_backtest_length, min_backtest_length
 from .pbo import compute_pbo
 from .weights import time_decay, uniqueness_x_return
@@ -54,6 +55,7 @@ from .weights import time_decay, uniqueness_x_return
 __all__ = [
     "Delta1Verdict",
     "HaircutResult",
+    "LoSharpeResult",
     "PurgedCPCV",
     "StageACellScreen",
     "StageBGateResult",
@@ -69,6 +71,7 @@ __all__ = [
     "find_min_d",
     "frac_diff_FFD",
     "harvey_liu_haircut",
+    "lo_serial_correlation_sharpe",
     "mda",
     "mdi",
     "min_backtest_length",
