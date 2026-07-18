@@ -10881,3 +10881,37 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   as a config-gated prerequisite; R4 targets `hypothesis.py`'s (active,fallback)
   model resolver; R5 payoff-transport builds on the spread-stress harness (#265).
 - **R3 NOT built** — held for the operator LOCK decision.
+
+## 2026-07-17 — SESSION-13 (cont.) — Decision 2: methodology wave R1+R4+R5 built → 3 PRs open, all green (awaiting operator merge)
+
+- **Design phase (workflow):** 3 parallel design agents + adversarial constraint
+  critics produced code-grounded specs. Critics caught REAL API defects pre-build
+  (R1 used nonexistent `trial_count=` on stage_b_gate → `n_study=`; R4
+  mechanism_citation carry was self-contradictory → params-only from proposal;
+  R5 PNL_COLUMNS attribution + keyword-only regime_conditioning). All folded in.
+- **Build phase (workflow):** 3 worktree-isolated build agents, one branch each,
+  targeted tests green, pushed. Then MY verification: diff review + hard-constraint
+  sweep + lake-inclusive local run.
+- **PR #269 — R1 falsification-audit gate** (`feat/r1-falsification-audit`):
+  falsification_audit.py (5 seeded nulls + Bonferroni), wired into loop.py ADVANCE
+  branch before run_board via two inert-default LoopConfig seams
+  (falsification_audit_fn=None, falsification_binding=False). Report-only; binding
+  behind RESEARCH_FALSIFICATION_BINDING (default OFF). Positive control proven
+  non-vacuous. LOCK-035 draft staged.
+- **PR #270 — R4 LLM look-ahead controls** (`feat/r4-llm-lookahead-controls`):
+  FinCAD suppression system-contract (omitted key when off → prompt-hash
+  byte-identical), Fable-5+Opus ensemble-dedup (+ inactive non-Anthropic slot),
+  pre-2007 citation prereg field. All flags default OFF. LOCK-035-amend draft staged.
+- **PR #271 — R5 payoff-transport campaign** (`feat/r5-payoff-transport`):
+  additive campaign_runner.price_discovery_panel + composer §5.8 (transport=None
+  → byte-identical), delta-hedged→vertical reproduction, R8 host-ban + one-family
+  trial-ledger tests. Operator-run driver. LOCK-035-am draft staged.
+- **Verification:** all 3 PRs CI-green (ALL CHECKS PASS, MERGEABLE, CLEAN) AND
+  locally green WITH lake present (1188/1215/1192 passed; the 2 requires_lake tests
+  pass on all 3 — no edge01-class interaction). gates.py grep-verified UNTOUCHED on
+  all 3; no vendor endpoints; decisions/ writes staging-only; no arming/promotion/registry.
+- **NOT merged** — Decision 2 was "launch/build"; these are the operator's to review
+  and merge. R1↔R4 share loop.py + run_loop_cycle.py (second-to-merge needs a small
+  rebase); R5 is disjoint. The 3 LOCK-035 drafts under _staging/ are for operator
+  ratification IF/WHEN choosing to flip any control to binding.
+- **Decision 3 (R3 binding PBO/CPCV):** still HELD for the operator LOCK call. Untouched.
