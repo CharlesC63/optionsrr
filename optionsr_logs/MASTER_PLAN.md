@@ -373,11 +373,14 @@ state table and discrepancy register survived fact-check — no falsely-optimist
 the corrections folded in here are precision refinements (34 vs 37 audit checks; ~411/~1,056 stall frontiers;
 mypy/lib-afml; LOCK-035-base-active vs amendment drafts; replication-wiring + SR-26-2-doc + UW-resume added).*
 
-*Literature-verified (SESSION-13, 2026-07-18, via Consensus + alphaXiv): the load-bearing methodology citations
-are REAL at their exact IDs and correctly characterized — `[Nikolopoulos-26]` (2604.15531, R1/R2 falsification +
-K_eff/ΔZ), `[Cao-17]` (RFS 2017, "Sharpe > 2 after costs") + Cao-Han idio-vol (JFE 2013, 216 cites; R5),
-`[Li-26]` FinCAD (2605.24564, R4), `[SR262-26]` (2607.04103) + `[POMDP-26]` (2606.17383, H governance),
-`[Harvey-Liu-20]` (JF 2020, G haircut) + `[BY-01]` (Ann. Stat. 2001, PRDS). No fabricated citation found among
-the checked set. NOT individually re-checked: the remaining classic landmark refs (`[LdP-18]`, `[Feng-Giglio-Xiu]`
-JF 2019, `[Kolm-21]`, `[Duarte-24]`, `[Post-21]`, options-hygiene set) and the `[Li-26]` "Context-Aware Decoding"
-method-name label (paper is on-topic; the exact CAD label warrants a body check).*
+*Literature-verified (SESSION-13, 2026-07-18, via Consensus + alphaXiv — FULL SWEEP, all 23 refs): every §6
+methodology citation is REAL at its exact arXiv ID / journal and correctly characterized. Zero fabrications.
+2026-arXiv IDs confirmed: `[Nikolopoulos-26]` 2604.15531 · `[AlgoXpert-26]` 2603.09219 · `[Li-26]` FinCAD
+2605.24564 · `[DatedGPT-26]` 2603.11838 · `[Wizman-26]` 2605.22792 (Aaron Wizman; ARIES/SEDEx verbatim) ·
+`[SR262-26]` 2607.04103 · `[POMDP-26]` 2606.17383. Journal/classic confirmed: `[Cao-17]` RFS-2017 + Cao-Han
+JFE-2013 (216 cites) · `[LdP-18]` (+ effective-N LdP-2019 + Bailey-LdP DSR-2014) · `[Harvey-Liu-20]` JF-2020 ·
+`[BY-01]` Ann.Stat-2001 · `[Feng-Giglio-Xiu]` JF-2019 (518 cites) · `[Duarte-24]` · `[Post-21]` Oper.Res-2021
+("elusive for institutional investors… limited quote size") · `[Cohen-20]` (S.N. Cohen) · `[Moussa-25]`
+Quant.Finance-2025 · `[Kolm-21]` · `[Chen-Zimmermann-22]` (10–15% shrinkage) · `[Clark-19]` JAM-2019 ·
+`[Glasserman-23]` 2309.17322 · `[Chrono-25]` 2502.21206 · `[FINSABER-25]` 2505.07078 · `[Zhu-21]`. Only residual
+nuance: `[Li-26]`'s "Context-Aware Decoding" method-name label (paper real + on-topic; exact CAD label = a body check).*
