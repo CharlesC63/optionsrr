@@ -1,5 +1,9 @@
 # CONSOLIDATED PLAN — 2026-07-16 (SESSION-10)
 
+> **⚠️ SUPERSEDED (2026-07-18, SESSION-13).** Folded into the single living master plan
+> **`optionsr_logs/MASTER_PLAN.md`** (repo-state-audited + expert-verified). Read the master plan for
+> current state and the forward plan; this document is retained for history/traceability only.
+
 **Status:** Proposed for operator adoption. Consolidates: the RESEARCH_COMPLETE
 directive's remaining surface (P3.1→GATE 5), the two external methodology
 audits' triage (8-probe code verification), the full-codebase audit (36/36
