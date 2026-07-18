@@ -352,6 +352,74 @@ extensions (LOCK-029 D8).
 
 ---
 
+## 11. EXECUTION ORDER — the properly-sequenced path to institutional-grade completion
+
+Three tracks run in parallel (A research, B paper, C live), each internally ordered; cross-track dependencies
+are called out. **Empirical gates** (a survivor; a clean paper record) are *outcomes, not tasks* — they cannot be
+forced. **Structural residuals** (§5) are out of scope for code. Tags as §3/§9/§10.
+Each track ends at its institutional-grade **SOLIDIFIED** checkpoint (§9 / §10A / §10B).
+
+### TRACK A — Research (to §9 SOLIDIFIED, and toward the GATE-5 empirical draw). Start now.
+A-spine (the only hard sequence; unblocks a survivor):
+- **A1 `[now/data]` Un-stall data → coverage advance.** Resume iv_surface v2 + underlying_features; re-run the
+  P1.5 audit to PASS. *Hard prerequisite:* the no-new-data guard SKIPs every tick until coverage advances — no
+  survivor is possible without A1. (Operator, parallel: re-mirror the 83 zips; run the free mirrors.)
+- **A2 `[now]` Wire `replication.py` (#261) as a pre-Board promotion prerequisite.** (A GATE-5 pass-condition, unenforced today.)
+- **A3 `[LOCK→now]` Flip R1 falsification to binding** (operator ratifies the staged LOCK-035 R1 amendment; set
+  `falsification_binding=True`). (The other GATE-5 pass-condition. A2 ∥ A3, both before any survivor.)
+  → *After A1–A3: the loop mines advanced windows and any survivor is correctly gated. GATE 5 is reachable.*
+
+A-solidify (parallel to the spine; **none blocks GATE 5** — these make §9 true):
+- **A4 `[now]` Re-score the institutional audit** (reflect this session's merges; stop citing GAP 5) — do this first, it's cheap.
+- **A5 `[now]` Write the SR-26-2 model-risk framework doc** (shared with C2) · **run the R5 payoff-transport campaign**
+  (Board-visible verdict) · **un-park the 26 conftest tests** · **governance hygiene 8-item batch** · **costs.yaml
+  broker refresh** · A1-memo additions.
+- **A6 `[now→LOCK]` Build the R2 K_eff/ΔZ estimator** + LOCK-035 amendment (σ matures with trials).
+- **A7 `[LOCK]` Operator rulings:** R3 binding PBO/CPCV; R4/R5 binding flips; regime_v0_1_0 disposition; hermes charter; LOCK-029 naming.
+  → **§9 SOLIDIFIED when A1+A2+A3+A4+A5+A6+A7 done AND DONE-LINE 5 (≥3 ticks) complete.** *Research side is institutional-grade. Independent of any survivor.*
+
+A-empirical (outcomes, not tasks):
+- **A8 `[empirical/autonomous]` DONE-LINE 5** accrues (≥3 unattended ticks); the loop mines → *maybe* a survivor.
+- **A9 `[operator = GATE 5]`** on a survivor: squash-merge → first `current_paper` **strategy sleeve**. *May never fire — a chartered success.*
+
+### TRACK B — Alpaca paper runtime (to §10A SOLIDIFIED). Start now, in parallel with Track A (does NOT wait for a survivor).
+- **B1 `[now]` Stand up `state.db`** (init script exists) → **build the L1→L6 orchestrator/driver** (the keystone every other item hangs off).
+- **B2 `[now]` e2e ladder integration test** + **crash-recovery** (idempotent replay, no double-submit).
+- **B3 `[now]` Reconciliation + TCA vs the sim's assumed fills** (clean-up-cost-aware, [Kolm-21]).
+- **B4 `[now]` Execution guards** (spread/leverage/liquidity) + **equity circuit breaker** + **ladder-wide kill
+  switch** + **strict paper-parameter lock** + **L6 Monitor wired live** + **reproducible run manifest**.
+- **B5 `[LOCK]` Operator supplies** numeric `risk_limits.yaml` thresholds + canonical kill/halt paths.
+  → **Paper ENGINEERING solidified when B1–B5 done** (ready for a survivor).
+- **B6 `[survivor]` (needs A9)** first survivor trades paper → TCA from REAL fills within a pre-registered tolerance
+  → **~30-session clean record** per strategy. → **§10A SOLIDIFIED.**
+
+### TRACK C — tastytrade live (to §10B SOLIDIFIED). Human-gated end to end; after paper.
+- **C1 `[now]` httpx≥0.28 data-stack unification** — the LOCK-029 D3 **hard-ordering gate**: nothing live/paper/
+  second-broker may overtake it. Can start now; must complete before any live enablement.
+- **C2 `[now]` Draft the reserved live-risk LOCK charter** (+ resolve LOCK-029 naming, §8.5) · **author the live
+  risk-cap schema** (caps, daily-loss kill, portfolio correlation limits, exposure) · **SR-26-2 doc** (shared w/ A5).
+- **C3 `[survivor + 30d paper]` (needs B6)** guards live-fired in paper; risk caps/correlation limits **calibrated
+  from the real paper record**.
+- **C4 `[LOCK]`** ratify the live-risk LOCK charter; per-strategy SR-26-2 sign-off; **human-signature Board +
+  operator squash-merge** for that strategy.
+- **C5 `[human/live]`** first live trade (tastytrade cert→prod). → **§10B SOLIDIFIED when C1–C4 done + a strategy passes.**
+
+### TRACK D — Parallel / ongoing (independent of A/B/C)
+- Discretionary Components 1/3/4 (recommendations-only) · Steady-state ops (weekly discovery ≤5/wk; monthly Board;
+  quarterly chaos-replay — **fix the missing `scripts/chaos_replay.py` first**, §8.8; Monitor drift auto-pause).
+
+### OUT OF SCOPE — no code closes these (§5 structural residuals)
+Independent human peer review + separation of duties + model inventory/tiering + third-line audit; frozen-panel
+data breadth (survivorship-free construction, delisting terminal-return, CUSIP lineage); a forward LIVE track
+record. **Named, not scheduled** — they need org scale, vendor/vintage data, and real time.
+
+### Recommended linear order for the next work block (one builder)
+**1.** A4 re-score (fast) → **2.** A1 un-stall data (unblocks the loop) → **3.** A2 wire replication →
+**4.** A5 (SR-26-2 doc + run R5) + A6 (R2 estimator) → **5.** B1 paper orchestrator (start Track B in parallel).
+Operator, whenever: A3 R1-binding flip, A7 rulings, B5 thresholds. Autonomous: A8 ticks. Can't force: A9 survivor.
+
+---
+
 ## References
 - Superseded source plans: `CONSOLIDATED_PLAN_2026-07-16.md`, `PROJECT_COMPLETION_PLAN_2026-07-17.md`,
   `INSTITUTIONAL_COMPLETION_PLAN_2026-07-17.md` (literature keys `[Nikolopoulos-26]`…`[POMDP-26]` live in the
