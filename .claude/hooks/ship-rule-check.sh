@@ -47,8 +47,13 @@ fi
 # Lowercase for case-insensitive match.
 PROMPT_LOWER="$(echo "$PROMPT_TEXT" | tr '[:upper:]' '[:lower:]')"
 
-# Trigger words: only block on actual promotion-intent phrases.
-if ! echo "$PROMPT_LOWER" | grep -qE '\b(promote|promotion|ship to (paper|live)|ship the sleeve|ship sleeve)\b'; then
+# Trigger: only block on an actual IMPERATIVE promotion command, not the
+# descriptive noun "promotion" (which saturates this repo's normal discussion
+# and, via subagent prompts, false-blocked legitimate research/audit work).
+# `\bpromote\b` (word-boundary) matches the verb "promote" but NOT "promotion"
+# / "promote_fn"; it must appear near a promotion TARGET (paper/live/sleeve/…),
+# or an imperative "ship … to paper/live" phrase must be present.
+if ! echo "$PROMPT_LOWER" | grep -qE '(\bpromote\b[^.!?]{0,40}\b(paper|live|current_paper|current_live|sleeve|strategy|edge|model)\b|\b(paper|live|current_paper|current_live)\b[^.!?]{0,40}\bpromote\b|\bship\b[[:space:]]+(it\b|the[[:space:]]+sleeve\b|to[[:space:]]+(paper|live)\b))'; then
   exit 0
 fi
 
