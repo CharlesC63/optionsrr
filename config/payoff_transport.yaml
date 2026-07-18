@@ -1,0 +1,50 @@
+# R5 — payoff-transport validation campaign (methodology DATA, NOT gate constants).
+#
+# This file mirrors config/generated_multiplicity.yaml: it is methodology DATA
+# for a REPORT-ONLY diagnostic, never a gate constant. The four-metric ship-rule
+# constants (AUC >= 0.55, path-IC >= 0.04, DSR > 0.95, Sharpe > 1.0) live ONLY in
+# src/optionsr/lib/afml/gates.py (LOCK-027) and nothing here touches them.
+#
+# R5 asks one Board-visible question: does a delta-hedged idiosyncratic-vol edge
+# (Cao & Han 2013, anchored on underlying_features.idio_vol_21d) SURVIVE the
+# payoff transport when it is re-expressed as a defined-risk options structure
+# priced at REAL crossed-spread fills? The delta-hedged MID-quote baseline is a
+# reference CONTROL (the academic, before-cost number); the defined-risk
+# transport at real fills is the single alpha trial.
+#
+# report_only / binding — the operator flag. The DEFAULT preserves the current
+# report-only, NON-BINDING behaviour: run_payoff_transport computes the baseline,
+# the transport net-PnL, the spread-stress sensitivity, and a survival descriptor,
+# but the descriptor is inert report text — nothing reads it into any gate, Board
+# promotion, cemetery, or registry path. Flipping `binding: true` is reserved for
+# a FUTURE operator LOCK amendment (drafted in optionsr_logs/decisions/_staging/)
+# and wires no consumer in this build.
+schema_version: 1
+report_only: true
+binding: false
+
+# Delta-hedged baseline (the CONTROL). Static-at-entry hedge held to expiry,
+# reproducing the SIGN of the Cao-Han delta-hedged idio-vol result, NOT its
+# daily-rebalanced Sharpe>2 magnitude (see payoff_transport.render_transport_markdown
+# banner). ATM straddle (delta-neutral at entry -> smallest static hedge).
+baseline:
+  atm_straddle_delta: 0.50
+  hold_to_expiry: true
+  target_dte: 30
+  target_dte_low: 18
+  target_dte_high: 45
+
+# The defined-risk transport structure (the single alpha trial). iron_condor is
+# the delta-neutral short-vol apples-to-apples transport of a delta-hedged
+# short-vol position and maps to spread_stress's bps_of_credit cost basis. A
+# credit vertical (per_leg_half_spread basis) is selectable but directional.
+transport:
+  structure: iron_condor
+  cost_bps: 5.0
+
+# Survival descriptor cutoffs — REPORT-ONLY label thresholds, NOT ship-rule
+# constants. attenuation_sharpe_ratio: transport-net-Sharpe / baseline-Sharpe
+# below which a sign-preserved, positive-net edge is labelled ATTENUATED rather
+# than SURVIVES.
+survival:
+  attenuation_sharpe_ratio: 0.5
