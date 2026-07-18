@@ -10825,3 +10825,21 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - Immediate buildable-now queue: R1 falsification-audit gate (top add), R5
   payoff-transport campaign, R4 generator diversification + FinCAD contract.
   R3 binding PBO/CPCV = operator LOCK discussion (changes binding validation path).
+
+## 2026-07-17 — SESSION-11 (cont. 11) — code-closeable wave verified merge-ready; awaiting operator direction
+
+- 6 code-closeable hardening PRs all verified: #263 lo-serial-corr Sharpe,
+  #264 haircut Sharpe, #266 attrition logging, #267 quote-filter battery
+  (approved clean); #265 spread-stress (2 real bugs fixed in 1d17f00 —
+  iron_condor re-price now on the sim's bps-of-credit basis, non-vacuous
+  1.0x self-check via sim-rerun equivalence test — independently re-verified);
+  #262 repro-manifest (verified from scratch — additive provenance-only,
+  gates.py untouched). All report-only; no gate verdict changes.
+- These overlap on the reporting files (a1_pre_paper.py, composer.py,
+  campaign_runner.py) so they merge as ONE careful batch with a full test pass.
+- AWAITING operator direction on the pending decision: (1) merge the 6;
+  (2) launch the next methodology wave R1 falsification-audit gate + R5
+  payoff-transport + R4 generator diversification; (3) open the R3 binding
+  PBO/CPCV LOCK discussion. Recommendation: 1 then 2; hold R3 for explicit
+  LOCK decision. NOT executed — operator's call.
+- Hardening worktrees cleaned.
