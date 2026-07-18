@@ -20,12 +20,15 @@ one-sided convention matches the gate's one-sided Sharpe/DSR framing.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+import numpy as np
+import numpy.typing as npt
 from scipy.stats import norm
 
-__all__ = ["HaircutResult", "harvey_liu_haircut"]
+__all__ = ["HaircutResult", "haircut_from_returns", "harvey_liu_haircut"]
 
 # Clamp adjusted p-values away from the open-interval endpoints so the inverse
 # normal CDF stays finite.
@@ -137,6 +140,47 @@ def harvey_liu_haircut(
         haircut_ratio=float(haircut_ratio),
         single_pvalue=single_p,
         adjusted_pvalue=float(adjusted_p),
+        n_trials=n_trials,
+        method=method,
+    )
+
+
+def haircut_from_returns(
+    returns: Sequence[float] | npt.NDArray[np.float64],
+    *,
+    n_trials: int,
+    method: Literal["bonferroni"] = "bonferroni",
+) -> HaircutResult | None:
+    """Harvey & Liu (2015) haircut of the Sharpe implied by a raw return series.
+
+    Convenience wrapper for callers that hold the per-observation return series
+    rather than a pre-computed Sharpe. Derives the per-observation Sharpe
+    (``mean / std``, ``ddof=1``) and ``n_obs`` from the finite entries of
+    ``returns`` — the SAME per-observation scale the Deflated Sharpe consumes —
+    then delegates to :func:`harvey_liu_haircut`.
+
+    Returns ``None`` (nothing to report) when fewer than two finite observations
+    exist or the series has zero dispersion (no Sharpe to haircut). REPORT-ONLY
+    (LOCK-025): the result is surfaced next to the DSR; it never gates.
+
+    Args:
+        returns: Per-observation return series (net-PnL per event). Non-finite
+            entries are dropped before the Sharpe is computed.
+        n_trials: Number of trials searched (``>= 1``); the multiple-testing
+            count passed straight through to :func:`harvey_liu_haircut`.
+        method: Multiple-testing adjustment; only ``"bonferroni"`` is supported.
+    """
+    arr = np.asarray(returns, dtype=np.float64).ravel()
+    arr = arr[np.isfinite(arr)]
+    if arr.size < 2:
+        return None
+    std = float(np.std(arr, ddof=1))
+    if std <= 0.0:
+        return None
+    per_obs_sharpe = float(np.mean(arr)) / std
+    return harvey_liu_haircut(
+        observed_sharpe=per_obs_sharpe,
+        n_obs=int(arr.size),
         n_trials=n_trials,
         method=method,
     )

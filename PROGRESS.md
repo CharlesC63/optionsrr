@@ -10843,3 +10843,41 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   PBO/CPCV LOCK discussion. Recommendation: 1 then 2; hold R3 for explicit
   LOCK decision. NOT executed — operator's call.
 - Hardening worktrees cleaned.
+
+## 2026-07-17 — SESSION-13 — operator decisions collected (defaults); Decision-1 batch built + verified (IN PROGRESS)
+
+- **Operator decisions (defaults confirmed):** (1) merge #262-#267 as one
+  conflict-resolved batch; (2) launch methodology wave R1 + R5 + R4; (3) HOLD
+  R3 binding PBO/CPCV for the LOCK call. Collected via AskUserQuestion before
+  any action, per the standing order.
+- **Decision 1 — batch built** on branch `batch/report-only-262-267` off
+  `origin/main` (9a00117): #262/#266/#267 merged disjoint/clean; #263/#264/#265
+  merged with UNION-ONLY conflict resolution (two afml imports in
+  memo/composer.py; two report-only tests in test_composer.py; the conditional
+  spread-stress section). Golden memo snapshot regenerated deterministically
+  (UPDATE_SNAPSHOTS=1) — byte-identical to git's auto-merge.
+- **#264 promotion/gate.py verified report-only** — refactor to
+  `haircut_from_returns()` helper; `lib/afml/gates.py` untouched; no gate
+  constant/verdict change (the hard constraint holds).
+- **One real regression found + fixed:** #266 widened
+  `EdgeCampaignRunner._build_triggers` to a 4-tuple (added the cleaning-attrition
+  waterfall) but missed the `requires_lake`-gated caller at
+  `test_edge01_unblocked.py:61` — skipped on CI (no lake cache), runs locally.
+  Updated the sole grep-verified 3-unpack straggler; verified green.
+- **5 `compute_ship_metrics` first-run failures = downstream CASCADE from the
+  broken edge01 test, RESOLVED by the fix:** run 1 (edge01 broken) → 5
+  ship_metrics failures; run 2 (edge01 fixed) → **full suite 100% green: 4461
+  passed, 13 skipped, 0 failed (607s)**. They pass in isolation and every
+  subset; the sole failure vector was the edge01 test aborting mid-execution and
+  polluting the shared session. One fix cleared both the regression and the
+  cascade. Decision-1 "full test pass" genuinely met; no origin/main baseline
+  needed.
+- **Landing:** batch branch `batch/report-only-262-267` (6 merge commits +
+  resolution + edge01 fix); gates.py grep-verified UNTOUCHED. Landing via one
+  batch PR (Closes #262-#267) so CI re-verifies the integrated tree; merge-commit
+  preserves the 6 PRs' SHAs so GitHub marks them Merged.
+- **Decision 2 scoped (not yet launched — holds until Decision 1 lands):** R1
+  falsification-audit gate slots between gate-ADVANCE and `run_board` in loop.py
+  as a config-gated prerequisite; R4 targets `hypothesis.py`'s (active,fallback)
+  model resolver; R5 payoff-transport builds on the spread-stress harness (#265).
+- **R3 NOT built** — held for the operator LOCK decision.

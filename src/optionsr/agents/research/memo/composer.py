@@ -22,7 +22,13 @@ from optionsr.agents.research.edge_backlog import spec_for
 from optionsr.agents.research.memo.critique import CritiqueBundle
 from optionsr.agents.research.memo.empirics import EmpiricalSummary
 from optionsr.agents.research.memo.literature import LiteratureNote
+from optionsr.agents.research.spread_stress import (
+    SpreadStressSummary,
+    render_spread_stress_markdown,
+)
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
+from optionsr.lib.afml.haircut import haircut_from_returns
+from optionsr.lib.afml.lo_sharpe import LoSharpeResult
 
 __all__ = ["compose_memo"]
 
@@ -105,8 +111,14 @@ def compose_memo(
     outcome: str,
     correlation_id: str,
     now: datetime,
+    spread_stress: SpreadStressSummary | None = None,
 ) -> str:
-    """Compose the full quant-memo markdown. Returns the markdown string."""
+    """Compose the full quant-memo markdown. Returns the markdown string.
+
+    ``spread_stress`` (institutional #54) is an OPTIONAL report-only sensitivity
+    table (section 5.7); when None the memo is byte-identical to before, so the
+    field never changes an existing memo or a golden snapshot.
+    """
     out: list[str] = []
     out += _header(hypothesis, outcome, correlation_id, now)
     out += _executive_summary(hypothesis, gate, empirics, outcome)
@@ -115,6 +127,7 @@ def compose_memo(
     out += _edge_spec(hypothesis)
     out += _gate_section(campaign, gate)
     out += _empirics_section(empirics, charts, correlation_id)
+    out += _spread_stress_section(spread_stress)
     out += _bootstrap_section(empirics)
     out += _cemetery_section(empirics)
     out += _board_section(critique)
@@ -222,6 +235,37 @@ def _minbtl_cell(campaign: CampaignResult | None, gate: GateOutcome | None) -> s
     return _fmt(value, 1)
 
 
+def _haircut_line(campaign: CampaignResult | None) -> list[str]:
+    """Report-only Harvey & Liu (2015) multiple-testing haircut Sharpe line.
+
+    Surfaces the multiple-testing-adjusted ("haircut") Sharpe next to the raw
+    SR/DSR the gate table shows (institutional requirement #9/#25). Derived from
+    the campaign's per-event net-PnL series + study trial count via the shared lib
+    helper (the per-observation scale the DSR consumes). REPORT-ONLY (LOCK-025):
+    it never gates advancement or changes the verdict rendered above.
+    """
+    label = "Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015)"
+    if campaign is None:
+        return []
+    haircut = haircut_from_returns(campaign.net_pnls, n_trials=campaign.n_study)
+    if haircut is None:
+        return [
+            "",
+            f"**{label}:** n/a (fewer than 2 finite events or zero dispersion).",
+            "",
+        ]
+    return [
+        "",
+        f"**{label}:** {_fmt(haircut.haircut_sharpe)} on the per-observation (DSR) scale — "
+        f"the observed per-event Sharpe {_fmt(haircut.observed_sharpe)} deflated for "
+        f"N = {haircut.n_trials} simultaneous trials (Bonferroni; haircut ratio "
+        f"{_fmt(haircut.haircut_ratio)}, adjusted p = {_fmt(haircut.adjusted_pvalue)}). "
+        "A second multiple-testing lens alongside the DSR; report-only, it does NOT change "
+        "the gate verdict.",
+        "",
+    ]
+
+
 def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> list[str]:
     lines = ["## 4. Deterministic gate", ""]
     if gate is None:
@@ -246,6 +290,7 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
         "DSR>0.95, Sharpe>1.0) is the binding pass/fail. The disjoint-OOS delta-1 "
         "confirmation (#113 lesson) must also survive for an ADVANCE.",
     ]
+    lines += _haircut_line(campaign)
     if gate.reason:
         lines.append(f"Gate note: {gate.reason}")
     lines.append("")
@@ -356,6 +401,19 @@ def _coherence_reading(c: dict[str, float]) -> str:
     )
 
 
+def _spread_stress_section(spread_stress: SpreadStressSummary | None) -> list[str]:
+    """Report-only spread-stress table (section 5.7, institutional #54).
+
+    Returns ``[]`` when no summary was supplied, so a memo without a spread
+    re-price is byte-identical to before (the golden snapshot is unaffected).
+    Unlike the ``cost_sensitivity`` sketch (5.5), this is a real per-event spread
+    re-price and NEVER changes a gate verdict (see ``research.spread_stress``).
+    """
+    if spread_stress is None:
+        return []
+    return render_spread_stress_markdown(spread_stress)
+
+
 def _bootstrap_section(empirics: EmpiricalSummary | None) -> list[str]:
     lines = ["## 6. Sharpe bootstrap CI", ""]
     if empirics is None:
@@ -365,8 +423,36 @@ def _bootstrap_section(empirics: EmpiricalSummary | None) -> list[str]:
         *lines,
         f"95% CI = ({lo:.4f}, {point:.4f}, {hi:.4f}); n_bootstrap = 1000; "
         "method = stationary block, block_size = sqrt(n).",
+        _lo_sharpe_line(empirics.lo_sharpe),
         "",
     ]
+
+
+def _lo_sharpe_line(lo_sharpe: LoSharpeResult | None) -> str:
+    """One REPORT-ONLY line: Lo (2002) serial-correlation-adjusted Sharpe.
+
+    Surfaced next to the naive Sharpe / bootstrap CI; it is NOT a gate input and
+    changes no ship-rule verdict (the four-metric gate lives in lib/afml/gates).
+    """
+    label = "- **Lo (2002) serial-correlation-adjusted Sharpe (REPORTED — not a gate):**"
+    if lo_sharpe is None:
+        return f"{label} not computed (fewer events than the eta(q) horizon needs)."
+    cf = lo_sharpe.correction_factor
+    if math.isfinite(cf):
+        reading = (
+            "positive serial correlation deflates the annualized Sharpe"
+            if cf < 1.0
+            else "negative serial correlation inflates the annualized Sharpe"
+            if cf > 1.0
+            else "returns are serially independent at this horizon"
+        )
+    else:
+        reading = "eta(q) undefined (degenerate variance / small-sample negative q-period variance)"
+    return (
+        f"{label} q={lo_sharpe.q}; eta(q)/√q correction factor = {_fmt(cf)} "
+        f"(naive √q·SR = {_fmt(lo_sharpe.naive_annualized_sharpe)} → "
+        f"Lo eta(q)·SR = {_fmt(lo_sharpe.lo_annualized_sharpe)}); {reading}."
+    )
 
 
 def _cemetery_section(empirics: EmpiricalSummary | None) -> list[str]:

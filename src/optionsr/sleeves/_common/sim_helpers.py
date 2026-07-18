@@ -45,12 +45,16 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from optionsr.sleeves._common.quote_filters import QuoteFilterConfig, filter_entry_chain
+
 __all__ = [
     "CONTRACT_MULTIPLIER",
     "PNL_COLUMNS",
     "SKIP_COLUMNS",
     "CostModel",
     "OptionSimSkip",
+    "QuoteFilterConfig",
+    "filter_entry_chain",
     "load_entry_chain",
     "pick_call_by_delta",
     "pick_put_by_abs_delta",
@@ -433,14 +437,25 @@ def load_entry_chain(
     low: int,
     high: int,
     target: int,
+    quote_filter: QuoteFilterConfig | None = None,
 ) -> tuple[pd.DataFrame, pd.Timestamp, int]:
     """Load + normalise the entry chain, pick the expiry, return the per-expiry
-    strike slice (sorted by strike), the chosen expiry, and its DTE."""
+    strike slice (sorted by strike), the chosen expiry, and its DTE.
+
+    ``quote_filter`` is the standard quote-hygiene battery
+    (:mod:`optionsr.sleeves._common.quote_filters`, institutional #53) applied
+    to the raw chain before expiry / strike selection. It defaults to the
+    report-only config: the battery runs and tallies per-screen drop counts
+    (stashed on ``chain.attrs``) but leaves the chain untouched, so selection —
+    and every downstream gate verdict — is byte-identical to the pre-battery
+    behaviour. Pass a ``drop``-mode config to enforce the screens.
+    """
     chain = chain_loader(ticker, trade_date)
     if chain is None or len(chain) == 0:
         raise OptionSimSkip("missing_chain", f"{ticker}@{trade_date}")
     chain = chain.copy()
     chain["expirDate"] = pd.to_datetime(chain["expirDate"])
+    chain = filter_entry_chain(chain, config=quote_filter)
     expiry = _pick_expiry(chain, low=low, high=high, target=target)
     exp_chain = chain[chain["expirDate"] == expiry].sort_values("strike").reset_index(drop=True)
     return exp_chain, expiry, int(exp_chain["dte"].iloc[0])

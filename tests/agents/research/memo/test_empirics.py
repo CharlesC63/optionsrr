@@ -176,6 +176,35 @@ def test_nearest_cemetery_requires_meaningful_overlap(tmp_path: Path) -> None:
     assert near is not None and near["signal_id"] == "EDGE-01-synthetic-emp"
 
 
+def test_lo_sharpe_populated_for_sufficient_series() -> None:
+    # N=50 events (>= q+1=13) -> Lo (2002) eta(q=12) adjustment is computed and
+    # reported (report-only; never a gate input).
+    import math
+
+    lo = compute_empirics(_campaign(), None).lo_sharpe
+    assert lo is not None
+    assert lo.q == 12
+    assert math.isfinite(lo.correction_factor)
+    assert len(lo.autocorrelations) == lo.q - 1
+
+
+def test_lo_sharpe_none_for_series_shorter_than_horizon() -> None:
+    short = CampaignResult(
+        hypothesis_id="H-short",
+        sleeve_id="EDGE-short",
+        correlation_id="CAMP-short",
+        artifact_uri="x",
+        n_study=1,
+        net_pnls=[1.0, -2.0, 0.5, 3.0, -1.0],  # 5 events < q+1=13
+        edges=[1.0] * 5,
+        event_times=[datetime(2025, 1, 1, tzinfo=UTC)] * 5,
+        oos_net_stopfill=[1.0],
+        oos_event_times=[datetime(2025, 1, 1, tzinfo=UTC)],
+        binom_p=0.5,
+    )
+    assert compute_empirics(short, None).lo_sharpe is None
+
+
 def _campaign_with_hypothesis_id(hypothesis_id: str) -> CampaignResult:
     base = _campaign()
     from dataclasses import replace

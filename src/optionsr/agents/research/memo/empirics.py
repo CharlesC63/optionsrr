@@ -35,6 +35,11 @@ from pathlib import Path
 import numpy as np
 
 from optionsr.agents.research.types import CampaignResult
+from optionsr.lib.afml.lo_sharpe import (
+    DEFAULT_Q,
+    LoSharpeResult,
+    lo_serial_correlation_sharpe,
+)
 
 __all__ = ["EmpiricalSummary", "compute_empirics"]
 
@@ -73,6 +78,9 @@ class EmpiricalSummary:
     cost_sensitivity: dict[float, float]  # cost_multiplier -> mean_pnl_after_costs
     capacity_sketch: dict[str, float]  # avg_contracts, peak_concurrent, est_capacity_usd
     nearest_cemetery: dict[str, str] | None  # signal_id, reason, sharpe, similarity_note
+    # Lo (2002) serial-correlation-adjusted Sharpe (REPORT-ONLY; never a gate).
+    # None when the series is too short for the eta(q) horizon (n < q+1).
+    lo_sharpe: LoSharpeResult | None = None
 
 
 def compute_empirics(
@@ -102,6 +110,7 @@ def compute_empirics(
         cost_sensitivity=_cost_sensitivity(pnls, cost_grid),
         capacity_sketch=_capacity_sketch(pnls, campaign.event_times),
         nearest_cemetery=_nearest_cemetery(campaign, cemetery_path),
+        lo_sharpe=_lo_sharpe(pnls),
     )
 
 
@@ -268,6 +277,20 @@ def _sharpe_bootstrap_ci(pnls: np.ndarray, *, seed: int) -> tuple[float, float, 
     lo = float(np.percentile(stats_out, 2.5))
     hi = float(np.percentile(stats_out, 97.5))
     return (lo, point, hi)
+
+
+# -- Lo (2002) serial-correlation-adjusted Sharpe (REPORT-ONLY) ----------------
+def _lo_sharpe(pnls: np.ndarray) -> LoSharpeResult | None:
+    """Lo (2002) eta(q) adjustment of the per-event Sharpe at the default horizon.
+
+    Report-only (never a gate). Returns None when the series is too short for the
+    eta(q) horizon (n < q+1) -- the memo renders an honest "not computed" line
+    rather than a fabricated factor. Degenerate-variance series still return a
+    result (with NaN factor) so the reason is visible.
+    """
+    if pnls.size < DEFAULT_Q + 1:
+        return None
+    return lo_serial_correlation_sharpe(pnls, q=DEFAULT_Q)
 
 
 # -- IS vs OOS coherence ------------------------------------------------------

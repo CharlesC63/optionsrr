@@ -344,7 +344,9 @@ class EdgeCampaignRunner:
         # 1. build the trigger event series across the full [discovery, OOS] span.
         start = min(self._discovery[0], self._oos[0])
         end = max(self._discovery[1], self._oos[1])
-        triggers, missing_col, coverage_attrs = self._build_triggers(spec, start=start, end=end)
+        triggers, missing_col, coverage_attrs, attrition = self._build_triggers(
+            spec, start=start, end=end
+        )
         if missing_col:
             source = (
                 "the system-score registry"
@@ -363,6 +365,18 @@ class EdgeCampaignRunner:
         # 2. split into discovery / disjoint-OOS by trade_date.
         disc = self._slice(triggers, self._discovery)
         oos = self._slice(triggers, self._oos)
+        # #57: the final intake step — the deduped span frame is partitioned into
+        # the two disjoint windows; rows whose signal date falls in the gap
+        # between discovery-end and OOS-start are dropped from the priced sample.
+        attrition = [
+            *attrition,
+            _attrition_step(
+                "window_partition",
+                len(triggers),
+                len(triggers) - (len(disc) + len(oos)),
+                "signal date fell outside both the discovery and OOS windows",
+            ),
+        ]
 
         # 3. price via the reused simulator (per structure). The skips frames
         #    carry the R-8 delisting-mid-hold disposition (see _price) and are
@@ -411,6 +425,7 @@ class EdgeCampaignRunner:
             regime_conditioning=regime_conditioning,
             coverage=coverage,
             sim_skips=sim_skips,
+            attrition=attrition,
             event_times=event_times,
             exit_times=exit_times,
             oos_times=oos_times,
@@ -515,7 +530,7 @@ class EdgeCampaignRunner:
             cell_spec = dataclasses.replace(
                 spec, trigger_threshold=float(threshold), trigger_threshold_grid=None
             )
-            triggers, missing_col, cell_attrs = self._build_triggers(
+            triggers, missing_col, cell_attrs, cell_attrition = self._build_triggers(
                 cell_spec, start=start, end=end
             )
             # Coverage attrs are threshold-independent (the same frames load for
@@ -540,6 +555,17 @@ class EdgeCampaignRunner:
                 )
             disc = self._slice(triggers, self._discovery)
             oos = self._slice(triggers, self._oos)
+            # #57: append this cell's window_partition step (its threshold shapes
+            # a distinct family, so the intake waterfall is per-cell).
+            cell_attrition = [
+                *cell_attrition,
+                _attrition_step(
+                    "window_partition",
+                    len(triggers),
+                    len(triggers) - (len(disc) + len(oos)),
+                    "signal date fell outside both the discovery and OOS windows",
+                ),
+            ]
             disc_pnl, disc_skips = self._price(cell_spec, disc)
             oos_pnl, oos_skips = self._price(cell_spec, oos)
             net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
@@ -560,6 +586,8 @@ class EdgeCampaignRunner:
                     # disposition among them) — ledger-visible in the artifact.
                     "sim_skips_discovery": _skip_reason_counts(disc_skips),
                     "sim_skips_oos": _skip_reason_counts(oos_skips),
+                    # #57: this cell's ordered intake cleaning-attrition waterfall.
+                    "attrition": cell_attrition,
                     # Selection statistic: the DISCOVERY leg's drift-null
                     # binomial p. The OOS p is computed per cell for the record
                     # but only the SELECTED cell's OOS p feeds the gate.
@@ -712,6 +740,10 @@ class EdgeCampaignRunner:
                 "discovery": gate_row["sim_skips_discovery"],
                 "oos": gate_row["sim_skips_oos"],
             },
+            # #57: the GATE cell's ordered intake cleaning-attrition waterfall
+            # (the series the gate consumes), mirroring the sim_skips shape; each
+            # cell's own waterfall rides on grid.cells below. Additive only.
+            "attrition": gate_row["attrition"],
             "structure_params": {
                 "long_delta": spec.long_delta,
                 "short_delta": spec.short_delta,
@@ -745,6 +777,9 @@ class EdgeCampaignRunner:
                         "bh_fdr_pass": passed,
                         "sim_skips_discovery": row["sim_skips_discovery"],
                         "sim_skips_oos": row["sim_skips_oos"],
+                        # #57: this cell's ordered intake cleaning-attrition
+                        # waterfall (raw -> ... -> window_partition).
+                        "attrition": row["attrition"],
                         # P-1: EVERY configuration (grid cell) durably records
                         # its raw per-event series + unrounded per-trial Sharpe
                         # (unrecoverable retroactively; E1 consumes them later).
@@ -985,8 +1020,8 @@ class EdgeCampaignRunner:
     # -- trigger build / slicing ---------------------------------------------
     def _build_triggers(
         self, spec: EdgeSpec, *, start: dt.date, end: dt.date
-    ) -> tuple[Any, bool, dict[str, str]]:
-        """Return ``(triggers_df, missing_column, coverage_attrs)``.
+    ) -> tuple[Any, bool, dict[str, str], list[dict[str, Any]]]:
+        """Return ``(triggers_df, missing_column, coverage_attrs, attrition)``.
 
         ``triggers_df`` has columns ``ticker, trade_date, _edge`` where ``_edge``
         is the signed distance past the threshold (the per-event signal
@@ -1010,21 +1045,38 @@ class EdgeCampaignRunner:
         rows per day (e.g. ``monies_forecast`` ~725 (expiry, delta-bucket) rows),
         and pricing/joining one event per row inflated ``n_events`` to millions
         and Sharpe/DSR to non-physical values.
+
+        ``attrition`` (#57) is the ORDERED per-step intake cleaning waterfall —
+        ``loaded -> missing_trigger_column -> threshold_filter ->
+        dedup_per_trade_date`` — where each step records ``(n_in, n_dropped,
+        reason)``. The caller appends the ``window_partition`` step (it needs
+        the discovery/OOS slice counts). Additive persistence only; the record
+        rides the campaign artifact under ``attrition`` and feeds no gate.
         """
         import pandas as pd
 
         if spec.dataset.startswith(SYSTEM_DATASET_PREFIX):
             load_series = self._system_loader or self._default_system_loader()
+            source = "the system-score registry"
         else:
             load_series = self._iv_loader or self._default_iv_loader()
+            source = "the ORATS lake"
         cmp = _OPS.get(spec.trigger_op, operator.gt)
         frames: list[Any] = []
         any_column = False
         coverage_attrs: dict[str, str] = {}
+        # #57 cleaning attrition: accumulate the per-step intake counts. Rows
+        # loaded across the universe (``n_raw``) shed at the column check
+        # (``n_no_column``), then the trigger predicate (``n_threshold_dropped``),
+        # then the per-day dedup (below). Counts only — no gate consumer.
+        n_raw = 0
+        n_no_column = 0
+        n_threshold_dropped = 0
         for ticker in spec.universe:
             df = load_series(ticker, spec.dataset, start=start, end=end)
             if df is None or len(df) == 0:
                 continue
+            n_raw += len(df)
             # Collect the 039 tripwire attrs BEFORE the column check: a frame
             # that loaded but lacks the trigger column still reports coverage.
             for attr, value in dict(getattr(df, "attrs", {}) or {}).items():
@@ -1035,11 +1087,15 @@ class EdgeCampaignRunner:
                 if prior is None or text < prior:  # ISO dates compare lexically
                     coverage_attrs[str(attr)] = text
             if spec.trigger_column not in df.columns:
+                n_no_column += len(df)
                 continue
             any_column = True
             col = df[spec.trigger_column]
             mask = cmp(col, spec.trigger_threshold)
             hit = df[mask].copy()
+            # Rows failing the predicate (incl. NaN, which compares False) drop
+            # here — counted even for a ticker with zero survivors.
+            n_threshold_dropped += len(df) - len(hit)
             if len(hit) == 0:
                 continue
             edge = (col[mask] - spec.trigger_threshold).abs()
@@ -1051,15 +1107,48 @@ class EdgeCampaignRunner:
                 }
             )
             frames.append(out)
-        if not any_column:
-            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), True, coverage_attrs)
         if not frames:
-            return (pd.DataFrame(columns=["ticker", "trade_date", "_edge"]), False, coverage_attrs)
-        return (
-            _one_trigger_per_trade_date(pd.concat(frames, ignore_index=True)),
-            False,
-            coverage_attrs,
-        )
+            triggers = pd.DataFrame(columns=["ticker", "trade_date", "_edge"])
+        else:
+            triggers = _one_trigger_per_trade_date(pd.concat(frames, ignore_index=True))
+        n_hit = n_raw - n_no_column - n_threshold_dropped  # rows passing the predicate
+        n_dedup = len(triggers)
+        attrition = [
+            _attrition_step(
+                "loaded",
+                n_raw,
+                0,
+                f"rows loaded from {source} across the resolved universe " "(pre-cleaning intake)",
+            ),
+            _attrition_step(
+                "missing_trigger_column",
+                n_raw,
+                n_no_column,
+                f"ticker dataset lacked the trigger column "
+                f"{spec.dataset}.{spec.trigger_column}",
+            ),
+            _attrition_step(
+                "threshold_filter",
+                n_raw - n_no_column,
+                n_threshold_dropped,
+                f"signal did not cross the trigger predicate "
+                f"{spec.dataset}.{spec.trigger_column} {spec.trigger_op} "
+                f"{spec.trigger_threshold}",
+            ),
+            _attrition_step(
+                "dedup_per_trade_date",
+                n_hit,
+                n_hit - n_dedup,
+                "multiple same-day threshold crossings collapsed to one entry "
+                "per (ticker, trade_date) (LOCK-031)",
+            ),
+        ]
+        # ``any_column`` False -> no ticker carried the trigger column (frames
+        # empty, triggers empty); the missing_column flag routes the caller to
+        # blocked-on-data exactly as before (that path writes no JSON artifact).
+        if not any_column:
+            return (triggers, True, coverage_attrs, attrition)
+        return (triggers, False, coverage_attrs, attrition)
 
     def _slice(self, triggers: Any, window: tuple[dt.date, dt.date]) -> Any:
         lo, hi = window
@@ -1271,6 +1360,7 @@ class EdgeCampaignRunner:
         regime_conditioning: bool,
         coverage: dict[str, object] | None = None,
         sim_skips: dict[str, dict[str, int]] | None = None,
+        attrition: list[dict[str, Any]] | None = None,
         event_times: list[Any],
         exit_times: list[Any],
         oos_times: list[Any],
@@ -1298,6 +1388,14 @@ class EdgeCampaignRunner:
             # including the delisting-mid-hold exclusion (see _price) — is
             # auditable from the artifact alone, never a silent drop.
             "sim_skips": sim_skips or {"discovery": {}, "oos": {}},
+            # #57: the ordered per-step cleaning-attrition waterfall (raw intake
+            # -> missing_trigger_column -> threshold_filter -> dedup_per_trade_date
+            # -> window_partition). Additive persistence only; each step records
+            # (n_in, n_dropped, reason) and reconciles to the priced sample. NO
+            # gate consumer — the four-metric ship rule reads none of it. The
+            # downstream sim-stage settlement exclusions are accounted separately
+            # under "sim_skips" above (the delisting-mid-hold convention).
+            "attrition": attrition or [],
             # PR-SIM-DV-FIX: record the priced structure policy so a campaign
             # artifact is auditable against its pre-registration (EDGE-13 is
             # the first seed to price non-default deltas/DTE; None -> the
@@ -1424,6 +1522,21 @@ class EdgeCampaignRunner:
         from optionsr.sleeves.A.debit_vertical_sim import CostModel
 
         return CostModel.from_yaml()
+
+
+def _attrition_step(step: str, n_in: int, n_dropped: int, reason: str) -> dict[str, Any]:
+    """One ordered entry in a campaign's cleaning-attrition waterfall (#57).
+
+    ``n_in`` rows/events entered the step; ``n_dropped`` were removed for
+    ``reason``; ``n_in - n_dropped`` survive into the next step (each step's
+    ``n_in`` equals the prior step's survivor count, so the record reconciles
+    from the raw intake down to the priced sample). Additive persistence only —
+    the ordered list rides the campaign artifact under ``attrition`` and feeds
+    NO gate verdict, gate constant, DSR input, or ledger schema (the
+    four-metric ship rule reads none of it). Institutional criterion #57:
+    "published step-by-step cleaning rules with attrition accounting".
+    """
+    return {"step": step, "n_in": int(n_in), "n_dropped": int(n_dropped), "reason": reason}
 
 
 def _skip_reason_counts(skips_df: Any) -> dict[str, int]:

@@ -97,6 +97,8 @@ from typing import Final
 import numpy as np
 import pandas as pd
 
+from optionsr.sleeves._common.quote_filters import QuoteFilterConfig, filter_entry_chain
+
 __all__ = [
     "IronCondorSimSkip",
     "simulate_iron_condor_pnl",
@@ -307,6 +309,7 @@ def simulate_iron_condor_pnl(
     min_leg_oi: int = 1,
     min_leg_volume: int = 1,
     max_leg_rel_spread: float = 0.60,
+    quote_filter: QuoteFilterConfig | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate iron-condor PnL on a trigger panel.
 
@@ -365,6 +368,10 @@ def simulate_iron_condor_pnl(
             # Normalise expirDate -> Timestamp for grouping.
             chain = chain.copy()
             chain["expirDate"] = pd.to_datetime(chain["expirDate"])
+            # Standard quote-hygiene battery (institutional #53): report-only by
+            # default (count, don't drop) so strike selection / PnL / gate
+            # verdicts are byte-identical; pass a drop-mode config to enforce.
+            chain = filter_entry_chain(chain, config=quote_filter, logger=LOGGER)
 
             expiry = _pick_expiry(chain, low=target_dte_low, high=target_dte_high)
             exp_chain = (
