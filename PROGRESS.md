@@ -10800,3 +10800,28 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   (LOCK discussion — biggest anti-overfit lever); #2 payoff-transport validation
   campaign (buildable now); #3 synthetic-data negative control (buildable now);
   #4 diversify the hypothesis generator; #5 data-breadth roadmap (paper/live).
+
+## 2026-07-17 — SESSION-11 (cont. 10) — literature-grounded institutional completion plan
+
+- Deep research via Consensus + alphaXiv across: options-return/payoff-transport,
+  overfitting/multiple-testing, falsification/synthetic-nulls, LLM look-ahead,
+  model governance. Key finds directly name this project's problems:
+  Nikolopoulos-26 (falsification audit + 5 synthetic nulls + K_eff effective
+  multiplicity + ΔZ inflation) = a citable formalization of rec #3; FinCAD
+  (Li-26) = inference-time "parametric look-ahead" control (our exact term);
+  DatedGPT/ChronoBERT = temporal-cutoff discipline (ChronoBERT: bias is MODEST);
+  Cao-17 delta-hedged Sharpe>2 net costs BUT Duarte-24 microstructure-noise +
+  Post-21 capacity limits = payoff-transport concern validated; Cohen-20/Moussa-25
+  no-arb quote repair; Harvey-Liu-20 double-bootstrap hurdle; SR-26-2 replaces
+  SR 11-7 for model governance.
+- Wrote optionsr_logs/INSTITUTIONAL_COMPLETION_PLAN_2026-07-17.md: §1 eight
+  literature-grounded methodology upgrades (A falsification gate, B K_eff/ΔZ,
+  C binding PBO/CPCV, D LLM controls, E payoff-transport, F no-arb quote battery,
+  G MHT hurdle, H SR-26-2 governance); §2 roadmap across all 9 arcs (Phase R
+  research→GATE5 / P paper runtime / L live / D discretionary / cross-cutting
+  data-breadth + generator diversification + independent validation); §3
+  milestone ladder; §4 honest structural ceiling; §5 immediate execution queue;
+  §6 cited references.
+- Immediate buildable-now queue: R1 falsification-audit gate (top add), R5
+  payoff-transport campaign, R4 generator diversification + FinCAD contract.
+  R3 binding PBO/CPCV = operator LOCK discussion (changes binding validation path).
