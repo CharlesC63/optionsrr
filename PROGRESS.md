@@ -10775,3 +10775,28 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   "promote"/"ship" keywords (no ship_runs JSON exists). Confirmed it did NOT
   derail the workflows (both completed). Offered to tighten the hook (operator's
   call — not touched).
+
+## 2026-07-17 — SESSION-11 (cont. 9) — "do all" executed; frontier harnesses merged
+
+- Both frontier harness PRs MERGED: #260 LLM-look-ahead control (post-cutoff
+  subsample + parametrization-robustness), #261 independent-replication
+  validator (re-verify confirmed the code-moved-since MISMATCH control genuinely
+  fires; latent on live data until a pin-era campaign has a completed artifact —
+  timing artifact, not a defect). These close institutional GAPs #46 + #72
+  (independent + adversarial replication) → GAP 5→3, and improve #61 (LLM
+  look-ahead) PARTIAL. LLM-look-ahead run on the real GEN-ivstress edge: no
+  memorization flagged (edge failed PRE-cutoff too — sensible).
+- ship-rule-check.sh hook FIXED: now fires only on imperative promotion commands
+  (`\bpromote\b` near a target, or "ship to paper/live"), not the descriptive
+  noun "promotion" that was false-blocking research/audit + subagent prompts.
+  9/9 behavior tests pass; guardrail intent preserved.
+- First armed cycle's durable record committed (cemetery moratorium for
+  GEN-ivstress-pcs-01 252d preserved so future cycles can't re-propose it;
+  CYCLES_LEDGER tick row; retest backlog).
+- Code-closeable hardening wave (6 report-only PRs) IN FLIGHT: haircut Sharpe,
+  Lo serial-correlation Sharpe, quote-filter battery, spread-stress harness,
+  attrition logging, repro manifest — push MEETS toward the mid-30s ceiling.
+- Suggestions on the table (awaiting operator go): #1 make PBO/CPCV BINDING
+  (LOCK discussion — biggest anti-overfit lever); #2 payoff-transport validation
+  campaign (buildable now); #3 synthetic-data negative control (buildable now);
+  #4 diversify the hypothesis generator; #5 data-breadth roadmap (paper/live).
