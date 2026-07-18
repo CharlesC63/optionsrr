@@ -1157,6 +1157,43 @@ class EdgeCampaignRunner:
         td = triggers["trade_date"]
         return triggers[(td >= lo) & (td <= hi)].reset_index(drop=True)
 
+    # -- report-only priced-panel seam (R5 payoff-transport) -----------------
+    def price_discovery_panel(
+        self, hypothesis: Hypothesis, window: tuple[dt.date, dt.date] | None = None
+    ) -> tuple[Any, Any]:
+        """Return ``(panel_df, skips_df)`` — the priced sim panel :meth:`run`
+        computes for one window and then DISCARDS after :meth:`_series`.
+
+        ADDITIVE and report-only (R5). Composes the same private building blocks
+        :meth:`run` uses — ``_resolve_spec`` -> ``_expand_universe_policy`` ->
+        ``_build_triggers`` (over the full [discovery, OOS] span, exactly as
+        ``run``) -> ``_slice`` (defaulting to the discovery window) -> ``_price``
+        — so the returned panel's ``net_pnl`` column matches ``run``'s discovery
+        ``net_pnls`` for the SAME spec. ``run``'s signature and byte-output are
+        untouched (regression-pinned).
+
+        The panel columns are STRUCTURE-SPECIFIC (they are the sim's own output,
+        not a uniform schema): the iron-condor sim emits the full
+        ``iron_condor_sim.PNL_COLUMNS`` (``ticker/trade_date/entry_credit/
+        cost_dollars/net_pnl/...``), which is exactly what
+        ``spread_stress.panel_pricer`` needs on the ``bps_of_credit`` basis. The
+        directional / vertical sims emit a different (``per_leg_half_spread``)
+        column set with no ``entry_credit``/``cost_dollars``; a caller pricing a
+        vertical panel must drive ``panel_pricer`` on that basis (no
+        ``cost_col``). This method never mutates ``run`` state and computes no
+        verdict.
+        """
+        spec = self._resolve_spec(hypothesis)
+        spec = self._expand_universe_policy(spec)
+        win = self._discovery if window is None else window
+        start = min(self._discovery[0], self._oos[0])
+        end = max(self._discovery[1], self._oos[1])
+        triggers, _missing_col, _coverage_attrs, _attrition = self._build_triggers(
+            spec, start=start, end=end
+        )
+        sliced = self._slice(triggers, win)
+        return self._price(spec, sliced)
+
     # -- pricing (reuse the proven simulators) -------------------------------
     def _price(self, spec: EdgeSpec, triggers: Any) -> tuple[Any, Any]:
         """Price ``triggers`` via the structure's sim; return ``(pnl_df, skips_df)``.

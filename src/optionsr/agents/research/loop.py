@@ -38,6 +38,7 @@ from optionsr.agents.research.board import run_board, write_auto_promotion_recor
 from optionsr.agents.research.cemetery import dead_signal_ids, write_failed_cells
 from optionsr.agents.research.controls import SafetyControls
 from optionsr.agents.research.dry_guard import fingerprint_token, read_coverage_fingerprint
+from optionsr.agents.research.falsification_audit import write_falsification_record
 from optionsr.agents.research.gate import evaluate_gate
 from optionsr.agents.research.generated_manifest import GeneratedManifestResetError
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
@@ -165,6 +166,20 @@ class LoopConfig:
     # run_loop_cycle.build_loop_config. See MemoFn above for the contract.
     memo_fn: MemoFn | None = None
     discovery_inbox_path: Path | None = None
+
+    # R1 falsification audit (report-only, config-gated). BOTH default inert:
+    # falsification_audit_fn=None -> the audit never runs and the ADVANCE cycle
+    # is BYTE-IDENTICAL to today (no verdict, no record, no CycleOutcome field
+    # populated); production wires the fn REPORT-ONLY in build_loop_config. The
+    # fn receives the completed CampaignResult and returns a verdict dict
+    # (FalsificationVerdict.as_dict()) or None. falsification_binding=False keeps
+    # the verdict NON-BLOCKING: even a FALSIFIED verdict lets the survivor reach
+    # the Board and promote exactly as today. Binding is a SEPARATE operator flip
+    # (RESEARCH_FALSIFICATION_BINDING) that only ever adds a report-only artifact
+    # + a non-critical anomaly; it never touches ENABLED/KILL/plist/registry.
+    falsification_audit_fn: Callable[[CampaignResult], dict[str, object] | None] | None = None
+    falsification_binding: bool = False
+
     cid_factory: Callable[[], str] = _default_cid
     now_fn: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
@@ -390,6 +405,46 @@ def _route_needs_human_review(
         f"# NEEDS HUMAN REVIEW {cid}\n\n"
         f"Sleeve {hypothesis.sleeve_id} cleared the deterministic gate ({gate.verdict}) "
         f"but the Board did not unanimously PASS.\nDissent: {dissent}\n",
+        encoding="utf-8",
+    )
+
+
+def _run_falsification_audit(
+    cfg: LoopConfig, campaign: CampaignResult, cid: str
+) -> dict[str, object] | None:
+    """Run the R1 falsification audit (reporting-only; a failure NEVER alters the
+    cycle, mirroring ``_write_memo``). Returns the verdict dict or None."""
+    if cfg.falsification_audit_fn is None:
+        return None
+    try:
+        verdict = cfg.falsification_audit_fn(campaign)
+    except Exception as exc:  # report-only robustness: a slow/failing audit
+        _log(cfg, "research.falsification_error", cid, error=str(exc)[:300])
+        return None
+    if verdict is None:
+        return None
+    _log(
+        cfg,
+        "research.falsification_verdict",
+        cid,
+        falsified=bool(verdict.get("falsified", False)),
+        offending=",".join(str(x) for x in (verdict.get("offending_environments") or [])),
+        binding=cfg.falsification_binding,
+    )
+    return verdict
+
+
+def _write_falsification_needs_review(
+    cfg: LoopConfig, hypothesis: Hypothesis, cid: str, verdict: dict[str, object]
+) -> None:
+    cfg.needs_human_review_dir.mkdir(parents=True, exist_ok=True)
+    path = cfg.needs_human_review_dir / f"NEEDS-REVIEW-{cid}.md"
+    offending = ", ".join(str(x) for x in (verdict.get("offending_environments") or []))
+    path.write_text(
+        f"# NEEDS HUMAN REVIEW {cid}\n\n"
+        f"Sleeve {hypothesis.sleeve_id} cleared the deterministic gate but the R1 "
+        f"falsification audit returned FALSIFIED with binding enabled "
+        f"(RESEARCH_FALSIFICATION_BINDING).\nOffending environments: {offending}\n",
         encoding="utf-8",
     )
 
@@ -826,8 +881,43 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             prereg_path=str(prereg_path),
         )
 
-    # gate.verdict == "ADVANCE": a survivor. ONLY now is the Board consulted, so a
-    # deterministic FAIL can never be overridden by an LLM (LOCK-030 D3).
+    # gate.verdict == "ADVANCE": a survivor. R1 falsification audit runs FIRST
+    # (report-only by default). It is a CONTROL, not an alpha trial: it consumes
+    # no trial ledger and never touches the gate constants (LOCK-027). Non-binding
+    # (the default) -> the verdict is recorded and the survivor proceeds to the
+    # Board exactly as today. Binding (RESEARCH_FALSIFICATION_BINDING) AND
+    # FALSIFIED -> the survivor is routed to human review WITHOUT consulting the
+    # Board (LOCK-035 draft).
+    falsification = _run_falsification_audit(cfg, campaign, cid)
+    if falsification is not None:
+        write_falsification_record(
+            cfg.auto_promo_dir,
+            correlation_id=cid,
+            verdict=falsification,
+            now=cfg.now_fn(),
+        )
+    if (
+        cfg.falsification_binding
+        and falsification is not None
+        and bool(falsification.get("falsified", False))
+    ):
+        offending = ", ".join(str(x) for x in (falsification.get("offending_environments") or []))
+        cfg.controls.anomaly.record("falsification", offending, critical=False)
+        _write_falsification_needs_review(cfg, hypothesis, cid, falsification)
+        _write_report(cfg, hypothesis, campaign, gate, None, "falsified_blocked", cid)
+        _log(cfg, "research.falsified_blocked", cid, offending=offending)
+        return CycleOutcome(
+            stage="falsified_blocked",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            gate=gate,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
+            falsification=falsification,
+        )
+
+    # ONLY now is the Board consulted, so a deterministic FAIL can never be
+    # overridden by an LLM (LOCK-030 D3).
     context = _board_context(hypothesis, campaign, gate)
     board = run_board(cfg.reviewers, context=context)
     for v in board.verdicts:
@@ -858,6 +948,7 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             board=board,
             campaign=campaign,
             prereg_path=str(prereg_path),
+            falsification=falsification,
         )
 
     # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, then
@@ -908,6 +999,7 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         prereg_path=str(prereg_path),
         promoted=True,
         auto_promotion_record=str(record_path),
+        falsification=falsification,
     )
 
 
