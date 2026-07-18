@@ -7,6 +7,8 @@ gate routing is tested separately in test_gate.py.
 
 from __future__ import annotations
 
+import platform
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -262,6 +264,69 @@ def test_prereg_pins_repo_head_and_costs_sha(tmp_path: Path) -> None:
     body = preregs[0].read_text(encoding="utf-8")
     assert "**Repo HEAD (campaign start):**" in body
     assert "**config/costs.yaml sha256 (LOCK-005):**" in body
+
+
+def _prereg_field(body: str, label: str) -> str:
+    """The value on the ``**<label>:** <value>`` prereg line (raises if absent)."""
+    match = re.search(rf"^\*\*{re.escape(label)}:\*\*\s*(.+)$", body, flags=re.MULTILINE)
+    assert match is not None, f"prereg missing field {label!r}"
+    return match.group(1).strip()
+
+
+def test_prereg_pins_reproducibility_manifest(tmp_path: Path) -> None:
+    # institutional #34/#71: the prereg (committed FIRST, at campaign start) pins a
+    # reproducibility manifest — seed policy, environment library versions, and the
+    # data-coverage snapshot — so the campaign record meets a third-party-recreation
+    # standard. Additive + report-only: no field enters the deterministic gate.
+    run_cycle(_config(tmp_path))
+    preregs = sorted((tmp_path / "prereg").glob("PREREG-*.md"))
+    assert preregs, "a prereg record must have been written"
+    body = preregs[0].read_text(encoding="utf-8")
+
+    assert "## Reproducibility manifest (institutional #34/#71 — additive, report-only)" in body
+    # seed policy: PYTHONHASHSEED value present + non-empty; global-seed note documented.
+    assert _prereg_field(body, "PYTHONHASHSEED")
+    seed_note = _prereg_field(body, "Process-global RNG seeding")
+    assert "no process-global numpy/random seed" in seed_note
+    assert "default_rng" in seed_note
+    # environment: python matches this interpreter; numpy/pandas/scipy are well-formed
+    # (dotted version or an honest unavailable note), never the bare label.
+    assert _prereg_field(body, "Python") == platform.python_version()
+    for dist in ("numpy", "pandas", "scipy"):
+        value = _prereg_field(body, dist)
+        assert re.fullmatch(r"\d+\.\d+.*|unavailable \(.*\)", value), f"{dist}={value!r}"
+    # data snapshot field present; absent a wired registry it is an honest note.
+    coverage = _prereg_field(body, "Coverage snapshot (registry as-of token)")
+    assert coverage == "unavailable (coverage_registry_path not configured)"
+    # report-only scope stated (BINDING RAIL: changes no gate verdict).
+    assert "does NOT enter the deterministic four-metric gate and changes no verdict" in body
+
+
+def test_prereg_manifest_pins_coverage_snapshot_token(tmp_path: Path) -> None:
+    # With a coverage registry wired (as production does), the manifest pins the
+    # SAME as-of fingerprint token the dry-guard reasons about — a well-formed
+    # data-snapshot identifier the reader can reconcile the campaign against.
+    registry = tmp_path / "data_coverage.yaml"
+    registry.write_text(
+        "datasets:\n"
+        '  iv_surface:\n    coverage_start: "2007-01-03"\n    coverage_end: "2026-06-24"\n'
+        '  strikes:\n    coverage_start: "2007-01-03"\n    coverage_end: "2026-06-24"\n'
+        '  bars:\n    coverage_start: "2004-01-02"\n    coverage_end: "2026-07-10"\n',
+        encoding="utf-8",
+    )
+    cfg = _config(tmp_path)
+    cfg.coverage_registry_path = registry  # type: ignore[misc]
+    run_cycle(cfg)
+    preregs = sorted((tmp_path / "prereg").glob("PREREG-*.md"))
+    assert preregs, "a prereg record must have been written"
+    body = preregs[0].read_text(encoding="utf-8")
+
+    token = _prereg_field(body, "Coverage snapshot (registry as-of token)")
+    assert not token.startswith("unavailable"), token
+    parts = token.split(",")
+    assert {p.split(":", 1)[0] for p in parts} == {"iv_surface", "strikes", "bars"}
+    for part in parts:
+        assert re.fullmatch(r"[a-z_]+:\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}", part), part
 
 
 def test_regime_agnostic_until_green(tmp_path: Path) -> None:
