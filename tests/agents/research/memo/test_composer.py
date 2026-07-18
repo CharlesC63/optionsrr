@@ -210,3 +210,54 @@ def test_minbtl_numeric_when_multiple_study() -> None:
     memo = _compose(n_study=2)
     assert "N/A (n_study=1)" not in memo
     assert "minBTL events | 0.0" in memo  # numeric render at n_study>=2
+
+
+def _strong_campaign(n_study: int) -> CampaignResult:
+    # 37 wins of +1.0, 13 losses of -1.0 over 50 events -> a moderate per-event
+    # Sharpe whose Harvey-Liu haircut is PARTIAL (not the 0.0 no-op branch), so the
+    # rendered value exercises the real inverse-normal map.
+    return CampaignResult(
+        hypothesis_id="H-fixed",
+        sleeve_id="EDGE-TEST-memo",
+        correlation_id=_CID,
+        artifact_uri="file:///tmp/fixed.json",
+        n_study=n_study,
+        net_pnls=[1.0] * 37 + [-1.0] * 13,
+        edges=[1.0] * 50,
+        event_times=[_NOW] * 50,
+        oos_net_stopfill=[1.0],
+        oos_event_times=[_NOW],
+        binom_p=0.01,
+    )
+
+
+def test_haircut_line_report_only_with_hand_computed_value() -> None:
+    # Hand-computed Harvey & Liu (2015) Bonferroni haircut on net=[+1]*37+[-1]*13:
+    #   per-event Sharpe = mean/std(ddof=1) = 0.12 / 0.22147... = 0.54170
+    #   t     = 0.54170 * sqrt(50)            = 3.83035
+    #   p     = norm.sf(t)                    = 6.40e-5
+    #   p_adj = min(1, 25 * p)               = 0.0016009  -> "0.0016"
+    #   t_adj = norm.ppf(1 - p_adj)          = 2.94781
+    #   haircut = 0.54170 * (t_adj / t)      = 0.41686    -> "0.4169"
+    #   ratio   = 1 - t_adj / t              = 0.23044    -> "0.2304"
+    memo = compose_memo(
+        hypothesis=_hyp(),
+        campaign=_strong_campaign(n_study=25),
+        gate=_gate(),
+        empirics=_empirics(),
+        charts=_charts(),
+        literature=_literature(),
+        critique=_critique(),
+        outcome="gate_fail",
+        correlation_id=_CID,
+        now=_NOW,
+    )
+    assert "Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015):" in memo
+    assert "0.4169 on the per-observation (DSR) scale" in memo
+    assert "observed per-event Sharpe 0.5417" in memo
+    assert "N = 25 simultaneous trials" in memo
+    assert "haircut ratio 0.2304" in memo
+    assert "adjusted p = 0.0016" in memo
+    assert "report-only, it does NOT change the gate verdict" in memo
+    # report-only: the binding verdict rendered above is unchanged (the gate's own).
+    assert "**Verdict:** FAIL (advanced=False)" in memo

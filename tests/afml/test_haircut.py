@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from optionsr.lib.afml.haircut import HaircutResult, harvey_liu_haircut
+from optionsr.lib.afml.haircut import (
+    HaircutResult,
+    haircut_from_returns,
+    harvey_liu_haircut,
+)
 
 
 class TestHarveyLiuHaircut:
@@ -69,3 +73,35 @@ class TestHarveyLiuHaircut:
                 n_trials=10,
                 method="holm",  # type: ignore[arg-type]
             )
+
+
+class TestHaircutFromReturns:
+    def test_matches_manual_per_obs_sharpe_path(self) -> None:
+        # net=[+1]*37+[-1]*13 -> per-obs Sharpe 0.12/std(ddof=1); the wrapper must
+        # equal harvey_liu_haircut fed that same per-obs Sharpe and n_obs.
+        net = [1.0] * 37 + [-1.0] * 13
+        import numpy as np
+
+        arr = np.asarray(net, dtype=float)
+        per_obs = float(arr.mean()) / float(arr.std(ddof=1))
+        direct = harvey_liu_haircut(observed_sharpe=per_obs, n_obs=len(net), n_trials=25)
+        wrapped = haircut_from_returns(net, n_trials=25)
+        assert wrapped is not None
+        assert wrapped.haircut_sharpe == pytest.approx(direct.haircut_sharpe)
+        assert wrapped.haircut_ratio == pytest.approx(direct.haircut_ratio)
+        assert wrapped.n_trials == 25
+
+    def test_drops_non_finite_before_sharpe(self) -> None:
+        clean = haircut_from_returns([1.0] * 37 + [-1.0] * 13, n_trials=25)
+        with_nan = haircut_from_returns(
+            [1.0] * 37 + [-1.0] * 13 + [float("nan"), float("inf")], n_trials=25
+        )
+        assert clean is not None and with_nan is not None
+        assert with_nan.haircut_sharpe == pytest.approx(clean.haircut_sharpe)
+
+    def test_none_when_too_few_finite_obs(self) -> None:
+        assert haircut_from_returns([1.0], n_trials=5) is None
+        assert haircut_from_returns([1.0, float("nan")], n_trials=5) is None
+
+    def test_none_on_zero_dispersion(self) -> None:
+        assert haircut_from_returns([2.0, 2.0, 2.0], n_trials=5) is None
