@@ -15,6 +15,15 @@ is a *chartered, successful* outcome of the constitution, not a failure.
 
 ## 0. The honest framing (what "institutional-grade" means here)
 
+> **YOU ARE HERE** (main @ current HEAD; state audited @ 13f9c2f): the research/validation/governance loop is
+> **BUILT, ARMED, and LIVE** (GATE 4 ✅). **DONE-LINE 5 = 1 of ≥3** unattended ticks — the ledger holds exactly one
+> COMPLETED tick whose 3 admits all failed the four-metric gate. **GATE 5 (first survivor) is NOT reached** — 0
+> strategies shipped; `gates.py` untouched (LOCK-027 constants unchanged). Registry: `current_live = {}`;
+> `current_paper = {regime_v0_1_0}` **only** — the LOCK-006 *classifier*, not a ship-rule strategy sleeve.
+> Methodology R1/R4/R5 are **merged but report-only / default-OFF** (#269/#270/#271, inert); R2 not built; R3 HELD.
+> **Immediate autonomous step:** ≥2 more clean ticks → DONE-LINE-5 proof. **The three institutional-grade finish
+> lines are §9 (research), §10A (paper), §10B (live) — all separate from the empirical GATE-5 survivor draw.**
+
 Two things are simultaneously true and this plan holds both:
 1. **The methodology + governance backbone is at or above institutional practice.** Re-audit (committed
    `optionsr_logs/audits/INSTITUTIONAL_GRADE_AUDIT_2026-07-17_reaudit.md`): **EXCEEDS 9 / MEETS 25 /
@@ -59,13 +68,18 @@ edge at the DSR bar?), not just engineering.
 | 2 | **DONE-LINE 5** — ≥3 consecutive unattended ticks, zero registry diffs, spend reconciles | — | 🔵 **1 of ≥3** (autonomous, ~2 more days) |
 | 3 | Falsification gate + K_eff live (binding) | R1-bind + R2 | ⏳ R1 built (report-only); R2 not built |
 | 4 | Binding PBO/CPCV | R3 (operator LOCK) | ⏸️ **HELD** for LOCK call |
-| 5 | First ship-rule survivor **+ falsification + independent replication** → operator squash-merge → first `current_paper` | **GATE 5** | ⏳ **empirical, uncertain** |
+| 5 | First ship-rule survivor **+ binding falsification + independent replication** → operator squash-merge → first `current_paper` **strategy sleeve** | **GATE 5** | ⏳ **empirical, uncertain** |
 | 6 | Paper runtime wired + validated (Alpaca L1→L6) | Phase P | ⏳ next build directive |
 | 7 | 30d clean paper + SR-26-2 sign-off → live LOCK charter | Phase L | ⏳ reserved, human-gated |
 | 8 | First live trade (tastytrade) | human | ⏳ far |
 
 Milestones 5–8 are **empirically gated** — sound methodology is necessary, not sufficient. The falsification
 gate (R1) exists precisely to make "no survivor" the honest, frequent answer.
+
+> **Ladder note (sequence correctness).** Rungs 3–4 (R2 K_eff, R3 PBO/CPCV) are a **parallel methodology-hardening
+> lane, NOT spine rungs** — of the three shipped controls, **only R1-binding is a GATE-5 pass-condition**; R2/R3 do
+> not block GATE 5. `current_paper` **already holds `regime_v0_1_0`** (the LOCK-006 classifier, not a strategy
+> sleeve), so M5 is the first *strategy sleeve* there. The single critical path to GATE 5 is in §3 Track-1.
 
 ---
 
@@ -76,6 +90,25 @@ Gating legend: **[now]** buildable immediately · **[LOCK]** needs an operator L
 **[data/op]** needs an operator data action.
 
 ### TRACK 1 — Research side → GATE 5 (ACTIVE)
+
+**Critical path — the single spine to GATE 5** (everything else in Track 1 is parallel/off-spine):
+- **S1 `[now/data]` Data finish → coverage advance.** Un-stall iv_surface v2 + underlying_features (compute-only
+  on the local mirror = `[now]`); operator re-mirrors + runs the free mirrors `[data/op]`; re-run P1.5 to PASS.
+  *Why it is the spine:* the P3.1 no-new-data guard SKIPs every tick until coverage advances — without S1 the loop
+  mines no new window and can never draw a new survivor.
+- **S2 `[now]` Wire the two unenforced GATE-5 pass-conditions** (both required by M5, neither enforced today):
+  (a) wire `replication.py` (#261) as a **pre-Board** prerequisite; (b) **flip R1 falsification to BINDING**
+  (`falsification_binding=True` + ratify the staged LOCK-035 R1 amendment) — today report-only, so a *falsified*
+  survivor would still reach the promo PR.
+- **S3 `[empirical]`** loop mines the advanced window → four-metric gate PASS → **binding** falsification PASS →
+  independent replication PASS → Board unanimous → held-record → auto promo PR.
+- **S4 `[operator = GATE 5]`** operator web-UI squash-merge → `promote.py --from-merged-manifest` → registry PR →
+  first `current_paper` **strategy sleeve**.
+
+*Off-spine (must NOT be drawn as GATE-5 prerequisites):* DONE-LINE 5 (autonomous, proves the loop runs); R2 K_eff
+(build now, matures with trials); R3 binding PBO/CPCV `[LOCK]`; R5 campaign run; SR-26-2 doc; Phase-E `[now]`
+hygiene; Lucky-Factors + ML-activation `[survivor]`; Phase P (survivor-triggered, buildable ahead).
+
 - **DONE-LINE 5 accumulation** [empirical/autonomous]: let the launchd loop fire ≥2 more unattended ticks;
   then write the `RESEARCH_COMPLETE_EVIDENCE.md` DONE-LINE-5 machine proof.
 - **Data finish (Phase B)** [data/op + now]: resume the **stalled iv_surface v2 + underlying_features**
@@ -86,7 +119,10 @@ Gating legend: **[now]** buildable immediately · **[LOCK]** needs an operator L
 - **Methodology activation:**
   - **R2 — K_eff/ΔZ deflation** [now → LOCK]: build effective-multiplicity on signals (not raw scores),
     feed empirical σ into `deflated_sharpe(trial_sharpes=…)`, report ΔZ. Plumbing (`trial_sharpes=`) exists;
-    the estimator + LOCK-035 amendment do not. Activates as trials accumulate.
+    the estimator + LOCK-035 amendment do not. Activates as trials accumulate. **σ_trial viability threshold
+    (the "single number that decides viability"):** σ_trial ≈ 0.23 → programme viable at ~100–150 clustered
+    trials on the 19y panel; ≈ 0.5 → the DSR bar is unreachable → **escalate to operator (programme redesign).**
+    (Supersedes CONSOLIDATED ledger P-4 DSR-N semantics — K_eff replaces the naive cumulative trial count.)
   - **R3 — binding PBO/CPCV** [LOCK]: promote PBO from report-only to a gate and/or make purged-CPCV the
     binding validation path. Biggest trust lever; **changes the binding validation path → operator LOCK.**
   - **Binding-flip decisions for R1/R4/R5** [LOCK]: the three shipped controls are report-only/inert by
@@ -100,7 +136,14 @@ Gating legend: **[now]** buildable immediately · **[LOCK]** needs an operator L
   spread-stress remainder + **costs.yaml broker refresh (still pins retired IBKR)** + early-assignment
   modeling [now]; A1 benchmark/regime/structural-break additions [now]; ML-activation checklist
   [survivor]; planted-look-ahead backport to squeeze_ultra/raf_full [now]; capped fundamentals family
-  [LOCK]; governance hygiene batch (§8).
+  [LOCK]; **governance hygiene batch [now]** — the 8 sub-items: import-linter retired-sleeve cleanup;
+  registry_guard trailer-note; R7 `new_quant.sh` smoketest fixes; feature_registry hygiene (ALL_40_UNIVERSE
+  scopes, 121 empty `per_ticker` stubs, strategy_005 card desync); PYTHONHASHSEED test fixture; charter-validator
+  tmp_path; two-way guild-allowlist parity test (§8.7); chaos-replay.yml missing-script fix (§8.8).
+- **Forward earnings calendar purchase** [data/op, paper-phase]: deferred to the paper/live phase (a cheap
+  Zacks-class product or entitled ORATS/WSH fields); not needed for research-side solidification.
+- **Panel-length primacy (window policy)** [now]: treat the 19-year panel as the scarce resource — window
+  derivation needs ~18/19 years at N≈100 trials; favor CPCV-class reuse over walk-forward when ML activates.
   - **Wire independent replication into the pre-Board promotion path** [now]: `replication.py` (#261) is
     merged but is **not yet a promotion prerequisite** — GATE 5 requires it, so wire + test it before a survivor.
   - **Write the SR-26-2 model-risk framework doc** [now]: the H upgrade's written framework (three lines of
@@ -182,6 +225,11 @@ close and **names** the rest as a funding/scale/time roadmap.
 | hermes | Missing quant charter | commit `quants/hermes/charter.yaml` / de-list from `_registry.yaml` | reconcile (charter referenced but never committed) |
 | costs.yaml | Broker cost refresh | IBKR→tastytrade/Alpaca schedules (LOCK-005 amendment) | refresh (still pins retired IBKR) |
 | LOCK-029 naming | Doctrine drift (see §8) | renumber live charter / relabel docs | operator ruling |
+| `regime_v0_1_0` | The only `current_paper` entry — a LOCK-006 classifier, not a strategy sleeve | exempt-LOCK note (infra classifier) / demote to RESEARCH | exempt note |
+
+*Closed ledger notes:* **P-4** (DSR-N semantics) — superseded by R2 K_eff (§3). **P-5** (Stage-A FDR) — resolved
+**keep BH + PRDS rationale** (BH controls FDR under positive regression dependence; revisit only if a grid mixes
+anti-correlated statistic families).
 
 ---
 
@@ -209,6 +257,98 @@ These are gaps between what docs/handoffs *claimed* and what the repo *shows* @ 
    CONSOLIDATED Phase E #8 "two-way parity test" is still **open**.
 8. **`chaos-replay.yml` references a missing script** (`scripts/chaos_replay.py` absent) — the quarterly
    chaos-replay would fail if triggered.
+
+---
+
+## 9. Research side is institutional-grade **SOLIDIFIED** when ✓ … (a PROCESS milestone — NOT the GATE-5 survivor draw)
+
+**Read this first.** SOLIDIFIED (this §9) = the research/validation/governance **methodology** is complete and
+hardened to institutional grade — reachable, checkable against the repo, and **independent of any empirical
+outcome**. **GATE 5** (§2 M5 — first ship-rule survivor squash-merged to `current_paper`) is a **separate,
+empirical** milestone. **A solidified research side can honestly, repeatedly draw ZERO survivors** — a chartered
+success of the falsification-first constitution, not a failure. The source plans' "research side is DONE at that
+merge" (CONSOLIDATED:183, RESEARCH_COMPLETE:324) is hereby scoped: **that merge is GATE 5, not §9.** Do not report
+GATE 5 as the research-side finish line.
+
+Tags: `done` · `[now]` buildable today · `[LOCK]` operator ruling · `[survivor]` unlocks on first survivor ·
+`[structural]` no code closes it, deliberately excluded.
+
+- **A. Data substrate served + audited** (DONE-LINE 1–2): iv_surface v2 + underlying_features **un-stalled**
+  (partition for every (ticker,month) with a strikes partition) `[now/data]` (today ~411/~1,056, `pending-first-derivation`);
+  **P1.5 audit re-run to PASS on the expanded substrate** `[now/data]` (current PASS is v1); free-source mirrors run or
+  explicitly waived `[data/op]` (only `cboe_index` landed).
+- **B. Loop unattended-stable** (DONE-LINE 5): ≥3 consecutive unattended ticks (≥1 SKIPPED), zero registry diffs,
+  spend reconciles ≤10% `[empirical/autonomous]` (now **1 of ≥3**).
+- **C. Isolation + governance proofs** (DONE-LINE 3/4/7): R8 no-vendor-endpoint proof `done/[now-verify]`;
+  ETF-era retirement proof `done`; LOCK-048 am-001 + LOCK-030 am-001 ratified + branch protection (9 checks) `done`.
+- **D. Methodology §1 A–H in BINDING/WIRED form** (the crux — *merged-report-only does NOT by itself satisfy this*):
+  **A** R1 falsification — `[LOCK]` ratify the staged LOCK-035 amendment to flip binding, OR rule report-only the
+  deliberate final stance (today default-inert); **B** R2 K_eff/ΔZ — build estimator + feed `deflated_sharpe(trial_sharpes=…)`
+  `[now→LOCK]`, σ matures `[survivor]` (today NOT built); **C** R3 binding PBO/CPCV — flip to a gate OR ratify
+  report-only `[LOCK]` (full method-matched multiverse #44/#73/#24/#65 is `[structural]`, NOT retired by the flip);
+  **D** R4 look-ahead — LOCK ruling on the OFF-by-default flags `[LOCK]`; **E** R5 — **RUN the Cao-Han→vertical
+  campaign** with a Board-visible transport verdict `[now]`, binding-flip `[LOCK]`; **F** quote/no-arb battery `done`
+  (report-only is the correct terminal for an intake filter); **G** Harvey-Liu/Lo Sharpe surfacing `done` (correct
+  terminal for a surfaced diagnostic); **H** wire `replication.py` (#261) as a **pre-Board prerequisite** `[now]` +
+  write the **SR-26-2 model-risk framework doc** `[now]`.
+- **E. Audit bucket-(a) closed + re-scored**: ~11 code-closeable items merged (this session — #260/#261/#262-267) `done`;
+  **re-score + commit the INSTITUTIONAL_GRADE_AUDIT** reflecting all merges `[now]` (stop citing GAP 5 as current);
+  un-park the 26 conftest-ignored tests `[now]`.
+- **F. Station ⑤ capability proven** (DONE-LINE 6a): bridge wired + a **dry-run** promo PR generated and the
+  path-allowlist CI check tested `[now]`. (DONE-LINE 6b, the operator squash-merge of a *real* survivor, **is GATE 5** —
+  outside §9.)
+- **G. Out-of-scope, declared in writing**: bucket-(b) survivor/data-gated (effective-N empirical Var[SR] #10/#19/#20/#40,
+  Lucky-Factors #14, IS→OOS shrinkage/decay/crowding/outcomes #31/#75/#7/#33) are `[survivor]`; the ~19 bucket-(c)
+  structural residuals (independent human peer review + separation of duties + model inventory/tiering #16/#35/#36,
+  elevated MHT t≥3/BH→BY #24/#65, spec-curve multiverse #73, power/Type-II #26, frozen-panel data breadth) are
+  `[structural]` — retired only by org scale, vintage/broader data, and a real forward track record (§5).
+
+**When A–G are all ✓, the research side is institutional-grade SOLIDIFIED.** GATE 5 stays open until an empirical
+survivor is drawn — and may stay open indefinitely without impugning §9.
+
+## 10. Trading side is institutional-grade **SOLIDIFIED** when ✓ … (two venues; separate from any P&L/track-record outcome)
+
+Same discipline as §9: these are **process/engineering finish lines**, separate from the empirical "did it make money"
+outcome. A null forward result is a chartered success, not a failure.
+
+### 10A — Alpaca **PAPER** execution runtime (Phase P / Track 2) — *~30–35%; components built, runtime absent*
+The six ladder nodes (L1 intent → L6 monitor) exist unit-tested with a hard paper-only boundary; **no orchestrator
+wires them, no e2e test, `state.db` not stood up, no TCA, no execution guards/circuit-breaker, no param-lock.**
+Buildable **ahead** of a survivor:
+- `[now]` L1→L6 **orchestrator/driver** (the keystone) + single entrypoint · **e2e ladder integration test** ·
+  **`state.db` stood up** (init script exists) + **crash-recovery** proven (idempotent replay, no double-submit) ·
+  **reconciliation + TCA vs the sim's ASSUMED fills** (clean-up-cost-aware, [Kolm-21] — the paper-vs-sim slippage/latency truth) ·
+  **execution guards** (max-spread/leverage/liquidity, fail-closed in L3) · **equity circuit breaker** (drawdown/daily-loss auto-halt) ·
+  **ladder-wide kill switch** (KILL → L1 stops, L3 rejects, L6 disarms) · **strict paper-parameter lock** (params hash-pinned at
+  `current_paper` entry; CI fails on drift — no tuning in paper) · **L6 Monitor wired LIVE** (per-cycle CUSUM/Page-Hinkley/SPRT
+  drift auto-pause) · **reproducible run manifest** (config/git/param hashes + seed).
+- `[LOCK]` operator supplies numeric `risk_limits.yaml` thresholds + canonical kill/halt paths (today null fail-closed scaffold).
+- `[survivor]` a survivor exists in `current_paper`; TCA populated from **real** fills within a **pre-registered** slippage tolerance;
+  **~30-session CLEAN paper track record** per strategy (no unresolved reconciliation breaks / unexplained auto-pauses).
+- `[structural]` genuinely independent human/organization forward-validates the record beyond the 30-session floor.
+
+### 10B — tastytrade **LIVE** path (Phase L / Track 3) — *~5% arc; adapter COMPLETE, live path absent, HUMAN-GATED end to end*
+- `done`: cert-sandbox hard boundary (un-bypassable `_assert_cert`), SDK `is_test` cross-validation, `BrokerAdapter`
+  `@stable_contract`, banned-imports guard (ib_insync/ib_async/polygon/thetadata).
+- `[now]` (no survivor needed): **httpx≥0.28 data-stack unification** — the LOCK-029 D3 **hard-ordering gate** that
+  nothing live/paper/second-broker may overtake · **draft the reserved live-risk LOCK charter** + resolve the LOCK-029
+  naming drift (§8.5) · **author the live risk-cap schema** (per-position/max-contract caps, daily-loss kill, portfolio
+  correlation limits, gross/net exposure) · **write the SR-26-2 model-risk framework doc** (shared with §9-H) ·
+  **refresh `costs.yaml` off retired IBKR** to the tastytrade live schedule · the Phase-P orchestrator/state.db/e2e spine
+  (inherited from 10A).
+- `[survivor]` guards/kill switch **live-fired in paper** (actually halt on breach) · ≥30 clean paper sessions under the
+  param-lock · TCA within a pre-declared tolerance over the record · risk caps/correlation limits **calibrated from the real
+  paper record**, not guessed.
+- `[LOCK]` **live-risk LOCK charter RATIFIED** (names the prod tier + live credentials) · binding validation gates ratified
+  (R3 + LOCK-035 amendments) · per-strategy **SR-26-2 sign-off** (replication validator = second line) · **human-signature
+  Board + operator squash-merge** for the specific strategy (live is human-gated end to end).
+- `[structural]` separation of duties / role+credential separation (live creds segregated from paper + research) · SR-26-2
+  model inventory + risk tiering (living register) · genuinely independent validation function · **forward LIVE track record**
+  (real OOS P&L, capacity/quote-size tested [Post-21]) — the only true OOS the constitution can produce.
+
+**Out of scope for §10** (owned elsewhere / empirical): producing the survivor (GATE 5, §9/§2); the forward P&L outcome;
+data-breadth structural residuals (§5); the discretionary branch (Track 4, no broker creds); second-broker/Protocol
+extensions (LOCK-029 D8).
 
 ---
 
