@@ -24,16 +24,20 @@ Safety invariants enforced here and proven by hermetic tests:
 from __future__ import annotations
 
 import hashlib
+import os
+import platform
 import subprocess
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from optionsr.agents.research.board import run_board, write_auto_promotion_record
 from optionsr.agents.research.cemetery import dead_signal_ids, write_failed_cells
 from optionsr.agents.research.controls import SafetyControls
+from optionsr.agents.research.dry_guard import fingerprint_token, read_coverage_fingerprint
 from optionsr.agents.research.gate import evaluate_gate
 from optionsr.agents.research.generated_manifest import GeneratedManifestResetError
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
@@ -46,6 +50,7 @@ from optionsr.agents.research.types import (
     GateOutcome,
     Hypothesis,
 )
+from optionsr.agents.research.windows import WindowDerivationError
 from optionsr.lib.activity_log import log_activity
 
 __all__ = ["LoopConfig", "run_cycle", "run_loop"]
@@ -216,6 +221,81 @@ def _costs_sha256() -> str:
         return "unavailable (config/costs.yaml unreadable)"
 
 
+def _pythonhashseed() -> str:
+    """The process ``PYTHONHASHSEED``, or an honest note when unpinned.
+
+    Pinned so a reader knows whether hash-order-sensitive steps were reproducible
+    from the environment alone; the runner's own determinism does not depend on it
+    (see the seed-policy note), so an unset value is documented, not an error.
+    """
+    raw = os.environ.get("PYTHONHASHSEED")
+    if not raw:
+        return "unset (hash randomization active; runner determinism does not rely on it)"
+    return raw
+
+
+def _library_versions() -> dict[str, str]:
+    """Key runtime library versions (python + numpy/pandas/scipy).
+
+    Read via ``importlib.metadata`` so no heavy import is forced at prereg time;
+    an unresolvable distribution is reported honestly rather than raising (the
+    prereg must commit FIRST regardless, and these fields are report-only).
+    """
+    versions: dict[str, str] = {"python": platform.python_version()}
+    for dist in ("numpy", "pandas", "scipy"):
+        try:
+            versions[dist] = version(dist)
+        except PackageNotFoundError:
+            versions[dist] = "unavailable (distribution not found)"
+    return versions
+
+
+def _coverage_snapshot_token(cfg: LoopConfig) -> str:
+    """The coverage-registry as-of fingerprint token, or an honest note.
+
+    Reuses the dry-guard coverage fingerprint
+    (``read_coverage_fingerprint`` -> ``fingerprint_token``) so the manifest pins
+    the SAME data-snapshot identity the standing loop reasons about. Best-effort /
+    never-raise: a None or unreadable registry yields a documented "unavailable"
+    note rather than breaking the prereg write.
+    """
+    if cfg.coverage_registry_path is None:
+        return "unavailable (coverage_registry_path not configured)"
+    try:
+        return fingerprint_token(read_coverage_fingerprint(cfg.coverage_registry_path))
+    except (OSError, WindowDerivationError, ValueError) as exc:
+        return f"unavailable (coverage registry unreadable: {exc})"
+
+
+def _reproducibility_manifest(cfg: LoopConfig) -> str:
+    """The institutional #34/#71 reproducibility manifest block.
+
+    Additive, report-only provenance for third-party recreation: pins the seed
+    policy (``PYTHONHASHSEED`` + the runner's local-seed determinism), the key
+    library versions, and the data-coverage snapshot the campaign runs against.
+    No field enters the deterministic four-metric gate and none can change a
+    verdict (BINDING RAIL); it only extends the P-3 prereg provenance surface.
+    """
+    libs = _library_versions()
+    return (
+        "## Reproducibility manifest (institutional #34/#71 — additive, report-only)\n"
+        f"**PYTHONHASHSEED:** {_pythonhashseed()}\n"
+        "**Process-global RNG seeding:** none — the research runner sets no "
+        "process-global numpy/random seed; the pipeline's stochastic steps use "
+        "explicitly-seeded local generators (``numpy.random.default_rng`` with "
+        "fixed integer seeds), so results are deterministic without a process seed.\n"
+        f"**Python:** {libs['python']}\n"
+        f"**numpy:** {libs['numpy']}\n"
+        f"**pandas:** {libs['pandas']}\n"
+        f"**scipy:** {libs['scipy']}\n"
+        f"**Coverage snapshot (registry as-of token):** {_coverage_snapshot_token(cfg)}\n\n"
+        "Report-only provenance: this manifest pins the seed policy, environment "
+        "library versions, and the data-coverage snapshot for third-party "
+        "recreation; it does NOT enter the deterministic four-metric gate and "
+        "changes no verdict.\n\n"
+    )
+
+
 def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
     cfg.prereg_dir.mkdir(parents=True, exist_ok=True)
     path = cfg.prereg_dir / f"PREREG-{cid}.md"
@@ -227,6 +307,7 @@ def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
         f"**Edge:** {hypothesis.edge_id}\n"
         f"**Repo HEAD (campaign start):** {_repo_head_commit()}\n"
         f"**config/costs.yaml sha256 (LOCK-005):** {_costs_sha256()}\n\n"
+        f"{_reproducibility_manifest(cfg)}"
         f"## Mechanism (required)\n{hypothesis.mechanism}\n\n"
         f"## Params\n{hypothesis.params}\n\n"
         "Committed FIRST, before the campaign runs (the git-order discipline). "
