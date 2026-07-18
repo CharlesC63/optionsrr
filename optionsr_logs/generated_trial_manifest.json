@@ -44,8 +44,17 @@
       "n_campaigns": 5,
       "n_configurations": 20,
       "ts": "2026-07-18T08:07:32Z"
+    },
+    {
+      "correlation_id": "CAMP-1e81d85375a44322",
+      "edge_id": "GEN-rv10spike-dipbuy-cdv-01",
+      "git_commit": "6e4e63ddf4cc53831668d55531f80fcddd6e18aa",
+      "grid_size": 3,
+      "n_campaigns": 6,
+      "n_configurations": 23,
+      "ts": "2026-07-18T08:39:44Z"
     }
   ],
-  "n_campaigns": 5,
-  "n_configurations": 20
+  "n_campaigns": 6,
+  "n_configurations": 23
 }
