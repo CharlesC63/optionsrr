@@ -922,3 +922,65 @@ org scale, data breadth, and a forward track record — no merge closes them
 - optionsr_logs/research/ ledger+backlog ARE tracked (commit them); only
   llm_spend_ledger.jsonl / LLM_BUDGET_NOTICE.md / CYCLE.lock are gitignored.
 - Old PR #166 (bars-lake-write-perf) is pre-existing/unrelated — leave it.
+
+# SESSION-14 HANDOFF (2026-07-18) — MASTER_PLAN is the single source of truth; loop on 10-min cadence w/ credit stop; three institutional-grade finish lines defined
+
+**Bootstrap:** CLAUDE.md session-start reads (1-7) → optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md →
+**optionsr_logs/MASTER_PLAN.md — THE single living source of truth (SUPERSEDES the 3 prior plans; read in full:
+§0 YOU-ARE-HERE, §9/§10 the three institutional-grade SOLIDIFIED finish lines, §11 EXECUTION ORDER)** → this
+SESSION-14 section. Four-probe binds. The 3 old plans (CONSOLIDATED/PROJECT/INSTITUTIONAL) are banner-marked
+SUPERSEDED — reference only.
+
+## What SESSION-13 produced (all on main; final HEAD after this session)
+- **Decision 1:** batch PR #268 merged the 6 report-only PRs #262-#267 (one regression fixed: #266
+  _build_triggers 4-tuple straggler; full suite 4461 passed). gates.py UNTOUCHED all session.
+- **Decision 2:** R1 #269 (falsification-audit gate), R4 #270 (LLM look-ahead: FinCAD + ensemble + pre-2007
+  citation), R5 #271 (payoff-transport campaign) — all merged, **report-only / config-gated, default-inert**.
+  R1↔R4 loop.py auto-merged clean. LOCK-035 R1/R4/R5 amendment drafts staged in decisions/_staging/ (unratified).
+- **Decision 3:** R3 binding PBO/CPCV — HELD for operator LOCK.
+- **MASTER_PLAN.md** written + revised via a 4-dim consolidation audit (fixed silent Phase-E drops, added the
+  critical-path spine, the YOU-ARE-HERE marker) + a trading-side design pass. Then **repo-verified AND
+  literature-verified**: all 23 §6 methodology citations confirmed REAL at exact arXiv IDs/journals via
+  Consensus + alphaXiv (zero fabrications; footer records coverage). §9 (research), §10A (Alpaca paper), §10B
+  (tastytrade live) = three checkable institutional-grade finish lines, each SEPARATE from the empirical draws.
+
+## Loop status (CHANGED this session — operator-directed)
+- **Cadence: every 10 minutes, RunAtLoad (started 2026-07-18).** The installed plist
+  ~/Library/LaunchAgents/com.optionsrr.research-cycle.plist now uses StartInterval=600 + RunAtLoad=true.
+  Original daily plist saved alongside as *.daily-bak (revert = copy it back + launchctl bootout/bootstrap).
+  Change made DIRECTLY (not via the operator-only arm script) on operator instruction.
+- **Credit stop-guard: RESEARCH_LLM_MONTHLY_CEILING_USD=55.00** in the plist env (2026-07 already ~$8.2 spent →
+  loop preflight HALTS after ~$47 more, writes optionsr_logs/research/LLM_BUDGET_NOTICE.md). Set per operator
+  ("if the credit runs out just stop it; ~$47").
+- **REAL BURN RATE (verified):** each 10-min tick MINES ~$7-8 (dry-guard RUNs every tick — it compares coverage to
+  the registry's fixed last_updated 2026-07-15, NOT the last cycle as-of). So ~$47 → ~1 hour (~6 ticks) → $55
+  halt. NOT cheap SKIPs. Halt now: `touch optionsr_logs/research/KILL`. Disarm: arm_research_loop.sh disarm.
+- **WATCH (new session's first check):** confirm ticks 2-3 make PROGRESS (new cemetery/dedup, different
+  hypotheses) vs re-mining the SAME 3 (H1/H2/H3 gate_fail/underpowered/blocked) for zero gain. If it spins,
+  the highest-value fix is A1 (un-stall data → coverage advances → ticks mine NEW windows), or investigate the
+  dry-guard (should it SKIP on no-new-coverage-since-last-cycle rather than RUN vs the stale registry stamp?).
+
+## Next actions — MASTER_PLAN §11 EXECUTION ORDER (recommended linear order for one builder)
+1. **A4 [now]** Re-score the institutional audit vs current main (reflect #260/#261/#262-267/#269-271; tally is
+   stale at GAP 5) — fast, closes a §9-E item.
+2. **A1 [now/data]** Un-stall the derivations (THE loop-unblocker): scripts/ingest/derive_iv_surface_v2.py
+   (--derivation-version 3; staging frontier ~411 tickers) + scripts/ingest/derive_underlying_features.py
+   (~1,056). R3 sidecar-only resume; NEVER rewrite transcoded partitions; stamp coverage into
+   config/data_coverage.yaml when done → re-run P1.5 audit to PASS. Coverage advance makes the 10-min loop mine
+   NEW windows (real progress toward GATE 5).
+3. **A2 [now]** Wire replication.py (#261) as a pre-Board promotion prerequisite (GATE-5 pass-condition; today
+   imported nowhere in agents/).
+4. **A5/A6 [now→LOCK]** Write the SR-26-2 model-risk doc; run the R5 payoff-transport campaign
+   (scripts/run_r5_payoff_transport.py); build the R2 K_eff/ΔZ estimator (trial_sharpes= plumbing exists at dsr.py).
+5. **B1 [now]** Start the Alpaca paper runtime (§10A): stand up state.db (scripts/init_state_db.py) → build the
+   L1→L6 orchestrator/driver (the keystone) — Track B runs in parallel, does NOT need a survivor.
+- **Operator, whenever:** A3 flip R1 falsification binding (ratify staged LOCK-035 R1 amendment); A7 rulings
+  (R3 PBO/CPCV, R4/R5 binding, regime_v0_1_0, hermes charter, LOCK-029 naming); B5 risk_limits.yaml thresholds.
+- **Empirical (can't force):** A8 DONE-LINE 5 (≥3 unattended ticks — the 10-min cadence gets there fast); A9
+  GATE 5 (a survivor → operator squash-merge).
+
+## Standing constraints (unchanged)
+Commits `git -c commit.gpgSign=false`, no AI trailers; PYTHONPATH=src; bucket-only (R8); decisions/** operator-only
+except _staging/; gate constants ONLY in lib/afml/gates.py (LOCK-027); promotion operator-only/held (R6'); NEVER
+run scripts/new_quant.sh smoketest. Do NOT arm/disarm or merge promotion PRs without the operator's literal
+instruction. Reusable master-plan audit prompt: scratchpad/masterplan_audit_prompt.md.

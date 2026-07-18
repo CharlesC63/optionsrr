@@ -1500,3 +1500,28 @@ tightened to imperative-only. First armed cycle's durable record (cemetery/ledge
 INSTITUTIONAL_COMPLETION_PLAN_2026-07-17 (literature-grounded methodology, THE forward plan).
 **Fresh session decides:** (1) merge #262-#267 as a batch; (2) launch R1 falsification-audit gate +
 R5 payoff-transport + R4 generator diversification; (3) R3 binding PBO/CPCV LOCK discussion.
+
+## SESSION-13 close-out (2026-07-18)
+
+**Code/registry:** gates.py UNTOUCHED all session. Merged to main: batch PR #268 (report-only #262-#267;
+one regression fixed — #266 _build_triggers 4-tuple straggler); R1 #269 (falsification-audit gate), R4 #270
+(LLM look-ahead controls), R5 #271 (payoff-transport campaign) — all report-only / config-gated / default-inert.
+No registry writes; promotion stays HELD (R6'). R3 binding PBO/CPCV HELD for operator LOCK.
+
+**feature_registry / decisions:** LOCK-035 R1/R4/R5 amendment DRAFTS staged in decisions/_staging/ (unratified,
+operator-only to ratify). No feature_registry changes.
+
+**Docs:** optionsr_logs/MASTER_PLAN.md created as the single living source of truth (SUPERSEDES the 3 prior
+plans, banner-marked). Consolidation 4-dim-audited + trading-side design pass; repo-verified AND
+literature-verified (all 23 methodology citations REAL at exact IDs via Consensus + alphaXiv, zero fabrications).
+Adds §9/§10 the three institutional-grade SOLIDIFIED finish lines (research / paper / live) + §11 dependency-
+ordered EXECUTION ORDER. SESSION-14 handoff written.
+
+**Ops:** research loop cadence changed to every 10 min (StartInterval=600, RunAtLoad) with a hard credit
+stop-guard RESEARCH_LLM_MONTHLY_CEILING_USD=55.00 (~$47 more → halt) — operator-directed. Real burn: each tick
+mines ~$7-8; ~1hr to the ceiling. Daily plist saved as *.daily-bak.
+
+**In discovery_inbox / queue:** the §11 execution order is the queue — A4 re-score (now), A1 un-stall
+iv_surface v2 (~411) + underlying_features (~1,056) derivations (the loop-unblocker), A2 wire replication.py
+pre-Board, A5/A6 SR-26-2 doc + R5 run + R2 estimator, B1 Alpaca paper orchestrator. Operator-gated: A3 R1-binding
+flip, A7 LOCK rulings, B5 thresholds.
