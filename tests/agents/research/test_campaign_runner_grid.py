@@ -137,8 +137,45 @@ _BARE_THRESHOLD_PIN = (
 # proves the gate inputs are byte-identical). Amended again by R-8
 # (delisting-mid-hold convention): the artifact gained the "sim_skips"
 # per-window skip-reason counts (empty here — the fake sim skips nothing).
-# Every other byte is the pre-grid pin, unchanged.
+# Amended again by #57 (cleaning-attrition accounting): the artifact gained
+# the additive ordered "attrition" waterfall (loaded 9 -> missing_column 9
+# -> threshold_filter drops the one sub-90 row -> dedup 8 (all distinct
+# dates) -> window_partition 8 (both windows cover the sample); no
+# gate/ledger consumer — the CampaignResult pin above proves the gate inputs
+# are byte-identical). Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
+  "attrition": [
+    {
+      "n_dropped": 0,
+      "n_in": 9,
+      "reason": "rows loaded from the ORATS lake across the resolved universe (pre-cleaning intake)",
+      "step": "loaded"
+    },
+    {
+      "n_dropped": 0,
+      "n_in": 9,
+      "reason": "ticker dataset lacked the trigger column cores.iv_pctile_1y",
+      "step": "missing_trigger_column"
+    },
+    {
+      "n_dropped": 1,
+      "n_in": 9,
+      "reason": "signal did not cross the trigger predicate cores.iv_pctile_1y > 90.0",
+      "step": "threshold_filter"
+    },
+    {
+      "n_dropped": 0,
+      "n_in": 8,
+      "reason": "multiple same-day threshold crossings collapsed to one entry per (ticker, trade_date) (LOCK-031)",
+      "step": "dedup_per_trade_date"
+    },
+    {
+      "n_dropped": 0,
+      "n_in": 8,
+      "reason": "signal date fell outside both the discovery and OOS windows",
+      "step": "window_partition"
+    }
+  ],
   "correlation_id": "CAMP-GOLDENPIN045",
   "coverage": {
     "blind_trading_days": {
