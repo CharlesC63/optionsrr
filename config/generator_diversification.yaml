@@ -1,0 +1,65 @@
+# Generator diversification + LLM look-ahead controls (R4).
+#
+# POLICY DATA, not gate constants: the four-metric ship-rule thresholds
+# (AUC >= 0.55, path-IC >= 0.04, DSR > 0.95, net Sharpe > 1.0) live ONLY in
+# lib/afml/gates.py and are NOT touched here (LOCK-027 section 7). A
+# missing/partial file falls back to the conservative defaults baked into
+# GeneratorDiversificationConfig (two Anthropic slots, every flag False),
+# mirroring the other research fail-safe loaders.
+#
+# ALL THREE POLICY FLAGS DEFAULT FALSE (report-only / non-binding). With every
+# flag off, the discovery arm is byte-identical to the pre-R4 agent: no `system`
+# kwarg is added to the model call, generation stays a single Fable-5->Opus
+# fallback call, and a missing/post-2007 citation is flagged but never rejected.
+# Each flag also honours an env override (R4_FINCAD_CONTRACT /
+# R4_ENSEMBLE_DIVERSIFY / R4_REQUIRE_PRE2007_CITATION) that wins over the value
+# here, exactly like HYPOTHESIS_GENERATIVE arms generation.
+schema_version: 1
+
+# ---------------------------------------------------------------------------
+# Generation model slots (ensemble candidates), in call order.
+#
+# The two Anthropic slots are the ACTIVE diversification: when
+# ensemble_diversify is on, both are called and their proposals are deduped via
+# the existing canonical_column_key collision machinery (cross-model twins fold
+# to one). An Anthropic slot needs no key_env — the agent already holds the
+# ANTHROPIC_API_KEY.
+#
+# The non-Anthropic slot is DEFINED-BUT-INACTIVE. It is filtered out of the
+# active set unless the operator BOTH sets active: true AND provisions the named
+# key_env. As shipped (active: false, key unset) it constructs no client and
+# names no vendor host, so no new external endpoint is reachable from the loop.
+# Activating it MUST be paired with an R8/vendor-review sign-off; the provider,
+# model id, and client wiring are confirmed by the operator at activation time.
+generators:
+  - id: fable-5
+    provider: anthropic
+    model: claude-fable-5
+    active: true
+  - id: opus
+    provider: anthropic
+    model: claude-opus-4-8
+    active: true
+  - id: nonanthropic-candidate
+    provider: nonanthropic
+    model: PLACEHOLDER-operator-confirms-at-activation
+    active: false
+    key_env: OPENAI_API_KEY
+
+# ---------------------------------------------------------------------------
+# R4 policy flags (all NON-BINDING report-only defaults).
+
+# FinCAD [Li-26] parametric-look-ahead-bias suppression prompt-contract. OFF ->
+# fincad_system() returns None, no `system` kwarg is added, prompts (and the
+# redacted _prompt_hash) are byte-identical to today.
+fincad_contract_enabled: false
+
+# Generator ensemble-dedup. OFF -> the single Fable-5->Opus fallback call is
+# unchanged; only when ON are both Anthropic slots called and their proposals
+# deduped across models.
+ensemble_diversify: false
+
+# Pre-2007 mechanism-citation prereg field. OFF -> a missing/post-2007 citation
+# is FLAGGED (recorded, non-binding) but adds NO rejection, so admission is
+# identical; only when ON does it become a substantive rejection.
+require_pre2007_citation: false
