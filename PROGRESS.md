@@ -11180,3 +11180,10 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   governance/policy/process + an annual self-assessment scorecard.
 - Plan updated: §4-H partial→doc-written; §1-H, A5 ✓, Q2-A5 queue row, §10B-C2 all
   point to the doc. Docs-only; no code/registry/gates/LOCK change.
+
+## 2026-07-20 — IND-2: hash-pin indicator originals (build/ind-2-originals-integrity)
+- Added docs/indicators/originals/ORIGINALS_MANIFEST.sha256 (sha256 of the 3
+  ground-truth files) + tests/indicators/test_originals_integrity.py (runs in the
+  required pytest check): fails on a silent edit, a new unpinned originals file,
+  or a stale entry. Non-vacuous (planted drift → FAIL, revert → PASS). Closes the
+  §13-IND gap "READ-ONLY is a doc banner only". Plan IND-2 marked done. Docs+test only.

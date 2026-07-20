@@ -677,7 +677,7 @@ colliding with the Track-B task IDs B1–B5; Q2–Q5 are ∥-safe internally):
 | | 4 | **A6** `[now→LOCK]` ∥ **A6b** `[now→LOCK]` | `trial_sharpes`→DSR wire + σ_trial measurement + n_study draft · capital-at-risk re-base + HTB filter (config-gated OFF until LOCK) |
 | | 5 | **A5** | SR-26-2 doc ✅ (`docs/architecture/model_risk_framework_sr26-2.md`) · **run R5** `[now/op]` (driver is operator-run per PR #271 — agent prepares, operator executes) · un-park 26 tests · hygiene 8-batch · costs.yaml refresh (staging the LOCK-005 successor draft = the agent's share of the ✓; completes at ratification) · delist verification · iv-validation widening · R8 re-verify · A1-pre-paper-memo additions |
 | **Q3 — §13 arc closes** | 6 | **ARCH-2, ARCH-5, ARCH-6, ARCH-8, ARCH-9** ∥ (ARCH-7 `done` PR #274 pending merge; **ARCH-3** now `[op]` — audit doc already tracked, residual is operator-only) | pre-commit dispatcher · workflows self-write hole (ARCH-5 push-ruleset leg completes after operator ARCH-4) · SHA-pin actions · secret-scanner widening · ruleset export/drift check |
-| | 7 | **IND-1, IND-2, IND-3, IND-4 (harness build only), IND-6, IND-7, IND-8, IND-9** ∥ | roster-census guard · originals hash-pin · 21/21 frozen pins · parity-harness build (export feeds stay operator-lane) · LOCK-008 cap check · card re-pointing · legacy-freeze import contract · truncation-probe hardening |
+| | 7 | **IND-1, IND-3, IND-4 (harness build only), IND-6, IND-7, IND-9 (IND-2 `done`, IND-8 `done`)** ∥ | roster-census guard · originals hash-pin · 21/21 frozen pins · parity-harness build (export feeds stay operator-lane) · LOCK-008 cap check · card re-pointing · legacy-freeze import contract · truncation-probe hardening |
 | | 8 | **DATA-4, DATA-5, DATA-9** ∥ | QA cadence · DR runbook + drill (mirror leg now, raw leg after DATA-1) · vendor-schema probe |
 | | 9 | **ARCH-10** `[now→LOCK]` | model-inventory schema + CI (tier classification LOCK → operator lane) |
 | **Q4 — broker-stack gate** | 10 | **C1** | httpx≥0.28 unification (rule 2 — must precede band Q5) |
@@ -1035,10 +1035,11 @@ validation framework itself annually.
   un-LOCKed indicator PR passes CI today. (SR 26-2 inventory discipline at the feature layer)
   **✓ =** a census test pins roster names + per-indicator sub-part sets + the 225/112 totals in default CI;
   adding a sub-part without updating the LOCK-referenced census fails.
-- **IND-2 `[now]` Hash-pin the originals ground truth.** READ-ONLY is a doc banner only —
-  `lock_manifest.txt` pins LOCK-*.md exclusively; no workflow guards `docs/indicators/originals/*.md`; a
-  silent spec-source edit goes undetected.
-  **✓ =** a sha256 manifest (lock_manifest-style) covers the 3 originals files + a CI check fails on any edit.
+- **IND-2 `done` (#TBD, 2026-07-20) Hash-pin the originals ground truth.** `docs/indicators/originals/ORIGINALS_MANIFEST.sha256`
+  pins the 3 ground-truth files; `tests/indicators/test_originals_integrity.py` (in the required `pytest` check)
+  fails on a silent edit, a new unpinned originals file, or a stale manifest entry. Non-vacuous (planted-drift
+  proven).
+  **✓ =** a sha256 manifest covers the originals files + a CI check fails on any edit. ✅
 - **IND-3 `[now]` Extend frozen-output pins 2/21 → 21/21.** Only the two touched indicators carry
   generation-pinned fixtures (`tests/indicators/tos/fixtures/`); the other 11 TOS + 8 TSP rely on
   unit/spec/golden tests — subtle numeric refactor drift would not be byte-caught. Mechanical.
