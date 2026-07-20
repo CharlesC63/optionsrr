@@ -130,10 +130,11 @@ filterwarnings = [
 
 # Mypy global config: lenient. Strict scope: `contracts.py` (LOCK-003) plus
 # the AFML primitives package (Phase 6 — Devs Platform allow list covers
-# `src/optionsr/lib/**`). The `contract-compat` CI workflow invokes
-# `mypy --strict src/optionsr/contracts.py` directly; AFML strictness is
-# enforced by `mypy --strict src/optionsr/lib/afml/` in the Phase 6
-# pre-flight gates and is reasserted here so a bare `uv run mypy` is honest.
+# `src/optionsr/lib/**`). The required `contract-compat` CI check invokes
+# `mypy --strict src/optionsr/contracts.py` — the ONLY strict mypy gate in
+# CI (CLAUDE.md hard rule). The AFML `strict = true` override below is a
+# config assertion applied when someone runs `uv run mypy` over the tree; it
+# is NOT invoked by any CI gate today, so it must not be cited as enforced.
 [tool.mypy]
 python_version = "3.12"
 strict = false
