@@ -11130,3 +11130,10 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - LOCKs referenced: none touched. No registry/gates.py/decisions change.
 - Ship-rule status: no sleeve tested/promoted.
 - Open questions: none. Disjoint write set from fugu/A2 (#273) and fugu/ARCH-7 (#274).
+
+## 2026-07-20 — fugu/A2-replication-preboard
+- Task: A2 — wire `replication.py` as a pre-Board promotion prerequisite and prove Station ⑤ dry-run path allowlist.
+- Files touched: `src/optionsr/agents/research/loop.py`, `src/optionsr/agents/research/types.py`, `scripts/research/run_loop_cycle.py`, `tests/agents/research/test_loop.py`, `tests/agents/research/test_loop_team_wiring.py`, dry-run packet under `optionsr_logs/research/promotions/DRYRUN-A2-REPLICATION-PREBOARD/`, `optionsr_logs/reports/promotion/DRYRUN-A2-REPLICATION-PREBOARD/`, `optionsr_logs/research/memos/`, `optionsr_logs/research/held_promotions/`, `optionsr_logs/research/auto_promo/`.
+- LOCKs referenced: LOCK-030 am-001 (Station ⑤ held promotion / promo branch guard); LOCK-027 untouched; LOCK-035 only as upstream falsification context.
+- Ship-rule status: no strategy sleeve tested or promoted; dry-run packet is not a survivor and does not touch `models/registry.yaml`.
+- Open questions: operator must still rule A3 before A0; A2 blocks on CI if any existing unrelated main drift remains.

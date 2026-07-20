@@ -292,3 +292,48 @@ def test_blocked_with_no_inbox_path_does_not_crash(tmp_path: Path) -> None:
     assert out.stage == "blocked"
     assert len(report.calls) == 1  # report still written
     assert not (tmp_path / "cemetery.parquet").exists()
+
+
+
+def test_build_loop_config_wires_replication_fn(monkeypatch, tmp_path: Path) -> None:
+    import importlib.util
+
+    script = Path(__file__).resolve().parents[3] / "scripts" / "research" / "run_loop_cycle.py"
+    spec = importlib.util.spec_from_file_location("run_loop_cycle_a2_test", script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.setattr(mod, "_loop_windows", lambda: type("W", (), {"discovery": (_NOW.date(), _NOW.date()), "oos": (_NOW.date(), _NOW.date())})())
+    monkeypatch.setattr(mod, "_make_generated_family_seams", lambda: (lambda n: n, lambda **kwargs: 1))
+    monkeypatch.setattr(mod, "_make_inventory_fn", lambda: None)
+    monkeypatch.setattr(mod, "_generative_armed", lambda: False)
+    monkeypatch.setattr(mod, "_read_global_trial_count", lambda: 1)
+    monkeypatch.setattr(mod, "_llm_monthly_ceiling_usd", lambda: 300.0)
+    monkeypatch.setattr(mod, "_make_prereg_commit_fn", lambda: None)
+    monkeypatch.setattr(mod, "_make_memo_fn", lambda: None)
+    monkeypatch.setattr(mod, "_make_trial_increment_fn", lambda holder: None)
+    monkeypatch.setattr(mod, "_make_replication_fn", lambda: (lambda **kwargs: {"verdict": "REPRODUCED"}))
+
+    import optionsr.agents.research.board as board_mod
+    import optionsr.agents.research.campaign_runner as runner_mod
+    import optionsr.agents.research.edge_backlog as backlog_mod
+    import optionsr.agents.research.hypothesis as hypothesis_mod
+    import optionsr.agents.research.reports as reports_mod
+    import optionsr.sleeves._common.sim_helpers as sim_helpers_mod
+
+    class DummyCostModel:
+        @classmethod
+        def from_yaml(cls):
+            return cls()
+
+    monkeypatch.setattr(board_mod, "ClaudeBoardReviewer", lambda **kwargs: _StubReviewer("PASS"))
+    monkeypatch.setattr(runner_mod, "EdgeCampaignRunner", lambda **kwargs: _StubRunner(_campaign()))
+    monkeypatch.setattr(hypothesis_mod, "ClaudeHypothesisAgent", lambda **kwargs: _StubAgent(_hyp()))
+    monkeypatch.setattr(backlog_mod, "load_edge_ids", lambda path: ["EDGE-02-ivpctile-extreme-short"])
+    monkeypatch.setattr(reports_mod, "write_edge_report", lambda *args, **kwargs: tmp_path / "report.md")
+    monkeypatch.setattr(sim_helpers_mod, "CostModel", DummyCostModel)
+
+    cfg = mod.build_loop_config(enabled=True)
+    assert cfg.replication_fn is not None
+    assert cfg.replication_fn(campaign=_campaign(), prereg_path=tmp_path / "p.md", output_dir=tmp_path, repo_root=tmp_path)["verdict"] == "REPRODUCED"

@@ -449,3 +449,71 @@ def test_activity_log_threads_correlation_id(tmp_path: Path) -> None:
     assert "research.gate_result" in events
     assert "research.promotion" in events
     assert all(r["correlation_id"] == "CAMP-fixed" for r in records)
+
+
+def test_replication_runs_before_board_and_promote(tmp_path: Path) -> None:
+    order: list[str] = []
+
+    class OrderedReviewer:
+        def review(self, *, role: str, context: str) -> BoardVerdict:
+            order.append(f"board:{role}")
+            return BoardVerdict(role=role, verdict="PASS", report_uri=f"stub://{role}")
+
+    class OrderedPromote(RecordingPromote):
+        def __call__(self, **kwargs: object) -> None:
+            order.append("promote")
+            super().__call__(**kwargs)
+
+    def replication_fn(**kwargs: object) -> dict[str, object]:
+        order.append("replication")
+        assert Path(kwargs["prereg_path"]).is_file()
+        return {"verdict": "REPRODUCED", "correlation_id": "CAMP-fixed"}
+
+    promote = OrderedPromote()
+    cfg = _config(tmp_path, gate=ADVANCE, board_verdict="PASS", promote_fn=promote)
+    cfg.reviewers = {r: OrderedReviewer() for r in ("auditor", "tester", "risk")}  # type: ignore[misc]
+    cfg.replication_fn = replication_fn  # type: ignore[assignment]
+
+    out = run_cycle(cfg)
+
+    assert out.stage == "promoted"
+    assert out.replication is not None
+    assert out.replication["verdict"] == "REPRODUCED"
+    assert order[0] == "replication"
+    assert any(x.startswith("board:") for x in order[1:])
+    assert order[-1] == "promote"
+
+
+def test_replication_failure_blocks_before_board_and_promotion(tmp_path: Path) -> None:
+    promote = RecordingPromote()
+
+    class RecordingReviewer(StubReviewer):
+        def __init__(self, verdict: str) -> None:
+            self.verdict = verdict
+            self.calls: list[str] = []
+
+        def review(self, *, role: str, context: str) -> BoardVerdict:
+            self.calls.append(role)
+            return BoardVerdict(role=role, verdict=self.verdict, report_uri=f"stub://{role}")
+
+    reviewer = RecordingReviewer("PASS")
+    cfg = _config(tmp_path, gate=ADVANCE, board_verdict="PASS", promote_fn=promote)
+    cfg.reviewers = {r: reviewer for r in ("auditor", "tester", "risk")}  # type: ignore[misc]
+    cfg.replication_fn = lambda **kwargs: {  # type: ignore[assignment]
+        "verdict": "NOT_REPRODUCED",
+        "correlation_id": "CAMP-fixed",
+        "detail": "planted mismatch",
+    }
+
+    out = run_cycle(cfg)
+
+    assert out.stage == "replication_blocked"
+    assert out.promoted is False
+    assert promote.calls == []
+    assert reviewer.calls == []
+    assert out.board is None
+    assert out.replication is not None
+    assert out.replication["verdict"] == "NOT_REPRODUCED"
+    review = tmp_path / "needs_review" / "NEEDS-REVIEW-CAMP-fixed.md"
+    assert review.exists()
+    assert "NOT_REPRODUCED" in review.read_text(encoding="utf-8")

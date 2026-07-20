@@ -306,6 +306,56 @@ def _make_promote_fn() -> Callable[..., None]:
     return _held
 
 
+
+def _make_replication_fn() -> Callable[..., dict[str, object]]:
+    """A2 pre-Board replication seam backed by replication.py."""
+
+    def _replicate(
+        *,
+        campaign: Any,
+        prereg_path: Path,
+        output_dir: Path,
+        repo_root: Path,
+    ) -> dict[str, object]:
+        import json
+
+        from optionsr.agents.research.replication import (
+            load_artifact,
+            parse_prereg,
+            replicate,
+            report_to_markdown,
+        )
+
+        artifact_uri = str(getattr(campaign, "artifact_uri", ""))
+        if not artifact_uri.startswith("file://"):
+            return {
+                "correlation_id": str(getattr(campaign, "correlation_id", "")),
+                "edge_id": str(getattr(campaign, "sleeve_id", "")),
+                "verdict": "CANNOT_VERIFY",
+                "detail": f"replication requires a local file:// artifact, got {artifact_uri!r}",
+            }
+        output_dir.mkdir(parents=True, exist_ok=True)
+        artifact = load_artifact(Path(artifact_uri.removeprefix("file://")))
+        prereg = parse_prereg(prereg_path) if prereg_path.is_file() else None
+        report = replicate(
+            artifact=artifact,
+            prereg=prereg,
+            repo_root=repo_root,
+            do_rerun=False,
+            scratch_dir=output_dir,
+        )
+        json_path = output_dir / f"REPLICATION-{report.correlation_id}.json"
+        md_path = output_dir / f"REPLICATION-{report.correlation_id}.md"
+        json_path.write_text(json.dumps(report.as_dict(), indent=2, sort_keys=True), encoding="utf-8")
+        md_path.write_text(report_to_markdown(report), encoding="utf-8")
+        data = report.as_dict()
+        data["json_path"] = str(json_path)
+        data["markdown_path"] = str(md_path)
+        return data
+
+    return _replicate
+
+
 def _log_bridge_error(context: str, correlation_id: str, exc: Exception) -> None:
     """Bridge failures are convenience failures: print + ledger, never raise."""
     print(
@@ -1113,6 +1163,7 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
         auto_promo_dir=_AUTO_PROMO_DIR,
         needs_human_review_dir=_NEEDS_REVIEW_DIR,
         activity_root=_ACTIVITY_ROOT,
+        replication_fn=_make_replication_fn(),
         report_fn=functools.partial(write_edge_report, _REPORTS_DIR),
         memo_fn=_make_memo_fn(),
         discovery_inbox_path=_DISCOVERY_INBOX,

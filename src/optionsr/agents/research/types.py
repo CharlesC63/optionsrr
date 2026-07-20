@@ -171,7 +171,7 @@ class CycleOutcome:
 
     stage: str  # halted | skipped_no_mechanism | skipped_cemetery | skipped_retest_queue |
     # blocked | blocked_provisional_data | gate_fail | fail_provisional_data |
-    # gate_underpowered | board_blocked | falsified_blocked | promoted
+    # gate_underpowered | replication_blocked | board_blocked | falsified_blocked | promoted
     correlation_id: str
     hypothesis: Hypothesis | None = None
     gate: GateOutcome | None = None
@@ -186,3 +186,7 @@ class CycleOutcome:
     # is never serialized by existing golden pins (same posture as coverage / pbo
     # / generated), so a promoting cycle with the audit OFF is byte-identical.
     falsification: dict[str, object] | None = None
+    # A2 independent replication report (ReplicationReport.as_dict() in
+    # production). A gate-ADVANCE survivor cannot reach the Board unless this
+    # verdict is REPRODUCED when the replication seam is wired.
+    replication: dict[str, object] | None = None
