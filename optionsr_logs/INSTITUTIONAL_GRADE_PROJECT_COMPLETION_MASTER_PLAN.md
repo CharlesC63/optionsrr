@@ -649,6 +649,8 @@ record. **Named, not scheduled** — they need org scale, vendor/vintage data, a
 AGENT BUILD QUEUE top-down, skipping items already `done` and items whose ✓-criterion is already met.
 Every task ID resolves to its full definition (scope + ✓-criterion) in §11 Tracks A–D or §13.
 
+> **SESSION-15 END (2026-07-20): see `optionsr_logs/SESSION_HANDOFF_2026-07-20.md` for the full delta + the DECIDED IND-9 spec.** Also merged direct: SR-26-2 doc (#277), IND-2 (#278), ARCH-8 (#279).
+>
 > **PROGRESS (2026-07-20, fugu build round 1 — all merged to `main`):** ✅ **A2** `done` (#273 — replication
 > pre-Board wire + §9-F dry-run packet + the provenance-against-pinned-commit **fix** so survivors aren't all
 > parked) · ✅ **ARCH-7** `done` (#274) · ✅ **IND-8** `done` (#275). **NEXT for the builder:** Q2 = **A1/A1b**
@@ -868,7 +870,7 @@ validation framework itself annually.
   item: `evidence_chain.yml` / `quant_write_scope.yml` still use plain `pip install` — fold into ARCH-8's
   scanner-widening or a follow-up.) (#34/#71)
   **✓ =** every `run: uv sync` in `.github/workflows/` carries `--frozen`. ✅
-- **ARCH-8 `[now]` Widen the secret scanner + add a history scan.** `_PATTERNS` covers AWS/PEM/`sk-ant-`
+- **ARCH-8 `done` (#279, 2026-07-20) Widen the secret scanner.** Now covers GitHub PATs (`ghp_`/`github_pat_`/`gh[osu]_`) + the 8 vendor/broker credential families (ORATS/UW/tastytrade/Alpaca); false-positive-safe (no broad high-entropy fallback — the repo has many legit sha256 pins). Residual (history scan, gitleaks-class) deferred. ✅ Original note: `_PATTERNS` covers AWS/PEM/`sk-ant-`
   only (`scripts/secret_scan.py:22-29`) while `.env.example` enumerates TT_/ALPACA_/ORATS/UW tokens the
   scanner cannot detect; no `ghp_`/`github_pat_`, no high-entropy fallback, no gitleaks-class history scan.
   (RTS 6 Art 18 compensating control — the pen-test residual is registered in ARCH-S2/DATA-S1)
@@ -1077,7 +1079,7 @@ validation framework itself annually.
   agents.research + signals + v2 sleeves H0–H3; `sleeves.A`/`_base`/`regime_axes` correctly excluded);
   non-vacuous (planted violation breaks it) and non-breaking (baseline 9 kept / 0 broken).
   **✓ =** the forbidden contract is in `pyproject.toml` importlinter and a violating import fails CI. ✅
-- **IND-9 `[now]` Harden the truncation probe.** Sound + non-vacuous, but samples 4 fixed cuts on one
+- **IND-9 `[now]` Harden the truncation probe — DECIDED + spec'd in `optionsr_logs/SESSION_HANDOFF_2026-07-20.md`.** The hardening surfaced that SwingLevels `swing_high_pivot`/`swing_low_pivot` are documented hindsight repaint markers (not features; 0 OTHER sub-parts repaint — verified); resolution: exclude those 2 from the causal assertion + dense 2-frame probe for the rest + pin their repaint-by-design. ORIGINAL note: Sound + non-vacuous, but samples 4 fixed cuts on one
   900-bar synthetic frame at TOL 1e-6 (`test_truncation_invariance.py:32-34`) — randomized/denser cuts + a
   second regime frame raise detection power against look-ahead manifesting only at unsampled horizons.
   (#26-adjacent power/Type-II)

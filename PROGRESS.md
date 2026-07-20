@@ -11187,3 +11187,13 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   required pytest check): fails on a silent edit, a new unpinned originals file,
   or a stale entry. Non-vacuous (planted drift → FAIL, revert → PASS). Closes the
   §13-IND gap "READ-ONLY is a doc banner only". Plan IND-2 marked done. Docs+test only.
+
+## 2026-07-20 — SESSION-15 END — handoff for fresh session
+- Added optionsr_logs/SESSION_HANDOFF_2026-07-20.md (full delta + DECIDED IND-9 spec).
+- Merged this session: #272-#279 (fugu round 1 + A2 fix + SR-26-2 doc + IND-2 + ARCH-8).
+- IND-9: dense 2-frame probe surfaced ONLY the 2 documented SwingLevels hindsight
+  markers repaint (0 others, verified across all indicators). Resolution decided +
+  spec'd in the handoff doc; ready to build next session.
+- Operator-owed: A3 (R1 stance), A0 (credits + ceiling >=~$102 + reload), push the 6
+  loop-trial commits (backup/loop-trials-20260720).
+- Plan: ARCH-8 marked done; IND-9 entry carries the decided resolution.
