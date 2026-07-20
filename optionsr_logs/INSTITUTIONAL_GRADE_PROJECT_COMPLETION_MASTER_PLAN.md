@@ -541,12 +541,18 @@ ruling must be in place BEFORE mining resumes at A0 — see the A0 warning):
   **✓ =** a campaign path exists whose binding datasets are exactly `(iv_surface, strikes)` (no bars), a recorded
   discovery window ≥ ~17y appears in its prereg/window artifact, and the campaign memo documents the residual
   shortfall + the delta-1 OOS DSR>0.95 hurdle in writing.
-- **A2 `[now]` Wire `replication.py` (#261) as a pre-Board promotion prerequisite** (a GATE-5 pass-condition,
-  unenforced today) **+ prove Station ⑤ (§9-F / DONE-LINE 6a): generate a DRY-RUN promo PR and test the
-  path-allowlist CI check.**
+- **A2 `done` (#273, 2026-07-20) Wire `replication.py` (#261) as a pre-Board promotion prerequisite** (a
+  GATE-5 pass-condition) **+ Station ⑤ (§9-F / DONE-LINE 6a): DRY-RUN promo PR + path-allowlist CI test.**
   **✓ =** the loop invokes `replication.py` BEFORE `run_board` as a hard prerequisite (replication FAIL blocks the
   promotion path), with a test proving a failing replication blocks promotion; AND a dry-run promo-PR artifact +
-  a passing path-allowlist CI-check test exist.
+  a passing path-allowlist CI-check test exist; **AND an integration test drives the REAL production seam
+  (`_make_replication_fn`) end-to-end against a committed prereg + a runner-produced `file://` artifact and
+  asserts a LEGITIMATE survivor returns `REPRODUCED`.** ✅ *(2026-07-20: fugu's first build (#273) had the
+  structure right but the production seam parked EVERY survivor — the prereg-first `git commit` advances HEAD
+  past the pinned "campaign start" commit → `check_provenance` MISMATCH → `CANNOT_VERIFY` → `replication_blocked`
+  for 100% of survivors, GATE 5 unreachable; stub-only tests missed it. **FIXED in the same PR:** the seam now
+  replicates against a detached worktree at the pinned commit (fail-closed), + the real-seam integration test
+  above. Verdict verified REPRODUCED on a legitimate survivor.)*
 - **A3 `[LOCK→now]` Operator ratifies the FINAL R1 falsification stance — before any survivor.** Either
   **(recommended)** flip to binding: ratify the staged LOCK-035 R1 amendment + set `falsification_binding=True`;
   OR rule report-only the deliberate, LOCK-recorded final stance (which amends the M5 pass-condition by that
@@ -643,6 +649,14 @@ record. **Named, not scheduled** — they need org scale, vendor/vintage data, a
 AGENT BUILD QUEUE top-down, skipping items already `done` and items whose ✓-criterion is already met.
 Every task ID resolves to its full definition (scope + ✓-criterion) in §11 Tracks A–D or §13.
 
+> **PROGRESS (2026-07-20, fugu build round 1 — all merged to `main`):** ✅ **A2** `done` (#273 — replication
+> pre-Board wire + §9-F dry-run packet + the provenance-against-pinned-commit **fix** so survivors aren't all
+> parked) · ✅ **ARCH-7** `done` (#274) · ✅ **IND-8** `done` (#275). **NEXT for the builder:** Q2 = **A1/A1b**
+> (needs the operator data actions in §6) then **A6/A6b/A5**; Q3 remaining = **ARCH-2, ARCH-5, ARCH-6, ARCH-8,
+> ARCH-9, IND-1, IND-2, IND-3, IND-6, IND-7, IND-9, DATA-4, DATA-5, DATA-9, ARCH-10**. Still operator-gated and
+> unchanged: **A0** (credits + ceiling ≥~$102) and **A3** (R1 stance) must both land before the loop refuels —
+> A2 being `done` satisfies the code half of rule 1, the A3 ruling is still owed.
+
 **Hard ordering rules (verified against the repo — violating either breaks a LOCK or the gate's integrity):**
 1. **A2 + the A3 ruling in place BEFORE or simultaneously with A0 — i.e., before mining resumes.** The
    dry-guard (`dry_guard.py`) resumes mining the moment credits land; an early survivor must not reach a
@@ -662,7 +676,7 @@ colliding with the Track-B task IDs B1–B5; Q2–Q5 are ∥-safe internally):
 | **Q2 — gate-integrity** | 3 | **A1** `[now/data]` ∥ **A1b** | derivations resumed (am-003) → P1.5 PASS · chain-only campaign off the bars floor |
 | | 4 | **A6** `[now→LOCK]` ∥ **A6b** `[now→LOCK]` | `trial_sharpes`→DSR wire + σ_trial measurement + n_study draft · capital-at-risk re-base + HTB filter (config-gated OFF until LOCK) |
 | | 5 | **A5** | SR-26-2 doc · **run R5** `[now/op]` (driver is operator-run per PR #271 — agent prepares, operator executes) · un-park 26 tests · hygiene 8-batch · costs.yaml refresh (staging the LOCK-005 successor draft = the agent's share of the ✓; completes at ratification) · delist verification · iv-validation widening · R8 re-verify · A1-pre-paper-memo additions |
-| **Q3 — §13 arc closes** | 6 | **ARCH-2, ARCH-3, ARCH-5, ARCH-6, ARCH-7, ARCH-8, ARCH-9** ∥ | pre-commit dispatcher · force-add ignored audit doc · workflows self-write hole (ARCH-5 push-ruleset leg completes after operator ARCH-4) · SHA-pin actions · `--frozen` installs · secret-scanner widening · ruleset export/drift check |
+| **Q3 — §13 arc closes** | 6 | **ARCH-2, ARCH-5, ARCH-6, ARCH-8, ARCH-9** ∥ (ARCH-7 `done` PR #274 pending merge; **ARCH-3** now `[op]` — audit doc already tracked, residual is operator-only) | pre-commit dispatcher · workflows self-write hole (ARCH-5 push-ruleset leg completes after operator ARCH-4) · SHA-pin actions · secret-scanner widening · ruleset export/drift check |
 | | 7 | **IND-1, IND-2, IND-3, IND-4 (harness build only), IND-6, IND-7, IND-8, IND-9** ∥ | roster-census guard · originals hash-pin · 21/21 frozen pins · parity-harness build (export feeds stay operator-lane) · LOCK-008 cap check · card re-pointing · legacy-freeze import contract · truncation-probe hardening |
 | | 8 | **DATA-4, DATA-5, DATA-9** ∥ | QA cadence · DR runbook + drill (mirror leg now, raw leg after DATA-1) · vendor-schema probe |
 | | 9 | **ARCH-10** `[now→LOCK]` | model-inventory schema + CI (tier classification LOCK → operator lane) |
@@ -823,12 +837,15 @@ validation framework itself annually.
   enforcement point is currently hard).
   **✓ =** a dispatcher hook chains charter-check + write-scope-check, and a deliberately out-of-scope staged
   file is rejected locally (test or recorded demo).
-- **ARCH-3 `[now]` Version the cited governance evidence.** `DATA_SUFFICIENCY_AUDIT_2026-07-18.md` — the
-  basis of §12's INSUFFICIENT-UNTIL-FIXED verdict — is ignored-untracked via the per-clone
-  `.git/info/exclude:27`, violating LOCK-040 am-002's own durability rule
-  (`LOCK-040_amendment_002_fable5_reactivation.md:44`). Force-add it; migrate the audits/ ignore policy into
-  versioned `.gitignore` with explicit tracked exceptions. (SR 26-2 documentation standards)
-  **✓ =** `git ls-files` shows the audit doc; `.git/info/exclude` carries no audits/ rule.
+- **ARCH-3 `[op]` Version the cited governance evidence.** `DATA_SUFFICIENCY_AUDIT_2026-07-18.md` — the
+  basis of §12's INSUFFICIENT-UNTIL-FIXED verdict — was **force-added and is now tracked on `origin/main`**
+  (PR #272; `git ls-tree origin/main` confirms), so the tracked-evidence half is `done`. The residual is
+  the per-clone `.git/info/exclude:27` rule (a local file, **not** PR-fixable — operator removes it) plus the
+  policy migration of the `audits/` ignore rule into a versioned `.gitignore` with explicit tracked
+  exceptions so future audit docs aren't silently ignored. (SR 26-2 documentation standards; LOCK-040 am-002
+  §44 durability rule)
+  **✓ =** `git ls-files` shows the audit doc (`done`); operator has removed the `.git/info/exclude` audits/
+  rule and the ignore policy lives in versioned `.gitignore`.
 - **ARCH-4 `[op]` Add the push ruleset for doctrine paths.** CODEOWNERS' own header prescribes it
   (`.github/CODEOWNERS:7-12`) and the rulesets API returns none; scope = `decisions/**`, `gates.py`,
   `contracts.py`, `registry.yaml`, `risk_limits.yaml` **+ `/.github/workflows/**` (ARCH-5)**. The header's
@@ -846,10 +863,11 @@ validation framework itself annually.
   compromised tag executes inside the CI that guards the registry and the LOCK ledger. (rubric
   #34/#71-adjacent supply chain; RTS 6 Art 18 compensating control)
   **✓ =** every `uses:` in `.github/workflows/` pins a full 40-char commit SHA (tag kept as comment).
-- **ARCH-7 `[now]` Uniform `--frozen` CI installs.** `pytest.yml:25` + `guild_hook.yml:28` run
-  `uv sync --extra dev` WITHOUT `--frozen` — the merge-blocking pytest check can silently re-resolve
-  dependencies while 5 sibling workflows pin. Two one-line fixes. (#34/#71)
-  **✓ =** `grep -RHn 'uv sync' .github/workflows/` shows `--frozen` on every hit.
+- **ARCH-7 `done` (#274, 2026-07-20) Uniform `--frozen` CI installs.** `pytest.yml` + `guild_hook.yml` now
+  run `uv sync --frozen --extra dev`; the 5 sibling workflows already pinned. (Residual, not part of this
+  item: `evidence_chain.yml` / `quant_write_scope.yml` still use plain `pip install` — fold into ARCH-8's
+  scanner-widening or a follow-up.) (#34/#71)
+  **✓ =** every `run: uv sync` in `.github/workflows/` carries `--frozen`. ✅
 - **ARCH-8 `[now]` Widen the secret scanner + add a history scan.** `_PATTERNS` covers AWS/PEM/`sk-ant-`
   only (`scripts/secret_scan.py:22-29`) while `.env.example` enumerates TT_/ALPACA_/ORATS/UW tokens the
   scanner cannot detect; no `ghp_`/`github_pat_`, no high-entropy fallback, no gitleaks-class history scan.
@@ -1053,10 +1071,11 @@ validation framework itself annually.
   implementation-hash field + re-point or retire the stale legacy cards. (#36-adjacent inventory)
   **✓ =** the schema requires an implementation hash; zero cards reference frozen legacy paths without a
   retirement marker.
-- **IND-8 `[now]` Enforce the legacy freeze at the import graph.** `catalog.md:12-14` says "nothing new
-  imports them" but no import-linter forbidden contract names the superseded root modules — one-PR fix.
-  **✓ =** a forbidden contract naming the frozen modules is in `pyproject.toml` importlinter and a violating
-  import fails CI.
+- **IND-8 `done` (#275, 2026-07-20) Enforce the legacy freeze at the import graph.** A `forbidden` import-linter
+  contract now names the 9 frozen ThinkScript-family roots (source = clean-room tos/tsp/price_channels +
+  agents.research + signals + v2 sleeves H0–H3; `sleeves.A`/`_base`/`regime_axes` correctly excluded);
+  non-vacuous (planted violation breaks it) and non-breaking (baseline 9 kept / 0 broken).
+  **✓ =** the forbidden contract is in `pyproject.toml` importlinter and a violating import fails CI. ✅
 - **IND-9 `[now]` Harden the truncation probe.** Sound + non-vacuous, but samples 4 fixed cuts on one
   900-bar synthetic frame at TOL 1e-6 (`test_truncation_invariance.py:32-34`) — randomized/denser cuts + a
   second regime frame raise detection power against look-ahead manifesting only at unsampled horizons.

@@ -11156,3 +11156,14 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   coverage gap that let the blocker through.
 - Verified: 54 passed (test_loop + test_loop_team_wiring + test_replication),
   ruff clean.
+
+## 2026-07-20 — SESSION-15 (cont.) — fugu round-1 PRs merged; plan state synced
+- All 4 fugu-round-1 PRs squash-merged to main: #272 (plan) already in; #274
+  (ARCH-7), #275 (IND-8), #273 (A2 + provenance fix).
+- A2 blocker found by cross-check (provenance MISMATCH parks every survivor →
+  GATE 5 unreachable) was FIXED in #273 before merge: seam replicates against a
+  detached worktree at the pinned campaign-start commit; real-seam integration
+  test added (54 tests green).
+- Plan (§11 queue + §13) updated: A2/ARCH-7/IND-8 marked `done`; A2 ✓ records the
+  fix; PROGRESS note names the NEXT builder items (Q2 A1/A1b→A6/A6b/A5; Q3
+  remaining ARCH/IND/DATA). Operator-gated A0 + A3 still owed before loop refuel.
