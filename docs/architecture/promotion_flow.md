@@ -93,9 +93,9 @@ Before Gate 4/5, verify that this returns the ACTIVE ruleset `main-protection` (
 - `non_fast_forward`
 - `deletion`
 
-LOCK-041's "already enabled, 8 required checks" refers to this ruleset. Operator direct pushes may print "Bypassed rule violations" because the operator is on the ruleset bypass list; that bypass is an emergency/operator capability, not part of the promotion flow.
+LOCK-041's "already enabled, 8 required checks" refers to this ruleset (the required-check set has since grown to **9** — the `promo_branch_guard` context was added; see below). Operator direct pushes may print "Bypassed rule violations" because the operator is on the ruleset bypass list; that bypass is an emergency/operator capability, not part of the promotion flow.
 
-The ruleset's `required_status_checks` currently pins these **8** contexts (verbatim, as returned by the API above — this is the LOCK-041 "8 required checks"):
+The ruleset's `required_status_checks` currently pins these **9** contexts (verbatim, as returned by the live API; the canonical machine-readable export is [`docs/architecture/rulesets/main-protection.json`](rulesets/main-protection.json), drift-checked against the live ruleset by `scripts/ci/check_ruleset_drift.py`):
 
   - `lock_integrity`
   - `import_linter`
@@ -105,8 +105,9 @@ The ruleset's `required_status_checks` currently pins these **8** contexts (verb
   - `per_ticker_guard`
   - `universe_lock`
   - `pytest`
+  - `promo_branch_guard`
 
-The operator action item for this PR is to **add `promo_branch_guard` as the 9th** entry in that same `required_status_checks` list (edit ruleset `16496621`), after the workflow has run at least once on a PR so the context is selectable. Do **not** enable or rely on classic branch protection for this repo, and do not add any other check — only `promo_branch_guard` is new.
+The 9th context, `promo_branch_guard`, has been added to that `required_status_checks` list on ruleset `16496621` — the LOCK-041 follow-up is applied (confirmed by the export above). Do **not** enable or rely on classic branch protection for this repo. Any future ruleset edit must be reconciled into `main-protection.json` in the same PR/LOCK (`python scripts/ci/check_ruleset_drift.py --write`, then review the diff) so the committed export never drifts from what is enforced.
 
 Other rule facts to preserve when editing the ruleset (do not weaken them): `strict_required_status_checks_policy: true` (branches must be up to date before merge — this is why the registry PR in §4 must be rebased on the approved `main`), `allowed_merge_methods: [squash, rebase]`, and the Admin `RepositoryRole` bypass actor (`bypass_mode: always`) that produces the operator's "Bypassed rule violations" message. The loop credential must never hold that bypass.
 
