@@ -330,3 +330,39 @@ forbidden_modules = [
     "optionsr.indicators.tsp.dark_pool_levels",
     "optionsr.pipeline.labels",
 ]
+
+# Contract 8 (IND-8): the frozen legacy OptionsR indicator ports are
+# dead-campaign-only. `src/optionsr/indicators/__init__.py` declares them
+# "superseded and frozen ... Do not import these modules in new code",
+# retained ONLY so Strategy 005/006 (`sleeves/A/*`) keep computing
+# byte-identically. This contract enforces that banner at the import graph:
+# the clean-room layers (tos/tsp), the research loop, the signal sleeves, and
+# the v2 H0-H3 strategy sleeves may NOT import the frozen ThinkScript-family
+# roots. `sleeves.A` (the chartered dead-campaign consumer) is intentionally
+# NOT a source module here, and `_base`/`disp`/`s_skew`/`ts_vrp`/`regime_axes`
+# are canonical (ORATS-based or shared infra), so none is forbidden.
+[[tool.importlinter.contracts]]
+name = "Frozen legacy indicator ports are dead-campaign-only (IND-8)"
+type = "forbidden"
+source_modules = [
+    "optionsr.indicators.tos",
+    "optionsr.indicators.tsp",
+    "optionsr.indicators.price_channels",
+    "optionsr.agents.research",
+    "optionsr.signals",
+    "optionsr.sleeves.H0",
+    "optionsr.sleeves.H1",
+    "optionsr.sleeves.H2",
+    "optionsr.sleeves.H3",
+]
+forbidden_modules = [
+    "optionsr.indicators.b3_ensemble",
+    "optionsr.indicators.ema_fib_stack",
+    "optionsr.indicators.hi_lo_pro",
+    "optionsr.indicators.momentum_continuation",
+    "optionsr.indicators.quant_pivots",
+    "optionsr.indicators.ready_aim_fire",
+    "optionsr.indicators.reversal_signals",
+    "optionsr.indicators.squeeze_ultra",
+    "optionsr.indicators.ten_x_bars",
+]
