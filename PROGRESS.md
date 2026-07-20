@@ -11112,3 +11112,12 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   the ARCH-3 tracked-evidence half) + 4 pointer updates + PROGRESS.md.
   Loop-owned files (cemetery.parquet, CYCLES_LEDGER.md, EDGE_BACKLOG.md)
   deliberately EXCLUDED.
+
+## 2026-07-20 — fugu/ARCH-7-frozen-ci-installs
+- Task: ARCH-7 — uniform `--frozen` CI installs (§13-ARCH). Two `uv sync --extra dev` invocations lacked `--frozen`, letting the merge-blocking pytest check silently re-resolve dependencies while 5 sibling workflows pin.
+- Files touched: `.github/workflows/pytest.yml`, `.github/workflows/guild_hook.yml`, `PROGRESS.md`.
+- Change: `uv sync --extra dev` -> `uv sync --frozen --extra dev` on the two `run:` commands (pytest.yml:25, guild_hook.yml:28).
+- ✓-criterion: every `run:` `uv sync` command in `.github/workflows/` now carries `--frozen`. (Two remaining `grep 'uv sync'` hits are comment lines, not commands — not fixable without editing prose; the plan body scoped this as "two one-line fixes".)
+- LOCKs referenced: none touched. `uv lock --check` = "Resolved 175 packages" (lockfile already consistent, so `--frozen` is safe and cannot break CI).
+- Ship-rule status: no sleeve tested/promoted; no registry, gates.py, or decisions/** change.
+- Open questions: none. Disjoint write set from fugu/A2 (PR #273).
