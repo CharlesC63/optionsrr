@@ -22,7 +22,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Sync dependencies
-        run: uv sync --extra dev
+        run: uv sync --frozen --extra dev
 
       - name: Assert active interpreter is Python 3.12.x
         # Belt-and-suspenders: conftest.py at repo root also enforces
