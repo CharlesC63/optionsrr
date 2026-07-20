@@ -337,3 +337,109 @@ def test_build_loop_config_wires_replication_fn(monkeypatch, tmp_path: Path) -> 
     cfg = mod.build_loop_config(enabled=True)
     assert cfg.replication_fn is not None
     assert cfg.replication_fn(campaign=_campaign(), prereg_path=tmp_path / "p.md", output_dir=tmp_path, repo_root=tmp_path)["verdict"] == "REPRODUCED"
+
+
+def test_make_replication_fn_reproduces_against_pinned_commit(tmp_path: Path) -> None:
+    """A2 regression (2026-07-20): the REAL production seam must return REPRODUCED
+    for a legitimate survivor even though the loop's prereg-first commit advances
+    HEAD past the pinned "campaign start" commit. Guards the
+    provenance-MISMATCH-parks-EVERY-survivor defect that would make GATE 5
+    permanently unreachable (the stub-only tests never drove the real seam).
+    """
+    import hashlib
+    import importlib.util
+    import json
+    import subprocess
+
+    from optionsr.agents.research.campaign_runner import _per_event_sharpe
+
+    def _git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", "-C", str(repo), "-c", "user.email=a2@test", "-c", "user.name=a2", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    # 1. real git repo pinned at campaign-start commit X (carries config/costs.yaml)
+    repo = tmp_path / "repo"
+    (repo / "config").mkdir(parents=True)
+    costs = repo / "config" / "costs.yaml"
+    costs.write_text("commission_per_contract: 0.65\n", encoding="utf-8")
+    _git("init", "-q")
+    _git("add", "-A")
+    _git("commit", "-q", "-m", "campaign start")
+    x = _git("rev-parse", "HEAD").stdout.strip()
+    costs_sha = hashlib.sha256(costs.read_bytes()).hexdigest()
+
+    # 2. a consistent per-trial artifact (passes the per-trial crosscheck)
+    net_disc = [0.5, -1.0, 0.5, 0.5, -1.0, 0.5, 0.5, 0.5, -1.0, 0.5, 0.5, 0.5, 0.5]
+    net_oos = [0.5, 0.5, -1.0, 0.5, 0.5, 0.5, -1.0, 0.5, 0.5, 0.5]
+    artifact = {
+        "correlation_id": "CAMP-A2PROV01",
+        "edge_id": "EDGE-A2",
+        "hypothesis_id": "H-A2",
+        "sleeve_id": "SIM-a2",
+        "structure": "iron_condor",
+        "trigger": "cores.x > 1.0",
+        "discovery_window": ["2023-01-01", "2023-06-30"],
+        "oos_window": ["2023-07-01", "2023-12-31"],
+        "n_events_discovery": len(net_disc),
+        "n_events_oos": len(net_oos),
+        "per_trial": {
+            "discovery": {
+                "net_pnls": net_disc,
+                "event_times": ["2023-02-01T00:00:00+00:00"] * len(net_disc),
+                "exit_times": [None] * len(net_disc),
+                "sharpe_per_event": _per_event_sharpe(net_disc),
+            },
+            "oos": {
+                "net_pnls": net_oos,
+                "event_times": ["2023-08-01T00:00:00+00:00"] * len(net_oos),
+                "exit_times": [None] * len(net_oos),
+                "sharpe_per_event": _per_event_sharpe(net_oos),
+            },
+        },
+    }
+    artifact_path = tmp_path / "artifact.json"
+    artifact_path.write_text(json.dumps(artifact), encoding="utf-8")
+
+    # 3. prereg pinning X, in the loop's real _write_prereg format
+    prereg_path = tmp_path / "PREREG-CAMP-A2PROV01.md"
+    prereg_path.write_text(
+        "# PREREG CAMP-A2PROV01\n\n"
+        "**Hypothesis:** H-A2\n**Sleeve:** SIM-a2\n**Edge:** EDGE-A2\n"
+        f"**Repo HEAD (campaign start):** {x}\n"
+        f"**config/costs.yaml sha256 (LOCK-005):** {costs_sha}\n\n"
+        "## Mechanism (required)\ntest mechanism\n\n"
+        "## Params\n{}\n",
+        encoding="utf-8",
+    )
+
+    # 4. advance HEAD past X, exactly as the loop's prereg-first + manifest commits do
+    (repo / "optionsr_logs").mkdir(parents=True, exist_ok=True)
+    (repo / "optionsr_logs" / "doc.md").write_text("ledger\n", encoding="utf-8")
+    _git("add", "-A")
+    _git("commit", "-q", "-m", "prereg + manifest (advances HEAD)")
+    y = _git("rev-parse", "HEAD").stdout.strip()
+    assert x != y  # HEAD genuinely moved -- the exact condition that parked every survivor
+
+    # 5. drive the REAL production seam
+    script = Path(__file__).resolve().parents[3] / "scripts" / "research" / "run_loop_cycle.py"
+    spec = importlib.util.spec_from_file_location("run_loop_cycle_a2prov_test", script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    fn = mod._make_replication_fn()
+
+    campaign = type(
+        "C",
+        (),
+        {"artifact_uri": f"file://{artifact_path}", "correlation_id": "CAMP-A2PROV01", "sleeve_id": "SIM-a2"},
+    )()
+    result = fn(campaign=campaign, prereg_path=prereg_path, output_dir=tmp_path / "out", repo_root=repo)
+
+    # 6. a legitimate survivor REPRODUCES despite the advanced HEAD (the fix);
+    #    provenance MATCHes because it is evaluated at the pinned commit X.
+    assert result["verdict"] == "REPRODUCED", result
+    assert result["provenance"]["status"] == "MATCH", result["provenance"]

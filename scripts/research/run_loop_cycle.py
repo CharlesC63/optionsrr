@@ -306,7 +306,6 @@ def _make_promote_fn() -> Callable[..., None]:
     return _held
 
 
-
 def _make_replication_fn() -> Callable[..., dict[str, object]]:
     """A2 pre-Board replication seam backed by replication.py."""
 
@@ -318,6 +317,8 @@ def _make_replication_fn() -> Callable[..., dict[str, object]]:
         repo_root: Path,
     ) -> dict[str, object]:
         import json
+        import shutil
+        import tempfile
 
         from optionsr.agents.research.replication import (
             load_artifact,
@@ -337,16 +338,62 @@ def _make_replication_fn() -> Callable[..., dict[str, object]]:
         output_dir.mkdir(parents=True, exist_ok=True)
         artifact = load_artifact(Path(artifact_uri.removeprefix("file://")))
         prereg = parse_prereg(prereg_path) if prereg_path.is_file() else None
-        report = replicate(
-            artifact=artifact,
-            prereg=prereg,
-            repo_root=repo_root,
-            do_rerun=False,
-            scratch_dir=output_dir,
-        )
+
+        # A2 provenance fix (2026-07-20): the artifact was produced at the prereg's
+        # pinned "campaign start" commit, but by the time this pre-Board replication
+        # runs the loop's OWN prereg-first commit + trial-manifest commit have
+        # advanced HEAD. Evaluating provenance against the LIVE HEAD would MISMATCH
+        # on EVERY survivor -> CANNOT_VERIFY -> every survivor parked -> GATE 5
+        # permanently unreachable. Replicate against a detached worktree checked out
+        # at the PINNED commit (the true repo state that produced the artifact) so
+        # provenance is evaluated honestly. Fail-closed: any worktree fault leaves
+        # the live tree as repo_root, which falls back to CANNOT_VERIFY -> parked,
+        # never a false PASS.
+        pinned = getattr(prereg, "head_commit", None) if prereg is not None else None
+        prov_root = repo_root
+        wt_parent: Path | None = None
+        worktree: Path | None = None
+        if pinned:
+            try:
+                wt_parent = Path(tempfile.mkdtemp(prefix="a2-replication-provenance-"))
+                worktree = wt_parent / "repo"
+                subprocess.run(
+                    ["git", "worktree", "add", "--detach", str(worktree), str(pinned)],
+                    cwd=str(repo_root),
+                    check=True,
+                    capture_output=True,
+                    timeout=120,
+                )
+                prov_root = worktree
+            except (subprocess.SubprocessError, OSError):
+                if wt_parent is not None:
+                    shutil.rmtree(wt_parent, ignore_errors=True)
+                wt_parent = None
+                worktree = None
+                prov_root = repo_root
+        try:
+            report = replicate(
+                artifact=artifact,
+                prereg=prereg,
+                repo_root=prov_root,
+                do_rerun=False,
+                scratch_dir=output_dir,
+            )
+        finally:
+            if worktree is not None:
+                subprocess.run(
+                    ["git", "worktree", "remove", "--force", str(worktree)],
+                    cwd=str(repo_root),
+                    check=False,
+                    capture_output=True,
+                )
+            if wt_parent is not None:
+                shutil.rmtree(wt_parent, ignore_errors=True)
         json_path = output_dir / f"REPLICATION-{report.correlation_id}.json"
         md_path = output_dir / f"REPLICATION-{report.correlation_id}.md"
-        json_path.write_text(json.dumps(report.as_dict(), indent=2, sort_keys=True), encoding="utf-8")
+        json_path.write_text(
+            json.dumps(report.as_dict(), indent=2, sort_keys=True), encoding="utf-8"
+        )
         md_path.write_text(report_to_markdown(report), encoding="utf-8")
         data = report.as_dict()
         data["json_path"] = str(json_path)
