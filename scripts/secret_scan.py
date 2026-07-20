@@ -27,6 +27,24 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     # Anthropic API key (LOCK-030): the research-loop LLM agents read it from
     # ~/.optionsrr/.env only; CI must catch an accidental commit.
     "anthropic_api_key": re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"),
+    # GitHub tokens (ARCH-8): distinctive prefixes -> near-zero false positives. The
+    # loop credential is a GitHub token; an accidental commit must fail CI.
+    "github_pat_classic": re.compile(r"ghp_[A-Za-z0-9]{36}"),
+    "github_pat_fine": re.compile(r"github_pat_[A-Za-z0-9_]{22,}"),
+    "github_oauth_token": re.compile(r"gh[osu]_[A-Za-z0-9]{36}"),
+    # Vendor/broker credentials this repo actually handles (.env.example): ORATS,
+    # Unusual Whales, tastytrade OAuth (prod + cert sandbox), Alpaca paper. Matched
+    # as an assignment with a real 16+ char value, so empty placeholders
+    # (``ORATS_TOKEN=``) and the ``os.environ['ORATS_TOKEN']`` access form do NOT
+    # match; ``…EXAMPLE`` values are skipped by the allowlist. Deliberately NOT a
+    # broad high-entropy fallback: the repo carries many legitimate sha256 pins
+    # (lock_manifest, ORIGINALS_MANIFEST, artifact hashes) a generic entropy rule
+    # would false-positive on. History scanning is a gitleaks-class follow-up.
+    "vendor_broker_credential": re.compile(
+        r"\b(?:ORATS_TOKEN|UW_TOKEN|TT_CLIENT_SECRET|TT_REFRESH_TOKEN|TT_CERT_CLIENT_SECRET|"
+        r"TT_CERT_REFRESH_TOKEN|ALPACA_PAPER_API_KEY|ALPACA_PAPER_API_SECRET)"
+        r"\s*[=:]\s*[\"']?[A-Za-z0-9/_+=.\-]{16,}"
+    ),
 }
 
 _SKIP_DIRS = {
@@ -122,7 +140,9 @@ def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
     findings = scan_tree(root)
     if not findings:
-        print("secret-scan: clean — no AWS keys / private keys in the tree.")
+        print(
+            "secret-scan: clean — no AWS / GitHub / vendor-broker keys or private keys in the tree."
+        )
         return 0
     print(f"secret-scan: FAIL — {len(findings)} secret-pattern hit(s):", file=sys.stderr)
     for rel, lineno, label in findings:
