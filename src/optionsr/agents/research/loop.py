@@ -84,6 +84,12 @@ ReportFn = Callable[..., Path]
 # failure is logged as an anomaly and NEVER changes the cycle's course.
 MemoFn = Callable[..., Path | None]
 
+# replication_fn signature: (*, campaign, prereg_path, output_dir, repo_root)
+# -> mapping/dict with at least a verdict key. Production wires this to
+# optionsr.agents.research.replication.replicate; tests inject a tiny dict
+# seam so the pre-Board promotion ordering stays hermetic.
+ReplicationFn = Callable[..., dict[str, object]]
+
 
 @dataclass(kw_only=True)
 class LoopConfig:
@@ -179,6 +185,12 @@ class LoopConfig:
     # + a non-critical anomaly; it never touches ENABLED/KILL/plist/registry.
     falsification_audit_fn: Callable[[CampaignResult], dict[str, object] | None] | None = None
     falsification_binding: bool = False
+
+    # A2 (2026-07-19): independent replication is a hard pre-Board
+    # prerequisite on a gate-ADVANCE survivor. None is an inert seam for legacy
+    # hermetic tests; production build_loop_config wires replication.py. Any
+    # verdict other than REPRODUCED blocks before the Board.
+    replication_fn: ReplicationFn | None = None
 
     cid_factory: Callable[[], str] = _default_cid
     now_fn: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
@@ -445,6 +457,52 @@ def _write_falsification_needs_review(
         f"Sleeve {hypothesis.sleeve_id} cleared the deterministic gate but the R1 "
         f"falsification audit returned FALSIFIED with binding enabled "
         f"(RESEARCH_FALSIFICATION_BINDING).\nOffending environments: {offending}\n",
+        encoding="utf-8",
+    )
+
+
+def _run_replication(
+    cfg: LoopConfig, campaign: CampaignResult, prereg_path: Path, cid: str
+) -> dict[str, object] | None:
+    """Run the A2 independent-replication pre-Board prerequisite."""
+    if cfg.replication_fn is None:
+        return None
+    out_dir = cfg.auto_promo_dir / "replication" / cid
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        report = cfg.replication_fn(
+            campaign=campaign,
+            prereg_path=prereg_path,
+            output_dir=out_dir,
+            repo_root=_loop_repo_root(),
+        )
+    except Exception as exc:
+        report = {
+            "correlation_id": cid,
+            "edge_id": getattr(campaign, "sleeve_id", ""),
+            "verdict": "ERROR",
+            "detail": str(exc)[:500],
+        }
+    verdict = str(report.get("verdict", "UNKNOWN"))
+    _log(cfg, "research.replication_verdict", cid, verdict=verdict)
+    return report
+
+
+def _write_replication_needs_review(
+    cfg: LoopConfig,
+    hypothesis: Hypothesis,
+    cid: str,
+    replication: dict[str, object],
+) -> None:
+    cfg.needs_human_review_dir.mkdir(parents=True, exist_ok=True)
+    path = cfg.needs_human_review_dir / f"NEEDS-REVIEW-{cid}.md"
+    verdict = str(replication.get("verdict", "UNKNOWN"))
+    detail = str(replication.get("detail") or replication.get("notes") or "")[:1000]
+    path.write_text(
+        f"# NEEDS HUMAN REVIEW {cid}\n\n"
+        f"Sleeve {hypothesis.sleeve_id} cleared the deterministic gate but the "
+        f"A2 independent-replication prerequisite did not return REPRODUCED.\n"
+        f"Replication verdict: {verdict}\n\n{detail}\n",
         encoding="utf-8",
     )
 
@@ -916,6 +974,28 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             falsification=falsification,
         )
 
+    # A2: independent replication is a hard pre-Board prerequisite once wired.
+    # It runs AFTER deterministic gate + R1 falsification, BEFORE run_board; any
+    # non-REPRODUCED result parks the survivor for human review and cannot reach
+    # a promotion PR.
+    replication = _run_replication(cfg, campaign, prereg_path, cid)
+    if replication is not None and str(replication.get("verdict", "")) != "REPRODUCED":
+        verdict = str(replication.get("verdict", "UNKNOWN"))
+        cfg.controls.anomaly.record("replication", verdict, critical=False)
+        _write_replication_needs_review(cfg, hypothesis, cid, replication)
+        _write_report(cfg, hypothesis, campaign, gate, None, "replication_blocked", cid)
+        _log(cfg, "research.replication_blocked", cid, verdict=verdict)
+        return CycleOutcome(
+            stage="replication_blocked",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            gate=gate,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
+            falsification=falsification,
+            replication=replication,
+        )
+
     # ONLY now is the Board consulted, so a deterministic FAIL can never be
     # overridden by an LLM (LOCK-030 D3).
     context = _board_context(hypothesis, campaign, gate)
@@ -949,6 +1029,7 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             campaign=campaign,
             prereg_path=str(prereg_path),
             falsification=falsification,
+            replication=replication,
         )
 
     # 9. unanimous PASS + ADVANCE -> consume a cap slot, write the record, then
@@ -1000,6 +1081,7 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         promoted=True,
         auto_promotion_record=str(record_path),
         falsification=falsification,
+        replication=replication,
     )
 
 

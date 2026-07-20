@@ -11130,3 +11130,29 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - LOCKs referenced: none touched. No registry/gates.py/decisions change.
 - Ship-rule status: no sleeve tested/promoted.
 - Open questions: none. Disjoint write set from fugu/A2 (#273) and fugu/ARCH-7 (#274).
+
+## 2026-07-20 — fugu/A2-replication-preboard
+- Task: A2 — wire `replication.py` as a pre-Board promotion prerequisite and prove Station ⑤ dry-run path allowlist.
+- Files touched: `src/optionsr/agents/research/loop.py`, `src/optionsr/agents/research/types.py`, `scripts/research/run_loop_cycle.py`, `tests/agents/research/test_loop.py`, `tests/agents/research/test_loop_team_wiring.py`, dry-run packet under `optionsr_logs/research/promotions/DRYRUN-A2-REPLICATION-PREBOARD/`, `optionsr_logs/reports/promotion/DRYRUN-A2-REPLICATION-PREBOARD/`, `optionsr_logs/research/memos/`, `optionsr_logs/research/held_promotions/`, `optionsr_logs/research/auto_promo/`.
+- LOCKs referenced: LOCK-030 am-001 (Station ⑤ held promotion / promo branch guard); LOCK-027 untouched; LOCK-035 only as upstream falsification context.
+- Ship-rule status: no strategy sleeve tested or promoted; dry-run packet is not a survivor and does not touch `models/registry.yaml`.
+- Open questions: operator must still rule A3 before A0; A2 blocks on CI if any existing unrelated main drift remains.
+
+## 2026-07-20 — A2 provenance fix (on fugu/A2 branch, PR #273)
+- BLOCKER fixed: the pre-Board replication seam parked EVERY survivor because the
+  prereg-first commit + trial-manifest commit advance HEAD past the pinned
+  "campaign start" commit, so check_provenance MISMATCHed → CANNOT_VERIFY →
+  replication_blocked → GATE 5 unreachable (confirmed by independent trace +
+  adversarial verifier; stub-only tests missed it).
+- Fix (scripts/research/run_loop_cycle.py _make_replication_fn): replicate
+  provenance against a DETACHED git worktree checked out at the prereg's pinned
+  commit (the true repo state that produced the artifact), not the live HEAD.
+  Fail-closed: any worktree fault leaves the live tree → CANNOT_VERIFY → parked
+  (never a false PASS). replication.py untouched.
+- Test (tests/agents/research/test_loop_team_wiring.py): new integration test
+  drives the REAL _make_replication_fn against a real git repo whose HEAD has
+  advanced past a committed prereg + a runner-consistent file:// artifact, and
+  asserts a legitimate survivor returns REPRODUCED (provenance MATCH) — the
+  coverage gap that let the blocker through.
+- Verified: 54 passed (test_loop + test_loop_team_wiring + test_replication),
+  ruff clean.
