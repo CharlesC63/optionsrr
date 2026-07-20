@@ -1,7 +1,7 @@
 # OptionsRR — Whole-Project Completion Plan & Status (2026-07-17)
 
 > **⚠️ SUPERSEDED (2026-07-18, SESSION-13).** Folded into the single living master plan
-> **`optionsr_logs/MASTER_PLAN.md`** (repo-state-audited + expert-verified). Read the master plan for
+> **`optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md`** (repo-state-audited + expert-verified). Read the master plan for
 > current state and the forward plan; this document is retained for history/traceability only.
 
 **Purpose.** The `CONSOLIDATED_PLAN_2026-07-16.md` is the *research-side* forward

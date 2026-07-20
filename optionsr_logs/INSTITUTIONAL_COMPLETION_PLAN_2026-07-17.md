@@ -1,7 +1,7 @@
 # OptionsRR — Institutional-Grade Completion Plan (literature-grounded)
 
 > **⚠️ SUPERSEDED (2026-07-18, SESSION-13).** Folded into the single living master plan
-> **`optionsr_logs/MASTER_PLAN.md`** (repo-state-audited + expert-verified). The literature keys (§6) and
+> **`optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md`** (repo-state-audited + expert-verified). The literature keys (§6) and
 > methodology derivations here remain the canonical source for the §1 A–H upgrades; the master plan carries
 > their current build status. Read the master plan for current state and the forward plan.
 
