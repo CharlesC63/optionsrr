@@ -1,7 +1,7 @@
 # CONSOLIDATED PLAN — 2026-07-16 (SESSION-10)
 
 > **⚠️ SUPERSEDED (2026-07-18, SESSION-13).** Folded into the single living master plan
-> **`optionsr_logs/MASTER_PLAN.md`** (repo-state-audited + expert-verified). Read the master plan for
+> **`optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md`** (repo-state-audited + expert-verified). Read the master plan for
 > current state and the forward plan; this document is retained for history/traceability only.
 
 **Status:** Proposed for operator adoption. Consolidates: the RESEARCH_COMPLETE

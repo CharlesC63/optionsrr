@@ -926,7 +926,7 @@ org scale, data breadth, and a forward track record — no merge closes them
 # SESSION-14 HANDOFF (2026-07-18) — MASTER_PLAN is the single source of truth; loop on 10-min cadence w/ credit stop; three institutional-grade finish lines defined
 
 **Bootstrap:** CLAUDE.md session-start reads (1-7) → optionsr_logs/CLAUDE_CODE_RESEARCH_COMPLETE.md →
-**optionsr_logs/MASTER_PLAN.md — THE single living source of truth (SUPERSEDES the 3 prior plans; read in full:
+**optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md — THE single living source of truth (SUPERSEDES the 3 prior plans; read in full:
 §0 YOU-ARE-HERE, §9/§10 the three institutional-grade SOLIDIFIED finish lines, §11 EXECUTION ORDER)** → this
 SESSION-14 section. Four-probe binds. The 3 old plans (CONSOLIDATED/PROJECT/INSTITUTIONAL) are banner-marked
 SUPERSEDED — reference only.

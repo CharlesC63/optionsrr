@@ -10915,3 +10915,200 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
   rebase); R5 is disjoint. The 3 LOCK-035 drafts under _staging/ are for operator
   ratification IF/WHEN choosing to flip any control to binding.
 - **Decision 3 (R3 binding PBO/CPCV):** still HELD for the operator LOCK call. Untouched.
+
+## 2026-07-18 — SESSION-15 — memory refresh + data-sufficiency audit (IN PROGRESS)
+
+- **Memory refresh (read-only):** ran the CLAUDE.md session-start protocol —
+  three_groups.md, sleeve/signal/indicator catalogs, LOCK-048 base + am-002/003,
+  manual Charter-v2 banner, and MASTER_PLAN.md (single source of truth) against
+  live git + registry.yaml. State reconfirmed: `current_live={}`,
+  `current_paper={regime_v0_1_0}` (LOCK-006 classifier, not a strategy sleeve),
+  all v2 systems RESEARCH (3 of ~16 built). GATE 4 ✅ / GATE 5 not reached;
+  DONE-LINE 5 = 1 of ≥3 ticks.
+- **Operator question:** "do we have enough data?" → launched a data-sufficiency
+  audit **workflow** (`wkx1vskyd`, run `wf_ed197b6e-2da`): 6 realized-repo
+  auditors + 6 academic-literature verifiers (Consensus/alphaXiv) → adversarial
+  refutation → synthesis. Reconciles the DESIGN budget (σ_trial≈0.23,
+  panel-length-binding, N≈100–150) vs the REALIZED substrate. **STILL RUNNING —
+  verdict to be appended on completion.**
+- **Preliminary cross-checks (my own Consensus + alphaXiv, done in parallel):**
+  1. **Payoff-transport gap CONFIRMED empty** — no US single-name cross-sectional
+     defined-risk vertical/condor returns study exists (alphaXiv returns only
+     iron-condor optimal-control 2501.12397, index option-writing 2407.13908,
+     put-writing 2508.16598). The biggest data-independent risk; only R5 closes it.
+  2. **Survivorship/delisting bias large + documented** (Shumway 1997 delisting
+     bias; Brown 1992; van Binsbergen 2025) → the LOCK-048 2022+ working window is
+     NOT survivorship-honest until the 2007–2021 deep backfill lands.
+  3. **DSR/overfitting anchors located** (Nikolopoulos-26 2604.15531 = R1 basis;
+     AlgoXpert 2603.09219; post-selection Sharpe 2606.01650).
+- **Realized-substrate facts confirmed (repo + claude-mem):** σ_trial MEASURED
+  but n=2 → flagged insufficient (`optionsr_logs/build_2026_07_10/SIGMA_TRIAL_BASELINE_2026-07-16.md`);
+  iv_surface_v2 + underlying_features still `pending-first-derivation` (did NOT
+  advance despite am-003 resume authorization); bars ~2016+ only (chain ~2007+).
+- **No code / registry / LOCK changes this session.** Read-only + one background
+  research workflow. gates.py untouched.
+
+### 2026-07-18 — SESSION-15 (cont.) — data-sufficiency audit VERDICT
+
+- **Workflow `wkx1vskyd` complete** (18/21 agents; 3 adversarial rebuttal agents
+  hit the structured-output retry cap — synthesis used the rebuttals that landed).
+- **VERDICT: INSUFFICIENT-UNTIL-FIXED.** Enough to begin a narrowly-scoped,
+  honestly-labeled chain-only research run and to keep building; NOT enough to
+  expect a survivor; BLOCKED from institutional/live.
+- **Adversarial pass reversed the draft's one positive:** the 19.47y chain panel
+  is real + quality-certified (DATA_AUDIT_703 PASS 34/34, 1,555 rows disclosed)
+  but **the gate does not run on 19.47y** — the default loop is bars-floored
+  (`DEFAULT_BINDING_DATASETS` incl. bars; a real campaign ran an 8.61y discovery
+  window = hard DSR fail); a decoupled chain-only run lands ~17.1y after
+  iv_pctile_1y warm-up + 495d OOS/embargo (< 17.9y) and faces a 2nd binding
+  delta-1 OOS DSR>0.95 hurdle.
+- **Decisive unknowns (ranked):** (1) empirical σ_trial UNMEASURED (n=4
+  pathological, std 68.12; empirical trial_sharpes→DSR path coded dsr.py:46 but
+  UNWIRED — gates.py:473/565 pass no trial_sharpes) — 0.23⇒viable / 0.5⇒
+  unreachable everywhere incl 19y; (2) payoff-transport gap CONFIRMED silent
+  (zero US single-name defined-risk vertical/condor return studies; cross-checked
+  independently on alphaXiv); (3) capital-at-risk absent (pnl_pct = net_pnl/
+  premium_notional, not ÷ max-loss; borrow a placeholder); (4) delisted-underlier
+  retention unverified.
+- **Softened worry:** costs ARE charged in-gate conservatively (2-leg far-touch +
+  fees + spread_stress past full spread) — the "no cost gauntlet" fear was overstated.
+- **n_study vs N=100 crux:** gate deflates on per-study n_study (gates.py:473),
+  not programme-wide N — two-edged (rescues short legs at low n_study; but under-
+  penalizes true clustered multiplicity if 100–150 trials run).
+- **Fix order:** wire trial_sharpes→DSR → run ~100 clustered trials to MEASURE
+  σ_trial → decouple a chain-only campaign off the bars floor → backtest one anchor
+  (Cao-Han) on the ORATS panel incl. TRUE spread payoff (R5) → add capital-at-risk
+  accounting + borrow exclusion → finish am-003 underlying_features derivation.
+- No code/registry/LOCK changes; research artifact only.
+
+## 2026-07-19 — SESSION-15 (cont.) — MASTER_PLAN amended: audit gaps folded in, UW doctrine corrected, sequence hardened, agent-agnostic rewrite
+
+- **Audit artifact committed to repo:** `optionsr_logs/audits/DATA_SUFFICIENCY_AUDIT_2026-07-18.md`
+  (full adversarially-hardened verdict INSUFFICIENT-UNTIL-FIXED, provenance + limitations).
+- **MASTER_PLAN.md amended (SESSION-15, operator-directed):**
+  1. **UW doctrine corrected everywhere** (operator ruling 2026-07-19): UW = paper/live-side
+     ONLY; ≈2y partial-endpoint history; currently canceled; returns with the live ORATS
+     intraday API. Removed from §6 research deps → new paper/live-phase list + Track C-data.
+     §8.9/8.10 record the drift (CLAUDE.md + signals catalog still carry stale phrasing —
+     needs an operator-approved patch PR).
+  2. **All 10 audit gaps mapped to tasks** — new §12 table (DU-1..DU-4 ↔ rows 1/4/5/7);
+     new tasks A0 (loop fuel + health verify), A1b (chain-only decouple off the bars floor),
+     A6 expanded (wire trial_sharpes→DSR + measure σ_trial + n_study policy), A6b
+     (capital-at-risk re-basing + HTB exclusion), A5 additions (delist verification,
+     iv_surface validation widening, R8 re-verify), A2 extended (+§9-F dry-run promo PR).
+  3. **Loop reality recorded:** ticks CRASHED since 2026-07-18T09:17:24Z (credit exhaustion;
+     last clean-exit HALTED 09:07:16Z); plist credit-stop $55.00 vs $51.66 spent (~$3.34
+     headroom) vs observed $7–15/cycle → A0 requires ceiling raise to ≥~$102 with the +$50
+     top-up. Pre-checked: no KILL, ENABLED armed, no BUDGET_NOTICE — machinery healthy.
+  4. **Sequence hardened by 4-critic verification workflow** (wf_6ca4cf77-f14, all 4 done,
+     21 findings, all applied): (a) LOCK-029 D3 verbatim covers ANY paper tier → C1 httpx
+     unification now a pre-B1 cross-track gate; (b) dry-guard supersedes plain P3.1 —
+     mining resumes the moment A0 lands → A2 + A3 ruling must land BEFORE A0 (linear order
+     rewritten); (c) A6b capital-at-risk RULING promoted to pre-survivor condition (carve-out
+     from "none blocks GATE 5"); (d) A3 reworded to final-R1-stance ruling (binding
+     recommended; report-only branch must amend M5 in the same LOCK); (e) DONE-LINE-5
+     canonical definition + conservative streak rule (glossary governs; best streak 1,
+     restart post-A0); (f) first-CRASHED timestamp corrected 09:57→09:17:24Z; (g) R2 status
+     rows (§2 M3 / §4-B) updated to wire+measure scope; (h) DU-N vs §12-row numbering
+     disambiguated; A1-pre-paper-memo vs task-A1 collision annotated.
+  5. **Agent-agnostic rewrite** (operator-directed, for Opus 4.8 / fugu): new "HOW TO READ
+     THIS PLAN" section — reading order, claim discipline (four-probe pointer), naming
+     scheme, tag legend, 27-row glossary (every term → meaning → source path); explicit
+     "✓ =" done-criteria on every A-item.
+- **Files touched:** `optionsr_logs/MASTER_PLAN.md` (454→709 lines), new audit artifact,
+  PROGRESS.md. **LOCKs referenced (none modified):** 027/029(+am-001)/030/034/035/040/048
+  (+am-001/002/003), LOCK-006. No code/registry/gates changes; no ship-rule runs.
+- **Open questions (operator):** A0 credits + ceiling raise; A3 R1 final stance; A7 rulings
+  (n_study, capital-at-risk basis); CLAUDE.md/signals-catalog UW patch wording.
+
+## 2026-07-19 — SESSION-15 (cont.) — ALL-ARCS institutional grade: plan renamed, §13 landed, fugu transition prompt shipped
+
+- **Plan RENAMED** (operator directive): `optionsr_logs/MASTER_PLAN.md` →
+  `optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md` (git mv;
+  redirect stub at the old path; 4 live pointers updated: CONSOLIDATED/
+  INSTITUTIONAL_COMPLETION/PROJECT_COMPLETION banners + build HANDOFF).
+- **NEW §13 "Per-arc institutional-grade finish lines"** (1,068-line plan; §13 at :683):
+  ARCH-1…10 + ARCH-S1/S2, DATA-1…9 + DATA-S1, IND-1…9 + IND-S1 — grounded in an
+  11-agent workflow (wf_fcf5dd44-556: 4 literature agents via Consensus/alphaXiv/
+  regulator texts + 3 repo arc auditors with live gh-api/aws probes + 2 synth +
+  2 adversarial verifiers; 17 verifier findings incl. 1 blocker ALL applied).
+  Standards anchored: SR 26-2/OCC 2026-13 (supersedes SR 11-7 as of 2026-04-17),
+  RTS 6 / SEC 15c3-5 (-aligned, never "compliant"), DAMA-DMBOK, W3C PROV-DM,
+  NIST SP 800-34/800-53 CP-4, CISA 3-2-1. §9-G cross-note added (#36/#16/#35
+  partially code-retirable per ARCH-10/DATA-2). ALL-ARCS formula at §13 foot =
+  §9 + §10A + §10B + §13 + [structural] rows named in the SR-26-2 doc.
+  Notable §13 findings: ARCH-1 (write-scope/secret-scan checks not merge-blocking),
+  ARCH-3 (the data-sufficiency audit doc is git-ignored — force-add), DATA-1
+  (169 GB raw ORATS single-copy on Desktop, raw/ prefix EMPTY), DATA-2 (IAM
+  RW/RO split pending — loop runs full-access), IND-1 (no roster-census CI guard).
+- **FUGU transition prompt shipped:** `optionsr_logs/FUGU_TRANSITION_PROMPT_2026-07-19.md` —
+  self-contained external-auditor briefing: 5-sentence state, canonical reading
+  order, CLAUDE.md four-probe/conflict-resolution/auto-invalidation rules
+  verbatim-faithful, 5 audit dimensions (fact parity, §11 sequence, finish-line
+  completeness incl. §13, UW doctrine, gate-constant drift), hard boundaries
+  (read-only; decisions/** operator-only), output contract (claim ledger +
+  S0–S3 ranked findings).
+- **Security note:** one workflow subagent (lit:algo-controls) ran a blind pkill
+  (malformed patterns) — flagged by the harness; verified NO impact (all launchd
+  jobs loaded, ledger cadence unbroken, patterns could not match real processes).
+- **HEAD moved to 31bbb04 during session** — legitimate: the 2026-07-18 HALTED
+  army cycles committed trial-ledger entries (n=20/21/23).
+- Files touched: the renamed plan (+§13, retitle, §0/§9-G/naming edits), stub,
+  4 pointer files, fugu prompt, PROGRESS.md. No code/registry/gates changes.
+
+## 2026-07-19 (evening) — SESSION-15 (cont.) — FULL TASK SEQUENCE into the plan; fugu prompt v2 (auditor-BUILDER)
+
+- **Plan (§11) now carries the canonical FULL TASK SEQUENCE** (operator directive):
+  replaced the "Recommended linear order" block in
+  `optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md` with the
+  single consolidated queue — 2 hard ordering rules (A2+A3 BEFORE A0 per
+  dry-guard; C1 BEFORE B1 per LOCK-029 D3), 5-band AGENT BUILD QUEUE
+  (B1: A2,A4 · B2: A1∥A1b, A6∥A6b, A5 · B3: ARCH-2/3/5/6/7/8/9 ∥ IND-1/2/3/6/7/8/9
+  ∥ DATA-4/5/9, ARCH-10 · B4: C1 · B5: Track-B B1–B4, C2 · ∥ Track D), OPERATOR
+  LANE (★A0/★A3/★A7-capital-at-risk + ARCH-1/4, DATA-1/2/3/6/7/8, IND-4/5, B5,
+  GATE 5), EMPIRICAL block (A8→A9→B6→C3–C5), ALL-ARCS terminal state.
+- **FUGU_TRANSITION_PROMPT_2026-07-19.md REWRITTEN v2** (operator: "let fugu build
+  as well"): two-phase auditor-BUILDER briefing — Phase A audit (5 dimensions,
+  S0 findings freeze dependent builds via the auto-invalidation rule), Phase B
+  build from the plan's §11 queue. Guardrails: branch-per-task fugu/<id>-<slug>,
+  PR-only to protected main, operator merges (never self-merge), LOCK-adjacent
+  code config-gated OFF + drafts staged under decisions/_staging/ only, precise
+  A6 gates.py carve-out (constants byte-identical + default-behavior regression
+  test + config seam), hard walls: registry.yaml / decisions/** / risk_limits
+  numerics / credentials / vendor endpoints / A0-plist-KILL / check-bypass.
+  Output contract: claim ledger + ranked findings + per-task build log.
+- **Verification workflow launched** (wf_f6cf6967-868, 2 adversarial critics:
+  sequence completeness ↔ §11/§13 parity; fugu-v2 safety/faithfulness vs
+  CLAUDE.md + ruleset). IN FLIGHT — findings to be applied when it returns.
+- Files touched: the renamed plan (§11 sequence), FUGU_TRANSITION_PROMPT (full
+  rewrite), PROGRESS.md. No code/registry/gates/LOCK changes.
+
+### 2026-07-19 (evening, cont.) — sequence + fugu-v2 verification findings applied (13/13)
+
+- Verification wf_f6cf6967-868 returned: Critic A (sequence) MINOR-ISSUES 7,
+  Critic B (fugu v2) MINOR-ISSUES 6 — zero blockers; ALL 13 applied:
+  - Plan §11: bands renamed **B→Q1–Q5** (collision with Track-B task IDs);
+    rule 1 harmonized to "BEFORE or simultaneously with A0"; ARCH-10 tier LOCK
+    added to A7 lane; IND-4 harness-build slice queued (seq 7, export feeds stay
+    operator); ★ARCH-4 (gates ARCH-5's ✓) + annotation; §6 research-side data
+    actions lane bullet (gate A1's full ✓) + [future] C-data pointer; R5-run
+    retagged [now/op] in queue/A5/§9-D-E (operator-run driver per PR #271);
+    costs.yaml staging-satisfies-✓ note; Q-band row added to naming scheme.
+  - Fugu prompt: LOCK-028 pointer §10B→§1; "CLAUDE.md governs on divergence"
+    clause + ls-la extension narrowed to empty/binary files; network tightened
+    to uv sync --frozen only (no ad-hoc installs); hook-coverage honesty
+    (write-scope/guild hooks may not fire on fugu/* — boundaries bind anyway,
+    operator PR review is the enforcement point); PROGRESS spec + ship-rule
+    bullet; band refs B→Q + IND-4-harness added.
+- Deliverables final: plan @ optionsr_logs/INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md
+  (§11 FULL TASK SEQUENCE canonical); fugu briefing @
+  optionsr_logs/FUGU_TRANSITION_PROMPT_2026-07-19.md (v2 auditor-builder,
+  verified). No code/registry/gates/LOCK changes.
+
+### 2026-07-19 (evening, cont.) — docs branch + PR (operator-approved)
+- Committing the SESSION-15 doc set via `docs/institutional-grade-masterplan` →
+  PR for operator squash-merge: renamed plan + stub + fugu v2 briefing +
+  data-sufficiency audit artifact (force-added past .git/info/exclude — closes
+  the ARCH-3 tracked-evidence half) + 4 pointer updates + PROGRESS.md.
+  Loop-owned files (cemetery.parquet, CYCLES_LEDGER.md, EDGE_BACKLOG.md)
+  deliberately EXCLUDED.
