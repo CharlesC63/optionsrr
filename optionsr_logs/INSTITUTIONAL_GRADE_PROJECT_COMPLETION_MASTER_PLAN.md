@@ -135,7 +135,7 @@ edge at the DSR bar?), not just engineering.
 | **Governance / constitution / infra** | **~88–92%** | Institutional-grade: three-group + six-guild allow/deny (machine-mirrored), per-quant charter/write_scope (LOCK-040/041), `@stable_contract`+`mypy --strict` on contracts.py (+ a second strict override on `lib/afml` per pyproject), promote.py-only registry write path, CODEOWNERS, **live main ruleset with 9 required checks**. Residuals hygiene-grade (see §8). |
 | **Data substrate** | **~80–85% landed; INSUFFICIENT-UNTIL-FIXED for the gate** | Core landed + **audited PASS** (DATA_AUDIT_703_2026-07-16, 6 dims/**34 checks**): strikes 2007→2026-06 (12,252 chain-bearing tickers), bars 2016→2026 gap-free, **iv_surface v1** (1,029,518 rows). Forward layers **incomplete**: iv_surface **v2** (deriv-version 3, stall frontier ~411 tickers) + underlying_features (~1,056 of 12,252 chain universe = **8.6%**) jobs **STALLED** — underlying_features status literally `pending-first-derivation`, iv_surface v2 = NOT-YET-DERIVED comment stamp (am-003 resume authorized, un-run); of the free mirrors **only CBOE (`cboe_index`) landed** (sec_master/8-K/FRED/FINRA/Form4/13F = merged code, no operator-run ingest). **Data-sufficiency audit 2026-07-18: INSUFFICIENT-UNTIL-FIXED — quantity ≠ gate-reachability (§12).** |
 | **Research/discovery engine + arming** | **~85–90% built, LIVE** | GATE 4 crossed; launchd `com.optionsrr.research-cycle` loaded, last-exit-0; quant army + campaign_runner + four-metric gate + Board + promotion bridge + loop all built. **DONE-LINE 5 = 1 of ≥3 unattended ticks.** GATE 5 (survivor) **empirical, unproven** (first tick's 3 admits all failed). |
-| **Methodology §1 A–H** | **~70–78%** | 5 of 8 merged **report-only/config-gated non-binding** (A/D/E/F/G). C (binding PBO/CPCV) **HELD for operator LOCK**. B (K_eff/ΔZ) **not built**. H **partial** (replication validator #261 merged; SR-26-2 framework doc unwritten). See §4. |
+| **Methodology §1 A–H** | **~70–78%** | 5 of 8 merged **report-only/config-gated non-binding** (A/D/E/F/G). C (binding PBO/CPCV) **HELD for operator LOCK**. B (K_eff/ΔZ) **not built**. H **doc written** 2026-07-20 (`docs/architecture/model_risk_framework_sr26-2.md`); replication validator #261 merged + wired pre-Board (A2 done). See §4. |
 | **Signals + indicators** | **~80–88% (code-complete)** | 21 clean-room indicators (13 TOS/225 + 8 TSP/112) + price_channels reconcile exactly; all 6 signal sleeves coded. **S-IV (ORATS) fully live** against the lake — **the ONLY research-panel signal sleeve.** The **5 UW sleeves are PAPER/LIVE-side only** (operator ruling 2026-07-19): UW carries ≈2y of partial-endpoint history — never sufficient for, and never an input to, the frozen 2007–2026 research panel; subscription currently canceled, returns at the paper/live phase alongside the live ORATS intraday API (forward-capture accrues from then). **No research milestone waits on UW.** |
 | **Strategy sleeves** | **~25% (by design)** | H0–H3 rosters fixed; **3 of ~16 systems built** (H3 squeeze_ultra, H2 weekly_wires, H2 raf_full — real composite scores, registered). H0/H1 unbuilt (data/source-blocked). By design — the loop generates rule-based campaigns, not hand-built sleeves. |
 | **Paper execution runtime** | **~35% (scaffolding)** | All six ladder nodes (L1 intent → L6 monitor) exist as real, unit-tested components with a hard **paper-only** boundary (LOCK-034 D4). **No orchestrator** wires L1→L6 into a running loop; no e2e ladder test; `state.db` not initialized (an init script exists). **The confirmed NEXT build directive.** |
@@ -297,7 +297,7 @@ missing script first, §8); Monitor-agent drift auto-pause.
 | **E** | Payoff-transport validation (**R5**) | ✅ **merged** (#271), report-only; campaign not yet *run* |
 | **F** | Options-data hygiene / no-arb quote battery | ✅ **merged** (#267 via batch #268) |
 | **G** | Multiple-testing hurdle — Harvey-Liu haircut + Lo serial-corr Sharpe | ✅ **merged** (#264/#263 via batch), report-only |
-| **H** | Model governance / independent validation (SR-26-2) | 🟡 **partial**: replication validator (#261) merged; **written SR-26-2 model-risk framework doc unwritten** |
+| **H** | Model governance / independent validation (SR-26-2) | 🟢 **doc written** `docs/architecture/model_risk_framework_sr26-2.md` (2026-07-20, task A5/C2 — SR 26-2/OCC 2026-13, 3 components, tier inventory, TLoD honesty register, LLM-layer governance, structural residuals); replication validator (#261) merged. Residual: wire replication as pre-Board = A2 `done`. |
 
 The base **LOCK-035** (generated-family multiplicity) is already **ACTIVE** (Board-ratified in
 `decisions/`); the three `_staging/LOCK-035*` **amendment** drafts (R1/R4/R5 treatment) await operator
@@ -575,7 +575,7 @@ A-solidify (parallel to the spine; **none blocks GATE 5, with ONE carve-out: the
   retention verification** · **widen the iv_surface validation past the 2-ticker spot check** · **re-verify the
   R8 no-vendor-endpoint proof (§9-C `[now-verify]`)** · promo-packet **A1 pre-paper memo** additions
   (benchmark/regime/structural-break — the reporting memo, NOT task A1).
-  **✓ =** each named artifact exists: the SR-26-2 doc committed; an R5 campaign report with a Board-visible
+  **✓ =** each named artifact exists: the SR-26-2 doc committed **✅ (`docs/architecture/model_risk_framework_sr26-2.md`, 2026-07-20)**; an R5 campaign report with a Board-visible
   transport verdict (`scripts/run_r5_payoff_transport.py` output); the conftest ignore-list emptied of the 26;
   the 8 hygiene sub-items merged; `config/costs.yaml` cites tastytrade/Alpaca schedules (not IBKR); a
   delist-retention verification memo; the widened iv_surface validation lands in the next P1.5 run.
@@ -627,7 +627,7 @@ C1 → B1 as binding.)
   verbatim text it must complete before ANY paper tier is built (i.e., **before B1**, see the Track-B pre-gate),
   not merely before live enablement. Homed here because Track C owns the broker stack; it fires first.
 - **C2 `[now]` Draft the reserved live-risk LOCK charter** (+ resolve LOCK-029 naming, §8.5) · **author the live
-  risk-cap schema** (caps, daily-loss kill, portfolio correlation limits, exposure) · **SR-26-2 doc** (shared w/ A5).
+  risk-cap schema** (caps, daily-loss kill, portfolio correlation limits, exposure) · **SR-26-2 doc** ✅ (shared w/ A5, `docs/architecture/model_risk_framework_sr26-2.md`).
 - **C3 `[survivor + 30d paper]` (needs B6)** guards live-fired in paper; risk caps/correlation limits **calibrated
   from the real paper record**.
 - **C4 `[LOCK]`** ratify the live-risk LOCK charter; per-strategy SR-26-2 sign-off; **human-signature Board +
@@ -675,7 +675,7 @@ colliding with the Track-B task IDs B1–B5; Q2–Q5 are ∥-safe internally):
 | — | ⏸ | *(A0/A3 = operator; queue continues without waiting)* | |
 | **Q2 — gate-integrity** | 3 | **A1** `[now/data]` ∥ **A1b** | derivations resumed (am-003) → P1.5 PASS · chain-only campaign off the bars floor |
 | | 4 | **A6** `[now→LOCK]` ∥ **A6b** `[now→LOCK]` | `trial_sharpes`→DSR wire + σ_trial measurement + n_study draft · capital-at-risk re-base + HTB filter (config-gated OFF until LOCK) |
-| | 5 | **A5** | SR-26-2 doc · **run R5** `[now/op]` (driver is operator-run per PR #271 — agent prepares, operator executes) · un-park 26 tests · hygiene 8-batch · costs.yaml refresh (staging the LOCK-005 successor draft = the agent's share of the ✓; completes at ratification) · delist verification · iv-validation widening · R8 re-verify · A1-pre-paper-memo additions |
+| | 5 | **A5** | SR-26-2 doc ✅ (`docs/architecture/model_risk_framework_sr26-2.md`) · **run R5** `[now/op]` (driver is operator-run per PR #271 — agent prepares, operator executes) · un-park 26 tests · hygiene 8-batch · costs.yaml refresh (staging the LOCK-005 successor draft = the agent's share of the ✓; completes at ratification) · delist verification · iv-validation widening · R8 re-verify · A1-pre-paper-memo additions |
 | **Q3 — §13 arc closes** | 6 | **ARCH-2, ARCH-5, ARCH-6, ARCH-8, ARCH-9** ∥ (ARCH-7 `done` PR #274 pending merge; **ARCH-3** now `[op]` — audit doc already tracked, residual is operator-only) | pre-commit dispatcher · workflows self-write hole (ARCH-5 push-ruleset leg completes after operator ARCH-4) · SHA-pin actions · secret-scanner widening · ruleset export/drift check |
 | | 7 | **IND-1, IND-2, IND-3, IND-4 (harness build only), IND-6, IND-7, IND-8, IND-9** ∥ | roster-census guard · originals hash-pin · 21/21 frozen pins · parity-harness build (export feeds stay operator-lane) · LOCK-008 cap check · card re-pointing · legacy-freeze import contract · truncation-probe hardening |
 | | 8 | **DATA-4, DATA-5, DATA-9** ∥ | QA cadence · DR runbook + drill (mirror leg now, raw leg after DATA-1) · vendor-schema probe |

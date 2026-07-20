@@ -11167,3 +11167,16 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - Plan (§11 queue + §13) updated: A2/ARCH-7/IND-8 marked `done`; A2 ✓ records the
   fix; PROGRESS note names the NEXT builder items (Q2 A1/A1b→A6/A6b/A5; Q3
   remaining ARCH/IND/DATA). Operator-gated A0 + A3 still owed before loop refuel.
+
+## 2026-07-20 — A5 sub-item: SR-26-2 model-risk framework doc (build/sr26-2-model-risk-doc)
+- Wrote docs/architecture/model_risk_framework_sr26-2.md (task A5 / C2, §9-H).
+  Anchored to SR 26-2 / OCC 2026-13 (supersedes SR 11-7). Contents: narrowed model
+  definition (rule-based primaries + gate = controls, meta-labelers/regime = models,
+  LLM layer out-of-scope); the 3 SR-26-2 components mapped to repo surfaces;
+  trigger-event revalidation table; T1/T2/T3 model inventory (ARCH-10 register);
+  three-lines-of-defense HONESTY register with named failure mode (operator in all
+  three lines; Roussy & Rodrigue 2016/2018); separate LLM-agent governance section;
+  structural residuals named-not-claimed + the outside-capital upgrade trigger;
+  governance/policy/process + an annual self-assessment scorecard.
+- Plan updated: §4-H partial→doc-written; §1-H, A5 ✓, Q2-A5 queue row, §10B-C2 all
+  point to the doc. Docs-only; no code/registry/gates/LOCK change.
