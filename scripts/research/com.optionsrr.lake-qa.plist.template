@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DATA-4 launchd TEMPLATE for the standing research-lake QA cadence.
+  BUILD ARTIFACT ONLY — this file arms NOTHING:
+
+  * It is a TEMPLATE: every __REPO_ROOT__ placeholder must be rendered by
+    scripts/research/arm_lake_qa.sh (operator-only) before launchd sees it.
+  * RunAtLoad is false: bootstrapping fires NO audit at load — the first run
+    is the weekly StartCalendarInterval.
+  * The job runs the SAME repeatable 6-dimension audit as on-demand
+    (scripts/audit_research_lake.py), which is credential-free except its S3
+    manifest/SMV reads and is bounded by the pre-declared read budget
+    (the request/GB read-budget flags) — it HALTS loud rather than overrun.
+  * Each run writes a dated artifact under optionsr_logs/audits/
+    (DATA_AUDIT_703_<as_of>/report.md + json) — the DATA-4 acceptance target.
+
+  This is the SCHEDULED monitoring cadence (SR 26-2 ongoing monitoring). It is
+  DISTINCT from the event-driven §9-A P1.5 re-run that fires on an EXPANDED
+  substrate; this one runs on the clock regardless, so silent lake regressions
+  surface within a week instead of at the next campaign.
+
+  launchd, NEVER cron: launchd fires a missed weekly event on wake (laptop-proof
+  against sleep) and /usr/bin/caffeinate -i prevents idle sleep mid-audit.
+  Secrets are NOT in this file: AWS credentials resolve from the operator's
+  environment/profile in-process.
+
+  Disarm:  scripts/research/arm_lake_qa.sh disarm
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optionsrr.lake-qa</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/caffeinate</string>
+        <string>-i</string>
+        <string>__REPO_ROOT__/.venv/bin/python</string>
+        <string>__REPO_ROOT__/scripts/audit_research_lake.py</string>
+        <string>--dimensions</string>
+        <string>all</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO_ROOT__</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>__REPO_ROOT__/src</string>
+        <key>AWS_MAX_ATTEMPTS</key>
+        <string>10</string>
+        <key>AWS_RETRY_MODE</key>
+        <string>adaptive</string>
+    </dict>
+    <!-- Weekly cadence: Sunday (Weekday 0) 20:00 local, after the week's EOD
+         data is closed. launchd fires a missed event on wake instead of
+         silently skipping it. Adjust the cadence in this template + re-arm. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key>
+        <integer>0</integer>
+        <key>Hour</key>
+        <integer>20</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>__REPO_ROOT__/optionsr_logs/research/launchd/lake-qa.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>__REPO_ROOT__/optionsr_logs/research/launchd/lake-qa.err.log</string>
+</dict>
+</plist>
