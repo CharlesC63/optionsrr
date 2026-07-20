@@ -474,7 +474,7 @@ Buildable **ahead** of a survivor:
 
 ### 10B — tastytrade **LIVE** path (Phase L / Track 3) — *~5% arc; adapter COMPLETE, live path absent, HUMAN-GATED end to end*
 - `done`: cert-sandbox hard boundary (un-bypassable `_assert_cert`), SDK `is_test` cross-validation, `BrokerAdapter`
-  `@stable_contract`, banned-imports guard (ib_insync/ib_async/polygon/thetadata).
+  `@stable_contract`, banned-imports guard (ib_insync/ib_async/polygon/thetadata) — now ENFORCED by `tests/test_retired_vendor_imports_banned.py` in the required `pytest` check (#286), no longer doctrine-only.
 - `[now]` (no survivor needed): **httpx≥0.28 data-stack unification** — the LOCK-029 D3 **hard-ordering gate** that
   nothing live/paper/second-broker may overtake · **draft the reserved live-risk LOCK charter** + resolve the LOCK-029
   naming drift (§8.5) · **author the live risk-cap schema** (per-position/max-contract caps, daily-loss kill, portfolio
@@ -651,11 +651,12 @@ Every task ID resolves to its full definition (scope + ✓-criterion) in §11 Tr
 
 > **SESSION-15 END (2026-07-20): see `optionsr_logs/SESSION_HANDOFF_2026-07-20.md` for the full delta + the DECIDED IND-9 spec.** Also merged direct: SR-26-2 doc (#277), IND-2 (#278), ARCH-8 (#279).
 >
+> **SESSION-16 (2026-07-20): 6 PRs merged to `main`** — IND-9 (#281), ARCH-6 (#282), ARCH-9 (#283), IND-3 (#284), DATA-4 build (#285), + the §10B banned-imports guard (#286, from the complete audit). A full project audit (2026-07-20, 18 agents) verdict = **on-correct-path, yes-with-caveats**; this commit syncs the plan to that audit (status flips + drift fixes). Still operator-owed and unchanged: **A0** (credits + ceiling ≥~$102 + reload) · **A3** (R1 stance) · push the 6 loop-trial commits.
+>
 > **PROGRESS (2026-07-20, fugu build round 1 — all merged to `main`):** ✅ **A2** `done` (#273 — replication
 > pre-Board wire + §9-F dry-run packet + the provenance-against-pinned-commit **fix** so survivors aren't all
 > parked) · ✅ **ARCH-7** `done` (#274) · ✅ **IND-8** `done` (#275). **NEXT for the builder:** Q2 = **A1/A1b**
-> (needs the operator data actions in §6) then **A6/A6b/A5**; Q3 remaining = **ARCH-2, ARCH-5, ARCH-6, ARCH-8,
-> ARCH-9, IND-1, IND-2, IND-3, IND-6, IND-7, IND-9, DATA-4, DATA-5, DATA-9, ARCH-10**. Still operator-gated and
+> (needs the operator data actions in §6) then **A6/A6b/A5**; Q3 remaining (after SESSION-16) = **ARCH-2, ARCH-5, IND-1, IND-6, IND-7, DATA-5, DATA-9, ARCH-10**. Still operator-gated and
 > unchanged: **A0** (credits + ceiling ≥~$102) and **A3** (R1 stance) must both land before the loop refuels —
 > A2 being `done` satisfies the code half of rule 1, the A3 ruling is still owed.
 
@@ -795,7 +796,7 @@ validation framework itself annually.
 ### 13-ARCH — Architecture / governance platform (the repo's strongest arc; ~88–92% per §1)
 
 **Already institutional** (`done`, evidence — this is the bar the other arcs are being raised to):
-- `done` **One-way import chain enforced at merge, not convention:** 8 grimp contracts — three-groups layers
+- `done` **One-way import chain enforced at merge, not convention:** 9 grimp contracts (9th = the IND-8 legacy-freeze `forbidden` contract, #275) — three-groups layers
   (`pyproject.toml:180-190`), sleeve mutual-independence (`:196-211`), dashboard read-only wall with the
   residual honestly annotated in-line (`:287-295`), UW-free research wall (`:315-340`) — merge-blocking via
   the required `import_linter` check (`.github/workflows/import_linter.yml:37`).
@@ -860,7 +861,7 @@ validation framework itself annually.
   push-ruleset coverage of `/.github/workflows/**`; the parity test itself stays §8.7/A5.
   **✓ =** CODEOWNERS and the push ruleset cover workflows; the §8.7 test (landed via A5) fails on any
   YAML-only glob.
-- **ARCH-6 `[now]` SHA-pin third-party GitHub Actions.** All 34 `uses:` refs are tag-pinned
+- **ARCH-6 `done` (#282, 2026-07-20) SHA-pin third-party GitHub Actions.** (+ CI regression guard `tests/test_actions_sha_pinned.py`) All 34 `uses:` refs are tag-pinned
   (checkout@v4 ×21, setup-uv@v3 ×6, setup-python@v5 ×4, upload-artifact@v4 ×2, github-script@v7 ×1) — a
   compromised tag executes inside the CI that guards the registry and the LOCK ledger. (rubric
   #34/#71-adjacent supply chain; RTS 6 Art 18 compensating control)
@@ -875,7 +876,7 @@ validation framework itself annually.
   scanner cannot detect; no `ghp_`/`github_pat_`, no high-entropy fallback, no gitleaks-class history scan.
   (RTS 6 Art 18 compensating control — the pen-test residual is registered in ARCH-S2/DATA-S1)
   **✓ =** patterns cover every credential family the repo actually handles + a green history-scan job exists.
-- **ARCH-9 `[now]` Machine-readable governance-state export + drift check.** The ruleset is documented only
+- **ARCH-9 `done` (#283, 2026-07-20) Machine-readable governance-state export + drift check.** (`docs/architecture/rulesets/main-protection.json` + `scripts/ci/check_ruleset_drift.py`) The ruleset is documented only
   as prose that is ALREADY one edit stale (`promotion_flow.md:98` says "8 contexts"; live = 9). Commit a
   canonical ruleset JSON export + a small `gh api` diff script (session-start or scheduled) — ruleset drift
   detected the way allowlist drift already is. (DR of governance state)
@@ -956,9 +957,10 @@ validation framework itself annually.
   (`infra/lifecycle/optionsrr_lake_lifecycle.json`; `scripts/apply_lake_lifecycle.py:36-52`) — one operator
   run. (Cost, not integrity: noncurrent versions accumulate unboundedly.)
   **✓ =** the live bucket returns the LOCK-045 lifecycle configuration.
-- **DATA-4 `[now]` Stand up the QA cadence.** The 34-check audit is repeatable but scheduled NOWHERE
-  (four-probed: no workflow, no launchd job, crontab migrated away, the loop never invokes it). Build a
-  scheduled or post-top-up-triggered wrapper — the read-budget guard already caps spend. (SR 26-2 ongoing
+- **DATA-4 `done`-build (#285, 2026-07-20) · `[op]` arm. Stand up the QA cadence.** The 34-check audit is repeatable but scheduled NOWHERE
+  (four-probed at plan time). The launchd cadence is now BUILT (#285: `com.optionsrr.lake-qa.plist.template`
+  + `arm_lake_qa.sh` + a structural test); the read-budget guard already caps spend. **Operator `arm` +
+  first cadence run remain** ([op]). (SR 26-2 ongoing
   monitoring; distinct from §9-A's event-driven P1.5 re-run on the EXPANDED substrate)
   **✓ =** a scheduler entry or loop phase invokes `audit_research_lake` on a declared cadence and each run's
   artifact lands under `optionsr_logs/audits/`.
@@ -1042,7 +1044,7 @@ validation framework itself annually.
   fails on a silent edit, a new unpinned originals file, or a stale manifest entry. Non-vacuous (planted-drift
   proven).
   **✓ =** a sha256 manifest covers the originals files + a CI check fails on any edit. ✅
-- **IND-3 `[now]` Extend frozen-output pins 2/21 → 21/21.** Only the two touched indicators carry
+- **IND-3 `done` (#284, 2026-07-20) Extend frozen-output pins 2/21 → 21/21.** (`tests/indicators/test_output_regression_pins.py` + 21 fixtures; verified byte-identical on Linux CI) Only the two touched indicators carry
   generation-pinned fixtures (`tests/indicators/tos/fixtures/`); the other 11 TOS + 8 TSP rely on
   unit/spec/golden tests — subtle numeric refactor drift would not be byte-caught. Mechanical.
   (#34/#71-adjacent)
@@ -1079,11 +1081,11 @@ validation framework itself annually.
   agents.research + signals + v2 sleeves H0–H3; `sleeves.A`/`_base`/`regime_axes` correctly excluded);
   non-vacuous (planted violation breaks it) and non-breaking (baseline 9 kept / 0 broken).
   **✓ =** the forbidden contract is in `pyproject.toml` importlinter and a violating import fails CI. ✅
-- **IND-9 `[now]` Harden the truncation probe — DECIDED + spec'd in `optionsr_logs/SESSION_HANDOFF_2026-07-20.md`.** The hardening surfaced that SwingLevels `swing_high_pivot`/`swing_low_pivot` are documented hindsight repaint markers (not features; 0 OTHER sub-parts repaint — verified); resolution: exclude those 2 from the causal assertion + dense 2-frame probe for the rest + pin their repaint-by-design. ORIGINAL note: Sound + non-vacuous, but samples 4 fixed cuts on one
+- **IND-9 `done` (#281, 2026-07-20) Harden the truncation probe — DECIDED + spec'd in `optionsr_logs/SESSION_HANDOFF_2026-07-20.md`.** The hardening surfaced that SwingLevels `swing_high_pivot`/`swing_low_pivot` are documented hindsight repaint markers (not features; 0 OTHER sub-parts repaint — verified); resolution: exclude those 2 from the causal assertion + dense 2-frame probe for the rest + pin their repaint-by-design. ORIGINAL note: Sound + non-vacuous, but samples 4 fixed cuts on one
   900-bar synthetic frame at TOL 1e-6 (`test_truncation_invariance.py:32-34`) — randomized/denser cuts + a
   second regime frame raise detection power against look-ahead manifesting only at unsampled horizons.
   (#26-adjacent power/Type-II)
-  **✓ =** the probe samples randomized cuts across ≥2 regime frames and the planted-look-ahead self-test
+  **✓ =** the probe samples deterministic, CI-reproducible dense cuts (~15 across 300→N-1) over ≥2 regime frames, comparing the WHOLE [0..t] overlap (not just the cut bar), and the planted-look-ahead self-test
   still trips.
 
 **`[structural]` register:**
