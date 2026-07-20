@@ -11121,3 +11121,12 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - LOCKs referenced: none touched. `uv lock --check` = "Resolved 175 packages" (lockfile already consistent, so `--frozen` is safe and cannot break CI).
 - Ship-rule status: no sleeve tested/promoted; no registry, gates.py, or decisions/** change.
 - Open questions: none. Disjoint write set from fugu/A2 (PR #273).
+
+## 2026-07-20 — fugu/IND-8-legacy-freeze-import-contract
+- Task: IND-8 (§13-IND) — enforce the legacy-indicator freeze at the import graph. `catalog.md:12-14` and `src/optionsr/indicators/__init__.py:1-16` declare the OptionsR ThinkScript-family ports "superseded and frozen ... Do not import in new code", but no import-linter contract enforced it.
+- Files touched: `pyproject.toml` (new `[[tool.importlinter.contracts]]` "Frozen legacy indicator ports are dead-campaign-only (IND-8)"), `PROGRESS.md`.
+- Design: `forbidden` contract. source_modules = clean-room tos/tsp/price_channels layers + agents.research + signals + v2 sleeves H0-H3; forbidden_modules = the 9 frozen ThinkScript-family roots (b3_ensemble, ema_fib_stack, hi_lo_pro, momentum_continuation, quant_pivots, ready_aim_fire, reversal_signals, squeeze_ultra, ten_x_bars). `sleeves.A` (chartered dead-campaign consumer) is intentionally excluded from source scope; `_base`/`disp`/`s_skew`/`ts_vrp`/`regime_axes` are canonical and not forbidden.
+- ✓-criterion: (1) contract present in pyproject importlinter; (2) a violating import fails CI — proven by planting `tos/squeeze_ultra.py -> indicators.squeeze_ultra` and observing `lint-imports` break the IND-8 contract, then reverting. Baseline: 9 contracts kept, 0 broken.
+- LOCKs referenced: none touched. No registry/gates.py/decisions change.
+- Ship-rule status: no sleeve tested/promoted.
+- Open questions: none. Disjoint write set from fugu/A2 (#273) and fugu/ARCH-7 (#274).
