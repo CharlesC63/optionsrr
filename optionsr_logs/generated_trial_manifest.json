@@ -53,8 +53,17 @@
       "n_campaigns": 6,
       "n_configurations": 23,
       "ts": "2026-07-18T08:39:44Z"
+    },
+    {
+      "correlation_id": "CAMP-9159cf1c124148be",
+      "edge_id": "GEN-hvregime-longput-etf-01",
+      "git_commit": "991fe86028802ef539d6206d422db93560894a21",
+      "grid_size": 4,
+      "n_campaigns": 7,
+      "n_configurations": 27,
+      "ts": "2026-07-21T01:38:29Z"
     }
   ],
-  "n_campaigns": 6,
-  "n_configurations": 23
+  "n_campaigns": 7,
+  "n_configurations": 27
 }
