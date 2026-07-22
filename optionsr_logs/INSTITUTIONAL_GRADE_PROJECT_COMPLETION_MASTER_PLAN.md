@@ -499,6 +499,13 @@ extensions (LOCK-029 D8).
 
 ## 11. EXECUTION ORDER — the properly-sequenced path to institutional-grade completion
 
+> **⛔ SESSION-17 (2026-07-22) — THE LOOP IS HARD-PAUSED; the near-term critical path is the
+> DATA FOUNDATION REBUILD in §12A (DF-1…DF-6), NOT this queue.** SESSION-16 proved the loop is
+> idea-rich but data-starved (every campaign BLOCKED-ON-DATA/UNDERPOWERED). Do the §12A data-foundation
+> sequence — purge the false-negative cache, ORATS 39/39 re-transcode, realized-vol/volume unblock,
+> and IND-10 (indicators→lake as discovery features) — BEFORE resuming/refuelling the loop. The Q3
+> arc-closure items below stay ∥-available.
+
 Three tracks run in parallel (A research, B paper, C live), each internally ordered; cross-track dependencies
 are called out. **Empirical gates** (a survivor; a clean paper record) are *outcomes, not tasks* — they cannot be
 forced. **Structural residuals** (§5) are out of scope for code. Tags as §3/§9/§10.
@@ -743,6 +750,75 @@ table's own frame.)*
 **Softened by the audit:** execution costs ARE charged in-gate conservatively (2-leg far-touch + fees +
 spread-stress past full quoted spread) — the "no cost gauntlet" worry was overstated.
 **Irrelevant to every row above:** Unusual Whales (operator ruling 2026-07-19 — paper/live-side only; §6, Track C-data).
+
+---
+
+## 12A. DATA FOUNDATION REBUILD — the gate to resuming the loop (SESSION-17, 2026-07-22)
+
+**Why this section exists.** SESSION-16 refueled the research loop; it ran ~17 hrs / ~$150 and generated 4
+high-quality, mechanism-grounded hypotheses — but **every campaign returned BLOCKED-ON-DATA or UNDERPOWERED**
+(0 gate verdicts, 0 survivors, 0 cemetery deaths). The loop is **idea-rich and data-starved.** An 11-agent
+lake-confirmation audit (2026-07-22, registry-claim vs actual-S3 vs reader-loadable, adversarially verified)
+mapped exactly what the lake has vs what the campaigns need, and the operator issued three build directives.
+**The loop is HARD-PAUSED** (`optionsr_logs/research/KILL` dropped + `launchctl bootout` of
+`com.optionsrr.research-cycle`) and must NOT resume until **DF-1…DF-4** land. Standing caveat (unchanged from
+§12): *"the loop running ≠ a survivor is coming"* — this rebuild makes the research HONEST on data we already
+own; it does not promise an edge.
+
+**Lake confirmation results:**
+
+| Dataset | Reality | Gap |
+|---|---|---|
+| Massive **stocks** bars | ✅ PRESENT — all source cols (OHLC + `volume` + `transactions`), 2016-07→2026-07, ~23,452 tickers | none |
+| Massive **indices** | ✅ PRESENT — `day_aggs` (OHLC; indices have no volume) + `minute_aggs` 2025-26 | none |
+| ORATS **strikes** | ✅ coverage-complete 2007-2026 (manifest matches to the row) BUT only **14 of 39** columns transcoded | 25 dropped fields (`smoothSmvVol`, `extVol`, IV bid/ask, rates, theos, `stkPx`) — **recoverable from the LOCAL 169 GB bulk, no API** |
+| **iv_surface** v1 | ✅ PRESENT + validation-PASSED, full 12,252 tickers | v2 vol family only an `A*`-prefix sliver |
+| **underlying_features** (hv / dollar-vol) | ⚠️ PARTIAL — 1,000/12,252 tickers derived 2026-07-17 (registry says "pending" = stale) | 11,252 tickers absent; cross-section non-canonical |
+| **hvs** (realized vol) + **dailies** (volume) | ❌ MISSING from S3 — only a stale **SPY-only** local cache | **the binding blocker.** NOT in the ORATS Strikes bulk (separate datasets) → derive from Massive bars |
+| **21 clean-room indicators** | ❌ NOT in the lake; the research loop cannot see them | operator directive: materialize as **discovery** features |
+
+**The live trap:** the stale SPY-only `data/cache/orats_lake` lets ETF/index campaigns "run" degenerately off
+one warm ticker (CAMP-9159 fired 150 unconditional long-puts, pre-gate Sharpe −1.07) while single-name
+campaigns block cleanly → **the loop currently produces FALSE NEGATIVES, not honest blocks.** Purge/gate first.
+
+**Signal-layer reality (informs why this matters):** of the 6 signal sleeves, only **S-IV** (ORATS/IV-surface)
+is backtestable against the lake; the other 5 (S-FLOW/S-GEX/S-NETP/S-DP/S-SM) are **Unusual-Whales
+capture-dependent** (no historical API) — **set aside by operator, 2026-07-22**, a forward-only paper-phase
+build. So near-term signal DISCOVERY = **S-IV data-features + the 21 indicators**, over owned data only.
+
+**Operator directives (2026-07-22):** (1) recover **all 39** ORATS Strikes columns; (2) confirm Massive
+stocks+indices carry all columns (✅ verified complete); (3) **add the 21 indicators into the lake** as
+loop-visible discovery features.
+
+### DATA FOUNDATION TASK SEQUENCE — the loop stays paused until DF-4
+
+| # | Task | Owner | What lands |
+|---|---|---|---|
+| **DF-0** | `done` Hard-pause the loop | agent | KILL flag + `launchctl bootout`; zero credit burn on the bad-data state |
+| **DF-1** | Kill the stale-cache trap + honest data-gate | **agent** | purge/ignore `data/cache/orats_lake`; a preflight that **BLOCKS** any campaign whose trigger dataset is not materialized in S3 (ends false negatives immediately) |
+| **DF-2** | ORATS Strikes **39/39** re-transcode | **agent build → operator S3 write** | widen the transcode to keep all 39 ORATS columns from the **local bulk** (no API) — recovers `smoothSmvVol`, `extVol`, IV bid/ask as signal material; re-upload; update `config/data_coverage.yaml` |
+| **DF-3** | Realized-vol + volume unblock (**binding**) | **agent build → operator run** | (a) finish `underlying_features` full-roster derivation from Massive bars (`hv_20d`/`hv_60d`/`dollar_vol`) — `derive_underlying_features.py`, v=2, operator-run (needs corpactions + budget ceilings); (b) rewire the ETF-volume campaign to Massive `volume` (already in lake) |
+| **DF-4** | **IND-10** — materialize the 21 indicators into the lake | **agent build → charter LOCK** | (a) PIT-safe pipeline computes the 337 sub-parts (13 TOS/225 + 8 TSP/112) per (ticker, date) from Massive bars → a versioned derived layer (clean: indicators are already causal (IND-9) + regression-pinned (IND-3)); (b) register the sub-parts in the hypothesis-generator feature catalog so the loop mines them; (c) **widen the n_study / DSR multiplicity accounting** (the gate must penalize the enlarged search space — ties to A6/σ_trial); (d) **LOCK**: promote indicators from confirmation-only (LOCK-034 D2) to **discovery-eligible** |
+| **DF-5** | Registry reconciliation | **agent** | fix `data_coverage.yaml` drift: `underlying_features` pending→partial, `iv_surface` v2 stale, add `hvs`/`dailies`/indicator vocabulary, bars ticker-count/coverage-end stamps |
+| **DF-6** | Resume the loop | **operator** | ONLY after DF-1…DF-4: remove KILL, `launchctl bootstrap`, refuel credits + raise ceiling → the loop mines S-IV data-features **and** indicator-features on the full, correct lake |
+
+**Sequencing.** DF-1 immediately (stops false negatives). DF-2 ∥ DF-3 ∥ DF-4 are agent-build in parallel;
+their operator steps (the S3 uploads, the `underlying_features` derivation, the IND-10 charter LOCK) gate DF-6.
+DF-5 anytime. DF-6 last.
+
+**Owner-split honesty.** The agent builds + validates every transcode / derivation pipeline / gate; the
+**operator** runs the S3 writes (lake write path is operator-only per LOCK-040), the `underlying_features`
+derivation (operator-run + corpactions + budget), and ratifies the IND-10 charter LOCK. **No ORATS or UW
+subscription is required for any of DF-1…DF-6** — everything comes from data already on disk / in S3.
+
+**Relationship to the existing task IDs.** DF-2 supersedes the "strikes forward-freshness top-up" note (adds
+field-completeness); DF-3 is the concrete form of **A1** (feature derivation) + the §12 row-1/row-6 (σ_trial /
+stalled features) unblock; DF-4 is the new **IND-10**; DF-1/DF-5 are new data-integrity guards. The §11 AGENT
+BUILD QUEUE is superseded near-term by this sequence: **the loop is paused, so DF-1…DF-6 is the critical path**
+until the lake is testable; the Q3 arc-closure items (ARCH-2, IND-1/6/7, ARCH-10) remain ∥-available agent work.
+
+---
+
 
 ---
 
