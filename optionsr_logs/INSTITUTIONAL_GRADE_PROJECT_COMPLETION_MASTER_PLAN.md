@@ -797,10 +797,10 @@ loop-visible discovery features.
 | **DF-0** | `done` Hard-pause the loop | agent | KILL flag + `launchctl bootout`; zero credit burn on the bad-data state |
 | **DF-1** | Kill the stale-cache trap + honest data-gate | **agent** | purge/ignore `data/cache/orats_lake`; a preflight that **BLOCKS** any campaign whose trigger dataset is not materialized in S3 (ends false negatives immediately) |
 | **DF-2** | ORATS Strikes **39/39** re-transcode | **agent build → operator S3 write** | widen the transcode to keep all 39 ORATS columns from the **local bulk** (no API) — recovers `smoothSmvVol`, `extVol`, IV bid/ask as signal material; re-upload; update `config/data_coverage.yaml` |
-| **DF-3** | Realized-vol + volume unblock (**binding**) | **agent build → operator run** | (a) finish `underlying_features` full-roster derivation from Massive bars (`hv_20d`/`hv_60d`/`dollar_vol`) — `derive_underlying_features.py`, v=2, operator-run (needs corpactions + budget ceilings); (b) rewire the ETF-volume campaign to Massive `volume` (already in lake) |
-| **DF-4** | **IND-10** — materialize the 21 indicators into the lake | **agent build → charter LOCK** | (a) PIT-safe pipeline computes the 337 sub-parts (13 TOS/225 + 8 TSP/112) per (ticker, date) from Massive bars → a versioned derived layer (clean: indicators are already causal (IND-9) + regression-pinned (IND-3)); (b) register the sub-parts in the hypothesis-generator feature catalog so the loop mines them; (c) **widen the n_study / DSR multiplicity accounting** (the gate must penalize the enlarged search space — ties to A6/σ_trial); (d) **LOCK**: promote indicators from confirmation-only (LOCK-034 D2) to **discovery-eligible** |
+| **DF-3** | Realized-vol + volume unblock (**binding**) | **agent build → operator run** | (a) finish `underlying_features` full-roster derivation from Massive bars — compute `hv_20d`/`hv_60d` BOTH close-to-close (ORATS-convention parity) **AND range-based (Yang-Zhang, optionally Garman-Klass)** from the same Massive OHLC (~5-7x precision, removes the errors-in-variables attenuation on every vol-regime feature — Fable audit R4 / Molnár 2012); `derive_underlying_features.py`, v=2, operator-run (needs corpactions + budget ceilings); (b) rewire the ETF-volume campaign to Massive `volume` (already in lake) |
+| **DF-4** | **IND-10** — materialize the 21 indicators into the lake | **agent build → charter LOCK** | (a) PIT-safe pipeline computes the 337 sub-parts (13 TOS/225 + 8 TSP/112) per (ticker, date) from Massive bars → a versioned derived layer (clean: indicators are already causal (IND-9) + regression-pinned (IND-3)); (b) register the sub-parts in the hypothesis-generator feature catalog so the loop mines them; (c) **multiplicity control (Fable audit R1/R7):** pre-register the 337 sub-parts' feature **taxonomy** (21 clusters + declared families), estimate **K_eff** by correlation-clustering (López de Prado–Lewis 2019), **wire `trial_sharpes`** (`gates.py:473/565`, currently inert → σ_SR reflects cross-trial dispersion, not just noise), publish BOTH the raw cumulative-configuration floor AND K_eff with every gate verdict; (d) **finite discovery budget:** minBTL exceeds the **10y bars panel at ~1,000 cumulative configurations** (SR\*=1.0) → ration indicator-family grids, aim the widest searches at the **19.47y chain panel** (S1b, ~10^5-config headroom), not the 10y panel; (e) **LOCK**: promote indicators confirmation-only (LOCK-034 D2) → **discovery-eligible** — record any deviation from these conditions IN the LOCK |
 | **DF-5** | Registry reconciliation | **agent** | fix `data_coverage.yaml` drift: `underlying_features` pending→partial, `iv_surface` v2 stale, add `hvs`/`dailies`/indicator vocabulary, bars ticker-count/coverage-end stamps |
-| **DF-6** | Resume the loop | **operator** | ONLY after DF-1…DF-4: remove KILL, `launchctl bootstrap`, refuel credits + raise ceiling → the loop mines S-IV data-features **and** indicator-features on the full, correct lake |
+| **DF-6** | Resume the loop | **operator** | ONLY after DF-1…DF-4 **AND the statistical guards bind (Fable audit R1 — preconditions, not parallel work):** **A3** R1-falsification ruled **binding**; **R4** LLM-look-ahead flags **ON** (generated + indicator-feature campaigns); the **A6 minimum slice** (`trial_sharpes` wired + σ_trial measured on the first ~100 clustered trials + K_eff built + n_study hybrid-floor policy ruled); **DU-4** delisted-underlier retention verified (Massive bar histories include delisted tickers — bars-derived features are where survivorship bias bites). THEN remove KILL, `launchctl bootstrap`, refuel + raise ceiling. Opening the 337-feature search before these bind is how false discoveries are manufactured |
 
 **Sequencing.** DF-1 immediately (stops false negatives). DF-2 ∥ DF-3 ∥ DF-4 are agent-build in parallel;
 their operator steps (the S3 uploads, the `underlying_features` derivation, the IND-10 charter LOCK) gate DF-6.
@@ -816,6 +816,33 @@ field-completeness); DF-3 is the concrete form of **A1** (feature derivation) + 
 stalled features) unblock; DF-4 is the new **IND-10**; DF-1/DF-5 are new data-integrity guards. The §11 AGENT
 BUILD QUEUE is superseded near-term by this sequence: **the loop is paused, so DF-1…DF-6 is the critical path**
 until the lake is testable; the Q3 arc-closure items (ARCH-2, IND-1/6/7, ARCH-10) remain ∥-available agent work.
+
+### §12A audit conditions — Fable 5 independent review (2026-07-22): SOUND-WITH-CONDITIONS
+
+An independent Fable-5 institutional audit (full report:
+`optionsr_logs/audits/FABLE5_DATA_FOUNDATION_AUDIT_2026-07-22.md`; 39 peer-reviewed/preprint citations via
+Consensus + alphaXiv) verdicts the sequence **SOUND-WITH-CONDITIONS**. Binding conditions are folded into
+DF-3/DF-4/DF-6 above; the substance:
+
+- **The multiplicity/look-ahead controls are DF-6 PRECONDITIONS, not parallel work** (audit risk #1).
+  `trial_sharpes` is coded-but-inert (`gates.py:473/565`) → the gate currently assumes trials differ ONLY
+  by noise, which an LLM mining 337 heterogeneous features violates. **A3** (R1 binding), **R4** (LLM
+  look-ahead ON), and the **A6** σ_trial/K_eff slice must bind before the loop reopens.
+- **The discovery budget is FINITE.** From the repo's own `minbtl.py`, minBTL exceeds the 10y bars panel
+  at ~1,000 cumulative configurations (SR\*=1.0) — DF-4 is a rationed budget; point the widest indicator
+  searches at the 19.47y chain panel.
+- **Range-based realized vol** (Yang-Zhang / Garman-Klass) in DF-3 — free ~5-7x precision from OHLC already
+  in the lake; removes an attenuation bias from every vol-regime feature.
+- **DU-4 (delisted-underlier retention)** is a precondition for indicator-family campaigns — bars-derived
+  features are exactly where survivorship bias bites (short-premium payoffs worst).
+- **Payoff-transport (R5) still open:** the VRP/gamma evidence is delta-hedged/straddle/variance-swap; the
+  literature is SILENT on the defined-risk verticals/condors the fund trades — R5 is the only closer.
+
+**Validated by the audit (unchanged, load-bearing):** the DSR/minBTL implementation is faithful
+(Bailey–López de Prado, checked line-by-line); the prereg / no-look-ahead apparatus EXCEEDS most published
+practice; **"expect a survivor: NO" is correctly calibrated** — arguably the only defensible prior given the
+replication/decay literature. The plan is directionally right and honest; the fix is **sequencing** (enforce
+the named guards before opening the search), not redesign.
 
 ---
 
