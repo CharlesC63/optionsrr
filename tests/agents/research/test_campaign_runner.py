@@ -361,3 +361,95 @@ def test_price_discovery_panel_is_additive_and_run_unchanged(tmp_path: Path) -> 
     ]
     # The panel's net_pnl matches run()'s discovery series (same priced events).
     assert sorted(float(x) for x in panel["net_pnl"].to_numpy()) == sorted(baseline.net_pnls)
+
+
+# --- DF-1 (§12A): the honest S3-materialisation data-gate --------------------
+#
+# The SESSION-16 false negative: the stale SPY-warm data/cache/orats_lake let an
+# ETF/index campaign "run" degenerately off SPY's one cached partition (CAMP-9159,
+# 150 unconditional trades) while the lake itself was empty for that dataset.
+# These tests pin that the gate now BLOCKS on S3 absence regardless of the warm
+# loader, and — critically — that the gate is the load-bearing cause (the control
+# runs the very same warm loader when the gate confirms materialisation).
+
+
+def test_unmaterialized_trigger_dataset_is_blocked_even_with_warm_loader(tmp_path: Path) -> None:
+    runner = _make_runner(
+        # iv_loader still returns SPY data (the stale warm cache)...
+        iv_loader=_fake_iv_loader_factory(),
+        # ...but S3 has nothing for this dataset (the hvs/dailies-style absence).
+        dataset_materialized=lambda _dataset: False,
+        artifact_dir=tmp_path / "art",
+    )
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.status == "blocked_on_data"
+    assert result.net_pnls == []
+    assert "S3 research lake" in result.blocked_reason
+    assert "DF-1" in result.blocked_reason
+
+
+def test_materialized_trigger_dataset_runs_the_same_warm_loader(tmp_path: Path) -> None:
+    # Control for the trap test: SAME warm loader, but the gate confirms S3
+    # materialisation -> the campaign runs. Proves the GATE (not the loader) is
+    # what blocks the unmaterialised case above (non-vacuous regression guard).
+    runner = _make_runner(
+        iv_loader=_fake_iv_loader_factory(),
+        dataset_materialized=lambda _dataset: True,
+        artifact_dir=tmp_path / "art",
+    )
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.status == "ok"
+    assert len(result.net_pnls) == 3
+
+
+def test_default_data_gate_reuses_injected_loader_offline(tmp_path: Path) -> None:
+    # With no explicit dataset_materialized, the default probe reuses the injected
+    # iv_loader (SPY warm) -> materialised -> runs. Keeps every existing hermetic
+    # test offline and unchanged (no real S3 read in CI).
+    runner = _make_runner(artifact_dir=tmp_path / "art")  # only iv_loader injected
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.status == "ok"
+
+
+def test_cache_bypassing_probe_loader_passes_cache_dir_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The production probe loader reads S3 with the local cache BYPASSED — the
+    # "ignore data/cache/orats_lake" half of DF-1. Pin cache_dir=None at the seam.
+    from optionsr.agents.research import campaign_runner as cr
+
+    captured: dict[str, object] = {}
+
+    def _fake_load_iv(
+        ticker: str, dataset: str, *, start: dt.date, end: dt.date, cache_dir: object, **_kw: object
+    ) -> pd.DataFrame:
+        captured["cache_dir"] = cache_dir
+        captured["ticker"] = ticker
+        return pd.DataFrame(columns=["trade_date"])
+
+    monkeypatch.setattr("optionsr.data.orats_lake.load_iv", _fake_load_iv)
+    cr._cache_bypassing_iv_loader("SPY", "hvs", start=dt.date(2023, 1, 1), end=dt.date(2023, 2, 1))
+    assert captured["cache_dir"] is None
+    assert captured["ticker"] == "SPY"
+
+
+def test_data_gate_probe_uses_full_span_for_injected_loader(tmp_path: Path) -> None:
+    # The default probe reuses the injected loader over the FULL campaign span
+    # (what _build_triggers queries), NOT a narrow recent slice. A window-sensitive
+    # fixture serving data only EARLY in discovery (outside a 62-day recent slice)
+    # must therefore still pass the gate and RUN — a narrow-slice probe would have
+    # falsely blocked it. Pins the fix for the leakage-probe fixture shape.
+    col = "iv_pctile_1y"
+
+    def _early_only_loader(
+        ticker: str, dataset: str, *, start: dt.date, end: dt.date
+    ) -> pd.DataFrame:
+        # Serves SYN-style early data only when the query window includes 2023-02-01.
+        if ticker != "SPY" or not (start <= dt.date(2023, 2, 1) <= end):
+            return pd.DataFrame(columns=["trade_date", col])
+        rows = [("2023-02-01", 96.0), ("2023-03-01", 97.0), ("2023-08-01", 99.0)]
+        return pd.DataFrame({"trade_date": [r[0] for r in rows], col: [r[1] for r in rows]})
+
+    runner = _make_runner(iv_loader=_early_only_loader, artifact_dir=tmp_path / "art")
+    result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
+    assert result.status == "ok"  # gate saw the early data via the full-span probe
