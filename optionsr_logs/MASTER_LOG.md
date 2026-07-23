@@ -1555,3 +1555,30 @@ control + charter LOCK) remain agent-build; DF-5 registry reconciliation (incl. 
 
 **Hypotheses in queue:** unchanged — loop HARD-PAUSED. `GEN-hvregime/defvol/rv10spike/etf-volflush` unblock
 once the operator runs the v2 derivation and DF-5 resolves the dataset vocabulary.
+
+---
+
+## SESSION-19 — 2026-07-23 — Fable-5 audit + governance remediation (tranche 1)
+
+**Audit:** 5-facet Fable-5 team (governance/LOCK, task-sequence, methodology, architecture, literature-sweep)
+→ lead synthesis, Consensus/alphaXiv-grounded. Report `optionsr_logs/audits/FABLE5_LOCK_ARCH_AUDIT_2026-07-23.md`
+(54 findings). **Verdict: NEEDS-WORK** (narrow, repairable — research core institutional-grade; 3 defects block
+further execution: execution-surface divergence, DF-2-vs-am-002-R3 conflict, ledger-history mutability).
+
+**Governance (operator delegated LOCK-fix authority in-session):**
+- **LOCK-048 am-004 RATIFIED** (realized-vol family / DF-3) — moved `_staging/`→`decisions/`, status flipped,
+  sha256 appended to `lock_manifest.txt` (142 entries verify).
+- **LOCK-048 am-005 RATIFIED** — DF-2 strikes field-recovery: ship the ~25 dropped SMV fields as a NEW
+  versioned per-contract dataset `strikes_ext` (1:1-joinable to frozen `strikes`), **frozen `strikes` v1
+  byte-untouched** (am-002 R3 honored; the in-place "re-transcode/re-upload" wording superseded). Resolves the
+  #2 audit risk in favor of the ratified LOCK. Plan §12A DF-2 row corrected to cite am-005.
+
+**Operator-priority executed:** the v2 full-roster `underlying_features` derivation is RUNNING (23,452 tickers
+× 121 months, v2, real S3, am-003 4M/15GB budget) under ratified am-004.
+
+**Remaining remediation (tranche 2, tracked):** R13 execution-surface reset + multiplicity-spend preservation
+(containment preflight first); R9(a) trial_sharpes wiring (gated on σ_trial over ~100 clustered trials — a DF-6
+precondition; interim: annotate DSR as noise-σ_SR lower-bound); R2 ledger-history CI guard + manifest chaining;
+R5/R6/R7/R8 governance amendments (enforcer-not-writable-by-enforced, guild-section, ratification hygiene);
+R10/R11 IND-10 rationing + R5 payoff-transport run; judgment-calls (PBO threshold, evidence-class rule) flagged
+for operator pre-registration. Loop stays HARD-PAUSED.
