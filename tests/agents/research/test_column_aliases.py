@@ -13,15 +13,23 @@ import pytest
 from optionsr.agents.research.column_aliases import COLUMN_ALIASES, canonical_dataset_column
 
 
-def test_table_is_exactly_the_three_atm_iv_twins() -> None:
-    # Scope pin (data_dictionary.md alias note): the 30/60/90d ATM-IV twins and
-    # NOTHING else. skew_30d and iv_pctile_1y are deliberately absent (different
-    # estimators / percentile baselines). Any change here is a LOCK-governed
-    # widening/narrowing of the moratorium key-space.
+def test_table_is_pinned() -> None:
+    # Scope pin (data_dictionary.md alias note): the 30/60/90d ATM-IV twins
+    # (am-001) plus the LOCK-048 am-004 realized-vol family — and NOTHING else.
+    # skew_30d and iv_pctile_1y are deliberately absent (different estimators /
+    # percentile baselines). Any change here is a LOCK-governed widening/narrowing
+    # of the moratorium key-space.
     assert dict(COLUMN_ALIASES) == {
         ("cores", "atm_iv_30d"): ("iv_surface", "atm_iv_30d"),
         ("cores", "atm_iv_60d"): ("iv_surface", "atm_iv_60d"),
         ("cores", "atm_iv_90d"): ("iv_surface", "atm_iv_90d"),
+        ("hvs", "hv_20d"): ("underlying_features", "hv_20d"),
+        ("hvs", "hv_60d"): ("underlying_features", "hv_60d"),
+        ("underlying_features", "hv_20d_yz"): ("underlying_features", "hv_20d"),
+        ("underlying_features", "hv_20d_gk"): ("underlying_features", "hv_20d"),
+        ("underlying_features", "hv_60d_yz"): ("underlying_features", "hv_60d"),
+        ("underlying_features", "hv_60d_gk"): ("underlying_features", "hv_60d"),
+        ("dailies", "volume"): ("underlying_features", "volume"),
     }
 
 
@@ -31,16 +39,47 @@ def test_fold_legacy_to_canonical() -> None:
     assert canonical_dataset_column("cores", "atm_iv_90d") == ("iv_surface", "atm_iv_90d")
 
 
+def test_fold_realized_vol_family_to_close_to_close_canonical() -> None:
+    # ORATS hvs -> bars-derived canonical (the dataset the loop can extend).
+    assert canonical_dataset_column("hvs", "hv_20d") == ("underlying_features", "hv_20d")
+    assert canonical_dataset_column("hvs", "hv_60d") == ("underlying_features", "hv_60d")
+    # Yang-Zhang / Garman-Klass estimators fold to the cc canonical (one estimand).
+    for est in ("yz", "gk"):
+        assert canonical_dataset_column("underlying_features", f"hv_20d_{est}") == (
+            "underlying_features",
+            "hv_20d",
+        )
+        assert canonical_dataset_column("underlying_features", f"hv_60d_{est}") == (
+            "underlying_features",
+            "hv_60d",
+        )
+    # The cc canonicals are terminal (fold to themselves) — no transitive chains.
+    assert canonical_dataset_column("underlying_features", "hv_20d") == (
+        "underlying_features",
+        "hv_20d",
+    )
+
+
+def test_fold_dailies_volume_to_bars_derived_surface() -> None:
+    # DF-3(b): the ETF-volume campaign's Massive-volume surface.
+    assert canonical_dataset_column("dailies", "volume") == ("underlying_features", "volume")
+    assert canonical_dataset_column("underlying_features", "volume") == (
+        "underlying_features",
+        "volume",
+    )
+
+
 def test_identity_for_non_aliased_pairs() -> None:
     assert canonical_dataset_column("cores", "skew_30d") == ("cores", "skew_30d")
     assert canonical_dataset_column("cores", "iv_pctile_1y") == ("cores", "iv_pctile_1y")
-    assert canonical_dataset_column("hvs", "hv_5d") == ("hvs", "hv_5d")
+    assert canonical_dataset_column("hvs", "hv_5d") == ("hvs", "hv_5d")  # only 20d/60d aliased
     assert canonical_dataset_column("", "") == ("", "")
 
 
 def test_fold_is_idempotent() -> None:
-    once = canonical_dataset_column("cores", "atm_iv_30d")
-    assert canonical_dataset_column(*once) == once
+    for pair in (("cores", "atm_iv_30d"), ("hvs", "hv_20d"), ("underlying_features", "hv_60d_yz")):
+        once = canonical_dataset_column(*pair)
+        assert canonical_dataset_column(*once) == once
 
 
 def test_table_is_immutable() -> None:

@@ -63,6 +63,14 @@ def test_roles_pinned_verbatim() -> None:
         ("iv_surface", "implied_event_move"): ROLE_ALPHA_CANDIDATE,
         ("iv_surface", "event_kink_days"): ROLE_DIAGNOSTIC,
         ("iv_surface", "borrow_30d"): ROLE_CONTROL_FILTER,
+        # underlying_features (am-002 A1b + am-004): correl is the binding conditioner.
+        ("underlying_features", "idio_vol_21d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "correl_spy_252d"): ROLE_CONDITIONER,
+        ("underlying_features", "ret_21d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "dollar_vol_pctile_21d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "hv_20d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "hv_60d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "volume"): ROLE_ALPHA_CANDIDATE,
     }
     assert NEVER_STANDALONE_ALPHA_ROLES == {
         ROLE_CONTROL_FILTER,
@@ -83,6 +91,31 @@ def test_yaml_mirror_matches_code_registry() -> None:
     mirror = doc["datasets"]["iv_surface"]["v2_column_roles"]
     code = {col: role for (ds, col), role in COLUMN_ROLES.items() if ds == "iv_surface"}
     assert mirror == code
+
+
+def test_underlying_features_yaml_mirror_matches_code_registry() -> None:
+    """config/data_coverage.yaml datasets.underlying_features.column_roles must
+    mirror the code registry verbatim — the same fail-closed tripwire as
+    iv_surface, extended to the am-002 A1b / am-004 rows (correl's binding
+    conditioner role must be code-enforced, not just documented)."""
+    doc = yaml.safe_load((_REPO_ROOT / "config" / "data_coverage.yaml").read_text())
+    mirror = doc["datasets"]["underlying_features"]["column_roles"]
+    code = {col: role for (ds, col), role in COLUMN_ROLES.items() if ds == "underlying_features"}
+    assert mirror == code
+
+
+def test_underlying_features_correl_is_conditioner_and_not_trigger_eligible() -> None:
+    """correl_spy_252d is a conditioner (am-002 Condition 3): excluded from the
+    runnable inventory and terminally rejected as a standalone alpha trigger."""
+    assert role_for("underlying_features", "correl_spy_252d") == ROLE_CONDITIONER
+    assert trigger_eligible("underlying_features", "correl_spy_252d") is False
+    code, _ = standalone_alpha_rejection("underlying_features", "correl_spy_252d", occupied=set())
+    assert code == "role_forbids_standalone_alpha"
+    # the alpha_candidate siblings (and the folded hv/volume twins) stay eligible.
+    assert trigger_eligible("underlying_features", "idio_vol_21d") is True
+    assert trigger_eligible("underlying_features", "hv_20d") is True
+    assert trigger_eligible("underlying_features", "hv_20d_yz") is True  # folds to hv_20d
+    assert trigger_eligible("hvs", "hv_20d") is True  # folds to underlying_features.hv_20d
 
 
 # =====================================================================================

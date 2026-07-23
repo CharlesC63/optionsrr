@@ -156,14 +156,17 @@ datasets:
       scripts/ingest/derive_underlying_features.py (writer
       optionsr.ingest.massive_bars.underlying_features); factor = SPY;
       corporate-action adjustment identical to the research reader
-      (optionsr.data.massive_bars_lake)
-    # NOT YET DERIVED — the first derivation job runs post-merge
-    # (operator-run; LOCK-048 am-002 Condition-2 ceilings 100k S3 requests /
-    # 10 GB up are code-enforced in the writer AND the driver). Intended
-    # first-run window: 2016-07 -> the bars coverage_end above; the evidence
-    # PR of that run stamps coverage_start/coverage_end here (the iv_surface
-    # precedent). No stamps until then — this dataset is NOT a binding
-    # window-derivation dataset (windows.py reads iv_surface/strikes/bars
+      (optionsr.data.massive_bars_lake). derivation_version 2 (LOCK-048 am-004)
+      adds the realized-vol family hv_{20,60}d (close-to-close, ORATS clsHv
+      parity) + _yz (Yang-Zhang) + _gk (Garman-Klass) from the SAME adjusted OHLC
+    # NOT YET DERIVED at full roster — the am-004 derivation runs at
+    # derivation_version 2 (the writer refuses < 2; it overwrites the partial v1
+    # lake, ~1,000 tickers from 2026-07-17). Operator-run; the LOCK-048 am-003
+    # ceilings (4,000,000 S3 requests / 15 GB up) are code-enforced in the writer
+    # AND the driver. Intended first-run window: 2016-07 -> the bars coverage_end
+    # above; the evidence PR of that run stamps coverage_start/coverage_end here
+    # (the iv_surface precedent). No stamps until then — this dataset is NOT a
+    # binding window-derivation dataset (windows.py reads iv_surface/strikes/bars
     # only).
     status: pending-first-derivation
     # ROLES are BINDING (LOCK-048 am-002 Condition 3). idio_vol_21d is the
@@ -177,11 +180,23 @@ datasets:
     # must carry these four (dataset, column) pairs when both branches are
     # merged; until the first derivation runs this dataset has no
     # runnable-inventory stats, so nothing is triggerable either way.
+    # Realized-vol family added in derivation_version 2 (LOCK-048 am-004): the
+    # hv_{20,60}d close-to-close columns are the ORATS clsHv parity twins the
+    # vol-regime campaigns trigger on (alpha_candidate); the _yz Yang-Zhang / _gk
+    # Garman-Klass variants fold to the close-to-close canonical in
+    # column_aliases.py (one realized-vol estimand, three estimators). This block
+    # is code-enforced: column_roles.py carries these (dataset, column) pairs
+    # verbatim (am-004 A6 closed the pre-existing correl_spy_252d fail-open), and
+    # test_underlying_features_yaml_mirror_matches_code_registry fails on any
+    # drift. The _yz/_gk/volume-twin/hvs.hv_* aliases carry no separate row.
     column_roles:
       idio_vol_21d: alpha_candidate
       correl_spy_252d: conditioner
       ret_21d: alpha_candidate  # ONE family with dollar_vol_pctile_21d
       dollar_vol_pctile_21d: alpha_candidate  # same single family as ret_21d
+      hv_20d: alpha_candidate  # cc canonical; _yz/_gk fold here (one 20d family)
+      hv_60d: alpha_candidate  # cc canonical; _yz/_gk fold here (one 60d family)
+      volume: alpha_candidate  # DF-3(b) split-adj share volume; dailies.volume folds here
     warm_up:
       idio_vol_21d: >-
         NaN until >= 126 ticker-vs-SPY paired return observations (252-obs
@@ -198,13 +213,32 @@ datasets:
         NaN until >= 15 of the trailing 21 dollar-volume observations
         (min_periods=15); percentile pool = run-roster tickers with a
         finite trailing mean that trade_date
+      hv_20d: >-
+        close-to-close (ORATS clsHv parity): NaN until 20 log returns (21
+        closes); annualized by sqrt(252). hv_20d_yz (Yang-Zhang) shares this
+        boundary; hv_20d_gk (Garman-Klass) is finite one row earlier (20 bars,
+        no prior close). A window with any non-positive/NaN price is NaN.
+      hv_60d: >-
+        as hv_20d with N=60 (NaN until 60 log returns / 61 closes); _yz shares
+        the boundary, _gk finite at 60 bars.
+      volume: >-
+        finite from the first bar (no warm-up); split-adjusted daily share
+        volume (fractional in the recent era), continuous through splits.
     consumption_basis: "EOD-derived -> t+1 entry (R9)"
     note: >-
-      Alias/dedup: NO column_aliases entries — none of the four columns has
-      a cross-dataset twin (hvs hv_* are total-return realized vols, not
-      residual vols; no other dataset carries a 21d return or a
-      dollar-volume percentile). LOCK-035 family accounting: ret_21d and
-      dollar_vol_pctile_21d are pre-declared as ONE family from trial one.
+      Alias/dedup (LOCK-048 am-004): the realized-vol family carries
+      column_aliases entries — hvs.hv_{20,60}d fold to the bars-derived
+      underlying_features.hv_{20,60}d canonical (same total-return realized-vol
+      estimand; underlying_features is canonical because it is the materialized
+      dataset the loop can extend, ORATS hvs is not in S3), and the _yz/_gk
+      estimators fold to the same cc canonical (three estimators of ONE estimand,
+      so a campaign occupies one family whichever it triggers on). DF-3(b) adds
+      dailies.volume -> underlying_features.volume (the ETF-volume campaign's
+      Massive-volume surface; split-adjusted, dailies parity). idio_vol_21d
+      is distinct (residual, not total-return, vol) and stays un-aliased; ret_21d
+      / dollar_vol_pctile_21d have no cross-dataset twin. LOCK-035 family
+      accounting: ret_21d and dollar_vol_pctile_21d are ONE family from trial
+      one; each hv window is ONE family across its three estimators.
 
 # Research-universe as-of policy (P1.4 documentation; consumed by humans and
 # quant charters, not by code — data_coverage.py reads only `gaps:`).

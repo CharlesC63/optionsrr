@@ -13,16 +13,21 @@ re-confirmation via a LOCK amendment, not a bigger flag.
 Full-mirror publish run (the ONLY roster a publishing run should use —
 ``dollar_vol_pctile_21d`` is cross-sectional, so a subset roster produces
 different bytes and the R3' version guard will HALT it against full-roster
-partitions)::
+partitions). This is the LOCK-048 am-004 re-derivation: it adds the
+realized-vol family (``hv_20d``/``hv_60d`` close-to-close + ``_yz`` Yang-Zhang +
+``_gk`` Garman-Klass) and is derivation_version 2 by definition — v1 partitions
+predate those columns, so this run OVERWRITES the partial v1 lake (the explicit
+version bump authorises the overwrite, R3'). ``--derivation-version`` defaults
+to 2 and the writer refuses anything lower::
 
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_underlying_features.py \\
         --start-month 2016-07 --end-month 2026-07 \\
         --budget-requests 4000000 --budget-gb 15
 
-Re-derivation (e.g. after a bars-mirror top-up changes history, or a roster
-change) is the SAME command with ``--derivation-version 2`` — the explicit
-version bump is what authorises overwriting existing partitions (R3'; never a
-silent overwrite).
+A later re-derivation (e.g. after a bars-mirror top-up changes history, or a
+roster change) is the SAME command with ``--derivation-version 3`` (or higher) —
+the explicit version bump is what authorises overwriting existing partitions
+(R3'; never a silent overwrite).
 
 Memory note: the cross-sectional percentile requires the whole roster's
 trailing dollar-volume means in memory at once (pass 2); a full-mirror run
@@ -41,6 +46,7 @@ from pathlib import Path
 from optionsr.ingest.massive_bars.underlying_features import (
     MAX_BUDGET_REQUESTS,
     MAX_BUDGET_UPLOAD_BYTES,
+    MIN_DERIVATION_VERSION,
     run_derivation,
 )
 from optionsr.lib.s3_budget import S3Budget, S3BudgetExceededError
@@ -95,9 +101,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--derivation-version",
         type=int,
-        default=1,
-        help="R3' version: overwriting an existing partition with different bytes "
-        "requires this to EXCEED the manifest's recorded version",
+        default=MIN_DERIVATION_VERSION,
+        help=f"R3' version (default {MIN_DERIVATION_VERSION}, the am-004 realized-vol "
+        f"floor; lower is refused): overwriting an existing partition with different "
+        f"bytes requires this to EXCEED the manifest's recorded version",
     )
     parser.add_argument("--staging", type=Path, default=DEFAULT_STAGING)
     parser.add_argument(

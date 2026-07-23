@@ -112,6 +112,13 @@ Re-run after any schema or parser change. Hash-pinned in
 | `correl_spy_252d` | `derived` | `underlying_features` |
 | `ret_21d` | `derived` | `underlying_features` |
 | `dollar_vol_pctile_21d` | `derived` | `underlying_features` |
+| `volume` | `derived` | `underlying_features` |
+| `hv_20d` | `derived` | `underlying_features` |
+| `hv_20d_yz` | `derived` | `underlying_features` |
+| `hv_20d_gk` | `derived` | `underlying_features` |
+| `hv_60d` | `derived` | `underlying_features` |
+| `hv_60d_yz` | `derived` | `underlying_features` |
+| `hv_60d_gk` | `derived` | `underlying_features` |
 | `trade_date` | `derived` | `vix_slope` |
 | `ticker` | `derived` | `vix_slope` |
 | `vix_slope` | `derived` | `vix_slope` |
@@ -592,7 +599,7 @@ bible covers this set.
 ### `underlying_features` (derived)
 
 - **Schema constant:** `_UNDERLYING_FEATURES`
-- **Persisted columns:** ['correl_spy_252d', 'dollar_vol_pctile_21d', 'idio_vol_21d', 'ret_21d', 'ticker', 'trade_date']
+- **Persisted columns:** ['correl_spy_252d', 'dollar_vol_pctile_21d', 'hv_20d', 'hv_20d_gk', 'hv_20d_yz', 'hv_60d', 'hv_60d_gk', 'hv_60d_yz', 'idio_vol_21d', 'ret_21d', 'ticker', 'trade_date', 'volume']
 - **Primary key:** `(trade_date, ticker)`
 - **Note:** computed from one or more raw endpoints; no live probe required.
 

@@ -23,9 +23,13 @@ import pytest
 
 from optionsr.ingest.massive_bars import underlying_features as uf
 from optionsr.ingest.massive_bars.underlying_features import (
+    HV_COLUMNS,
+    HV_WINDOWS,
     MAX_BUDGET_REQUESTS,
     MAX_BUDGET_UPLOAD_BYTES,
+    MIN_DERIVATION_VERSION,
     OUT_COLUMNS,
+    TRADING_DAYS_PER_YEAR,
     UNDERLYING_FEATURES_MANIFEST_KEY,
     BudgetCeilingError,
     DerivationVersionError,
@@ -52,10 +56,37 @@ def _dates(n: int, start: str = "2024-01-01") -> pd.DatetimeIndex:
     return pd.bdate_range(start, periods=n, name="trade_date")
 
 
-def _series(dates: pd.DatetimeIndex, close: np.ndarray, dollar_vol: np.ndarray) -> pd.DataFrame:
-    """A ticker input frame shaped like ``_load_ticker_series`` output."""
+def _series(
+    dates: pd.DatetimeIndex,
+    close: np.ndarray,
+    dollar_vol: np.ndarray,
+    *,
+    open_: np.ndarray | None = None,
+    high: np.ndarray | None = None,
+    low: np.ndarray | None = None,
+    volume: np.ndarray | None = None,
+) -> pd.DataFrame:
+    """A ticker input frame shaped like ``_load_ticker_series`` output.
+
+    OHLC default to ``close`` (flat bars) when not given — a flat bar makes the
+    range estimators degenerate cleanly (hv_*_gk == 0, hv_*_yz == hv_*), so the
+    close-only fixtures the older tests use keep exercising the cc path. ``volume``
+    (the DF-3(b) published share-volume surface) defaults to ones.
+    """
+    close = np.asarray(close, dtype=float)
+
+    def _ohlc(x: np.ndarray | None) -> np.ndarray:
+        return close if x is None else np.asarray(x, dtype=float)
+
     return pd.DataFrame(
-        {"close_adj": np.asarray(close, dtype=float), "dollar_vol": np.asarray(dollar_vol, float)},
+        {
+            "open_adj": _ohlc(open_),
+            "high_adj": _ohlc(high),
+            "low_adj": _ohlc(low),
+            "close_adj": close,
+            "dollar_vol": np.asarray(dollar_vol, dtype=float),
+            "volume": np.ones_like(close) if volume is None else np.asarray(volume, dtype=float),
+        },
         index=pd.DatetimeIndex(dates, name="trade_date"),
     )
 
@@ -69,17 +100,35 @@ def _close_from_returns(returns: np.ndarray, first: float = 100.0) -> np.ndarray
     return out
 
 
-def _write_bars(bars_root: Path, ticker: str, dates: pd.DatetimeIndex, close, volume) -> None:
-    """Write local by-ticker bar partitions in the LOCK-045 §4.1 flat shape."""
+def _write_bars(
+    bars_root: Path,
+    ticker: str,
+    dates: pd.DatetimeIndex,
+    close,
+    volume,
+    *,
+    open_=None,
+    high=None,
+    low=None,
+) -> None:
+    """Write local by-ticker bar partitions in the LOCK-045 §4.1 flat shape.
+
+    OHLC default to ``close`` (flat bars) — the range estimators degenerate
+    cleanly, so the older close-only fixtures are unaffected.
+    """
     close = np.asarray(close, dtype=float)
     volume = np.broadcast_to(np.asarray(volume, dtype=float), close.shape)
+
+    def _ohlc(x) -> np.ndarray:
+        return close if x is None else np.broadcast_to(np.asarray(x, dtype=float), close.shape)
+
     df = pd.DataFrame(
         {
             "ticker": ticker,
             "date": dates.strftime("%Y-%m-%d"),
-            "open": close,
-            "high": close,
-            "low": close,
+            "open": _ohlc(open_),
+            "high": _ohlc(high),
+            "low": _ohlc(low),
             "close": close,
             "volume": volume,
             "transactions": 1,
@@ -337,6 +386,197 @@ def test_dollar_vol_pctile_cross_section_golden() -> None:
     assert tied["TOP"]["dollar_vol_pctile_21d"].iloc[-1] == pytest.approx(100.0)
 
 
+# --------------------------------------------------------------------------
+# Realized-vol family (LOCK-048 am-004): cc + Yang-Zhang + Garman-Klass
+# --------------------------------------------------------------------------
+
+
+def _factor(dates: pd.DatetimeIndex) -> pd.Series:
+    """An arbitrary factor return — the hv family does not depend on it."""
+    return pd.Series(0.0, index=dates)
+
+
+def test_hv_columns_present_and_windowed() -> None:
+    """The family is exactly hv_{20,60}d + _yz + _gk, all in OUT_COLUMNS."""
+    assert HV_WINDOWS == (20, 60)
+    assert TRADING_DAYS_PER_YEAR == 252  # annualization basis pinned by literal value
+    assert HV_COLUMNS == (
+        "hv_20d",
+        "hv_20d_yz",
+        "hv_20d_gk",
+        "hv_60d",
+        "hv_60d_yz",
+        "hv_60d_gk",
+    )
+    assert all(c in OUT_COLUMNS for c in HV_COLUMNS)
+
+
+def test_hv_close_to_close_golden_and_warmup() -> None:
+    """cc hv_Nd == sqrt(252) * ddof=1 std of log returns over trailing N; NaN
+    until the full window (N returns == N+1 closes) exists."""
+    n_days = 80
+    dates = _dates(n_days)
+    rs = np.random.RandomState(19)
+    logret = 0.012 * rs.randn(n_days)
+    close = 100.0 * np.exp(np.cumsum(logret))  # logret[0] is the first step from 100
+    out = compute_ticker_features(
+        "AAA", _series(dates, close, np.full(n_days, 1e6)), _factor(dates)
+    )
+
+    u = np.diff(np.log(close))  # N-1 close-to-close log returns (index 1..N-1)
+    for n in (20, 60):
+        col = out[f"hv_{n}d"].to_numpy()
+        assert np.isnan(col[:n]).all(), f"hv_{n}d finite before {n} returns"
+        for t in range(n, n_days):
+            window = u[t - n : t]  # the n returns ending at date index t
+            expected = np.sqrt(TRADING_DAYS_PER_YEAR) * np.std(window, ddof=1)
+            assert col[t] == pytest.approx(expected, rel=1e-12), f"hv_{n}d t={t}"
+
+
+def test_hv_flat_bars_yz_equals_cc_and_gk_is_zero() -> None:
+    """Flat intraday bars (O=H=L=C): Yang-Zhang collapses to close-to-close and
+    Garman-Klass is identically 0 (no range) — a strong degenerate invariant."""
+    n_days = 40
+    dates = _dates(n_days)
+    rs = np.random.RandomState(5)
+    close = _close_from_returns(0.01 * rs.randn(n_days))  # open_/high/low default to close
+    out = compute_ticker_features(
+        "AAA", _series(dates, close, np.full(n_days, 1e6)), _factor(dates)
+    )
+    for n in (20,):
+        cc = out[f"hv_{n}d"].to_numpy()
+        yz = out[f"hv_{n}d_yz"].to_numpy()
+        gk = out[f"hv_{n}d_gk"].to_numpy()
+        finite = ~np.isnan(cc)
+        assert finite.any()
+        np.testing.assert_allclose(yz[finite], cc[finite], rtol=1e-12, atol=1e-15)
+        # gk finite from N bars; every finite gk value is exactly 0 (zero range).
+        assert np.nanmax(np.abs(gk)) == pytest.approx(0.0, abs=1e-15)
+
+
+def test_hv_garman_klass_constant_range_golden() -> None:
+    """C=O every day with a constant high/low ratio e^h: gk_day = 0.5 h^2, so
+    hv_gk == sqrt(126) * h exactly; cc == 0 (flat closes); yz == sqrt(252*(1-k)*h^2/2)."""
+    n_days = 40
+    dates = _dates(n_days)
+    hlog = 0.03
+    close = np.full(n_days, 100.0)  # O == C == 100 every day (cc == 0)
+    high = close * np.exp(hlog / 2.0)
+    low = close * np.exp(-hlog / 2.0)  # ln(high/low) == hlog
+    out = compute_ticker_features(
+        "AAA",
+        _series(dates, close, np.full(n_days, 1e6), open_=close, high=high, low=low),
+        _factor(dates),
+    )
+    n = 20
+    k = 0.34 / (1.34 + (n + 1) / (n - 1))
+    gk = out[f"hv_{n}d_gk"].to_numpy()
+    cc = out[f"hv_{n}d"].to_numpy()
+    yz = out[f"hv_{n}d_yz"].to_numpy()
+    finite = ~np.isnan(gk)
+    assert finite.any()
+    np.testing.assert_allclose(gk[finite], np.sqrt(TRADING_DAYS_PER_YEAR * 0.5) * hlog, rtol=1e-12)
+    # cc: closes are constant -> zero realized vol.
+    np.testing.assert_allclose(cc[~np.isnan(cc)], 0.0, atol=1e-15)
+    # yz: overnight var 0, open-close var 0, RS_day = 2*(h/2)^2 = h^2/2.
+    expected_yz = np.sqrt(TRADING_DAYS_PER_YEAR * (1.0 - k) * hlog**2 / 2.0)
+    np.testing.assert_allclose(yz[~np.isnan(yz)], expected_yz, rtol=1e-12)
+
+
+def test_hv_all_estimators_match_independent_naive_reference() -> None:
+    """Independent explicit-window recomputation of cc / Yang-Zhang / Garman-Klass
+    over pseudo-random VALID OHLC bars — cross-checks the vectorised rolling
+    algebra, the k-factor, the clip, and the annualization on the general case."""
+    n_days = 220
+    dates = _dates(n_days)
+    rs = np.random.RandomState(42)
+    close = _close_from_returns(0.011 * rs.randn(n_days))
+    open_ = close.copy()
+    open_[1:] = close[:-1] * np.exp(0.006 * rs.randn(n_days - 1))  # overnight gap
+    high = np.maximum(open_, close) * np.exp(np.abs(0.005 * rs.randn(n_days)))
+    low = np.minimum(open_, close) * np.exp(-np.abs(0.005 * rs.randn(n_days)))
+    out = compute_ticker_features(
+        "RND",
+        _series(dates, close, np.full(n_days, 1e6), open_=open_, high=high, low=low),
+        _factor(dates),
+    )
+
+    lc = np.log(close)
+    u = np.concatenate([[np.nan], np.diff(lc)])
+    onr = np.log(open_) - np.concatenate([[np.nan], lc[:-1]])
+    oc = np.log(close / open_)
+    rsatchell = np.log(high / close) * np.log(high / open_) + np.log(low / close) * np.log(
+        low / open_
+    )
+    gk_day = 0.5 * np.log(high / low) ** 2 - (2.0 * np.log(2.0) - 1.0) * oc**2
+    ann = 252  # LITERAL oracle (not the symbol under test) — kills a 252->365 mutant
+
+    for n in (20, 60):
+        k = 0.34 / (1.34 + (n + 1) / (n - 1))
+        cc = out[f"hv_{n}d"].to_numpy()
+        yz = out[f"hv_{n}d_yz"].to_numpy()
+        gk = out[f"hv_{n}d_gk"].to_numpy()
+        for t in range(n_days):
+            # cc / yz require N non-NaN returns (first valid at t == n).
+            if t >= n:
+                wu, wo, wc = u[t - n + 1 : t + 1], onr[t - n + 1 : t + 1], oc[t - n + 1 : t + 1]
+                wrs = rsatchell[t - n + 1 : t + 1]
+                assert cc[t] == pytest.approx(np.sqrt(ann) * np.std(wu, ddof=1), rel=1e-11)
+                var_yz = np.var(wo, ddof=1) + k * np.var(wc, ddof=1) + (1.0 - k) * np.mean(wrs)
+                assert yz[t] == pytest.approx(np.sqrt(ann * max(var_yz, 0.0)), rel=1e-11)
+            else:
+                assert np.isnan(cc[t]) and np.isnan(yz[t])
+            # gk needs only N bars (first valid at t == n-1).
+            if t >= n - 1:
+                wgk = gk_day[t - n + 1 : t + 1]
+                assert gk[t] == pytest.approx(np.sqrt(ann * max(np.mean(wgk), 0.0)), rel=1e-11)
+            else:
+                assert np.isnan(gk[t])
+
+
+def test_hv_gk_finite_one_row_before_cc(tmp_path: Path) -> None:
+    """Garman-Klass uses only within-day data, so hv_Nd_gk is finite at index
+    N-1 while hv_Nd / hv_Nd_yz (needing a prior close) are finite at index N."""
+    n_days = 30
+    dates = _dates(n_days)
+    rs = np.random.RandomState(7)
+    close = _close_from_returns(0.01 * rs.randn(n_days))
+    high = close * np.exp(np.abs(0.01 * rs.randn(n_days)))
+    low = close * np.exp(-np.abs(0.01 * rs.randn(n_days)))
+    out = compute_ticker_features(
+        "AAA",
+        _series(dates, close, np.full(n_days, 1e6), high=high, low=low),
+        _factor(dates),
+    )
+    n = 20
+    assert np.isnan(out[f"hv_{n}d_gk"].to_numpy()[n - 2])  # not yet
+    assert np.isfinite(out[f"hv_{n}d_gk"].to_numpy()[n - 1])  # gk finite at N-1
+    assert np.isnan(out[f"hv_{n}d"].to_numpy()[n - 1])  # cc still warming up
+    assert np.isfinite(out[f"hv_{n}d"].to_numpy()[n])  # cc finite at N
+
+
+def test_hv_clip_guards_negative_variance_to_zero() -> None:
+    """Degenerate/invalid bars (H==L but O!=C, close above the high) drive per-day
+    Garman-Klass AND the Yang-Zhang Rogers-Satchell term negative. The `.clip(0)`
+    guards must publish a finite 0.0, never NaN from sqrt(negative)."""
+    n_days = 40
+    dates = _dates(n_days)
+    open_ = np.full(n_days, 99.0)
+    hl = np.full(n_days, 100.0)  # high == low (zero range) but != open/close
+    close = np.full(n_days, 101.0)
+    out = compute_ticker_features(
+        "AAA",
+        _series(dates, close, np.full(n_days, 1e6), open_=open_, high=hl, low=hl),
+        _factor(dates),
+    )
+    n = 20
+    for col in (f"hv_{n}d_gk", f"hv_{n}d_yz"):
+        v = out[col].to_numpy()
+        post = v[n:]  # fully past the warm-up boundary for both estimators
+        assert np.isfinite(post).all(), f"{col}: sqrt(negative) leaked a NaN"
+        np.testing.assert_allclose(post, 0.0, atol=1e-12)  # clipped to 0, not NaN
+
+
 def test_factor_self_consistency_tripwire() -> None:
     good = pd.DataFrame({"correl_spy_252d": [1.0, float("nan")], "idio_vol_21d": [0.0, 0.0]})
     uf._check_factor_self_consistency(good)  # must not raise
@@ -386,7 +626,7 @@ def test_run_derivation_publishes_partitions_and_manifest(tmp_path: Path) -> Non
     assert list(uni.columns) == ["ticker", "yyyy", "mm", "n_days", "n_rows", "derivation_version"]
     assert set(
         zip(uni["ticker"], uni["yyyy"], uni["mm"], uni["derivation_version"], strict=True)
-    ) == {("AAA", 2024, 1, 1), ("SPY", 2024, 1, 1)}
+    ) == {("AAA", 2024, 1, 2), ("SPY", 2024, 1, 2)}  # default version == MIN (am-004)
     assert uni.set_index("ticker")["n_days"].to_dict() == {"AAA": 23, "SPY": 23}
 
 
@@ -406,6 +646,88 @@ def test_split_adjustment_flows_through_ret_21d(tmp_path: Path) -> None:
     df = pd.read_parquet(io.BytesIO(fake.objects[key]))
     assert df["ret_21d"].iloc[21] == pytest.approx(0.0, abs=1e-12)  # lag spans the split
     assert df["ret_21d"].iloc[22] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_volume_column_is_split_adjusted_share_volume(tmp_path: Path) -> None:
+    """DF-3(b): the published `volume` is split-ADJUSTED daily SHARE volume
+    (ORATS dailies.volume parity) — a 2:1 split scales pre-ex volume by the ratio
+    (continuous through the split), and it is share volume, not dollar volume."""
+    bars, staging = tmp_path / "bars", tmp_path / "staging"
+    dates = _dates(23)
+    raw_vol = 1_000.0
+    _write_bars(bars, "AAA", dates, 100.0 * 1.001 ** np.arange(23), raw_vol)
+    _write_bars(bars, "SPY", dates, 400.0 + np.arange(23), 10_000.0)
+    _write_corpactions(bars, splits=[{"ticker": "AAA", "ex_date": "2024-01-16", "ratio": 2.0}])
+    assert dates[11].strftime("%Y-%m-%d") == "2024-01-16"
+    fake = _FakeS3()
+    _run(fake, bars, staging)
+
+    aaa = pd.read_parquet(
+        io.BytesIO(
+            fake.objects[MonthPartition("AAA", "underlying_features", 2024, 1).s3_key("historical")]
+        )
+    )
+    vol = aaa["volume"].to_numpy()
+    # Pre-split volume is scaled by the 2:1 ratio (continuous), post-split raw.
+    np.testing.assert_allclose(vol[:11], raw_vol * 2.0, rtol=1e-12)
+    np.testing.assert_allclose(vol[11:], raw_vol, rtol=1e-12)
+
+    # SPY has no split: published volume == raw share volume (not close*volume).
+    spy = pd.read_parquet(
+        io.BytesIO(
+            fake.objects[MonthPartition("SPY", "underlying_features", 2024, 1).s3_key("historical")]
+        )
+    )
+    np.testing.assert_allclose(spy["volume"].to_numpy(), 10_000.0, rtol=1e-12)
+
+
+def test_hv_split_adjustment_no_fake_range_or_gap(tmp_path: Path) -> None:
+    """The realized-vol family is computed from the SAME single-factor-adjusted
+    OHLC, so a pure split neither invents an overnight gap (cc / Yang-Zhang) nor
+    rescales the intraday range (Garman-Klass). Deriving off split-raw bars gives
+    byte-identical hv to deriving off the continuous economic bars."""
+    bars, staging = tmp_path / "bars", tmp_path / "staging"
+    dates = _dates(23)
+    rs = np.random.RandomState(3)
+    econ_close = _close_from_returns(0.012 * rs.randn(23))
+    econ_open = econ_close.copy()
+    econ_open[1:] = econ_close[:-1] * np.exp(0.006 * rs.randn(22))
+    econ_high = np.maximum(econ_open, econ_close) * np.exp(np.abs(0.007 * rs.randn(23)))
+    econ_low = np.minimum(econ_open, econ_close) * np.exp(-np.abs(0.007 * rs.randn(23)))
+
+    # AAA's RAW bars are 2x the economic price before a 2:1 split at index 11.
+    scale = np.where(np.arange(23) < 11, 2.0, 1.0)
+    _write_bars(
+        bars,
+        "AAA",
+        dates,
+        econ_close * scale,
+        1_000.0,
+        open_=econ_open * scale,
+        high=econ_high * scale,
+        low=econ_low * scale,
+    )
+    _write_bars(bars, "SPY", dates, 400.0 + np.arange(23), 10_000.0)
+    assert dates[11].strftime("%Y-%m-%d") == "2024-01-16"
+    _write_corpactions(bars, splits=[{"ticker": "AAA", "ex_date": "2024-01-16", "ratio": 2.0}])
+    fake = _FakeS3()
+    _run(fake, bars, staging)
+
+    key = MonthPartition("AAA", "underlying_features", 2024, 1).s3_key("historical")
+    got = pd.read_parquet(io.BytesIO(fake.objects[key]))
+    # Expected: hv on the continuous economic OHLC directly (no split, no adjust).
+    econ = compute_ticker_features(
+        "AAA",
+        _series(dates, econ_close, np.full(23, 1e6), open_=econ_open, high=econ_high, low=econ_low),
+        _factor(dates),
+    )
+    # 23-day fixture -> only the 20d family is finite; adjustment invariance is
+    # window-independent, so the 20d columns fully exercise the OHLC-adjust path.
+    for col in (c for c in HV_COLUMNS if c.startswith("hv_20d")):
+        g, e = got[col].to_numpy(), econ[col].to_numpy()
+        finite = ~np.isnan(e)
+        assert finite.any(), col
+        np.testing.assert_allclose(g[finite], e[finite], rtol=1e-12, atol=1e-15, err_msg=col)
 
 
 def test_local_only_doctrine_no_data_gets(tmp_path: Path) -> None:
@@ -493,27 +815,39 @@ def test_crash_resume_republish_is_byte_identical_and_skips_put(tmp_path: Path) 
 
 def test_version_bump_guard_and_downgrade_refusal(tmp_path: Path) -> None:
     """Existing key + different bytes + same version -> hard error; a higher
-    --derivation-version authorises; a lower one is refused outright."""
+    --derivation-version authorises; a lower (but >= floor) one is refused."""
     bars = tmp_path / "bars"
     _standard_lake(bars)
     fake = _FakeS3()
-    _run(fake, bars, tmp_path / "staging1")
+    _run(fake, bars, tmp_path / "staging1")  # default version 2 (am-004 floor)
 
     # The bars history changes (e.g. a mirror top-up rewrote a partition).
     _write_bars(bars, "AAA", _dates(23), 100.0 * 1.02 ** np.arange(23), 1_000.0)
     with pytest.raises(DerivationVersionError, match="derivation-version"):
-        _run(fake, bars, tmp_path / "staging2")  # same version 1 -> refuse
+        _run(fake, bars, tmp_path / "staging2")  # same version 2 -> refuse
 
-    totals = _run(fake, bars, tmp_path / "staging3", derivation_version=2)
+    totals = _run(fake, bars, tmp_path / "staging3", derivation_version=3)
     assert totals["published"] >= 1
     key = MonthPartition("AAA", "underlying_features", 2024, 1).s3_key("historical")
     df = pd.read_parquet(io.BytesIO(fake.objects[key]))
-    assert df["ret_21d"].iloc[21] == pytest.approx(1.02**21 - 1.0, rel=1e-12)  # v2 bytes
+    assert df["ret_21d"].iloc[21] == pytest.approx(1.02**21 - 1.0, rel=1e-12)  # v3 bytes
     uni = pd.read_parquet(io.BytesIO(fake.objects[UNDERLYING_FEATURES_MANIFEST_KEY]))
-    assert uni.loc[uni["ticker"] == "AAA", "derivation_version"].tolist() == [2]
+    assert uni.loc[uni["ticker"] == "AAA", "derivation_version"].tolist() == [3]
 
     with pytest.raises(DerivationVersionError, match="downgrade"):
-        _run(fake, bars, tmp_path / "staging4", derivation_version=1)
+        _run(fake, bars, tmp_path / "staging4", derivation_version=2)  # 2 < recorded 3
+
+
+def test_derivation_version_below_am004_floor_refused(tmp_path: Path) -> None:
+    """v1 predates the realized-vol family; the writer refuses it outright so a
+    v1-tagged partition can never silently carry hv columns."""
+    bars, staging = tmp_path / "bars", tmp_path / "staging"
+    _standard_lake(bars)
+    fake = _FakeS3()
+    assert MIN_DERIVATION_VERSION == 2
+    with pytest.raises(DerivationVersionError, match="am-004"):
+        _run(fake, bars, staging, derivation_version=MIN_DERIVATION_VERSION - 1)
+    assert fake.put_keys == []  # refused before any publish
 
 
 def test_budget_ceiling_refused_above_lock_048_am_002_condition_2(tmp_path: Path) -> None:

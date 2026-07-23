@@ -16,8 +16,12 @@ would fail toward "no aliases" — silently re-admitting cemetery-blind twins �
 inverting the repo's fail-closed direction. Changes are LOCK-governed like
 ``EDGE_SPECS`` (any edit widens or narrows the moratorium key-space).
 
-Scope is exactly the three ``atm_iv_{30,60,90}d`` twins
-(`docs/architecture/data_dictionary.md` "Alias note"). Deliberately NOT aliased:
+Scope is the three ``atm_iv_{30,60,90}d`` twins
+(`docs/architecture/data_dictionary.md` "Alias note") plus the LOCK-048 am-004
+realized-vol family (``hvs.hv_{20,60}d`` and the ``underlying_features``
+Yang-Zhang/Garman-Klass estimators, all folding to the close-to-close
+``underlying_features.hv_{20,60}d`` canonical) and the DF-3(b) volume surface
+(``dailies.volume`` -> ``underlying_features.volume``). Deliberately NOT aliased:
 
 - ``skew_30d`` — the iv_surface column is 25Δ putIV minus 25Δ callIV in decimals;
   the cores value is a different construction (NOT the vendor ``slope`` ratio,
@@ -44,11 +48,29 @@ from typing import Final
 #: legacy ``(dataset, column)`` -> canonical ``(dataset, column)``.
 #: iv_surface is canonical: it is the dataset the research loop can actually
 #: extend (cores is frozen at its surviving footprint, LOCK-048 am-001 A2).
+#: underlying_features is canonical for the realized-vol family for the same
+#: reason (LOCK-048 am-004): the bars-derived hv columns are materialized from
+#: the lake, while the ORATS ``hvs`` dataset is not in S3. The three estimators
+#: of each realized-vol window fold to the close-to-close canonical (they measure
+#: ONE estimand; the fold is the LOCK-035 dedup that stops a campaign from being
+#: re-mined once per estimator). All folds are single-hop (the canonicals are
+#: never themselves keys), so :func:`canonical_dataset_column` stays idempotent.
 COLUMN_ALIASES: Final[Mapping[tuple[str, str], tuple[str, str]]] = MappingProxyType(
     {
         ("cores", "atm_iv_30d"): ("iv_surface", "atm_iv_30d"),
         ("cores", "atm_iv_60d"): ("iv_surface", "atm_iv_60d"),
         ("cores", "atm_iv_90d"): ("iv_surface", "atm_iv_90d"),
+        # LOCK-048 am-004 realized-vol family.
+        ("hvs", "hv_20d"): ("underlying_features", "hv_20d"),
+        ("hvs", "hv_60d"): ("underlying_features", "hv_60d"),
+        ("underlying_features", "hv_20d_yz"): ("underlying_features", "hv_20d"),
+        ("underlying_features", "hv_20d_gk"): ("underlying_features", "hv_20d"),
+        ("underlying_features", "hv_60d_yz"): ("underlying_features", "hv_60d"),
+        ("underlying_features", "hv_60d_gk"): ("underlying_features", "hv_60d"),
+        # DF-3(b) am-004 A5: the ETF-volume campaign's Massive-volume surface. ORATS
+        # dailies is not in S3; underlying_features.volume (split-adjusted, dailies
+        # parity) is the materialized twin the loop triggers on.
+        ("dailies", "volume"): ("underlying_features", "volume"),
     }
 )
 

@@ -1525,3 +1525,33 @@ mines ~$7-8; ~1hr to the ceiling. Daily plist saved as *.daily-bak.
 iv_surface v2 (~411) + underlying_features (~1,056) derivations (the loop-unblocker), A2 wire replication.py
 pre-Board, A5/A6 SR-26-2 doc + R5 run + R2 estimator, B1 Alpaca paper orchestrator. Operator-gated: A3 R1-binding
 flip, A7 LOCK rulings, B5 thresholds.
+
+---
+
+## SESSION-19 — 2026-07-23 — §12A DF-3 (realized-vol + volume unblock)
+
+**Code (`df-3-underlying-features-v2` off `origin/main`):**
+- `src/optionsr/ingest/massive_bars/underlying_features.py` — v=2 realized-vol family (`hv_{20,60}d` cc +
+  `_yz` Yang-Zhang + `_gk` Garman-Klass) from adjusted OHLC; `MIN_DERIVATION_VERSION=2` floor + guard;
+  new `volume` (split-adjusted share volume) column; `_load_ticker_series` carries adjusted OHLC + volume.
+- `scripts/ingest/derive_underlying_features.py` — `--derivation-version` default→2; am-004 docstring.
+- `src/optionsr/ingest/orats/schemas.py` — `_UNDERLYING_FEATURES` gains the 6 hv + `volume` columns
+  (required/dtype/allow-all-nan for hv). `tests/data/orats_schema.md` bible regenerated.
+- `src/optionsr/agents/research/column_aliases.py` — `hvs.hv_{20,60}d`, `_yz`/`_gk`, `dailies.volume` folds.
+- `src/optionsr/agents/research/column_roles.py` — code-enforce the 7 `underlying_features` roles
+  (`correl_spy_252d`=conditioner; am-004 A6 fail-open fix).
+- Tests: `test_underlying_features.py` (+hv goldens, naive-reference cross-check, split/adjustment invariance,
+  clip-guard, volume, version-floor), `test_column_aliases.py`, `test_column_roles.py` (mirror + enforcement).
+
+**feature_registry:** none (roles/aliases live in `agents/research` + `config/data_coverage.yaml`).
+
+**Governance:** `optionsr_logs/decisions/_staging/LOCK-048_amendment_004_realized_vol_family.md` (DRAFT —
+operator ratifies: move from `_staging/`, append sha256 to `lock_manifest.txt`). Authorizes the 6 hv columns +
+`volume`, pins the estimators, declares roles/aliases, sets the v2 floor, code-enforces A1b roles (A6).
+
+**In discovery_inbox / queue:** DF-2 (ORATS 39/39 re-transcode) and DF-4 (IND-10, 337 sub-parts + multiplicity
+control + charter LOCK) remain agent-build; DF-5 registry reconciliation (incl. `hvs`/`dailies`→
+`underlying_features` vocabulary so the hv/volume campaigns unblock); DF-6 operator resume (preconditions bind).
+
+**Hypotheses in queue:** unchanged — loop HARD-PAUSED. `GEN-hvregime/defvol/rv10spike/etf-volflush` unblock
+once the operator runs the v2 derivation and DF-5 resolves the dataset vocabulary.

@@ -187,18 +187,33 @@ using the exact adjustment code of the research reader
 | `correl_spy_252d` | float | programme input + conditioner — **never a standalone alpha trial** | Pearson correlation vs SPY over the trailing 252 paired obs (`min_periods=126`) |
 | `ret_21d` | float | alpha_candidate input (ONE family with `dollar_vol_pctile_21d`) | `adj_close(t)/adj_close(t−21 obs) − 1` over the ticker's own observation grid; NaN until 22 obs |
 | `dollar_vol_pctile_21d` | float | alpha_candidate input (same single family) | cross-sectional average-rank percentile (0, 100] of the trailing-21-obs mean of RAW close × RAW volume (`min_periods=15`) among the run roster's finite values that day — the DISCLOSED turnover proxy until the A2 security master delivers shares outstanding. **Roster-dependent by construction**: a roster change is a re-derivation (version bump), never a silent overwrite |
+| `volume` | float | alpha_candidate | **split-adjusted daily share volume** (ORATS `dailies.volume` parity; DF-3(b) am-004 A5) — the Massive-volume surface the ETF-volume campaign triggers on; finite from the first bar, fractional in the recent era, continuous through splits. `dailies.volume` folds here |
+| `hv_20d` `hv_60d` | float | alpha_candidate (cc canonical) | **close-to-close realized vol, ORATS `clsHv{N}d` parity** — `sqrt(252) ×` ddof=1 std of `ln(C_t/C_{t-1})` over the trailing N returns (needs N+1 closes), total-return (adjusted) closes. Added in derivation_version 2 (am-004). NaN warm-up |
+| `hv_20d_yz` `hv_60d_yz` | float | folds to `hv_{N}d` (alias) | **Yang-Zhang** realized vol: `sqrt(252 × (σ²_o + k·σ²_c + (1−k)·σ²_rs))`, overnight + open-close (ddof=1 var over N) + Rogers-Satchell (mean over N), `k = 0.34/(1.34+(N+1)/(N−1))`. Handles overnight gaps/drift, ~5–7× more efficient than cc (Molnár 2012) |
+| `hv_20d_gk` `hv_60d_gk` | float | folds to `hv_{N}d` (alias) | **Garman-Klass** realized vol: `sqrt(252 × mean_N(0.5·ln(H/L)² − (2 ln2 − 1)·ln(C/O)²))`. Within-day only → finite one row before cc/YZ (needs N bars, no prior close). Range-based cross-check on YZ |
 
 - **Consumption basis (R9):** EOD-derived → **t+1 entry**.
 - **Missing-SPY-day rule:** the ticker-vs-SPY pairing skips days without a
   finite SPY return (never interpolates); `idio_vol_21d`/`correl_spy_252d` are
-  NaN on those dates, `ret_21d`/`dollar_vol_pctile_21d` are unaffected.
-- **Alias note (cemetery/dedup):** NO `column_aliases` entries — none of the
-  four columns has a cross-dataset twin (`hvs` `hv_*` are total-return realized
-  vols, not residual vols). Roles + warm-up boundaries are registered in
-  `config/data_coverage.yaml` `datasets.underlying_features`.
-- **Status:** code + pinned spec only; the first derivation job runs
-  post-merge under the LOCK-048 am-002 Condition-2 ceilings (100k S3 requests /
-  10 GB up, code-enforced in the writer and the driver).
+  NaN on those dates, `ret_21d`/`dollar_vol_pctile_21d`/`hv_*` are unaffected
+  (the hv family is single-ticker, not SPY-paired).
+- **Realized-vol adjustment (am-004):** the hv family reads the SAME single-factor
+  split-and-dividend-adjusted OHLC, so within-day terms (GK, RS, open-close) are
+  back-adjustment-invariant and cross-day terms (cc, overnight) are corp-action-
+  neutral — an ex-date is never a fake gap.
+- **Alias note (cemetery/dedup):** `column_aliases` entries (LOCK-048 am-004):
+  `hvs.hv_{20,60}d ≡ underlying_features.hv_{20,60}d` (same total-return
+  realized-vol estimand; `underlying_features` canonical as the materialized
+  dataset the loop can extend), and `hv_{N}d_yz`/`hv_{N}d_gk ≡ hv_{N}d` (three
+  estimators of ONE estimand → one LOCK-035 family), and `dailies.volume ≡
+  underlying_features.volume` (DF-3(b) — the ETF-volume campaign's Massive-volume
+  surface). `idio_vol_21d` stays un-aliased (residual, not total-return, vol).
+  Roles + warm-up boundaries in `config/data_coverage.yaml`
+  `datasets.underlying_features`.
+- **Status:** code + pinned spec only; the full-roster derivation runs
+  post-merge at derivation_version 2 (am-004; overwrites the partial v1 lake)
+  under the LOCK-048 am-003 ceilings (4M S3 requests / 15 GB up, code-enforced
+  in the writer and the driver).
 
 ### `dailies`, `hvs`, `ivrank`, `monies_forecast`, `monies_implied`
 
