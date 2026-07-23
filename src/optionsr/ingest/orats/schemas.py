@@ -458,6 +458,17 @@ _UNDERLYING_FEATURES = SourceSchema(
         "correl_spy_252d",
         "ret_21d",
         "dollar_vol_pctile_21d",
+        # DF-3(b) am-004 A5: split-adjusted daily share volume (ORATS dailies.volume
+        # parity) — the Massive-volume surface the ETF-volume campaign triggers on.
+        "volume",
+        # Realized-vol family (derivation_version 2, LOCK-048 am-004): hv_{20,60}d
+        # close-to-close (ORATS clsHv parity) + _yz Yang-Zhang + _gk Garman-Klass.
+        "hv_20d",
+        "hv_20d_yz",
+        "hv_20d_gk",
+        "hv_60d",
+        "hv_60d_yz",
+        "hv_60d_gk",
     ),
     dtype_map={
         **_COMMON_DTYPES,
@@ -465,16 +476,30 @@ _UNDERLYING_FEATURES = SourceSchema(
         "correl_spy_252d": "float64",  # trailing-252-obs Pearson vs SPY
         "ret_21d": "float64",  # adjusted-close 21-observation simple return
         "dollar_vol_pctile_21d": "float64",  # cross-sectional percentile (0, 100]
+        "volume": "float64",  # split-adjusted daily share volume (fractional in recent era)
+        "hv_20d": "float64",  # close-to-close annualized realized vol (ORATS clsHv20d)
+        "hv_20d_yz": "float64",  # Yang-Zhang annualized realized vol, 20d
+        "hv_20d_gk": "float64",  # Garman-Klass annualized realized vol, 20d
+        "hv_60d": "float64",  # close-to-close annualized realized vol (ORATS clsHv60d)
+        "hv_60d_yz": "float64",  # Yang-Zhang annualized realized vol, 60d
+        "hv_60d_gk": "float64",  # Garman-Klass annualized realized vol, 60d
     },
     primary_key=("trade_date", "ticker"),
     # Warm-up months are all-NaN BY DESIGN (min_periods boundaries: 126 paired
     # obs for idio/correl, 22 obs for ret_21d, 15 obs for the dollar-volume
-    # mean) — a new listing's first months publish as honest NaN coverage.
+    # mean, N obs for each hv_Nd*) — a new listing's first months publish as
+    # honest NaN coverage.
     allow_all_nan_columns=(
         "idio_vol_21d",
         "correl_spy_252d",
         "ret_21d",
         "dollar_vol_pctile_21d",
+        "hv_20d",
+        "hv_20d_yz",
+        "hv_20d_gk",
+        "hv_60d",
+        "hv_60d_yz",
+        "hv_60d_gk",
     ),
 )
 

@@ -71,8 +71,10 @@ NEVER_STANDALONE_ALPHA_ROLES: Final[frozenset[str]] = frozenset(
     {ROLE_CONTROL_FILTER, ROLE_CONDITIONER, ROLE_DIAGNOSTIC}
 )
 
-#: (dataset, column) -> role. LOCK-048 am-002 A1 rulings, verbatim
-#: (IV_SURFACE_V2_SPEC.md §3 table). Keys are alias-canonical.
+#: (dataset, column) -> role. LOCK-048 am-002 A1 iv_surface rulings verbatim
+#: (IV_SURFACE_V2_SPEC.md §3 table) + the am-002 A1b / am-004 underlying_features
+#: rulings (config/data_coverage.yaml datasets.underlying_features.column_roles).
+#: Keys are alias-canonical (aliased twins fold here; do not list them).
 COLUMN_ROLES: Final[Mapping[tuple[str, str], str]] = MappingProxyType(
     {
         ("iv_surface", "rr25_30d"): ROLE_ALPHA_CANDIDATE,
@@ -88,6 +90,22 @@ COLUMN_ROLES: Final[Mapping[tuple[str, str], str]] = MappingProxyType(
         ("iv_surface", "implied_event_move"): ROLE_ALPHA_CANDIDATE,
         ("iv_surface", "event_kink_days"): ROLE_DIAGNOSTIC,
         ("iv_surface", "borrow_30d"): ROLE_CONTROL_FILTER,
+        # underlying_features (am-002 A1b + am-004). correl_spy_252d is the
+        # load-bearing one: it is a programme-input/conditioner that must NEVER
+        # be a standalone alpha trigger (am-002 Condition 3) — without this row
+        # it would silently default to alpha_candidate and become trigger-
+        # eligible once the dataset is materialized (the fail-open the in-code
+        # registry exists to prevent). The rest are alpha_candidate = the code
+        # default, registered explicitly so the data_coverage mirror is exact;
+        # the realized-vol _yz/_gk estimators and volume/hvs.hv_* twins are NOT
+        # listed here — they fold to these canonicals via column_aliases.
+        ("underlying_features", "idio_vol_21d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "correl_spy_252d"): ROLE_CONDITIONER,
+        ("underlying_features", "ret_21d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "dollar_vol_pctile_21d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "hv_20d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "hv_60d"): ROLE_ALPHA_CANDIDATE,
+        ("underlying_features", "volume"): ROLE_ALPHA_CANDIDATE,
     }
 )
 

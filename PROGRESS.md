@@ -11197,3 +11197,26 @@ green. NOT ARMED; awaiting operator merges + literal `proceed GATE 4 daily`.
 - Operator-owed: A3 (R1 stance), A0 (credits + ceiling >=~$102 + reload), push the 6
   loop-trial commits (backup/loop-trials-20260720).
 - Plan: ARCH-8 marked done; IND-9 entry carries the decided resolution.
+
+## 2026-07-23 — SESSION-19 — DF-3 realized-vol + volume unblock (§12A, agent-build)
+Built §12A **DF-3** on a worktree off `origin/main` (DF-1 present); loop stays HARD-PAUSED. **DF-3(a):**
+`underlying_features` derivation_version 2 (LOCK-048 **am-004**, drafted in `_staging/`) adds the realized-vol
+family from the SAME split+div-adjusted Massive OHLC — `hv_20d`/`hv_60d` close-to-close (√252·std(log-ret,
+ddof=1), ORATS `clsHv` parity) + `_yz` Yang-Zhang (overnight+open-close+Rogers-Satchell, `k=0.34/(1.34+(N+1)/
+(N-1))`) + `_gk` Garman-Klass; full-window `min_periods`, honest NaN warm-up, `.clip(0)` sqrt guards. Added
+`MIN_DERIVATION_VERSION=2` floor so the code can never emit a v1-tagged partition carrying hv columns (driver
+defaults to v2, overwrites the partial v1 lake under R3'). **DF-3(b):** new `underlying_features.volume`
+(split-adjusted daily share volume, ORATS `dailies.volume` parity) surfaces Massive volume through the existing
+`load_iv` loader; alias `dailies.volume → underlying_features.volume`. **Multiplicity (LOCK-035):** cross-dataset
+alias `hvs.hv_{20,60}d →` bars-derived canonical + `_yz`/`_gk` fold to the cc canonical (one family per window,
+no inflation); all single-hop/idempotent. **am-004 A6** also code-enforces the pre-existing `underlying_features`
+column roles (`correl_spy_252d`=conditioner, was silently defaulting to alpha_candidate — a fail-open the A3
+derivation would have activated) with a data_coverage↔code drift tripwire. Adversarially verified via a 6-lens
+workflow (estimator-math/PIT/corp-action/version/multiplicity/test-rigor → refute pass): 3 findings CONFIRMED
+(correl role enforcement; annualization-basis literal pin; clip-guard coverage) — all folded. Full suite green
+(4678+ pass; schema bible regenerated; the retired-vendor probe "fails" only when run FROM inside a
+`.claude/worktree` — a glob artifact, passes at repo root/CI). ruff+format clean; import contract 9/9.
+**Operator-owed (DF-3 owner-split):** ratify am-004 (move from `_staging/`, append manifest hash) + run the v2
+full-roster `derive_underlying_features.py` (operator-only lake write). hv-campaign vocabulary resolution
+(`hvs`→`underlying_features`) + the generated ETF-volume campaign re-point are DF-5/DF-6. Local main's 8
+loop-trial commits + dirty loop-state remain unreconciled (separate operator/Board multiplicity-floor call).
