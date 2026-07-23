@@ -823,6 +823,17 @@ datasets — a real dry-run flagged exactly `cores/dailies/hvs/ivrank/monies_for
 suites pass CI-hermetic (686 pass with AWS creds neutralized); grimp 9/9; ruff clean; no new mypy errors.
 The loop stays **HARD-PAUSED** — DF-1 makes blocks HONEST, it resumes nothing.
 
+*DF-1 hardening (follow-up, post-merge adversarial 4-lens review of #290 — bypass-completeness came back
+clean, no false-negative/bypass defect).* The probe now returns a `MaterializationProbe(materialized,
+confirmed_absent, reason)` so the two consumers read one probe differently: the campaign GATE still fails
+CLOSED (blocks on `not materialized`, errors included), but the destructive PURGE now fails SAFE — it deletes
+only on `confirmed_absent` (every probed ticker cleanly empty, **zero** probe errors), so a transient S3 error
+can never delete a legitimate dataset's only local copy. Also: negative (universe-scoped) gate verdicts are no
+longer memoised (only positive dataset-level `True` is cached), so a data-less-universe campaign on a reused
+runner can't poison a later data-bearing campaign of the same dataset. Both are fail-safe-direction over-block
+fixes surfaced by the review (the review's higher-severity claims were refuted on the real production path);
+DF-1's mission (end false negatives) was verified correct end-to-end against real S3 before and after.
+
 **Owner-split honesty.** The agent builds + validates every transcode / derivation pipeline / gate; the
 **operator** runs the S3 writes (lake write path is operator-only per LOCK-040), the `underlying_features`
 derivation (operator-run + corpactions + budget), and ratifies the IND-10 charter LOCK. **No ORATS or UW

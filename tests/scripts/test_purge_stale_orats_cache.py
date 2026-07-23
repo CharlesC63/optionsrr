@@ -12,6 +12,8 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+from optionsr.agents.research.data_gate import MaterializationProbe
+
 _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "purge_stale_orats_cache.py"
 
 
@@ -56,11 +58,12 @@ def test_select_stale_uses_probe(tmp_path: Path) -> None:
     cached = mod.discover_cached_datasets(tmp_path)
     present = {"iv_surface", "strikes"}  # materialised in S3
 
-    def probe(dataset: str, _tickers: tuple[str, ...]) -> tuple[bool, str]:
-        return (dataset in present, f"{dataset}: fake probe")
+    def probe(dataset: str, _tickers: tuple[str, ...]) -> MaterializationProbe:
+        mat = dataset in present
+        return MaterializationProbe(mat, not mat, f"{dataset}: fake probe")
 
     stale = mod.select_stale(cached, probe=probe, explicit=None)
-    assert set(stale) == {"hvs", "dailies"}  # only the S3-absent datasets
+    assert set(stale) == {"hvs", "dailies"}  # only the confirmed-absent datasets
 
 
 def test_select_stale_explicit_skips_probe(tmp_path: Path) -> None:
@@ -69,13 +72,33 @@ def test_select_stale_explicit_skips_probe(tmp_path: Path) -> None:
     cached = mod.discover_cached_datasets(tmp_path)
     called: list[str] = []
 
-    def probe(dataset: str, _tickers: tuple[str, ...]) -> tuple[bool, str]:
+    def probe(dataset: str, _tickers: tuple[str, ...]) -> MaterializationProbe:
         called.append(dataset)
-        return (True, "")
+        return MaterializationProbe(True, False, "")
 
     stale = mod.select_stale(cached, probe=probe, explicit=frozenset({"hvs"}))
     assert set(stale) == {"hvs"}
     assert called == []  # explicit selection never probes S3
+
+
+def test_select_stale_preserves_on_probe_error(tmp_path: Path) -> None:
+    # Fail-SAFE: a dataset whose probe could NOT confirm absence (e.g. a transient
+    # S3 error -> materialized=False but confirmed_absent=False) must NOT be
+    # selected for deletion — the destructive purge never acts on an unconfirmed
+    # probe, so a legitimate S3 mirror is never deleted on a transient error.
+    mod = _load()
+    _make_cache(tmp_path)
+    cached = mod.discover_cached_datasets(tmp_path)
+    confirmed_absent = {"hvs"}  # cleanly empty in S3
+
+    def probe(dataset: str, _tickers: tuple[str, ...]) -> MaterializationProbe:
+        if dataset in confirmed_absent:
+            return MaterializationProbe(False, True, f"{dataset}: absent")
+        # everything else: probe raised / unconfirmed (NOT materialized, NOT confirmed-absent)
+        return MaterializationProbe(False, False, f"{dataset}: probe error — unconfirmed")
+
+    stale = mod.select_stale(cached, probe=probe, explicit=None)
+    assert set(stale) == {"hvs"}  # ONLY the confirmed-absent one; unconfirmed preserved
 
 
 def test_purge_dry_run_deletes_nothing(tmp_path: Path) -> None:

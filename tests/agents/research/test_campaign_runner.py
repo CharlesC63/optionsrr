@@ -453,3 +453,42 @@ def test_data_gate_probe_uses_full_span_for_injected_loader(tmp_path: Path) -> N
     runner = _make_runner(iv_loader=_early_only_loader, artifact_dir=tmp_path / "art")
     result = runner.run(_hyp(_runnable_edge_id()), regime_conditioning=False)
     assert result.status == "ok"  # gate saw the early data via the full-span probe
+
+
+def test_negative_gate_verdict_is_not_cached_across_campaigns(tmp_path: Path) -> None:
+    # A NEGATIVE (not-materialized) gate verdict is universe-scoped and must NOT be
+    # memoised: on a REUSED runner, a first data-less-universe campaign must not
+    # poison a later data-bearing campaign of the same dataset with a stale block.
+    col = "iv_pctile_1y"
+
+    def _loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+        if ticker != "HASDATA":
+            return pd.DataFrame(columns=["trade_date", col])
+        rows = [("2023-02-01", 96.0), ("2023-03-01", 97.0), ("2023-08-01", 99.0)]
+        return pd.DataFrame({"trade_date": [r[0] for r in rows], col: [r[1] for r in rows]})
+
+    runner = _make_runner(iv_loader=_loader, artifact_dir=tmp_path / "art")
+
+    def _mk(edge_id: str, universe: list[str]) -> Hypothesis:
+        h = _hyp(edge_id)
+        h.params.update(
+            {
+                "dataset": "cores",
+                "trigger_column": col,
+                "trigger_op": ">",
+                "trigger_threshold": 95.0,
+                "family": "vol_pricing",
+                "readiness": "runnable",
+                "structure": "iron_condor",
+                "universe": universe,
+            }
+        )
+        return h
+
+    # Campaign A: universe with NO data -> gate blocks (materialized=False).
+    a = runner.run(_mk("VERIFY-memo-a", ["NODATA"]), regime_conditioning=False)
+    assert a.status == "blocked_on_data"
+    # Campaign B on the SAME runner: same dataset, universe WITH data -> must RUN.
+    # Under the old cache-negatives behaviour it would inherit A's False and block.
+    b = runner.run(_mk("VERIFY-memo-b", ["HASDATA"]), regime_conditioning=False)
+    assert b.status == "ok"

@@ -1023,7 +1023,12 @@ class EdgeCampaignRunner:
     def _materialized_probe(self, spec: EdgeSpec) -> tuple[bool, str]:
         """Default S3-materialisation probe for :meth:`_materialization_block`.
 
-        Memoised per dataset (materialisation is a dataset-level property).
+        Only POSITIVE (materialised=True) verdicts are memoised. A True is a
+        genuine dataset-level fact (some ticker has the dataset in S3) that is safe
+        to share across campaigns. A False is UNIVERSE-scoped — this campaign's
+        sample found nothing — so it is re-probed every time, never cached: caching
+        it would let a data-less universe on a reused runner poison a later
+        data-bearing campaign of the same dataset with a stale false-block.
 
         Window choice is deliberate:
 
@@ -1054,10 +1059,10 @@ class EdgeCampaignRunner:
                 max(disc_lo, disc_hi - dt.timedelta(days=DEFAULT_PROBE_WINDOW_DAYS)),
                 disc_hi,
             )
-        verdict = probe_materialized(
-            spec.dataset, spec.universe, loader=probe_loader, window=window
-        )
-        self._materialization_memo[spec.dataset] = verdict
+        probe = probe_materialized(spec.dataset, spec.universe, loader=probe_loader, window=window)
+        verdict = (probe.materialized, probe.reason)
+        if probe.materialized:  # cache positives only (negatives are universe-scoped)
+            self._materialization_memo[spec.dataset] = verdict
         return verdict
 
     def _blocked_result(

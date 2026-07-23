@@ -30,7 +30,7 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from optionsr.agents.research.data_gate import probe_materialized
+from optionsr.agents.research.data_gate import MaterializationProbe, probe_materialized
 
 LOG = logging.getLogger("purge_stale_orats_cache")
 
@@ -45,7 +45,7 @@ DEFAULT_PROBE_START = date(2023, 1, 1)
 DEFAULT_PROBE_END = date(2023, 12, 31)
 
 #: Probe callable: (dataset, tickers) -> (materialised, reason).
-ProbeFn = Callable[[str, tuple[str, ...]], tuple[bool, str]]
+ProbeFn = Callable[[str, tuple[str, ...]], MaterializationProbe]
 
 
 def configure_logging() -> None:
@@ -88,9 +88,11 @@ def select_stale(
 
     With ``explicit`` set, those datasets (that are actually cached) are selected
     without probing. Otherwise each cached dataset is probed against S3 and
-    selected only when NOT materialised (fail-CLOSED: probe-error also selects,
-    since a dataset that cannot be confirmed present should not masquerade as a
-    live mirror — but the reason records why).
+    selected only when **confirmed absent** — every probed ticker returned a clean
+    empty frame with ZERO probe errors. This is deliberately fail-SAFE (NOT the
+    gate's fail-CLOSED rule): the destructive purge must never delete a dataset's
+    only local copy on a transient probe error, so an *unconfirmed* probe (any
+    error) is left in place, never selected.
     """
     stale: dict[str, tuple[str, list[Path]]] = {}
     for dataset, dirs in sorted(cached.items()):
@@ -98,9 +100,9 @@ def select_stale(
             if dataset in explicit:
                 stale[dataset] = (f"{dataset}: explicitly selected via --datasets", dirs)
             continue
-        materialized, reason = probe(dataset, _tickers_for(dirs, sample))
-        if not materialized:
-            stale[dataset] = (reason, dirs)
+        result = probe(dataset, _tickers_for(dirs, sample))
+        if result.confirmed_absent:
+            stale[dataset] = (result.reason, dirs)
     return stale
 
 
@@ -140,7 +142,7 @@ def _default_probe(window: tuple[date, date]) -> ProbeFn:
     """Build the real cache-bypassing S3 materialisation probe over ``window``."""
     from optionsr.agents.research.campaign_runner import _cache_bypassing_iv_loader
 
-    def _probe(dataset: str, tickers: tuple[str, ...]) -> tuple[bool, str]:
+    def _probe(dataset: str, tickers: tuple[str, ...]) -> MaterializationProbe:
         return probe_materialized(
             dataset, tickers, loader=_cache_bypassing_iv_loader, window=window
         )
@@ -204,10 +206,10 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-def _no_probe(_dataset: str, _tickers: tuple[str, ...]) -> tuple[bool, str]:
+def _no_probe(_dataset: str, _tickers: tuple[str, ...]) -> MaterializationProbe:
     # Unreached: with --datasets, select_stale never probes. Present so the type
     # of `probe` is uniform.
-    return (False, "explicit selection")
+    return MaterializationProbe(False, False, "explicit selection")
 
 
 if __name__ == "__main__":
