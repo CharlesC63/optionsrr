@@ -40,15 +40,41 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 
 __all__ = [
     "DEFAULT_PROBE_TICKER_CAP",
     "DEFAULT_PROBE_WINDOW_DAYS",
+    "MaterializationProbe",
     "gated_datasets",
     "is_gated_dataset",
     "probe_materialized",
 ]
+
+
+class MaterializationProbe(NamedTuple):
+    """Outcome of an S3-materialization probe, carrying BOTH interpretations.
+
+    * ``materialized`` — the dataset has ≥1 non-empty partition in the sample.
+    * ``confirmed_absent`` — the dataset is *definitively* absent: every probed
+      ticker returned an empty frame with **zero probe errors**. This is
+      deliberately narrower than ``not materialized``: a probe that raised
+      (transient S3 error) leaves the dataset *unconfirmed*, neither materialized
+      nor confirmed-absent.
+    * ``reason`` — human-readable explanation.
+
+    Two consumers read this differently, on purpose. The campaign GATE fails
+    CLOSED — it blocks on ``not materialized`` (errors included), because running
+    a campaign it cannot confirm has data is the exact false-negative it exists to
+    prevent. The destructive PURGE fails SAFE — it deletes only on
+    ``confirmed_absent``, because for an S3-absent dataset the local cache is the
+    only copy and a transient probe error must never trigger a delete.
+    """
+
+    materialized: bool
+    confirmed_absent: bool
+    reason: str
+
 
 #: Bounded ticker sample per probe. A materialized dataset short-circuits on the
 #: first non-empty ticker; a truly-absent one costs at most this many loads
@@ -92,26 +118,27 @@ def probe_materialized(
     loader: Callable[..., Any],
     window: tuple[date, date],
     ticker_cap: int = DEFAULT_PROBE_TICKER_CAP,
-) -> tuple[bool, str]:
+) -> MaterializationProbe:
     """Does ``dataset`` have ANY non-empty partition in S3 over ``window``?
 
     Probes up to ``ticker_cap`` tickers from ``universe`` via ``loader`` (called
     ``loader(ticker, dataset, start=..., end=...)`` -> DataFrame | None) and
-    short-circuits ``True`` on the first non-empty frame. Materialization is
-    dataset-level — the trigger column is NOT required here (see module docstring).
+    short-circuits on the first non-empty frame. Materialization is dataset-level
+    — the trigger column is NOT required here (see module docstring).
 
-    Fail-CLOSED: if no probed ticker yields a non-empty frame — whether because
-    every partition is genuinely absent OR because the probe raised — the dataset
-    is reported NOT materialized, so the loop refuses to run a campaign it cannot
-    positively confirm has S3 data. The distinction (clean-absent vs probe-error)
-    is preserved in the returned reason for the operator.
-
-    Returns ``(materialized, reason)``.
+    Returns a :class:`MaterializationProbe`. ``materialized`` is True on the first
+    non-empty frame. ``confirmed_absent`` is True ONLY when every probed ticker
+    returned an empty frame with **zero errors** — a probe that raised leaves the
+    dataset unconfirmed (``materialized=False, confirmed_absent=False``), so the
+    gate still fails CLOSED (blocks on ``not materialized``) while the destructive
+    purge stays SAFE (acts only on ``confirmed_absent``).
     """
     start, end = window
     sampled = list(universe)[:ticker_cap]
+    span = f"{start.isoformat()}..{end.isoformat()}"
     if not sampled:
-        return (False, f"{dataset}: empty universe — nothing to probe")
+        # Nothing probed -> cannot confirm anything (gate blocks; purge preserves).
+        return MaterializationProbe(False, False, f"{dataset}: empty universe — nothing to probe")
 
     errors: list[str] = []
     for ticker in sampled:
@@ -121,22 +148,24 @@ def probe_materialized(
             errors.append(f"{ticker}: {type(exc).__name__}: {exc}")
             continue
         if frame is not None and len(frame) > 0:
-            return (
+            return MaterializationProbe(
                 True,
-                f"{dataset}: materialized in S3 — non-empty partition for {ticker} "
-                f"over {start.isoformat()}..{end.isoformat()}",
+                False,
+                f"{dataset}: materialized in S3 — non-empty partition for {ticker} over {span}",
             )
 
     if errors:
-        return (
+        # Some/all probes raised: NOT materialized, but NOT confirmed-absent either.
+        return MaterializationProbe(
             False,
-            f"{dataset}: not confirmed materialized in S3 over "
-            f"{start.isoformat()}..{end.isoformat()} ({len(sampled)} tickers probed; "
-            f"{len(errors)} raised, first: {errors[0]})",
+            False,
+            f"{dataset}: not confirmed materialized in S3 over {span} "
+            f"({len(sampled)} tickers probed; {len(errors)} raised, first: {errors[0]})",
         )
-    return (
+    # Every probe returned cleanly empty: definitively absent.
+    return MaterializationProbe(
         False,
-        f"{dataset}: no non-empty partition in S3 over "
-        f"{start.isoformat()}..{end.isoformat()} across {len(sampled)} probed tickers "
-        "— absent from the lake",
+        True,
+        f"{dataset}: no non-empty partition in S3 over {span} "
+        f"across {len(sampled)} probed tickers — absent from the lake",
     )
