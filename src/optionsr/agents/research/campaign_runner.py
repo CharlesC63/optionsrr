@@ -38,6 +38,11 @@ from pathlib import Path
 from typing import Any
 
 from optionsr.agents.research.data_coverage import windows_fully_covered
+from optionsr.agents.research.data_gate import (
+    DEFAULT_PROBE_WINDOW_DAYS,
+    is_gated_dataset,
+    probe_materialized,
+)
 from optionsr.agents.research.edge_backlog import (
     BLOCKED_DATA,
     BLOCKED_ENGINE,
@@ -240,6 +245,17 @@ _SIM_DISPATCH: dict[str, tuple[str, str]] = {
 _STRUCTURES_WITH_ENGINE: frozenset[str] = frozenset(_SIM_DISPATCH)
 
 
+def _cache_bypassing_iv_loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> Any:
+    """Read a lake dataset directly from S3 with ``data/cache/orats_lake``
+    BYPASSED (``cache_dir=None``) — the DF-1 materialisation probe must reflect
+    S3, never the stale local cache it exists to distrust. Lazy import mirrors
+    :meth:`EdgeCampaignRunner._default_iv_loader` (keeps module import S3-free).
+    """
+    from optionsr.data.orats_lake import load_iv
+
+    return load_iv(ticker, dataset, start=start, end=end, cache_dir=None)
+
+
 class EdgeCampaignRunner:
     """Run an edge campaign over the lake; return raw series (no verdict)."""
 
@@ -261,6 +277,7 @@ class EdgeCampaignRunner:
         ccv_sim: Callable[..., Any] | None = None,
         pcv_sim: Callable[..., Any] | None = None,
         gex_history_available: Callable[[str], bool] | None = None,
+        dataset_materialized: Callable[[str], bool] | None = None,
         artifact_dir: Path | None = None,
         binom_test: Callable[..., float] | None = None,
         drift_null: float = _DRIFT_NULL,
@@ -299,6 +316,11 @@ class EdgeCampaignRunner:
         self._ccv_sim = ccv_sim
         self._pcv_sim = pcv_sim
         self._gex_available = gex_history_available or (lambda _ticker: False)
+        # DF-1 (§12A) honest data-gate seam: predicate answering "is this lake
+        # dataset materialised in S3?". None -> the default cache-bypassing S3
+        # probe (:meth:`_materialized_probe`); hermetic tests inject a fake.
+        self._dataset_materialized = dataset_materialized
+        self._materialization_memo: dict[str, tuple[bool, str]] = {}
         self._artifact_dir = artifact_dir or (Path("optionsr_logs") / "research" / "artifacts")
         self._binom_test = binom_test
         self._drift_null = drift_null
@@ -331,6 +353,24 @@ class EdgeCampaignRunner:
         # policy-declared dealer-flow edge with universe=() conservatively
         # blocks on data — no such edge exists today.)
         spec = self._expand_universe_policy(spec)
+
+        # DF-1 honest data-gate (§12A DATA FOUNDATION REBUILD): fail-CLOSED block
+        # when the trigger DATASET is not materialised in the S3 research lake, so
+        # the loop never "runs" a campaign degenerately off the stale SPY-warm
+        # local cache (data/cache/orats_lake) while the lake is empty for that
+        # dataset (the SESSION-16 CAMP-9159 false negative). Dataset-level only:
+        # a missing trigger COLUMN on a materialised dataset still routes through
+        # the honest missing-column block below. Runs after universe expansion so
+        # the probe sees concrete tickers, and covers BOTH the single-threshold
+        # and grid paths (the grid branch returns just below this check).
+        mat_block = self._materialization_block(spec)
+        if mat_block is not None:
+            return self._blocked_result(
+                hypothesis,
+                correlation_id,
+                *mat_block,
+                coverage=self._blocked_coverage_report(spec),
+            )
 
         # PR-GATE-GRID-045: a pre-registered threshold grid takes the grid path
         # (BH-FDR across the cell family, n_study = grid size). A bare
@@ -952,6 +992,73 @@ class EdgeCampaignRunner:
         if readiness == BLOCKED_DATA:
             return (BLOCKED_DATA, spec.blocked_reason or "blocked-on-data")
         return None
+
+    def _materialization_block(self, spec: EdgeSpec) -> tuple[str, str] | None:
+        """DF-1 honest data-gate: block if ``spec.dataset`` is not materialised in
+        the S3 research lake. Returns ``(BLOCKED_DATA, reason)`` or None.
+
+        Scoped to S3 lake datasets (:func:`data_gate.is_gated_dataset`);
+        ``system:`` scores and dealer-flow/UW datasets are gated upstream in
+        :meth:`_blocked_reason` and skipped here. The default probe reads S3
+        directly, cache-bypassed, so a stale SPY-warm ``data/cache/orats_lake``
+        partition can never mask an empty lake (SESSION-16 false negative).
+        """
+        if not is_gated_dataset(spec.dataset):
+            return None
+        if self._dataset_materialized is not None:
+            materialized = self._dataset_materialized(spec.dataset)
+            reason = "" if materialized else "injected data-gate reports it absent from S3"
+        else:
+            materialized, reason = self._materialized_probe(spec)
+        if materialized:
+            return None
+        detail = f": {reason}" if reason else ""
+        return (
+            BLOCKED_DATA,
+            f"trigger dataset {spec.dataset!r} ({spec.dataset}.{spec.trigger_column}) is not "
+            f"materialised in the S3 research lake — honest data-gate (DF-1, §12A)"
+            f"{detail}: blocked-on-data",
+        )
+
+    def _materialized_probe(self, spec: EdgeSpec) -> tuple[bool, str]:
+        """Default S3-materialisation probe for :meth:`_materialization_block`.
+
+        Memoised per dataset (materialisation is a dataset-level property).
+
+        Window choice is deliberate:
+
+        * **Injected loader (hermetic).** Reuse it over the FULL campaign span —
+          the exact ``[min(disc,oos)_start, max(disc,oos)_end]`` that
+          :meth:`_build_triggers` queries — so the gate passes iff the campaign
+          would find data. Any injected fixture that serves the campaign also
+          satisfies the gate; the gate only fires when the fixture is genuinely
+          empty across the universe (or a fake ``dataset_materialized`` says so).
+        * **Default S3 loader (production).** Read S3 with the local cache
+          BYPASSED (``cache_dir=None``) — the "ignore data/cache/orats_lake" half
+          of DF-1 — over a bounded recent slice of the discovery window, so a
+          truly-absent dataset costs a cheap probe instead of a full-history scan.
+        """
+        cached = self._materialization_memo.get(spec.dataset)
+        if cached is not None:
+            return cached
+        if self._iv_loader is not None:
+            probe_loader = self._iv_loader
+            window = (
+                min(self._discovery[0], self._oos[0]),
+                max(self._discovery[1], self._oos[1]),
+            )
+        else:
+            probe_loader = _cache_bypassing_iv_loader
+            disc_lo, disc_hi = self._discovery
+            window = (
+                max(disc_lo, disc_hi - dt.timedelta(days=DEFAULT_PROBE_WINDOW_DAYS)),
+                disc_hi,
+            )
+        verdict = probe_materialized(
+            spec.dataset, spec.universe, loader=probe_loader, window=window
+        )
+        self._materialization_memo[spec.dataset] = verdict
+        return verdict
 
     def _blocked_result(
         self,
