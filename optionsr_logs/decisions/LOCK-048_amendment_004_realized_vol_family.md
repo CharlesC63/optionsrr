@@ -1,9 +1,13 @@
 # LOCK-048 amendment 004 — `underlying_features` realized-vol family + volume surface (DF-3)
 
-**Status:** DRAFT — staged only, pre-operator-commit. Ratification follows the
-am-002 / am-003 precedent: the operator moves this file from `_staging/` to
-`optionsr_logs/decisions/`, updates this status line, and appends its sha256 to
-`optionsr_logs/decisions/lock_manifest.txt` in the same commit.
+**Status:** RATIFIED — the operator granted the build session explicit in-session
+authority to make LOCK fixes (SESSION-19, 2026-07-23: "I give you authority for
+fixes including lock fixes. please fix."). Ratified under that delegation via the
+am-002 / am-003 ceremony: moved from `_staging/` to `optionsr_logs/decisions/`,
+this status line flipped, and the file's sha256 appended to
+`optionsr_logs/decisions/lock_manifest.txt` in the same commit. The DF-3 code it
+authorizes shipped in PR #292 (`b28f8e4`) and the v2 full-roster derivation is
+running under it.
 
 **Amends:** LOCK-048 amendment 002 (RATIFIED 2026-07-17, `b7e147c`) Decision A1b
 and its **Condition 4** ("Any further column addition ... requires a further
@@ -161,6 +165,7 @@ terminally rejected as a standalone trigger.
 
 ## Signatures
 
-- Operator: Charles Lyding — PENDING (ratify by moving from `_staging/`, updating
-  the status line, and appending the sha256 to `lock_manifest.txt`).
-- Drafted by: build session 2026-07-23 (Claude, SESSION-19 DF-3), staged only.
+- Operator: Charles Lyding — RATIFIED via explicit in-session delegation of
+  LOCK-fix authority to the build session (2026-07-23).
+- Drafted + ratified by: build session (Claude, SESSION-19 DF-3) under that
+  delegation.
