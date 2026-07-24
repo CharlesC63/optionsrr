@@ -18,26 +18,29 @@ the operator runbook for the Phase-A1 bootstrap. (Plan:
 | File queue (+ `HASHLOG.txt`) | `src/optionsr/agents/swarm/queue.py` → `optionsr_logs/work_orders/` |
 | Lead launcher | `src/optionsr/agents/swarm/launcher.py` |
 | Guild allow-list matcher | `src/optionsr/agents/swarm/guild_check.py` |
-| Guild allow-lists (mirror of `CLAUDE.md`) | `.claude/guild_allowlists.yaml` |
+| Guild allow-lists (canonical — LOCK-040 am-003 §A3) | `.claude/guild_allowlists.yaml` |
 | Pre-commit/push hook | `.claude/hooks/guild-check.sh` |
 | CLIs | `python -m optionsr.agents.swarm.{spawn,dispatch}` · `scripts/swarm/` |
 
 ## Guilds
 
-Six lead identities map onto `CLAUDE.md`'s four path-allow-lists. `lead-a/b/c` are
+Six lead identities share four path-allow-lists. `lead-a/b/c` are
 the Quants sub-leads — they **share the Quants allow-list** (they differ by
 *sleeve* ownership, not by top-level path globs). `lead-platform` additionally
 owns the swarm package (`agents/swarm`, a documented **carve-out**).
 
-| ACTIVE_GUILD | CLAUDE.md role |
+| ACTIVE_GUILD | Role |
 |---|---|
 | `lead-a`, `lead-b`, `lead-c` | Quants |
 | `lead-platform` | Devs Platform (+ swarm carve-out) |
 | `lead-infra` | Devs Infra |
 | `lead-runtime` | Devs Runtime |
 
-`CLAUDE.md` is the source of truth; `tests/swarm/test_allowlists_match_claude_md.py`
-fails on drift between it and the YAML.
+`.claude/guild_allowlists.yaml` is the source of truth (LOCK-040 amendment 003
+§A3); `tests/swarm/test_allowlists_match_claude_md.py` pins it by bidirectional
+set equality against an in-test spec (§A4). The enforcement surfaces `.github/**`,
+`.claude/**`, `CLAUDE.md` and `optionsr_logs/decisions/**` are operator-only and
+denied to every Lead identity (§A2).
 
 ## Operate
 

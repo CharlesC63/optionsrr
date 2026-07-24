@@ -13,9 +13,15 @@ Prereg discipline (git order):
   3. write + commit the PREREG-*.md FIRST (before the campaign runs);
   4. increment the standalone trial ledger EXACTLY ONCE for the single transport
      alpha trial (the delta-hedged baseline is a CONTROL -> no increment);
-  5. build the transport Hypothesis, construct EdgeCampaignRunner, run
-     run_payoff_transport + the canonical runner.run() rails-compliant campaign;
-  6. write the transport report; print the NON-BINDING survival descriptor.
+  5. build the transport Hypothesis, construct EdgeCampaignRunner, run the
+     canonical runner.run() campaign FIRST (it is the only path that applies the
+     DF-1 honest data-gate) and ABORT on a blocked status;
+  6. only then compute run_payoff_transport;
+  7. write the transport report; print the NON-BINDING survival descriptor.
+
+A universe is REQUIRED (--universe / --universe-policy): there is no default,
+because the old ("SPY",) default is the FACTOR ticker whose idio_vol_21d is
+identically 0.0 and could never trigger. See LOCK-035 amendment 003.
 
 Everything is report-only: nothing here reads the survival descriptor into a
 gate, Board promotion, cemetery, or registry path (config binding:false default).
@@ -44,6 +50,7 @@ from optionsr.agents.research.payoff_transport import (  # noqa: E402
 )
 from optionsr.agents.research.types import Hypothesis  # noqa: E402
 from optionsr.agents.research.windows import resolve_windows  # noqa: E402
+from optionsr.ingest.massive_bars.underlying_features import FACTOR_TICKER  # noqa: E402
 
 _EDGE_ID = "R5-idio-vol-transport"
 _MECHANISM = (
@@ -99,10 +106,54 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--coverage-registry", type=Path, default=None)
     ap.add_argument("--no-commit", action="store_true", help="skip the prereg git commit")
     ap.add_argument("--no-increment", action="store_true", help="skip the trial-ledger increment")
+    ap.add_argument(
+        "--universe",
+        default=None,
+        help="comma-separated tickers (REQUIRED unless --universe-policy is given)",
+    )
+    ap.add_argument(
+        "--universe-policy",
+        default=None,
+        help="e.g. liquid_chain; resolved as-of the discovery-window end",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="rehearsal: write no prereg file and no report (implies --no-commit/--no-increment)",
+    )
     args = ap.parse_args(argv)
 
+    # LOCK-035 am-003 §4.1/§4.2 — there is NO default universe. The old default
+    # was SPY, which is FACTOR_TICKER: its idio_vol_21d is pinned to 0.0 by the
+    # structural tripwire in ingest/massive_bars/underlying_features.py, so a
+    # default run triggered on nothing and reported a vacuous negative.
+    if args.universe and args.universe_policy:
+        ap.error("--universe and --universe-policy are mutually exclusive")
+    if not args.universe and not args.universe_policy:
+        ap.error("one of --universe / --universe-policy is REQUIRED (there is no default universe)")
+    uni = (
+        tuple(t.strip().upper() for t in args.universe.split(",") if t.strip())
+        if args.universe
+        else ()
+    )
+    if FACTOR_TICKER in uni:
+        ap.error(
+            f"{FACTOR_TICKER} is the factor ticker: its idio_vol_21d is identically 0.0 "
+            f"(underlying_features._check_factor_self_consistency), so it can never satisfy "
+            f"idio_vol_21d > threshold and would yield a vacuous result."
+        )
+    if args.dry_run:
+        args.no_commit = True
+        args.no_increment = True
+
     cfg = load_payoff_transport_config()
-    spec = PayoffTransportSpec.from_config(_EDGE_ID, cfg, trigger_threshold=args.threshold)
+    spec = PayoffTransportSpec.from_config(
+        _EDGE_ID,
+        cfg,
+        trigger_threshold=args.threshold,
+        universe=uni,
+        universe_policy=args.universe_policy,
+    )
 
     # (1) R10-embargo-valid windows from coverage.
     windows = resolve_windows(
@@ -126,10 +177,14 @@ def main(argv: list[str] | None = None) -> int:
         params=spec.hypothesis_params(),
     )
 
-    # (3) prereg FIRST (git order), before the campaign runs.
-    prereg_dir = _REPO_ROOT / "optionsr_logs" / "research" / "prereg"
-    prereg_path = _write_prereg(cid, hypothesis, prereg_dir)
-    if not args.no_commit:
+    # (3) prereg FIRST (git order), before the campaign runs. --dry-run writes
+    # nothing at all (rehearsal), so nothing is pre-registered for a run that
+    # will not be reported.
+    prereg_path: Path | None = None
+    if not args.dry_run:
+        prereg_dir = _REPO_ROOT / "optionsr_logs" / "research" / "prereg"
+        prereg_path = _write_prereg(cid, hypothesis, prereg_dir)
+    if prereg_path is not None and not args.no_commit:
         _git_commit([prereg_path], f"prereg(R5): {cid} payoff-transport (idio_vol_21d)")
 
     # (4) increment the trial ledger ONCE (the single transport alpha trial). The
@@ -147,14 +202,29 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
         )
 
-    # (5) build the runner and run BOTH the transport report and the canonical
-    # rails-compliant campaign artifact (run() enforces R9/windows/blocked/gate).
+    # (5) build the runner (run() enforces R9/windows/blocked/gate).
     runner = EdgeCampaignRunner(
         discovery_window=windows.discovery,
         oos_window=windows.oos,
         cost_bps=spec.cost_bps,
         coverage_registry_path=args.coverage_registry,
     )
+    # (6) Canonical rails-compliant campaign artifact FIRST (regime_conditioning
+    # is the required keyword-only arg; OFF for this report-only run).
+    #
+    # ORDER IS LOAD-BEARING (LOCK-035 am-003 §4.3): only run() applies the DF-1
+    # honest data-gate (campaign_runner._materialization_block, called inside
+    # run()); price_discovery_panel — the only lake path run_payoff_transport
+    # uses — does NOT. Running the transport report first and discarding run()'s
+    # verdict let R5 price a panel off a partially-materialised dataset while the
+    # BLOCKED verdict was computed and thrown away. Abort before any transport
+    # number exists.
+    campaign = runner.run(hypothesis, regime_conditioning=False)
+    if campaign.status != "ok":
+        print(f"ABORT: DF-1 honest data-gate says {campaign.status}: {campaign.blocked_reason}")
+        print("No transport report was computed. R5 is BLOCKED-ON-DATA, not DOES_NOT_TRANSPORT.")
+        return 3
+
     report = run_payoff_transport(
         spec,
         runner,
@@ -163,18 +233,18 @@ def main(argv: list[str] | None = None) -> int:
         underlying_loader=runner._default_underlying_loader(),
         cfg=cfg,
     )
-    # Canonical rails-compliant campaign artifact (regime_conditioning is the
-    # required keyword-only arg; OFF for this report-only run).
-    runner.run(hypothesis, regime_conditioning=False)
 
-    # (7) write the Board-visible report.
-    reports_dir = _REPO_ROOT / "optionsr_logs" / "research" / "reports"
-    reports_dir.mkdir(parents=True, exist_ok=True)
-    report_path = reports_dir / f"R5-payoff-transport-{cid}.md"
-    report_path.write_text("\n".join(render_transport_markdown(report, cfg)), encoding="utf-8")
+    # (7) write the Board-visible report (skipped on a --dry-run rehearsal).
+    if args.dry_run:
+        print("DRY RUN: no prereg, no ledger increment, no report written.")
+    else:
+        reports_dir = _REPO_ROOT / "optionsr_logs" / "research" / "reports"
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        report_path = reports_dir / f"R5-payoff-transport-{cid}.md"
+        report_path.write_text("\n".join(render_transport_markdown(report, cfg)), encoding="utf-8")
+        print(f"R5 transport report -> {report_path}")
 
     # (8) print the NON-BINDING survival descriptor.
-    print(f"R5 transport report -> {report_path}")
     print(f"NON-BINDING survival descriptor: {survival_descriptor(report, cfg)}")
     return 0
 

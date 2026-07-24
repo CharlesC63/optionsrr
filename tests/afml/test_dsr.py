@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 import pytest
 from scipy.stats import kurtosis, norm, skew
 
-from optionsr.lib.afml.dsr import deflated_sharpe
+from optionsr.lib.afml.dsr import (
+    SIGMA_SR_BASIS_NOTE,
+    TRIAL_SHARPE_PERIODS_PER_YEAR,
+    TRIAL_SHARPE_SCALE_RATIO_MAX,
+    TRIAL_SHARPE_UNITS,
+    assert_trial_sharpe_units,
+    deflated_sharpe,
+)
 
 
 def _gaussian_returns(mean: float, std: float, T: int, seed: int = 0) -> pd.Series:
@@ -125,9 +133,104 @@ class TestDeflatedSharpe:
     def test_trial_sharpes_dispersion_controls_hurdle(self) -> None:
         # Explicit cross-trial Sharpe dispersion (the true sigma_SR) sets the
         # hurdle: zero dispersion == no selection (equals N=1); wide dispersion
-        # deflates hard.
+        # deflates hard. R9(a) / LOCK-035 amendment 002: the arrays must now
+        # carry their unit tags, and the pools must be PER-EVENT plausible --
+        # the pre-R9(a) `wide` pool linspace(-1.0, 1.0, 40) had a median |SR| of
+        # 0.5128, 4.27x this candidate's own per-event scale of 0.12, which the
+        # units tripwire (correctly) rejects as annualized-looking. The narrower
+        # per-event pool below preserves both assertions.
         r = _series_with_sr(0.12)
-        tight = deflated_sharpe(r, trial_count=40, trial_sharpes=np.full(40, 0.12))
-        wide = deflated_sharpe(r, trial_count=40, trial_sharpes=np.linspace(-1.0, 1.0, 40))
+        tight = deflated_sharpe(
+            r,
+            trial_count=40,
+            trial_sharpes=np.full(40, 0.12),
+            trial_sharpes_units="per_event",
+            trial_sharpes_periods_per_year=1.0,
+        )
+        wide = deflated_sharpe(
+            r,
+            trial_count=40,
+            trial_sharpes=np.linspace(-0.30, 0.30, 40),
+            trial_sharpes_units="per_event",
+            trial_sharpes_periods_per_year=1.0,
+        )
         assert tight > wide
         assert tight == pytest.approx(deflated_sharpe(r, trial_count=1), abs=1e-9)
+
+
+class TestTrialSharpeUnitsContract:
+    """R9(a) / LOCK-035 amendment 002 D1-D2 -- the BLOCKING units reconciliation
+    and the interim sigma_SR disclosure string."""
+
+    #: Per-event pool: median |SR| = 0.085, 0.71x the 0.12 reference -> passes.
+    #: The same pool annualized by sqrt(90) has median |SR| = 0.8063808033429367,
+    #: 6.72x the reference -> above TRIAL_SHARPE_SCALE_RATIO_MAX (3.0) -> raises.
+    PER_EVENT = np.array([0.05, 0.12, -0.03, 0.20])
+    OBSERVED_SR = 0.12
+    SR_STD = 0.043283557402803284
+
+    def _check(self, ts: npt.NDArray[np.float64], **kw: object) -> npt.NDArray[np.float64]:
+        params: dict[str, object] = {
+            "units": "per_event",
+            "periods_per_year": 1.0,
+            "observed_sr": self.OBSERVED_SR,
+            "sr_std": self.SR_STD,
+        }
+        params.update(kw)
+        return assert_trial_sharpe_units(ts, **params)  # type: ignore[arg-type]
+
+    def test_note_names_the_fallback_and_the_direction(self) -> None:
+        assert "estimation-noise" in SIGMA_SR_BASIS_NOTE
+        assert "lower-bound hurdle" in SIGMA_SR_BASIS_NOTE
+        assert "LOWER bound" in SIGMA_SR_BASIS_NOTE
+        assert "UPPER bound" in SIGMA_SR_BASIS_NOTE
+
+    def test_contract_constants(self) -> None:
+        assert TRIAL_SHARPE_UNITS == "per_event"
+        assert TRIAL_SHARPE_PERIODS_PER_YEAR == 1.0
+        assert TRIAL_SHARPE_SCALE_RATIO_MAX > 1.0
+
+    def test_per_event_array_passes(self) -> None:
+        out = self._check(self.PER_EVENT)
+        assert out.size == 4
+
+    def test_wrong_unit_tag_rejected(self) -> None:
+        with pytest.raises(ValueError, match="per_event"):
+            self._check(self.PER_EVENT, units="annualized")
+
+    def test_untagged_is_rejected_by_deflated_sharpe(self) -> None:
+        # The public entry point must fail CLOSED on an untagged array -- no
+        # silent fallback to estimation noise (LOCK-035 amendment 002 D1).
+        r = _series_with_sr(0.12)
+        with pytest.raises(ValueError, match="units"):
+            deflated_sharpe(r, trial_count=40, trial_sharpes=np.full(40, 0.12))
+
+    def test_annualized_periods_per_year_rejected(self) -> None:
+        with pytest.raises(ValueError, match="periods_per_year"):
+            self._check(self.PER_EVENT, periods_per_year=252.0)
+
+    def test_annualized_magnitudes_rejected(self) -> None:
+        # THE canonical corruption: correctly tagged, wrongly converted. This is
+        # the exact array shape that drives the DSR to ~0 universally.
+        with pytest.raises(ValueError, match="ANNUALIZED"):
+            self._check(self.PER_EVENT * np.sqrt(90.0))
+
+    def test_fewer_than_two_finite_values_rejected(self) -> None:
+        with pytest.raises(ValueError, match=">= 2 finite values"):
+            self._check(np.array([0.12, np.nan]))
+
+    def test_degenerate_reference_rejected(self) -> None:
+        with pytest.raises(ValueError, match="degenerate"):
+            self._check(self.PER_EVENT, observed_sr=0.0, sr_std=0.0)
+
+    def test_default_path_is_byte_identical(self) -> None:
+        # FUGU 2026-07-19 condition (b): with no trial_sharpes the value is
+        # unchanged by R9(a). Pinned against the closed-form N=1 PSR identity and
+        # the pre-existing band assertion at ``test_sigma_sr_scaling_...``.
+        r = _series_with_sr(0.12)
+        assert deflated_sharpe(r, trial_count=40) == pytest.approx(
+            0.7200315203947963, abs=1e-12
+        )
+        assert deflated_sharpe(r, trial_count=1) == pytest.approx(
+            0.9972179007516216, abs=1e-12
+        )

@@ -303,3 +303,110 @@ Ranked findings (severity, then confidence):
 ---
 
 *End of consolidated audit. Facet-level records (verbatim findings, full evidence trails, and unpaired citation lists) are preserved in the commissioning workflow's transcript and should be committed alongside this report if the Board requires the raw layer.*
+
+---
+
+## ADDENDUM A — R11(c) / R9(d) corrections and evidence (appended 2026-07-23)
+
+*Appended, not edited: no line above this marker is altered. Filed by the
+governance-remediation session while preparing the operator decision packet at
+`optionsr_logs/decisions/_staging/JUDGMENT_DECISION_PACKET_2026-07-23.md`. Every
+line reference below is verified against `c3f4d85`. Corrections belonging to
+recommendations other than R11(c)/R9(d) are out of this addendum's scope.*
+
+**A.1 — Stale citation in M4.** M4 (line 94 above) cites report-only PBO at
+`campaign_runner.py:159-221`. At `c3f4d85` the block is **163–228**: the
+explanatory comment begins at `:163`, `def _grid_pbo` is at `:177`, the function
+ends at `:228`, and the single call site is `:700`. The companion citation
+`pbo.py:34-103` is correct (`compute_pbo` spans exactly those lines).
+
+**A.2 — R11(c) is posed without the empirical record that already exists.** Six
+real CSCV PBO values have been produced by this repo's own GENERATED grid
+campaigns and none is cited anywhere in this audit: 0.000000, 0.047619,
+0.333333, 0.500000, 0.666667, 0.849206, at `n_configs` 3–4 and `n_days` 4–1899.
+They are transcribed with per-file sha256 in
+`optionsr_logs/decisions/_staging/PBO_OBSERVATIONS_2026-07-23.json`. **Their
+source artifacts are excluded from git** by the per-clone rule
+`.git/info/exclude:35` (`optionsr_logs/research/`), which is presumably why the
+audit missed them — and is itself worth recording, since the fund's only
+empirical PBO record is currently uncommitted and exists on one machine.
+
+**A.3 — CSCV PBO is not a well-defined test at the grid widths this fund runs.**
+`pbo.py:94` scores the in-sample winner's OOS relative rank over only `n`
+admissible ranks and `pbo.py:97` counts a loss at rank ≤ 0.5, so the NULL CENTRE
+alternates with the parity of `n`: ~0.33 at n=3, ~0.49–0.51 at n=2,4,6,8.
+Measured against the repo's own `compute_pbo` at 5000 replications
+(`scripts/research/pbo_null_calibration.py`, seed 20260723, T=150; output
+committed at `optionsr_logs/decisions/_staging/PBO_NULL_CALIBRATION_2026-07-23.json`;
+binomial standard error ≤ ±0.007), a pure null passes "PBO ≤ 0.5" **76%** of the
+time at n=3 and **51%** at n=4. The best signal-vs-noise separation (Youden J)
+measured at any width, for either candidate threshold, is **0.29**. Adjudicating
+"0.5 vs 0.2" without this risks ratifying a threshold that is near-vacuous on
+exactly the campaign shapes the fund produces.
+
+**A.4 — R9(d) is written as if no post-model-cutoff machinery exists. It does.**
+`src/optionsr/agents/research/lookahead.py` implements a post-cutoff subsample
+probe (`:300`) and a parametrization-brittleness probe (`:441`), with a reusable
+entry `run_lookahead_harness` (`:638-646`), an operator-owned config
+`config/model_knowledge_cutoffs.yaml` (`lookahead.py:108`; `config:39 owner:
+"operator"`) and a CLI driver `scripts/research/llm_lookahead_probe.py`. It is
+CLI-only and report-only, wired into no loop, gate or promotion path. Stated
+precisely: this audit uses the phrase "post-cutoff" **twice** (lines 26 and 144
+— line 144 is R9(d) itself) and "look-ahead" **seven** times, but never names
+`lookahead.py`, `run_lookahead_harness`, or `config/model_knowledge_cutoffs.yaml`
+(`grep -ic lookahead` → 0; `grep -ic run_lookahead_harness` → 0; `grep -ic
+model_knowledge_cutoffs` → 0). **R9(d) is therefore a wiring-and-policy request
+against machinery that already exists, not a build request** — which changes the
+option set materially and makes the cheap options far cheaper than this audit
+implies.
+
+**A.5 — R9(d) has a blocking wiring defect not visible from the audit's
+vantage.** Any deterministic evidence-class label computed on the reporting path
+would be permanently the most-conservative class:
+`a1_pre_paper._generating_model_and_cutoff` (`:261-290`) resolves the cutoff
+ONLY from `models/registry.yaml` (`:281`, `:285`), where `knowledge_cutoff` does
+not exist (`grep -n knowledge_cutoff models/registry.yaml` → rc=1);
+`config/model_knowledge_cutoffs.yaml` has exactly ONE consumer under `src/`
+(`lookahead.py:108`); and `a1_pre_paper.py` never imports `lookahead`. Extending
+the registry is not the fix — `registry_guard.yml:45-48` requires a
+`Signed-off-by: promote.py` trailer on any commit touching it.
+
+**A.6 — Both LLM look-ahead controls are grid-only, on the same campaign
+class.** `_grid_pbo` runs only on the grid path (`campaign_runner.py:700`) and
+`lookahead.select_cell` raises `"campaign artifact has no grid block"` on a
+single-threshold artifact (`lookahead.py:586`). Curated single-threshold
+campaigns get NEITHER control. This is the same structural hole as M2 (line 90
+above) and should be treated as one finding, not two.
+
+**A.7 — Scope correction on R9(d)'s filing.** R9 is filed as "LOCK amendment to
+LOCK-035/E1" (line 144 above). LOCK-035 governs how `n_study` is sourced for the
+generated family and disclaims gate math. The evidence-class rule is a
+PROMOTION-AUTHORITY rule and belongs against LOCK-030 (self-promote to paper)
+and LOCK-034 (Charter-v2 status ladder). Filing it against LOCK-035 would put a
+promotion ceiling inside a multiplicity record.
+
+**A.8 — R11(c) omits the standing ruling it would overturn.** No LOCK has ever
+made any PBO binding. The standing ruling is **LOCK-025 §D5**, which DEMOTED the
+single-strategy PBO proxy to informational
+(`LOCK-025_phase0_gate_hardening.md:76`) and described the CSCV version as
+merely "available" (`:83-84`); LOCK-027 never mentions PBO
+(`grep -ic pbo LOCK-027_validation_recalibration.md` → 0). Any binding PBO leg
+must name LOCK-025 §D5 in its `Amends:` line or it partially contradicts a
+ratified record without saying so.
+
+**A.9 — R11(c) omits a live doctrine/code divergence.**
+`docs/manual/OptionsRR_CLAUDE_MANUAL.md:375` pins PBO to "the same 6×2
+partition" (C(6,3)=20 splits) while `pbo.py:62` uses `S = max(2, min(10, T //
+2))` → 252 splits at T ≥ 20. Manual `:85` simultaneously says a strategy
+skipping any AFML stage "cannot be promoted no matter how good they look on a
+notebook". Whichever PBO option is ratified must resolve this, or the manual and
+the code stay in unacknowledged conflict.
+
+**A.10 — A strict reading of R9(d) collides with a live registry entry.**
+`models/registry.yaml:36 regime_v0_1_0` sits in `current_paper` (`:35-36`) under
+`lock_ref: LOCK-006` (`:45`). It is a REGIME-CLASSIFIER infrastructure model,
+not an alpha system. Any ratified evidence-class text needs an explicit
+infrastructure-model carve-out or it reads as an implicit demotion of a model
+that was never an alpha system.
+
+*End of Addendum A.*

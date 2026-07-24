@@ -102,6 +102,9 @@ def test_promoted_report_has_spec_metrics_and_calibration_note(tmp_path: Path) -
     assert "## Edge spec" in text
     assert "mechanism" in text
     assert "AUC" in text and "DSR" in text
+    # R9(a) / LOCK-035 amendment 002 D2: every published DSR carries the
+    # sigma_SR basis disclosure.
+    assert "estimation-noise sigma_SR (lower-bound hurdle)" in text
     assert "disjoint OOS" in text.lower() or "OOS" in text
     assert "paper-trading phase" in text  # calibration note
     assert "PROMOTED" in text

@@ -33,8 +33,12 @@ You are working on OptionsRR. Before doing anything in this repo, do exactly thi
   hard-assert; no live path without LOCK-029). **Paper = Alpaca paper venue**
   (LOCK-034 D4; paper keys + paper-endpoint hard-assert only). `ib_async`/IBKR retired;
   never `ib_insync`.
-- ORATS = options/IV-surface data; Massive = canonical bars (per pending LOCK-033 universe
-  expansion). Never introduce Polygon/ThetaData. UW is capture-dependent (no historical API).
+- ORATS = options/IV-surface data; Massive = canonical underlying bars. Research reads the
+  S3 research lake EXCLUSIVELY — no ORATS/Massive API calls on the research path; vendor
+  data enters only via operator-run bulk-file mirrors (LOCK-048 am-001 A1). Strikes-chain
+  membership is predicate-derived from the coverage manifest, not a hardcoded allowlist
+  (LOCK-048 D2). Never introduce Polygon/ThetaData. UW is capture-dependent (no historical
+  API). LOCK-033 was never written and is VACATED (LOCK-050 D4.1).
 - The discretionary-support branch is recommendations-only: read-only data access, no
   broker credentials, no write path into registry/loop/cemetery (LOCK-034 D7).
 - `mypy --strict` runs only on `src/optionsr/contracts.py`.
@@ -84,39 +88,13 @@ it here.
 
 Quant onboarding: `scripts/new_quant.sh <id>` (LOCK-041 §D5).
 
-## Guild allow/deny
-
-The six guilds (`lead-a`, `lead-b`, `lead-c`, `lead-platform`, `lead-infra`,
-`lead-runtime`) have explicit allow/deny path globs enforced by
-`.github/workflows/guild_hook.yml` (A1.3 swarm firewall) and the YAML at
-`.claude/guild_allowlists.yaml`. CLAUDE.md is the source of truth for the
-glob lists below — any drift between this section and the YAML fails CI.
-
-**Quant guilds (`lead-a`, `lead-b`, `lead-c`) share a single allow/deny set:**
-
-- Allow: `src/optionsr/sleeves/**`, `src/optionsr/signals/**`,
-  `src/optionsr/indicators/**`, `feature_registry/**`,
-  `notebooks/research/**`
-- Deny: `src/optionsr/agents/**`, `infra/**`, `models/registry.yaml`
-
-**Platform guild (`lead-platform`):**
-
-- Allow: `src/optionsr/contracts.py`, `src/optionsr/lib/**`
-- Carve-outs (intentional audited additions, NOT silent allows):
-  src/optionsr/agents/swarm/**
-
-**Infra guild (`lead-infra`):**
-
-- Allow: `infra/**`, `models/registry.yaml`
-
-**Runtime guild (`lead-runtime`):**
-
-- Allow: `src/optionsr/agents/**`
-
-The CI test `tests/swarm/test_allowlists_match_claude_md.py` enforces that
-every allow/deny glob above appears verbatim in this section as a
-backtick-quoted token AND in the YAML guild it maps to. Any addition or
-removal MUST land in both files in the same PR.
+Build-time PR scope for swarm Lead sessions is a **separate** surface (LOCK-042
+§D11 "Sense 2"). Its canonical list lives in `.claude/guild_allowlists.yaml`,
+enforced by `.claude/hooks/guild-check.sh`; it is deliberately NOT mirrored here
+(LOCK-042 §D3 forbids an inline path list). `.github/**`, `.claude/**`,
+`CLAUDE.md`, and `optionsr_logs/decisions/**` are denied to every Lead identity
+and to every quant `write_scope` — the enforced may not edit the enforcer
+(LOCK-040 amendment 003 §A1/§A2).
 
 ## Carry-forward (preserved)
 - The clean-room indicator layers `optionsr.indicators.tos` (13/225) and `.tsp` (8/112),
@@ -131,8 +109,15 @@ removal MUST land in both files in the same PR.
 ## Retired by Charter v2 (LOCK-034)
 - The 12 chart-timeframe sleeves (A, A-195, A2, B1, B3, MR, QB, I39, I78, 0DTE, D, M) —
   provenance alias table in `docs/sleeves/catalog.md`.
-- The 30 LOCK-023 v1 strategy charters: CLOSED as historical (still hash-pinned,
-  untouched); v2 etchings live in `feature_registry/strategy_charter_v2/`.
+- The 30 LOCK-023 v1 strategy charters: CLOSED as historical. Their
+  `feature_registry/strategy_charter/` YAMLs remain hash-pinned in
+  `optionsr_logs/decisions/lock_manifest.txt`, and no v1 pin has been revised
+  since 2026-06-03 (`8fddab0`) — before Charter v2 was etched (`d5cf9c5`).
+  This is a v1-only claim. The v2 etchings in
+  `feature_registry/strategy_charter_v2/` are LIVE and their manifest pins ARE
+  revised by ratified re-etch (`37c8547`, `ca010ed`, `06298fe`).
+  "Hash-pinned" means every revision is recorded and cited (LOCK-040 am-004),
+  never that a pin can never change.
 - All promotion status: every v2 system begins at RESEARCH.
 
 ## Session checkpoint protocol

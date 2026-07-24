@@ -1,0 +1,278 @@
+name: lock_manifest_history
+
+# Forward integrity for the LOCK ledger (Fable-5 audit G4 / Recommendation R2(a);
+# governed by LOCK-040 amendment 004).
+#
+# `lock_integrity.yml` verifies ledger STATE: every manifest line still hashes to
+# the file on disk (:40-57), and every `LOCK-*.md` is covered (:60-66). It never
+# consults a parent revision, so an edit + re-hash landed in one diff passes.
+#
+# This job verifies ledger HISTORY: it diffs
+# `optionsr_logs/decisions/lock_manifest.txt` against its base revision and fails
+# on any line REMOVED or RE-PINNED **without an in-repo citation**. Additions are
+# always fine.
+#
+# Re-pinning is NOT forbidden. Replaying this classifier over main's own history
+# at c3f4d85: 83 commits touched the manifest and 23 of them removed or re-pinned
+# a line — ratification status flips (`e181fae`, `0fe55d2`, `29d1eee`,
+# `5c1660d`), the LOCK-045 am-003 successor-note sweep (`107f1f0`, 7 re-pins),
+# ratified charter re-etch (`37c8547`, `ca010ed`, `06298fe`), a manifest-row
+# format repair (`26582f0`), a CI-unblocking orphan prune (`fad6f5e`, 23 removals)
+# and one uncited post-ratification content edit (`aa414f1`). What this job
+# forbids is the SILENT case: a mutation with no citation anywhere in the repo.
+#
+# Two citations are accepted:
+#
+#   (i)  a decision record ADDED under `optionsr_logs/decisions/` by this same
+#        change AND appended to `lock_manifest.txt` in the same commit (i.e. a
+#        ratified record), carrying one line per affected entry:
+#            MANIFEST-WAIVER: <manifest path exactly as written> REMOVE — <reason>
+#            MANIFEST-WAIVER: <manifest path exactly as written> REPIN  — <reason>
+#        This is the ONLY route for a REMOVE, and the only route for a binary
+#        artifact (`.parquet` / `.png`) that cannot carry a comment.
+#
+#   (ii) REPIN of a text artifact only: a self-citation line inside the file
+#        being re-pinned, NEW in this change:
+#            MANIFEST-REPIN: RATIFICATION|SUCCESSOR-NOTE|RE-ETCH|<reason> — <detail>
+#        "New in this change" is load-bearing: a citation carried over unchanged
+#        from the base revision cannot license a fresh re-pin, or one line would
+#        waive that entry forever.
+#
+# A citation is a DISCLOSURE requirement. It records that a re-pin happened; it
+# does not grant authority to edit a ratified record. Authority still comes from
+# a ratified instrument (LOCK-049 D1.4 and its named exceptions).
+#
+# House style (registry_guard.yml / promo_branch_guard.yml): always runs on every
+# PR to main so branch protection's "required check" is always satisfied;
+# relevance is decided inside the job, never by a workflow-level `paths:` filter.
+# When the manifest is untouched the job exits 0 with a no-op log.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lock_manifest_history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (with full history for the base diff)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Reject uncited removal or re-pin of a lock_manifest.txt line
+        env:
+          # Passed via env (not inline interpolation) so a crafted ref name
+          # cannot inject into the shell — promo_branch_guard.yml pattern.
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          set -euo pipefail
+
+          MANIFEST="optionsr_logs/decisions/lock_manifest.txt"
+          DECISIONS="optionsr_logs/decisions"
+          REPO_ROOT="$(pwd -P)"
+          CITE_RE='^[[:space:]]*([#*>-]+[[:space:]]*|//[[:space:]]*|<!--[[:space:]]*)?MANIFEST-REPIN:[[:space:]]*[^[:space:]]'
+
+          # ---- 1. resolve the base revision -----------------------------
+          BASE_REV=""
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git fetch --no-tags --quiet origin "$BASE_REF"
+            BASE_REV="$(git merge-base "origin/${BASE_REF}" HEAD)"
+          else
+            # push to main. github.event.before is the previous tip.
+            BASE_REV="${BEFORE_SHA:-}"
+            if [[ -z "$BASE_REV" || "$BASE_REV" =~ ^0+$ ]]; then
+              echo "::notice::no parent revision (initial push / new branch) — every line is an addition."
+              echo "lock_manifest_history: no-op."
+              exit 0
+            fi
+            if [[ "${FORCED:-}" == "true" ]]; then
+              echo "::warning::push was forced; comparing against the pre-force tip $BASE_REV."
+            fi
+            if ! git cat-file -e "${BASE_REV}^{commit}" 2>/dev/null; then
+              echo "::warning::before-sha $BASE_REV unreachable (shallow clone or rewritten history) — falling back to HEAD~1."
+              if git rev-parse -q --verify "HEAD~1^{commit}" >/dev/null; then
+                BASE_REV="$(git rev-parse HEAD~1)"
+              else
+                echo "::notice::HEAD has no parent — nothing to compare."
+                echo "lock_manifest_history: no-op."
+                exit 0
+              fi
+            fi
+          fi
+          echo "base revision: $BASE_REV"
+          echo "head revision: $(git rev-parse HEAD)"
+
+          # ---- 2. materialise both manifest versions ---------------------
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          if git cat-file -e "${BASE_REV}:${MANIFEST}" 2>/dev/null; then
+            git show "${BASE_REV}:${MANIFEST}" > "$WORK/base.txt"
+          else
+            echo "::notice::$MANIFEST does not exist at the base revision — every line is an addition."
+            : > "$WORK/base.txt"
+          fi
+
+          if [[ -f "$MANIFEST" ]]; then
+            cp "$MANIFEST" "$WORK/head.txt"
+          else
+            echo "::error file=$MANIFEST::the manifest was DELETED by this change."
+            : > "$WORK/head.txt"
+          fi
+
+          # ---- 3. classify every base line: REMOVE / REPIN / kept --------
+          # Manifest format is sha256sum-style: `<hash>  <path>`. Hash = the
+          # first whitespace-delimited field; path = everything after it (so a
+          # path containing spaces is still handled correctly).
+          #
+          # `FILENAME == BASEF`, NOT `NR == FNR`: when the manifest does not
+          # exist at the base revision, base.txt is EMPTY, and NR == FNR would
+          # be true for every head record — loading head as base and emitting a
+          # spurious REMOVE for every line. FILENAME is exact.
+          awk -v BASEF="$WORK/base.txt" '
+            function norm(l,   h, p) {
+              h = l; sub(/[ \t].*$/, "", h)
+              p = l; sub(/^[^ \t]+[ \t]+/, "", p)
+              HASH = h; PATHV = p
+            }
+            /^[ \t]*$/  { next }
+            /^[ \t]*#/  { next }
+            FILENAME == BASEF { norm($0); base[PATHV] = HASH; ord[++n] = PATHV; next }
+                              { norm($0); head[PATHV] = HASH }
+            END {
+              for (i = 1; i <= n; i++) {
+                p = ord[i]
+                if (!(p in head))            printf "REMOVE\t%s\t%s\t-\n", p, base[p]
+                else if (head[p] != base[p]) printf "REPIN\t%s\t%s\t%s\n", p, base[p], head[p]
+              }
+            }
+          ' "$WORK/base.txt" "$WORK/head.txt" > "$WORK/violations.tsv"
+
+          if [[ ! -s "$WORK/violations.tsv" ]]; then
+            echo "lock_manifest_history: no manifest line was removed or re-pinned (additions only)."
+            exit 0
+          fi
+
+          # ---- 4. what this change newly ADDED ---------------------------
+          # --no-renames so a _staging/ -> decisions/ promotion counts as ADDED
+          # (git otherwise reports it as R, and the ceremony would look empty).
+          { git diff --name-only --diff-filter=A --no-renames "$BASE_REV" HEAD -- "$DECISIONS" || true; } \
+            > "$WORK/added_files.txt"
+          # decision records only: *.md in decisions/ root (never _staging drafts).
+          { grep -E '^optionsr_logs/decisions/[^/]+\.md$' "$WORK/added_files.txt" || true; } \
+            > "$WORK/added_md.txt"
+
+          # Manifest paths appended by this change (a waiving record must itself
+          # be hash-pinned in the same commit — that is the ratification act).
+          awk -v BASEF="$WORK/base.txt" '
+            function norm(l,   h, p) {
+              h = l; sub(/[ \t].*$/, "", h)
+              p = l; sub(/^[^ \t]+[ \t]+/, "", p)
+              HASH = h; PATHV = p
+            }
+            /^[ \t]*$/  { next }
+            /^[ \t]*#/  { next }
+            FILENAME == BASEF { norm($0); base[PATHV] = 1; next }
+                              { norm($0); if (!(PATHV in base)) print PATHV }
+          ' "$WORK/base.txt" "$WORK/head.txt" > "$WORK/added_paths.txt"
+
+          # Manifest paths are relative to optionsr_logs/decisions/ and
+          # legitimately use ../ to reach the repo root. Resolve, and refuse to
+          # read anything outside the checkout. stdlib-only; the runner's
+          # python3 suffices (promo_branch_guard.yml:50-51 precedent).
+          resolve_pinned () {
+            python3 -c '
+          import os, sys
+          root = os.path.abspath(sys.argv[1])
+          p = os.path.normpath(os.path.join(root, sys.argv[2]))
+          if p == root or p.startswith(root + os.sep):
+              print(p)
+              sys.exit(0)
+          sys.exit(1)
+          ' "$REPO_ROOT" "$DECISIONS/$1"
+          }
+
+          # ---- 5. every violation needs an in-repo citation ---------------
+          FAIL=0
+          while IFS=$'\t' read -r KIND P OLD NEW; do
+            [[ -z "${KIND:-}" ]] && continue
+            WAIVED=""
+
+            # (i) a decision record ADDED and MANIFESTED by this same change
+            #     that names the affected entry and the kind of mutation.
+            while IFS= read -r REC; do
+              [[ -z "$REC" ]] && continue
+              [[ -f "$REC" ]] || continue
+              if awk -v p="$P" -v k="$KIND" '
+                   { line = $0
+                     sub(/^[[:space:]]*([#*>-]|\/\/|<!--)?[[:space:]]*/, "", line)
+                     n = split(line, f, /[[:space:]]+/)
+                     if (n >= 3 && f[1] == "MANIFEST-WAIVER:" && f[2] == p && f[3] == k) found = 1 }
+                   END { exit !found }' "$REC"; then
+                if grep -qxF "$(basename "$REC")" "$WORK/added_paths.txt"; then
+                  WAIVED="MANIFEST-WAIVER in $REC"
+                  break
+                fi
+                echo "::error file=$REC::MANIFEST-WAIVER for '$P' found, but $(basename "$REC") was not appended to $MANIFEST in this change — an unratified record cannot waive the ledger."
+              fi
+            done < "$WORK/added_md.txt"
+
+            # (ii) REPIN only: the re-pinned artifact self-cites, and the
+            #      citation is NEW in this change. `grep -I` means a binary
+            #      artifact can never self-cite — it must use route (i).
+            if [[ -z "$WAIVED" && "$KIND" == "REPIN" ]]; then
+              TARGET=""
+              if TARGET="$(resolve_pinned "$P")" && [[ -f "$TARGET" ]]; then
+                REL="${TARGET#"$REPO_ROOT"/}"
+                { grep -IE "$CITE_RE" "$TARGET" || true; } \
+                  | sed 's/[[:space:]]*$//' | sort -u > "$WORK/cite_head.txt"
+                { git show "${BASE_REV}:${REL}" 2>/dev/null || true; } \
+                  | { grep -IE "$CITE_RE" || true; } \
+                  | sed 's/[[:space:]]*$//' | sort -u > "$WORK/cite_base.txt"
+                if [[ -s "$WORK/cite_head.txt" ]] \
+                   && [[ -n "$(comm -23 "$WORK/cite_head.txt" "$WORK/cite_base.txt")" ]]; then
+                  WAIVED="MANIFEST-REPIN in $REL"
+                elif [[ -s "$WORK/cite_head.txt" ]]; then
+                  echo "::error file=$REL::MANIFEST-REPIN present but unchanged since the base revision — a stale citation cannot license a NEW re-pin. Add a citation line for THIS re-pin."
+                fi
+              fi
+            fi
+
+            if [[ -n "$WAIVED" ]]; then
+              echo "cited: $KIND $P  <-  $WAIVED"
+              continue
+            fi
+
+            if [[ "$KIND" == "REMOVE" ]]; then
+              echo "::error file=$MANIFEST::manifest line REMOVED with no in-repo citation: $P (was $OLD)"
+            else
+              echo "::error file=$MANIFEST::manifest line RE-PINNED with no in-repo citation: $P"
+              echo "  base sha256: $OLD"
+              echo "  head sha256: $NEW"
+            fi
+            FAIL=1
+          done < "$WORK/violations.tsv"
+
+          if (( FAIL == 1 )); then
+            echo "::error::A lock_manifest.txt line was removed or re-pinned WITHOUT a citation. Re-pinning is legitimate (ratification status flips, successor-note sweeps, ratified re-etch) — but never silent. Cite it one of two ways:"
+            echo "  (i)  add a decision record under $DECISIONS in THIS change, append its sha256 to $MANIFEST in the SAME commit, and put one line per affected entry in its body:"
+            echo "         MANIFEST-WAIVER: <manifest path exactly as written> REMOVE — <reason>"
+            echo "         MANIFEST-WAIVER: <manifest path exactly as written> REPIN — <reason>"
+            echo "  (ii) REPIN of a text artifact only: add a NEW self-citation line inside the file being re-pinned:"
+            echo "         MANIFEST-REPIN: RATIFICATION|SUCCESSOR-NOTE|RE-ETCH|<reason> — <detail>"
+            echo "Binary artifacts (.parquet, .png) cannot self-cite; use (i)."
+            echo "Governing instrument: LOCK-040 amendment 004."
+            exit 1
+          fi
+
+          echo "lock_manifest_history: every removed or re-pinned line carries an in-repo citation."

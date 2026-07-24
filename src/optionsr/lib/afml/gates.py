@@ -417,6 +417,19 @@ def stage_b_gate(
     edges: Sequence[float] | _FloatArray,
     event_times: Sequence[dt.datetime | dt.date] | pd.Series | None,
     n_study: int,
+    # R9(a) STAGED, INACTIVE (LOCK-035 amendment 002 D4; FUGU scoped exception
+    # of 2026-07-19 lines 124-128). Per-event (``dsr.TRIAL_SHARPE_UNITS``)
+    # Sharpes of the trials actually searched, plus their MANDATORY unit tags.
+    # All three None -> sigma_SR = sr_std (estimation noise): today's behaviour
+    # and the golden-pinned default, byte-identical. The tags are DATA carried
+    # from the caller, never synthesized here, so a populator that supplies an
+    # array without tagging it fails CLOSED inside
+    # ``dsr.assert_trial_sharpe_units``. Activation is gated on the DF-6
+    # sigma_trial precondition, the ``config/sigma_sr_empirical.yaml`` seam, and
+    # a further LOCK amendment. No LOCK-027 ship-rule constant is touched.
+    trial_sharpes: Sequence[float] | _FloatArray | None = None,
+    trial_sharpes_units: str | None = None,
+    trial_sharpes_periods_per_year: float | None = None,
 ) -> StageBGateResult:
     """LOCK-027 §2/§3 Stage-B advancement gate.
 
@@ -470,7 +483,16 @@ def stage_b_gate(
         auc = _auc(wins, edge) if wins.min() != wins.max() else float("nan")
 
     dsr = (
-        float(deflated_sharpe(pd.Series(arr), trial_count=n_study, kurtosis_method="pearson"))
+        float(
+            deflated_sharpe(
+                pd.Series(arr),
+                trial_count=n_study,
+                kurtosis_method="pearson",
+                trial_sharpes=trial_sharpes,
+                trial_sharpes_units=trial_sharpes_units,
+                trial_sharpes_periods_per_year=trial_sharpes_periods_per_year,
+            )
+        )
         if n >= STAGE_A_MIN_EVENTS
         else float("nan")
     )
@@ -550,6 +572,19 @@ def delta1_oos_verdict(
     binom_p: float,
     event_times: Sequence[dt.datetime | dt.date] | pd.Series | None,
     n_trials: int,
+    # R9(a) STAGED, INACTIVE (LOCK-035 amendment 002 D4; FUGU scoped exception
+    # of 2026-07-19 lines 124-128). Per-event (``dsr.TRIAL_SHARPE_UNITS``)
+    # Sharpes of the trials actually searched, plus their MANDATORY unit tags.
+    # All three None -> sigma_SR = sr_std (estimation noise): today's behaviour
+    # and the golden-pinned default, byte-identical. The tags are DATA carried
+    # from the caller, never synthesized here, so a populator that supplies an
+    # array without tagging it fails CLOSED inside
+    # ``dsr.assert_trial_sharpe_units``. Activation is gated on the DF-6
+    # sigma_trial precondition, the ``config/sigma_sr_empirical.yaml`` seam, and
+    # a further LOCK amendment. No LOCK-027 ship-rule constant is touched.
+    trial_sharpes: Sequence[float] | _FloatArray | None = None,
+    trial_sharpes_units: str | None = None,
+    trial_sharpes_periods_per_year: float | None = None,
 ) -> Delta1Verdict:
     """LOCK-027 §2/§3/§4 delta-1 OOS confirmatory verdict on the conservative
     ``net_stopfill`` column: minBTL/UNDERPOWERED power gate, the (drift-null,
@@ -562,7 +597,16 @@ def delta1_oos_verdict(
     net_sharpe, sharpe_legacy252 = _annualized_sharpe(arr, epy)
     hit = float(np.mean(arr > 0.0)) if n else float("nan")
     dsr = (
-        float(deflated_sharpe(pd.Series(arr), trial_count=n_trials, kurtosis_method="pearson"))
+        float(
+            deflated_sharpe(
+                pd.Series(arr),
+                trial_count=n_trials,
+                kurtosis_method="pearson",
+                trial_sharpes=trial_sharpes,
+                trial_sharpes_units=trial_sharpes_units,
+                trial_sharpes_periods_per_year=trial_sharpes_periods_per_year,
+            )
+        )
         if n >= STAGE_A_MIN_EVENTS
         else float("nan")
     )

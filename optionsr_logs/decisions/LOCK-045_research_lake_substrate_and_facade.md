@@ -5,7 +5,7 @@
 > preserved for historical accuracy. The active substrate is
 > `optionsrr-703-research-569016464204`. See LOCK-045 amendment 003.
 
-**Status:** DRAFT (pre-operator-commit)
+**Status:** ACTIVE — ratified by the operator 2026-06-26 at `81bc4fe` ("lock: ratify LOCK-045 research lake substrate and facade"); recorded ACTIVE in the master-plan §6.3 data-substrate ledger (the LOCK-045 row). The DRAFT header was a ratification-ceremony omission; corrected 2026-07-23 under LOCK-050 D2 (Fable-5 audit G6 / R7). Manifest hash re-pinned in the same commit. No other byte of this record changed.
 **Date:** 2026-06-25 (EDT)
 **Author:** Computer (with operator OD-A/B/C/D resolutions baked)
 **Supersedes / amends:** none (greenfield substrate lock)

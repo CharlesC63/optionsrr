@@ -68,7 +68,7 @@ organizational scale/time/data breadth, not by code (§5) · `done` = verified c
 | **GATE 4** | Research loop ARMED + LIVE (crossed 2026-07-17) | `optionsr_logs/RESEARCH_COMPLETE_EVIDENCE.md` |
 | **GATE 5** | FIRST ship-rule survivor: four-metric PASS + binding falsification + independent replication + Board unanimous → operator squash-merge → first strategy sleeve in `current_paper`. **Empirical — may honestly never fire** | §2 M5; LOCK-030 am-001 |
 | **DONE-LINE 5** | **CANONICAL definition (this row governs):** ≥3 CONSECUTIVE unattended clean ticks (COMPLETED/SKIPPED, **≥1 SKIPPED among them**), zero registry diffs, spend reconciles ≤10%. **Streak rule (conservative default):** any CRASHED or HALTED tick breaks consecutiveness — after the 2026-07-18 credit-outage window the streak restarts at 0, so ≥3 fresh clean ticks are needed post-A0 (operator may rule the external-credit CRASHED ticks excluded; until ruled, use this conservative reading). Historical best streak: 1 | §9-B; `CYCLES_LEDGER.md` |
-| **R1–R5** | Methodology controls: R1 falsification audit (merged #269, report-only) · R2 K_eff/ΔZ + σ_trial (NOT BUILT — task A6) · R3 binding PBO/CPCV (HELD for operator LOCK) · R4 LLM look-ahead controls (merged #270, flags OFF) · R5 payoff-transport campaign (merged #271, NOT RUN — task A5) | §4 table |
+| **R1–R5** | Methodology controls: R1 falsification audit (merged #269, report-only) · R2 K_eff/ΔZ + σ_trial (NOT BUILT — task A6) · R3 binding PBO/CPCV (HELD for operator LOCK) · R4 LLM look-ahead controls (merged #270, flags OFF) · R5 payoff-transport campaign (merged #271, NOT RUN — task A5). **Namespace:** write these `MC-R1`…`MC-R5` in new text — bare `R3`/`R4` also name the lake write rails (`RAIL-R3` byte-stability, `RAIL-R4` budget HALT — the sense used in the Tick outcomes row above) and per-audit recommendation ids. Resolution map: **LOCK-049 D3**. | §4 table |
 | **Chain data / strikes** | ORATS end-of-day option chains, 2007-01-03 → 2026-06-24, 12,252 chain-bearing tickers (~19.47y) | `config/data_coverage.yaml` `datasets.strikes`; lake `historical/{TICKER}/strikes/` |
 | **Bars** | Massive daily stock OHLCV — vendor entitlement floor **2016-07-05** (~10y; NOT extendable from owned data) | `config/data_coverage.yaml` `datasets.bars` |
 | **iv_surface** | Chain-DERIVED per-(ticker,date) IV features. v1 columns DONE (1,029,518 rows); **v2 columns NOT YET DERIVED** (`--derivation-version 3` pending) | `config/data_coverage.yaml` `datasets.iv_surface` |
@@ -502,8 +502,8 @@ extensions (LOCK-029 D8).
 > **⛔ SESSION-17 (2026-07-22) — THE LOOP IS HARD-PAUSED; the near-term critical path is the
 > DATA FOUNDATION REBUILD in §12A (DF-1…DF-6), NOT this queue.** SESSION-16 proved the loop is
 > idea-rich but data-starved (every campaign BLOCKED-ON-DATA/UNDERPOWERED). Do the §12A data-foundation
-> sequence — purge the false-negative cache, ORATS 39/39 re-transcode, realized-vol/volume unblock,
-> and IND-10 (indicators→lake as discovery features) — BEFORE resuming/refuelling the loop. The Q3
+> sequence — purge the false-negative cache, ORATS field-recovery into a versioned `strikes_ext` (LOCK-048 am-005 — NOT an in-place re-transcode), realized-vol/volume unblock,
+> and IND-10 (indicators→lake as discovery features) — BEFORE resuming/refuelling the loop. Those four are necessary, NOT sufficient: the binding resume gate is DF-6 (§12A) = DF-1…DF-4 **plus** A3 / MC-R4 flags ON / A6-slice / DU-4. The Q3
 > arc-closure items below stay ∥-available.
 
 Three tracks run in parallel (A research, B paper, C live), each internally ordered; cross-track dependencies
@@ -761,7 +761,7 @@ high-quality, mechanism-grounded hypotheses — but **every campaign returned BL
 lake-confirmation audit (2026-07-22, registry-claim vs actual-S3 vs reader-loadable, adversarially verified)
 mapped exactly what the lake has vs what the campaigns need, and the operator issued three build directives.
 **The loop is HARD-PAUSED** (`optionsr_logs/research/KILL` dropped + `launchctl bootout` of
-`com.optionsrr.research-cycle`) and must NOT resume until **DF-1…DF-4** land. Standing caveat (unchanged from
+`com.optionsrr.research-cycle`) and must NOT resume until the **full DF-6 gate** clears — **DF-1…DF-4** land **AND** A3 (the MC-R1 falsification stance) ruled binding, MC-R4 look-ahead flags ON, the A6 minimum slice built, DU-4 verified (the DF-6 row in the task-sequence table below is the binding statement). Standing caveat (unchanged from
 §12): *"the loop running ≠ a survivor is coming"* — this rebuild makes the research HONEST on data we already
 own; it does not promise an edge.
 
@@ -790,7 +790,7 @@ build. So near-term signal DISCOVERY = **S-IV data-features + the 21 indicators*
 stocks+indices carry all columns (✅ verified complete); (3) **add the 21 indicators into the lake** as
 loop-visible discovery features.
 
-### DATA FOUNDATION TASK SEQUENCE — the loop stays paused until DF-4
+### DATA FOUNDATION TASK SEQUENCE — the loop stays paused until the DF-6 gate clears (DF-1…DF-4 **plus** A3 / MC-R4-ON / A6-slice / DU-4)
 
 | # | Task | Owner | What lands |
 |---|---|---|---|
@@ -798,7 +798,7 @@ loop-visible discovery features.
 | **DF-1** | `done` Kill the stale-cache trap + honest data-gate | **agent** | purge/ignore `data/cache/orats_lake`; a preflight that **BLOCKS** any campaign whose trigger dataset is not materialized in S3 (ends false negatives immediately) |
 | **DF-2** | ORATS Strikes field-recovery (**LOCK-048 am-005**) | **agent build → operator S3 write** | recover the ~25 dropped SMV fields (`smoothSmvVol`, `extVol`, IV bid/ask, rates, theos, `stkPx`/`spot_px`) from the **local bulk** (no API) into a **NEW versioned per-contract derived dataset** `strikes_ext` keyed 1:1 to `strikes` — **frozen `strikes` v1 stays byte-identical** (am-002 R3; the earlier "widen the transcode / re-upload" wording is superseded by am-005 — an in-place rewrite the ratified LOCK forbids). Roles/aliases/provenance pinned at build; update `config/data_coverage.yaml` |
 | **DF-3** | Realized-vol + volume unblock (**binding**) | **agent build → operator run** | (a) finish `underlying_features` full-roster derivation from Massive bars — compute `hv_20d`/`hv_60d` BOTH close-to-close (ORATS-convention parity) **AND range-based (Yang-Zhang, optionally Garman-Klass)** from the same Massive OHLC (~5-7x precision, removes the errors-in-variables attenuation on every vol-regime feature — Fable audit R4 / Molnár 2012); `derive_underlying_features.py`, v=2, operator-run (needs corpactions + budget ceilings); (b) rewire the ETF-volume campaign to Massive `volume` (already in lake) |
-| **DF-4** | **IND-10** — materialize the 21 indicators into the lake | **agent build → charter LOCK** | (a) PIT-safe pipeline computes the 337 sub-parts (13 TOS/225 + 8 TSP/112) per (ticker, date) from Massive bars → a versioned derived layer (clean: indicators are already causal (IND-9) + regression-pinned (IND-3)); (b) register the sub-parts in the hypothesis-generator feature catalog so the loop mines them; (c) **multiplicity control (Fable audit R1/R7):** pre-register the 337 sub-parts' feature **taxonomy** (21 clusters + declared families), estimate **K_eff** by correlation-clustering (López de Prado–Lewis 2019), **wire `trial_sharpes`** (`gates.py:473/565`, currently inert → σ_SR reflects cross-trial dispersion, not just noise), publish BOTH the raw cumulative-configuration floor AND K_eff with every gate verdict; (d) **finite discovery budget:** minBTL exceeds the **10y bars panel at ~1,000 cumulative configurations** (SR\*=1.0) → ration indicator-family grids, aim the widest searches at the **19.47y chain panel** (S1b, ~10^5-config headroom), not the 10y panel; (e) **LOCK**: promote indicators confirmation-only (LOCK-034 D2) → **discovery-eligible** — record any deviation from these conditions IN the LOCK |
+| **DF-4** | **IND-10** — materialize the 21 indicators into the lake | **agent build → charter LOCK** | (a) PIT-safe pipeline computes the 337 sub-parts (13 TOS/225 + 8 TSP/112) per (ticker, date) from Massive bars → a versioned derived layer (clean: indicators are already causal (IND-9) + regression-pinned (IND-3)); (b) register the sub-parts in the hypothesis-generator feature catalog so the loop mines them; (c) **multiplicity control (Fable audit R1/R7):** pre-register the 337 sub-parts' feature **taxonomy** (21 clusters + declared families), estimate **K_eff** by correlation-clustering (López de Prado–Lewis 2019), **activate the empirical `trial_sharpes` path** (LOCK-035 am-002 plumbed it into BOTH `deflated_sharpe(...)` calls in `gates.py`, but `CampaignResult.trial_sharpes`/`.oos_trial_sharpes` are still unpopulated, so σ_SR is still noise-only — LOCK-051 D7), publish BOTH the raw cumulative-configuration floor AND K_eff with every gate verdict; (d) **finite discovery budget — see LOCK-051 D2/D3/D4/D5 (BINDING; this clause no longer states the number).** The earlier wording here ("minBTL exceeds the 10y bars panel at ~1,000 cumulative configurations; aim the widest searches at the 19.47y chain panel") was wrong in two ways and is STRUCK: the gate never evaluates on a raw 10y panel, and the 19.47y chain-panel headroom is unavailable to bars-derived features. LOCK-051 D3 states the ceiling as a RULE recomputed per campaign from `windows.resolve_windows()`, and identifies the **disjoint delta-1 OOS window** — not the discovery window — as the binding leg. LOCK-051 D4 records that IND-10 therefore has **no ADVANCE path** under the current wiring and is chartered DISCOVERY-ONLY; (e) **LOCK**: promote indicators confirmation-only (LOCK-034 D2) → **discovery-eligible** — record any deviation from these conditions IN the LOCK |
 | **DF-5** | Registry reconciliation | **agent** | fix `data_coverage.yaml` drift: `underlying_features` pending→partial, `iv_surface` v2 stale, add `hvs`/`dailies`/indicator vocabulary, bars ticker-count/coverage-end stamps |
 | **DF-6** | Resume the loop | **operator** | ONLY after DF-1…DF-4 **AND the statistical guards bind (Fable audit R1 — preconditions, not parallel work):** **A3** R1-falsification ruled **binding**; **R4** LLM-look-ahead flags **ON** (generated + indicator-feature campaigns); the **A6 minimum slice** (`trial_sharpes` wired + σ_trial measured on the first ~100 clustered trials + K_eff built + n_study hybrid-floor policy ruled); **DU-4** delisted-underlier retention verified (Massive bar histories include delisted tickers — bars-derived features are where survivorship bias bites). THEN remove KILL, `launchctl bootstrap`, refuel + raise ceiling. Opening the 337-feature search before these bind is how false discoveries are manufactured |
 
@@ -853,12 +853,19 @@ Consensus + alphaXiv) verdicts the sequence **SOUND-WITH-CONDITIONS**. Binding c
 DF-3/DF-4/DF-6 above; the substance:
 
 - **The multiplicity/look-ahead controls are DF-6 PRECONDITIONS, not parallel work** (audit risk #1).
-  `trial_sharpes` is coded-but-inert (`gates.py:473/565`) → the gate currently assumes trials differ ONLY
+  the empirical `trial_sharpes` path is PLUMBED but UNPOPULATED (LOCK-035 am-002 wires both legs in
+  `gates.py`; nothing assigns the campaign arrays) → the gate currently assumes trials differ ONLY
   by noise, which an LLM mining 337 heterogeneous features violates. **A3** (R1 binding), **R4** (LLM
   look-ahead ON), and the **A6** σ_trial/K_eff slice must bind before the loop reopens.
-- **The discovery budget is FINITE.** From the repo's own `minbtl.py`, minBTL exceeds the 10y bars panel
-  at ~1,000 cumulative configurations (SR\*=1.0) — DF-4 is a rationed budget; point the widest indicator
-  searches at the 19.47y chain panel.
+- **The discovery budget is FINITE — and far smaller than this document previously claimed.**
+  Superseded by **LOCK-051 D2/D3/D4** (binding). The binding leg is the disjoint **delta-1 OOS**
+  window, not the discovery window: `evaluate_gate` (`gate.py`) routes the same `n_study` into
+  `delta1_oos_verdict`, and its `advanced = stage_b.verdict == "ADVANCE" and delta1.verdict ==
+  "SURVIVE"` conjunction requires it to SURVIVE. The earlier "~1,000 cumulative
+  configurations against a 10y bars panel" and "point the widest searches at the 19.47y chain panel"
+  are both STRUCK — the gate never evaluates on a raw 10y panel, and the chain panel is unavailable
+  to bars-derived features. LOCK-051 states the ceiling as a rule recomputed per campaign, not as a
+  scalar, and records the no-ADVANCE finding.
 - **Range-based realized vol** (Yang-Zhang / Garman-Klass) in DF-3 — free ~5-7x precision from OHLC already
   in the lake; removes an attenuation bias from every vol-regime feature.
 - **DU-4 (delisted-underlier retention)** is a precondition for indicator-family campaigns — bars-derived

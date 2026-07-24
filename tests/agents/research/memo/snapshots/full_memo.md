@@ -54,6 +54,8 @@ The variance risk premium is a documented, durable premium.
 
 The four-metric advancement gate (LOCK-030; ship rule AUC≥0.55, path-IC≥0.04, DSR>0.95, Sharpe>1.0) is the binding pass/fail. The disjoint-OOS delta-1 confirmation (#113 lesson) must also survive for an ADVANCE.
 
+_DSR basis: estimation-noise sigma_SR (lower-bound hurdle). sigma_SR falls back to the observed Sharpe's own estimation error because the empirical cross-trial dispersion, though plumbed through the gate, is unpopulated (R9(a), LOCK-035 amendment 002; `gates.py` forwards `trial_sharpes` into `deflated_sharpe`, but the `CampaignResult` arrays default to None so the `trial_sharpes is not None` branch is never taken). The selection-bias hurdle is therefore a LOWER bound and this DSR is an UPPER bound on the true deflated value._
+
 **Multiple-testing haircut Sharpe (report-only, Harvey-Liu 2015):** 0.0000 on the per-observation (DSR) scale — the observed per-event Sharpe 0.0000 deflated for N = 1 simultaneous trials (Bonferroni; haircut ratio 0.0000, adjusted p = 0.5000). A second multiple-testing lens alongside the DSR; report-only, it does NOT change the gate verdict.
 
 Gate note: discovery DSR nan; net Sharpe below 1.0

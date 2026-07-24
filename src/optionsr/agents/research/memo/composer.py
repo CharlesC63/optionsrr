@@ -31,6 +31,7 @@ from optionsr.agents.research.spread_stress import (
     render_spread_stress_markdown,
 )
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.haircut import haircut_from_returns
 from optionsr.lib.afml.lo_sharpe import LoSharpeResult
 
@@ -299,6 +300,8 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
         "The four-metric advancement gate (LOCK-030; ship rule AUC≥0.55, path-IC≥0.04, "
         "DSR>0.95, Sharpe>1.0) is the binding pass/fail. The disjoint-OOS delta-1 "
         "confirmation (#113 lesson) must also survive for an ADVANCE.",
+        "",
+        f"_{SIGMA_SR_BASIS_NOTE}_",
     ]
     lines += _haircut_line(campaign)
     if gate.reason:

@@ -359,6 +359,13 @@ sha256, row-key hash). Mirror runs are budget-capped in code at the LOCK-048 am-
 condition-2 pin — 100k S3 requests / 10 GB up
 (`optionsr.ingest.mirrors.lake.mirrors_budget`; overrun HALTs, rail R4).
 
+**Namespace note (LOCK-049 D3).** `R3` / `R3′` / `R4` in this document, throughout
+`optionsr_logs/decisions/LOCK-048*` and everywhere under `src/optionsr/ingest/` are the
+**lake write rails** — write them `RAIL-R3` / `RAIL-R3′` / `RAIL-R4` in new text. The
+identically-spelled **methodology controls** `MC-R3` (binding PBO/CPCV) and `MC-R4` (LLM
+look-ahead), and the per-audit recommendation ids (`F5DF-R4`, `F5LA-R1`, …), are
+unrelated items. Full resolution map: **LOCK-049 D3**.
+
 > **⚠ THE R9′ PUBLICATION-TIME RAIL (binding, reader-enforced).** Every mirrored row
 > carries `(event_date, published_at)`: the economic date of the datum and the UTC
 > instant it became publicly knowable. Features may join mirror rows **only** where

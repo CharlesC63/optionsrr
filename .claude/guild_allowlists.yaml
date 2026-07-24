@@ -1,21 +1,25 @@
-# Machine-readable mirror of CLAUDE.md §Guild allow/deny — the per-guild path
-# allow-lists the swarm hook (.claude/hooks/guild-check.sh) enforces.
+# Canonical build-time (LOCK-042 §D11 "Sense 2") path scope for the six swarm
+# Lead identities, enforced by .claude/hooks/guild-check.sh. As of LOCK-040
+# amendment 003 §A3 THIS FILE is the single source of truth: CLAUDE.md carries
+# no inline guild path list (LOCK-042 §D3 / §D7.3) and must not be re-mirrored
+# here. docs/architecture/swarm_runbook.md points at this file, not the reverse.
 #
-# SOURCE OF TRUTH is CLAUDE.md. tests/swarm/test_allowlists_match_claude_md.py
-# asserts every CLAUDE.md-derived glob is present here (and flags drift).
-#
-# Mapping (CLAUDE.md has 4 path-allow-lists; the swarm has 6 lead identities):
-#   lead-a, lead-b, lead-c  -> Quants allow-list (they differ by *sleeve*
-#                              ownership, not by top-level path globs)
-#   lead-platform           -> Devs Platform (+ swarm-infra carve-out, below)
-#   lead-infra              -> Devs Infra
-#   lead-runtime            -> Devs Runtime
+# Any edit to this file MUST be mirrored into the pinned _SPEC in
+# tests/swarm/test_allowlists_match_claude_md.py in the SAME PR — that test
+# compares by set equality in both directions and will fail otherwise.
 #
 # `allow`/`deny` are glob patterns ( ** = any path segments, * = within a
-# segment ). A path is permitted iff it matches an allow-or-carveout glob AND no
-# deny glob. `carveouts` are intentional additions NOT in CLAUDE.md (audited
-# separately by the drift test); `tests/**` is a universal addition (every guild
-# tests its own code).
+# segment ). A path is permitted iff it matches an allow-or-carveout glob AND
+# no deny glob; deny beats allow unconditionally
+# (src/optionsr/agents/swarm/guild_check.py:102). `carveouts` are intentional
+# audited additions; `tests/**` is a universal addition (every guild tests its
+# own code) — see K40.5 in LOCK-040 amendment 003 §A7.
+#
+# ENFORCEMENT SURFACES ARE OPERATOR-ONLY (LOCK-040 amendment 003 §A1/§A2). No
+# guild may write `.github/**`, `.claude/**`, `CLAUDE.md`, or
+# `optionsr_logs/decisions/**`. The enforced may not edit the enforcer. Every
+# guild repeats the same four deny globs so the rule survives a future careless
+# `allow` addition.
 
 guilds:
   lead-a: &quants
@@ -28,6 +32,12 @@ guilds:
       - "notebooks/research/**"
       - "tests/**"
     deny:
+      # operator-only enforcement surfaces (LOCK-040 am-003 §A2)
+      - ".github/**"
+      - ".claude/**"
+      - "CLAUDE.md"
+      - "optionsr_logs/decisions/**"
+      # guild-specific
       - "src/optionsr/agents/**"
       - "infra/**"
       - "models/registry.yaml"
@@ -41,8 +51,6 @@ guilds:
     allow:
       - "src/optionsr/contracts.py"
       - "src/optionsr/lib/**"
-      - ".github/**"          # CLAUDE.md "CI"
-      - ".claude/hooks/**"    # CLAUDE.md "hooks"
       - "tests/**"
     carveouts:
       # Lead-Platform design decision (Phase-A1, 2026-06-09), operator-approved
@@ -53,6 +61,12 @@ guilds:
       - "scripts/swarm/**"
       - "docs/architecture/**"
     deny:
+      # operator-only enforcement surfaces (LOCK-040 am-003 §A2)
+      - ".github/**"
+      - ".claude/**"
+      - "CLAUDE.md"
+      - "optionsr_logs/decisions/**"
+      # guild-specific
       - "src/optionsr/agents/research/**"   # existing research agents = Lead-Runtime
       - "models/registry.yaml"
 
@@ -61,8 +75,14 @@ guilds:
     allow:
       - "infra/**"
       - "terraform/**"
-      - "models/registry.yaml"   # CLAUDE.md: via promote.py only (policy, not path)
+      - "models/registry.yaml"   # policy: via promote.py only (not a path rule)
       - "tests/**"
+    deny:
+      # operator-only enforcement surfaces (LOCK-040 am-003 §A2)
+      - ".github/**"
+      - ".claude/**"
+      - "CLAUDE.md"
+      - "optionsr_logs/decisions/**"
 
   lead-runtime:
     role: Devs Runtime
@@ -71,4 +91,10 @@ guilds:
       - "src/optionsr/broker/**"
       - "tests/**"
     deny:
+      # operator-only enforcement surfaces (LOCK-040 am-003 §A2)
+      - ".github/**"
+      - ".claude/**"
+      - "CLAUDE.md"
+      - "optionsr_logs/decisions/**"
+      # guild-specific
       - "src/optionsr/agents/swarm/**"      # swarm infra = Lead-Platform (carve-out)

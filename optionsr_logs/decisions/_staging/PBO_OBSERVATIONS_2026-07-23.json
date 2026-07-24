@@ -1,0 +1,219 @@
+{
+  "schema_version": "1.0",
+  "artifact": "PBO_OBSERVATIONS_2026-07-23",
+  "purpose": "Frozen transcription of every CSCV PBO observation this repository had produced as of 2026-07-23, supporting the R11(c) PBO-threshold decision packet (optionsr_logs/decisions/_staging/JUDGMENT_DECISION_PACKET_2026-07-23.md).",
+  "PROVENANCE_WARNING": "THE SOURCE ARTIFACTS ARE NOT IN VERSION CONTROL. Every file named in rows[].source_artifact is excluded from git by the per-clone rule at .git/info/exclude:35 ('optionsr_logs/research/'), so the six campaign artifacts exist on exactly ONE machine (the operator's runtime checkout) and cannot be re-read by CI, by another clone, or by a future auditor. This file is therefore a TRANSCRIPTION, not an independently reproducible derivation. Each row carries the source file's sha256 and byte length so the transcription can be checked against the original on the one machine that holds it. Any decision text citing these numbers MUST carry the same disclosure; do not describe them as repo-verifiable.",
+  "transcribed_at": "2026-07-23",
+  "transcribed_from_absolute_path": "/Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/research/artifacts/",
+  "repo_state_at_transcription": {
+    "worktree": ".claude/worktrees/remediation",
+    "head": "c3f4d85",
+    "note": "code line references in the packet are verified against this commit"
+  },
+  "selection_rule": "Every CAMPAIGN-*.json in the artifacts directory carrying a non-null top-level 'pbo' mapping. 24 artifacts were scanned; 6 carry a pbo block. All 6 are GENERATED (GEN-) grid campaigns; no curated single-threshold campaign carries one, because _grid_pbo runs only on the grid path (campaign_runner.py:700).",
+  "field_definitions": {
+    "pbo.value": "float in [0,1] from lib/afml/pbo.compute_pbo (CSCV, AFML Ch 11)",
+    "pbo.n_configs": "number of grid cells fed to CSCV",
+    "pbo.n_days": "aligned discovery event-days (campaign_runner.py:217-218)",
+    "gate_cell_threshold": "grid.selected_threshold, falling back to grid.gate_threshold",
+    "gate_cell_events_after_2026_01_31": "count of gate-cell per_trial event_times (discovery + oos legs pooled) strictly after 2026-01-31, the ONLY knowledge-cutoff date present anywhere in config/model_knowledge_cutoffs.yaml (:63, claude-opus-4-8, confirmed:false). Boundary convention is 'date() > cutoff', matching a1_pre_paper.py:300 and lookahead.py. This is an ILLUSTRATIVE calculation: the PRIMARY generating model claude-fable-5 has knowledge_cutoff: null (config:51), so no confirmed cutoff exists for any of these campaigns."
+  },
+  "rows": [
+    {
+      "correlation_id": "CAMP-15f64c72f089467e",
+      "edge_id": "GEN-termslope-calm-condor-01",
+      "hypothesis_id": "H-52c99919",
+      "sleeve_id": "GEN-termslope-calm-condor-01",
+      "source_artifact": "optionsr_logs/research/artifacts/CAMPAIGN-CAMP-15f64c72f089467e.json",
+      "source_artifact_sha256": "efc345bf78f4a4f7475fb8dc378b912a51aab78f811a0e64e2528947bebbcc95",
+      "source_artifact_bytes": 5007989,
+      "pbo": {
+        "value": 0.0,
+        "n_configs": 4,
+        "n_days": 1899,
+        "method": "cscv",
+        "reason": null
+      },
+      "discovery_window": [
+        "2016-07-05",
+        "2025-02-14"
+      ],
+      "oos_window": [
+        "2025-04-21",
+        "2026-04-20"
+      ],
+      "n_events_discovery": 8681,
+      "n_events_oos": 1285,
+      "gate_cell_threshold": 0.025,
+      "gate_cell_events_on_or_before_2026_01_31": 9776,
+      "gate_cell_events_after_2026_01_31": 190
+    },
+    {
+      "correlation_id": "CAMP-fefed5aedd144670",
+      "edge_id": "GEN-ivrank-elevated-condor-h3",
+      "hypothesis_id": "H-3dc13796",
+      "sleeve_id": "GEN-ivrank-elevated-condor-h3",
+      "source_artifact": "optionsr_logs/research/artifacts/CAMPAIGN-CAMP-fefed5aedd144670.json",
+      "source_artifact_sha256": "9018ea4eaa94cc9e069620b959a51e8d3a7dc194d906661d9056b341d823a7b3",
+      "source_artifact_bytes": 12008,
+      "pbo": {
+        "value": 0.047619047619047616,
+        "n_configs": 3,
+        "n_days": 27,
+        "method": "cscv",
+        "reason": null
+      },
+      "discovery_window": [
+        "2016-07-05",
+        "2025-02-14"
+      ],
+      "oos_window": [
+        "2025-04-21",
+        "2026-04-20"
+      ],
+      "n_events_discovery": 27,
+      "n_events_oos": 0,
+      "gate_cell_threshold": 40.0,
+      "gate_cell_events_on_or_before_2026_01_31": 27,
+      "gate_cell_events_after_2026_01_31": 0
+    },
+    {
+      "correlation_id": "CAMP-bdacbc2523b74572",
+      "edge_id": "GEN-hvregime-longput-etf-01",
+      "hypothesis_id": "H-1cb5f574",
+      "sleeve_id": "GEN-hvregime-longput-etf-01",
+      "source_artifact": "optionsr_logs/research/artifacts/CAMPAIGN-CAMP-bdacbc2523b74572.json",
+      "source_artifact_sha256": "d23cb08e6d3dc304fcccbc18ac6a306d53f8b697f04c28c799fda9ef7ec7237b",
+      "source_artifact_bytes": 52867,
+      "pbo": {
+        "value": 0.3333333333333333,
+        "n_configs": 4,
+        "n_days": 150,
+        "method": "cscv",
+        "reason": null
+      },
+      "discovery_window": [
+        "2016-07-05",
+        "2025-02-14"
+      ],
+      "oos_window": [
+        "2025-04-21",
+        "2026-04-20"
+      ],
+      "n_events_discovery": 150,
+      "n_events_oos": 47,
+      "gate_cell_threshold": 0.14,
+      "gate_cell_events_on_or_before_2026_01_31": 197,
+      "gate_cell_events_after_2026_01_31": 0
+    },
+    {
+      "correlation_id": "CAMP-2839de0851a4447f",
+      "edge_id": "GEN-skewrich-putcredit-h2-01",
+      "hypothesis_id": "H-9d30a468",
+      "sleeve_id": "GEN-skewrich-putcredit-h2-01",
+      "source_artifact": "optionsr_logs/research/artifacts/CAMPAIGN-CAMP-2839de0851a4447f.json",
+      "source_artifact_sha256": "8ade44058d32e632227b8daab012b7cdf271133f846932a14c2b6c10e1114dba",
+      "source_artifact_bytes": 7287,
+      "pbo": {
+        "value": 0.5,
+        "n_configs": 4,
+        "n_days": 4,
+        "method": "cscv",
+        "reason": null
+      },
+      "discovery_window": [
+        "2016-07-05",
+        "2025-02-14"
+      ],
+      "oos_window": [
+        "2025-04-21",
+        "2026-04-20"
+      ],
+      "n_events_discovery": 4,
+      "n_events_oos": 1,
+      "gate_cell_threshold": 0.03,
+      "gate_cell_events_on_or_before_2026_01_31": 5,
+      "gate_cell_events_after_2026_01_31": 0
+    },
+    {
+      "correlation_id": "CAMP-df5a4968b5ab46da",
+      "edge_id": "GEN-rv10spike-dipbuy-cdv-01",
+      "hypothesis_id": "H-52e7a1d7",
+      "sleeve_id": "GEN-rv10spike-dipbuy-cdv-01",
+      "source_artifact": "optionsr_logs/research/artifacts/CAMPAIGN-CAMP-df5a4968b5ab46da.json",
+      "source_artifact_sha256": "969ff7c542c5a8e5bf2ff6c955798f6836abc81fc2b0d0ffc1c3a0676e5bd7a8",
+      "source_artifact_bytes": 34084,
+      "pbo": {
+        "value": 0.6666666666666666,
+        "n_configs": 3,
+        "n_days": 109,
+        "method": "cscv",
+        "reason": null
+      },
+      "discovery_window": [
+        "2016-07-05",
+        "2025-02-14"
+      ],
+      "oos_window": [
+        "2025-04-21",
+        "2026-04-20"
+      ],
+      "n_events_discovery": 15,
+      "n_events_oos": 10,
+      "gate_cell_threshold": 0.21,
+      "gate_cell_events_on_or_before_2026_01_31": 25,
+      "gate_cell_events_after_2026_01_31": 0
+    },
+    {
+      "correlation_id": "CAMP-fbf485b4d7cb49db",
+      "edge_id": "GEN-ivstress-pcs-01",
+      "hypothesis_id": "H-d2342ed2",
+      "sleeve_id": "GEN-ivstress-pcs-01",
+      "source_artifact": "optionsr_logs/research/artifacts/CAMPAIGN-CAMP-fbf485b4d7cb49db.json",
+      "source_artifact_sha256": "b42071d1ba4351c5f71f476c1e2451432c824378865a95738da092833b7aab2b",
+      "source_artifact_bytes": 1298478,
+      "pbo": {
+        "value": 0.8492063492063492,
+        "n_configs": 4,
+        "n_days": 1015,
+        "method": "cscv",
+        "reason": null
+      },
+      "discovery_window": [
+        "2016-07-05",
+        "2025-02-14"
+      ],
+      "oos_window": [
+        "2025-04-21",
+        "2026-04-20"
+      ],
+      "n_events_discovery": 1227,
+      "n_events_oos": 92,
+      "gate_cell_threshold": 95.0,
+      "gate_cell_events_on_or_before_2026_01_31": 1273,
+      "gate_cell_events_after_2026_01_31": 46
+    }
+  ],
+  "derived_summary": {
+    "n_observations": 6,
+    "values_sorted": [
+      0.0,
+      0.047619047619047616,
+      0.3333333333333333,
+      0.5,
+      0.6666666666666666,
+      0.8492063492063492
+    ],
+    "n_configs_observed": [
+      3,
+      4
+    ],
+    "n_days_range": [
+      4,
+      1899
+    ],
+    "campaigns_with_zero_post_2026_01_31_events": 4,
+    "campaigns_clearing_30_post_cutoff_events": 2,
+    "note_30": "30 = STAGE_A_MIN_EVENTS (gates.py:82) = MEMO_MIN_POST_EVENTS (lookahead.py:83)"
+  }
+}

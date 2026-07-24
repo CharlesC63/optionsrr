@@ -44,12 +44,26 @@ def evaluate_gate(campaign: CampaignResult) -> GateOutcome:
         edges=campaign.edges,
         event_times=campaign.event_times,
         n_study=campaign.n_study,
+        # R9(a) STAGED, INACTIVE (LOCK-035 amendment 002 D4). PLUMBING ONLY: the
+        # arrays AND their unit tags are carried verbatim off the campaign. This
+        # router never synthesizes a tag -- a populator that supplies an array
+        # without tagging it must fail CLOSED inside
+        # ``lib.afml.dsr.assert_trial_sharpe_units``, not be blessed here. All
+        # None today (nothing populates them) -> byte-identical to pre-R9(a).
+        # No gate literal, comparison, or constant is introduced (LOCK-027 §7).
+        trial_sharpes=campaign.trial_sharpes,
+        trial_sharpes_units=campaign.trial_sharpes_units,
+        trial_sharpes_periods_per_year=campaign.trial_sharpes_periods_per_year,
     )
     delta1 = delta1_oos_verdict(
         net_stopfill=campaign.oos_net_stopfill,
         binom_p=campaign.binom_p,
         event_times=campaign.oos_event_times,
         n_trials=campaign.n_study,
+        # Leg-matched pool; the unit contract is identical for both legs.
+        trial_sharpes=campaign.oos_trial_sharpes,
+        trial_sharpes_units=campaign.trial_sharpes_units,
+        trial_sharpes_periods_per_year=campaign.trial_sharpes_periods_per_year,
     )
 
     underpowered = stage_b.underpowered or delta1.underpowered

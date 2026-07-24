@@ -230,6 +230,6 @@ if [[ "${SMOKETEST}" -eq 1 ]]; then
     git reset --hard HEAD^
     git worktree remove --force "${WORKTREE_ROOT}"
     git branch -D "${BRANCH}"
-    rm -rf "${WORKTREE_ROOT}" "$(dirname "${WORKTREE_ROOT}")" 2>/dev/null || true
+    rm -rf "${WORKTREE_ROOT}" 2>/dev/null || true
     echo "🧪 SMOKETEST: cleanup complete. Repo restored to pre-smoketest state."
 fi

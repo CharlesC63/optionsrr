@@ -27,7 +27,14 @@ from __future__ import annotations
 
 from .bars import dollar_bars, premium_imbalance_bars
 from .cpcv import PurgedCPCV
-from .dsr import deflated_sharpe
+from .dsr import (
+    SIGMA_SR_BASIS_NOTE,
+    TRIAL_SHARPE_PERIODS_PER_YEAR,
+    TRIAL_SHARPE_SCALE_RATIO_MAX,
+    TRIAL_SHARPE_UNITS,
+    assert_trial_sharpe_units,
+    deflated_sharpe,
+)
 from .frac_diff import find_min_d, frac_diff_FFD
 from .gates import (
     Delta1Verdict,
@@ -57,8 +64,13 @@ __all__ = [
     "HaircutResult",
     "LoSharpeResult",
     "PurgedCPCV",
+    "SIGMA_SR_BASIS_NOTE",
     "StageACellScreen",
     "StageBGateResult",
+    "TRIAL_SHARPE_PERIODS_PER_YEAR",
+    "TRIAL_SHARPE_SCALE_RATIO_MAX",
+    "TRIAL_SHARPE_UNITS",
+    "assert_trial_sharpe_units",
     "benjamini_hochberg",
     "compute_pbo",
     "deflated_sharpe",

@@ -81,6 +81,11 @@ _FORBIDDEN_FOR_DET_HYB = (
     "src/optionsr/lib/afml/gates.py",
     "models/registry.yaml",
     "optionsr_logs/decisions/",
+    # LOCK-040 amendment 003 §A1 — the enforcement surfaces are operator-only:
+    # no non-operator authority class may write CI, hooks, or the root charter.
+    ".github/",
+    ".claude/",
+    "CLAUDE.md",
 )
 
 # Allowed write_scope roots for llm_advisory quants.

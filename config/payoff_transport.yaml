@@ -17,8 +17,10 @@
 # the transport net-PnL, the spread-stress sensitivity, and a survival descriptor,
 # but the descriptor is inert report text — nothing reads it into any gate, Board
 # promotion, cemetery, or registry path. Flipping `binding: true` is reserved for
-# a FUTURE operator LOCK amendment (drafted in optionsr_logs/decisions/_staging/)
-# and wires no consumer in this build.
+# a FUTURE operator LOCK amendment (see optionsr_logs/decisions/
+# LOCK-035_amendment_003_r5_payoff_transport.md §2) and wires no consumer in this
+# build: NO production code reads TransportReport.binding at all, so flipping the
+# flag alone would be a no-op — a binding amendment must also wire a consumer.
 schema_version: 1
 report_only: true
 binding: false
@@ -48,3 +50,14 @@ transport:
 # than SURVIVES.
 survival:
   attenuation_sharpe_ratio: 0.5
+  # min_events — below this event count on EITHER leg the descriptor is
+  # INCONCLUSIVE, never DOES_NOT_TRANSPORT: an empty or thin panel is a DATA
+  # fact, not a verdict (LOCK-035 am-003 §3).
+  #
+  # 0 is the NO-OP value: it reproduces exactly the structural rule (no
+  # full-cost row, or zero events on either leg) and pre-registers nothing.
+  # Any POSITIVE floor is a pre-registration decision and must be set in the R5
+  # run-prereg addendum BEFORE the run, never after a rehearsal. It is
+  # deliberately NOT imported from gates.STAGE_A_MIN_EVENTS — methodology DATA
+  # never reads a gate constant (LOCK-027 §7).
+  min_events: 0

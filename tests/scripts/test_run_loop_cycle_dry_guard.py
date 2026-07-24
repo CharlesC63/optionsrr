@@ -77,6 +77,15 @@ def _capture_tick_rows(monkeypatch, mod: ModuleType) -> list[dict[str, Any]]:
 def _arm(monkeypatch, mod: ModuleType) -> None:
     monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
     monkeypatch.setattr(mod, "_is_armed", lambda: True)
+    # R13 (LOCK-035 am-001 A6): pin the armed-tick checkout preflight to
+    # "proceed". This module has its own _load() and no autouse fixture, so the
+    # pin lives in _arm() -- one edit covering every armed driver here, while
+    # test_disarmed_preflight_precedes_the_dry_guard (which does NOT call _arm)
+    # stays correctly unpinned. CI runs actions/checkout@v4 at fetch-depth 1, so
+    # origin/main does not exist and the fail-CLOSED gate would refuse every
+    # armed tick -- a failure visible ONLY in CI. The gate's own hermetic suite
+    # is tests/agents/research/test_checkout_preflight.py.
+    monkeypatch.setattr(mod, "_checkout_preflight_reason", lambda: None)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
     monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: None)
 
@@ -235,6 +244,54 @@ def test_disarmed_preflight_precedes_the_dry_guard(monkeypatch) -> None:
 
     assert mod.main() == 0
     assert rows[-1]["disposition"] == "SKIPPED"
+
+
+def test_disarmed_tick_never_consults_the_checkout_preflight(monkeypatch) -> None:
+    """R13 ordering contract: the checkout gate is ARMED-ONLY and runs LAST.
+
+    A disabled / killed / capped / over-budget tick must stay byte-identical to
+    its pre-R13 behaviour and must not shell out to git. Pins the ordering so it
+    cannot silently invert.
+    """
+    mod = _load()
+    monkeypatch.setenv("RESEARCH_LLM_SPEND_LEDGER", "/dev/null")
+    monkeypatch.setattr(mod, "_is_armed", lambda: False)
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+    rows = _capture_tick_rows(monkeypatch, mod)
+
+    def _boom() -> Any:
+        raise AssertionError("the checkout preflight must not run on a disarmed tick")
+
+    monkeypatch.setattr(mod, "_checkout_preflight_reason", _boom)
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", _boom)
+
+    assert mod.main() == 0
+    assert rows[-1]["disposition"] == "SKIPPED"
+
+
+def test_stale_checkout_halts_before_the_flock_and_the_dry_guard(monkeypatch, capsys) -> None:
+    """An armed tick on a checkout that cannot be shown current logs HALTED."""
+    mod = _load()
+    _arm(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(
+        mod,
+        "_checkout_preflight_reason",
+        lambda: "checkout preflight (LOCK-035 am-001 A6): missing data_gate.py",
+    )
+
+    def _boom(*_a: Any, **_kw: Any) -> Any:
+        raise AssertionError("a stale-checkout tick must not take the flock or run the guard")
+
+    monkeypatch.setattr(mod, "_preflight_crash_recovery", _boom)
+    monkeypatch.setattr(mod, "_evaluate_dry_guard", _boom)
+    monkeypatch.setattr(mod, "build_loop_config", _boom)
+
+    assert mod.main() == 0
+    assert rows[-1]["disposition"] == "HALTED"
+    assert rows[-1]["halts"] == 1
+    assert rows[-1]["detail"].startswith("checkout preflight (LOCK-035 am-001 A6)")
+    assert "missing data_gate.py" in capsys.readouterr().out
 
 
 def test_army_summary_row_carries_guard_tokens(monkeypatch) -> None:

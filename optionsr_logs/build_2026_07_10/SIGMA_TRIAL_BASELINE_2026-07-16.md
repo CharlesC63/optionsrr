@@ -119,3 +119,43 @@ It will be **superseded by unrounded per-trial SRs once P-1 artifacts
 accumulate** (plan Phase D3 re-estimation each cycle-batch; Phase E item 1
 feeds `trial_sharpes=` / empirical Var[SR] into DSR under a future LOCK
 amendment). Re-run: same command as above.
+
+## R9(a) units correction (appended 2026-07-23, LOCK-035 amendment 002 D3)
+
+The sigma_trial values above — **71.5342** (`net_sharpe`, literal-output block
+line 26; summary table line 77) and **909.3826** (`oos_net_sharpe`,
+literal-output block line 33; summary table line 78) — are computed on the
+activity ledger's `net_sharpe` / `oos_net_sharpe` columns. Those columns are
+**sqrt(events/yr)-ANNUALIZED** (LOCK-027 §3;
+`src/optionsr/lib/afml/gates.py:266-274` `_annualized_sharpe`, consumed at
+`:460` and `:562`) and are rounded to 4dp at emission
+(`src/optionsr/agents/research/loop.py:838-845`).
+
+`src/optionsr/lib/afml/dsr.deflated_sharpe` works in **per-event** Sharpe units
+(`mean/std` with `ddof=1`; `src/optionsr/lib/afml/dsr.py:95-96`, `:110`, `:155`,
+`:157` at commit `c3f4d85` — no `sqrt(252)` and no `sqrt(events/yr)` appear
+anywhere in that module). **These numbers must therefore NOT be passed to
+`deflated_sharpe(trial_sharpes=...)`.** The correct per-event source is the
+campaign artifact's `per_trial.<leg>.sharpe_per_event`
+(`src/optionsr/agents/research/campaign_runner.py:121-141`), which is exactly
+`mean/std(ddof=1)` with no annualization.
+
+Demonstration (candidate series `_series_with_sr(0.12)` — T=543, seed=3, the
+constructor at `tests/afml/test_dsr.py:18-23`; `observed_sr` = 0.12,
+`sr_std` = 0.043283557402803284; `trial_count=40`):
+
+| sigma_SR source | sigma_SR | DSR |
+|---|---|---|
+| fallback `sr_std` (today's shipped basis) | 0.043283557402803284 | 0.7200315203947963 |
+| per-event pool `np.linspace(-0.30, 0.30, 40)` | 0.1798531068384634 | 1.2630747716065167e-10 |
+| the SAME pool mis-fed annualized (`× sqrt(90)`) | 1.7062363856014486 | 0.0 |
+
+The third row is a universal-FAIL corruption — the false-NEGATIVE mirror of the
+sigma_SR bug LOCK-025 repaired. Under LOCK-035 amendment 002 it is now
+**unreachable**: `dsr.assert_trial_sharpe_units` raises on it (median|pool| /
+max(|observed_sr|, sr_std) = 12.16, above the ratio ceiling 3.0).
+
+This appendix corrects the *interpretation* of the numbers only. The original
+numbers, the Supersession section, and the "insufficient data — no escalation
+triggered" verdict at lines 93-95 are left byte-untouched; this file is not
+manifest-pinned.

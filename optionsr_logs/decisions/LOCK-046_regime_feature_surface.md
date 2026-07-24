@@ -1,6 +1,6 @@
 # LOCK-046 — EOD Regime Feature Surface: Contracts & Two-Role Reconciliation
 
-**Status:** DRAFT (pre-operator-commit)
+**Status:** ACTIVE — ratified by the operator 2026-06-26 at `8eecc31` (PR-REGIME-001, #177); recorded ACTIVE in the master-plan §6.3 data-substrate ledger (the LOCK-046 row), and load-bearing in `src/optionsr/contracts.py` (`RegimeAxis`, `RegimeFeatures`, `RegimeCalendar`, `RegimeSnapshot`, each `@stable_contract(version="1.0.0", lock="LOCK-046")`). The DRAFT header was a ratification-ceremony omission; corrected 2026-07-23 under LOCK-050 D2 (Fable-5 audit G6 / R7). Manifest hash re-pinned in the same commit. No other byte of this record changed.
 **Date:** 2026-06-26 (EDT)
 **Author:** Computer (PR-REGIME-001 R2; fugu R2-clean verdict and operator Q1–Q5 ratifications baked)
 **Supersedes / amends:** none (additive — preserves LOCK-003 `RegimeState`, LOCK-006 `regime_v0_1_0`, LOCK-015 `MarketState` v1.2.0 byte-for-byte)

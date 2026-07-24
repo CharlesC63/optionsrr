@@ -214,6 +214,9 @@ def test_four_gate_metrics_and_verdicts_rendered(tmp_path: Path) -> None:
     assert "**path-IC:** 0.0520" in text
     assert "**DSR:** 0.9700" in text
     assert "**net Sharpe:** 1.3100" in text
+    # R9(a) / LOCK-035 amendment 002 D2: the Board packet must disclose the
+    # sigma_SR basis alongside the four-metric line.
+    assert "estimation-noise sigma_SR (lower-bound hurdle)" in text
 
 
 def test_complete_a1_sections_include_prereg_windows_stats_and_known_debt(tmp_path: Path) -> None:
