@@ -43,6 +43,7 @@ from optionsr.agents.research.gate import evaluate_gate
 from optionsr.agents.research.generated_manifest import GeneratedManifestResetError
 from optionsr.agents.research.protocols import BoardReviewer, CampaignRunner, HypothesisAgent
 from optionsr.agents.research.retest_queue import append_retest_entry, pending_retest_edge_ids
+from optionsr.agents.research.sigma_sr_seam import sigma_sr_empirical_binding
 from optionsr.agents.research.spend_ledger import LlmSpendLedgerError
 from optionsr.agents.research.types import (
     BoardOutcome,
@@ -833,14 +834,51 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
     # adjudicates — prereg honesty for the quant-memo chain. Reporting-only.
     _write_memo(cfg, hypothesis, campaign, None, None, "pre_gate", cid)
 
+    # 5e. R9(a) sigma_SR EMPIRICAL-PATH CONFIG SEAM (LOCK-035 amendment 002 D4;
+    #     FUGU_TRANSITION_PROMPT_2026-07-19.md:128 condition (c) -- "the
+    #     empirical path activating only behind the config seam"). The empirical
+    #     cross-trial sigma_SR may activate ONLY by flipping
+    #     ``config/sigma_sr_empirical.yaml`` binding:true against a ratified
+    #     activating amendment, never by a silent code edit. The default (and the
+    #     only supported value this cycle) is binding:false ->
+    #     ``CampaignResult.trial_sharpes`` stays None and the gate is
+    #     byte-identical to pre-R9(a). The populator is deliberately NOT built
+    #     (DF-6 precondition: sigma_trial measured on ~100 CLUSTERED trials), so a
+    #     premature flip HALTS loudly instead of silently doing nothing.
+    if sigma_sr_empirical_binding():
+        reason = (
+            "config/sigma_sr_empirical.yaml sets binding: true, but the empirical "
+            "cross-trial sigma_SR populator is not built and no activating LOCK "
+            "amendment is ratified (LOCK-035 amendment 002 D4). Fail-closed."
+        )
+        _log(cfg, "research.loop_halt", cid, reason=reason)
+        return CycleOutcome(
+            stage="halted",
+            correlation_id=cid,
+            hypothesis=hypothesis,
+            campaign=campaign,
+            prereg_path=str(prereg_path),
+            halt_reason=reason,
+        )
+
     # 6. evaluate the deterministic gate (BINDING; lib/afml/gates.py only)
     gate = cfg.gate_fn(campaign)
+    # R9(a) (LOCK-035 amendment 002 D2): tag the ledger row with the UNIT of the
+    # Sharpe columns and the BASIS of the DSR. ``net_sharpe`` / ``oos_net_sharpe``
+    # here are sqrt(events/yr)-ANNUALIZED (LOCK-027 §3,
+    # ``gates._annualized_sharpe``) and 4dp-rounded below -- they are NOT the
+    # per-event unit ``dsr.deflated_sharpe(trial_sharpes=...)`` consumes, and no
+    # sigma_trial reader may feed them to it. The DSR itself is published on the
+    # estimation-noise sigma_SR fallback (lower-bound hurdle) until D4 activates,
+    # which the 5e seam guarantees is still the case at this line.
     _log(
         cfg,
         "research.gate_result",
         cid,
         verdict=gate.verdict,
         advanced=gate.advanced,
+        sharpe_units="annualized_sqrt_events_per_year",
+        dsr_sigma_sr_basis="estimation_noise_lower_bound",
         **{k: round(v, 4) for k, v in gate.metrics.items()},
     )
 

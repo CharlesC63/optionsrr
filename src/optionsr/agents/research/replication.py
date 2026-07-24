@@ -69,6 +69,7 @@ from pathlib import Path
 from typing import Any
 
 from optionsr.agents.research.types import Hypothesis
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 
 __all__ = [
     "MetricComparison",
@@ -1044,6 +1045,8 @@ def report_to_markdown(report: ReplicationReport) -> str:
             f"{data['recorded_sharpe_per_event']}, recomputed="
             f"{data['recomputed_sharpe_per_event']}, dsr={data['dsr']}"
         )
+    lines.append("")
+    lines.append(f"_{SIGMA_SR_BASIS_NOTE}_")
     lines.append("")
     lines.append(f"## Full re-run ({report.rerun_status})")
     if report.rerun_performed:

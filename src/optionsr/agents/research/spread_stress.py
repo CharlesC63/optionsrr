@@ -72,6 +72,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import pandas as pd
 
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.gates import stage_b_gate
 from optionsr.sleeves._common.sim_helpers import CONTRACT_MULTIPLIER, CostModel
 
@@ -442,5 +443,5 @@ def render_spread_stress_markdown(summary: SpreadStressSummary) -> list[str]:
             f"| {_fmt(r.spread_mult, 2)} | {r.n_events} | {_fmt(r.mean_net_pnl)} | "
             f"{_fmt(r.net_sharpe, 3)} | {_fmt(r.dsr, 4)} |"
         )
-    lines += ["", _basis_footer(summary), ""]
+    lines += ["", _basis_footer(summary), "", f"_{SIGMA_SR_BASIS_NOTE}_", ""]
     return lines

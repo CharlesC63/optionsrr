@@ -15,6 +15,20 @@ rounded to 4dp at emission — see ``src/optionsr/agents/research/loop.py``),
 de-duplicates them, and prints n / mean / std(ddof=1) / min / max for
 ``net_sharpe`` and, where present, ``oos_net_sharpe``.
 
+UNITS WARNING (R9(a), LOCK-035 amendment 002 D1/D3)
+---------------------------------------------------
+``net_sharpe`` / ``oos_net_sharpe`` are sqrt(events/yr)-ANNUALIZED (LOCK-027
+section 3; ``src/optionsr/lib/afml/gates.py:266-274``
+``_annualized_sharpe``) and are rounded to 4dp at emission.
+``src/optionsr/lib/afml/dsr.deflated_sharpe`` works in PER-EVENT Sharpe units,
+so the ``sigma_trial`` printed here MUST NOT be fed to
+``deflated_sharpe(trial_sharpes=...)``: doing so inflates the selection-bias
+hurdle by ~sqrt(events/yr) (8.5-15.9x) and drives the DSR to ~0 for every
+candidate. The correct per-event source for that wiring is the campaign
+artifact's ``per_trial.<leg>.sharpe_per_event``
+(``src/optionsr/agents/research/campaign_runner.py:121-141``), NOT this ledger
+column. ``dsr.assert_trial_sharpe_units`` enforces this at the call site.
+
 De-duplication rule (deterministic, disclosed in output)
 --------------------------------------------------------
 Files are read in sorted-filename order, lines in file order (the ledger is
@@ -174,6 +188,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("trial_logged n-collisions: none")
     print()
+    print(
+        "UNITS (R9(a)): net_sharpe / oos_net_sharpe are sqrt(events/yr)-ANNUALIZED "
+        "(LOCK-027 section 3) and 4dp-rounded. NOT feedable to "
+        "deflated_sharpe(trial_sharpes=...), which consumes PER-EVENT Sharpes "
+        "(campaign artifact per_trial.<leg>.sharpe_per_event)."
+    )
     print(format_stats_block("net_sharpe", *metric_values(kept, "net_sharpe"), len(kept)))
     print()
     print(format_stats_block("oos_net_sharpe", *metric_values(kept, "oos_net_sharpe"), len(kept)))

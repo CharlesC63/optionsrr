@@ -1583,6 +1583,22 @@ def _run_army() -> int:
     return 0
 
 
+def _checkout_preflight_reason() -> str | None:
+    """R13 / LOCK-035 amendment 001 A6: refuse an ARMED tick on a stale checkout.
+
+    Returns a single-line refusal reason, or ``None`` to proceed. Delegates to
+    :func:`optionsr.agents.research.checkout_preflight.checkout_halt_reason`;
+    kept as a module-level seam so the hermetic scheduler suites can pin it (CI
+    checks out at ``fetch-depth: 1``, where ``origin/main`` does not exist and
+    the fail-CLOSED gate would otherwise refuse every armed tick). The gate's own
+    coverage is ``tests/agents/research/test_checkout_preflight.py``, which
+    builds real throwaway git repositories.
+    """
+    from optionsr.agents.research.checkout_preflight import checkout_halt_reason
+
+    return checkout_halt_reason(_REPO_ROOT)
+
+
 def main() -> int:
     from optionsr.agents.research.controls import SafetyControls
 
@@ -1614,6 +1630,29 @@ def main() -> int:
         _mirror_after_cycle(skip_cid)
         print(f"research-loop: not running this tick -- {reason}")
         return 0
+
+    # R13 (LOCK-035 amendment 001 A6): an ARMED tick additionally refuses to run
+    # on a checkout it cannot show to be current -- missing DF-1 honest-data
+    # gate, HEAD not containing the newest known origin/main, or a dirty TRACKED
+    # governance path. Evaluated AFTER preflight_halt_reason() and only when
+    # armed, so a disabled / killed / capped / over-budget tick is byte-identical
+    # to its pre-R13 behaviour and still touches no network.
+    if armed:
+        checkout_reason = _checkout_preflight_reason()
+        if checkout_reason is not None:
+            stale_cid = f"SKIP-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+            _append_tick_ledger(
+                cid=stale_cid,
+                admits=0,
+                halts=1,
+                budget=budget,
+                disposition="HALTED",
+                event="cycle_tick",
+                detail=checkout_reason,
+            )
+            _mirror_after_cycle(stale_cid)
+            print(f"research-loop: not running this tick -- {checkout_reason}")
+            return 0
 
     # P3.5 crash recovery / mutual exclusion (before any new research state is
     # written): remove stale dead-pid cycle locks, unstage interrupted prereg

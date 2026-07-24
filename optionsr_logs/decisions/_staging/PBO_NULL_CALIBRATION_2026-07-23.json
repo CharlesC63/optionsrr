@@ -1,0 +1,225 @@
+{
+  "schema_version": "1.0",
+  "artifact": "PBO_NULL_CALIBRATION_2026-07-23",
+  "purpose": "Measured behaviour of optionsr.lib.afml.pbo.compute_pbo (CSCV, AFML Ch 11) under a pure null and under a single genuinely-drifting grid cell, supporting the R11(c) PBO-threshold decision packet (optionsr_logs/decisions/_staging/JUDGMENT_DECISION_PACKET_2026-07-23.md).",
+  "REPRODUCIBILITY": {
+    "generator": "scripts/research/pbo_null_calibration.py (committed alongside this file)",
+    "commands": [
+      "uv run python scripts/research/pbo_null_calibration.py --seed 20260723 --reps 5000 --t 150 --drift 0.0 --n-configs 2 3 4 5 6 8",
+      "uv run python scripts/research/pbo_null_calibration.py --seed 20260723 --reps 5000 --t 150 --drift 0.15 --n-configs 3 4 8"
+    ],
+    "rng": "numpy.random.default_rng (PCG64); per-width seed = --seed + 1000*n_configs",
+    "measured_on": "2026-07-23, .claude/worktrees/remediation @ c3f4d85, numpy 1.26.4, pandas 2.3.3, CPython 3.12",
+    "monte_carlo_error": "Every probability is a binomial proportion over 5000 draws; the _se field on each row is its standard error (about 0.007 near p=0.5). DO NOT QUOTE A THIRD DECIMAL PLACE. An earlier 300-rep run of the same experiment at a different seed produced digits differing by up to 0.05 -- the STRUCTURE replicates, the third digit does not.",
+    "in_version_control": true,
+    "note": "Unlike PBO_OBSERVATIONS_2026-07-23.json, this file IS reproducible from the repo: the generator, the statistic, the seed and the rep count are all committed."
+  },
+  "structural_finding": "pbo.py:94 scores the in-sample winner's OOS relative rank as (argsort(argsort(oos_sharpes))[winner] + 1) / n_strategies and pbo.py:97 counts a loss when that rank is <= 0.5. Over only n admissible ranks the achievable loss-fraction is quantised, so the NULL CENTRE alternates with the parity of n: ~0.33 at n=3, ~0.39 at n=5, ~0.49-0.51 at n=2,4,6,8. A single scalar PBO threshold therefore does not mean the same thing at n=3 as at n=4.",
+  "null": {
+    "argv": {
+      "drift": 0.0,
+      "n_configs": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8
+      ],
+      "reps": 5000,
+      "seed": 20260723,
+      "t": 150
+    },
+    "rows": [
+      {
+        "drift": 0.0,
+        "mean_pbo": 0.4935,
+        "median_pbo": 0.5,
+        "n_configs": 2,
+        "p_pbo_eq_0.50": 0.0068,
+        "p_pbo_le_0.50": 0.5034,
+        "p_pbo_le_0.50_se": 0.0071,
+        "p_pbo_lt_0.20": 0.2264,
+        "p_pbo_lt_0.20_se": 0.0059,
+        "reps": 5000,
+        "seed": 20262723,
+        "t": 150
+      },
+      {
+        "drift": 0.0,
+        "mean_pbo": 0.3292,
+        "median_pbo": 0.2897,
+        "n_configs": 3,
+        "p_pbo_eq_0.50": 0.0046,
+        "p_pbo_le_0.50": 0.758,
+        "p_pbo_le_0.50_se": 0.0061,
+        "p_pbo_lt_0.20": 0.3668,
+        "p_pbo_lt_0.20_se": 0.0068,
+        "reps": 5000,
+        "seed": 20263723,
+        "t": 150
+      },
+      {
+        "drift": 0.0,
+        "mean_pbo": 0.4926,
+        "median_pbo": 0.496,
+        "n_configs": 4,
+        "p_pbo_eq_0.50": 0.0052,
+        "p_pbo_le_0.50": 0.5078,
+        "p_pbo_le_0.50_se": 0.0071,
+        "p_pbo_lt_0.20": 0.1664,
+        "p_pbo_lt_0.20_se": 0.0053,
+        "reps": 5000,
+        "seed": 20264723,
+        "t": 150
+      },
+      {
+        "drift": 0.0,
+        "mean_pbo": 0.3946,
+        "median_pbo": 0.373,
+        "n_configs": 5,
+        "p_pbo_eq_0.50": 0.0042,
+        "p_pbo_le_0.50": 0.6742,
+        "p_pbo_le_0.50_se": 0.0066,
+        "p_pbo_lt_0.20": 0.239,
+        "p_pbo_lt_0.20_se": 0.006,
+        "reps": 5000,
+        "seed": 20265723,
+        "t": 150
+      },
+      {
+        "drift": 0.0,
+        "mean_pbo": 0.4989,
+        "median_pbo": 0.496,
+        "n_configs": 6,
+        "p_pbo_eq_0.50": 0.0044,
+        "p_pbo_le_0.50": 0.5084,
+        "p_pbo_le_0.50_se": 0.0071,
+        "p_pbo_lt_0.20": 0.1336,
+        "p_pbo_lt_0.20_se": 0.0048,
+        "reps": 5000,
+        "seed": 20266723,
+        "t": 150
+      },
+      {
+        "drift": 0.0,
+        "mean_pbo": 0.507,
+        "median_pbo": 0.504,
+        "n_configs": 8,
+        "p_pbo_eq_0.50": 0.0044,
+        "p_pbo_le_0.50": 0.4966,
+        "p_pbo_le_0.50_se": 0.0071,
+        "p_pbo_lt_0.20": 0.1148,
+        "p_pbo_lt_0.20_se": 0.0045,
+        "reps": 5000,
+        "seed": 20268723,
+        "t": 150
+      }
+    ]
+  },
+  "alternative_one_cell_drift_0.15_sigma": {
+    "argv": {
+      "drift": 0.15,
+      "n_configs": [
+        3,
+        4,
+        8
+      ],
+      "reps": 5000,
+      "seed": 20260723,
+      "t": 150
+    },
+    "rows": [
+      {
+        "drift": 0.15,
+        "mean_pbo": 0.1818,
+        "median_pbo": 0.1032,
+        "n_configs": 3,
+        "p_pbo_eq_0.50": 0.0022,
+        "p_pbo_le_0.50": 0.905,
+        "p_pbo_le_0.50_se": 0.0041,
+        "p_pbo_lt_0.20": 0.6612,
+        "p_pbo_lt_0.20_se": 0.0067,
+        "reps": 5000,
+        "seed": 20263723,
+        "t": 150
+      },
+      {
+        "drift": 0.15,
+        "mean_pbo": 0.3098,
+        "median_pbo": 0.2421,
+        "n_configs": 4,
+        "p_pbo_eq_0.50": 0.0024,
+        "p_pbo_le_0.50": 0.7556,
+        "p_pbo_le_0.50_se": 0.0061,
+        "p_pbo_lt_0.20": 0.445,
+        "p_pbo_lt_0.20_se": 0.007,
+        "reps": 5000,
+        "seed": 20264723,
+        "t": 150
+      },
+      {
+        "drift": 0.15,
+        "mean_pbo": 0.3433,
+        "median_pbo": 0.3016,
+        "n_configs": 8,
+        "p_pbo_eq_0.50": 0.0052,
+        "p_pbo_le_0.50": 0.746,
+        "p_pbo_le_0.50_se": 0.0062,
+        "p_pbo_lt_0.20": 0.3306,
+        "p_pbo_lt_0.20_se": 0.0067,
+        "reps": 5000,
+        "seed": 20268723,
+        "t": 150
+      }
+    ]
+  },
+  "derived_separation": {
+    "definition": "true_positive_rate (alternative) minus false_positive_rate (null), i.e. Youden's J, per candidate threshold",
+    "rows": [
+      {
+        "n_configs": 3,
+        "threshold": "PBO <= 0.50",
+        "fpr_null": 0.758,
+        "tpr_alt": 0.905,
+        "youden_j": 0.147
+      },
+      {
+        "n_configs": 4,
+        "threshold": "PBO <= 0.50",
+        "fpr_null": 0.5078,
+        "tpr_alt": 0.7556,
+        "youden_j": 0.248
+      },
+      {
+        "n_configs": 8,
+        "threshold": "PBO <= 0.50",
+        "fpr_null": 0.4966,
+        "tpr_alt": 0.746,
+        "youden_j": 0.249
+      },
+      {
+        "n_configs": 3,
+        "threshold": "PBO <  0.20",
+        "fpr_null": 0.3668,
+        "tpr_alt": 0.6612,
+        "youden_j": 0.294
+      },
+      {
+        "n_configs": 4,
+        "threshold": "PBO <  0.20",
+        "fpr_null": 0.1664,
+        "tpr_alt": 0.445,
+        "youden_j": 0.279
+      },
+      {
+        "n_configs": 8,
+        "threshold": "PBO <  0.20",
+        "fpr_null": 0.1148,
+        "tpr_alt": 0.3306,
+        "youden_j": 0.216
+      }
+    ],
+    "reading": "Neither candidate threshold is a strong test at any width measured: the best Youden J is 0.29. At the widths this fund has actually run (n_configs 3 and 4) the STRICTER threshold (< 0.20) separates slightly BETTER than the looser one (<= 0.50), which is the opposite of the intuition that a looser threshold is 'safer'. Raising n_configs to 8 does NOT rescue <= 0.50: its null pass rate is 0.4966 +/- 0.0071, i.e. an exact coin flip, and its Youden J (0.249) is unchanged from n=4."
+  }
+}

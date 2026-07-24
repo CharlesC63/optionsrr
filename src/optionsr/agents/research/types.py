@@ -109,6 +109,25 @@ class CampaignResult:
     # campaigns (no grid family) -> the golden result pin is byte-identical
     # (the pin never serializes this field, same as ``coverage``/``generated``).
     pbo: dict[str, object] | None = None
+    # R9(a) STAGED, INACTIVE (LOCK-035 amendment 002 D4). Per-event cross-trial
+    # Sharpes -- the BLdP ``sigma_SR`` input -- and their MANDATORY unit tags.
+    # The tags ride here as DATA rather than being hard-coded at the gate router
+    # (agents/research/gate.py), so a future populator that fills the arrays but
+    # forgets to tag them fails CLOSED inside
+    # ``lib.afml.dsr.assert_trial_sharpe_units`` instead of being silently
+    # blessed. Units MUST be ``dsr.TRIAL_SHARPE_UNITS`` ("per_event": mean/std
+    # with ddof=1, NO annualization), sourced from campaign artifacts'
+    # ``per_trial.<leg>.sharpe_per_event``
+    # (agents/research/campaign_runner.py:121-141) -- NEVER from the activity
+    # ledger's ``net_sharpe`` / ``oos_net_sharpe``, which are
+    # sqrt(events/yr)-annualized (lib/afml/gates.py:266-274) and 4dp-rounded at
+    # emission. All None (today, always) -> the gate uses the estimation-noise
+    # fallback and is byte-identical; the golden result pin never serializes
+    # these fields, same as ``coverage`` / ``generated`` / ``pbo``.
+    trial_sharpes: list[float] | None = None
+    oos_trial_sharpes: list[float] | None = None
+    trial_sharpes_units: str | None = None
+    trial_sharpes_periods_per_year: float | None = None
 
 
 @dataclass(frozen=True)

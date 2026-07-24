@@ -1,0 +1,60 @@
+# R9(a) — empirical cross-trial sigma_SR activation seam (methodology DATA,
+# NOT a gate constant).
+#
+# This file mirrors config/payoff_transport.yaml and
+# config/generated_multiplicity.yaml: it is methodology DATA for a research
+# input, never a ship-rule constant. The four ship-rule constants (AUC >= 0.55,
+# path-IC >= 0.04, DSR > 0.95, Sharpe > 1.0) live ONLY in
+# src/optionsr/lib/afml/gates.py (LOCK-027) and nothing here touches them.
+#
+# WHAT IT GATES
+# -------------
+# lib/afml/dsr.deflated_sharpe scales the Bailey-Lopez de Prado eq.-17
+# selection-bias hurdle by sigma_SR. Today sigma_SR falls back to sr_std -- the
+# candidate's OWN estimation error, not the dispersion across the N trials
+# actually searched -- which makes the hurdle a LOWER bound and every published
+# DSR an UPPER bound (anti-conservative). The principled upgrade is the
+# empirical cross-trial dispersion fed through
+# deflated_sharpe(trial_sharpes=...).
+#
+# binding -- the operator flag (LOCK-035 amendment 002 D4; the "config seam"
+# required by optionsr_logs/FUGU_TRANSITION_PROMPT_2026-07-19.md:128 condition
+# (c)). The DEFAULT and the ONLY supported value this cycle is `false`:
+# CampaignResult.trial_sharpes stays None, the gate uses the estimation-noise
+# fallback, and every DSR is byte-identical to pre-R9(a).
+#
+# Flipping this to `true` is RESERVED for a future operator LOCK amendment and
+# is a VERDICT-CHANGING act. It is not sufficient on its own: the per-event
+# trial-Sharpe populator is deliberately not built, so a premature flip HALTS
+# the research cycle (research.loop_halt, fail-closed) rather than silently
+# doing nothing. Activation requires, per LOCK-035 amendment 002 D4 and master
+# plan DF-6 (INSTITUTIONAL_GRADE_PROJECT_COMPLETION_MASTER_PLAN.md:803):
+#   - sigma_trial measured on the first ~100 CLUSTERED trials,
+#   - K_eff built,
+#   - the n_study hybrid-floor policy ruled,
+#   - the pool policy settled (raw vs K_eff-clustered; include-self vs
+#     leave-one-out; leg-matched discovery/OOS pools),
+#   - a ratified activating LOCK amendment, and
+#   - dsr.SIGMA_SR_BASIS_NOTE replaced with an empirical-basis string in the
+#     same commit.
+schema_version: 1
+binding: false
+
+# The ratified amendment that authorised `binding: true`. MUST be a filename in
+# optionsr_logs/decisions/ when binding is true; null while inert. Recorded so
+# an activation can never be reconstructed as "someone flipped a flag".
+activation_amendment: null
+
+# Units contract for anything that ever populates CampaignResult.trial_sharpes.
+# Mirrors lib/afml/dsr.TRIAL_SHARPE_UNITS / TRIAL_SHARPE_PERIODS_PER_YEAR
+# (LOCK-035 amendment 002 D1). Recorded here as auditable DATA; the binding
+# enforcement is dsr.assert_trial_sharpe_units, not this file.
+units: per_event
+periods_per_year: 1.0
+
+# The ONLY legal source of per-event trial Sharpes: the campaign artifact's
+# per_trial.<leg>.sharpe_per_event block
+# (src/optionsr/agents/research/campaign_runner.py:121-141). NEVER the activity
+# ledger's net_sharpe / oos_net_sharpe, which are sqrt(events/yr)-annualized
+# (LOCK-027 section 3) and 4dp-rounded at emission.
+source: campaign_artifact.per_trial.sharpe_per_event

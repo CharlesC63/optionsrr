@@ -44,20 +44,19 @@ jobs:
               continue
             fi
 
-            # Guard 2 fails ONLY on a bare DRAFT status (no qualifier).
-            # Legitimate qualified-DRAFT states are allowlisted:
-            #   - "DRAFT v2 ..."             paused doctrine awaiting operator ratification
-            #   - "DRAFT (pre-operator-commit)"  frozen byte-identity artifacts (lock_integrity)
-            # If a new qualifier is introduced, extend this allowlist explicitly.
-            if head -50 "$file" \
-                | grep -nEi '^\*?\*?Status:\*?\*?[[:space:]]+DRAFT([[:space:]]|$)' \
-                | grep -vE 'DRAFT v2|DRAFT \(pre-operator-commit\)' \
-                > /tmp/lock_draft_hits.txt; then
-              :
-            fi
+            # LOCK-050 D3: a manifested LOCK must not carry ANY draft status.
+            # The former "DRAFT (pre-operator-commit)" / "DRAFT v2" qualifier
+            # allowlist is DELETED. The only two files it ever covered —
+            # LOCK-045 and LOCK-046 — were ratification-ceremony omissions,
+            # corrected under LOCK-050 D2. Staged drafts live in
+            # optionsr_logs/decisions/_staging/ and are never manifested.
+            # Do not reintroduce a qualifier allowlist.
+            head -50 "$file" \
+              | grep -nEi '^\*?\*?Status:\*?\*?[[:space:]]+DRAFT([[:space:]]|$)' \
+              > /tmp/lock_draft_hits.txt || true
             if [[ -s /tmp/lock_draft_hits.txt ]]; then
               first_line="$(head -1 /tmp/lock_draft_hits.txt | cut -d: -f1)"
-              echo "::error file=$file,line=$first_line::LOCK is in manifest but header is BARE DRAFT — ratification incomplete. Flip to ACTIVE/RATIFIED, or qualify as 'DRAFT v2 ...' or 'DRAFT (pre-operator-commit)' if intentional."
+              echo "::error file=$file,line=$first_line::LOCK is in manifest but header is DRAFT — ratification incomplete (LOCK-050 D3). Flip the Status line to ACTIVE/RATIFIED, or move the file to optionsr_logs/decisions/_staging/ and drop its manifest line."
               FAIL=1
             fi
           done < "$MANIFEST"
@@ -69,3 +68,57 @@ jobs:
           fi
 
           echo "lock-ratification-completeness: manifested LOCK headers are complete."
+
+      - name: Verify no ACTIVE amendment sits on a non-ACTIVE base (LOCK-050 D3)
+        run: |
+          set -euo pipefail
+
+          DECISIONS_DIR="optionsr_logs/decisions"
+
+          # SCOPE (LOCK-050 D3.1, stated to match this implementation exactly):
+          # this guard binds ONLY files named `LOCK-NNN_amendment_*.md`, and it
+          # resolves the base from the FILENAME number NNN. It does NOT parse
+          # the `**Amends:**` line. LOCK records that amend another LOCK while
+          # carrying a plain `LOCK-NNN_<slug>.md` name (LOCK-035 amends
+          # LOCK-027; LOCK-036 amends LOCK-035; LOCK-043 amends D-numbers) are
+          # OUT of scope for this guard, by design and by LOCK-050 D3.1.
+          #
+          # ACTIVE-class vocabulary observed across the ledger: ACTIVE,
+          # RATIFIED, LOCKED (LOCK-009-v2), ESTABLISHED (LOCK-023). Non-ACTIVE:
+          # DRAFT, "Proposed for amendment", VOIDED, RETIRED, FOLDED, and the
+          # absence of a Status line (LOCK-050 D3.4 records that hole).
+          ACTIVE_RE='^\*?\*?Status:\*?\*?[[:space:]]+(ACTIVE|RATIFIED|LOCKED|ESTABLISHED)'
+
+          FAIL=0
+          shopt -s nullglob
+          for amd in "$DECISIONS_DIR"/LOCK-[0-9][0-9][0-9]_amendment_*.md; do
+            # An amendment that is not itself ACTIVE-class asserts no authority.
+            amd_head="$(head -50 "$amd")"
+            if ! grep -qE "$ACTIVE_RE" <<< "$amd_head"; then
+              continue
+            fi
+            base_num="$(basename "$amd" | sed -E 's/^LOCK-([0-9]{3})_amendment_.*/\1/')"
+            base_found=0
+            base_ok=0
+            for base in "$DECISIONS_DIR"/LOCK-"$base_num"*.md; do
+              case "$(basename "$base")" in *_amendment_*) continue ;; esac
+              base_found=1
+              base_head="$(head -50 "$base")"
+              if grep -qE "$ACTIVE_RE" <<< "$base_head"; then
+                base_ok=1
+              fi
+            done
+            if (( base_found == 0 )); then
+              echo "::error file=$amd::amendment is named for base LOCK-$base_num but no non-amendment LOCK-$base_num file is on disk"
+              FAIL=1
+            elif (( base_ok == 0 )); then
+              echo "::error file=$amd::ACTIVE-class amendment sits on a non-ACTIVE base (LOCK-$base_num) — LOCK-050 D3: no amendment ratifies against a non-ACTIVE base"
+              FAIL=1
+            fi
+          done
+
+          if (( FAIL == 1 )); then
+            exit 1
+          fi
+
+          echo "amendment-base-integrity: every ACTIVE-class amendment chains to an ACTIVE-class base."

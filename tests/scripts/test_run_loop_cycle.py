@@ -49,6 +49,14 @@ def _pin_dry_guard_to_run(monkeypatch) -> None:
     tests that never reach the guard are unaffected. The guard's own logic is
     covered against fixtures in test_run_loop_cycle_dry_guard.py (wiring) and
     test_dry_guard.py (decision matrix), which stub / drive it explicitly.
+
+    R13 (LOCK-035 am-001 A6) additions the same seam: the armed-tick checkout
+    preflight is pinned to "proceed" here too. CI runs actions/checkout@v4 at
+    fetch-depth 1, so the remote-tracking ref ``origin/main`` does not exist and
+    the fail-CLOSED gate would refuse every armed tick -- a failure that shows up
+    ONLY in CI. The gate's own hermetic coverage is
+    tests/agents/research/test_checkout_preflight.py, which builds real
+    throwaway git repositories and never reads this checkout.
     """
     from optionsr.agents.research.dry_guard import DryGuardDecision
 
@@ -64,6 +72,7 @@ def _pin_dry_guard_to_run(monkeypatch) -> None:
             consecutive_zero_novel=0,
             baseline="test-pinned",
         )
+        mod._checkout_preflight_reason = lambda: None  # type: ignore[attr-defined]
         return mod
 
     monkeypatch.setattr(sys.modules[__name__], "_load", _load_with_run_guard)

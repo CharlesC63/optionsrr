@@ -18,6 +18,7 @@ from optionsr.agents.research.campaign_runner import EdgeCampaignRunner, _next_w
 from optionsr.agents.research.payoff_transport import (
     ATTENUATED,
     DOES_NOT_TRANSPORT,
+    INCONCLUSIVE,
     SURVIVES,
     BaselineSummary,
     PayoffTransportSpec,
@@ -191,7 +192,11 @@ def _hyp(spec: PayoffTransportSpec) -> Hypothesis:
 
 def test_run_payoff_transport_end_to_end_and_identity() -> None:
     cfg = load_payoff_transport_config()
-    spec = PayoffTransportSpec.from_config("R5-idio-vol-transport", cfg, trigger_threshold=0.5)
+    # Explicit universe REQUIRED (LOCK-035 am-003 §4.1); "SPY" is a synthetic
+    # fixture symbol here, not the production factor ticker.
+    spec = PayoffTransportSpec.from_config(
+        "R5-idio-vol-transport", cfg, trigger_threshold=0.5, universe=("SPY",)
+    )
     runner = _make_runner()
     report = run_payoff_transport(
         spec,
@@ -229,7 +234,11 @@ def test_run_payoff_transport_end_to_end_and_identity() -> None:
 
 def test_baseline_and_transport_run_on_identical_event_frame() -> None:
     cfg = load_payoff_transport_config()
-    spec = PayoffTransportSpec.from_config("R5-idio-vol-transport", cfg, trigger_threshold=0.5)
+    # Explicit universe REQUIRED (LOCK-035 am-003 §4.1); "SPY" is a synthetic
+    # fixture symbol here, not the production factor ticker.
+    spec = PayoffTransportSpec.from_config(
+        "R5-idio-vol-transport", cfg, trigger_threshold=0.5, universe=("SPY",)
+    )
     runner = _make_runner()
     panel, _ = runner.price_discovery_panel(_hyp(spec))
     panel_events = sorted(
@@ -286,13 +295,61 @@ def test_survival_descriptor_attenuated() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# 5b. LOCK-035 am-003 §3 — an empty panel is a DATA fact, not a negative result
+# --------------------------------------------------------------------------- #
+def _empty_report() -> TransportReport:
+    return TransportReport(
+        anchor="underlying_features.idio_vol_21d > 0.5",
+        structure="iron_condor",
+        cost_basis="bps_of_credit",
+        n_study=1,
+        baseline=BaselineSummary(n_events=0, mean_return=0.0, net_sharpe=0.0, dsr=float("nan")),
+        transport_rows=(),
+    )
+
+
+def test_empty_panel_is_inconclusive_not_does_not_transport() -> None:
+    assert survival_descriptor(_empty_report(), _CFG) == INCONCLUSIVE
+
+
+def test_min_events_floor_is_inconclusive() -> None:
+    r = _report(base_mean=5.0, base_sharpe=1.2, t_mean=4.0, t_sharpe=1.0)  # 50 events
+    assert survival_descriptor(r, {**_CFG, "survival": {"min_events": 100}}) == INCONCLUSIVE
+    # min_events 0 (the shipped no-op default) preserves the pre-amendment label.
+    assert survival_descriptor(r, _CFG) == SURVIVES
+
+
+def test_empty_report_renders_inconclusive_banner_not_empty_list() -> None:
+    md = render_transport_markdown(_empty_report(), _CFG)
+    assert md, "an empty report must be VISIBLE in the Board packet, not silently absent"
+    assert any(INCONCLUSIVE in line for line in md)
+    assert any("NON-BINDING" in line for line in md)
+
+
+def test_spec_rejects_an_empty_universe() -> None:
+    with pytest.raises(ValueError, match="universe"):
+        PayoffTransportSpec(edge_id="R5-idio-vol-transport", trigger_threshold=0.5)
+    # a universe_policy alone is sufficient
+    assert (
+        PayoffTransportSpec(
+            edge_id="R5-idio-vol-transport", trigger_threshold=0.5, universe_policy="liquid_chain"
+        ).universe
+        == ()
+    )
+
+
+# --------------------------------------------------------------------------- #
 # 6. report-only default: descriptor returned, nothing mutated
 # --------------------------------------------------------------------------- #
 def test_default_is_report_only_non_binding() -> None:
     cfg = load_payoff_transport_config()
     assert cfg["report_only"] is True
     assert cfg["binding"] is False
-    spec = PayoffTransportSpec.from_config("R5-idio-vol-transport", cfg, trigger_threshold=0.5)
+    # Explicit universe REQUIRED (LOCK-035 am-003 §4.1); "SPY" is a synthetic
+    # fixture symbol here, not the production factor ticker.
+    spec = PayoffTransportSpec.from_config(
+        "R5-idio-vol-transport", cfg, trigger_threshold=0.5, universe=("SPY",)
+    )
     runner = _make_runner()
     report = run_payoff_transport(
         spec,
@@ -304,7 +361,9 @@ def test_default_is_report_only_non_binding() -> None:
     )
     # descriptor is inert text; report.binding follows the config default (False).
     label = survival_descriptor(report, cfg)
-    assert label in {SURVIVES, ATTENUATED, DOES_NOT_TRANSPORT}
+    assert label in {SURVIVES, ATTENUATED, DOES_NOT_TRANSPORT, INCONCLUSIVE}
+    # This fixture prices real events, so it must NOT be the empty-panel label.
+    assert label != INCONCLUSIVE
     assert report.binding is False
     md = render_transport_markdown(report, cfg)
     assert any("REPORT-ONLY" in line for line in md)

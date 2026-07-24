@@ -135,7 +135,12 @@ def test_price_discovery_panel_matches_run_discovery_net_pnls() -> None:
         ic_sim=_fake_ic_sim,
         binom_test=lambda _k, _n, _p: 0.04,
     )
-    spec = PayoffTransportSpec(edge_id="R5-idio-vol-transport", trigger_threshold=0.5)
+    # An explicit universe is REQUIRED (LOCK-035 am-003 §4.1): there is no
+    # default. "SPY" here is a synthetic fixture symbol served by _iv_loader,
+    # not the production factor ticker.
+    spec = PayoffTransportSpec(
+        edge_id="R5-idio-vol-transport", trigger_threshold=0.5, universe=("SPY",)
+    )
     hyp = Hypothesis(
         hypothesis_id="H-R5",
         sleeve_id="R5",

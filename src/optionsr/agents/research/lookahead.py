@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.gates import (
     SHIP_SHARPE_MIN,
     STAGE_A_MIN_EVENTS,
@@ -763,6 +764,8 @@ def _render_markdown(rep: LookaheadReport) -> str:
     lines.append(f"| DSR | {_fmt(post.pre.dsr)} | {_fmt(post.post.dsr)} |")
     lines.append(f"| hit-rate | {_fmt(post.pre.hit_rate)} | {_fmt(post.post.hit_rate)} |")
     lines.append(f"| underpowered | {post.pre.underpowered} | {post.post.underpowered} |")
+    lines.append("")
+    lines.append(f"_{SIGMA_SR_BASIS_NOTE}_")
     lines.append("")
     lines.append("## Probe 2 — parametrization robustness")
     lines.append("")

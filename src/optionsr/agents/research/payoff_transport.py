@@ -58,6 +58,7 @@ from optionsr.agents.research.spread_stress import (
     panel_pricer,
     run_spread_stress,
 )
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.gates import stage_b_gate
 from optionsr.sleeves._common.sim_helpers import (
     CONTRACT_MULTIPLIER,
@@ -88,6 +89,9 @@ TRANSPORT_SPREAD_MULTS: tuple[float, ...] = tuple(DEFAULT_SPREAD_MULTS)
 SURVIVES = "SURVIVES"
 ATTENUATED = "ATTENUATED"
 DOES_NOT_TRANSPORT = "DOES_NOT_TRANSPORT"
+# An empty (or, once a positive floor is pre-registered, an under-populated)
+# panel is a DATA FACT, not a negative result. LOCK-035 am-003 §3.
+INCONCLUSIVE = "INCONCLUSIVE"
 
 
 # --------------------------------------------------------------------------- #
@@ -136,7 +140,11 @@ class PayoffTransportSpec:
     trigger_column: str = "idio_vol_21d"
     trigger_op: str = ">"
     trigger_threshold: float = 0.0
-    universe: tuple[str, ...] = ("SPY",)
+    # NO DEFAULT UNIVERSE. This used to be ("SPY",) — and SPY is FACTOR_TICKER
+    # (ingest/massive_bars/underlying_features.py:191) whose idio_vol_21d is
+    # pinned to 0.0 by a structural tripwire, so the default could never trigger
+    # and produced a vacuous DOES_NOT_TRANSPORT. LOCK-035 am-003 §4.1.
+    universe: tuple[str, ...] = ()
     universe_policy: str | None = None
     # transport (the alpha trial)
     structure: str = "iron_condor"
@@ -147,6 +155,21 @@ class PayoffTransportSpec:
     baseline_target_dte_low: int = 18
     baseline_target_dte_high: int = 45
 
+    def __post_init__(self) -> None:
+        """Fail LOUD on a spec that can price nothing (LOCK-035 am-003 §4.1).
+
+        An empty ``universe`` with no ``universe_policy`` resolves to an empty
+        panel, which the descriptor used to report as DOES_NOT_TRANSPORT — a
+        confident negative on zero evidence. Read-only validation, so it is safe
+        on a frozen dataclass.
+        """
+        if not self.universe and not self.universe_policy:
+            raise ValueError(
+                "PayoffTransportSpec requires a non-empty `universe` or a "
+                "`universe_policy`: an empty universe prices no events and "
+                "cannot support a transport claim in either direction."
+            )
+
     @classmethod
     def from_config(
         cls,
@@ -154,7 +177,7 @@ class PayoffTransportSpec:
         cfg: Mapping[str, Any],
         *,
         trigger_threshold: float,
-        universe: tuple[str, ...] = ("SPY",),
+        universe: tuple[str, ...] = (),
         universe_policy: str | None = None,
     ) -> PayoffTransportSpec:
         base = dict(cfg.get("baseline", {}))
@@ -477,20 +500,30 @@ def _spread_stress_transport(
 # Survival descriptor (NON-BINDING report text)
 # --------------------------------------------------------------------------- #
 def survival_descriptor(report: TransportReport, cfg: Mapping[str, Any]) -> str:
-    """NON-BINDING label {SURVIVES | ATTENUATED | DOES_NOT_TRANSPORT} from
-    sign-preservation + net-mean-PnL at full cost.
+    """NON-BINDING label {SURVIVES | ATTENUATED | DOES_NOT_TRANSPORT |
+    INCONCLUSIVE} from sign-preservation + net-mean-PnL at full cost.
 
-    Read from ``config/payoff_transport.yaml`` (``survival.attenuation_sharpe_ratio``),
-    NEVER a gate constant. Inert report text: with the config default
-    ``binding: false`` nothing consumes it into a gate/Board/registry/cemetery
-    path. Rule: full-cost transport sign flips (or is <= 0 against a nonzero
-    baseline) -> DOES_NOT_TRANSPORT; sign preserved but net-Sharpe collapses
-    below ``attenuation_sharpe_ratio * |baseline Sharpe|`` -> ATTENUATED; else
+    Read from ``config/payoff_transport.yaml``
+    (``survival.attenuation_sharpe_ratio``, ``survival.min_events``), NEVER a
+    gate constant. Inert report text: with the config default ``binding: false``
+    nothing consumes it into a gate/Board/registry/cemetery path. Rule: no
+    full-cost row, or zero events on either leg (or fewer than the
+    pre-registered ``min_events``) -> INCONCLUSIVE, because an empty panel is a
+    DATA fact and not a negative result (LOCK-035 am-003 §3); full-cost
+    transport sign flips (or is <= 0 against a nonzero baseline) ->
+    DOES_NOT_TRANSPORT; sign preserved but net-Sharpe collapses below
+    ``attenuation_sharpe_ratio * |baseline Sharpe|`` -> ATTENUATED; else
     SURVIVES."""
-    ratio_thresh = float(dict(cfg.get("survival", {})).get("attenuation_sharpe_ratio", 0.5))
+    survival = dict(cfg.get("survival", {}))
+    ratio_thresh = float(survival.get("attenuation_sharpe_ratio", 0.5))
+    # 0 == the structural rule only (empty panel). Any POSITIVE floor is a
+    # pre-registration decision and lives in the YAML, never here.
+    min_events = int(survival.get("min_events", 0))
     row = report.full_cost_row()
-    if row is None:
-        return DOES_NOT_TRANSPORT
+    if row is None or row.n_events == 0 or report.baseline.n_events == 0:
+        return INCONCLUSIVE
+    if row.n_events < min_events or report.baseline.n_events < min_events:
+        return INCONCLUSIVE
     base_mean = report.baseline.mean_return
     base_sharpe = report.baseline.net_sharpe
     t_mean = row.mean_net_pnl
@@ -519,10 +552,26 @@ def _fmt(x: float, places: int = 4) -> str:
 def render_transport_markdown(
     report: TransportReport, cfg: Mapping[str, Any] | None = None
 ) -> list[str]:
-    """Board-visible R5 transport table. Returns ``[]`` for an empty report so
-    callers can splice unconditionally (mirrors ``render_spread_stress_markdown``)."""
+    """Board-visible R5 transport table.
+
+    An EMPTY report renders an explicit INCONCLUSIVE banner rather than ``[]``,
+    so a run that priced nothing is VISIBLE in the Board packet instead of
+    silently absent (LOCK-035 am-003 §3). Callers that have no report at all
+    still splice unconditionally — they pass ``None`` upstream and never reach
+    here (``memo/composer.py`` ``_transport_section``)."""
     if not report.transport_rows and report.baseline.n_events == 0:
-        return []
+        return [
+            "### 5.8 Payoff transport (R5, report-only)",
+            "",
+            f"**Anchor:** `{report.anchor}`  ·  **Transport structure:** "
+            f"`{report.structure}` ({report.cost_basis})",
+            "",
+            f"**Survival descriptor (REPORT-ONLY, NON-BINDING): `{INCONCLUSIVE}`**",
+            "",
+            "The transport panel is EMPTY — no trigger event was priced. This is "
+            "a DATA fact, not a negative result: NO transport claim is made in "
+            "either direction (LOCK-035 am-003 §3).",
+        ]
     descriptor = survival_descriptor(report, cfg or {})
     lines = [
         "### 5.8 Payoff transport (R5, report-only)",
@@ -548,6 +597,8 @@ def render_transport_markdown(
             f"{_fmt(r.net_sharpe, 3)} | {_fmt(r.dsr, 4)} |"
         )
     lines += [
+        "",
+        f"_{SIGMA_SR_BASIS_NOTE}_",
         "",
         f"**Survival descriptor (NON-BINDING):** `{descriptor}`",
         "",

@@ -38,6 +38,7 @@ from pathlib import Path
 import yaml
 
 from optionsr.agents.research.types import BoardOutcome, CampaignResult, GateOutcome, Hypothesis
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.gates import wilson_score_interval
 from optionsr.lib.afml.haircut import haircut_from_returns
 
@@ -362,6 +363,16 @@ def _methodology_notes() -> list[str]:
         "(Benjamini-Yekutieli 2001, Thm 1.2); the BY log(m) correction is NOT applied -- it "
         "guards arbitrary dependence this grid does not have and would cost real power for no "
         "added honesty.",
+        "- **sigma_SR basis (R9(a), LOCK-035 amendment 002; source finding "
+        "`optionsr_logs/audits/FABLE5_LOCK_ARCH_AUDIT_2026-07-23.md` M1):** "
+        + SIGMA_SR_BASIS_NOTE
+        + " The empirical path is CODED (`lib/afml/dsr.deflated_sharpe`'s "
+        "`trial_sharpes=` branch, guarded by `dsr.assert_trial_sharpe_units`) and "
+        "STAGED at both gate call sites (`lib/afml/gates.stage_b_gate` and "
+        "`lib/afml/gates.delta1_oos_verdict`), but is NOT ACTIVATED: activation "
+        "needs the DF-6 sigma_trial precondition (~100 clustered trials), the "
+        "`config/sigma_sr_empirical.yaml` seam flipped to binding:true, and its "
+        "own LOCK amendment.",
     ]
 
 
@@ -502,7 +513,8 @@ def _metrics_by_window(
     rows.append("")
     rows.append(
         "Wilson bounds are two-sided 80% score intervals on per-window hit-rate; "
-        "OOS AUC/path-IC render n/a unless the gate payload supplies oos_auc/oos_path_ic."
+        "OOS AUC/path-IC render n/a unless the gate payload supplies oos_auc/oos_path_ic. "
+        + SIGMA_SR_BASIS_NOTE
     )
     return rows
 
@@ -801,6 +813,7 @@ def write_a1_report(
             f"**{label}:** {_fmt_metric(gate.metrics.get(key, metrics.get(key)))}"
             for key, label in _FOUR_METRICS
         ),
+        f"- _{SIGMA_SR_BASIS_NOTE}_",
         *_haircut_diagnostic(campaign),
     ]
     if gate.reason:

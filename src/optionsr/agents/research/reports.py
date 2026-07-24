@@ -32,6 +32,7 @@ from optionsr.agents.research.types import (
     GateOutcome,
     Hypothesis,
 )
+from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 
 if TYPE_CHECKING:  # annotations only; avoids importing the memo chain (matplotlib) eagerly
     from optionsr.agents.research.memo.literature import LiteratureAgent
@@ -314,6 +315,7 @@ def _legacy_report(
         f"**path-IC:** {_fmt(_metric(metrics, 'path_ic'))}  ·  "
         f"**DSR:** {_fmt(_metric(metrics, 'dsr'))}  ·  "
         f"**net Sharpe √(events/yr):** {_fmt(_metric(metrics, 'net_sharpe'))}",
+        f"- _{SIGMA_SR_BASIS_NOTE}_",
         f"- **n events (discovery):** {len(campaign.net_pnls)}  ·  "
         f"**minBTL events:** {_minbtl_legacy(campaign, metrics)}  ·  "
         f"**n_study (trials):** {campaign.n_study}",
