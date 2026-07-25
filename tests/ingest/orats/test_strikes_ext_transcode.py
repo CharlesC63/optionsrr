@@ -394,3 +394,134 @@ def test_local_input_missing_fails_loud(tmp_path: Path) -> None:
             bucket=_BUCKET,
         )
     assert fake.put_keys == []
+
+
+# --------------------------------------------------------------------------
+# Resume contract — heal-on-resume + the R3' orphan probe
+# --------------------------------------------------------------------------
+
+
+_EXT_KEY = MonthPartition("AAA", "strikes_ext", 2024, 1).s3_key("historical")
+
+
+def _trade_dates(blob: bytes) -> list[str]:
+    df = pd.read_parquet(io.BytesIO(blob))
+    return sorted({str(d) for d in pd.to_datetime(df["trade_date"]).dt.date})
+
+
+def test_healed_day_republishes_on_resume(tmp_path: Path) -> None:
+    """A day that FAILED at source and later heals MUST reach S3 on the next run.
+
+    Regression: run_ticker's `skipped_done` short-circuit fired on
+    `prior.complete` alone, so a truncated vendor zip (the 2026-07-05/06 sync
+    left ~80) that healed on a re-mirror was staged and assembled locally but
+    NEVER republished — strikes_ext kept a permanent hole on a day `strikes`
+    has, breaking the am-005 A1 1:1-join rail with no warning and a zero exit.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    d1, d2 = dt.date(2024, 1, 2), dt.date(2024, 1, 3)
+    good1 = [_smv_row("AAA", "1/2/2024", "2/16/2024", 95.0, delta=0.70)]
+    good2 = [_smv_row("AAA", "1/3/2024", "2/16/2024", 95.0, delta=0.70)]
+
+    # Run 1 — day 2 is a TRUNCATED vendor zip.
+    zip_paths = _write_mirror(mirror, {d1: good1})
+    broken = mirror / f"ORATS_SMV_Strikes_{d2.strftime('%Y%m%d')}.zip"
+    broken.write_bytes(b"NOT A ZIP FILE")
+    zip_paths[d2] = broken
+
+    def _go() -> dict[str, int]:
+        return run_derivation(
+            [(2024, 1)],
+            tickers=["AAA"],
+            smv_zip_paths=zip_paths,
+            staging_root=staging,
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+
+    _go()
+    assert _trade_dates(fake.objects[_EXT_KEY]) == ["2024-01-02"], "day 2 correctly absent"
+
+    # Run 2 — the vendor re-mirrors day 2 intact. SAME window, SAME version.
+    broken.write_bytes(_smv_zip_bytes(good2))
+    totals = _go()
+
+    assert _trade_dates(fake.objects[_EXT_KEY]) == ["2024-01-02", "2024-01-03"], (
+        "the healed day MUST be republished — a complete done record may not "
+        "outrank changed staged material"
+    )
+    assert totals["skipped_done"] == 0, "the ticker must reopen, not skip"
+    assert totals["published"] == 1
+
+
+def test_unchanged_rerun_still_skips(tmp_path: Path) -> None:
+    """The reopen signal must not defeat ordinary resume: an identical re-run
+    still takes the fast path (otherwise every resume republishes the roster)."""
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _write_mirror(mirror, _one_day_fixture())
+
+    def _go() -> dict[str, int]:
+        return run_derivation(
+            [(2024, 1)],
+            tickers=["AAA"],
+            smv_zip_paths=zip_paths,
+            staging_root=staging,
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+
+    assert _go()["published"] == 1
+    second = _go()
+    assert second["skipped_done"] == 1
+    assert second["published"] == 0
+
+
+def test_orphan_partition_refuses_silent_overwrite(tmp_path: Path) -> None:
+    """A partition in S3 with NO coverage-manifest row is never blind-overwritten.
+
+    Regression: the R3' existence probe was gated on `if recorded is not None`,
+    so the exact state an R4 budget HALT produces — partition PUT, manifest not
+    yet merged — let a later run overwrite different bytes at an UNCHANGED
+    derivation_version, with no head_object and no log line.
+    """
+    fake = _FakeS3()
+    mirror = tmp_path / "mirror"
+    run_derivation(
+        [(2024, 1)],
+        tickers=["AAA"],
+        smv_zip_paths=_write_mirror(mirror, _one_day_fixture()),
+        staging_root=tmp_path / "stage1",
+        budget=_budget(),
+        client_factory=lambda: fake,
+        bucket=_BUCKET,
+    )
+    before = fake.objects[_EXT_KEY]
+
+    # Simulate the HALT: the partition is live, the manifest row never landed.
+    fake.objects.pop(STRIKES_EXT_MANIFEST_KEY)
+
+    # Different source bytes, fresh staging (operators clear data/cache/**),
+    # SAME derivation_version.
+    changed = {
+        dt.date(2024, 1, 2): [
+            _smv_row("AAA", "1/2/2024", "2/16/2024", 95.0, delta=0.70, smooth_smv_vol=0.99),
+            _smv_row("AAA", "1/2/2024", "2/16/2024", 105.0, delta=0.30, smooth_smv_vol=0.99),
+        ]
+    }
+    fake.head_keys.clear()
+    with pytest.raises(DerivationVersionError, match="NO coverage-"):
+        run_derivation(
+            [(2024, 1)],
+            tickers=["AAA"],
+            smv_zip_paths=_write_mirror(mirror, changed),
+            staging_root=tmp_path / "stage2",
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+    assert _EXT_KEY in fake.head_keys, "the existence probe must be unconditional"
+    assert fake.objects[_EXT_KEY] == before, "the orphan partition must be untouched"

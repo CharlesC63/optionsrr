@@ -452,6 +452,59 @@ def assemble_month(year: int, month: int, *, staging_root: Path) -> Path | None:
     return out_path
 
 
+def stage_fingerprint(year: int, month: int, *, staging_root: Path) -> str:
+    """Content fingerprint of one month's STAGED day set.
+
+    Changes whenever the staged material for the month changes: a day heals
+    (moves out of ``days_failed`` into ``days_staged``), a brand-new day zip
+    appears in a top-up run, or a re-staged day's bytes differ. This is the
+    reopen signal — the strikes_ext analogue of the transcode's per-month
+    sidecar ``complete = False`` reopen (``strikes_transcode.run_month``).
+    Cost is O(days-in-month), never O(tickers x days).
+    """
+    import hashlib
+
+    month_str = f"{year:04d}-{month:02d}"
+    staging_dir = staging_root / month_str
+    sidecar_path = staging_dir / "sidecar.json"
+    if not sidecar_path.exists():
+        return ""
+    sidecar = StageSidecar.load(sidecar_path)
+    parts: list[str] = []
+    for day_key, meta in sorted(sidecar.days_staged.items()):
+        f = staging_dir / meta["file"]
+        size = f.stat().st_size if f.exists() else -1
+        parts.append(f"{day_key}:{meta.get('rows')}:{meta.get('smv_header_version')}:{size}")
+    # Failed days participate: failed -> staged is exactly the heal case.
+    parts.append("F:" + ",".join(sorted(sidecar.days_failed)))
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
+
+
+def load_stage_state(staging_root: Path) -> dict[str, str]:
+    """Per-month stage fingerprints as of the last COMPLETED publish pass."""
+    path = staging_root / "_stage_state.json"
+    if not path.exists():
+        return {}
+    try:
+        d = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {str(k): str(v) for k, v in d.get("fingerprints", {}).items()}
+
+
+def save_stage_state(staging_root: Path, fingerprints: Mapping[str, str]) -> None:
+    """Record fingerprints ONLY after a pass published every ticker.
+
+    A run that HALTs (R4 budget) or raises must NOT persist these, or the next
+    run would treat re-staged months as already published.
+    """
+    staging_root.mkdir(parents=True, exist_ok=True)
+    path = staging_root / "_stage_state.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"fingerprints": dict(fingerprints)}, indent=2, sort_keys=True))
+    os.replace(tmp, path)
+
+
 def load_ticker_month(
     ticker: str, year: int, month: int, *, staging_root: Path
 ) -> pd.DataFrame | None:
@@ -521,6 +574,7 @@ def _publish_partition(
     derivation_version: int,
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None,
+    reopen_authorised: bool = False,
 ) -> str:
     """Publish one strikes_ext MonthPartition under the R3' guard.
 
@@ -549,37 +603,65 @@ def _publish_partition(
     recorded = recorded_versions.get(key3)
     status = "published"
 
-    if recorded is not None:
-        if recorded > derivation_version:
-            raise DerivationVersionError(
-                f"{data_key}: manifest records derivation_version={recorded} > requested "
-                f"{derivation_version} — refusing to downgrade a re-derived partition (R3')."
+    if recorded is not None and recorded > derivation_version:
+        raise DerivationVersionError(
+            f"{data_key}: manifest records derivation_version={recorded} > requested "
+            f"{derivation_version} — refusing to downgrade a re-derived partition (R3')."
+        )
+
+    # The existence probe is UNCONDITIONAL. It must not depend on a coverage-
+    # manifest row: merge_universe_manifest runs only every `merge_every`
+    # tickers and once at the end, so an R4 budget HALT (the designed failure
+    # mode) or a crash leaves partitions in S3 with NO manifest row. Gating the
+    # probe on `recorded is not None` made that orphan state a silent
+    # blind-overwrite of different bytes at an unchanged derivation_version —
+    # exactly what R3' forbids.
+    budget.charge(requests=1)
+    try:
+        head = client.head_object(Bucket=bucket, Key=data_key)
+    except Exception as exc:
+        if not _is_missing_key_error(exc):
+            raise
+        head = None
+    if head is not None:
+        etag = str(head.get("ETag", "")).strip('"')
+        if etag == hashlib.md5(blob).hexdigest():
+            status = "byte_identical"
+        elif recorded is not None and derivation_version > recorded:
+            logger.warning(
+                "strikes_ext: RE-DERIVING %s v%d -> v%d (bytes differ; explicit "
+                "version bump authorises the overwrite)",
+                data_key,
+                recorded,
+                derivation_version,
             )
-        budget.charge(requests=1)
-        try:
-            head = client.head_object(Bucket=bucket, Key=data_key)
-        except Exception as exc:
-            if not _is_missing_key_error(exc):
-                raise
-            head = None
-        if head is not None:
-            etag = str(head.get("ETag", "")).strip('"')
-            if etag == hashlib.md5(blob).hexdigest():
-                status = "byte_identical"
-            elif derivation_version > recorded:
-                logger.warning(
-                    "strikes_ext: RE-DERIVING %s v%d -> v%d (bytes differ; explicit "
-                    "version bump authorises the overwrite)",
-                    data_key,
-                    recorded,
-                    derivation_version,
-                )
-            else:
-                raise DerivationVersionError(
-                    f"{data_key}: exists with different bytes at derivation_version="
-                    f"{recorded}; overwriting requires --derivation-version > {recorded} "
-                    f"(R3' — re-derivation is an explicit, logged event, never silent)."
-                )
+        elif reopen_authorised:
+            # The month's STAGED input changed since the last completed pass —
+            # a vendor day healed, or a top-up day zip arrived. That is a
+            # completion of an under-complete partition over the same
+            # derivation, not a re-derivation, so it needs no version bump.
+            # R3' forbids a SILENT overwrite; this one is explicit (the caller
+            # proved the input changed) and logged.
+            logger.warning(
+                "strikes_ext: REOPEN overwrite %s at v%d — staged input for this "
+                "month changed (healed or new source day); republishing",
+                data_key,
+                derivation_version,
+            )
+        elif recorded is None:
+            raise DerivationVersionError(
+                f"{data_key}: exists in S3 with different bytes but carries NO coverage-"
+                f"manifest row (an orphan from a halted or crashed run). Refusing to "
+                f"overwrite silently at derivation_version={derivation_version}; re-run "
+                f"with --derivation-version > {derivation_version} to authorise it "
+                f"explicitly (R3')."
+            )
+        else:
+            raise DerivationVersionError(
+                f"{data_key}: exists with different bytes at derivation_version="
+                f"{recorded}; overwriting requires --derivation-version > {recorded} "
+                f"(R3' — re-derivation is an explicit, logged event, never silent)."
+            )
 
     if status == "published":
         man_blob = manifest.to_json().encode()
@@ -610,6 +692,10 @@ def merge_universe_manifest(
     """
     rows: list[dict[str, Any]] = []
     for path in sorted(staging_root.glob("*.json")):
+        # Underscore-prefixed files are job bookkeeping (_stage_state.json), not
+        # per-ticker done records. No ORATS ticker begins with "_".
+        if path.name.startswith("_"):
+            continue
         rec = TickerDoneRecord.load(path)
         for month_str, counts in sorted(rec.months.items()):
             yyyy, mm = (int(x) for x in month_str.split("-"))
@@ -666,12 +752,22 @@ def run_ticker(
     derivation_version: int = MIN_DERIVATION_VERSION,
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None = None,
+    stale_months: frozenset[str] = frozenset(),
 ) -> dict[str, int]:
     """Publish one ticker's requested months from the assembled staging tables.
 
     Sidecar-only resume (:class:`TickerDoneRecord`): a completed (ticker,
     window, version) skips its publishes; absent local months are counted, never
     fabricated.
+
+    ``stale_months`` (``"YYYY-MM"``) are months whose STAGED input changed since
+    the last completed pass — a healed vendor day, or a new top-up day zip. A
+    non-empty set SUPPRESSES the skip fast path (the transcode's month-reopen
+    contract, ``strikes_transcode.run_month``) and authorises overwriting
+    exactly those months without a version bump. Republishing is otherwise
+    idempotent: unchanged partitions resolve to ``byte_identical`` on the ETag
+    probe and cost no PUT. The set is empty on a first run, so a fresh staging
+    directory can never authorise overwriting a pre-existing partition.
     """
     start_month = f"{months[0][0]:04d}-{months[0][1]:02d}"
     end_month = f"{months[-1][0]:04d}-{months[-1][1]:02d}"
@@ -681,6 +777,7 @@ def run_ticker(
         prior = TickerDoneRecord.load(done_path)
         if (
             prior.complete
+            and not stale_months
             and prior.derivation_version == derivation_version
             and prior.start_month == start_month
             and prior.end_month == end_month
@@ -719,6 +816,7 @@ def run_ticker(
             derivation_version=derivation_version,
             recorded_versions=recorded_versions,
             local_mirror=local_mirror,
+            reopen_authorised=month_str in stale_months,
         )
         stats[status] += 1
         record.months[month_str] = {
@@ -794,6 +892,32 @@ def run_derivation(
         stage_month(year, month, zip_paths=relevant, staging_root=staging_root)
         assemble_month(year, month, staging_root=staging_root)
 
+    # Reopen signal: did the staged material change under an already-complete
+    # done record? A day that FAILED on an earlier run (truncated vendor zip)
+    # and has since healed, or a new top-up day zip, re-stages and re-assembles
+    # above — but a `complete` TickerDoneRecord would otherwise skip its
+    # republish forever, leaving strikes_ext permanently missing a trading day
+    # that `strikes` has and breaking the am-005 A1 1:1-join rail. This mirrors
+    # strikes_transcode.run_month's sidecar `complete = False` reopen.
+    fingerprints = {
+        f"{y:04d}-{m:02d}": stage_fingerprint(y, m, staging_root=staging_root) for y, m in months
+    }
+    prior_fingerprints = load_stage_state(staging_root)
+    # Empty on a first run (no watermark): a fresh staging dir must NEVER
+    # authorise overwriting a partition that is already in S3.
+    stale_months = (
+        frozenset(m for m, fp in fingerprints.items() if prior_fingerprints.get(m, "") != fp)
+        if prior_fingerprints
+        else frozenset()
+    )
+    if stale_months:
+        logger.info(
+            "strikes_ext: REOPENED — staged input changed for %d month(s) %s; "
+            "republishing the roster (unchanged partitions resolve byte-identical)",
+            len(stale_months),
+            sorted(stale_months)[:10],
+        )
+
     client = LocalOnlyClient((client_factory or _default_client_factory)())
     recorded_versions = load_recorded_versions(client, bucket=bucket, budget=budget)
 
@@ -830,6 +954,7 @@ def run_derivation(
             derivation_version=derivation_version,
             recorded_versions=recorded_versions,
             local_mirror=local_mirror,
+            stale_months=stale_months,
         )
         for k, v in stats.items():
             totals[k] += v
@@ -841,5 +966,9 @@ def run_derivation(
     totals["manifest_rows"] = merge_universe_manifest(
         client, bucket=bucket, budget=budget, staging_root=staging_root
     )
+    # Only a pass that published EVERY ticker may advance the reopen watermark.
+    # A run that HALTs on the R4 budget, or raises, never reaches here, so the
+    # next run still sees those months as stale and republishes them.
+    save_stage_state(staging_root, fingerprints)
     logger.info("strikes_ext: run complete %s [budget %s]", totals, budget.snapshot())
     return totals
