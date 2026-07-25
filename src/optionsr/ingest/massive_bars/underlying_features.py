@@ -118,6 +118,7 @@ import io
 import json
 import logging
 import os
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -317,10 +318,30 @@ class LocalOnlyClient:
         return self._inner.put_object(Bucket=Bucket, Key=Key, Body=Body, **kw)
 
 
-def _default_client_factory() -> Any:  # pragma: no cover - network
-    from optionsr.data.historical._orats_base import _get_s3_client
+def _default_client_factory(*, max_pool_connections: int = 10) -> Any:  # pragma: no cover - network
+    # A DEDICATED derivation client (NOT the process-wide ``_orats_base``
+    # singleton, which carries no botocore Config -> pool 10). At >10 publish
+    # workers urllib3's default pool would open-and-discard a fresh TLS
+    # connection per overflow request, silently ~40% slower and log-flooding —
+    # a pure efficiency leak that destroys the speedup, not a correctness bug.
+    # ``standard`` retries add a client-shared retry-quota token bucket that
+    # prevents a synchronized retry storm across N threads (``legacy`` cannot);
+    # ``adaptive`` is rejected — its client-side rate limiter makes throughput
+    # nondeterministic under a hash-pinned rail. Retries are transparent and do
+    # not alter output bytes, so the serial (workers=1) path stays byte-identical.
+    from boto3 import Session
+    from botocore.config import Config
 
-    return _get_s3_client()
+    return Session(profile_name="optionsrr").client(
+        "s3",
+        region_name="us-east-1",
+        config=Config(
+            max_pool_connections=max_pool_connections,
+            retries={"mode": "standard", "max_attempts": 5},
+            connect_timeout=10,
+            read_timeout=60,
+        ),
+    )
 
 
 def _refusing_bars_client_factory() -> Any:
@@ -703,6 +724,7 @@ def _publish_partition(
     derivation_version: int,
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None,
+    rv_lock: threading.Lock,
 ) -> str:
     """Publish one underlying_features MonthPartition under the R3' guard.
 
@@ -725,7 +747,13 @@ def _publish_partition(
     )
     data_key = partition.s3_key(prefix_base)
     key3 = (partition.ticker, partition.year, partition.month)
-    recorded = recorded_versions.get(key3)
+    # ONLY the dict touch is locked — never the head/put S3 calls below (that
+    # would re-serialize exactly what we parallelize). Correctness of releasing
+    # the lock between this read and the write at the end rests on proven key
+    # disjointness: ``key3`` is always this worker's own de-duplicated ticker
+    # (roster is uppercased+unique), so no other worker ever touches this key.
+    with rv_lock:
+        recorded = recorded_versions.get(key3)
     status = "published"
 
     if recorded is not None:
@@ -778,7 +806,8 @@ def _publish_partition(
         tmp = local.with_suffix(".parquet.tmp")
         tmp.write_bytes(blob)
         os.replace(tmp, local)
-    recorded_versions[key3] = derivation_version
+    with rv_lock:
+        recorded_versions[key3] = derivation_version
     return status
 
 
@@ -850,6 +879,7 @@ def _publish_ticker(
     derivation_version: int,
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None,
+    rv_lock: threading.Lock,
 ) -> dict[str, int]:
     """Pass 3 — publish one ticker's requested months under the sidecar/version rails."""
     start_month = f"{months[0][0]:04d}-{months[0][1]:02d}"
@@ -868,9 +898,10 @@ def _publish_ticker(
         # Incomplete or re-parameterised: republish, but remember what the
         # crashed/previous run already published so the R3' guard applies even
         # before the coverage manifest was merged.
-        for month_str in prior.months:
-            yyyy, mm = (int(x) for x in month_str.split("-"))
-            recorded_versions.setdefault((ticker, yyyy, mm), prior.derivation_version)
+        with rv_lock:
+            for month_str in prior.months:
+                yyyy, mm = (int(x) for x in month_str.split("-"))
+                recorded_versions.setdefault((ticker, yyyy, mm), prior.derivation_version)
 
     record = TickerDoneRecord(
         ticker=ticker,
@@ -903,6 +934,7 @@ def _publish_ticker(
             derivation_version=derivation_version,
             recorded_versions=recorded_versions,
             local_mirror=local_mirror,
+            rv_lock=rv_lock,
         )
         stats[status] += 1
         record.months[month_str] = {
@@ -929,6 +961,7 @@ def run_derivation(
     prefix_base: str = "historical",
     local_mirror: Path | None = None,
     merge_every: int = 500,
+    publish_workers: int = 1,
 ) -> dict[str, int]:
     """Derive + publish underlying_features for the roster over ``months``.
 
@@ -966,7 +999,16 @@ def run_derivation(
         dt.date(end_year + 1, 1, 1) if end_month_ == 12 else dt.date(end_year, end_month_ + 1, 1)
     ) - dt.timedelta(days=1)
 
-    client = LocalOnlyClient((client_factory or _default_client_factory)())
+    # An injected client_factory (all Group-B tests) is used verbatim and still
+    # wrapped in LocalOnlyClient (the ingress-doctrine test keeps its teeth). The
+    # default path builds a pool-sized dedicated client; workers=1 -> pool 10,
+    # unchanged from today's effective 10.
+    client = LocalOnlyClient(
+        (
+            client_factory
+            or (lambda: _default_client_factory(max_pool_connections=max(10, 2 * publish_workers)))
+        )()
+    )
     recorded_versions = load_recorded_versions(client, bucket=bucket, budget=budget)
     roster = (
         sorted({t.strip().upper() for t in tickers})
@@ -1014,14 +1056,21 @@ def run_derivation(
     if FACTOR_TICKER in frames:
         _check_factor_self_consistency(frames[FACTOR_TICKER])
 
-    # Pass 3 — publish under the sidecar/version/budget rails.
+    # Pass 3 — publish under the sidecar/version/budget rails (ticker-major fan-out).
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     totals = {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 0, "tickers": 0}
-    since_merge = 0
-    empty = pd.DataFrame({c: pd.Series(dtype=object) for c in OUT_COLUMNS})
-    for ticker in roster:
-        stats = _publish_ticker(
+    rv_lock = threading.Lock()  # guards recorded_versions mutations only
+
+    def _work(ticker: str) -> dict[str, int]:
+        # Fresh empty frame per no-bars ticker — never a shared object (a shared
+        # empty frame would be an item-cache hazard under concurrency).
+        frame = frames.get(ticker)
+        if frame is None:
+            frame = pd.DataFrame({c: pd.Series(dtype=object) for c in OUT_COLUMNS})
+        return _publish_ticker(
             ticker,
-            frames.get(ticker, empty),
+            frame,
             months,
             staging_root=staging_root,
             budget=budget,
@@ -1031,21 +1080,46 @@ def run_derivation(
             derivation_version=derivation_version,
             recorded_versions=recorded_versions,
             local_mirror=local_mirror,
+            rv_lock=rv_lock,
         )
-        for k, v in stats.items():
-            totals[k] += v
-        totals["tickers"] += 1
-        since_merge += 1
-        if since_merge >= merge_every:
-            merge_universe_manifest(client, bucket=bucket, budget=budget, staging_root=staging_root)
-            since_merge = 0
-        if totals["tickers"] % 500 == 0:
+
+    def _run_batch(batch: list[str], pool: ThreadPoolExecutor) -> None:
+        futures = {pool.submit(_work, t): t for t in batch}
+        try:
+            for fut in as_completed(futures):
+                # .result() re-raises S3BudgetExceededError / DerivationVersionError
+                # on the MAIN thread. totals accumulation is main-thread only
+                # (a shared-dict += in workers would lose counts non-atomically).
+                stats = fut.result()
+                for k, v in stats.items():
+                    totals[k] += v
+                totals["tickers"] += 1
+        except BaseException:
+            # R4: HALT must never degrade. cancel_futures drops queued work;
+            # wait=True lets already-CHARGED in-flight PUTs finish (admitted
+            # under the cap, so not a ceiling breach), then we re-raise.
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+
+    with ThreadPoolExecutor(max_workers=publish_workers) as pool:
+        for i in range(0, len(roster), merge_every):
+            batch = roster[i : i + merge_every]
+            _run_batch(batch, pool)  # BARRIER: every future in the batch joined here
+            # Merge only after a FULL merge_every-sized batch (cumulative count is
+            # an exact multiple) — byte/request-identical to the sequential
+            # `since_merge >= merge_every` cadence. The trailing partial batch is
+            # covered by the final merge below, exactly as the sequential code did.
+            if i + merge_every <= len(roster):
+                merge_universe_manifest(  # main-thread single-writer, quiesced staging dir
+                    client, bucket=bucket, budget=budget, staging_root=staging_root
+                )
             logger.info(
                 "underlying_features: %d/%d tickers done [budget %s]",
                 totals["tickers"],
                 len(roster),
                 budget.snapshot(),
             )
+
     n_manifest = merge_universe_manifest(
         client, bucket=bucket, budget=budget, staging_root=staging_root
     )
