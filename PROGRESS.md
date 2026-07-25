@@ -11220,3 +11220,44 @@ workflow (estimator-math/PIT/corp-action/version/multiplicity/test-rigor → ref
 full-roster `derive_underlying_features.py` (operator-only lake write). hv-campaign vocabulary resolution
 (`hvs`→`underlying_features`) + the generated ETF-volume campaign re-point are DF-5/DF-6. Local main's 8
 loop-trial commits + dirty loop-state remain unreconciled (separate operator/Board multiplicity-floor call).
+
+## 2026-07-25 — SESSION-22 — DF-2 strikes_ext committed + two resume defects fixed (agent-build)
+Ran the session-start protocol and verified the SESSION-21 handoff four-probe; loop stays HARD-PAUSED.
+**Kickoff corrections (verified):** local `CLAUDE.md` is STALE — the Guild allow/deny glob section was deleted
+on `origin/main` and replaced by a pointer to `.claude/guild_allowlists.yaml` (LOCK-042 §D11 / LOCK-040 am-003);
+LOCK-033 is VACATED (LOCK-050 D4.1). The DF-2 build had **zero commits** (HEAD `f698f84`, 1 BEHIND origin/main)
+— all 1,402 lines were uncommitted working tree. PR #166 is `mergeable=CONFLICTING/DIRTY`, not merge-ready.
+`research-evidence` is 160/11 diverged (not 8/6 like main). `KILL` is gitignored, so the loop pause is
+local-only and does NOT travel to a fresh clone or CI. S3 manifest records **1,192,556** partitions (1,176,571
+was the run's *published* counter). `quants/hermes/` is absent from origin/main and `quant/_retired_hermes`
+is LOCAL-ONLY (0 of 93 remote heads) — LOCK-041 §D6 retired history currently lives on one machine. LOCK-049
+does NOT mandate human-only merge (D1.5 expressly disclaims the who-may-merge question). Local
+`lock_manifest.txt` reads 140 lines vs 150 on origin/main.
+**Built:** committed the DF-2 `strikes_ext` build (`b761fda`, LOCK-048 **am-005**) and rebased onto `9d859ab`
+cleanly — `config/data_coverage.yaml` kept BOTH the new `strikes_ext:` block and #295's `underlying_features`
+stamps. **Fixed (`17a2714`), both reproduced first and both mutation-proven:** (1) **BLOCKER** — `run_ticker`
+skipped on `prior.complete` alone, so a source day that FAILED (truncated vendor zip; the 2026-07-05/06 sync
+left ~80) and later HEALED was re-staged and re-assembled locally but NEVER republished, leaving `strikes_ext`
+permanently short a trading day `strikes` has — a silent breach of the am-005 A1 1:1-join rail, with the
+coverage manifest reporting stale `n_days`, no HEAD, no warning, zero exit. `strikes_transcode.run_month` has
+the reopen in 4 places; `strikes_ext` had none, though its own docstring promised it. Fixed with a per-month
+stage fingerprint (`_stage_state.json`, O(days) not O(tickers×days)); watermark advances only after a pass that
+published every ticker, so an R4 HALT cannot fake completion. (2) **MAJOR** — the R3' existence probe was gated
+on `if recorded is not None`, so the exact state an R4 HALT produces (partition PUT, manifest not yet merged)
+allowed a blind overwrite of different bytes at an unchanged `derivation_version`; probe is now unconditional
+(+1 HEAD/partition on a first run — counts against R4). A reopen-authorised month overwrites with a logged
+warning instead of demanding a version bump (completing an under-complete partition ≠ re-derivation); the
+exemption is scoped to months whose staged input demonstrably changed and is EMPTY on a first run.
+Also: `merge_universe_manifest` now skips `_`-prefixed staging files (it parsed every `*.json` as a done record).
+**Verified:** `tests/ingest/orats/` 105→**108**; full suite **4740 passed**, same 6 pre-existing failures as
+`origin/main` (5 = subprocess PYTHONPATH, reproduced on 9d859ab; the 6th is the retired-vendor probe's `.claude`
+glob artifact — proved by running origin/main's own copy under both a `.claude` path (fails) and a clean path
+(passes); green in CI). ruff+format clean. All 3 new tests killed by a targeted mutation of the line they guard.
+**Operator-owed:** push `df-2-strikes-ext-build` + `gh pr create` (harness-gated) + squash-merge. **DO NOT run
+the derivation yet** — 4 scale findings make the chartered run infeasible as written (month-wide pandas concat
+~12.4 GB/~30 GB peak; 2,866,968 per-ticker month re-reads ≈47 h I/O; ~400 GB staged before the first PUT), and
+`strikes_ext` is absent from LOCK-048 am-003's ceiling table entirely, so the cited 4M/15 GB caps the run at
+~7% of the deliverable and completing DF-2 needs a further amendment (operator-only, LOCK-040 §D4). Fix the
+publish shape BEFORE setting ceilings. Full findings + what the review CLEARED (transform correctness, all 10
+original tests non-vacuous, hermeticity):
+`~/optionsrr_tranche2_bundles/DF2_REVIEW_FINDINGS_20260725.md`.
