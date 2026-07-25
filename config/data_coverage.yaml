@@ -168,7 +168,9 @@ datasets:
     # (the iv_surface precedent). No stamps until then — this dataset is NOT a
     # binding window-derivation dataset (windows.py reads iv_surface/strikes/bars
     # only).
-    status: pending-first-derivation
+    coverage_start: "2016-07-11"   # v2 full-roster derivation 2026-07-24 (SPY/AAPL/MSFT edge; leading window days trim to the bars-lake floor)
+    coverage_end:   "2026-07-09"   # actual materialized edge (5 trading days past the bars stamp; advances with top-ups)
+    status: partial                # v2 full roster materialized 2026-07-24 (1,176,571 partitions, all derivation_version 2); was pending-first-derivation
     # ROLES are BINDING (LOCK-048 am-002 Condition 3). idio_vol_21d is the
     # Cao & Han ANCHOR family; ret_21d + dollar_vol_pctile_21d are inputs to
     # ONE family (turnover-conditioned short-horizon momentum,
