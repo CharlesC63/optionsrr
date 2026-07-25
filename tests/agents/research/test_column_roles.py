@@ -32,6 +32,7 @@ from optionsr.agents.research.column_roles import (
     trigger_eligible,
 )
 from optionsr.ingest.orats.iv_surface_v2 import NEW_COLUMNS_V2
+from optionsr.ingest.orats.strikes_ext import NEW_COLUMNS as STRIKES_EXT_NEW_COLUMNS
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -71,6 +72,22 @@ def test_roles_pinned_verbatim() -> None:
         ("underlying_features", "hv_20d"): ROLE_ALPHA_CANDIDATE,
         ("underlying_features", "hv_60d"): ROLE_ALPHA_CANDIDATE,
         ("underlying_features", "volume"): ROLE_ALPHA_CANDIDATE,
+        # strikes_ext (LOCK-048 am-005 A2b): spot_px folds to stk_px (no row).
+        ("strikes_ext", "smooth_smv_vol"): ROLE_ALPHA_CANDIDATE,
+        ("strikes_ext", "ext_vol"): ROLE_ALPHA_CANDIDATE,
+        ("strikes_ext", "iv_spread"): ROLE_ALPHA_CANDIDATE,
+        ("strikes_ext", "iv_bid"): ROLE_DIAGNOSTIC,
+        ("strikes_ext", "iv_ask"): ROLE_DIAGNOSTIC,
+        ("strikes_ext", "i_rate"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "div_rate"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "residual_rate_data"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "stk_px"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "yte"): ROLE_CONDITIONER,
+        ("strikes_ext", "rho"): ROLE_CONDITIONER,
+        ("strikes_ext", "phi"): ROLE_CONDITIONER,
+        ("strikes_ext", "driftless_theta"): ROLE_CONDITIONER,
+        ("strikes_ext", "theo_value"): ROLE_DIAGNOSTIC,
+        ("strikes_ext", "ext_theo"): ROLE_DIAGNOSTIC,
     }
     assert NEVER_STANDALONE_ALPHA_ROLES == {
         ROLE_CONTROL_FILTER,
@@ -102,6 +119,44 @@ def test_underlying_features_yaml_mirror_matches_code_registry() -> None:
     mirror = doc["datasets"]["underlying_features"]["column_roles"]
     code = {col: role for (ds, col), role in COLUMN_ROLES.items() if ds == "underlying_features"}
     assert mirror == code
+
+
+def test_every_strikes_ext_column_is_registered() -> None:
+    """A strikes_ext column can never ship unregistered (am-005 A2b completeness).
+
+    spot_px folds to stk_px (column_aliases) so it carries NO role row; every
+    other recovered column has exactly one binding role.
+    """
+    registered = {col for (ds, col) in COLUMN_ROLES if ds == "strikes_ext"}
+    assert registered == set(STRIKES_EXT_NEW_COLUMNS) - {"spot_px"}
+    assert len(registered) == 15
+
+
+def test_strikes_ext_yaml_mirror_matches_code_registry() -> None:
+    """config/data_coverage.yaml datasets.strikes_ext.column_roles must mirror
+    the code registry verbatim (the fail-closed drift tripwire, am-005 A2b/A2d)."""
+    doc = yaml.safe_load((_REPO_ROOT / "config" / "data_coverage.yaml").read_text())
+    mirror = doc["datasets"]["strikes_ext"]["column_roles"]
+    code = {col: role for (ds, col), role in COLUMN_ROLES.items() if ds == "strikes_ext"}
+    assert mirror == code
+
+
+def test_strikes_ext_roles_are_fail_closed() -> None:
+    """am-005 A2b: every non-alpha strikes_ext column is barred from a standalone
+    alpha trial; iv_spread + the vol estimators stay trigger-eligible."""
+    assert trigger_eligible("strikes_ext", "iv_spread") is True
+    assert trigger_eligible("strikes_ext", "smooth_smv_vol") is True
+    assert trigger_eligible("strikes_ext", "ext_vol") is True
+    for col in ("i_rate", "div_rate", "residual_rate_data", "stk_px"):
+        assert trigger_eligible("strikes_ext", col) is False  # control_filter
+        code, _ = standalone_alpha_rejection("strikes_ext", col, occupied=set())
+        assert code == "role_forbids_standalone_alpha"
+    for col in ("yte", "rho", "phi", "driftless_theta"):
+        assert trigger_eligible("strikes_ext", col) is False  # conditioner
+    for col in ("iv_bid", "iv_ask", "theo_value", "ext_theo"):
+        assert trigger_eligible("strikes_ext", col) is False  # diagnostic
+    # spot_px folds to stk_px (control_filter) -> also barred.
+    assert trigger_eligible("strikes_ext", "spot_px") is False
 
 
 def test_underlying_features_correl_is_conditioner_and_not_trigger_eligible() -> None:

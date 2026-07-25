@@ -504,6 +504,81 @@ _UNDERLYING_FEATURES = SourceSchema(
 )
 
 
+_STRIKES_EXT = SourceSchema(
+    # Per-contract recovery of the dropped ORATS SMV strikes fields (LOCK-048
+    # amendment 005 / DF-2). Keyed IDENTICALLY to the frozen `strikes` contract
+    # so it joins 1:1 to the chain; the frozen strikes v1 partitions stay
+    # byte-identical (am-005 A1). NOT an ORATS REST source: registered here
+    # solely because the MonthPartition store's manifest/validation plumbing
+    # keys on this registry (the iv_surface / underlying_features precedent).
+    # Deliberately absent from RAW_SOURCES / DERIVED_SOURCES / ALL_SOURCES so the
+    # retired REST driver can never enumerate it. Sole writer:
+    # optionsr.ingest.orats.strikes_ext via scripts/ingest/derive_strikes_ext.py.
+    # `derived` stays False: like iv_surface this source HAS a writer that must
+    # pass validate_dataframe. Physical types (am-005 A2a): residual_rate_data is
+    # the vendor string field (never coerced); every other recovered value is a
+    # double; the PK types match `strikes`.
+    name="strikes_ext",
+    endpoint="derived",
+    required_columns=(
+        "trade_date",
+        "ticker",
+        "expir_date",
+        "strike",
+        "option_type",
+        "smooth_smv_vol",
+        "ext_vol",
+        "iv_spread",
+        "iv_bid",
+        "iv_ask",
+        "i_rate",
+        "div_rate",
+        "residual_rate_data",
+        "stk_px",
+        "spot_px",
+        "yte",
+        "rho",
+        "phi",
+        "driftless_theta",
+        "theo_value",
+        "ext_theo",
+    ),
+    dtype_map={
+        **_COMMON_DTYPES,
+        "expir_date": "object",
+        "strike": "float64",
+        "option_type": "object",  # "C" or "P"
+        "smooth_smv_vol": "float64",  # smoothSmvVol (smoothed chain vol estimator)
+        "ext_vol": "float64",  # extVol (external-vol chain estimator)
+        "iv_spread": "float64",  # per-side {c,p}AskIv - {c,p}BidIv (DERIVED)
+        "iv_bid": "float64",  # {c,p}BidIv (leg feeding iv_spread)
+        "iv_ask": "float64",  # {c,p}AskIv (leg feeding iv_spread)
+        "i_rate": "float64",  # iRate (raw financing rate)
+        "div_rate": "float64",  # divRate (raw dividend rate)
+        "residual_rate_data": "object",  # residualRateData — vendor STRING, never coerced
+        "stk_px": "float64",  # stkPx (underlier reference level)
+        "spot_px": "float64",  # spot_px (ORATS spot; folds -> stk_px)
+        "yte": "float64",  # yte (years-to-expiry)
+        "rho": "float64",  # rho (rate-sensitivity greek)
+        "phi": "float64",  # phi (dividend/carry-sensitivity greek)
+        "driftless_theta": "float64",  # driftlessTheta (theta variant)
+        "theo_value": "float64",  # {c,p}Value (ORATS fair value)
+        "ext_theo": "float64",  # ext{C,P}Theo (external-vol theoretical value)
+    },
+    primary_key=("trade_date", "ticker", "expir_date", "strike", "option_type"),
+    # Warm-up / thin-chain honest absences (am-005 operator decision 2): set
+    # conservatively until the first-derivation evidence tightens it — the
+    # smoothed/external vol estimators, the vendor residual-rate string, and the
+    # external-vol theoretical are legitimately all-NaN on thin chains.
+    allow_all_nan_columns=(
+        "smooth_smv_vol",
+        "ext_vol",
+        "residual_rate_data",
+        "ext_theo",
+    ),
+)
+
+
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
@@ -542,6 +617,7 @@ _REGISTRY: Final[dict[str, SourceSchema]] = {
     "vix_slope": _VIX_SLOPE,
     "iv_surface": _IV_SURFACE,
     "underlying_features": _UNDERLYING_FEATURES,
+    "strikes_ext": _STRIKES_EXT,
 }
 
 
@@ -550,8 +626,9 @@ def get_schema(source: str) -> SourceSchema:
 
     Raises:
         KeyError: if ``source`` is not one of the 13 LOCK-009 v2 sources or
-            the two lake-derived datasets — ``iv_surface`` (LOCK-048 am-001
-            A3) and ``underlying_features`` (LOCK-048 am-002 A1b).
+            the three lake-derived datasets — ``iv_surface`` (LOCK-048 am-001
+            A3), ``underlying_features`` (LOCK-048 am-002 A1b) and
+            ``strikes_ext`` (LOCK-048 am-005).
     """
     if source not in _REGISTRY:
         raise KeyError(f"unknown ORATS source {source!r}; valid: {sorted(_REGISTRY.keys())}")

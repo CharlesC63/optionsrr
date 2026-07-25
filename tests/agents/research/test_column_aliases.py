@@ -30,6 +30,8 @@ def test_table_is_pinned() -> None:
         ("underlying_features", "hv_60d_yz"): ("underlying_features", "hv_60d"),
         ("underlying_features", "hv_60d_gk"): ("underlying_features", "hv_60d"),
         ("dailies", "volume"): ("underlying_features", "volume"),
+        # LOCK-048 am-005 (strikes_ext): the single spot_px -> stk_px fold.
+        ("strikes_ext", "spot_px"): ("strikes_ext", "stk_px"),
     }
 
 
@@ -67,6 +69,14 @@ def test_fold_dailies_volume_to_bars_derived_surface() -> None:
         "underlying_features",
         "volume",
     )
+
+
+def test_fold_strikes_ext_spot_px_to_stk_px() -> None:
+    # LOCK-048 am-005: spot_px folds to stk_px (single-hop; stk_px is terminal).
+    assert canonical_dataset_column("strikes_ext", "spot_px") == ("strikes_ext", "stk_px")
+    assert canonical_dataset_column("strikes_ext", "stk_px") == ("strikes_ext", "stk_px")
+    # iv_spread is deliberately NOT aliased (distinct estimand from vol_spread_30d).
+    assert canonical_dataset_column("strikes_ext", "iv_spread") == ("strikes_ext", "iv_spread")
 
 
 def test_identity_for_non_aliased_pairs() -> None:

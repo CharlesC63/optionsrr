@@ -1,0 +1,396 @@
+"""Hermetic tests for the strikes_ext DF-2 derivation (LOCK-048 am-005).
+
+A dict-backed fake S3 client (call-recording, per test_underlying_features) plus
+LOCAL raw SMV zip fixtures (per test_strikes_transcode) exercise the full
+stage -> assemble -> publish -> sidecar -> universe-manifest arc. No network, no
+real bucket, no real lake. Includes the executable v1-strikes byte-stability
+invariant (am-005 A1) and an IV bid/ask-spread derived-column golden.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from optionsr.ingest.orats.paths import MonthPartition
+from optionsr.ingest.orats.strikes_ext import (
+    MAX_BUDGET_REQUESTS,
+    MAX_BUDGET_UPLOAD_BYTES,
+    STRIKES_EXT_MANIFEST_KEY,
+    BudgetCeilingError,
+    DerivationVersionError,
+    LocalInputMissingError,
+    LocalOnlyClient,
+    LocalOnlyDoctrineError,
+    run_derivation,
+    transform_day_ext,
+)
+from optionsr.ingest.orats.strikes_transcode import SMV_HEADER, read_smv_zip, transform_day
+from optionsr.lib.s3_budget import S3Budget, S3BudgetExceededError
+
+_BUCKET = "test-bucket"
+_PK = ["trade_date", "ticker", "expir_date", "strike", "option_type"]
+
+
+# --------------------------------------------------------------------------
+# Synthetic SMV fixtures (per test_strikes_transcode._smv_row)
+# --------------------------------------------------------------------------
+
+
+def _smv_row(
+    ticker: str,
+    trade_date: str,  # M/D/YYYY
+    expir_date: str,
+    strike: float,
+    *,
+    delta: float = 0.30,
+    c_oi: int = 10,
+    p_oi: int = 20,
+    c_vol: int = 5,
+    p_vol: int = 7,
+    c_mid_iv: float = 0.21,
+    p_mid_iv: float = 0.22,
+    c_bid_iv: float = 0.20,
+    c_ask_iv: float = 0.25,
+    p_bid_iv: float = 0.30,
+    p_ask_iv: float = 0.38,
+    smooth_smv_vol: float = 0.23,
+    ext_vol: float = 0.24,
+    i_rate: float = 4.5,
+    div_rate: float = 1.2,
+    residual: str = "x",
+    stk_px: float = 100.0,
+    spot_px: float = 100.5,
+) -> dict[str, object]:
+    row = dict.fromkeys(SMV_HEADER, 0.0)
+    row.update(
+        {
+            "ticker": ticker,
+            "cOpra": f"{ticker}C",
+            "pOpra": f"{ticker}P",
+            "stkPx": stk_px,
+            "expirDate": expir_date,
+            "yte": 0.08,
+            "strike": strike,
+            "cVolu": c_vol,
+            "cOi": c_oi,
+            "pVolu": p_vol,
+            "pOi": p_oi,
+            "cBidIv": c_bid_iv,
+            "cAskIv": c_ask_iv,
+            "pBidIv": p_bid_iv,
+            "pAskIv": p_ask_iv,
+            "cMidIv": c_mid_iv,
+            "pMidIv": p_mid_iv,
+            "smoothSmvVol": smooth_smv_vol,
+            "extVol": ext_vol,
+            "cValue": 1.5,
+            "pValue": 1.6,
+            "extCTheo": 1.55,
+            "extPTheo": 1.65,
+            "delta": delta,
+            "gamma": 0.01,
+            "theta": -0.02,
+            "vega": 0.15,
+            "rho": 0.03,
+            "phi": -0.04,
+            "driftlessTheta": -0.019,
+            "iRate": i_rate,
+            "divRate": div_rate,
+            "residualRateData": residual,
+            "spot_px": spot_px,
+            "trade_date": trade_date,
+        }
+    )
+    return row
+
+
+def _smv_zip_bytes(rows: list[dict[str, object]]) -> bytes:
+    df = pd.DataFrame(rows, columns=list(SMV_HEADER))
+    csv_bytes = df.to_csv(index=False).encode()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("ORATS_SMV_Strikes_test.csv", csv_bytes)
+    return buf.getvalue()
+
+
+def _write_mirror(
+    root: Path, day_rows: dict[dt.date, list[dict[str, object]]]
+) -> dict[dt.date, Path]:
+    """Write local SMV zips; return the {day -> path} map run_derivation expects."""
+    root.mkdir(parents=True, exist_ok=True)
+    out: dict[dt.date, Path] = {}
+    for day, rows in day_rows.items():
+        path = root / f"ORATS_SMV_Strikes_{day.strftime('%Y%m%d')}.zip"
+        path.write_bytes(_smv_zip_bytes(rows))
+        out[day] = path
+    return out
+
+
+class _FakeS3:
+    """Dict-backed S3 (get/head/put) that records every call per method."""
+
+    def __init__(self, objects: dict[str, bytes] | None = None) -> None:
+        self.objects: dict[str, bytes] = dict(objects or {})
+        self.get_keys: list[str] = []
+        self.head_keys: list[str] = []
+        self.put_keys: list[str] = []
+
+    def get_object(self, *, Bucket: str, Key: str) -> dict:  # noqa: N803
+        self.get_keys.append(Key)
+        if Key not in self.objects:
+            raise _no_such_key()
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def head_object(self, *, Bucket: str, Key: str) -> dict:  # noqa: N803
+        self.head_keys.append(Key)
+        if Key not in self.objects:
+            raise _no_such_key()
+        blob = self.objects[Key]
+        return {"ContentLength": len(blob), "ETag": f'"{hashlib.md5(blob).hexdigest()}"'}
+
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> dict:  # noqa: N803
+        self.put_keys.append(Key)
+        self.objects[Key] = bytes(Body)
+        return {}
+
+
+def _no_such_key() -> Exception:
+    exc = Exception("NoSuchKey")
+    exc.response = {"Error": {"Code": "NoSuchKey"}}  # type: ignore[attr-defined]
+    return exc
+
+
+def _budget() -> S3Budget:
+    return S3Budget(max_requests=10_000, max_bytes=10**9)
+
+
+def _one_day_fixture() -> dict[dt.date, list[dict[str, object]]]:
+    """One ticker AAA, one day, two strikes (both sides live)."""
+    return {
+        dt.date(2024, 1, 2): [
+            _smv_row("AAA", "1/2/2024", "2/16/2024", 95.0, delta=0.70),
+            _smv_row("AAA", "1/2/2024", "2/16/2024", 105.0, delta=0.30),
+        ]
+    }
+
+
+def _run(fake: _FakeS3, mirror_root: Path, staging: Path, **kw: object):
+    zip_paths = _write_mirror(mirror_root, kw.pop("day_rows", None) or _one_day_fixture())
+    budget = kw.pop("budget", None) or _budget()
+    return run_derivation(
+        [(2024, 1)],
+        tickers=kw.pop("tickers", ["AAA"]),
+        smv_zip_paths=zip_paths,
+        staging_root=staging,
+        budget=budget,
+        client_factory=lambda: fake,
+        bucket=_BUCKET,
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+# --------------------------------------------------------------------------
+# am-005 A1 — the executable v1-strikes byte-stability invariant
+# --------------------------------------------------------------------------
+
+
+def test_v1_strikes_byte_stability(tmp_path: Path) -> None:
+    """The frozen strikes v1 partition is BYTE-IDENTICAL after a strikes_ext run,
+    and EVERY PUT lands under a strikes_ext prefix — never a strikes one."""
+    legacy = MonthPartition("AAA", "strikes", 2024, 1).s3_key("historical")
+    fake = _FakeS3({legacy: b"FROZEN STRIKES V1 BYTES"})
+    _run(fake, tmp_path / "smv", tmp_path / "staging")
+
+    # (a) the frozen strikes partition is untouched.
+    assert fake.objects[legacy] == b"FROZEN STRIKES V1 BYTES"
+    # (b) no PUT under any historical/*/strikes/ prefix — every data/manifest PUT
+    #     is either strikes_ext or the strikes_ext coverage manifest.
+    assert not any("/strikes/" in k for k in fake.put_keys)
+    assert any("/strikes_ext/" in k for k in fake.put_keys)
+    ext_key = MonthPartition("AAA", "strikes_ext", 2024, 1).s3_key("historical")
+    assert ext_key in fake.objects
+
+
+def test_local_only_no_data_gets(tmp_path: Path) -> None:
+    """The job never GETs a data object — its only legal GET is its manifest."""
+    fake = _FakeS3()
+    _run(fake, tmp_path / "smv", tmp_path / "staging")
+    assert set(fake.get_keys) <= {STRIKES_EXT_MANIFEST_KEY}
+    guarded = LocalOnlyClient(fake)
+    with pytest.raises(LocalOnlyDoctrineError, match="LOCAL raw SMV"):
+        guarded.get_object(Bucket=_BUCKET, Key="historical/AAA/strikes/whatever.parquet")
+
+
+# --------------------------------------------------------------------------
+# 1:1 join to strikes + derived-column golden
+# --------------------------------------------------------------------------
+
+
+def test_strikes_ext_joins_strikes_1to1() -> None:
+    """strikes_ext ⋈ strikes on the PK is 1:1 — the shared side-skip predicate
+    makes the same (strike, expiry, side) rows survive on both sides."""
+    dead_p = _smv_row("AAA", "1/2/2024", "2/16/2024", 120.0, p_oi=0, p_vol=0)
+    dead_p["pMidIv"] = ""  # NaN + oi 0 + vol 0 -> P side dropped on BOTH datasets
+    rows = [
+        _smv_row("AAA", "1/2/2024", "2/16/2024", 95.0, delta=0.70),
+        _smv_row("AAA", "1/2/2024", "2/16/2024", 105.0, delta=0.30),
+        dead_p,
+    ]
+    raw = read_smv_zip(_smv_zip_bytes(rows))
+    strikes = transform_day(raw)
+    ext = transform_day_ext(raw)
+
+    # 5 rows: 2 strikes x 2 sides + 1 call-only (dead put dropped).
+    assert len(strikes) == len(ext) == 5
+    merged = strikes[_PK].merge(ext[_PK], on=_PK, how="outer", indicator=True)
+    assert (merged["_merge"] == "both").all()  # no orphan on either side
+    assert not ext.duplicated(subset=_PK).any()
+
+
+def test_derived_column_golden() -> None:
+    """iv_spread == per-side ask - bid IV; residual_rate_data preserved as string."""
+    ext = transform_day_ext(
+        read_smv_zip(
+            _smv_zip_bytes([_smv_row("AAA", "1/2/2024", "2/16/2024", 105.0, residual="0.123")])
+        )
+    )
+    call = ext[ext["option_type"] == "C"].iloc[0]
+    put = ext[ext["option_type"] == "P"].iloc[0]
+    assert call["iv_spread"] == pytest.approx(0.25 - 0.20)  # cAskIv - cBidIv
+    assert put["iv_spread"] == pytest.approx(0.38 - 0.30)  # pAskIv - pBidIv
+    assert call["iv_bid"] == pytest.approx(0.20) and call["iv_ask"] == pytest.approx(0.25)
+    # per-strike shared fields replicate on both sides
+    assert call["smooth_smv_vol"] == put["smooth_smv_vol"] == pytest.approx(0.23)
+    assert call["i_rate"] == put["i_rate"] == pytest.approx(4.5)
+    # option-type-matched theoreticals
+    assert call["theo_value"] == pytest.approx(1.5) and put["theo_value"] == pytest.approx(1.6)
+    assert call["ext_theo"] == pytest.approx(1.55) and put["ext_theo"] == pytest.approx(1.65)
+    # residual_rate_data kept as the raw vendor STRING (never coerced)
+    assert isinstance(call["residual_rate_data"], str)
+    assert call["residual_rate_data"] == "0.123"
+
+
+def test_published_partition_round_trips_and_joins(tmp_path: Path) -> None:
+    """The published strikes_ext parquet carries the pinned schema + PK, and its
+    PK column set matches a strikes transcode of the SAME SMV fixture 1:1."""
+    fake = _FakeS3()
+    _run(fake, tmp_path / "smv", tmp_path / "staging")
+    key = MonthPartition("AAA", "strikes_ext", 2024, 1).s3_key("historical")
+    ext = pd.read_parquet(io.BytesIO(fake.objects[key]))
+    from optionsr.ingest.orats.strikes_ext import OUT_COLUMNS
+
+    assert list(ext.columns) == list(OUT_COLUMNS)
+    strikes = transform_day(read_smv_zip(_smv_zip_bytes(_one_day_fixture()[dt.date(2024, 1, 2)])))
+    merged = strikes[_PK].merge(ext[_PK], on=_PK, how="outer", indicator=True)
+    assert (merged["_merge"] == "both").all()
+
+
+# --------------------------------------------------------------------------
+# Rails: resume, R3' version guard, R4 budget, honest-data gate
+# --------------------------------------------------------------------------
+
+
+def test_crash_resume_byte_identical(tmp_path: Path) -> None:
+    """An incomplete ticker recomputes + republishes; identical bytes skip the PUT."""
+    fake = _FakeS3()
+    staging = tmp_path / "staging"
+    _run(fake, tmp_path / "smv", staging)
+    done_path = staging / "AAA.json"
+    done = json.loads(done_path.read_text())
+    done["complete"] = False  # simulate a crash after publish, before completion
+    done_path.write_text(json.dumps(done))
+
+    data_key = MonthPartition("AAA", "strikes_ext", 2024, 1).s3_key("historical")
+    puts_before = fake.put_keys.count(data_key)
+    totals = _run(fake, tmp_path / "smv", staging)
+    assert totals["byte_identical"] == 1 and totals["published"] == 0
+    assert fake.put_keys.count(data_key) == puts_before  # no re-upload
+
+
+def test_version_guard_and_downgrade_refusal(tmp_path: Path) -> None:
+    """Existing key + different bytes + same version -> hard error; a higher
+    --derivation-version authorises; a downgrade is refused."""
+    fake = _FakeS3()
+    _run(fake, tmp_path / "smv1", tmp_path / "staging1")  # v1
+
+    # The SMV source changes (e.g. a re-mirror rewrote a value) -> different bytes.
+    changed = {
+        dt.date(2024, 1, 2): [
+            _smv_row("AAA", "1/2/2024", "2/16/2024", 95.0, delta=0.70, smooth_smv_vol=0.99),
+            _smv_row("AAA", "1/2/2024", "2/16/2024", 105.0, delta=0.30, smooth_smv_vol=0.99),
+        ]
+    }
+    with pytest.raises(DerivationVersionError, match="different bytes"):
+        _run(fake, tmp_path / "smv2", tmp_path / "staging2", day_rows=changed)
+
+    totals = _run(
+        fake, tmp_path / "smv3", tmp_path / "staging3", day_rows=changed, derivation_version=2
+    )
+    assert totals["published"] >= 1
+    key = MonthPartition("AAA", "strikes_ext", 2024, 1).s3_key("historical")
+    got = pd.read_parquet(io.BytesIO(fake.objects[key]))
+    assert got["smooth_smv_vol"].tolist() == pytest.approx([0.99] * len(got))  # v2 bytes
+    uni = pd.read_parquet(io.BytesIO(fake.objects[STRIKES_EXT_MANIFEST_KEY]))
+    assert uni.loc[uni["ticker"] == "AAA", "derivation_version"].tolist() == [2]
+
+    with pytest.raises(DerivationVersionError, match="downgrade"):
+        _run(fake, tmp_path / "smv4", tmp_path / "staging4", day_rows=changed, derivation_version=1)
+
+
+def test_derivation_version_below_floor_refused(tmp_path: Path) -> None:
+    fake = _FakeS3()
+    with pytest.raises(DerivationVersionError, match="brand-new"):
+        _run(fake, tmp_path / "smv", tmp_path / "staging", derivation_version=0)
+    assert fake.put_keys == []
+
+
+def test_budget_ceiling_and_halt(tmp_path: Path) -> None:
+    """Above-ceiling budget can never start; mid-run exhaustion HALTs."""
+    fake = _FakeS3()
+    with pytest.raises(BudgetCeilingError, match="am-003"):
+        _run(
+            fake,
+            tmp_path / "smv",
+            tmp_path / "staging",
+            budget=S3Budget(max_requests=MAX_BUDGET_REQUESTS + 1, max_bytes=1),
+        )
+    with pytest.raises(BudgetCeilingError, match="am-003"):
+        _run(
+            fake,
+            tmp_path / "smv2",
+            tmp_path / "staging2",
+            budget=S3Budget(max_requests=1, max_bytes=MAX_BUDGET_UPLOAD_BYTES + 1),
+        )
+    assert fake.put_keys == [] and fake.get_keys == []  # refused before any S3 call
+
+    with pytest.raises(S3BudgetExceededError, match="HALTED"):
+        _run(
+            fake,
+            tmp_path / "smv3",
+            tmp_path / "staging3",
+            budget=S3Budget(max_requests=1, max_bytes=10**9),
+        )
+
+
+def test_local_input_missing_fails_loud(tmp_path: Path) -> None:
+    """An empty local SMV mirror for the window is a HARD error (DF-1 gate)."""
+    fake = _FakeS3()
+    with pytest.raises(LocalInputMissingError, match="no local raw SMV"):
+        run_derivation(
+            [(2024, 1)],
+            tickers=["AAA"],
+            smv_zip_paths={},  # nothing mirrored
+            staging_root=tmp_path / "staging",
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+    assert fake.put_keys == []
