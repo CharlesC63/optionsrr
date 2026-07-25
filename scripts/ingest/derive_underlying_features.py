@@ -120,7 +120,16 @@ def main(argv: list[str] | None = None) -> int:
         help="local MonthPartition mirror the published partitions are copied into "
         "(the orats_lake reader cache layout)",
     )
+    parser.add_argument(
+        "--publish-workers",
+        type=int,
+        default=1,
+        help="Pass-3 publish concurrency (ticker-major). 1 = serial = byte-identical "
+        "(default). Operator dials up (e.g. 16); pool + retries scale automatically.",
+    )
     args = parser.parse_args(argv)
+    if args.publish_workers < 1:
+        parser.error("--publish-workers must be >= 1")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -164,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             budget=budget,
             derivation_version=args.derivation_version,
             local_mirror=args.lake_cache,
+            publish_workers=args.publish_workers,
         )
     except S3BudgetExceededError as exc:
         LOGGER.error("HALT (R4): %s", exc)
