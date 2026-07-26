@@ -143,6 +143,78 @@ datasets:
       predicate-derived per LOCK-048 D2 (coverage manifest
       orats/_manifests/strikes_universe.parquet).
 
+  strikes_ext:
+    # Per-contract recovery of the dropped ORATS SMV strikes fields (LOCK-048
+    # amendment 005 / DF-2). Recovered from the LOCAL raw SMV bulk mirror
+    # orats/smv_strikes/** (no ORATS API), keyed IDENTICALLY to the frozen
+    # strikes dataset (trade_date, ticker, expir_date, strike, option_type) so it
+    # joins 1:1. The frozen strikes v1 partitions stay BYTE-IDENTICAL (am-005 A1;
+    # strikes_ext is a separate MonthPartition source -> disjoint prefix). Versioned-
+    # derived: derivation_version lives in the coverage manifest
+    # orats/_manifests/strikes_ext_universe.parquet; re-derivation only via an
+    # explicit --derivation-version bump (R3', never a silent overwrite).
+    provenance: >-
+      recovered from the LOCAL raw ORATS SMV bulk mirror orats/smv_strikes/**
+      by scripts/ingest/derive_strikes_ext.py (writer
+      optionsr.ingest.orats.strikes_ext) onto the SAME per-day C/P melt +
+      side-skip + keep-highest-OI dedup as strikes_transcode (so it joins 1:1);
+      SMV_HEADER-pinned physical types (strikes_transcode.SMV_HEADER):
+      residual_rate_data is the vendor STRING field (never coerced); every other
+      recovered value is a double; the PK types match strikes. SchemaDriftError
+      on any drifted SMV header (am-005 A2a provenance guard)
+    # NOT YET DERIVED — the first real strikes_ext partition write, the
+    # coverage_start/coverage_end fill-in and the evidence PR are the deferred
+    # operator step (per am-005 hard-safety). No coverage stamps until then; this
+    # is NOT a binding window-derivation dataset (windows.py reads
+    # iv_surface/strikes/bars only). The am-003 ceilings (4,000,000 S3 requests /
+    # 15 GB up) are code-enforced in the writer AND the driver.
+    status: pending-first-derivation
+    # ROLES are BINDING (LOCK-048 am-002 Condition 3, carried by am-005 A2b). The
+    # ENFORCING registry is code: src/optionsr/agents/research/column_roles.py;
+    # this block is its human-readable mirror and
+    # tests/agents/research/test_column_roles.py fails on any drift. Keys are
+    # alias-canonical: spot_px folds to stk_px (column_aliases.py) so it carries
+    # NO row here. IV bid/ask SPREAD + the two chain-vol estimators are
+    # alpha_candidate; raw financing/underlier levels are control_filter; greeks +
+    # yte are conditioners; the IV legs + theoreticals are diagnostics.
+    column_roles:
+      smooth_smv_vol: alpha_candidate
+      ext_vol: alpha_candidate
+      iv_spread: alpha_candidate  # per-side ask-bid IV width (DERIVED); NOT aliased to vol_spread_30d
+      iv_bid: diagnostic
+      iv_ask: diagnostic
+      i_rate: control_filter
+      div_rate: control_filter
+      residual_rate_data: control_filter
+      stk_px: control_filter  # spot_px folds here (column_aliases)
+      yte: conditioner
+      rho: conditioner
+      phi: conditioner
+      driftless_theta: conditioner
+      theo_value: diagnostic
+      ext_theo: diagnostic
+    warm_up:
+      smooth_smv_vol: "vendor smoothed chain vol; all-NaN on thin chains (allow_all_nan)"
+      ext_vol: "vendor external-vol chain estimator; all-NaN on thin chains (allow_all_nan)"
+      residual_rate_data: "vendor residual/borrow rate STRING; all-NaN when the field is empty (allow_all_nan)"
+      ext_theo: "external-vol theoretical value; all-NaN on thin chains (allow_all_nan)"
+    consumption_basis: "EOD-derived -> t+1 entry (R9)"
+    note: >-
+      Alias/dedup (LOCK-048 am-005): spot_px -> stk_px is the ONLY fold (both
+      control_filter, near-identical underlier level, single-hop). iv_spread is
+      DELIBERATELY NOT aliased to iv_surface.vol_spread_30d (different estimands:
+      per-side ask-bid IV width vs OI-weighted strike-matched call-put mid-IV
+      spread) — folding would inherit vol_spread_30d's control_filter role and
+      contradict am-005 A2b's alpha_candidate ruling. smooth_smv_vol / ext_vol are
+      NOT hard-aliased to iv_surface mid_iv/atm_iv (iv_surface persists no
+      smoothSmvVol column — it uses it only as a degenerate-quote fallback).
+      residual_rate_data / i_rate / div_rate share provenance with
+      iv_surface.borrow_30d but both sides are control_filter (no LOCK-035 alpha
+      re-mine hazard), so the relationship is documented, not hard-folded. pOpra
+      (put-side OPRA symbol) is excluded from this pin (am-005 A1 names 19 signal
+      fields; pOpra is an identity/provenance field outside that set — operator
+      decision 1).
+
   underlying_features:
     # Bars-DERIVED per (ticker, trade_date) from the LOCAL Massive bars mirror
     # (LOCK-048 amendment 002 Decision A1b; substrate 2016-07+). Versioned-

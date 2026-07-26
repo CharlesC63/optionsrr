@@ -106,6 +106,28 @@ COLUMN_ROLES: Final[Mapping[tuple[str, str], str]] = MappingProxyType(
         ("underlying_features", "hv_20d"): ROLE_ALPHA_CANDIDATE,
         ("underlying_features", "hv_60d"): ROLE_ALPHA_CANDIDATE,
         ("underlying_features", "volume"): ROLE_ALPHA_CANDIDATE,
+        # strikes_ext (LOCK-048 am-005 A2b). Keys are alias-canonical: spot_px
+        # folds to stk_px (column_aliases) so it carries NO row here. IV bid/ask
+        # SPREAD + the two chain-vol estimators are alpha_candidate; the raw
+        # financing/underlier levels are control_filter (never a standalone
+        # alpha); the greeks + yte are conditioners; the IV legs + theoreticals
+        # are diagnostics. Every non-alpha row is in NEVER_STANDALONE_ALPHA_ROLES
+        # so it fails closed against a standalone alpha trigger.
+        ("strikes_ext", "smooth_smv_vol"): ROLE_ALPHA_CANDIDATE,
+        ("strikes_ext", "ext_vol"): ROLE_ALPHA_CANDIDATE,
+        ("strikes_ext", "iv_spread"): ROLE_ALPHA_CANDIDATE,
+        ("strikes_ext", "iv_bid"): ROLE_DIAGNOSTIC,
+        ("strikes_ext", "iv_ask"): ROLE_DIAGNOSTIC,
+        ("strikes_ext", "i_rate"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "div_rate"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "residual_rate_data"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "stk_px"): ROLE_CONTROL_FILTER,
+        ("strikes_ext", "yte"): ROLE_CONDITIONER,
+        ("strikes_ext", "rho"): ROLE_CONDITIONER,
+        ("strikes_ext", "phi"): ROLE_CONDITIONER,
+        ("strikes_ext", "driftless_theta"): ROLE_CONDITIONER,
+        ("strikes_ext", "theo_value"): ROLE_DIAGNOSTIC,
+        ("strikes_ext", "ext_theo"): ROLE_DIAGNOSTIC,
     }
 )
 

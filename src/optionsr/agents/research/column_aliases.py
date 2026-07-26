@@ -71,6 +71,15 @@ COLUMN_ALIASES: Final[Mapping[tuple[str, str], tuple[str, str]]] = MappingProxyT
         # dailies is not in S3; underlying_features.volume (split-adjusted, dailies
         # parity) is the materialized twin the loop triggers on.
         ("dailies", "volume"): ("underlying_features", "volume"),
+        # LOCK-048 am-005 (strikes_ext): spot_px (ORATS spot underlier) folds to
+        # stk_px (the SMV strike-file underlier reference). Both are control_filter
+        # near-identical underlier levels; single-hop (stk_px is never a key), so
+        # canonical_dataset_column stays idempotent. iv_spread / smooth_smv_vol /
+        # ext_vol are DELIBERATELY NOT aliased to iv_surface twins: different
+        # estimands (per-side ask-bid width vs OI-weighted call-put mid-IV spread)
+        # and folding iv_spread would inherit vol_spread_30d's control_filter role,
+        # contradicting am-005 A2b's alpha_candidate ruling.
+        ("strikes_ext", "spot_px"): ("strikes_ext", "stk_px"),
     }
 )
 
