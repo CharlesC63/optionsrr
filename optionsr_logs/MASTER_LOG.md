@@ -1681,3 +1681,187 @@ commit/PR + transcode run) | DF-4 ⬜, DF-5 ⬜, DF-6 ⬜ operator-gated.
 3. **DF-5** registry reconciliation — refresh stale bars `coverage_end` (2026-07-02 vs actual 2026-07-09),
    add hv/dailies/indicator vocabulary.
 4. **DF-6 loop resume** — operator-gated, only after DF-2/DF-4 + the statistical guards bind (A3/R4/A6/DU-4).
+
+## SESSION-22 (2026-07-25 → 07-27) — DF-2 LANDED; R13 RECONCILED; local `main` clean
+
+**Headline:** both remaining tranche-2 operational items closed. DF-2 `strikes_ext` is committed, reviewed,
+fixed and merged; R13 reconciled the eight tainted pre-DF-1 trial commits onto `main` and made
+`research-evidence` durable. `origin/main` advanced `9d859ab` → **`2f15d1d`** across PRs #296/#297, and
+local `main` is **0 ahead / 0 behind with a clean tree** — the divergence open since SESSION-19 is closed.
+
+**Code changes (on `origin/main`):**
+- **PR #296 (`59b1571`, squash)** — DF-2 `strikes_ext` versioned field recovery (LOCK-048 am-005).
+  `src/optionsr/ingest/orats/strikes_ext.py` (16 recovered SMV cols, am-005 A2 roles/aliases/coverage,
+  frozen-strikes byte-stability CI invariant), `scripts/ingest/derive_strikes_ext.py`, 13 hermetic tests.
+  Rebased onto `9d859ab`; `config/data_coverage.yaml` carries BOTH the new `strikes_ext:` block and #295's
+  `underlying_features` stamps. Status stays `pending-first-derivation` — **no partition written, nothing
+  pinned** under am-005 Condition 3. 21/21 CI green.
+  - **Two defects found by adversarial review BEFORE the PR opened, both reproduced then fixed (`17a2714`):**
+    (1) **BLOCKER** — `run_ticker` skipped on `prior.complete` alone, so a source day that FAILED (truncated
+    vendor zip; the 2026-07-05/06 sync left ~80) and later HEALED was re-staged and re-assembled locally but
+    **never republished** — a `strikes_ext` partition permanently short a trading day `strikes` has, coverage
+    manifest reporting stale `n_days`, no warning, zero exit: a silent breach of the am-005 A1 1:1-join rail.
+    The module docstring already promised heal-on-resume; only the publish side was missing.
+    `strikes_transcode.run_month` has the reopen in 4 places, `strikes_ext` had 0. Fixed with a per-month
+    stage fingerprint (`_stage_state.json`, O(days) not O(tickers×days)); the watermark advances only after a
+    pass that published every ticker, so an R4 HALT cannot fake completion.
+    (2) **MAJOR** — the R3′ existence probe was gated on `if recorded is not None`, so the exact state an R4
+    HALT produces (partition PUT, manifest not yet merged) allowed a blind overwrite of different bytes at an
+    unchanged `derivation_version`. Probe is now unconditional (+1 HEAD/partition on a first run — counts
+    against R4). A reopen-authorised month overwrites with a logged warning instead of demanding a version
+    bump (completing an under-complete partition ≠ re-derivation); the exemption is scoped to months whose
+    staged input demonstrably changed and is EMPTY on a first run.
+    Also `merge_universe_manifest` now skips `_`-prefixed staging files (it parsed every `*.json` as a done
+    record). All 3 new tests proven non-vacuous by targeted mutation.
+- **PR #297 (`2f15d1d`, REBASE-merge — D-R13-1)** — R13 execution-surface reconciliation. Eight tainted
+  pre-DF-1 trial commits replayed from `075cd5c` onto current `main`, **sole-writer trailers intact on all
+  eight** (`X-Trial-Logged-By: log_trial.py` / `X-Generated-Trial-Logged-By: log_generated_trial.py`) —
+  which is why rebase-merge and not squash. Ledgers: trial **n=18 → 22**, generated **3/13 → 7/27** (matches
+  the R10R11 RD-2 "count them" settlement). Results stand VOID, spend COUNTED per LOCK-035 am-001. Replay
+  rather than `reset --hard` is load-bearing: a reset would leave the tree at 3/13 while `research-evidence`
+  witnessed 7/27, tripping `check_not_regressed` and halting every generated campaign. Conflict-free by
+  construction (verified `main` touched neither manifest in range). Plus `2f15d1d`'s narrative commit:
+  676/99/467/70 insertions, **zero deletions**, derived from `git diff --numstat` at execution time.
+  21/21 CI green including both manifest guards.
+
+**`research-evidence` — durability join (D-R13-3).** The ref had diverged non-fast-forward (11 origin-only /
+160 local-only, merge-base `d174a9d`). Resolved by the house **`-s ours` join, never a force push**:
+`9e5a58e..d531e7b`, two parents, tree byte-identical to the first parent, no content taken from the remote
+lineage. Verified post-push that the old tip `9e5a58e` is **still reachable** — the never-force doctrine
+proven, not asserted.
+
+**D-R13-2 — the 19th cemetery row.** `GEN-termslope-calm-condor-01` **discarded**, not restored: a gate-FAIL
+emitted by a campaign am-001 declares void, whose moratorium to 2027-07-06 would otherwise block honest
+re-testing on evidence the governance layer has already disowned. Cemetery stays at **18 rows**; a forensic
+copy is retained outside the repo at `~/optionsrr-r13-carryforward/`.
+
+**Kickoff/runbook corrections (verified — the handoff docs were wrong on these):**
+- Local `CLAUDE.md` was **stale**: its Guild allow/deny glob section had been deleted on `origin/main` and
+  replaced by a pointer to `.claude/guild_allowlists.yaml` (LOCK-042 §D11 / LOCK-040 am-003). The R13 rebase
+  brought the checkout current.
+- DF-2 had **zero commits** — HEAD was `f698f84`, one BEHIND origin/main; all 1,402 lines were uncommitted
+  working tree, one `git clean` from destruction.
+- The R13 **carry-forward safety belt did not exist** — `R13.json` held unexecuted instructions, not a belt.
+  Created and round-trip verified (patch reapplies cleanly to a pristine `43716e1`).
+- R13 runbook cited `optionsr_logs/research/trial_manifest.json`; the actual path is
+  `optionsr_logs/trial_manifest.json`.
+- `R13.json`'s hardcoded append counts (215/49/431/70) were **stale** — actual 676/99/467/70; its own
+  verification step would have aborted a correct operation. Counts are now derived, never hardcoded.
+- The launchd job `com.optionsrr.research-cycle` was **still bootstrapped**, so only half of LOCK-049 D2.2's
+  ratified pause pair was in force. Booted out; plist preserved.
+- `LOCK-049 does NOT mandate human-only merge` — D1.5 expressly disclaims the who-may-merge question; the
+  operator-squash-merge rule comes from MASTER_PLAN_v2 §6.4 step 5.
+- PR **#166** is `mergeable=CONFLICTING / DIRTY` with CI 60+ days stale — not merge-ready.
+- `research-evidence` was **160/11** diverged, not 8/6 like main — R13 sizing off the main divergence did
+  not transfer.
+- `quants/hermes/` is absent from `origin/main` and `quant/_retired_hermes` is **local-only** (0 of 93 remote
+  heads) — LOCK-041 §D6 retired history currently lives on one machine.
+- `optionsr_logs/research/KILL` is **gitignored**: the loop pause is local-only and does NOT travel to a
+  fresh clone or CI checkout.
+- S3 holds **1,192,556** underlying_features partitions; 1,176,571 was the run's *published* counter.
+
+**feature_registry:** no changes this session.
+**discovery_inbox:** unchanged (73 lines, no new indicator discoveries).
+**Hypotheses in queue:** loop remains HARD-PAUSED — `KILL` present **and** launchd booted out (both halves
+of LOCK-049 D2.2 now actually in force). GEN campaigns remain blocked on DF-5 vocabulary.
+
+**Sequence state:** DF-0 ✅, DF-1 ✅, **DF-2 ✅ (build landed; derivation DEFERRED — see below)**, DF-3 ✅ |
+DF-4 ⬜, DF-5 ⬜, DF-6 ⬜ operator-gated.
+
+**Operator-owed / next session:**
+1. **DF-2 derivation is BLOCKED and must not be launched.** `strikes_ext` never appeared in LOCK-048
+   am-003's ceiling table (which enumerates only `iv_surface` v2 4M/30GB, `underlying_features` 4M/15GB, and
+   free-source mirrors 100k/10GB), so the cited 4M requests / 15 GB caps the run at **~7% of the
+   deliverable** — 12,252 tickers × 234 months × 2 PUTs = 5,733,936 requests vs 4,000,000, and ~130 GB
+   (measured on the 14-col equivalent) vs 15 GB. Needs a **further LOCK-048 amendment** (operator-only,
+   LOCK-040 §D4). Three scale defects make it infeasible regardless: `assemble_month` concatenates a whole
+   month in pandas (~12.4 GB for 2024-01's 30,705,284 rows, ~30 GB peak) where the transcode uses zero-copy
+   Arrow slices; `load_ticker_month` re-opens the ~1 GB month parquet per (ticker, month) = 2,866,968
+   filtered reads ≈47 h I/O; `run_derivation` stages the entire 234-month window (~400 GB) before the first
+   PUT. **Fix the publish shape FIRST** — the request count depends on it. Full findings + what the review
+   CLEARED: `~/optionsrr_tranche2_bundles/DF2_REVIEW_FINDINGS_20260725.md`.
+2. **DF-5** registry reconciliation — stale bars `coverage_end` (2026-07-02 vs actual 2026-07-09), add
+   hv/dailies/indicator vocabulary so GEN campaigns resolve. Small, self-contained.
+3. **PR #166** — decide: rebase or close.
+4. **DF-6 loop resume** — still operator-gated; unchanged preconditions.
+5. Minor durability: push `quant/_retired_hermes` (LOCK-041 §D6 history is single-machine); consider whether
+   the gitignored `KILL` is an adequate pause signal for a fresh clone or CI.
+
+### SESSION-22 addendum (2026-07-27) — three-panel audit; two more defects fixed
+Ran three expert panels (47 agents): internal correctness (33), methodology vs quant-fund practice grounded
+in literature via Consensus/alphaXiv (8), and optimization + gate power (6). Every finding recorded here was
+re-verified directly; unverified leads are listed as such in the consolidated report.
+
+**THE HEADLINE — the gate cannot do its job in either direction.** Reproduced against the REAL
+`evaluate_gate` and the live `config/data_coverage.yaml`: `windows.py:94` fixes `DEFAULT_OOS_SPAN_DAYS=365`
+(0.997y), and `gates.py:616` reduces to `span_years < minBTL_years(N)` — so at **N >= 4 the delta-1 OOS leg
+is a CONSTANT FUNCTION returning UNDERPOWERED**. Monte Carlo: a strategy with TRUE annualized Sharpe **10.0
+advances 0 times in 400** at N=4. The fund's own observed grid sizes are `[5,4,4,4,3,3,4]` — **5 of 7
+campaigns already ran past the cliff**, structurally unable to advance before reading a row of data.
+LOCK-051 D4 inscribed this for IND-10; it generalizes to most of the research. Simultaneously
+`campaign_runner.py:443` sets `n_study = 1` for curated campaigns, which zeroes BOTH the DSR selection hurdle
+(`dsr.py:318-319`) and the minBTL power floor (`minbtl.py:139-141`). **The gate is passable exactly where it
+is dishonest, and honest exactly where it is impassable.** Root cause of the cliff: the OOS leg is charged
+the FULL discovery multiplicity against a disjoint window it never searched — double-counting, not
+conservatism. Ratify-ready draft: `~/optionsrr_tranche2_bundles/DRAFT_LOCK-027_amendment_001_gate_power.md`.
+
+**Shipped:** **PR #298** (`7ccf809`) — ported the `strikes_ext` R3' fix to `iv_surface`, `iv_surface_v2`
+(inherits by import) and `underlying_features`: the existence probe was gated on `if recorded is not None`,
+so the orphan state an R4 HALT produces (partition PUT, manifest not yet merged) was a silent blind-overwrite
+of different bytes at an unchanged `derivation_version`. `underlying_features` ACTUALLY took that HALT in
+production (LOCK-048 am-003, 2026-07-17, 100,001/100,000 requests) and its `dollar_vol_pctile_21d` is
+cross-sectional over the roster, so a resume with a changed roster genuinely produces different bytes. This
+had been fixed in `strikes_ext` earlier the same session without sweeping for siblings; the audit caught it.
+**This unblocks the pending v2 derivation.** **PR #299** — `research.prereg_committed` is now emitted ONLY
+when a commit actually landed; otherwise `research.prereg_commit_failed` with a reason. The anti-HARKing
+prereg rail was a no-op that REPORTED SUCCESS through five inoperative layers: (1) `.git/info/exclude:35`
+excludes `optionsr_logs/research/` (untracked, local-only); (2) `run_loop_cycle.py:1080` swallowed the
+CalledProcessError; (3) `loop.py:700` attested unconditionally, even with `prereg_commit_fn=None`; (4)
+`optionsr_logs/activity/` is untracked so `verify_evidence_chain.py` finds ZERO records in CI and takes its
+`"OK[b]: no prereg_committed events found"` branch — a vacuous pass; (5) `evidence_chain` is not a required
+check. **14 preregs on disk, 3 reachable from any ref, 16 ledger attestations of commits that never
+happened** — including one behind a moratorium binding research to 2027-07-06. A test
+(`test_activity_log_threads_correlation_id`) was PINNING the defect by asserting the event while passing no
+commit fn; it now configures one. Both PRs' new tests are mutation-proven.
+
+**OPERATOR-SCOPE, not actioned (LOCK-040 am-003 §A1/§A2 — the enforced may not edit the enforcer;
+`.github/**` and `optionsr_logs/decisions/**` are denied to every guild):**
+- **Governance perimeter.** Live ruleset `main-protection` requires **9 of 20** checks. NOT required:
+  `secret_scan`, `trial_manifest_guard`, `generated_trial_manifest_guard`, `guild_hook`, `evidence_chain`,
+  `lock-ratification-completeness`, `lock-ledger-disk-sync`, `lock_manifest_history`, `lint-doctrine-*`,
+  `autonomy_test_label_guard` — a red guard does not block a merge. **This falsifies LOCK-035 am-001 A2's
+  load-bearing claim** that the R13 replay was "the only CI-legal route" because a hand-written manifest
+  "would hard-fail both guards" — those guards do not bind at merge. Worse, 2 of the 9 that ARE required
+  cannot fail: `ship-rule.yml:90` exits 0 because `data/_features` never exists in CI (so the four-metric
+  ship rule has ZERO mechanical PR enforcement, and the "phase-9 scheduled job" its fallback cites does not
+  exist — four-probe: the only scheduled workflow is chaos-replay), and `registry_guard.yml:45` authenticates
+  `promote.py` by grepping the commit message for a typed trailer. Runbook with exact commands:
+  `~/optionsrr_tranche2_bundles/GOVERNANCE_PERIMETER_RUNBOOK_20260727.md`.
+- **Gate amendment** (above) — needs a LOCK; SESSION-19's LOCK-fix delegation was treated as lapsed.
+
+**Also found (agent-scope, not yet done):** the dominant simulator `sleeves/A/iron_condor_sim.py:441` charges
+5bp of entry credit for a 4-leg structure and never reads `config/costs.yaml` — ~$0.10 vs ~$7.92/contract
+against the fund's own schedule, a **79x fee understatement** before slippage; its sibling
+`debit_vertical_sim.py` DOES read costs.yaml, so two sims disagree and the dominant one bypasses the LOCK-005
+single source. `gates.py` never reads `exit_times` (grep count 0) so the annualized Sharpe has no
+concurrency/uniqueness correction (LOCK-031 D3 deferred). `tests/scripts/test_run_loop_cycle*` read the REAL
+`optionsr_logs/research/KILL`, so 17 tests fail locally purely because the loop is correctly paused while CI
+never exercises the paused path at all.
+
+**No strategy optimization exists:** `optuna` declared at `pyproject.toml:20` with ZERO imports; no
+scipy.optimize/cma/hyperopt/skopt/GridSearchCV; MDI/MDA/SFI implemented but with no production caller
+(manual §5.6 claims every backtest); no portfolio construction of any kind; no Type-II/power testing ever
+performed. `risk.py:84` hard-disables `greeks_budget` and `portfolio_var` as `_NO_DATA_SOURCE`, so **net
+portfolio delta/gamma/vega are structurally unrepresentable** — the exposure that matters most for a
+short-premium options book. Adding optimization BEFORE fixing the gate would make things strictly worse:
+every tuning step raises N and pushes further past the cliff.
+
+**Verified-good (do not re-audit):** no live-order path (both adapters hard-assert pre-network); 150/150 LOCK
+hashes verify; import-linter 9 kept / 0 broken; no banned vendor imports across 1,947 tracked files; no
+committed secrets; LOCK-035 floor correctly applied to both legs; 13/13 tos + 7/8 tsp indicators clean under
+a stronger-than-native probe; `falsification_audit.py` genuinely works (0/40 clears across five synthetic
+nulls — Type-I control is real).
+
+**Consolidated report:** `~/optionsrr_tranche2_bundles/AUDIT_CONSOLIDATED_20260727.md` (includes the
+UNVERIFIED leads: HarmonicPatterns look-ahead, minBTL 1.449x unit error, the net_sharpe 101.38 artifact,
+Stage-A economic-gate mutation survivability).
