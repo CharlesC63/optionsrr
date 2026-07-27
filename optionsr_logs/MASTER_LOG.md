@@ -1582,3 +1582,102 @@ precondition; interim: annotate DSR as noise-σ_SR lower-bound); R2 ledger-histo
 R5/R6/R7/R8 governance amendments (enforcer-not-writable-by-enforced, guild-section, ratification hygiene);
 R10/R11 IND-10 rationing + R5 payoff-transport run; judgment-calls (PBO threshold, evidence-class rule) flagged
 for operator pre-registration. Loop stays HARD-PAUSED.
+
+## SESSION-18 close-out (2026-07-22 → 07-23)
+
+(SESSION-14..17 logged in PROGRESS.md, not here; this resumes the MASTER_LOG at SESSION-18.)
+
+**Task:** execute §12A DATA FOUNDATION REBUILD starting at DF-1 (loop HARD-PAUSED). Completed DF-1 end to end.
+
+**Code:** `gates.py` UNTOUCHED. Merged to origin/main (now `7b337d5`):
+- **#290 DF-1** — honest S3-materialization data-gate. New import-light `src/optionsr/agents/research/data_gate.py`
+  (dataset-level probe read cache-BYPASSED, `cache_dir=None`); a fail-CLOSED `_materialization_block` in
+  `EdgeCampaignRunner.run()` via a new injectable `dataset_materialized` seam (mirrors `gex_history_available`).
+  A campaign whose trigger DATASET is not materialized in S3 is `blocked_on_data` before any load/sim
+  (dataset-level only — a missing trigger COLUMN still routes to the pre-existing missing-column block).
+  Companion `scripts/purge_stale_orats_cache.py` (dry-run default; operator runs `--apply`).
+- **#291 DF-1 hardening** — after an adversarial 4-lens review (bypass-completeness CLEAN, no
+  false-negative/bypass defect): `probe_materialized` now returns `MaterializationProbe(materialized,
+  confirmed_absent, reason)` so the gate stays fail-CLOSED while the destructive purge fails SAFE (deletes only
+  on `confirmed_absent` = all-empty + zero probe errors); negative (universe-scoped) gate verdicts are no longer
+  memoized (only positive dataset-level True cached). Review's higher-severity claims refuted on the real prod path.
+
+**Verification (independent):** production loop builds the runner with NO `iv_loader` → the cache-bypassing S3
+probe is what runs (gate not defeated by an injected cache-reading loader); end-to-end real-S3 `run()` blocks
+`cores`/`hvs`/`dailies` and passes `iv_surface`/`strikes`/`underlying_features`; reverting the gate makes the
+trap test fail (non-vacuous). 25 DF-1 tests; full suite 4669 pass / 0 fail CI-hermetic; grimp 9/9; ruff clean;
+no new mypy errors; all CI green on both PRs.
+
+**Decisions / feature_registry:** NO LOCK ratified, NO registry writes, feature_registry unchanged. (DF-4's
+IND-10 charter LOCK and the DF-6-precondition LOCKs remain operator-owed, unstarted.)
+
+**Docs:** §12A DF-1 row → `done` + a landing paragraph + a hardening note (in #290/#291). PROGRESS.md carries the
+SESSION-18 narrative.
+
+**Ops:** loop stays **HARD-PAUSED** — `optionsr_logs/research/KILL` present, `com.optionsrr.research-cycle`
+unloaded (UNTOUCHED all session). The stale SPY-warm `data/cache/orats_lake` was NOT purged (built the tool,
+dry-run only): a real dry-run flags exactly `cores/dailies/hvs/ivrank/monies_forecast/monies_implied/summaries`
+(7 datasets, 13 dirs, 15 MiB) — operator runs `--apply` coordinated with DF-3.
+
+**`hv` NOT derived.** DF-1 is a gate, not a derivation; `hvs`/`dailies` remain absent from S3. Deriving `hv`
+is **DF-3** (unstarted): build+validate `derive_underlying_features.py` v=2 computing `hv_20d`/`hv_60d` both
+close-to-close AND range-based (Yang-Zhang/GK) from Massive OHLC, + rewire the ETF-volume campaign to Massive
+`volume`. Agent-build → operator-run (lake write operator-only + corpactions + budget).
+
+**Sequence state:** DF-0 ✅, DF-1 ✅ | DF-2 ⬜ DF-3 ⬜ DF-4 ⬜ (∥ agent-build) | DF-5 ⬜ | DF-6 ⬜ operator-gated.
+
+**Operator-owed / fresh session decides:** (1) reconcile local `main` (43716e1 = 8 unpushed loop-trial commits +
+dirty loop-state: cemetery/CYCLES_LEDGER/EDGE_BACKLOG + this session's PROGRESS/MASTER_LOG edits) onto
+origin/main `7b337d5`, then push; (2) start **DF-2 / DF-3 / DF-4** agent-build (DF-3 = the `hv` derivation);
+(3) DF-6 preconditions stay operator-owed (A3 R1-binding, R4 flags ON, A6 σ_trial/K_eff slice, DU-4). Loop must
+NOT resume until DF-1…DF-4 land + those bind.
+
+---
+
+## SESSION-21 (2026-07-24) — DF-3 COMPLETE; tranche-2 governance RATIFIED; DF-2 built
+
+**Headline:** the v2 `underlying_features` derivation (DF-3) ran to completion and is stamped on `main`;
+the Fable-5 audit governance remediation (tranche-1 + tranche-2) is fully ratified; DF-2 `strikes_ext` is
+built + verified (uncommitted). `origin/main` advanced `b28f8e4` → **`9d859ab`** across PRs #293/#294/#295.
+
+**Code changes (on `origin/main`):**
+- **PR #295 (`9d859ab`)** — parallel `underlying_features` Pass-3 publisher (`--publish-workers`,
+  1=serial=byte-identical; ticker-major ThreadPoolExecutor + main-thread merge barrier + pool-sized boto3
+  client + thread-safe S3Budget). Adversarially verified (4 lenses NON-BLOCKING) + validated by the full
+  run. Same PR stamps `config/data_coverage.yaml` underlying_features `coverage_start "2016-07-11"` /
+  `coverage_end "2026-07-09"` / status partial. Concurrency-only, no LOCK (precedent 24c758).
+- **PR #294 (`f698f84`)** — tranche-2 governance: LOCK-049 (one-way ratification channel), LOCK-050 (ledger
+  completeness + **hermes RETIRED**), LOCK-051 (IND-10 discovery charter), LOCK-035 am-001/002/003,
+  LOCK-040 am-004; `scripts/new_quant.sh:233` parent-dir `rm -rf` fixed; JUDGMENT PBO/evidence-class drafts
+  staged (ratify nothing). `lock_manifest` 142→150. Board Auditor PASS.
+- **PR #293 (`9e26feb`)** — tranche-1: LOCK-048 am-004 (realized-vol family) + am-005 (DF-2 resolution).
+- **DF-2 `strikes_ext`** — BUILT + verified, **UNCOMMITTED** in worktree `.claude/worktrees/df-2-build`
+  (branch `df-2-strikes-ext-build`): `src/optionsr/ingest/orats/strikes_ext.py` (16 recovered SMV cols,
+  am-005 A2 roles, frozen-strikes byte-stability invariant), driver, 10 hermetic tests, roles/aliases/
+  coverage registrations. 105 tests pass. Deferred: the actual S3 transcode run.
+
+**Derivation result (verified on S3):** 23,452 tickers, 1,176,571 partitions published, 1,192,556 manifest
+rows (all `derivation_version 2`), final budget 2.39M/4M requests + 13.36/15 GB (no HALT). Publish phase
+3h55m at 16 workers vs 6.74 days serial (~40×). Realized-vol family (`hv_{20,60}d` + `_yz`/`_gk`) present.
+Four expert-panel operator decisions ratified: **PBO=C** (diagnostic), **evidence-class=two-key**,
+**LOCK-049 ships as drafted**, **hermes=retired**.
+
+**feature_registry:** no changes this session.
+**discovery_inbox:** unchanged (73 lines, no new indicator discoveries).
+**Hypotheses in queue:** loop HARD-PAUSED (`optionsr_logs/research/KILL`). The 8 tainted pre-DF-1 loop
+trials are VOID (results) / COUNTED (spend) per LOCK-035 am-001. GEN campaigns
+(hvregime/defvol/rv10spike/etf-volflush) remain blocked on DF-5 vocabulary; the underlying_features data
+they need is now materialized.
+
+**Sequence state:** DF-0 ✅, DF-1 ✅, **DF-3 ✅ (complete + stamped)** | DF-2 ⬜ (built, uncommitted — needs
+commit/PR + transcode run) | DF-4 ⬜, DF-5 ⬜, DF-6 ⬜ operator-gated.
+
+**Operator-owed / fresh session decides:**
+1. **DF-2 finish** — commit `df-2-build`, PR, then run `scripts/ingest/derive_strikes_ext.py` (box is free).
+2. **R13 local-main reconciliation** — local `main` @ `43716e1` (8 tainted trial commits + dirty
+   cemetery/CYCLES_LEDGER/EDGE_BACKLOG/PROGRESS/MASTER_LOG) → origin/main `9d859ab`, then push; HARD STOP on
+   the diverged `research-evidence` ref (`-s ours` join, never force). Runbook:
+   `~/optionsrr_tranche2_bundles/R13_RECONCILIATION_RUNBOOK.md`. Dedicated session.
+3. **DF-5** registry reconciliation — refresh stale bars `coverage_end` (2026-07-02 vs actual 2026-07-09),
+   add hv/dailies/indicator vocabulary.
+4. **DF-6 loop resume** — operator-gated, only after DF-2/DF-4 + the statistical guards bind (A3/R4/A6/DU-4).
