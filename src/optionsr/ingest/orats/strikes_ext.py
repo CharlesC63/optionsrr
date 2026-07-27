@@ -39,10 +39,16 @@ the DF-3 model deliverable am-005 names):
   manifest). An absent local mirror for the window is a HARD
   :class:`LocalInputMissingError` (DF-1 honest-data gate, producer side).
 * **R3 atomic immutable writes + R3' versioned re-derivation** — an existing
-  S3 partition is NEVER silently overwritten with different bytes; that needs
-  an explicit ``derivation_version`` bump above the manifest's recorded
-  version, else :class:`DerivationVersionError`. ``MIN_DERIVATION_VERSION = 1``
-  (brand-new dataset, no prior recorded partitions).
+  S3 partition is NEVER silently overwritten with different bytes. Re-deriving
+  one needs an explicit ``derivation_version`` bump above the manifest's
+  recorded version, else :class:`DerivationVersionError`.
+  ``MIN_DERIVATION_VERSION = 1`` (brand-new dataset, no prior recorded
+  partitions). ONE bounded exception, the REOPEN below: a republish carrying
+  strictly MORE trading days than the manifest records for that partition is
+  COMPLETING an under-complete publish, not re-deriving it, so it lands at the
+  same version — never silently, always with a WARNING naming both day counts.
+  Equal day counts with different bytes is a restatement and still needs the
+  bump; fewer days is refused outright.
 * **R4 budget** — every S3 call is charged to an
   :class:`optionsr.lib.s3_budget.S3Budget` BEFORE it is issued;
   :func:`run_derivation` refuses a budget above the am-003 ceilings outright
