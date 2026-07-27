@@ -1,6 +1,56 @@
+> # ⚠️ CITATION CORRECTION — ONE CITED BURIAL DOES NOT EXIST ⚠️
+>
+> **This banner was written by hand on 2026-07-27 and prepended after the fact. It is
+> NOT part of what the research loop produced.** Commit B of PR #308 changed this file in
+> exactly four ways: it prepended this banner; it added an inline correction to the
+> `**Committed:**` line; it struck through the trailing git-order sentence in place; and
+> it appended a `POST-HOC COMMIT PROVENANCE` section. Each is labelled where it appears,
+> and the diff for this file deletes exactly **2 lines** — the two corrected in place.
+> Recover the loop's original output with `git show f7de4f0:<this path>` (commit A of
+> PR #308).
+>
+> **This file is NOT stamped VOID, and this banner does not void it.** `CAMP-d7a5c35798c84b0f` is
+> **not** one of the four campaigns in the LOCK-035 amendment 001 VOID table
+> (`optionsr_logs/decisions/LOCK-035_amendment_001_tainted_pre_df1_trial_disposition.md:51-54` — rows: `CAMP-7e58b8cbec974100`, `CAMP-e572eae594284ea7`,
+> `CAMP-1e81d85375a44322`, `CAMP-9159cf1c124148be`), so §A1(a) does not reach it. The
+> campaign was BLOCKED-ON-DATA and the deterministic gate never ran, so this file carries
+> no gate verdict and no DSR, AUC, path-IC, Sharpe or backtest statistic *produced by* the
+> campaign; where a prereg names such a figure at all it is an ex-ante threshold, not a
+> result.
+> It also consumed no LOCK-035 multiplicity spend: `grep -c d7a5c35798c84b0f
+> optionsr_logs/trial_manifest.json optionsr_logs/generated_trial_manifest.json` returns
+> `0` for both, and §A1(b) counts only "The +14 configurations / +4 campaigns and the
+> global trial-manifest entries n=19…22" (`optionsr_logs/decisions/LOCK-035_amendment_001_tainted_pre_df1_trial_disposition.md:83-84`).
+>
+> **What IS wrong with this file — one citation, not the file.** At **line 25**
+> (`cemetery_ack`) — line numbers are those of the **original** artifact,
+> `git show f7de4f0:<this path>`, before this banner shifted them — it cites
+> `GEN-termslope-calm-condor-01` as *buried*; verbatim: `'GEN-termslope-calm-condor-01 (buried, moratorium 2027-07-06): acknowledged — calm-regime condor selling on term_slope_30_90; no overlap in column, regime, side, or structure.'`.
+> `data/cemetery.parquet` holds **18 rows** and contains **no row for that edge** —
+> verified by direct read on 2026-07-27. The 19th row was deliberately **discarded,
+> never written**: `optionsr_logs/MASTER_LOG.md:1733-1736` (D-R13-2). The only
+> `2027-07-06` moratorium in the cemetery belongs to `GEN-ivstress-pcs-01` (row 17) —
+> a different edge, from a different, non-VOID campaign.
+>
+> **And the edge it names is itself VOID.** `GEN-termslope-calm-condor-01` is row 1 of
+> the VOID table cited above, and §A1(a) (`optionsr_logs/decisions/LOCK-035_amendment_001_tainted_pre_df1_trial_disposition.md:74-81`) names "cemetery burial"
+> among the products of which "None may be cited … in a prereg". So the citation would
+> be barred even if the burial existed.
+>
+> **Scope of this correction: the citation is void; the file is not.** No number in this
+> file has been revised, and nothing here re-adjudicates the campaign.
+
+---
+
 # PREREG CAMP-d7a5c35798c84b0f
 
-**Committed:** 2026-07-22T00:03:49.297138+00:00
+**Committed:** 2026-07-22T00:03:49.297138+00:00 — **MISLEADING LABEL, CORRECTED POST HOC 2026-07-27:** this is
+the timestamp at which the research loop *wrote this file to the local filesystem*. It
+is **not** a git commit and never was. This file first entered git on 2026-07-27; see
+"POST-HOC COMMIT PROVENANCE" at the end of this file. The literal label is left in
+place only because `src/optionsr/agents/research/dry_guard.py:78` parses the exact
+token and the date that follows it; renaming it would silently change that guard's
+behaviour.
 **Hypothesis:** H-31258d17
 **Sleeve:** GEN-defvol-regime-pdv-01
 **Edge:** GEN-defvol-regime-pdv-01
@@ -24,4 +74,45 @@ Report-only provenance: this manifest pins the seed policy, environment library 
 ## Params
 {'edge_id': 'GEN-defvol-regime-pdv-01', 'family': 'vol_pricing', 'readiness': 'runnable', 'dataset': 'hvs', 'trigger_column': 'hv_20d', 'trigger_op': '>=', 'trigger_threshold': None, 'trigger': 'hvs.hv_20d >= grid[0.15, 0.17, 0.19, 0.2]', 'structure': 'put_debit_vertical', 'confirmation': 'cemetery_search and retest_queue_check consulted (twice each) this cycle; all surfaced collisions named in cemetery_ack with material differences. Prereg committed before any engine run; W=21 (default) liquid_priced screening; costs per config/costs.yaml, crossed-spread entry fills; per-strike liquidity gate at both traded legs; declared regime/universe restriction (defensive low-beta mega caps) committed in prereg, not post hoc; sections whose inputs were not computed are marked NOT COMPUTED.', 'stops': 'Defined risk: max loss = net debit paid at entry (crossed spread: long leg at ask, short leg at bid; missing quotes or non-positive width = engine skip, honest sample loss). No intraperiod stop; settle at expiry against RAW underlying close per engine (2-8 week hold within 25-45 DTE). Debounce: one event per name per regime episode (first threshold crossing; re-arm only after hv_20d < 0.12).', 'sample_target': 200, 'universe': ['KO', 'PEP', 'PG', 'JNJ', 'MRK', 'WMT', 'COST', 'MCD', 'T', 'VZ', 'SO', 'DUK', 'WM', 'ABT', 'MDT', 'MMC', 'CL', 'KMB', 'GIS', 'SYY', 'ED', 'AEP', 'XOM', 'CVX', 'JPM', 'BAC', 'CSCO', 'IBM', 'V', 'MA', 'HD', 'LOW', 'UNP', 'HON', 'GILD'], 'trigger_threshold_grid': [0.15, 0.17, 0.19, 0.2], 'generated': True, 'title': 'Defensive-Name Vol-Regime Continuation: buy 25–45 DTE put debit verticals when trailing-month realized vol in low-beta mega caps is at regime highs', 'long_delta': 0.4, 'short_delta': 0.2, 'target_dte': 35, 'target_dte_low': 25, 'target_dte_high': 45, 'book': 'H3', 'cemetery_ack': ['EDGE-01-ivfcst-revert-short (moratorium until 2027-05-27 + retest queue): acknowledged — EDGE-01 SOLD premium on IV-forecast reversion (monies_forecast iv_fcst_ratio trigger). This memo is LONG premium (debit vertical), triggered on REALIZED vol regime (hvs.hv_20d), and its thesis is the state-conditional INVERSION of the premium EDGE-01 tried to sell — opposite side, different dataset/column, different losers (IV-rank sellers vs vol buyers). Not a premium-selling memo; no moratorium subject matter reproposed.', 'EDGE-13-squeeze-ultra-system (retest queue): acknowledged — delta-1/system squeeze-breakout momentum system on price/vol COMPRESSION; this memo triggers on realized-vol EXPANSION regimes with a defined-risk options expression; different signal state and P&L driver.', 'GEN-ivstress-pcs-01 (buried, moratorium 2027-07-06): acknowledged — that edge SOLD put credit spreads on an implied-vol stress trigger (short premium). This memo takes the OPPOSITE side in a related state: LONG put debit verticals on a REALIZED-vol regime trigger (hvs.hv_20d, different alias-canonical column and dataset), predicting the sellers in that state are the losers — the mirror image, materially different mechanism and side.', 'GEN-termslope-calm-condor-01 (buried, moratorium 2027-07-06): acknowledged — calm-regime condor selling on term_slope_30_90; no overlap in column, regime, side, or structure.']}
 
-Committed FIRST, before the campaign runs (the git-order discipline). The deterministic four-metric advancement gate disposes; the Hypothesis agent has zero trading authority.
+~~Committed FIRST, before the campaign runs (the git-order discipline).~~ **STRUCK POST HOC 2026-07-27 — FALSE FOR THIS FILE:** this artifact was not committed to git until 2026-07-27, after the campaign had already run; see "POST-HOC COMMIT PROVENANCE" below. The deterministic four-metric advancement gate disposes; the Hypothesis agent has zero trading authority.
+
+---
+
+## POST-HOC COMMIT PROVENANCE — added 2026-07-27; NOT part of the original artifact
+
+**This section is not pre-registration and must never be read as any.** It was written
+by hand on 2026-07-27, after the campaign had already run, and appended to a file the
+research loop had already produced. Every hand-written change to this file — this
+section, the banner at the top where one is present, the inline correction on the
+`**Committed:**` line, and the struck-through git-order sentence — is labelled as such
+where it appears. Those two corrections are the only lines of the loop's output that
+were touched. Recover the loop's original output with:
+
+```
+git show f7de4f0:optionsr_logs/research/prereg/PREREG-CAMP-d7a5c35798c84b0f.md
+```
+
+| fact | value |
+| --- | --- |
+| artifact class | research-loop pre-registration record (`_write_prereg`, `loop.py:330`) |
+| loop wrote this file to **local disk** | 2026-07-22T00:03:49.297138+00:00 |
+| file **first entered git** | 2026-07-27 — commit `f7de4f0` on `gov/research-evidence-remediated`; the identical bytes were first pushed 2026-07-27T06:31:08Z as `4561522` on `gov/commit-research-evidence` (PR #302) |
+| had the campaign already run when this file entered git? | **YES** |
+| were the campaign's results already on `origin/main`? | not applicable — the deterministic gate never ran for this campaign (BLOCKED-ON-DATA), so it produced no trial-manifest or cemetery entry. The campaign nonetheless ran, and blocked, before this file entered git. |
+
+**Why this matters.** `optionsr_logs/decisions/LOCK-034_charter_v2.md:186` names
+"prereg-first commits" in the charter's **Append-only evidence** invariant — bullet 7
+under the heading at `:172`. Check it with
+`grep -Hn "prereg-first commits" optionsr_logs/decisions/LOCK-034_charter_v2.md`.
+That invariant was **not** satisfied for this artifact: the file sat untracked on the
+machine that wrote it while its campaign ran, and reached git only on 2026-07-27, after
+the campaign had finished. Committing it now is the honest disclosure of a control that
+was already broken — it is **not** a retroactive claim that the control held.
+
+**What was NOT changed.** The `## Mechanism` and `## Params` sections — the
+experimental design — are untouched, and so is every field the replication parser
+reads (`src/optionsr/agents/research/replication.py:249` `parse_prereg`). Nothing in
+this remediation revises, softens or re-adjudicates a single number. The only prose
+altered above is the trailing git-order sentence, which is struck through in place
+rather than deleted, and the `Committed:` line, which keeps its original value and its
+machine-readable token and gains an inline correction.

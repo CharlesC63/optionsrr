@@ -1,6 +1,12 @@
 # PREREG CAMP-54e484f5a8b54505
 
-**Committed:** 2026-07-10T16:40:16.557961+00:00
+**Committed:** 2026-07-10T16:40:16.557961+00:00 — **MISLEADING LABEL, CORRECTED POST HOC 2026-07-27:** this is
+the timestamp at which the research loop *wrote this file to the local filesystem*. It
+is **not** a git commit and never was. This file first entered git on 2026-07-27; see
+"POST-HOC COMMIT PROVENANCE" at the end of this file. The literal label is left in
+place only because `src/optionsr/agents/research/dry_guard.py:78` parses the exact
+token and the date that follows it; renaming it would silently change that guard's
+behaviour.
 **Hypothesis:** H-42dc821f
 **Sleeve:** GEN-h3-elevated-iv-downdrift-pdv
 **Edge:** GEN-h3-elevated-iv-downdrift-pdv
@@ -11,4 +17,45 @@
 ## Params
 {'edge_id': 'GEN-h3-elevated-iv-downdrift-pdv', 'family': 'vol_pricing', 'readiness': 'runnable', 'dataset': 'cores', 'trigger_column': 'atm_iv_30d', 'trigger_op': '>=', 'trigger_threshold': None, 'trigger': 'cores.atm_iv_30d >= grid[0.15, 0.18, 0.22, 0.3]', 'structure': 'put_debit_vertical', 'confirmation': 'Mandatory disjoint OOS: discovery 2022-01-03..2024-12-31, confirmation 2025-01-02..2026-07-01; both LOCK-027 legs including disjoint-OOS delta-1 leg via lib/afml/gates.py.', 'stops': 'None intraday; defined-risk structure, max loss = debit paid; hold to expiry, settle on RAW underlying close.', 'sample_target': 240, 'universe': ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'NFLX', 'JPM', 'BAC', 'XOM', 'CVX', 'UNH', 'LLY', 'CAT', 'BA', 'COST', 'WMT', 'DIS', 'CRM', 'ORCL', 'INTC', 'QCOM', 'GE'], 'trigger_threshold_grid': [0.15, 0.18, 0.22, 0.3], 'generated': True, 'title': 'Elevated 30d ATM IV as a distress flag: put debit verticals into 2-8 week downside drift', 'long_delta': 0.45, 'short_delta': 0.25, 'target_dte': 35, 'target_dte_low': 25, 'target_dte_high': 45, 'book': 'H3', 'cemetery_ack': ['0dte_delta1_MomentumContinuation_* and 0DTE near-miss IC-screen burials: intraday 0DTE signals, different book/horizon/mechanism (intraday momentum vs multi-week post-event institutional unwind); named for completeness.', 'EDGE-01-ivfcst-revert-short (moratorium until 2027-05-27): that edge SOLD IV-forecast reversion premium (short-vol carry); this memo is a directional, defined-risk DEBIT vertical with capped vega — P&L source is underlying downside drift, not vol reversion; no net short-premium carry.', 'EDGE-13-squeeze-ultra-system (FAIL-PROVISIONAL, retest queue): that edge conditions on LOW-vol compression anticipating breakout; this memo conditions on the opposite tail (ELEVATED IV, post-event distress) with a directional drift mechanism — different conditioning and different P&L source.']}
 
-Committed FIRST, before the campaign runs (the git-order discipline). The deterministic four-metric advancement gate disposes; the Hypothesis agent has zero trading authority.
+~~Committed FIRST, before the campaign runs (the git-order discipline).~~ **STRUCK POST HOC 2026-07-27 — FALSE FOR THIS FILE:** this artifact was not committed to git until 2026-07-27, after the campaign had already run; see "POST-HOC COMMIT PROVENANCE" below. The deterministic four-metric advancement gate disposes; the Hypothesis agent has zero trading authority.
+
+---
+
+## POST-HOC COMMIT PROVENANCE — added 2026-07-27; NOT part of the original artifact
+
+**This section is not pre-registration and must never be read as any.** It was written
+by hand on 2026-07-27, after the campaign had already run, and appended to a file the
+research loop had already produced. Every hand-written change to this file — this
+section, the banner at the top where one is present, the inline correction on the
+`**Committed:**` line, and the struck-through git-order sentence — is labelled as such
+where it appears. Those two corrections are the only lines of the loop's output that
+were touched. Recover the loop's original output with:
+
+```
+git show f7de4f0:optionsr_logs/research/prereg/PREREG-CAMP-54e484f5a8b54505.md
+```
+
+| fact | value |
+| --- | --- |
+| artifact class | research-loop pre-registration record (`_write_prereg`, `loop.py:330`) |
+| loop wrote this file to **local disk** | 2026-07-10T16:40:16.557961+00:00 |
+| file **first entered git** | 2026-07-27 — commit `f7de4f0` on `gov/research-evidence-remediated`; the identical bytes were first pushed 2026-07-27T06:31:08Z as `4561522` on `gov/commit-research-evidence` (PR #302) |
+| had the campaign already run when this file entered git? | **YES** |
+| were the campaign's results already on `origin/main`? | not applicable — the deterministic gate never ran for this campaign (BLOCKED-ON-DATA), so it produced no trial-manifest or cemetery entry. The campaign nonetheless ran, and blocked, before this file entered git. |
+
+**Why this matters.** `optionsr_logs/decisions/LOCK-034_charter_v2.md:186` names
+"prereg-first commits" in the charter's **Append-only evidence** invariant — bullet 7
+under the heading at `:172`. Check it with
+`grep -Hn "prereg-first commits" optionsr_logs/decisions/LOCK-034_charter_v2.md`.
+That invariant was **not** satisfied for this artifact: the file sat untracked on the
+machine that wrote it while its campaign ran, and reached git only on 2026-07-27, after
+the campaign had finished. Committing it now is the honest disclosure of a control that
+was already broken — it is **not** a retroactive claim that the control held.
+
+**What was NOT changed.** The `## Mechanism` and `## Params` sections — the
+experimental design — are untouched, and so is every field the replication parser
+reads (`src/optionsr/agents/research/replication.py:249` `parse_prereg`). Nothing in
+this remediation revises, softens or re-adjudicates a single number. The only prose
+altered above is the trailing git-order sentence, which is struck through in place
+rather than deleted, and the `Committed:` line, which keeps its original value and its
+machine-readable token and gains an inline correction.
