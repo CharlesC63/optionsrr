@@ -496,8 +496,12 @@ def stage_fingerprint(year: int, month: int, *, staging_root: Path) -> str:
     day zip appears in a top-up run, a re-staged day's bytes differ, or a staged
     day is LOST. It is a change DETECTOR — the strikes_ext analogue of the
     transcode's per-month sidecar ``complete = False`` reopen
-    (``strikes_transcode.run_month``) — and it may never AUTHORISE an overwrite
-    on its own; :func:`stage_day_set` supplies the direction.
+    (``strikes_transcode.run_month``) — and it may never AUTHORISE an overwrite,
+    only decide what is looked at again. It cannot: it is a one-way hash, so it
+    moves identically whether a day arrived or vanished, and it is month-level
+    so it cannot see a per-ticker trade date disappear. The overwrite rail is
+    :func:`_publish_partition`'s day-count comparison against the coverage
+    manifest.
 
     Content-addressed: each day contributes the sha256 :func:`stage_month`
     recorded for its staged bytes, so a same-rows/same-header/same-size rewrite
