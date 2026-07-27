@@ -622,6 +622,58 @@ def test_day_loss_is_refused_even_with_no_manifest_row(tmp_path: Path) -> None:
     assert fake.objects[_EXT_KEY] == before
 
 
+def test_fresh_staging_root_cannot_shorten_a_published_month(tmp_path: Path) -> None:
+    """A fresh staging root plus a PARTIAL re-mirror may not shorten S3.
+
+    Three ordinary runs, no tampering. This is the scenario that killed the
+    staging-side design: a watermark records what was STAGED, so a pass that
+    staged nothing for January records an empty floor for it while S3 still
+    holds a complete January. A later partial re-mirror is then a strict
+    superset of that empty floor and reads as "growth". Judging direction on the
+    manifest's published n_days instead is immune — there is no floor to
+    regress. Reproduced against both the staged-day-set design and the code
+    before it; refused here.
+    """
+    fake = _FakeS3()
+    mirror = tmp_path / "mirror"
+    d1, d2, feb = dt.date(2024, 1, 2), dt.date(2024, 1, 3), dt.date(2024, 2, 1)
+    zips = _write_mirror(
+        mirror,
+        {
+            d1: [_smv_row("AAA", "1/2/2024", "2/16/2024", 95.0)],
+            d2: [_smv_row("AAA", "1/3/2024", "2/16/2024", 95.0)],
+            feb: [_smv_row("AAA", "2/1/2024", "3/15/2024", 95.0)],
+        },
+    )
+
+    def go(zip_paths: dict, staging: Path) -> dict[str, int]:
+        return run_derivation(
+            [(2024, 1), (2024, 2)],
+            tickers=["AAA"],
+            smv_zip_paths=zip_paths,
+            staging_root=staging,
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+
+    go(dict(zips), tmp_path / "stageA")
+    complete = fake.objects[_EXT_KEY]
+    assert _trade_dates(complete) == ["2024-01-02", "2024-01-03"]
+
+    # The operator clears data/cache/** and re-runs from a FRESH staging root at
+    # a moment when only February is on local disk. January publishes nothing.
+    stage_b = tmp_path / "stageB"
+    feb_only = {feb: zips[feb]}
+    go(feb_only, stage_b)
+    assert fake.objects[_EXT_KEY] == complete, "January is untouched by a pass that skipped it"
+
+    # January is re-mirrored — but only ONE of its two days comes back.
+    with pytest.raises(DerivationVersionError, match="would DROP 1 trading day"):
+        go({**feb_only, d1: zips[d1]}, stage_b)
+    assert fake.objects[_EXT_KEY] == complete, "the complete January must survive"
+
+
 def test_day_loss_is_refused_from_the_local_record_when_the_manifest_is_behind(
     tmp_path: Path,
 ) -> None:
