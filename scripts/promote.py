@@ -770,10 +770,21 @@ def _assert_manifest_metrics_clear_ship_rule(metrics: dict[str, object], *, key:
     source. The comparisons mirror ``stage_b_gate`` leg-for-leg, including the
     strict ``>`` on sharpe/DSR versus ``>=`` on AUC/path-IC.
 
-    A non-finite AUC or path-IC is the manifest analogue of ``gates.py``'s
-    ``na_edge`` (a rule-based constant-edge cell where those two are
-    N/A-by-design under LOCK-027): it is reported, not failed. A non-finite DSR
-    or net Sharpe IS a failure — ``gates.py`` requires both to be finite.
+    ALL FOUR must be finite. This deliberately does NOT reproduce ``gates.py``'s
+    ``na_edge`` waiver, and the distinction matters: in ``gates.py`` the waiver is
+    derived from the EDGE ARRAY — ``na_edge = _constant_edge(edge)`` at :449,
+    i.e. from whether the trigger actually emits a constant value — not from a
+    metric being NaN. A manifest carries no edge array, so the only way to infer
+    the waiver here would be from the submitted metric itself. That would let any
+    promotion write ``auc: .nan`` / ``path_ic: .nan`` and clear two of the four
+    legs for ANY edge, with the waiver controlled by the very file being
+    validated. A gate whose exemption is set by its own input is not a gate.
+
+    So a non-finite value in any of the four is a FAILURE here. If a genuine
+    constant-edge promotion ever needs the LOCK-027 N/A-by-design waiver at this
+    boundary, it must arrive as an explicit, justified field in
+    ``PromotionManifest.REQUIRED_FIELDS`` — which is a manifest-schema change and
+    therefore an operator/LOCK decision, not something this function may infer.
 
     NOTE what this does NOT do: it validates SUBMITTED numbers and never
     recomputes them. ``PromotionManifest.REQUIRED_FIELDS`` carries no commit sha
@@ -799,25 +810,18 @@ def _assert_manifest_metrics_clear_ship_rule(metrics: dict[str, object], *, key:
     dsr, net_sharpe = _f("dsr"), _f("net_sharpe")
 
     failures: list[str] = []
-    # Strict '>' legs — gates.py:524-525. Non-finite is a failure.
+    # Every leg requires a FINITE value — see the docstring on why the na_edge
+    # waiver is deliberately not inferable here.
+    # Strict '>' legs — gates.py:524-525.
     if not (math.isfinite(net_sharpe) and net_sharpe > SHIP_SHARPE_MIN):
         failures.append(f"net_sharpe {net_sharpe!r} not > {SHIP_SHARPE_MIN}")
     if not (math.isfinite(dsr) and dsr > SHIP_DSR_MIN):
         failures.append(f"dsr {dsr!r} not > {SHIP_DSR_MIN}")
-    # '>=' legs — gates.py:526-527. Non-finite mirrors na_edge: reported, not failed.
-    if math.isfinite(auc):
-        if auc < SHIP_AUC_MIN:
-            failures.append(f"auc {auc!r} < {SHIP_AUC_MIN}")
-    else:
-        print(f"WARNING: manifest {key!r} auc is non-finite — treated as N/A-by-design (LOCK-027).")
-    if math.isfinite(path_ic):
-        if path_ic < SHIP_PATH_IC_MIN:
-            failures.append(f"path_ic {path_ic!r} < {SHIP_PATH_IC_MIN}")
-    else:
-        print(
-            f"WARNING: manifest {key!r} path_ic is non-finite — treated as "
-            f"N/A-by-design (LOCK-027)."
-        )
+    # Inclusive '>=' legs — gates.py:526-527.
+    if not (math.isfinite(auc) and auc >= SHIP_AUC_MIN):
+        failures.append(f"auc {auc!r} not >= {SHIP_AUC_MIN}")
+    if not (math.isfinite(path_ic) and path_ic >= SHIP_PATH_IC_MIN):
+        failures.append(f"path_ic {path_ic!r} not >= {SHIP_PATH_IC_MIN}")
 
     if failures:
         print(

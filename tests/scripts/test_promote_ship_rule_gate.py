@@ -105,21 +105,31 @@ def test_inclusive_legs_accept_the_boundary() -> None:
     _gate(path_ic=SHIP_PATH_IC_MIN)
 
 
-def test_non_finite_auc_and_path_ic_are_na_by_design_not_failures() -> None:
-    """Mirrors ``na_edge`` in gates.py:526-527.
+@pytest.mark.parametrize("field", ["auc", "path_ic", "dsr", "net_sharpe"])
+def test_a_non_finite_metric_is_always_a_failure(field: str) -> None:
+    """A NaN in ANY of the four is refused — the na_edge waiver is NOT inferable.
 
-    A rule-based constant-edge cell has AUC / path-IC N/A-by-design under
-    LOCK-027, so a non-finite value there is reported, never failed.
+    Regression on a defect in this gate's first cut. ``gates.py`` derives its
+    waiver from the EDGE ARRAY (``na_edge = _constant_edge(edge)`` at :449) —
+    whether the trigger actually emits a constant value. A manifest carries no
+    edge array, so the first version inferred the waiver from the submitted
+    METRIC being NaN. That let any promotion write ``auc: .nan`` / ``path_ic:
+    .nan`` and clear two of the four legs for ANY edge, with the exemption
+    controlled by the very file being validated.
+
+    A gate whose waiver is set by its own input is not a gate. If a genuine
+    constant-edge promotion ever needs the LOCK-027 N/A-by-design treatment here,
+    it must arrive as an explicit justified field in
+    ``PromotionManifest.REQUIRED_FIELDS`` — an operator/LOCK decision.
     """
-    _gate(auc=_NAN, path_ic=_NAN)
+    with pytest.raises(SystemExit):
+        _gate(**{field: _NAN})
 
 
-def test_non_finite_dsr_or_sharpe_is_a_failure() -> None:
-    """gates.py requires both to be FINITE — ``np.isfinite`` is part of the leg."""
+def test_the_nan_waiver_cannot_be_self_declared() -> None:
+    """The specific bypass shape: all-NaN on the two inclusive legs."""
     with pytest.raises(SystemExit):
-        _gate(dsr=_NAN)
-    with pytest.raises(SystemExit):
-        _gate(net_sharpe=_NAN)
+        _gate(auc=_NAN, path_ic=_NAN)
 
 
 def test_unparseable_metric_is_a_failure_not_a_crash() -> None:
