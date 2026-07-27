@@ -18,7 +18,28 @@ re-confirmation via a LOCK amendment, not a bigger flag.
 Brand-new dataset: ``--derivation-version`` defaults to 1 (the writer refuses
 anything lower). A later re-derivation (bars-mirror top-up, or a fix) is the SAME
 command with ``--derivation-version 2`` (or higher) — the explicit version bump
-authorises overwriting existing partitions (R3'; never a silent overwrite)::
+authorises overwriting existing partitions (R3'; never a silent overwrite).
+
+One bounded exception, the REOPEN: a republish carrying strictly MORE trading
+days than the coverage manifest records for that partition is completing an
+under-complete partition — a vendor day that failed at source and healed, or a
+top-up day zip — not re-deriving it, so it lands at the SAME version with a
+WARNING naming both day counts. Equal day counts with different bytes is a
+vendor restatement and still requires a bump; FEWER days is refused outright.
+
+Two ways this run stops that are not budget or missing input, both hard errors:
+
+* ``DerivationVersionError: ... would DROP N trading day(s)`` — the staged
+  material for some (ticker, month) has fewer trading days than the partition
+  already published. Almost always a damaged or partially-cleared local staging
+  directory, or a source day missing from the mirror. Re-mirror the missing
+  day(s) and re-run. Only pass a higher ``--derivation-version`` if the shorter
+  partition is genuinely correct (e.g. the vendor withdrew a day).
+* ``StageStateError`` — ``<staging>/_stage_state.json`` (the reopen watermark)
+  exists but will not parse. Repair or restore it; do NOT just delete it, since
+  an empty watermark makes every complete ticker take the resume fast path and a
+  pending heal would be dropped at exit 0. To rebuild from scratch, clear the
+  WHOLE staging directory (per-ticker done records included)::
 
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_strikes_ext.py \\
         --start-month 2007-01 --end-month 2026-06 \\

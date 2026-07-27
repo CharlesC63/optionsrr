@@ -39,19 +39,35 @@ the DF-3 model deliverable am-005 names):
   manifest). An absent local mirror for the window is a HARD
   :class:`LocalInputMissingError` (DF-1 honest-data gate, producer side).
 * **R3 atomic immutable writes + R3' versioned re-derivation** — an existing
-  S3 partition is NEVER silently overwritten with different bytes; that needs
-  an explicit ``derivation_version`` bump above the manifest's recorded
-  version, else :class:`DerivationVersionError`. ``MIN_DERIVATION_VERSION = 1``
-  (brand-new dataset, no prior recorded partitions).
+  S3 partition is NEVER silently overwritten with different bytes. Re-deriving
+  one needs an explicit ``derivation_version`` bump above the manifest's
+  recorded version, else :class:`DerivationVersionError`.
+  ``MIN_DERIVATION_VERSION = 1`` (brand-new dataset, no prior recorded
+  partitions). ONE bounded exception, the REOPEN below: a republish carrying
+  strictly MORE trading days than the manifest records for that partition is
+  COMPLETING an under-complete publish, not re-deriving it, so it lands at the
+  same version — never silently, always with a WARNING naming both day counts.
+  Equal day counts with different bytes is a restatement and still needs the
+  bump; fewer days is refused outright.
 * **R4 budget** — every S3 call is charged to an
   :class:`optionsr.lib.s3_budget.S3Budget` BEFORE it is issued;
   :func:`run_derivation` refuses a budget above the am-003 ceilings outright
   (:class:`BudgetCeilingError`) and HALTs on mid-run exhaustion
   (:class:`optionsr.lib.s3_budget.S3BudgetExceededError`). A ``forbid`` window
   refuses the run (the strikes_transcode collision guard).
-* **Sidecar-only resume** — per-ticker :class:`TickerDoneRecord` under the
-  staging dir; a completed (ticker, window, version) skips its publishes and
-  the byte-identity guard makes any republish idempotent.
+* **Sidecar-only resume, with a DIRECTIONAL reopen** — per-ticker
+  :class:`TickerDoneRecord` under the staging dir; a completed (ticker, window,
+  version) skips its publishes and the byte-identity guard makes any republish
+  idempotent. A month whose staged material changed reopens its tickers, but
+  reopening only decides what is LOOKED AT. Whether an existing partition may
+  actually be overwritten without a version bump is decided per partition, by
+  comparing the frame's trading-day count against the ``n_days`` the coverage
+  manifest records for it (:func:`_publish_partition`): strictly MORE days is a
+  heal and is allowed; FEWER is refused; the SAME count with different bytes is
+  a vendor restatement and demands a bump. Authorising on "the staged material
+  changed" alone is what let a partial staging clear republish a complete month
+  MISSING a trading day, at an unchanged version, exit 0 — the exact inverse of
+  the heal, and a breach of the same am-005 A1 1:1-join rail.
 * **SchemaDriftError header pin** — a drifted SMV header fails loud on read
   (:func:`strikes_transcode.read_smv_zip`) — the am-005 A2a provenance guard.
 """
@@ -59,6 +75,7 @@ the DF-3 model deliverable am-005 names):
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import io
 import json
 import logging
@@ -71,6 +88,7 @@ from typing import Any, Final
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 # The DF-3 model deliverable's generic rails (reused verbatim — source-agnostic).
@@ -106,15 +124,20 @@ __all__ = [
     "LocalInputMissingError",
     "LocalOnlyClient",
     "LocalOnlyDoctrineError",
+    "RecordedPartition",
     "StageSidecar",
+    "StageState",
+    "StageStateError",
     "TickerDoneRecord",
     "assemble_month",
     "discover_local_smv_zips",
-    "load_recorded_versions",
+    "load_recorded_partitions",
+    "load_stage_state",
     "load_ticker_month",
     "merge_universe_manifest",
     "run_derivation",
     "run_ticker",
+    "stage_fingerprint",
     "stage_month",
     "transform_day_ext",
 ]
@@ -393,6 +416,14 @@ def stage_month(
         day_key = day.isoformat()
         staged = sidecar.days_staged.get(day_key)
         if staged and (staging_dir / staged["file"]).exists():
+            if "sha256" not in staged:
+                # One-time repair of a day staged before digests were recorded.
+                # Without it stage_fingerprint re-hashes that file on EVERY run
+                # forever, which is the opposite of the O(1)-per-day contract.
+                staged["sha256"] = hashlib.sha256(
+                    (staging_dir / staged["file"]).read_bytes()
+                ).hexdigest()
+                sidecar.save(staging_dir)
             continue
         try:
             raw_df = read_smv_zip(zip_paths[day].read_bytes())
@@ -413,6 +444,13 @@ def stage_month(
             "file": out_path.name,
             "rows": len(day_df),
             "smv_header_version": int(raw_df.attrs.get("smv_header_version", 2)),
+            # Content digest of the staged bytes, taken ONCE here. A row/header/
+            # size tuple is collidable (same rows, same header, same size,
+            # different bytes), and the fingerprint it feeds is the only thing
+            # standing between "republish" and "silently overwrite". Recording
+            # it at stage time keeps stage_fingerprint O(1) per day on resume
+            # instead of re-hashing the whole staging directory every run.
+            "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         }
         sidecar.assembled = False
         sidecar.save(staging_dir)
@@ -452,56 +490,140 @@ def assemble_month(year: int, month: int, *, staging_root: Path) -> Path | None:
     return out_path
 
 
+def _month_staging_dir(year: int, month: int, staging_root: Path) -> Path:
+    return staging_root / f"{year:04d}-{month:02d}"
+
+
 def stage_fingerprint(year: int, month: int, *, staging_root: Path) -> str:
     """Content fingerprint of one month's STAGED day set.
 
-    Changes whenever the staged material for the month changes: a day heals
-    (moves out of ``days_failed`` into ``days_staged``), a brand-new day zip
-    appears in a top-up run, or a re-staged day's bytes differ. This is the
-    reopen signal — the strikes_ext analogue of the transcode's per-month
-    sidecar ``complete = False`` reopen (``strikes_transcode.run_month``).
-    Cost is O(days-in-month), never O(tickers x days).
-    """
-    import hashlib
+    Moves whenever the staged material for the month changes IN ANY DIRECTION: a
+    day heals (moves out of ``days_failed`` into ``days_staged``), a brand-new
+    day zip appears in a top-up run, a re-staged day's bytes differ, or a staged
+    day is LOST. It is a change DETECTOR — the strikes_ext analogue of the
+    transcode's per-month sidecar ``complete = False`` reopen
+    (``strikes_transcode.run_month``) — and it may never AUTHORISE an overwrite,
+    only decide what is looked at again. It cannot: it is a one-way hash, so it
+    moves identically whether a day arrived or vanished, and it is month-level
+    so it cannot see a per-ticker trade date disappear. The overwrite rail is
+    :func:`_publish_partition`'s day-count comparison against the coverage
+    manifest.
 
-    month_str = f"{year:04d}-{month:02d}"
-    staging_dir = staging_root / month_str
+    Content-addressed: each day contributes the sha256 :func:`stage_month`
+    recorded for its staged bytes, so a same-rows/same-header/same-size rewrite
+    cannot collide with the original. ``st_size``/``st_mtime_ns`` are folded in
+    as well, so an out-of-band rewrite of a staged file — which leaves the
+    recorded digest stale — still moves the fingerprint. Cost is
+    O(days-in-month) stat calls, never O(tickers x days) and never a re-hash of
+    the staging directory.
+
+    Residual, stated rather than papered over: a rewrite that is out-of-band AND
+    preserves both byte length and ``st_mtime_ns`` is not detected, because
+    nothing here re-reads the staged bytes. Closing it would mean re-hashing the
+    whole staging directory on every resume. It is out of scope for a signal
+    whose job is to notice the job's OWN staging changes; an actor able to forge
+    size and mtime can equally forge the sidecar and ``_stage_state.json``.
+    """
+    staging_dir = _month_staging_dir(year, month, staging_root)
     sidecar_path = staging_dir / "sidecar.json"
     if not sidecar_path.exists():
         return ""
     sidecar = StageSidecar.load(sidecar_path)
     parts: list[str] = []
     for day_key, meta in sorted(sidecar.days_staged.items()):
-        f = staging_dir / meta["file"]
-        size = f.stat().st_size if f.exists() else -1
-        parts.append(f"{day_key}:{meta.get('rows')}:{meta.get('smv_header_version')}:{size}")
+        f = staging_dir / str(meta["file"])
+        try:
+            st = f.stat()
+            size, mtime = st.st_size, st.st_mtime_ns
+        except OSError:
+            size, mtime = -1, -1
+        digest = meta.get("sha256")
+        if digest is None and size >= 0:
+            # Sidecar staged before digests were recorded: hash on demand rather
+            # than silently fall back to the collidable row/header/size tuple.
+            digest = hashlib.sha256(f.read_bytes()).hexdigest()
+        parts.append(
+            f"{day_key}:{meta.get('rows')}:{meta.get('smv_header_version')}:"
+            f"{size}:{mtime}:{digest}"
+        )
     # Failed days participate: failed -> staged is exactly the heal case.
     parts.append("F:" + ",".join(sorted(sidecar.days_failed)))
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
-def load_stage_state(staging_root: Path) -> dict[str, str]:
-    """Per-month stage fingerprints as of the last COMPLETED publish pass."""
+class StageStateError(RuntimeError):
+    """The reopen watermark exists but cannot be read. Never fail open on it."""
+
+
+@dataclass(frozen=True)
+class StageState:
+    """The reopen watermark as of the last pass that published EVERY ticker.
+
+    Carries fingerprints and nothing else, on purpose. This is a LIVENESS
+    signal — "has this month's staged material moved since the last complete
+    pass?" — and it must never grow into an authorisation input: it is
+    month-level, it lives on the staging side, and it can regress below what is
+    published. The overwrite rail is :func:`_publish_partition`'s day-count
+    comparison against the coverage manifest.
+    """
+
+    fingerprints: dict[str, str] = field(default_factory=dict)
+
+
+def load_stage_state(staging_root: Path) -> StageState:
+    """Per-month stage fingerprints as of the last COMPLETED publish pass.
+
+    An ABSENT watermark is a legitimate first run and yields an empty state. An
+    UNREADABLE one is not, and this used to return ``{}`` for both: a corrupt
+    watermark then made every month look unchanged, so every already-complete
+    ticker took the skip fast path and the run re-advanced the watermark over
+    the damage — a truncated staging directory silently converting to
+    "everything current". Fail loud instead (DF-1 honest-data gate).
+    """
     path = staging_root / "_stage_state.json"
     if not path.exists():
-        return {}
+        return StageState()
     try:
         d = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return {str(k): str(v) for k, v in d.get("fingerprints", {}).items()}
+    except (OSError, json.JSONDecodeError) as exc:
+        raise StageStateError(
+            f"{path}: the reopen watermark is unreadable ({type(exc).__name__}: {exc}). "
+            f"Refusing to read a corrupt watermark as 'no prior pass' — that would skip "
+            f"every already-complete ticker and then re-advance the watermark over the "
+            f"damage. Repair or restore it. Do NOT simply delete it: an empty watermark "
+            f"makes every complete ticker take the resume fast path, so a heal that was "
+            f"pending when the watermark broke would be dropped at exit 0. To rebuild from "
+            f"scratch, clear the whole staging directory (per-ticker done records "
+            f"included) so the next run re-derives and re-publishes everything."
+        ) from exc
+    if not isinstance(d, dict):
+        raise StageStateError(f"{path}: the reopen watermark is not a JSON object.")
+    raw_fp = d.get("fingerprints") or {}
+    if not isinstance(raw_fp, dict):
+        raise StageStateError(f"{path}: the reopen watermark has a malformed body.")
+    return StageState(fingerprints={str(k): str(v) for k, v in raw_fp.items()})
 
 
-def save_stage_state(staging_root: Path, fingerprints: Mapping[str, str]) -> None:
-    """Record fingerprints ONLY after a pass published every ticker.
+def save_stage_state(
+    staging_root: Path,
+    fingerprints: Mapping[str, str],
+    *,
+    prior: StageState | None = None,
+) -> None:
+    """Record the watermark ONLY after a pass published every ticker.
 
     A run that HALTs (R4 budget) or raises must NOT persist these, or the next
-    run would treat re-staged months as already published.
+    run would treat re-staged months as already published. Months OUTSIDE this
+    run's window are merged forward from ``prior``: a narrow re-run must not
+    erase the watermark for months it never looked at, or every one of them
+    would read as stale on the next full pass and republish the whole roster.
     """
+    merged_fp = dict(prior.fingerprints) if prior is not None else {}
+    merged_fp.update(fingerprints)
     staging_root.mkdir(parents=True, exist_ok=True)
     path = staging_root / "_stage_state.json"
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"fingerprints": dict(fingerprints)}, indent=2, sort_keys=True))
+    tmp.write_text(json.dumps({"fingerprints": merged_fp}, indent=2, sort_keys=True))
     os.replace(tmp, path)
 
 
@@ -516,6 +638,21 @@ def load_ticker_month(
     if table.num_rows == 0:
         return None
     return table.to_pandas()
+
+
+def _assembled_month_tickers(month_str: str, staging_root: Path) -> frozenset[str]:
+    """Tickers present in one assembled month table (``"YYYY-MM"``).
+
+    ``pc.unique`` de-duplicates inside Arrow, so the cost is O(distinct tickers)
+    out of Python rather than O(rows-in-month): a real month is ~10^7 rows and
+    ~10^3 tickers, and materialising the full column with ``to_pylist()`` first
+    costs minutes and gigabytes of RSS per month for the same answer.
+    """
+    path = staging_root / f"strikes_ext_{month_str}.parquet"
+    if not path.is_file():
+        return frozenset()
+    col = pq.read_table(path, columns=["ticker"]).column("ticker")
+    return frozenset(str(t) for t in pc.unique(col.combine_chunks()).to_pylist())
 
 
 def _assembled_tickers(months: Sequence[tuple[int, int]], staging_root: Path) -> list[str]:
@@ -542,10 +679,30 @@ def _month_table(frame: pd.DataFrame) -> pa.Table:
     )
 
 
-def load_recorded_versions(
+@dataclass(frozen=True)
+class RecordedPartition:
+    """What the coverage manifest already records for one published partition.
+
+    ``n_days`` is the load-bearing field for the reopen guard: it is the number
+    of distinct trading days the PUBLISHED partition contains, so comparing it
+    against the frame about to be written answers "does this republish gain or
+    lose trading days?" directly, on the partition itself. Inferring that from
+    the staging side instead is unsound — a staging watermark can regress below
+    what is published, is month-level rather than per-ticker, and is not what
+    :func:`run_ticker` actually publishes from.
+    """
+
+    derivation_version: int
+    n_days: int
+
+
+def load_recorded_partitions(
     client: Any, *, bucket: str, budget: S3Budget
-) -> dict[tuple[str, int, int], int]:
-    """(ticker, yyyy, mm) -> derivation_version from the coverage manifest (absent -> {})."""
+) -> dict[tuple[str, int, int], RecordedPartition]:
+    """(ticker, yyyy, mm) -> :class:`RecordedPartition` from the coverage manifest.
+
+    Absent manifest -> ``{}``. One GET per run, charged to the R4 budget.
+    """
     try:
         budget.charge(requests=1)
         body = client.get_object(Bucket=bucket, Key=STRIKES_EXT_MANIFEST_KEY)["Body"].read()
@@ -556,9 +713,14 @@ def load_recorded_versions(
         raise
     df = pd.read_parquet(io.BytesIO(body))
     return {
-        (str(t), int(y), int(m)): int(v)
-        for t, y, m, v in zip(
-            df["ticker"], df["yyyy"], df["mm"], df["derivation_version"], strict=True
+        (str(t), int(y), int(m)): RecordedPartition(derivation_version=int(v), n_days=int(nd))
+        for t, y, m, v, nd in zip(
+            df["ticker"],
+            df["yyyy"],
+            df["mm"],
+            df["derivation_version"],
+            df["n_days"],
+            strict=True,
         )
     }
 
@@ -572,19 +734,35 @@ def _publish_partition(
     frame: pd.DataFrame,
     budget: S3Budget,
     derivation_version: int,
-    recorded_versions: dict[tuple[str, int, int], int],
+    recorded: dict[tuple[str, int, int], RecordedPartition],
     local_mirror: Path | None,
-    reopen_authorised: bool = False,
 ) -> str:
     """Publish one strikes_ext MonthPartition under the R3' guard.
 
     Returns ``"published"`` or ``"byte_identical"``. Raises
     :class:`DerivationVersionError` when the S3 object exists with different
-    bytes and ``derivation_version`` does not exceed the recorded version — a
-    silent re-derivation is never allowed. Writes ONLY under the strikes_ext
-    prefix (am-005 A1; never a ``strikes`` object).
+    bytes and the overwrite is not explicitly authorised — a silent
+    re-derivation is never allowed. Writes ONLY under the strikes_ext prefix
+    (am-005 A1; never a ``strikes`` object).
+
+    Three ways an existing partition may be overwritten, in precedence order:
+
+    1. an explicit ``derivation_version`` bump above the recorded version —
+       authorises anything, including a shortened partition, and says so;
+    2. a REOPEN: the frame carries strictly MORE trading days than the manifest
+       records for this partition. That is a heal or a top-up completing an
+       under-complete partition over the same derivation, so it needs no bump;
+    3. nothing else. Equal day counts with different bytes is a vendor
+       RESTATEMENT, which is a re-derivation and demands a bump; FEWER days is
+       refused outright.
+
+    Case 2 is judged on the PARTITION, from the manifest's own ``n_days``, not
+    on any staging-side signal — a month-level staged-day set cannot see a
+    per-ticker trade date disappearing, and a staging watermark can regress
+    below what is published. Its one documented limitation: a republish that
+    both gains a day AND restates an existing one rides in on the gain. The
+    counts are logged either way, so it is never silent.
     """
-    import hashlib
 
     table = _month_table(frame)
     sink = io.BytesIO()
@@ -600,13 +778,15 @@ def _publish_partition(
     )
     data_key = partition.s3_key(prefix_base)
     key3 = (partition.ticker, partition.year, partition.month)
-    recorded = recorded_versions.get(key3)
+    prior = recorded.get(key3)
+    n_days = int(frame["trade_date"].nunique())
     status = "published"
 
-    if recorded is not None and recorded > derivation_version:
+    if prior is not None and prior.derivation_version > derivation_version:
         raise DerivationVersionError(
-            f"{data_key}: manifest records derivation_version={recorded} > requested "
-            f"{derivation_version} — refusing to downgrade a re-derived partition (R3')."
+            f"{data_key}: manifest records derivation_version={prior.derivation_version} > "
+            f"requested {derivation_version} — refusing to downgrade a re-derived partition "
+            f"(R3')."
         )
 
     # The existence probe is UNCONDITIONAL. It must not depend on a coverage-
@@ -627,28 +807,24 @@ def _publish_partition(
         etag = str(head.get("ETag", "")).strip('"')
         if etag == hashlib.md5(blob).hexdigest():
             status = "byte_identical"
-        elif recorded is not None and derivation_version > recorded:
+        elif prior is not None and derivation_version > prior.derivation_version:
             logger.warning(
                 "strikes_ext: RE-DERIVING %s v%d -> v%d (bytes differ; explicit "
-                "version bump authorises the overwrite)",
+                "version bump authorises the overwrite; %d -> %d trading days)",
                 data_key,
-                recorded,
+                prior.derivation_version,
                 derivation_version,
+                prior.n_days,
+                n_days,
             )
-        elif reopen_authorised:
-            # The month's STAGED input changed since the last completed pass —
-            # a vendor day healed, or a top-up day zip arrived. That is a
-            # completion of an under-complete partition over the same
-            # derivation, not a re-derivation, so it needs no version bump.
-            # R3' forbids a SILENT overwrite; this one is explicit (the caller
-            # proved the input changed) and logged.
-            logger.warning(
-                "strikes_ext: REOPEN overwrite %s at v%d — staged input for this "
-                "month changed (healed or new source day); republishing",
-                data_key,
-                derivation_version,
-            )
-        elif recorded is None:
+            if n_days < prior.n_days:
+                logger.warning(
+                    "strikes_ext: %s LOSES %d trading day(s) in this re-derivation — "
+                    "authorised only by the explicit version bump",
+                    data_key,
+                    prior.n_days - n_days,
+                )
+        elif prior is None:
             raise DerivationVersionError(
                 f"{data_key}: exists in S3 with different bytes but carries NO coverage-"
                 f"manifest row (an orphan from a halted or crashed run). Refusing to "
@@ -656,10 +832,43 @@ def _publish_partition(
                 f"with --derivation-version > {derivation_version} to authorise it "
                 f"explicitly (R3')."
             )
+        elif n_days < prior.n_days:
+            # The defect this guard exists for. A republish that DROPS trading
+            # days is the inverse of the heal the reopen path delivers: it
+            # overwrites a complete partition with a short one and breaks the
+            # am-005 A1 1:1 join to `strikes`. Judged here, per partition,
+            # against what the manifest says is actually published — a
+            # staging-side day set is month-level and can regress below it.
+            raise DerivationVersionError(
+                f"{data_key}: republishing would DROP {prior.n_days - n_days} trading "
+                f"day(s) ({prior.n_days} published -> {n_days} staged) at an unchanged "
+                f"derivation_version={derivation_version}, breaking the am-005 A1 1:1 join "
+                f"to `strikes`. The reopen authorisation is DIRECTIONAL: it completes an "
+                f"under-complete partition, it never shortens a complete one. Re-mirror "
+                f"the missing source day(s) and re-run, or pass --derivation-version > "
+                f"{prior.derivation_version} to authorise the shortened partition "
+                f"explicitly (R3')."
+            )
+        elif n_days > prior.n_days:
+            # REOPEN. Strictly more trading days than the manifest records: a
+            # vendor day healed, or a top-up day zip arrived. That completes an
+            # under-complete partition over the same derivation, not a
+            # re-derivation, so it needs no version bump. R3' forbids a SILENT
+            # overwrite; this one is proven by the day counts and logged.
+            logger.warning(
+                "strikes_ext: REOPEN overwrite %s at v%d — %d -> %d trading days "
+                "(healed or new source day); republishing",
+                data_key,
+                derivation_version,
+                prior.n_days,
+                n_days,
+            )
         else:
             raise DerivationVersionError(
                 f"{data_key}: exists with different bytes at derivation_version="
-                f"{recorded}; overwriting requires --derivation-version > {recorded} "
+                f"{prior.derivation_version} over the SAME {n_days} trading day(s) — a "
+                f"vendor restatement, not a heal. Overwriting requires "
+                f"--derivation-version > {prior.derivation_version} "
                 f"(R3' — re-derivation is an explicit, logged event, never silent)."
             )
 
@@ -677,7 +886,7 @@ def _publish_partition(
         tmp = local.with_suffix(".parquet.tmp")
         tmp.write_bytes(blob)
         os.replace(tmp, local)
-    recorded_versions[key3] = derivation_version
+    recorded[key3] = RecordedPartition(derivation_version=derivation_version, n_days=n_days)
     return status
 
 
@@ -750,7 +959,7 @@ def run_ticker(
     bucket: str = CANONICAL_BUCKET,
     prefix_base: str = "historical",
     derivation_version: int = MIN_DERIVATION_VERSION,
-    recorded_versions: dict[tuple[str, int, int], int],
+    recorded: dict[tuple[str, int, int], RecordedPartition],
     local_mirror: Path | None = None,
     stale_months: frozenset[str] = frozenset(),
 ) -> dict[str, int]:
@@ -761,13 +970,19 @@ def run_ticker(
     fabricated.
 
     ``stale_months`` (``"YYYY-MM"``) are months whose STAGED input changed since
-    the last completed pass — a healed vendor day, or a new top-up day zip. A
-    non-empty set SUPPRESSES the skip fast path (the transcode's month-reopen
-    contract, ``strikes_transcode.run_month``) and authorises overwriting
-    exactly those months without a version bump. Republishing is otherwise
-    idempotent: unchanged partitions resolve to ``byte_identical`` on the ETag
-    probe and cost no PUT. The set is empty on a first run, so a fresh staging
-    directory can never authorise overwriting a pre-existing partition.
+    the last completed pass, NARROWED BY THE CALLER to the months this ticker
+    actually appears in. A non-empty set SUPPRESSES the skip fast path (the
+    transcode's month-reopen contract, ``strikes_transcode.run_month``) so the
+    change cannot be silently ignored. It is empty on a first run, so a fresh
+    staging directory never reopens anything.
+
+    ``stale_months`` is a LIVENESS signal only — it decides whether this ticker
+    is looked at, never whether an overwrite is allowed. Authorisation is
+    :func:`_publish_partition`'s alone, from the manifest's recorded ``n_days``
+    for the partition in hand. Keeping the two apart is deliberate: a staging
+    watermark that under-reports cannot then authorise a destructive republish,
+    and a republish it does reach that changes nothing still resolves
+    ``byte_identical`` on the ETag probe and costs no PUT.
     """
     start_month = f"{months[0][0]:04d}-{months[0][1]:02d}"
     end_month = f"{months[-1][0]:04d}-{months[-1][1]:02d}"
@@ -783,9 +998,18 @@ def run_ticker(
             and prior.end_month == end_month
         ):
             return {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 1}
-        for month_str in prior.months:
+        # Local fallback for partitions this staging dir published but whose
+        # manifest row never merged (the R4-HALT orphan state). Carries n_days
+        # too, so the day-loss guard still binds when the manifest is behind.
+        for month_str, counts in prior.months.items():
             yyyy, mm = (int(x) for x in month_str.split("-"))
-            recorded_versions.setdefault((ticker, yyyy, mm), prior.derivation_version)
+            recorded.setdefault(
+                (ticker, yyyy, mm),
+                RecordedPartition(
+                    derivation_version=prior.derivation_version,
+                    n_days=int(counts.get("n_days", 0)),
+                ),
+            )
 
     record = TickerDoneRecord(
         ticker=ticker,
@@ -814,9 +1038,8 @@ def run_ticker(
             frame=sub,
             budget=budget,
             derivation_version=derivation_version,
-            recorded_versions=recorded_versions,
+            recorded=recorded,
             local_mirror=local_mirror,
-            reopen_authorised=month_str in stale_months,
         )
         stats[status] += 1
         record.months[month_str] = {
@@ -902,24 +1125,29 @@ def run_derivation(
     fingerprints = {
         f"{y:04d}-{m:02d}": stage_fingerprint(y, m, staging_root=staging_root) for y, m in months
     }
-    prior_fingerprints = load_stage_state(staging_root)
-    # Empty on a first run (no watermark): a fresh staging dir must NEVER
-    # authorise overwriting a partition that is already in S3.
-    stale_months = (
-        frozenset(m for m, fp in fingerprints.items() if prior_fingerprints.get(m, "") != fp)
-        if prior_fingerprints
-        else frozenset()
-    )
+    prior_state = load_stage_state(staging_root)
+    # LIVENESS ONLY. A stale month means "look at this month's tickers again",
+    # never "you may overwrite". Authorisation lives entirely in
+    # _publish_partition, which compares the frame's trading-day count against
+    # the manifest's recorded n_days for that exact partition. Deliberately so:
+    # this signal is month-level and staging-side, so it can neither see a
+    # per-ticker trade date disappear nor be trusted as a floor for what is
+    # already published. Empty on a first run, which is the correct default.
+    stale_months: frozenset[str] = frozenset()
+    if prior_state.fingerprints:
+        stale_months = frozenset(
+            m for m, fp in fingerprints.items() if prior_state.fingerprints.get(m, "") != fp
+        )
     if stale_months:
         logger.info(
-            "strikes_ext: REOPENED — staged input changed for %d month(s) %s; "
-            "republishing the roster (unchanged partitions resolve byte-identical)",
+            "strikes_ext: REOPENED — staged input changed for %d month(s) %s; their tickers "
+            "republish (unchanged partitions resolve byte-identical and cost no PUT)",
             len(stale_months),
             sorted(stale_months)[:10],
         )
 
     client = LocalOnlyClient((client_factory or _default_client_factory)())
-    recorded_versions = load_recorded_versions(client, bucket=bucket, budget=budget)
+    recorded = load_recorded_partitions(client, bucket=bucket, budget=budget)
 
     if tickers is not None:
         roster = sorted({t.strip().upper() for t in tickers})
@@ -940,9 +1168,21 @@ def run_derivation(
         staging_root,
     )
 
+    # Which tickers does each stale month actually touch? Suppressing the resume
+    # fast path for the WHOLE roster because one month moved costs a HEAD per
+    # ticker-month across the entire universe for a change that reaches a
+    # handful of tickers. One ticker-column read per stale month prices it
+    # correctly.
+    stale_tickers_by_month = {
+        m: _assembled_month_tickers(m, staging_root) for m in sorted(stale_months)
+    }
+
     totals = {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 0, "tickers": 0}
     since_merge = 0
     for ticker in roster:
+        ticker_stale = frozenset(
+            m for m, present in stale_tickers_by_month.items() if ticker in present
+        )
         stats = run_ticker(
             ticker,
             months,
@@ -952,9 +1192,9 @@ def run_derivation(
             bucket=bucket,
             prefix_base=prefix_base,
             derivation_version=derivation_version,
-            recorded_versions=recorded_versions,
+            recorded=recorded,
             local_mirror=local_mirror,
-            stale_months=stale_months,
+            stale_months=ticker_stale,
         )
         for k, v in stats.items():
             totals[k] += v
@@ -969,6 +1209,6 @@ def run_derivation(
     # Only a pass that published EVERY ticker may advance the reopen watermark.
     # A run that HALTs on the R4 budget, or raises, never reaches here, so the
     # next run still sees those months as stale and republishes them.
-    save_stage_state(staging_root, fingerprints)
+    save_stage_state(staging_root, fingerprints, prior=prior_state)
     logger.info("strikes_ext: run complete %s [budget %s]", totals, budget.snapshot())
     return totals
