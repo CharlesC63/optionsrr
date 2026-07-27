@@ -133,6 +133,26 @@ data/tos/
 v72_workflow/
 # P3.5: live cycle mutual-exclusion lock, local runtime state.
 optionsr_logs/research/CYCLE.lock
+# Research-loop control flags — per-clone semantics, NEVER committed.
+# KILL is the operator loop-pause (run_loop_cycle.py `_KILL_FILE = _RESEARCH_DIR
+# / "KILL"`); committing it would convert a LOCAL pause into a repo fact on every
+# clone, and lifting it would then require a commit. ENABLED is the loop ARM
+# flag — committing it arms the research loop on any fresh clone.
+optionsr_logs/research/KILL
+optionsr_logs/research/ENABLED
+# 0-byte mutex sidecar written next to generated_edges.json.
+optionsr_logs/research/generated_edges.json.lock
+# Promotion-cap runtime state (run_loop_cycle.py). docs/architecture/persistence.md
+# already ASSERTS this is gitignored but it was not — closing that drift before
+# the file next appears on disk.
+optionsr_logs/research/promotion_cap_state.json
+# Per-quant agent scratchpads: per-spawn dirs regenerated on every spawn. Absent
+# from lib/persist.py _MIRROR_DIRS and from the persistence.md mirror table —
+# scratch, not evidence.
+optionsr_logs/research/quant_scratchpads/
+# launchd stdout/stderr sink for the research-cycle job. Today's files are already
+# covered by `*.log`; pin the directory so a future non-.log sink cannot slip in.
+optionsr_logs/research/launchd/
 # P-6 leakage-probe scratch campaign artifacts (regenerated on each run; the
 # committed evidence is LEAKAGE_PROBES_*.md/.json, not these throwaway artifacts).
 optionsr_logs/build_2026_07_10/_leakage_probe_scratch/
