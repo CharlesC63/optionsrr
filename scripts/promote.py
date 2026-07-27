@@ -114,6 +114,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -752,6 +753,87 @@ MANIFEST_REQUIRED_FIELDS: tuple[str, ...] = (
 MANIFEST_FOUR_METRIC_KEYS: tuple[str, ...] = ("auc", "path_ic", "dsr", "net_sharpe")
 
 
+def _assert_manifest_metrics_clear_ship_rule(metrics: dict[str, object], *, key: str) -> None:
+    """Refuse a promotion whose submitted metrics do not clear the ship rule.
+
+    Until this existed, NOTHING on the promotion path compared a metric to a
+    threshold. ``missing_metrics`` above checks key PRESENCE only, and the caller
+    then casts the values straight through to ``promote()`` unevaluated — so a
+    manifest carrying ``auc=0.41 / dsr=0.02 / net_sharpe=-1.2`` was accepted and
+    written into ``models/registry.yaml``. LOCK-002 makes a green ship rule a
+    lifecycle CONDITION of entering ``current_paper``; this is the first code
+    anywhere that enforces it.
+
+    The thresholds are IMPORTED from :mod:`optionsr.lib.afml.gates`, never
+    re-declared here: LOCK-027 §7 forbids any module outside ``lib/afml/`` from
+    hand-rolling an advancement verdict, and the constants must have exactly one
+    source. The comparisons mirror ``stage_b_gate`` leg-for-leg, including the
+    strict ``>`` on sharpe/DSR versus ``>=`` on AUC/path-IC.
+
+    A non-finite AUC or path-IC is the manifest analogue of ``gates.py``'s
+    ``na_edge`` (a rule-based constant-edge cell where those two are
+    N/A-by-design under LOCK-027): it is reported, not failed. A non-finite DSR
+    or net Sharpe IS a failure — ``gates.py`` requires both to be finite.
+
+    NOTE what this does NOT do: it validates SUBMITTED numbers and never
+    recomputes them. ``PromotionManifest.REQUIRED_FIELDS`` carries no commit sha
+    or data version, so nothing binds these metrics to the code that produced
+    them. A fabricated manifest passes. This closes the honest-failure path — a
+    real pipeline emitting a real failing number — which is the autonomous loop's
+    actual failure mode. It does not raise the cost of fabrication at all.
+    """
+    from optionsr.lib.afml.gates import (
+        SHIP_AUC_MIN,
+        SHIP_DSR_MIN,
+        SHIP_PATH_IC_MIN,
+        SHIP_SHARPE_MIN,
+    )
+
+    def _f(name: str) -> float:
+        try:
+            return float(metrics[name])  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return float("nan")
+
+    auc, path_ic = _f("auc"), _f("path_ic")
+    dsr, net_sharpe = _f("dsr"), _f("net_sharpe")
+
+    failures: list[str] = []
+    # Strict '>' legs — gates.py:524-525. Non-finite is a failure.
+    if not (math.isfinite(net_sharpe) and net_sharpe > SHIP_SHARPE_MIN):
+        failures.append(f"net_sharpe {net_sharpe!r} not > {SHIP_SHARPE_MIN}")
+    if not (math.isfinite(dsr) and dsr > SHIP_DSR_MIN):
+        failures.append(f"dsr {dsr!r} not > {SHIP_DSR_MIN}")
+    # '>=' legs — gates.py:526-527. Non-finite mirrors na_edge: reported, not failed.
+    if math.isfinite(auc):
+        if auc < SHIP_AUC_MIN:
+            failures.append(f"auc {auc!r} < {SHIP_AUC_MIN}")
+    else:
+        print(f"WARNING: manifest {key!r} auc is non-finite — treated as N/A-by-design (LOCK-027).")
+    if math.isfinite(path_ic):
+        if path_ic < SHIP_PATH_IC_MIN:
+            failures.append(f"path_ic {path_ic!r} < {SHIP_PATH_IC_MIN}")
+    else:
+        print(
+            f"WARNING: manifest {key!r} path_ic is non-finite — treated as "
+            f"N/A-by-design (LOCK-027)."
+        )
+
+    if failures:
+        print(
+            f"ABORT: manifest {key!r} does not clear the four-metric ship rule "
+            f"(LOCK-002 / LOCK-027 constants from lib/afml/gates.py):",
+            file=sys.stderr,
+        )
+        for f in failures:
+            print(f"  - {f}", file=sys.stderr)
+        print(
+            "  This validates SUBMITTED metrics; it does not recompute them.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
 def _manifest_relpath(key: str) -> str:
     return f"{MANIFEST_RELDIR}/{key}/promotion_manifest.yaml"
 
@@ -878,6 +960,8 @@ def _parse_merged_manifest(key: str, manifest_bytes: bytes) -> dict[str, Any]:
             file=sys.stderr,
         )
         sys.exit(1)
+    # Presence is not enough — the values must actually clear the ship rule.
+    _assert_manifest_metrics_clear_ship_rule(metrics, key=key)
     artifacts = raw["artifacts"]
     if not isinstance(artifacts, list) or not artifacts:
         print("ABORT: manifest artifacts must be a non-empty list.", file=sys.stderr)
