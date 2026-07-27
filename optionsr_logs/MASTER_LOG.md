@@ -1865,3 +1865,68 @@ nulls — Type-I control is real).
 **Consolidated report:** `~/optionsrr_tranche2_bundles/AUDIT_CONSOLIDATED_20260727.md` (includes the
 UNVERIFIED leads: HarmonicPatterns look-ahead, minBTL 1.449x unit error, the net_sharpe 101.38 artifact,
 Stage-A economic-gate mutation survivability).
+
+### SESSION-22 self-audit + ERRATA (2026-07-27)
+Ran a 22-agent adversarial self-audit of this session's OWN output (5 lenses -> refute -> synthesize,
+1.84M subagent tokens). Verdicts: #297/#299/#300/#301 SOUND-WITH-NITS; **#296/#298/#302/#303/#304
+NEEDS-FIX**. The audit disproved its own 4M-ceiling BLOCKER hypothesis (89.1%, no HALT) and confirmed no
+governance violation: no operator-only path touched, no ratified LOCK byte-modified, no shared ref
+force-pushed (origin/main reflog fast-forward-only 20 deep; `9e5a58e` still an ancestor of
+research-evidence).
+
+**#296 — the fix introduced the INVERSE of the bug it fixed (highest priority, gates the deferred run).**
+`strikes_ext.py:638` `elif reopen_authorised:` authorises an overwrite at an UNCHANGED derivation_version
+on ANY stage-fingerprint change, never checking the DIRECTION. `stage_fingerprint` hashes the staged-day
+SET, so it moves whether a day is ADDED or **LOST**. A lost staged day therefore republishes the month
+**missing a trading day**, same version, exit 0, WARNING only — breaching the same am-005 A1 1:1-join rail
+in the opposite direction. Reproduced end-to-end against the real module with the PR's own fixtures;
+3 of 5 variants degraded. Latent only because strikes_ext has never run against the real lake.
+Same code, same audit: `stage_fingerprint` is COLLIDABLE (constructed collision executed — same
+rows/header/size, different bytes -> identical hash); `load_stage_state` fails OPEN then ADVANCES the
+watermark; one stale month suppresses the resume fast path for the entire roster.
+
+**#298 — a ratchet on the job it claimed to unblock.** The new raise gives `iv_surface_v2` a whole-run
+abort with no per-ticker containment, and the abort skips the trailing `merge_universe_manifest_v2`, so
+each halt manufactures MORE orphans that trigger the same abort next run. Also R4 headroom for a fresh full
+`underlying_features` run fell ~40% -> ~11% (2,387,311 -> ~3,577,668 of 4,000,000) because every partition
+now costs +1 HEAD — safe, but unrecorded until now.
+
+**#302 — would build the next false assurance.** The 11 preregs each state "Committed FIRST, before the
+campaign runs" while their campaign RESULTS are already on main.
+`verify_evidence_chain.check_prereg_reachability` tests REACHABILITY ONLY — no timestamp, no ancestry — so
+the retro-commits would print `OK[b]` and "prove" a pre-registration that did not occur in git. Four of the
+campaigns are VOID under LOCK-035 am-001 §A1(a) ("None may be cited") and their memos carry gate verdicts,
+Sharpe and forward recommendations with NO VOID marker — inconsistent with this same session discarding the
+19th cemetery row for exactly that reason. HELD for operator election (§A5(b)).
+
+**#303 — the title is a false statement.** The live ruleset still pins 9 (updated_at 2026-07-13); only the
+in-repo mirror changed. `docs/architecture/promotion_flow.md` still says 9, so merging ships a three-way
+contradiction (doc 9 / export 19 / live 9) and turns `check_ruleset_drift.py` into a permanent exit-1.
+
+**#304 — stale body + an ungated lane.** The PR body still describes `na_edge` semantics that commit
+`11a427a` deleted and states 13 tests where the branch has 16. The gate has exactly ONE call site, so the
+CLI `--amend --metrics-json` lane can de-gate a legitimately-gated promotion afterwards.
+(`11a427a` itself fixed a real defect the audit found in this PR's first cut: the na_edge waiver was
+inferred from the SUBMITTED metric being NaN, so a manifest writing `auc: .nan` cleared two of four legs
+for ANY edge — a gate whose exemption is set by its own input.)
+
+**ERRATA — the following SESSION-22 record claims are WRONG:**
+- "R10R11 RD-2 settlement at 27" — this citation **does not exist anywhere in the repo** (four-probed). It
+  was repeated from `R13_RECONCILIATION_RUNBOOK.md` unverified and propagated into the SESSION-22 entry.
+- "9 of 20 checks required" — **21** checks run.
+- "1,947 tracked files" — 2,026 tracked at every commit in range.
+- "#298 adds one regression test per publisher" (three publishers) — only **two**; `iv_surface_v2` has none.
+- "#298 unblocks the pending v2 derivation" — unproven, and arguably backwards given the abort ratchet.
+- The #303 commit cites `test_ruleset_drift.py:72`; the assertion is at **:116**.
+- SESSION-22's "self-blocking" rationale for landing the #303 export before the live PUT was **FALSE** —
+  `test_ruleset_drift.py` does no network I/O and compares two in-repo artifacts. PUT-first would have
+  worked. The ordering was harmless; the stated reason was not.
+- `GOVERNANCE_PERIMETER_RUNBOOK_20260727.md:46` is FALSE: requiring `guild_hook` does NOT make the swarm
+  firewall bind — it runs the guild-check unit tests and never evaluates the PR's changed paths
+  (LOCK-040 am-003 states this verbatim).
+
+**Loop state re-verified:** KILL present (417 B) AND `com.optionsrr.research-cycle` booted out (exact-label
+count 0). The two launchd jobs matching a loose `grep optionsrr` are `zerodte.capture.intraday` and
+`zerodte.capture.eod` — 0DTE capture, NOT the research loop.
+
+**Next session:** `~/optionsrr_tranche2_bundles/SESSION-23_KICKOFF.md`. First task is the #296 direction bug.
