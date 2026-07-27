@@ -114,6 +114,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -752,6 +753,91 @@ MANIFEST_REQUIRED_FIELDS: tuple[str, ...] = (
 MANIFEST_FOUR_METRIC_KEYS: tuple[str, ...] = ("auc", "path_ic", "dsr", "net_sharpe")
 
 
+def _assert_manifest_metrics_clear_ship_rule(metrics: dict[str, object], *, key: str) -> None:
+    """Refuse a promotion whose submitted metrics do not clear the ship rule.
+
+    Until this existed, NOTHING on the promotion path compared a metric to a
+    threshold. ``missing_metrics`` above checks key PRESENCE only, and the caller
+    then casts the values straight through to ``promote()`` unevaluated — so a
+    manifest carrying ``auc=0.41 / dsr=0.02 / net_sharpe=-1.2`` was accepted and
+    written into ``models/registry.yaml``. LOCK-002 makes a green ship rule a
+    lifecycle CONDITION of entering ``current_paper``; this is the first code
+    anywhere that enforces it.
+
+    The thresholds are IMPORTED from :mod:`optionsr.lib.afml.gates`, never
+    re-declared here: LOCK-027 §7 forbids any module outside ``lib/afml/`` from
+    hand-rolling an advancement verdict, and the constants must have exactly one
+    source. The comparisons mirror ``stage_b_gate`` leg-for-leg, including the
+    strict ``>`` on sharpe/DSR versus ``>=`` on AUC/path-IC.
+
+    ALL FOUR must be finite. This deliberately does NOT reproduce ``gates.py``'s
+    ``na_edge`` waiver, and the distinction matters: in ``gates.py`` the waiver is
+    derived from the EDGE ARRAY — ``na_edge = _constant_edge(edge)`` at :449,
+    i.e. from whether the trigger actually emits a constant value — not from a
+    metric being NaN. A manifest carries no edge array, so the only way to infer
+    the waiver here would be from the submitted metric itself. That would let any
+    promotion write ``auc: .nan`` / ``path_ic: .nan`` and clear two of the four
+    legs for ANY edge, with the waiver controlled by the very file being
+    validated. A gate whose exemption is set by its own input is not a gate.
+
+    So a non-finite value in any of the four is a FAILURE here. If a genuine
+    constant-edge promotion ever needs the LOCK-027 N/A-by-design waiver at this
+    boundary, it must arrive as an explicit, justified field in
+    ``PromotionManifest.REQUIRED_FIELDS`` — which is a manifest-schema change and
+    therefore an operator/LOCK decision, not something this function may infer.
+
+    NOTE what this does NOT do: it validates SUBMITTED numbers and never
+    recomputes them. ``PromotionManifest.REQUIRED_FIELDS`` carries no commit sha
+    or data version, so nothing binds these metrics to the code that produced
+    them. A fabricated manifest passes. This closes the honest-failure path — a
+    real pipeline emitting a real failing number — which is the autonomous loop's
+    actual failure mode. It does not raise the cost of fabrication at all.
+    """
+    from optionsr.lib.afml.gates import (
+        SHIP_AUC_MIN,
+        SHIP_DSR_MIN,
+        SHIP_PATH_IC_MIN,
+        SHIP_SHARPE_MIN,
+    )
+
+    def _f(name: str) -> float:
+        try:
+            return float(metrics[name])  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return float("nan")
+
+    auc, path_ic = _f("auc"), _f("path_ic")
+    dsr, net_sharpe = _f("dsr"), _f("net_sharpe")
+
+    failures: list[str] = []
+    # Every leg requires a FINITE value — see the docstring on why the na_edge
+    # waiver is deliberately not inferable here.
+    # Strict '>' legs — gates.py:524-525.
+    if not (math.isfinite(net_sharpe) and net_sharpe > SHIP_SHARPE_MIN):
+        failures.append(f"net_sharpe {net_sharpe!r} not > {SHIP_SHARPE_MIN}")
+    if not (math.isfinite(dsr) and dsr > SHIP_DSR_MIN):
+        failures.append(f"dsr {dsr!r} not > {SHIP_DSR_MIN}")
+    # Inclusive '>=' legs — gates.py:526-527.
+    if not (math.isfinite(auc) and auc >= SHIP_AUC_MIN):
+        failures.append(f"auc {auc!r} not >= {SHIP_AUC_MIN}")
+    if not (math.isfinite(path_ic) and path_ic >= SHIP_PATH_IC_MIN):
+        failures.append(f"path_ic {path_ic!r} not >= {SHIP_PATH_IC_MIN}")
+
+    if failures:
+        print(
+            f"ABORT: manifest {key!r} does not clear the four-metric ship rule "
+            f"(LOCK-002 / LOCK-027 constants from lib/afml/gates.py):",
+            file=sys.stderr,
+        )
+        for f in failures:
+            print(f"  - {f}", file=sys.stderr)
+        print(
+            "  This validates SUBMITTED metrics; it does not recompute them.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
 def _manifest_relpath(key: str) -> str:
     return f"{MANIFEST_RELDIR}/{key}/promotion_manifest.yaml"
 
@@ -878,6 +964,8 @@ def _parse_merged_manifest(key: str, manifest_bytes: bytes) -> dict[str, Any]:
             file=sys.stderr,
         )
         sys.exit(1)
+    # Presence is not enough — the values must actually clear the ship rule.
+    _assert_manifest_metrics_clear_ship_rule(metrics, key=key)
     artifacts = raw["artifacts"]
     if not isinstance(artifacts, list) or not artifacts:
         print("ABORT: manifest artifacts must be a non-empty list.", file=sys.stderr)
