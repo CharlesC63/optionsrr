@@ -247,11 +247,56 @@ def test_gate_fail_writes_cemetery(tmp_path: Path) -> None:
 def test_prereg_committed_before_campaign_runs(tmp_path: Path) -> None:
     order: list[str] = []
     campaign = StubCampaignRunner(_campaign(), order=order)
-    cfg = _config(tmp_path, campaign=campaign, prereg_commit_fn=lambda p, m: order.append("prereg"))
+
+    def _commit(_p: Path, _m: str) -> bool:
+        order.append("prereg")
+        return True
+
+    cfg = _config(tmp_path, campaign=campaign, prereg_commit_fn=_commit)
     run_cycle(cfg)
     assert order[0] == "prereg"  # prereg committed FIRST, before the campaign
     assert "campaign" in order
     assert order.index("prereg") < order.index("campaign")
+
+
+def test_prereg_attestation_requires_a_real_commit(tmp_path: Path) -> None:
+    """``research.prereg_committed`` may be emitted ONLY when a commit landed.
+
+    Regression: the loop emitted it unconditionally — even when
+    ``prereg_commit_fn`` was None, and even when the fn swallowed a failed
+    ``git add`` (``optionsr_logs/research/`` is excluded via .git/info/exclude,
+    so every prereg commit failed). 13 preregs are unreachable from any ref while
+    the ledger attests each was committed, including one behind a moratorium
+    binding research until 2027-07-06. scripts/verify_evidence_chain.py resolves
+    this event to a reachable commit, so a false attestation is an unfalsifiable
+    audit trail — exactly what the anti-HARKing rail exists to prevent.
+    """
+    # (a) no commit fn configured -> must NOT attest
+    run_cycle(_config(tmp_path / "a", gate=ADVANCE, prereg_commit_fn=None))
+    events_a = {
+        r["event"]
+        for r in read_activity("research", _TODAY, activity_root=tmp_path / "a" / "activity")
+    }
+    assert "research.prereg_committed" not in events_a
+    assert "research.prereg_commit_failed" in events_a
+
+    # (b) commit fn reports FAILURE (the live .git/info/exclude case) -> must NOT attest
+    run_cycle(_config(tmp_path / "b", gate=ADVANCE, prereg_commit_fn=lambda _p, _m: False))
+    events_b = {
+        r["event"]
+        for r in read_activity("research", _TODAY, activity_root=tmp_path / "b" / "activity")
+    }
+    assert "research.prereg_committed" not in events_b
+    assert "research.prereg_commit_failed" in events_b
+
+    # (c) commit fn reports a landed commit -> attests
+    run_cycle(_config(tmp_path / "c", gate=ADVANCE, prereg_commit_fn=lambda _p, _m: True))
+    events_c = {
+        r["event"]
+        for r in read_activity("research", _TODAY, activity_root=tmp_path / "c" / "activity")
+    }
+    assert "research.prereg_committed" in events_c
+    assert "research.prereg_commit_failed" not in events_c
 
 
 def test_prereg_pins_repo_head_and_costs_sha(tmp_path: Path) -> None:
@@ -442,7 +487,9 @@ def test_cap_slot_consumed_before_promote_write(tmp_path: Path) -> None:
 
 
 def test_activity_log_threads_correlation_id(tmp_path: Path) -> None:
-    run_cycle(_config(tmp_path, gate=ADVANCE))
+    # A commit fn that reports a LANDED commit — research.prereg_committed is
+    # emitted on that signal alone (see test_prereg_attestation_requires_a_real_commit).
+    run_cycle(_config(tmp_path, gate=ADVANCE, prereg_commit_fn=lambda _p, _m: True))
     records = read_activity("research", _TODAY, activity_root=tmp_path / "activity")
     events = {r["event"] for r in records}
     assert "research.prereg_committed" in events

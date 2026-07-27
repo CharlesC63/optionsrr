@@ -164,7 +164,10 @@ class LoopConfig:
 
     # optional hooks
     trial_increment_fn: Callable[[], int] | None = None
-    prereg_commit_fn: Callable[[Path, str], None] | None = None
+    #: Commits the prereg BEFORE the campaign runs. MUST return True only when the
+    #: commit actually landed — the loop attests research.prereg_committed on that
+    #: signal alone, and verify_evidence_chain.py resolves it to a real commit.
+    prereg_commit_fn: Callable[[Path, str], bool] | None = None
     # EVERY campaign writes an edge report (pass / fail / blocked); a
     # blocked-on-data campaign is logged to discovery_inbox (NOT cemeteried).
     report_fn: ReportFn | None = None
@@ -695,9 +698,31 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
 
     # 4. write + commit the prereg FIRST (git-order discipline; the audit trail)
     prereg_path = _write_prereg(cfg, hypothesis, cid)
-    if cfg.prereg_commit_fn is not None:
-        cfg.prereg_commit_fn(prereg_path, f"prereg: {hypothesis.hypothesis_id} ({cid})")
-    _log(cfg, "research.prereg_committed", cid, prereg_path=str(prereg_path))
+    # `research.prereg_committed` is the anti-HARKing attestation that
+    # scripts/verify_evidence_chain.py resolves to a reachable commit, so it may
+    # be emitted ONLY when a commit actually landed. It was previously emitted
+    # unconditionally — even when prereg_commit_fn was None — which made the
+    # ledger assert commits that never happened. A failure is reported as its
+    # own event (the persist.push_failed precedent) and never raises: the prereg
+    # markdown is on disk either way, and the cycle continues.
+    if cfg.prereg_commit_fn is None:
+        _log(
+            cfg,
+            "research.prereg_commit_failed",
+            cid,
+            prereg_path=str(prereg_path),
+            reason="no prereg_commit_fn configured",
+        )
+    elif cfg.prereg_commit_fn(prereg_path, f"prereg: {hypothesis.hypothesis_id} ({cid})") is True:
+        _log(cfg, "research.prereg_committed", cid, prereg_path=str(prereg_path))
+    else:
+        _log(
+            cfg,
+            "research.prereg_commit_failed",
+            cid,
+            prereg_path=str(prereg_path),
+            reason="prereg_commit_fn did not report a landed commit",
+        )
 
     # kill file re-checked mid-cycle, before the expensive campaign
     if cfg.controls.kill_requested():

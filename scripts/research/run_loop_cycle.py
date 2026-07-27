@@ -1058,10 +1058,23 @@ def _make_memo_fn() -> Callable[..., Path | None]:
     return _memo
 
 
-def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
-    """Best-effort prereg-first git commit + evidence-branch push."""
+def _make_prereg_commit_fn() -> Callable[[Path, str], bool]:
+    """Best-effort prereg-first git commit + evidence-branch push.
 
-    def _commit(path: Path, message: str) -> None:
+    Returns True ONLY when the commit actually landed. A failure still never
+    crashes a supervised cycle (the prereg markdown is written regardless — the
+    loop wrote it before this hook), but it is now REPORTED rather than
+    swallowed, so the caller can log the truth.
+
+    This closes a live defect: ``optionsr_logs/research/`` was excluded via
+    ``.git/info/exclude``, so ``git add`` exited non-zero on every prereg; the
+    exception was discarded here and the loop attested
+    ``research.prereg_committed`` anyway. Thirteen preregs are unreachable from
+    any ref while the ledger claims each was committed — including one behind a
+    moratorium binding research until 2027-07-06.
+    """
+
+    def _commit(path: Path, message: str) -> bool:
         try:
             subprocess.run(
                 ["git", "add", str(path)], cwd=str(_REPO_ROOT), check=True, capture_output=True
@@ -1072,14 +1085,24 @@ def _make_prereg_commit_fn() -> Callable[[Path, str], None]:
                 check=True,
                 capture_output=True,
             )
-            # After a successful commit, push to the append-only evidence branch
-            # so prereg proofs survive a local rebase/reset.  Failure is
-            # best-effort: logged as persist.push_failed, never raises.
-            _push_evidence_ref(correlation_id="prereg-push")
-        except (subprocess.CalledProcessError, OSError):
-            # A failed commit must never crash a supervised cycle; the prereg
-            # markdown is written regardless (the loop wrote it before this hook).
-            pass
+        except (subprocess.CalledProcessError, OSError) as exc:
+            detail = ""
+            if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+                detail = exc.stderr.decode(errors="replace").strip()[:500]
+            # Same shape as _push_evidence_ref's persist.push_failed: report
+            # loudly, return the failure, never propagate. This module logs via
+            # print (supervised-cycle stdout), not a logger.
+            print(
+                f"research-loop: prereg commit FAILED for {path} — the prereg is NOT in "
+                f"git (a gitignore/exclude rule on optionsr_logs/research/ is the usual "
+                f"cause): {detail or exc}"
+            )
+            return False
+        # After a successful commit, push to the append-only evidence branch
+        # so prereg proofs survive a local rebase/reset.  Failure is
+        # best-effort: logged as persist.push_failed, never raises.
+        _push_evidence_ref(correlation_id="prereg-push")
+        return True
 
     return _commit
 
