@@ -96,7 +96,16 @@ failure.
 
 ---
 
-## CI gates (6 required checks on every PR to main)
+## CI gates (required checks on every PR to main)
+
+The list of required checks is not maintained in this file. The in-repo record is
+the machine-readable export
+[`docs/architecture/rulesets/main-protection.json`](architecture/rulesets/main-protection.json),
+whose invariants are pinned by `tests/scripts/test_ruleset_drift.py` and which
+`scripts/ci/check_ruleset_drift.py` diffs against the live ruleset;
+[`docs/architecture/promotion_flow.md`](architecture/promotion_flow.md) narrates
+it. Do not maintain a competing count here — the table below is a reader's aid to
+the six oldest gates, not a count of the current set.
 
 | Check             | Purpose                                                                 | Workflow                                    |
 |-------------------|-------------------------------------------------------------------------|---------------------------------------------|
@@ -107,9 +116,11 @@ failure.
 | `ship-rule`       | Promoted models must clear AUC / path-IC / DSR / Sharpe gates           | `.github/workflows/ship-rule.yml`           |
 | `per_ticker_guard`| Per-ticker Parquet emissions conform to the locked layout               | `.github/workflows/per_ticker_guard.yml`    |
 
-A 7th check, `universe_lock` (LOCK-009), is added by the same PR that adds
-this document — it pins `config/universe.yaml` to a sha256 recorded in
-`LOCK-009.md`.
+`universe_lock` (LOCK-009) was the 7th, added by the same PR that added this
+document — it pins `config/universe.yaml` to a sha256 recorded in `LOCK-009.md`.
+The set has grown since. `promotion_flow.md` carries the full enumeration, and
+`tests/scripts/test_ruleset_drift.py` carries a per-check account of what the
+required set does and does not actually gate.
 
 ---
 

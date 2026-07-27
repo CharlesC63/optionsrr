@@ -93,21 +93,44 @@ Before Gate 4/5, verify that this returns the ACTIVE ruleset `main-protection` (
 - `non_fast_forward`
 - `deletion`
 
-LOCK-041's "already enabled, 8 required checks" refers to this ruleset (the required-check set has since grown to **9** — the `promo_branch_guard` context was added; see below). Operator direct pushes may print "Bypassed rule violations" because the operator is on the ruleset bypass list; that bypass is an emergency/operator capability, not part of the promotion flow.
+LOCK-041's "already enabled, 8 required checks" (`optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:46-47`) refers to this ruleset; the set has grown since (see below). Operator direct pushes may print "Bypassed rule violations" because the operator is on the ruleset bypass list; that bypass is an emergency/operator capability, not part of the promotion flow.
 
-The ruleset's `required_status_checks` currently pins these **9** contexts (verbatim, as returned by the live API; the canonical machine-readable export is [`docs/architecture/rulesets/main-protection.json`](rulesets/main-protection.json), drift-checked against the live ruleset by `scripts/ci/check_ruleset_drift.py`):
+The canonical machine-readable export is [`docs/architecture/rulesets/main-protection.json`](rulesets/main-protection.json), drift-checked against the live ruleset by `scripts/ci/check_ruleset_drift.py`; its invariants are pinned by `tests/scripts/test_ruleset_drift.py`, which is also where the per-check account of what the required set does and does not gate lives. As committed, that export lists these **20** contexts:
 
-  - `lock_integrity`
-  - `import_linter`
+  - `autonomy_test_label_guard`
+  - `check write_scope against charter`
   - `contract-compat`
-  - `ship-rule`
-  - `registry_guard`
+  - `generated_trial_manifest_guard`
+  - `guild_hook`
+  - `import_linter`
+  - `lint-doctrine-numbering`
+  - `lint-doctrine-promotion`
+  - `lock-ledger-disk-sync`
+  - `lock-ratification-completeness`
+  - `lock_integrity`
+  - `lock_manifest_history`
   - `per_ticker_guard`
-  - `universe_lock`
-  - `pytest`
   - `promo_branch_guard`
+  - `pytest`
+  - `registry_guard`
+  - `secret_scan`
+  - `ship-rule`
+  - `trial_manifest_guard`
+  - `universe_lock`
 
-The 9th context, `promo_branch_guard`, has been added to that `required_status_checks` list on ruleset `16496621` — the LOCK-041 follow-up is applied (confirmed by the export above). Do **not** enable or rely on classic branch protection for this repo. Any future ruleset edit must be reconciled into `main-protection.json` in the same PR/LOCK (`python scripts/ci/check_ruleset_drift.py --write`, then review the diff) so the committed export never drifts from what is enforced.
+Two naming notes. `check write_scope against charter` is the **job** name (`.github/workflows/quant_write_scope.yml:14`), not the workflow name `quant-write-scope` at `:1`; GitHub reports the job name as the status context, so the workflow name would never match. Listing it in the required set is what discharges LOCK-041 §D3 (`optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md:94-98`), which enumerates the required PR check set and names `quant-write-scope` as the quant-specific addition. `promo_branch_guard` is **not** LOCK-041's item — `grep -n promo_branch_guard optionsr_logs/decisions/LOCK-041_quant_worktree_infra.md` returns nothing. It belongs to LOCK-030 amendment 001 A1(c) (`optionsr_logs/decisions/LOCK-030_amendment_001_operator_squash_merge_promotion.md:24-27`, and the workflow header at `.github/workflows/promo_branch_guard.yml:3` cites the same source). An earlier revision of this document credited `promo_branch_guard` to LOCK-041; that was wrong and is corrected here.
+
+Do **not** enable or rely on classic branch protection for this repo.
+
+**Reconciliation rule (amended).** The previous wording required every ruleset edit to be "reconciled into `main-protection.json` in the same PR/LOCK". That is not literally satisfiable: the live ruleset is changed by an out-of-band `PUT` to the GitHub API, and no PR can contain an API mutation, so the doc/export edit and the live edit can never be the same atomic act. The satisfiable form:
+
+1. Perform the live `PUT` **before** merging the PR that updates the export. This ordering is deliberate. PUT-first leaves the repo *understating* the perimeter (the doc claims fewer checks than are enforced) — a conservative error. Merge-first leaves it *overstating* (the doc claims checks that are not enforced) — manufactured assurance, which is the worse failure.
+2. Regenerate and review: `python scripts/ci/check_ruleset_drift.py --write`, then inspect the diff.
+3. Immediately after the merge, `python scripts/ci/check_ruleset_drift.py` must return exit `0`. A non-zero exit is unreconciled drift and must be closed before any further merge.
+
+**Status when the 20-context export was written (2026-07-27).** The widening is not yet live. `gh api repos/CharlesC63/optionsrr/rulesets/16496621` returned the 9 contexts `contract-compat`, `import_linter`, `lock_integrity`, `per_ticker_guard`, `promo_branch_guard`, `pytest`, `registry_guard`, `ship-rule`, `universe_lock`, with `updated_at` `2026-07-13T01:22:47.941-04:00`. All 9 are a subset of the 20 above; the other 11 are the additions the operator must `PUT` **before** this change merges, per step 1. Until that PUT lands, `python scripts/ci/check_ruleset_drift.py` exits `1`, and the only content of the diff it prints is those 11 added contexts — the expected consequence of the PUT-first ordering, not a defect.
+
+Step 3 is an operator action, not CI: `grep -rn check_ruleset_drift .github/` returns nothing, so no workflow runs the drift check. The reason it is not a required PR check is stated in the script itself (`scripts/ci/check_ruleset_drift.py:12-14`): reading a ruleset needs an admin-scoped token the default CI `GITHUB_TOKEN` lacks, so a blocking check would fail closed on every PR for lack of scope.
 
 Other rule facts to preserve when editing the ruleset (do not weaken them): `strict_required_status_checks_policy: true` (branches must be up to date before merge — this is why the registry PR in §4 must be rebased on the approved `main`), `allowed_merge_methods: [squash, rebase]`, and the Admin `RepositoryRole` bypass actor (`bypass_mode: always`) that produces the operator's "Bypassed rule violations" message. The loop credential must never hold that bypass.
 
