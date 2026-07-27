@@ -1,0 +1,150 @@
+# Edge memo — GEN-ivstress-pcs-01
+
+**Written:** 2026-07-17T22:18:23.432128+00:00
+**Correlation id:** CAMP-6b6a0dc05fcd4eca
+**Hypothesis:** H-d2342ed2  ·  **Sleeve:** GEN-ivstress-pcs-01
+**Outcome:** pre_gate
+
+## Executive summary
+The edge proposes: (1) Economic mechanism: When a liquid name's 30d ATM IV sits in the upper tail of its own 1-year distribution (iv_pctile_1y ≥ 70–95), the front of the vol surface is priced off acute, near-dated hedging demand during drawdowns/stress — the … The deterministic gate did not run (the campaign was blocked before it). Per-event Sharpe was -0.006 (95% CI -0.086..0.081) with a max drawdown of 52914.2819. Recommendation: hold for review
+
+## 1. Hypothesis & mechanism
+
+(1) Economic mechanism: When a liquid name's 30d ATM IV sits in the upper tail of its own 1-year distribution (iv_pctile_1y ≥ 70–95), the front of the vol surface is priced off acute, near-dated hedging demand during drawdowns/stress — the variance risk premium at short tenors is widest precisely in these states because protection buyers demand immediacy. Realized volatility over the following 2–4 sessions systematically undershoots what the stressed front IV implies, and spot tends to stabilize or rebound as forced hedging flow abates. Selling defined-risk OTM put spreads at 3–7 DTE monetizes both the elevated conditional credit and the stabilization. (2) Who loses and why they transact anyway: mandate-constrained institutional hedgers — VaR-limit desks, drawdown-covenant funds, structured-product delta hedgers — who MUST buy near-dated puts into stress regardless of price; they knowingly overpay for immediacy because breaching risk limits is costlier to them than the insurance premium. (3) Persistence: this hedging demand is inelastic and recurrent; the counter-position requires selling downside into visible stress, which carries genuine left-tail risk and margin-spiral exposure, so arbitrage capital supplying it is structurally limited — the edge is compensation for insurance provision at stress points, not a pricing error competition removes. (4) Falsifiable prediction: conditional on EOD iv_pctile_1y ≥ threshold, 3–7 DTE put credit verticals (short ~25Δ / long ~10Δ) held to expiry show positive post-cost expectancy clearing LOCK-027 gates (AUC ≥ 0.55, path-IC ≥ 0.04, DSR > 0.95, post-cost Sharpe > 1.0 plus disjoint-OOS delta-1 leg); the mechanism is falsified if conditional realized downside over the hold matches or exceeds the credit-implied breakeven rate — i.e., if high front-IV percentile does NOT predict implied-over-realized richness at short tenor. Known biases documented ex ante, not discovered post hoc: (a) high-IV-percentile states coinciding with scheduled earnings are a contamination channel — earnings-aware features are banned (LOCK-045 OD-A) so no earnings filter is applied; universe includes three index ETFs (SPY/QQQ/IWM) with no earnings channel, and earnings contamination can only hurt, not flatter, the hypothesis; (b) short American-style equity puts carry unmodeled early-assignment risk (engine settles at expiry) — bias documented per SHARED charter; (c) frozen-universe liquidity-momentum bias per P1.4 standing flag. Cost realism: entries at crossed spread with the per-strike liquidity gate at both legs; the conditional credit at upper-tail front IV is the explicit margin intended to clear costs at a 2–4 day/expiry hold; no regime restriction beyond the trigger itself.
+
+## 2. Literature & prior
+
+**Prior strength:** moderate
+
+**Supporting references:**
+- Bollerslev, Tauchen & Zhou 2009 — variance risk premium predicts equity returns; hedgers overpay for volatility insurance
+- Carr & Wu 2009 — variance risk premium is negative (implied exceeds realized) due to insurance demand against downside jumps
+- Gârleanu, Pedersen & Poteshman 2009 — demand pressure from portfolio insurers drives option prices; supply of crash insurance is limited
+- Coval & Shumway 2001 — index put options earn negative returns on average, consistent with insurance premium embedded in volatility
+- Doran, Peterson & Tarrant 2007 — front-month options exhibit higher implied-over-realized volatility spreads than far-dated options
+- Driessen, Maenhout & Vilkov 2009 — individual equity options also earn negative returns, driven by volatility risk premium at short maturities
+- Frazzini & Pedersen 2012 — betting-against-beta strategy; low-risk assets outperform; hedging frictions create premium in volatility-selling
+- Santa-Clara & Saretto 2009 — selling deep out-of-the-money puts is profitable; crash insurance is overpriced relative to realized crash frequency
+- Broadie, Chernov & Johannes 2009 — model-free evidence that variance risk premium is time-varying and elevated during stress periods
+- Bollen & Whaley 2004 — net buying pressure in index options significantly impacts prices independent of fundamentals
+
+**Contradicting references:**
+- Duarte & Jones 2007 — volatility arbitrage strategies can exhibit fragility and severe left-tail risk in crises, eroding risk-adjusted returns
+- Liu & Pan 2003 — variance risk premium may reflect rational pricing of jump risk rather than pure mispricing available for arbitrage
+
+**Nearest published analogs:**
+- Variance risk premium harvesting (Bollerslev et al., Carr & Wu)
+- Put-writing / crash insurance premium strategies (Coval & Shumway, Santa-Clara & Saretto)
+- Demand-based option pricing / limits-to-arbitrage in derivatives (Gârleanu et al.)
+- Volatility term structure exploitation (Doran et al.)
+
+The mechanism is moderately grounded in volatility risk premium literature. Multiple studies document that implied volatility systematically exceeds realized volatility, particularly for short-dated index and equity options, due to inelastic hedging demand from institutional investors facing drawdown constraints, VaR limits, and portfolio insurance mandates. This demand-driven mispricing is well-established especially during stress periods when the front of the volatility surface steepens. The strategy's focus on high IV-percentile regimes and short-tenor put selling aligns with evidence that variance risk premium is time-varying, elevated during stress, and concentrated at short maturities where immediacy demand is strongest. The documented counter-party (mandate-constrained hedgers overpaying for immediacy) matches the demand-pressure mechanisms in Gârleanu et al. and Bollen & Whaley. However, the literature also highlights left-tail fragility and debate over whether premia reflect mispricing versus rational compensation for jump risk, which aligns with the edge's explicit acknowledgment of tail risk and margin-spiral exposure as limiting arbitrage capital. The falsifiable prediction (implied-over-realized richness conditional on high front-IV percentile) is directly testable against the variance risk premium findings.
+
+## 3. Edge spec
+
+| field | value |
+| --- | --- |
+| trigger | iv_surface.iv_pctile_1y >= grid[70.0, 80.0, 90.0, 95.0] |
+| confirmation | (generated edge — no confirmation declared) |
+| structure | put_credit_vertical |
+| stops/targets | Hold to expiry (3-7 DTE nearest expiry ≥ intended 2-4 day hold); no intraperiod stop — engine settles at expiry against RAW underlying close; max loss structurally bounded by vertical width minus credit; early-assignment bias on short American puts documented in mechanism. |
+| sample_target | 800 instances |
+
+## 4. Deterministic gate
+
+The gate did not run (campaign blocked before evaluation).
+
+## 5. Empirical analysis
+
+### 5.1 PnL distribution
+
+| stat | value |
+| --- | --- |
+| mean | -4.2887 |
+| median | 62.9639 |
+| std | 691.8090 |
+| skew | -5.1027 |
+| kurt | 50.4023 |
+| min | -9512.1129 |
+| max | 3155.8377 |
+| p5 | -813.3493 |
+| p95 | 743.9356 |
+
+![Return histogram](./CAMP-6b6a0dc05fcd4eca/return_histogram.png)
+
+### 5.2 Equity curve & drawdown
+
+![Equity curve](./CAMP-6b6a0dc05fcd4eca/equity_curve.png)
+
+![Drawdown](./CAMP-6b6a0dc05fcd4eca/drawdown.png)
+
+| stat | value |
+| --- | --- |
+| max_dd | 52914.2819 |
+| max_dd_duration_days | 2576.0 |
+| recovery_days | n/a |
+
+### 5.3 Per-ticker breakdown
+
+![Per ticker](./CAMP-6b6a0dc05fcd4eca/per_ticker_bar.png)
+
+| ticker | n | mean_pnl | hit_rate | sharpe |
+| --- | --- | --- | --- | --- |
+| GEN-ivstress-pcs-01 | 1227 | -4.2887 | 0.779 | -0.006 |
+
+_Note: CampaignResult carries no per-event ticker label, so this is a single portfolio bucket, not a fabricated per-name split._
+
+### 5.4 IS vs OOS coherence
+
+| stat | value |
+| --- | --- |
+| is_sharpe | -0.006 |
+| oos_sharpe | 0.190 |
+| ratio | -30.638 |
+| sign_agreement | 0.0 |
+
+IS and OOS means DISAGREE in sign — the edge did not hold out of sample, a strong signal of overfit or regime dependence (#113 lesson).
+
+### 5.5 Cost sensitivity
+
+![Cost sensitivity](./CAMP-6b6a0dc05fcd4eca/cost_sensitivity.png)
+
+| cost_multiplier | mean_pnl_after_costs |
+| --- | --- |
+| 0.5 | 26.2705 |
+| 1.0 | -4.2887 |
+| 1.5 | -34.8479 |
+| 2.0 | -65.4071 |
+
+_Cost sensitivity is a sketch: net_pnls already net the baseline cost, so an incremental per-event cost proxy is re-deducted (monotone by construction)._
+
+### 5.6 Capacity sketch
+
+| stat | value |
+| --- | --- |
+| avg_contracts | 1.00 |
+| peak_concurrent | 19.0 |
+| est_capacity_usd | 190000 |
+
+_Capacity is illustrative (no contract/notional data exists in CampaignResult)._
+
+## 6. Sharpe bootstrap CI
+
+95% CI = (-0.0861, -0.0062, 0.0815); n_bootstrap = 1000; method = stationary block, block_size = sqrt(n).
+
+## 7. Nearest cemetery analog
+
+No comparable cemetery entry within similarity threshold.
+
+## 8. Board critique
+
+Board: not requested.
+
+## 9. Calibration & next step
+
+The historical gate above is **necessary, not sufficient**. The forward 800+-instance calibration is the **paper-trading phase** that begins only after advancement to `current_paper`; estimated-vs-realized hit-rate and EV-after-costs are then tracked live (paper) before any human-gated live consideration. Live capital is never reachable from this research loop.
+
+**Next step:** hold for review
+
+---
+*Generated by reports.write_edge_report (PR-REPORT-UPGRADE-036)*
