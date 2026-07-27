@@ -44,11 +44,14 @@ _EXPORT = _REPO / "docs" / "architecture" / "rulesets" / "main-protection.json"
 #: 19 of the 20 workflows declare ``on: pull_request`` with ``branches: [main]``
 #: and ``pytest.yml:3-5`` declares ``pull_request`` with no branch filter — but
 #: 11 of them did not BLOCK a merge, ``secret_scan`` among them. No credential is
-#: known to have slipped through that gap: as of 2026-07-27, every ``secret_scan``
-#: run in repository history had concluded ``success`` (555 runs, zero
-#: non-success), via
+#: known to have slipped through that gap: as of 2026-07-27, ``success`` was the
+#: ONLY conclusion value ``secret_scan`` had ever recorded. No run COUNT is pinned
+#: here, deliberately — the total grows with every PR, so any integer written down
+#: is stale before it is read, and a decayed number inside a CI-enforced file is
+#: exactly how a true claim becomes a false one. Reproduce with
 #: ``gh api repos/CharlesC63/optionsrr/actions/workflows/secret_scan.yml/runs
-#: --paginate --jq '.workflow_runs[].conclusion' | sort | uniq -c``.
+#: --paginate --jq '.workflow_runs[].conclusion' | sort | uniq -c``; the claim is
+#: that the output has exactly one row and that row reads ``success``.
 #:
 #: ``check write_scope against charter`` is INCLUDED here, which is what
 #: discharges LOCK-041 §D3 (:94-98) — it enumerates the required PR check set and
