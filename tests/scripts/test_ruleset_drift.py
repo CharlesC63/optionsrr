@@ -21,17 +21,61 @@ _REPO = Path(__file__).resolve().parents[2]
 _SCRIPT = _REPO / "scripts" / "ci" / "check_ruleset_drift.py"
 _EXPORT = _REPO / "docs" / "architecture" / "rulesets" / "main-protection.json"
 
-#: The 9 required status checks the live ruleset pins (LOCK-041 + the
-#: promo_branch_guard follow-up). Adding/removing one is governance drift.
+#: The 19 required status checks the live ruleset pins. Adding/removing one is
+#: governance drift.
+#:
+#: Widened 9 -> 19 on 2026-07-27 (governance-perimeter remediation, operator
+#: authority granted in-session). Before that, 11 of 20 checks RAN on every PR
+#: but did not block a merge — including ``secret_scan``, so a PR leaking a
+#: credential merged on red. That single fact carries this change.
+#:
+#: DELIBERATELY EXCLUDED, both because a required check that cannot fail is
+#: worse than an absent one — it manufactures assurance:
+#:   * ``evidence_chain`` — evidence_chain.yml carries BOTH
+#:     ``continue-on-error: true`` and ``python scripts/verify_evidence_chain.py
+#:     || true``, so it is structurally incapable of failing on any input. It
+#:     may be added only after those are removed AND it is observed genuinely
+#:     green on real PRs (now possible: the preregs it resolves are committed).
+#:   * ``check write_scope against charter`` (quant_write_scope.yml, job name at
+#:     :14 — NOT the workflow-level ``quant-write-scope`` at :1) — DEFERRED, not
+#:     rejected. quant_write_scope.yml:31 skips any branch not matching
+#:     ``^quant/<id>$``; no ``quant/*`` branch and no ``quants/<id>/charter.yaml``
+#:     exists, so it is green-by-construction on 100% of PRs today. Unlike
+#:     evidence_chain it is population-empty, not structurally unfailable: it
+#:     fails correctly on the input it was written for, and that input has never
+#:     occurred. LOCK-041 §D3 mandates it by name, so this deferral leaves that
+#:     mandate UNMET and is recorded as doctrinal debt. Trigger to require it:
+#:     the first live charter, in the same PR that creates it.
+#:
+#: Honest note on what this set is worth: 13 of the 19 assert against PR content.
+#: Three (registry_guard, trial_manifest_guard, generated_trial_manifest_guard)
+#: authenticate a sole-writer claim by grepping the commit message for a typeable
+#: trailer and never inspect the diff. ``guild_hook`` runs the guild-check unit
+#: tests and never evaluates the PR's own changed paths (LOCK-040 am-003 §A1
+#: states this verbatim), so requiring it does NOT make the swarm firewall bind.
+#: ``ship-rule`` cannot fail until its submitted-evidence gate lands. And
+#: ``bypass_actors`` retains RepositoryRole 5 / ``bypass_mode: always``, so a red
+#: required check converts a silent red into a deliberate, auditable bypass —
+#: it is not a bar on the merger.
 _EXPECTED_CONTEXTS = {
+    "autonomy_test_label_guard",
     "contract-compat",
+    "generated_trial_manifest_guard",
+    "guild_hook",
     "import_linter",
+    "lint-doctrine-numbering",
+    "lint-doctrine-promotion",
+    "lock-ledger-disk-sync",
+    "lock-ratification-completeness",
     "lock_integrity",
+    "lock_manifest_history",
     "per_ticker_guard",
     "promo_branch_guard",
     "pytest",
     "registry_guard",
+    "secret_scan",
     "ship-rule",
+    "trial_manifest_guard",
     "universe_lock",
 }
 
