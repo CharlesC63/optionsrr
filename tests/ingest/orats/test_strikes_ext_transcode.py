@@ -13,6 +13,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -29,7 +30,10 @@ from optionsr.ingest.orats.strikes_ext import (
     LocalInputMissingError,
     LocalOnlyClient,
     LocalOnlyDoctrineError,
+    StageStateError,
     run_derivation,
+    stage_fingerprint,
+    stage_month,
     transform_day_ext,
 )
 from optionsr.ingest.orats.strikes_transcode import SMV_HEADER, read_smv_zip, transform_day
@@ -525,3 +529,427 @@ def test_orphan_partition_refuses_silent_overwrite(tmp_path: Path) -> None:
         )
     assert _EXT_KEY in fake.head_keys, "the existence probe must be unconditional"
     assert fake.objects[_EXT_KEY] == before, "the orphan partition must be untouched"
+
+
+# --------------------------------------------------------------------------
+# Reopen DIRECTION — growth heals, loss is refused (the PR #296 inverse defect)
+# --------------------------------------------------------------------------
+
+
+def _two_day_mirror(mirror: Path) -> dict[dt.date, Path]:
+    """AAA on 2024-01-02 and 2024-01-03 — a complete two-day month."""
+    return _write_mirror(
+        mirror,
+        {
+            dt.date(2024, 1, 2): [_smv_row("AAA", "1/2/2024", "2/16/2024", 95.0)],
+            dt.date(2024, 1, 3): [_smv_row("AAA", "1/3/2024", "2/16/2024", 95.0)],
+        },
+    )
+
+
+def _go(fake: _FakeS3, zip_paths: dict, staging: Path, **kw: object) -> dict[str, int]:
+    return run_derivation(
+        [(2024, 1)],
+        tickers=["AAA"],
+        smv_zip_paths=zip_paths,
+        staging_root=staging,
+        budget=_budget(),
+        client_factory=lambda: fake,
+        bucket=_BUCKET,
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+def _lose_day_two(staging: Path, zip_paths: dict) -> None:
+    """A staged day vanishes and its source zip is no longer mirrored.
+
+    The partial-staging-clear / interrupted-stage / disk-loss shape: the sidecar
+    still LISTS the day, but its parquet is gone, so assemble_month silently
+    drops it from the month table.
+    """
+    staged = staging / "2024-01" / "day_20240103.parquet"
+    assert staged.exists()
+    staged.unlink()
+    del zip_paths[dt.date(2024, 1, 3)]
+
+
+def test_lost_staged_day_refuses_republish(tmp_path: Path) -> None:
+    """A republish that DROPS trading days may not overwrite its partition.
+
+    Regression (the inverse of test_healed_day_republishes_on_resume): the
+    reopen authorisation keyed on `stage_fingerprint`, a one-way hash of the
+    staged-day SET — so it moved identically whether a day ARRIVED or VANISHED.
+    A partial staging clear therefore republished a complete month MISSING a
+    trading day, at an UNCHANGED derivation_version, exit 0, WARNING only —
+    breaching the same am-005 A1 1:1-join rail PR #296 set out to protect.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _two_day_mirror(mirror)
+
+    _go(fake, zip_paths, staging)
+    before = fake.objects[_EXT_KEY]
+    assert _trade_dates(before) == ["2024-01-02", "2024-01-03"]
+
+    _lose_day_two(staging, zip_paths)
+    fake.put_keys.clear()
+    with pytest.raises(DerivationVersionError, match="would DROP 1 trading day"):
+        _go(fake, zip_paths, staging)
+
+    assert fake.objects[_EXT_KEY] == before, "the complete partition must be untouched"
+    assert fake.put_keys == [], "nothing is written on the way to the refusal"
+
+
+def test_day_loss_is_refused_even_with_no_manifest_row(tmp_path: Path) -> None:
+    """The day-loss guard still binds in the R4-HALT orphan state.
+
+    A partition published but never merged into the coverage manifest has no
+    recorded n_days to compare against. The guard must not quietly lapse there:
+    the orphan refusal takes over, so the shortened republish is still refused.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _two_day_mirror(mirror)
+    _go(fake, zip_paths, staging)
+    before = fake.objects[_EXT_KEY]
+
+    fake.objects.pop(STRIKES_EXT_MANIFEST_KEY)  # the HALT: manifest row never landed
+    (staging / "AAA.json").unlink()  # ...and the local done record went with the cache
+    _lose_day_two(staging, zip_paths)
+
+    with pytest.raises(DerivationVersionError, match="NO coverage-"):
+        _go(fake, zip_paths, staging)
+    assert fake.objects[_EXT_KEY] == before
+
+
+def test_day_loss_is_refused_from_the_local_record_when_the_manifest_is_behind(
+    tmp_path: Path,
+) -> None:
+    """With the manifest row lost but the done record intact, the guard still binds.
+
+    merge_universe_manifest runs every `merge_every` tickers, so the manifest
+    legitimately lags the partitions. The day-count floor must therefore also be
+    readable from the per-ticker done record, or the guard lapses in exactly the
+    window an R4 HALT leaves behind.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _two_day_mirror(mirror)
+    _go(fake, zip_paths, staging)
+    before = fake.objects[_EXT_KEY]
+
+    fake.objects.pop(STRIKES_EXT_MANIFEST_KEY)  # manifest behind; done record survives
+    _lose_day_two(staging, zip_paths)
+
+    with pytest.raises(DerivationVersionError, match="would DROP 1 trading day"):
+        _go(fake, zip_paths, staging)
+    assert fake.objects[_EXT_KEY] == before
+
+
+def test_day_loss_is_refused_per_ticker_when_the_month_grows(tmp_path: Path) -> None:
+    """One ticker losing a day is refused even as the MONTH gains one.
+
+    The authorisation is per PARTITION, not per month: a month-level staged-day
+    superset says nothing about whether ticker T kept its trade dates. Here a
+    new day arrives carrying only AAA while a re-staged day drops BBB — the
+    month's day set strictly grows, yet BBB's partition would lose a day.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    d1, d2, d3 = dt.date(2024, 1, 2), dt.date(2024, 1, 3), dt.date(2024, 1, 4)
+    both = [
+        _smv_row("AAA", "1/2/2024", "2/16/2024", 95.0),
+        _smv_row("BBB", "1/2/2024", "2/16/2024", 95.0),
+    ]
+    zip_paths = _write_mirror(
+        mirror,
+        {
+            d1: both,
+            d2: [
+                _smv_row("AAA", "1/3/2024", "2/16/2024", 95.0),
+                _smv_row("BBB", "1/3/2024", "2/16/2024", 95.0),
+            ],
+        },
+    )
+
+    def go() -> dict[str, int]:
+        return run_derivation(
+            [(2024, 1)],
+            tickers=["AAA", "BBB"],
+            smv_zip_paths=zip_paths,
+            staging_root=staging,
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+
+    go()
+    bbb_key = MonthPartition("BBB", "strikes_ext", 2024, 1).s3_key("historical")
+    assert _trade_dates(fake.objects[bbb_key]) == ["2024-01-02", "2024-01-03"]
+
+    # Day 2 is re-issued WITHOUT BBB, and a brand-new day 4 arrives with AAA
+    # only: the month's day KEY set grows 2 -> 3 while BBB drops to one day.
+    (staging / "2024-01" / "day_20240103.parquet").unlink()
+    zip_paths[d2].write_bytes(_smv_zip_bytes([_smv_row("AAA", "1/3/2024", "2/16/2024", 95.0)]))
+    zip_paths.update(_write_mirror(mirror, {d3: [_smv_row("AAA", "1/4/2024", "2/16/2024", 95.0)]}))
+
+    with pytest.raises(DerivationVersionError, match="would DROP 1 trading day"):
+        go()
+    assert _trade_dates(fake.objects[bbb_key]) == ["2024-01-02", "2024-01-03"]
+
+
+def test_lost_staged_day_publishes_under_an_explicit_version_bump(tmp_path: Path) -> None:
+    """The day-loss refusal is a version-bump gate, not a dead end.
+
+    A vendor that genuinely withdraws a day is an explicit, logged
+    re-derivation (R3') — exactly what --derivation-version exists for.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _two_day_mirror(mirror)
+    _go(fake, zip_paths, staging)
+    _lose_day_two(staging, zip_paths)
+
+    totals = _go(fake, zip_paths, staging, derivation_version=2)
+    assert totals["published"] == 1
+    assert _trade_dates(fake.objects[_EXT_KEY]) == ["2024-01-02"]
+    uni = pd.read_parquet(io.BytesIO(fake.objects[STRIKES_EXT_MANIFEST_KEY]))
+    assert uni.loc[uni["ticker"] == "AAA", "derivation_version"].tolist() == [2]
+
+
+def test_restated_day_bytes_need_a_version_bump(tmp_path: Path) -> None:
+    """Same day SET, different staged bytes, is a re-derivation — not a heal.
+
+    The reopen path exists to complete an under-complete month. A vendor
+    RESTATEMENT of a day already published changes no day key, so it must fall
+    through to the ordinary R3' version demand rather than ride the reopen
+    authorisation to a silent same-version overwrite.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _two_day_mirror(mirror)
+    _go(fake, zip_paths, staging)
+    before = fake.objects[_EXT_KEY]
+
+    # The vendor re-issues day 2 with a corrected value; the operator clears the
+    # stale staged day so it re-stages from the corrected zip.
+    (staging / "2024-01" / "day_20240103.parquet").unlink()
+    zip_paths[dt.date(2024, 1, 3)].write_bytes(
+        _smv_zip_bytes([_smv_row("AAA", "1/3/2024", "2/16/2024", 95.0, smooth_smv_vol=0.99)])
+    )
+
+    with pytest.raises(DerivationVersionError, match="vendor restatement, not a heal"):
+        _go(fake, zip_paths, staging)
+    assert fake.objects[_EXT_KEY] == before
+
+
+def test_growth_does_not_launder_a_concurrent_restatement(tmp_path: Path) -> None:
+    """A gained day carries a same-run restatement of a retained day with it.
+
+    This is the documented limit of an n_days-based authorisation: it proves no
+    trading day was lost, not that the retained days are unchanged. The rail is
+    that the overwrite is LOGGED with both counts, never that it is prevented.
+    Pinned as a test so the limitation cannot regress into a silent surprise.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    d1, d2 = dt.date(2024, 1, 2), dt.date(2024, 1, 3)
+    zip_paths = _write_mirror(mirror, {d1: [_smv_row("AAA", "1/2/2024", "2/16/2024", 95.0)]})
+    _go(fake, zip_paths, staging)
+    assert _trade_dates(fake.objects[_EXT_KEY]) == ["2024-01-02"]
+
+    # Day 1 is restated AND day 2 arrives, in the same pass.
+    (staging / "2024-01" / "day_20240102.parquet").unlink()
+    zip_paths[d1].write_bytes(
+        _smv_zip_bytes([_smv_row("AAA", "1/2/2024", "2/16/2024", 95.0, smooth_smv_vol=0.99)])
+    )
+    zip_paths.update(_write_mirror(mirror, {d2: [_smv_row("AAA", "1/3/2024", "2/16/2024", 95.0)]}))
+
+    totals = _go(fake, zip_paths, staging)
+    assert totals["published"] == 1
+    got = pd.read_parquet(io.BytesIO(fake.objects[_EXT_KEY]))
+    assert _trade_dates(fake.objects[_EXT_KEY]) == ["2024-01-02", "2024-01-03"]
+    day1 = got[pd.to_datetime(got["trade_date"]).dt.date == dt.date(2024, 1, 2)]
+    assert day1["smooth_smv_vol"].tolist() == pytest.approx(
+        [0.99] * len(day1)
+    ), "the restated day rode in on the growth — documented, and logged with both counts"
+
+
+def test_stale_month_does_not_reopen_untouched_tickers(tmp_path: Path) -> None:
+    """A stale month reopens only the tickers that month actually carries.
+
+    `stale_months` was tested as a non-empty SET, so one changed month
+    suppressed the resume fast path for the ENTIRE roster — every ticker paying
+    a HEAD on every month in the window for a change that reached one of them.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    d_jan, d_feb, d_feb2 = dt.date(2024, 1, 2), dt.date(2024, 2, 1), dt.date(2024, 2, 2)
+    zip_paths = _write_mirror(
+        mirror,
+        {
+            # January carries BOTH tickers; February carries AAA only.
+            d_jan: [
+                _smv_row("AAA", "1/2/2024", "2/16/2024", 95.0),
+                _smv_row("BBB", "1/2/2024", "2/16/2024", 95.0),
+            ],
+            d_feb: [_smv_row("AAA", "2/1/2024", "3/15/2024", 95.0)],
+        },
+    )
+
+    def go() -> dict[str, int]:
+        return run_derivation(
+            [(2024, 1), (2024, 2)],
+            tickers=["AAA", "BBB"],
+            smv_zip_paths=zip_paths,
+            staging_root=staging,
+            budget=_budget(),
+            client_factory=lambda: fake,
+            bucket=_BUCKET,
+        )
+
+    go()
+    # A brand-new February day arrives — AAA only. February goes stale; January
+    # does not, and BBB has no February rows at all.
+    zip_paths.update(
+        _write_mirror(mirror, {d_feb2: [_smv_row("AAA", "2/2/2024", "3/15/2024", 95.0)]})
+    )
+    totals = go()
+
+    assert totals["skipped_done"] == 1, "BBB touches no stale month — it must keep the fast path"
+    assert totals["published"] == 1, "only AAA's February partition changed"
+    assert totals["byte_identical"] == 1, "AAA's January partition reopens and resolves identical"
+
+
+def test_corrupt_stage_state_fails_loud(tmp_path: Path) -> None:
+    """An unreadable reopen watermark HALTs; it never reads as 'no prior pass'.
+
+    Returning {} on a corrupt watermark made every month look unchanged, so
+    every already-complete ticker took the skip fast path AND the run then
+    re-advanced the watermark over the damage — silently converting a truncated
+    staging directory into "everything current".
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _two_day_mirror(mirror)
+    _go(fake, zip_paths, staging)
+
+    state = staging / "_stage_state.json"
+    original = state.read_text()
+    state.write_text('{"fingerprints": {"2024-01": ')  # truncated mid-write
+    fake.put_keys.clear()
+    with pytest.raises(StageStateError, match="unreadable"):
+        _go(fake, zip_paths, staging)
+    assert fake.put_keys == [], "the watermark is read before any S3 work"
+    assert state.read_text() != original, "sanity: the corruption is what was read"
+
+
+def test_narrow_rerun_preserves_the_watermark_for_other_months(tmp_path: Path) -> None:
+    """A one-month re-run must not erase the watermark for months it never saw.
+
+    save_stage_state replaced the whole file with the current window's
+    fingerprints, so a narrow re-run left every other month with no comparable
+    prior pass — and a month with no prior day set can no longer be direction-
+    checked at all.
+    """
+    fake = _FakeS3()
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _write_mirror(
+        mirror,
+        {
+            dt.date(2024, 1, 2): [_smv_row("AAA", "1/2/2024", "2/16/2024", 95.0)],
+            dt.date(2024, 2, 1): [_smv_row("AAA", "2/1/2024", "3/15/2024", 95.0)],
+        },
+    )
+    run_derivation(
+        [(2024, 1), (2024, 2)],
+        tickers=["AAA"],
+        smv_zip_paths=zip_paths,
+        staging_root=staging,
+        budget=_budget(),
+        client_factory=lambda: fake,
+        bucket=_BUCKET,
+    )
+    _go(fake, zip_paths, staging)  # narrow re-run: January only
+
+    state = json.loads((staging / "_stage_state.json").read_text())
+    assert "2024-02" in state["fingerprints"], "February's fingerprint survived"
+    assert state["fingerprints"]["2024-02"] != "", "and it is a real fingerprint, not a blank"
+
+
+# --------------------------------------------------------------------------
+# stage_fingerprint / stage_day_set unit contracts
+# --------------------------------------------------------------------------
+
+
+_FIXED_MTIME_NS = 1_700_000_000_000_000_000
+
+
+def _hand_stage(staging: Path, month: str, days: dict[str, bytes], *, digest: bool = True) -> None:
+    """Write a minimal staged month by hand: {day_key: staged file bytes}.
+
+    Every staged file is stamped with the SAME mtime so a fingerprint
+    comparison across two hand-staged dirs isolates CONTENT — otherwise the
+    mtime term alone would separate them and the assertion would pass for the
+    wrong reason.
+    """
+    d = staging / month
+    d.mkdir(parents=True, exist_ok=True)
+    entries: dict[str, dict[str, object]] = {}
+    for day_key, blob in days.items():
+        name = f"day_{day_key.replace('-', '')}.parquet"
+        (d / name).write_bytes(blob)
+        os.utime(d / name, ns=(_FIXED_MTIME_NS, _FIXED_MTIME_NS))
+        entries[day_key] = {"file": name, "rows": 2, "smv_header_version": 2}
+        if digest:
+            entries[day_key]["sha256"] = hashlib.sha256(blob).hexdigest()
+    (d / "sidecar.json").write_text(
+        json.dumps({"month": month, "days_staged": entries, "days_failed": {}, "assembled": True})
+    )
+
+
+def test_stage_fingerprint_is_content_addressed(tmp_path: Path) -> None:
+    """Equal rows + header + SIZE with different BYTES must not collide.
+
+    The fingerprint hashed `day_key:rows:smv_header_version:size` — no content
+    digest at all — so a same-shape, same-length rewrite produced an IDENTICAL
+    fingerprint and the month never reopened.
+    """
+    a, b = tmp_path / "a", tmp_path / "b"
+    _hand_stage(a, "2024-01", {"2024-01-02": b"AAAAAAAA"})
+    _hand_stage(b, "2024-01", {"2024-01-02": b"BBBBBBBB"})  # same length, different bytes
+    assert (a / "2024-01" / "day_20240102.parquet").stat().st_size == (
+        b / "2024-01" / "day_20240102.parquet"
+    ).stat().st_size
+    assert stage_fingerprint(2024, 1, staging_root=a) != stage_fingerprint(
+        2024, 1, staging_root=b
+    ), "a same-rows/same-header/same-size rewrite must move the fingerprint"
+
+
+def test_stage_fingerprint_hashes_legacy_sidecars_on_demand(tmp_path: Path) -> None:
+    """A sidecar staged before digests were recorded is hashed, not trusted."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    _hand_stage(a, "2024-01", {"2024-01-02": b"AAAAAAAA"}, digest=False)
+    _hand_stage(b, "2024-01", {"2024-01-02": b"BBBBBBBB"}, digest=False)
+    assert stage_fingerprint(2024, 1, staging_root=a) != stage_fingerprint(2024, 1, staging_root=b)
+
+
+def test_stage_month_backfills_a_missing_digest_once(tmp_path: Path) -> None:
+    """A pre-digest staged day is repaired in the sidecar, not re-hashed forever.
+
+    stage_fingerprint falls back to hashing such a file on demand. If nothing
+    ever writes the digest back, that fallback is permanent — the opposite of
+    the O(1)-per-day contract the docstring states.
+    """
+    mirror, staging = tmp_path / "mirror", tmp_path / "stage"
+    zip_paths = _write_mirror(mirror, _one_day_fixture())
+    stage_month(2024, 1, zip_paths=zip_paths, staging_root=staging)
+
+    sidecar_path = staging / "2024-01" / "sidecar.json"
+    sidecar = json.loads(sidecar_path.read_text())
+    del sidecar["days_staged"]["2024-01-02"]["sha256"]  # simulate a pre-change sidecar
+    sidecar_path.write_text(json.dumps(sidecar))
+
+    stage_month(2024, 1, zip_paths=zip_paths, staging_root=staging)
+    repaired = json.loads(sidecar_path.read_text())
+    assert "sha256" in repaired["days_staged"]["2024-01-02"], "the digest is backfilled in place"

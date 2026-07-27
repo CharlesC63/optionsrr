@@ -152,7 +152,15 @@ datasets:
     # strikes_ext is a separate MonthPartition source -> disjoint prefix). Versioned-
     # derived: derivation_version lives in the coverage manifest
     # orats/_manifests/strikes_ext_universe.parquet; re-derivation only via an
-    # explicit --derivation-version bump (R3', never a silent overwrite).
+    # explicit --derivation-version bump (R3', never a silent overwrite). ONE
+    # bounded exception, the REOPEN: a republish carrying strictly MORE trading
+    # days than the manifest's recorded n_days for that partition completes an
+    # under-complete partition (a healed vendor day, or a top-up day zip) rather
+    # than re-deriving it, so it lands at the same version with a WARNING. Equal
+    # day counts with different bytes is a restatement and still demands a bump;
+    # FEWER days is refused outright. The n_days floor is read per partition
+    # from the manifest, with the per-ticker done record as fallback while the
+    # manifest lags.
     provenance: >-
       recovered from the LOCAL raw ORATS SMV bulk mirror orats/smv_strikes/**
       by scripts/ingest/derive_strikes_ext.py (writer
