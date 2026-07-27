@@ -411,6 +411,39 @@ def test_version_downgrade_is_refused(tmp_path: Path) -> None:
         _run(fake, lake, tmp_path / "staging2", derivation_version=1)
 
 
+def test_orphan_partition_refuses_silent_overwrite(tmp_path: Path) -> None:
+    """A partition in S3 with NO coverage-manifest row is never blind-overwritten.
+
+    Regression: the R3' existence probe was gated on ``if recorded is not None``,
+    so the exact state an R4 budget HALT produces — partition PUT, coverage
+    manifest not yet merged (``merge_universe_manifest`` runs only every
+    ``merge_every`` tickers and once at the end) — let a later run overwrite
+    different bytes at an UNCHANGED derivation_version, with no head_object and
+    no log line. ``iv_surface_v2`` imports this same ``_publish_partition``, so
+    this guards both.
+    """
+    lake = tmp_path / "lake"
+    _write_strikes_partition(lake, "AAA", 2024, 1, _standard_month("AAA"))
+    fake = _FakeS3()
+    _run(fake, lake, tmp_path / "staging1")
+    data_key = MonthPartition("AAA", "iv_surface", 2024, 1).s3_key("historical")
+    before = fake.objects[data_key]
+
+    # Simulate the HALT: the partition is live, the manifest row never landed.
+    del fake.objects[IV_SURFACE_MANIFEST_KEY]
+
+    # Different source bytes, fresh staging, SAME derivation_version.
+    changed = _standard_month("AAA")
+    changed["mid_iv"] = changed["mid_iv"] + 0.01
+    _write_strikes_partition(lake, "AAA", 2024, 1, changed)
+
+    fake.head_keys.clear()
+    with pytest.raises(DerivationVersionError, match="NO coverage-"):
+        _run(fake, lake, tmp_path / "staging2")
+    assert data_key in fake.head_keys, "the existence probe must be unconditional"
+    assert fake.objects[data_key] == before, "the orphan partition must be untouched"
+
+
 def test_local_mirror_writes_reader_layout_and_load_iv_roundtrip(tmp_path: Path) -> None:
     from datetime import date
 

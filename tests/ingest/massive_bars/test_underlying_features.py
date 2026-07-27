@@ -630,6 +630,39 @@ def test_run_derivation_publishes_partitions_and_manifest(tmp_path: Path) -> Non
     assert uni.set_index("ticker")["n_days"].to_dict() == {"AAA": 23, "SPY": 23}
 
 
+def test_orphan_partition_refuses_silent_overwrite(tmp_path: Path) -> None:
+    """A partition in S3 with NO coverage-manifest row is never blind-overwritten.
+
+    Regression: the R3' existence probe was gated on ``if recorded is not None``,
+    so the exact state an R4 budget HALT produces — partition PUT, coverage
+    manifest not yet merged — let a later run overwrite different bytes at an
+    UNCHANGED derivation_version, with no head_object and no log line.
+
+    This job is the one that ACTUALLY took that HALT in production (LOCK-048
+    am-003: 2026-07-17, 100,001/100,000 requests), and its
+    ``dollar_vol_pctile_21d`` is cross-sectional over the run roster — so a
+    resume with a different roster genuinely produces different bytes.
+    """
+    bars, staging = tmp_path / "bars", tmp_path / "staging1"
+    dates = _standard_lake(bars)
+    fake = _FakeS3()
+    _run(fake, bars, staging)
+    data_key = MonthPartition("AAA", "underlying_features", 2024, 1).s3_key("historical")
+    before = fake.objects[data_key]
+
+    # Simulate the HALT: partitions are live, the manifest row never landed.
+    del fake.objects[UNDERLYING_FEATURES_MANIFEST_KEY]
+
+    # Different source bytes, fresh staging, SAME derivation_version.
+    _write_bars(bars, "AAA", dates, 100.0 * 1.02 ** np.arange(len(dates)), 1_000.0)
+
+    fake.head_keys.clear()
+    with pytest.raises(DerivationVersionError, match="NO coverage-"):
+        _run(fake, bars, tmp_path / "staging2")
+    assert data_key in fake.head_keys, "the existence probe must be unconditional"
+    assert fake.objects[data_key] == before, "the orphan partition must be untouched"
+
+
 def test_split_adjustment_flows_through_ret_21d(tmp_path: Path) -> None:
     """A 2:1 split with raw closes 100 -> 50: the adjusted series is flat, so
     ret_21d across the split is exactly 0 (no fake -50% crash)."""

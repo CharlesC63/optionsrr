@@ -520,40 +520,55 @@ def _publish_partition(
     recorded = recorded_versions.get(key3)
     status = "published"
 
-    if recorded is not None:
-        if recorded > derivation_version:
-            raise DerivationVersionError(
-                f"{data_key}: manifest records derivation_version={recorded} > requested "
-                f"{derivation_version} — refusing to downgrade a re-derived partition (R3')."
+    if recorded is not None and recorded > derivation_version:
+        raise DerivationVersionError(
+            f"{data_key}: manifest records derivation_version={recorded} > requested "
+            f"{derivation_version} — refusing to downgrade a re-derived partition (R3')."
+        )
+
+    # The existence probe is UNCONDITIONAL. It must not depend on a coverage-
+    # manifest row: merge_universe_manifest runs only every `merge_every`
+    # tickers and once at the end, so an R4 budget HALT (the designed failure
+    # mode) or a crash leaves partitions in S3 with NO manifest row. Gating the
+    # probe on `recorded is not None` made that orphan state a silent
+    # blind-overwrite of different bytes at an unchanged derivation_version —
+    # exactly what R3' forbids.
+    budget.charge(requests=1)
+    try:
+        head = client.head_object(Bucket=bucket, Key=data_key)
+    except Exception as exc:
+        if not _is_missing_key_error(exc):
+            raise
+        head = None
+    if head is not None:
+        etag = str(head.get("ETag", "")).strip('"')
+        # put_object writes always carry the plain-MD5 ETag; an
+        # unverifiable (multipart) ETag is treated as "differs" — the safe
+        # direction under R3'.
+        if etag == hashlib.md5(blob).hexdigest():
+            status = "byte_identical"
+        elif recorded is not None and derivation_version > recorded:
+            logger.warning(
+                "iv_surface: RE-DERIVING %s v%d -> v%d (bytes differ; explicit "
+                "version bump authorises the overwrite)",
+                data_key,
+                recorded,
+                derivation_version,
             )
-        budget.charge(requests=1)
-        try:
-            head = client.head_object(Bucket=bucket, Key=data_key)
-        except Exception as exc:
-            if not _is_missing_key_error(exc):
-                raise
-            head = None
-        if head is not None:
-            etag = str(head.get("ETag", "")).strip('"')
-            # put_object writes always carry the plain-MD5 ETag; an
-            # unverifiable (multipart) ETag is treated as "differs" — the safe
-            # direction under R3'.
-            if etag == hashlib.md5(blob).hexdigest():
-                status = "byte_identical"
-            elif derivation_version > recorded:
-                logger.warning(
-                    "iv_surface: RE-DERIVING %s v%d -> v%d (bytes differ; explicit "
-                    "version bump authorises the overwrite)",
-                    data_key,
-                    recorded,
-                    derivation_version,
-                )
-            else:
-                raise DerivationVersionError(
-                    f"{data_key}: exists with different bytes at derivation_version="
-                    f"{recorded}; overwriting requires --derivation-version > {recorded} "
-                    f"(R3' — re-derivation is an explicit, logged event, never silent)."
-                )
+        elif recorded is None:
+            raise DerivationVersionError(
+                f"{data_key}: exists in S3 with different bytes but carries NO coverage-"
+                f"manifest row (an orphan from a halted or crashed run). Refusing to "
+                f"overwrite silently at derivation_version={derivation_version}; re-run "
+                f"with --derivation-version > {derivation_version} to authorise it "
+                f"explicitly (R3')."
+            )
+        else:
+            raise DerivationVersionError(
+                f"{data_key}: exists with different bytes at derivation_version="
+                f"{recorded}; overwriting requires --derivation-version > {recorded} "
+                f"(R3' — re-derivation is an explicit, logged event, never silent)."
+            )
 
     if status == "published":
         man_blob = manifest.to_json().encode()
