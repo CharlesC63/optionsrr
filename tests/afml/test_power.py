@@ -2,15 +2,20 @@
 
 Two kinds of numeric pin live here and they are NOT interchangeable.
 
-*Analytic pins.* ``TestMinBtlYears`` and ``TestMaxConfigurations`` never call
-``delta1_oos_verdict``. Every number they assert derives from
-``minbtl.false_strategy_min_backtest_length``, which is a closed form
-(``minbtl.py:143-149``: Euler-Mascheroni plus two ``norm.ppf`` calls, squared
-and scaled). They ARE analytic predictions and are pinned as such.
+*Analytic and structural pins.* ``TestMinBtlYears``, ``TestMaxConfigurations``,
+``TestSyntheticEventTimes`` and ``TestBindingLeg`` never call
+``delta1_oos_verdict``. The first two derive every number they assert from
+``minbtl.false_strategy_min_backtest_length``, a closed form (Euler-Mascheroni
+plus two ``norm.ppf`` calls, squared and scaled); the other two pin the
+harness's own arithmetic — event spacing and which leg binds. They are
+predictions about the harness, not measurements of the gate, and are pinned as
+such.
 
-*Measured pins.* Every other class drives the REAL gate
-(``optionsr.lib.afml.gates.delta1_oos_verdict``) through the harness; its
-numbers were produced by running it.
+*Measured pins.* The remaining classes drive the REAL gate
+(``optionsr.lib.afml.gates.delta1_oos_verdict``) through the harness, and their
+numbers were produced by running it. An earlier revision of this docstring
+claimed "every other class" does so; that was false for the four named above,
+which is why they are now listed by name rather than by exclusion.
 
 ``TestGoldenPowerProfile`` is what makes "these tests break when the gate's
 power profile moves" true rather than decorative. It pins the published power
@@ -24,6 +29,7 @@ blind to such a change could not serve that requirement.
 from __future__ import annotations
 
 from itertools import pairwise
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -727,3 +733,82 @@ class TestTableAndCli:
         for parts in rows:
             assert float(parts[4]) == pytest.approx(60.0, abs=0.1)  # epy column
         assert "events/year TARGETED at 60.00" in out
+
+
+class TestPowerTableThreadsEachRowsOwnParameters:
+    """Every ``PowerRow`` field must come from THAT row's parameters.
+
+    ``power_table`` calls ``power_at`` and ``minimum_detectable_sharpe`` once per
+    row. Each call takes ``n_trials``, ``n_events`` and ``span_years``, and every
+    one of those is an opportunity to pass a constant — or the wrong row's value —
+    instead of threading the row's own. A mutation audit found ten such mutants
+    surviving the rest of this file: e.g. ``span_years=span_years -> 1.0``,
+    ``n_trials=n_trials -> 1``, ``n_events=n_events -> 250``. They survived because
+    the DEFAULT grid contains exactly those values, so a row computed at the
+    default point cannot tell a threaded argument from a hardcoded one.
+
+    These tests therefore evaluate AWAY from every default: a span that is not
+    1.0, an event count that is not 250, and a trials grid that does not contain
+    1. Each published field is compared against a direct call made with that
+    row's own values, so any substitution changes one side and not the other.
+    """
+
+    # Deliberately none of power_table's defaults.
+    _SPAN = 2.5
+    _N_EVENTS = 400
+    _GRID = (2, 4)
+    _KW: ClassVar[dict[str, float | int]] = {
+        "n_draws": 40,
+        "seed": 4242,
+        "target_power": 0.80,
+        "ref_sharpe": 1.5,
+    }
+
+    def _rows(self):
+        return power_table(self._GRID, n_events=self._N_EVENTS, span_years=self._SPAN, **self._KW)
+
+    def test_published_power_columns_recompute_from_the_rows_own_values(self) -> None:
+        for row in self._rows():
+            direct_ref = power_at(
+                self._KW["ref_sharpe"],
+                n_events=row.n_events,
+                n_trials=row.n_trials,
+                span_years=row.span_years,
+                n_draws=self._KW["n_draws"],
+                seed=self._KW["seed"],
+            )
+            direct_fpr = power_at(
+                0.0,
+                n_events=row.n_events,
+                n_trials=row.n_trials,
+                span_years=row.span_years,
+                n_draws=self._KW["n_draws"],
+                seed=self._KW["seed"],
+            )
+            assert row.power_at_ref_sharpe == direct_ref, f"pow@ref not threaded (N={row.n_trials})"
+            assert row.false_positive_rate == direct_fpr, f"FPR@0 not threaded (N={row.n_trials})"
+
+    def test_min_detectable_sharpe_recomputes_from_the_rows_own_values(self) -> None:
+        for row in self._rows():
+            direct = minimum_detectable_sharpe(
+                n_events=row.n_events,
+                n_trials=row.n_trials,
+                span_years=row.span_years,
+                target_power=self._KW["target_power"],
+                n_draws=self._KW["n_draws"],
+                seed=self._KW["seed"],
+            )
+            assert row.min_detectable_sharpe == direct, f"MDS not threaded (N={row.n_trials})"
+
+    def test_the_grid_argument_reaches_the_rows(self) -> None:
+        rows = self._rows()
+        assert tuple(r.n_trials for r in rows) == self._GRID
+        for row in rows:
+            assert row.n_events == self._N_EVENTS
+            assert row.span_years == self._SPAN
+
+    def test_rows_at_different_n_trials_are_actually_different(self) -> None:
+        """Guards the whole class: if every row were computed at one fixed
+        n_trials, the assertions above would still pass vacuously."""
+        rows = self._rows()
+        assert rows[0].min_btl_years != rows[1].min_btl_years
