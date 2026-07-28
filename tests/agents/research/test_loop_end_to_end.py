@@ -107,6 +107,7 @@ import pytest
 
 from optionsr.agents.research.controls import SafetyControls
 from optionsr.agents.research.loop import LoopConfig, run_cycle
+from optionsr.agents.research.spend_ledger import LlmSpendLedger
 from optionsr.agents.research.types import (
     BoardVerdict,
     CampaignCell,
@@ -322,6 +323,15 @@ def _config(
             kill_file=tmp_path / "KILL",
             promotion_cap=5,
             cap_state_file=tmp_path / "cap.json",
+            # HERMETICITY: SafetyControls falls back to
+            # ``LlmSpendLedger(resolve_spend_ledger_path())`` when this is None
+            # (``controls.py`` — the ``self.llm_spend_ledger or ...`` line in the
+            # monthly-status helper), which reads a LIVE runtime path. That is
+            # the same coupling PR #310 removed from the loop-cycle drivers for
+            # the KILL file: a real spend history could halt this suite for a
+            # reason unrelated to anything under test. Pin an empty ledger under
+            # tmp_path so the budget rail is exercised, not inherited.
+            llm_spend_ledger=LlmSpendLedger(tmp_path / "llm_spend_ledger.jsonl"),
         ),
         backlog=[campaign.sleeve_id],
         prereg_dir=tmp_path / "prereg",
