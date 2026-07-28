@@ -88,6 +88,18 @@ def _arm(monkeypatch, mod: ModuleType) -> None:
     monkeypatch.setattr(mod, "_checkout_preflight_reason", lambda: None)
     monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
     monkeypatch.setattr(mod, "_route_rejected_promotions", lambda: None)
+    # HERMETICITY: `_KILL_FILE = _RESEARCH_DIR / "KILL"` resolves against the
+    # REAL repo, so an armed driver reads the operator's live pause flag. While
+    # the research loop is hard-paused (LOCK-049 D2.2) that file is present and
+    # the tick bails at "not running this tick -- kill file present", before any
+    # behaviour under test. Point it at a guaranteed-absent path.
+    #
+    # PATH only, never semantics: the kill-file contract is covered against
+    # explicitly-constructed SafetyControls in
+    # tests/agents/research/test_controls.py. Deliberately not an environment
+    # override on the production module — an env var able to move the kill-file
+    # path would be a pause-bypass vector, and the pause is ratified.
+    monkeypatch.setattr(mod, "_KILL_FILE", _REPO / ".pytest-absent" / "KILL")
 
 
 def _patch_run_cycle(monkeypatch, outcome: _FakeCycleOutcome) -> None:

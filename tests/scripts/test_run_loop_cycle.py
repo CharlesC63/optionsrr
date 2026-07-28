@@ -37,7 +37,7 @@ def _load() -> ModuleType:
 
 
 @pytest.fixture(autouse=True)
-def _pin_dry_guard_to_run(monkeypatch) -> None:
+def _pin_dry_guard_to_run(monkeypatch, tmp_path: Path) -> None:
     """Pin the mine-until-dry guard to a deterministic RUN for every ``_load()``.
 
     Tests in THIS module drive ``main()`` past the cycle flock to exercise the
@@ -73,6 +73,21 @@ def _pin_dry_guard_to_run(monkeypatch) -> None:
             baseline="test-pinned",
         )
         mod._checkout_preflight_reason = lambda: None  # type: ignore[attr-defined]
+        # HERMETICITY: `_KILL_FILE = _RESEARCH_DIR / "KILL"` in the script under
+        # test resolves against the REAL repo, so these drivers read the
+        # operator's live pause flag. While the research loop is hard-paused
+        # (LOCK-049 D2.2) that file is present, and every test here bails out at
+        # "not running this tick -- kill file present" — failing for a reason
+        # with nothing to do with the behaviour under test. Point it at a
+        # guaranteed-absent path instead.
+        #
+        # This redirects the PATH only, never the semantics: the kill-file
+        # contract is covered where it belongs, against explicitly-constructed
+        # SafetyControls (tests/agents/research/test_controls.py). Deliberately
+        # NOT an environment override on the production module — an env var that
+        # can move the kill-file path is a pause-bypass vector, and the pause is
+        # ratified.
+        mod._KILL_FILE = tmp_path / "absent" / "KILL"  # type: ignore[attr-defined]
         return mod
 
     monkeypatch.setattr(sys.modules[__name__], "_load", _load_with_run_guard)
