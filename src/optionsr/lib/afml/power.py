@@ -43,6 +43,25 @@ else — same distribution, not the same RNG stream. The regime-switching,
 bid-ask-bounce, factor-null and GARCH(1,1) environments are that module's
 business; this one does not replicate them.
 
+**``FPR@0`` is a PER-CANDIDATE advance rate.** The column is
+``power_at(0.0, ...)``, i.e. the fraction of draws on which the gate advances
+ONE candidate whose true Sharpe is zero. It is NOT a family-wise or
+selection-adjusted rate: nothing in it divides by, or otherwise accounts for,
+how many candidates the pipeline screens. ``n_trials`` enters only where the
+gate itself uses it — the DSR deflation and the minBTL floor — and does not
+convert this column into a family-wise figure. It is therefore not comparable
+to ``falsification_audit``'s Bonferroni ``alpha_fw = nominal_alpha / K``, which
+IS an explicit family-wise adjustment over that module's ``K = 5``
+environments.
+
+**``MDS@power`` can OVERSTATE the true minimum.**
+:func:`minimum_detectable_sharpe` bisects and returns the UPPER bracket
+endpoint ``hi``, a Sharpe it has OBSERVED to reach ``target_power``. The loop
+stops once ``hi - lo <= tol`` (default ``0.05``) with ``power_at(lo)`` still
+below target, so the true crossing lies in ``(lo, hi]`` and the reported number
+is an upper bound on it, never a lower one. Read it as "this Sharpe is detected
+at the target power, and nothing more than ``tol`` below it is known to be".
+
 # ---- WHY A ROW CAN HAVE NO ANSWER ----
 
 ``gates.py:616`` is ``underpowered = bool(n < STAGE_A_MIN_EVENTS or n <
@@ -86,10 +105,16 @@ pinned in ``tests/afml/test_power.py``.
 
 # ---- DETERMINISM ----
 
-Every draw comes from ``numpy.random.default_rng(seed)`` and one standardized
-matrix is reused across all candidate Sharpes within a call, so the same
-``(seed, n_draws, n_events)`` gives the same table byte for byte and the power
-curve is monotone in ``true_sharpe`` under common random numbers.
+Every draw comes from ``numpy.random.default_rng(seed)``. The standardized
+matrix is NOT cached and NOT hoisted: :func:`_standard_draws` is re-entered for
+every candidate ``true_sharpe``, and each call regenerates the same matrix from
+the same seed. Instrumented, ``power_table((1,), n_events=1001, span_years=4.0,
+n_draws=200)`` calls it 12 times with the identical arguments
+``(200, 1001, 20260727)`` every time. Common random numbers therefore hold as a
+statistical property — the ``Z`` really is the same across candidate Sharpes —
+while costing a redraw per candidate. So the same ``(seed, n_draws, n_events)``
+gives the same table byte for byte and the power curve is monotone in
+``true_sharpe``.
 
 No gate constant is defined here. ``SHIP_SHARPE_MIN`` and
 ``STAGE_A_MIN_EVENTS`` are imported from ``optionsr.lib.afml.gates``; the
@@ -136,6 +161,8 @@ __all__ = [
     "DEFAULT_REF_SHARPE",
     "DEFAULT_SEED",
     "DEFAULT_TARGET_POWER",
+    "LEGEND_LINES",
+    "LIVE_OOS_SPAN_YEARS",
     "PowerRow",
     "binding_leg",
     "format_power_table",
@@ -311,11 +338,14 @@ def synthetic_event_times(n_events: int, span_years: float) -> list[dt.datetime]
 def _standard_draws(n_draws: int, n_events: int, seed: int) -> _FloatArray:
     """``(n_draws, n_events)`` iid standard normals from ``default_rng(seed)``.
 
-    Drawn once and reused across every candidate ``true_sharpe`` in a call
-    (common random numbers): the returns for Sharpe ``s`` are ``mu(s) + sigma *
-    Z``, a pure location shift, so each draw's sample standard deviation and
-    therefore its annualization factor are identical across ``s`` while its
-    mean is strictly increasing in ``s``.
+    Not cached: every candidate ``true_sharpe`` in a call re-enters this
+    function and REGENERATES the matrix from the same seed, so the matrix is
+    identical across candidates rather than literally shared. Common random
+    numbers hold as a statistical property regardless — the returns for Sharpe
+    ``s`` are ``mu(s) + sigma * Z`` over the same ``Z``, a pure location shift,
+    so each draw's sample standard deviation and therefore its annualization
+    factor are identical across ``s`` while its mean is strictly increasing in
+    ``s``.
     """
     if n_draws < 1:
         raise ValueError(f"n_draws must be >= 1, got {n_draws!r}")
@@ -457,6 +487,14 @@ def minimum_detectable_sharpe(
     Bisects :func:`power_at` on ``[0, max_sharpe]`` under common random
     numbers and returns the upper bracket endpoint — a value the harness has
     OBSERVED to reach ``target_power``, never an interpolation.
+
+    Because it is the UPPER endpoint, it can OVERSTATE the true minimum. The
+    loop exits with ``power_at(lo) < target_power <= power_at(hi)`` and
+    ``hi - lo <= tol``, so the crossing lies in ``(lo, hi]`` and the returned
+    ``hi`` is at most ``tol`` above it. ``tol`` defaults to ``0.05``; enlarging
+    it enlarges the overstatement one-for-one, which is why
+    ``tests/afml/test_power.py`` pins minimality against a hardcoded ``0.10``
+    margin rather than against ``tol`` itself.
 
     Returns:
         The minimum detectable Sharpe, or ``None`` when no true Sharpe reaches
@@ -633,12 +671,26 @@ _HEADER = (
     "                 MDS@power   pow@ref    FPR@0"
 )
 
+#: Printed under every table. Both statements are load-bearing and are pinned
+#: in ``tests/afml/test_power.py``.
+LEGEND_LINES: tuple[str, ...] = (
+    "  FPR@0     = PER-CANDIDATE advance rate at true Sharpe 0 (iid Gaussian null,",
+    "              binom_p held passing). Not family-wise; no selection adjustment.",
+    "  MDS@power = UPPER endpoint of the bisection bracket (tol 0.05), so it can",
+    "              OVERSTATE the true minimum by up to that tol.",
+)
+
 
 def format_power_table(rows: Iterable[PowerRow], *, title: str | None = None) -> str:
     """Render :class:`PowerRow` objects as a fixed-width table.
 
     ``MDS@power`` is ``None`` -> ``"none"``: no true Sharpe reaches the target
     power at that operating point.
+
+    :data:`LEGEND_LINES` is appended so the two columns that get quoted out of
+    context — ``FPR@0`` and ``MDS@power`` — travel with the caveats that make
+    them readable: the first is a per-candidate rate, not a family-wise one,
+    and the second is an upper bracket endpoint that can overstate.
     """
     materialized = list(rows)
     lines: list[str] = []
@@ -659,6 +711,7 @@ def format_power_table(rows: Iterable[PowerRow], *, title: str | None = None) ->
             f"{row.binding_leg:<18s}  {mds:>9s}  {row.power_at_ref_sharpe:>8.3f}  "
             f"{row.false_positive_rate:>7.3f}"
         )
+    lines.extend(LEGEND_LINES)
     return "\n".join(lines)
 
 
@@ -781,7 +834,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"SHIP_SHARPE_MIN={SHIP_SHARPE_MIN}  STAGE_A_MIN_EVENTS={STAGE_A_MIN_EVENTS}"
     )
     print(f"  binom_p held at {DEFAULT_BINOM_P} (a PASSING Stage-A p-value)")
-    print(f"  events/year held at {epy:.2f} across the span sweep")
+    print(
+        f"  events/year TARGETED at {epy:.2f} across the span sweep via "
+        f"n_events = max(1, round(epy * span_years)); integer rounding means each "
+        f"block's own epy column is the realised value, not this one"
+    )
     for span in spans:
         n_events = max(1, int(round(epy * span)))
         rows = power_table(

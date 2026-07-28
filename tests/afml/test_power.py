@@ -1,10 +1,24 @@
 """Tests for :mod:`optionsr.lib.afml.power`.
 
-Every numeric pin here was produced by running the REAL gate
-(``optionsr.lib.afml.gates.delta1_oos_verdict``) through the harness; none is
-an analytic prediction. The tests are written to break if the gate's power
-profile moves, which is the point — DRAFT LOCK-027 amendment 001 D3.2 requires
-a gate change to state its Type-II cost.
+Two kinds of numeric pin live here and they are NOT interchangeable.
+
+*Analytic pins.* ``TestMinBtlYears`` and ``TestMaxConfigurations`` never call
+``delta1_oos_verdict``. Every number they assert derives from
+``minbtl.false_strategy_min_backtest_length``, which is a closed form
+(``minbtl.py:143-149``: Euler-Mascheroni plus two ``norm.ppf`` calls, squared
+and scaled). They ARE analytic predictions and are pinned as such.
+
+*Measured pins.* Every other class drives the REAL gate
+(``optionsr.lib.afml.gates.delta1_oos_verdict``) through the harness; its
+numbers were produced by running it.
+
+``TestGoldenPowerProfile`` is what makes "these tests break when the gate's
+power profile moves" true rather than decorative. It pins the published power
+and false-positive numbers at a fixed seed and draw count. Measured: mutating
+``gates.SHIP_DSR_MIN`` from 0.95 to 0.90, to 0.96 and to 0.99 each fails at
+least three of its four tests. DRAFT LOCK-027 amendment 001 D3.2 requires a
+ratified gate-constant change to report its effect on the power table; a suite
+blind to such a change could not serve that requirement.
 """
 
 from __future__ import annotations
@@ -14,9 +28,11 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
+from optionsr.agents.research.windows import DEFAULT_OOS_SPAN_DAYS
 from optionsr.lib.afml.gates import (
     SHIP_SHARPE_MIN,
     STAGE_A_MIN_EVENTS,
+    TRADING_DAYS_YEAR,
     delta1_oos_verdict,
     events_per_year,
 )
@@ -26,6 +42,9 @@ from optionsr.lib.afml.power import (
     BINDING_MIN_EVENTS,
     BINDING_MINBTL,
     DEFAULT_BINOM_P,
+    DEFAULT_REF_SHARPE,
+    LEGEND_LINES,
+    LIVE_OOS_SPAN_YEARS,
     binding_leg,
     format_power_table,
     main,
@@ -41,6 +60,12 @@ from optionsr.lib.afml.power import (
 # Draw counts kept small so the file stays CI-fast; the headline
 # acceptance-criterion test uses the full default of 200.
 FAST_DRAWS = 40
+
+#: Slack on the golden power pins below: 0.01 of 200 draws is 2 draws. Wide
+#: enough to absorb one-draw jitter at a borderline verdict, far tighter than
+#: the 8-to-32-draw moves measured for ``SHIP_DSR_MIN 0.95 -> 0.90`` (see
+#: ``TestGoldenPowerProfile``).
+GOLDEN_TOL = 0.01
 
 
 class TestMinBtlYears:
@@ -160,6 +185,21 @@ class TestBindingLeg:
             == BINDING_ECONOMICS
         )
 
+    def test_min_events_wins_when_both_disjuncts_would_fire(self) -> None:
+        """The priority the source docstring claims, at a point where it is
+        observable.
+
+        ``power.py`` says ``STAGE_A_MIN_EVENTS`` is "checked first, matching the
+        ``or`` short-circuit order in the gate". The two cases above both use
+        ``n_trials=1``, where ``min_btl_years(1) == 0.0`` can never fire, so
+        neither of them can see the order. Here BOTH disjuncts are true —
+        ``n_events=20 < 30`` and ``span_years=1.0 < min_btl_years(4)`` — and
+        only the order decides the answer.
+        """
+        assert STAGE_A_MIN_EVENTS > 20
+        assert min_btl_years(4) > 1.0
+        assert binding_leg(n_events=20, n_trials=4, span_years=1.0) == BINDING_MIN_EVENTS
+
     def test_minbtl_leg_at_four_configs_on_a_one_year_span(self) -> None:
         assert binding_leg(n_events=250, n_trials=3, span_years=1.0) == BINDING_ECONOMICS
         assert binding_leg(n_events=250, n_trials=4, span_years=1.0) == BINDING_MINBTL
@@ -179,6 +219,27 @@ class TestBindingLeg:
             assert verdict.underpowered is expect_underpowered
             expected_leg = BINDING_MINBTL if expect_underpowered else BINDING_ECONOMICS
             assert binding_leg(n_events=250, n_trials=4, span_years=span) == expected_leg
+
+    def test_boundary_is_exclusive_at_exact_equality(self) -> None:
+        """``span_years == min_btl_years(N)`` is NOT minBTL-bound.
+
+        The straddle above never touches equality, so ``<`` and ``<=`` are
+        indistinguishable to it. The REAL gate decides the case: at a span of
+        exactly ``min_btl_years(4)`` it returns ``underpowered=False``, so the
+        correct label is ``economics``. (``max_configurations`` already pins the
+        mirror-image inclusivity for ``N_max`` in
+        ``test_boundary_is_inclusive``.)
+        """
+        boundary = min_btl_years(4)
+        returns = np.random.default_rng(1).normal(0.006, 0.01, 250)
+        verdict = delta1_oos_verdict(
+            net_stopfill=returns,
+            binom_p=DEFAULT_BINOM_P,
+            event_times=synthetic_event_times(250, boundary),
+            n_trials=4,
+        )
+        assert verdict.underpowered is False
+        assert binding_leg(n_events=250, n_trials=4, span_years=boundary) == BINDING_ECONOMICS
 
 
 class TestTheCliff:
@@ -243,6 +304,25 @@ class TestMinimumDetectableSharpe:
         assert mds > SHIP_SHARPE_MIN
         assert power_at(mds, n_events=250, n_trials=1, span_years=1.0, n_draws=FAST_DRAWS) >= 0.80
 
+    def test_is_minimal_not_merely_sufficient(self) -> None:
+        """Pins the bisection's PRECISION, which sufficiency alone cannot.
+
+        ``test_finite_below_the_cliff`` only asserts that the returned Sharpe
+        reaches the target power; any coarser bracket also satisfies that, so a
+        widened ``tol`` could inflate the published MDS without failing a test.
+        This asserts the other side of the bracket: the exit invariant is
+        ``power_at(lo) < target`` with ``hi - lo <= tol``, ``tol`` defaulting to
+        0.05, so 0.10 below the answer must still be under target. The 0.10 is
+        deliberately a literal — importing the default would move with it and
+        pin nothing.
+        """
+        mds = minimum_detectable_sharpe(
+            n_events=250, n_trials=1, span_years=1.0, n_draws=FAST_DRAWS
+        )
+        assert mds is not None
+        below = power_at(mds - 0.10, n_events=250, n_trials=1, span_years=1.0, n_draws=FAST_DRAWS)
+        assert below < 0.80
+
     def test_more_trials_never_makes_detection_easier(self) -> None:
         values = [
             minimum_detectable_sharpe(n_events=1001, n_trials=n, span_years=4.0, n_draws=FAST_DRAWS)
@@ -295,6 +375,97 @@ class TestFalsePositiveRate:
         null = power_at(0.0, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
         edge = power_at(3.0, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
         assert edge > null
+
+
+class TestEventCalendarReachesTheGate:
+    """The harness's calendar must be what the gate annualizes on.
+
+    ``gates.py:595`` is
+    ``epy = events_per_year(event_times) if event_times is not None else
+    TRADING_DAYS_YEAR``. If the harness ever stopped forwarding ``event_times``,
+    the gate would silently annualize on 252 instead of the cell's own
+    events/year, and the whole minBTL reduction the module documents would
+    describe something that is not happening.
+
+    Measured: substituting ``event_times=None`` in :func:`verdict_counts` fails
+    exactly the two tests below and no others in this file. The two sit at
+    ``epy = 80`` and ``epy = 62.5``, the regime ``gates.py:251-252`` names as
+    real — "real 0DTE cells span ~2 years and resolve to ~72-90 events/yr".
+    """
+
+    def test_low_epy_changes_the_structural_verdict(self) -> None:
+        """A point the 252 fallback would call UNDERPOWERED and the real
+        calendar does not.
+
+        At ``epy = 80`` the gate's ``min_btl_events`` is
+        ``min_btl_years(3) * 80 = 58.2``, comfortably under the 160 events, so
+        the leg is economics and a strong edge SURVIVES. Under the 252 fallback
+        the same floor is ``min_btl_years(3) * 252 = 183.3``, above 160, so
+        every draw would be UNDERPOWERED. No Monte Carlo noise is involved —
+        the minBTL disjunct reads no property of the return series.
+        """
+        n_events, span, n_trials = 160, 2.0, 3
+        epy = events_per_year(synthetic_event_times(n_events, span))
+        assert epy == pytest.approx(80.0)
+        assert min_btl_years(n_trials) * epy < n_events
+        assert min_btl_years(n_trials) * TRADING_DAYS_YEAR > n_events
+
+        counts = verdict_counts(
+            10.0, n_events=n_events, n_trials=n_trials, span_years=span, n_draws=8
+        )
+        assert counts["SURVIVE"] == 8
+        assert counts["UNDERPOWERED"] == 0
+
+    def test_low_epy_changes_the_measured_power(self) -> None:
+        """And a point where it moves the number the table publishes.
+
+        ``epy = 62.5``, and the epy-dependent leg is the one deciding: over
+        these 40 draws the DSR leg passes 37 times and the annualized-Sharpe
+        leg 18, so it is the Sharpe leg that sets the answer. Measured against
+        the real gate: 0.450. Substituting the 252 fallback gives 0.925, so the
+        pin has to be tight.
+        """
+        n_events, span = 500, 8.0
+        assert events_per_year(synthetic_event_times(n_events, span)) == pytest.approx(62.5)
+        assert binding_leg(n_events=n_events, n_trials=1, span_years=span) == BINDING_ECONOMICS
+        power = power_at(1.0, n_events=n_events, n_trials=1, span_years=span, n_draws=FAST_DRAWS)
+        assert power == pytest.approx(0.450, abs=0.05)
+
+
+class TestGoldenPowerProfile:
+    """Golden pins so a moved gate constant cannot ship green.
+
+    DRAFT LOCK-027 amendment 001 D3.2 requires a ratified gate-constant change
+    to report its effect on this table. That is only enforceable if the suite
+    notices the change, and a loose inequality does not. Measured with
+    ``SHIP_DSR_MIN`` mutated 0.95 -> 0.90 in a disposable copy of ``gates.py``:
+    the three tests below at the live window fail, while the loose assertions
+    elsewhere in this file (``fpr <= 0.10`` in ``TestFalsePositiveRate``,
+    ``power < 0.80`` in ``TestAcceptanceCriterion``) all still pass.
+
+    These are measured values at ``seed=20260727``, ``n_draws=200``, pinned to
+    +/-2 draws.
+    """
+
+    def test_live_window_null_rate(self) -> None:
+        fpr = power_at(0.0, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
+        assert fpr == pytest.approx(0.045, abs=GOLDEN_TOL)
+
+    def test_live_window_power_at_the_ship_hurdle(self) -> None:
+        # True Sharpe 1.0 is SHIP_SHARPE_MIN itself.
+        power = power_at(SHIP_SHARPE_MIN, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
+        assert power == pytest.approx(0.235, abs=GOLDEN_TOL)
+
+    def test_live_window_power_at_the_reference_sharpe(self) -> None:
+        power = power_at(DEFAULT_REF_SHARPE, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
+        assert power == pytest.approx(0.420, abs=GOLDEN_TOL)
+
+    def test_four_year_row_is_the_published_acceptance_row(self) -> None:
+        # The two numbers the PR body quotes for acceptance criterion 1.
+        power = power_at(DEFAULT_REF_SHARPE, n_events=1001, n_trials=1, span_years=4.0, n_draws=200)
+        fpr = power_at(0.0, n_events=1001, n_trials=1, span_years=4.0, n_draws=200)
+        assert power == pytest.approx(0.860, abs=GOLDEN_TOL)
+        assert fpr == pytest.approx(0.015, abs=GOLDEN_TOL)
 
 
 class TestAcceptanceCriterion:
@@ -404,6 +575,61 @@ class TestTableAndCli:
             assert row.max_configurations == max_configurations(row.span_years)
             assert row.events_per_year == pytest.approx(row.n_events / row.span_years)
 
+    def test_the_two_published_columns_are_wired_to_the_right_true_sharpe(self) -> None:
+        """``pow@ref`` and ``FPR@0`` are the columns the PR quotes, and they are
+        the ones a wiring slip would swap without changing any shape.
+
+        The row above only checks ``power_at_ref_sharpe`` on the ``n_trials=4``
+        row, where the minBTL leg forces 0.0 under EVERY wiring, so it cannot
+        see a swap. This checks the ``n_trials=1`` economics row, where
+        ``power_at(0.0)``, ``power_at(ref)`` and ``power_at(-ref)`` are three
+        different numbers, against independently recomputed values.
+        """
+        rows = power_table((1,), n_events=250, span_years=1.0, n_draws=FAST_DRAWS)
+        row = rows[0]
+        assert row.binding_leg == BINDING_ECONOMICS
+        assert row.ref_sharpe == DEFAULT_REF_SHARPE
+
+        at_ref = power_at(
+            DEFAULT_REF_SHARPE, n_events=250, n_trials=1, span_years=1.0, n_draws=FAST_DRAWS
+        )
+        at_null = power_at(0.0, n_events=250, n_trials=1, span_years=1.0, n_draws=FAST_DRAWS)
+        at_neg_ref = power_at(
+            -DEFAULT_REF_SHARPE, n_events=250, n_trials=1, span_years=1.0, n_draws=FAST_DRAWS
+        )
+        # The three candidate wirings really are distinguishable here.
+        assert len({at_ref, at_null, at_neg_ref}) == 3
+
+        assert row.power_at_ref_sharpe == at_ref
+        assert row.false_positive_rate == at_null
+
+    def test_row_provenance_fields_are_the_ones_the_header_prints(self) -> None:
+        """``format_power_table``'s header line is the row's reproducibility
+        record; if the fields behind it were zeroed the printed provenance would
+        be wrong and nothing else would change."""
+        rows = power_table((1,), n_events=250, span_years=1.0, n_draws=FAST_DRAWS, seed=4242)
+        row = rows[0]
+        assert row.n_draws == FAST_DRAWS
+        assert row.seed == 4242
+        assert row.target_power == 0.80
+        header = format_power_table(rows).splitlines()[0]
+        assert f"n_draws={FAST_DRAWS}" in header
+        assert "seed=4242" in header
+        assert "target_power=0.80" in header
+
+    def test_legend_states_what_the_two_quoted_columns_are_not(self) -> None:
+        """FPR@0 is a per-candidate advance rate and MDS is an upper bracket
+        endpoint. Both get quoted out of context, so both caveats ship with
+        every rendered table."""
+        rendered = format_power_table(
+            power_table((1,), n_events=250, span_years=1.0, n_draws=FAST_DRAWS)
+        )
+        for line in LEGEND_LINES:
+            assert line in rendered
+        assert "PER-CANDIDATE" in rendered
+        assert "Not family-wise" in rendered
+        assert "OVERSTATE" in rendered
+
     def test_format_renders_none_as_none_not_a_number(self) -> None:
         rows = power_table((4,), n_events=250, span_years=1.0, n_draws=FAST_DRAWS)
         rendered = format_power_table(rows, title="probe")
@@ -455,3 +681,49 @@ class TestTableAndCli:
         out = capsys.readouterr().out
         assert "delta1_oos_verdict" in out
         assert BINDING_MINBTL in out
+
+    def test_live_oos_span_tracks_the_research_window_constant(self) -> None:
+        """``LIVE_OOS_SPAN_YEARS`` is what labels the first sweep block "the
+        live OOS window", so it has to follow
+        ``windows.DEFAULT_OOS_SPAN_DAYS`` and not a copied literal.
+
+        ``power.py`` cannot import it: LOCK-007's one-way chain
+        (``forbidden_imports.yaml`` layers, ``optionsr.agents`` above
+        ``optionsr.lib``) forbids ``lib/afml`` importing ``agents.research``.
+        The test can, so the tie is pinned here.
+        """
+        assert DEFAULT_OOS_SPAN_DAYS == 365
+        assert LIVE_OOS_SPAN_YEARS == DEFAULT_OOS_SPAN_DAYS / 365.25
+
+    def test_cli_default_span_sweep_really_holds_events_per_year(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The default ``--spans`` sweep is what produced the published table,
+        and no other test runs it: ``test_cli_table_mode_runs`` always passes
+        ``--span-years``, which replaces the sweep with a single span.
+
+        ``main`` prints a header announcing the events/year it is targeting
+        across the sweep, so that announcement is checked against the rows
+        printed underneath it: each block must carry
+        ``n_events = round(60 * span)`` and a realised ``epy`` within
+        integer-rounding distance of 60.
+        """
+        assert main(["--events-per-year", "60", "--n-trials", "1", "--n-draws", "4"]) == 0
+        out = capsys.readouterr().out
+
+        spans: list[float] = []
+        rows: list[list[str]] = []
+        for raw in out.splitlines():
+            if raw.startswith("span_years = "):
+                spans.append(float(raw.split("=")[1]))
+                continue
+            parts = raw.split()
+            if len(parts) == 10 and parts[0].isdigit():
+                rows.append(parts)
+
+        assert spans == pytest.approx([LIVE_OOS_SPAN_YEARS, 2.0, 3.0, 4.0], abs=1e-4)
+        assert len(rows) == 4
+        assert [int(p[3]) for p in rows] == [60, 120, 180, 240]  # n_evt column
+        for parts in rows:
+            assert float(parts[4]) == pytest.approx(60.0, abs=0.1)  # epy column
+        assert "events/year TARGETED at 60.00" in out
