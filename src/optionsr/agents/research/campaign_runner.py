@@ -496,6 +496,9 @@ class EdgeCampaignRunner:
             # provenance to the loop (the n_study deflation owner). n_study above
             # stays the LOCAL count (1) — the loop sources the effective floor.
             generated=spec.generated,
+            # D1.3: the pre-registered maximum holding horizon rides to the gate
+            # verbatim. The runner never computes it from the realized series.
+            h_max=spec.h_max,
         )
 
     def _coverage_report(self, spec: EdgeSpec, coverage_attrs: dict[str, str]) -> dict[str, object]:
@@ -738,6 +741,9 @@ class EdgeCampaignRunner:
             generated=spec.generated,
             # P-2: the report-only CSCV PBO diagnostic across the grid family.
             pbo=pbo,
+            # D1.3: the pre-registered maximum holding horizon rides to the gate
+            # verbatim. The runner never computes it from the realized series.
+            h_max=spec.h_max,
         )
 
     def _write_grid_artifact(
@@ -956,6 +962,11 @@ class EdgeCampaignRunner:
             # generated-family membership in params (049). Default False keeps
             # every gridless/curated proposal byte-identical.
             generated=bool(p.get("generated", False)),
+            # D1.3 (STAGED LOCK-027 amendment 001): the pre-registered maximum
+            # holding horizon in trading days, round-tripped from the prereg'd
+            # params. None -> the gate's published default; EdgeSpec rejects a
+            # non-positive declaration.
+            h_max=(None if p.get("h_max") is None else int(p["h_max"])),
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:

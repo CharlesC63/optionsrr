@@ -161,6 +161,41 @@ def test_resolve_spec_reads_dte_policy_from_params() -> None:
     assert bare.target_dte_low is None and bare.target_dte_high is None
 
 
+def test_resolve_spec_round_trips_the_pre_registered_h_max(tmp_path: Path) -> None:
+    """D1.3 (STAGED LOCK-027 amendment 001): prereg -> params -> spec -> result.
+
+    ``h_max`` is written into the prereg BEFORE the campaign runs and must reach
+    the gate unmodified. The runner never computes it from the realized series;
+    it only carries it. Omitted -> None -> the gate applies its published
+    default.
+    """
+    runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["h_max"] = 9
+    assert runner._resolve_spec(hyp).h_max == 9
+    assert runner._resolve_spec(_runnable_hypothesis("debit_vertical")).h_max is None
+
+
+def test_campaign_result_carries_h_max_to_the_gate(tmp_path: Path) -> None:
+    """The end of the plumbing: a declared horizon reaches ``CampaignResult``."""
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["h_max"] = 9
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", result.blocked_reason
+    assert result.h_max == 9
+
+    bare = runner.run(_runnable_hypothesis("debit_vertical"), regime_conditioning=False)
+    assert bare.h_max is None
+
+
 def test_debit_vertical_campaign_runs_end_to_end(tmp_path: Path) -> None:
     """The SYS-SQUEEZE-043 flag, reproduced-then-fixed at the runner level.
 

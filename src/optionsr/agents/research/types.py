@@ -128,6 +128,16 @@ class CampaignResult:
     oos_trial_sharpes: list[float] | None = None
     trial_sharpes_units: str | None = None
     trial_sharpes_periods_per_year: float | None = None
+    # D1.3 (STAGED LOCK-027 amendment 001). The campaign's PRE-REGISTERED maximum
+    # holding horizon in TRADING DAYS -- target DTE plus the management-hold
+    # buffer -- carried from the hypothesis's EdgeSpec (``spec.h_max``) and
+    # committed to the prereg BEFORE the campaign runs (``loop._write_prereg``).
+    # It sets the Newey-West bandwidth ``L = 2 * h_max`` both gate legs use to
+    # annualize the calendar-day-aggregated P&L series, and it is NEVER fitted
+    # from the realized returns. None -> ``gates.DEFAULT_H_MAX_TRADING_DAYS``,
+    # and which of the two was used is published on every verdict
+    # (``h_max_declared``).
+    h_max: int | None = None
 
 
 @dataclass(frozen=True)

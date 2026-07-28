@@ -27,7 +27,7 @@ is roughly nine, the OOS leg is the binding constraint by an order of
 magnitude". Its dated snapshot (same file, line 168-169) puts the OOS ceiling at
 N <= 3 against the discovery leg's N <= 340.
 
-**``binom_p`` is held at a passing value.** ``gates.py:617`` reads
+**``binom_p`` is held at a passing value.** ``gates.delta1_oos_verdict`` reads
 ``crit_binom = bool(np.isfinite(binom_p) and binom_p < BINOM_ALPHA)`` — the
 argument is a p-value that Stage-A computed, not a null success probability. The
 harness supplies :data:`DEFAULT_BINOM_P` (1e-6, passing) so the measurement
@@ -62,19 +62,45 @@ below target, so the true crossing lies in ``(lo, hi]`` and the reported number
 is an upper bound on it, never a lower one. Read it as "this Sharpe is detected
 at the target power, and nothing more than ``tol`` below it is known to be".
 
+# ---- D1 (STAGED LOCK-027 amendment 001) ----
+
+``gates.delta1_oos_verdict`` now computes its Sharpe and DSR on the
+CALENDAR-DAY-AGGREGATED net-P&L series, Newey-West-annualized at bandwidth
+``L = 2 * H_max``. This harness drives that gate, so:
+
+* it forwards ``h_max`` (default ``None`` -> the gate's own
+  :data:`~optionsr.lib.afml.gates.DEFAULT_H_MAX_TRADING_DAYS`, which is the
+  operating point every campaign that declares none actually runs at), and
+  publishes ``H_max`` / ``L`` / the trade-date count on every table;
+* its synthetic events are ~1.46 calendar days apart at the default geometries,
+  so each is its own trade date and the aggregation is a cardinality no-op here.
+  :func:`distinct_trade_dates` computes the count exactly rather than assuming
+  it, and :func:`binding_leg` reads it, because D1.4 extended the
+  ``STAGE_A_MIN_EVENTS`` minimum-observations precondition to trade dates.
+
+D1's measured effect on this module's own default table, run BEFORE (origin/main
+``bcdd5f5``) and AFTER on the same seed: the 1-year and 2-year blocks are
+unchanged to within one draw in 200; the 3-year N=1 row moves pow@1.5
+0.780 -> 0.790; the 4-year N=1 row moves pow@1.5 0.860 -> 0.885, FPR@0
+0.015 -> 0.025 and MDS 1.41 -> 1.38. The harness's null is iid by construction,
+so there is no concurrency here for D1 to remove and the residual drift is the
+extra estimation noise of a Bartlett LRV at ``L = 42``. Declaring ``--h-max 5``
+puts the 4-year row back at 0.865 / 0.015.
+
 # ---- WHY A ROW CAN HAVE NO ANSWER ----
 
-``gates.py:616`` is ``underpowered = bool(n < STAGE_A_MIN_EVENTS or n <
-min_btl_events)`` and ``gates.py:613`` sets
+``gates.delta1_oos_verdict`` sets ``underpowered = bool(n < STAGE_A_MIN_EVENTS
+or n_trade_dates < STAGE_A_MIN_EVENTS or n < min_btl_events)``, with
 ``min_btl_events = false_strategy_min_backtest_length(n_trials=..., target_annual_sharpe=SHIP_SHARPE_MIN, periods_per_year=epy)``.
 With ``epy = events_per_year(event_times)`` and evenly-spaced events over
-``span_years`` this is ``epy == n / span_years`` exactly (``n >= 2``, so the
-degenerate-span fallback at ``gates.py:257-258`` is not taken), and the second
+``span_years`` this is ``epy == n / span_years`` exactly (``n >= 2``, so
+``events_per_year``'s degenerate-span fallback is not taken), and the last
 disjunct becomes ``n < minBTL_years(N) * n / span_years``, i.e.
 ``span_years < minBTL_years(N)`` — a condition on the CALENDAR ONLY. No
-property of the return series appears in it. :func:`binding_leg` tests
-``n < STAGE_A_MIN_EVENTS`` first, so the reduction is only ever applied at
-``n >= 30``.
+property of the return series appears in it. D1 did NOT change this: it changes
+the Sharpe/DSR statistic, never the minBTL precondition. :func:`binding_leg`
+tests the two count disjuncts first, so the reduction is only ever applied at
+``n >= 30`` and ``n_trade_dates >= 30``.
 
 So when it fires the verdict is ``UNDERPOWERED`` for every possible return
 series, and the minimum detectable Sharpe is genuinely undefined.
@@ -88,9 +114,11 @@ Regenerate with::
     python -m optionsr.lib.afml.power --cliff --n-events 250 --span-years 1.0 \
         --n-draws 400 --n-trials 1 2 3 4 5 7
 
-which printed, at true annualized Sharpe 10.0 and seed 20260727::
+which printed, at true annualized Sharpe 10.0 and seed 20260727 (re-run under
+D1; the tally is IDENTICAL to the pre-D1 one, because this cliff is a calendar
+refusal and D1 touches no calendar input)::
 
-    CLIFF PROBE — true annualized Sharpe 10.0, n_events=250, span_years=1.0000, n_draws=400, seed=20260727
+    CLIFF PROBE — true annualized Sharpe 10.0, n_events=250, span_years=1.0000, n_draws=400, seed=20260727, H_max=21, L=42
         N  minBTL_y  SURVIVE  UNDERPOWERED  FAIL
         1    0.0000      400             0     0
         2    0.2701      400             0     0
@@ -140,11 +168,13 @@ import numpy as np
 import numpy.typing as npt
 
 from optionsr.lib.afml.gates import (
+    DEFAULT_H_MAX_TRADING_DAYS,
     SHIP_SHARPE_MIN,
     STAGE_A_MIN_EVENTS,
     Delta1Verdict,
     delta1_oos_verdict,
     events_per_year,
+    resolve_hac_bandwidth,
 )
 from optionsr.lib.afml.minbtl import false_strategy_min_backtest_length
 
@@ -165,6 +195,7 @@ __all__ = [
     "LIVE_OOS_SPAN_YEARS",
     "PowerRow",
     "binding_leg",
+    "distinct_trade_dates",
     "format_power_table",
     "main",
     "max_configurations",
@@ -179,10 +210,10 @@ __all__ = [
 _FloatArray = npt.NDArray[np.float64]
 
 #: Arbitrary fixed epoch for synthetic event series. Only differences matter —
-#: ``gates.events_per_year`` uses ``max - min`` (``gates.py:259``).
+#: ``gates.events_per_year`` uses ``max - min``.
 ANCHOR_EVENT_TIME = dt.datetime(2020, 1, 1)
 
-#: Days per year used by ``gates.events_per_year`` (``gates.py:260``).
+#: Days per year used by ``gates.events_per_year`` (its 365.25 divisor).
 _DAYS_PER_YEAR = 365.25
 
 #: A PASSING Stage-A p-value. See the module docstring: ``binom_p`` is a
@@ -225,7 +256,7 @@ def min_btl_years(n_trials: int) -> float:
     :func:`optionsr.lib.afml.minbtl.false_strategy_min_backtest_length` with
     ``target_annual_sharpe=SHIP_SHARPE_MIN`` (imported from ``gates``) and
     ``periods_per_year=1.0``, so the returned periods ARE years. This is the
-    same scalar the gate computes at ``gates.py:613``, just not yet multiplied
+    same scalar the gate computes for ``min_btl_events``, just not yet multiplied
     by the cell's events-per-year.
 
     Args:
@@ -308,7 +339,7 @@ def synthetic_event_times(n_events: int, span_years: float) -> list[dt.datetime]
 
     Even spacing makes ``gates.events_per_year`` return exactly
     ``n_events / span_years`` (it divides the first-to-last span by 365.25 —
-    ``gates.py:259-263`` — and the generator uses the same 365.25), which is
+    inside ``gates.events_per_year`` — and the generator uses the same 365.25), which is
     what lets :func:`binding_leg` reduce the minBTL disjunct to a
     calendar-only test. ``tests/afml/test_power.py`` pins that identity
     against the real ``events_per_year``.
@@ -356,10 +387,18 @@ def _standard_draws(n_draws: int, n_events: int, seed: int) -> _FloatArray:
 def _per_event_mean(true_sharpe: float, *, n_events: int, span_years: float, sigma: float) -> float:
     """Per-event mean giving an ANNUALIZED true Sharpe of ``true_sharpe``.
 
-    ``gates._annualized_sharpe`` (``gates.py:274``) returns
-    ``mean / std * sqrt(epy)``, so a per-event mean of
-    ``true_sharpe / sqrt(epy) * sigma`` has annualized true Sharpe
-    ``true_sharpe`` under the harness's iid Gaussian generator.
+    The POPULATION annualized Sharpe of an iid series with per-event mean ``mu``
+    and standard deviation ``sigma`` observed ``epy`` times a year is
+    ``mu / sigma * sqrt(epy)``, so ``mu = true_sharpe / sqrt(epy) * sigma``
+    delivers exactly ``true_sharpe``.
+
+    D1 does not change what this function has to compute. Under D1 the gate's
+    ESTIMATOR is ``sqrt(trade_dates_per_year) * mean(daily) / sqrt(LRV)`` rather
+    than ``mean/std * sqrt(epy)``, but both estimate the same population
+    quantity: this harness's generator is iid with one event per trade date, so
+    ``LRV`` estimates ``sigma^2`` and ``trade_dates_per_year`` estimates ``epy``.
+    The x-axis of every table in this module is therefore still TRUE annualized
+    Sharpe, unchanged in meaning.
     """
     epy = float(n_events) / float(span_years)
     return float(true_sharpe) / math.sqrt(epy) * float(sigma)
@@ -368,25 +407,43 @@ def _per_event_mean(true_sharpe: float, *, n_events: int, span_years: float, sig
 # --- which leg blocks --------------------------------------------------------
 
 
+def distinct_trade_dates(n_events: int, span_years: float) -> int:
+    """Number of distinct CALENDAR DATES :func:`synthetic_event_times` produces.
+
+    D1.1 aggregates the gate's P&L series by trade date, so the trade-date count
+    — not the event count — is what the ``STAGE_A_MIN_EVENTS``
+    minimum-observations precondition now reads (D1.4). This computes it
+    EXACTLY, from the harness's own generator, rather than assuming one event
+    per date.
+    """
+    return len({t.date() for t in synthetic_event_times(n_events, span_years)})
+
+
 def binding_leg(*, n_events: int, n_trials: int, span_years: float) -> str:
     """Which leg of ``delta1_oos_verdict`` decides this operating point.
 
-    ``gates.py:616`` is ``underpowered = bool(n < STAGE_A_MIN_EVENTS or n <
-    min_btl_events)``. Neither disjunct reads the return series, so both are
-    decidable from ``(n_events, n_trials, span_years)`` alone; whichever fires
-    makes the verdict ``UNDERPOWERED`` for every possible strategy.
+    The gate's structural refusal is
+    ``underpowered = bool(n < STAGE_A_MIN_EVENTS or n_trade_dates <
+    STAGE_A_MIN_EVENTS or n < min_btl_events)``. No disjunct reads the return
+    series, so all three are decidable from ``(n_events, n_trials,
+    span_years)`` alone given this module's own event-time generator; whichever
+    fires makes the verdict ``UNDERPOWERED`` for every possible strategy.
 
     Returns:
-        * :data:`BINDING_MIN_EVENTS` — ``n_events < STAGE_A_MIN_EVENTS``
-          (checked first, matching the ``or`` short-circuit order in the gate).
+        * :data:`BINDING_MIN_EVENTS` — ``n_events < STAGE_A_MIN_EVENTS`` OR
+          (D1.4) fewer than ``STAGE_A_MIN_EVENTS`` distinct trade dates.
+          Checked first, matching the ``or`` short-circuit order in the gate.
         * :data:`BINDING_MINBTL` — ``span_years < min_btl_years(n_trials)``,
-          the calendar-only reduction of ``n < min_btl_events``.
-        * :data:`BINDING_ECONOMICS` — neither structural leg fires, so the
-          verdict is decided by ``crit_binom and crit_delta1``
-          (``gates.py:617-625``: mean > 0, annualized Sharpe > SHIP_SHARPE_MIN,
-          DSR > SHIP_DSR_MIN, plus the supplied binomial p-value).
+          the calendar-only reduction of ``n < min_btl_events``. UNCHANGED by
+          D1: the minBTL precondition still reads the per-event series.
+        * :data:`BINDING_ECONOMICS` — no structural leg fires, so the verdict is
+          decided by ``crit_binom and crit_delta1`` (mean > 0, HAC-annualized
+          Sharpe > SHIP_SHARPE_MIN, DSR > SHIP_DSR_MIN, plus the supplied
+          binomial p-value).
     """
     if int(n_events) < STAGE_A_MIN_EVENTS:
+        return BINDING_MIN_EVENTS
+    if distinct_trade_dates(int(n_events), float(span_years)) < STAGE_A_MIN_EVENTS:
         return BINDING_MIN_EVENTS
     if float(span_years) < min_btl_years(int(n_trials)):
         return BINDING_MINBTL
@@ -406,6 +463,7 @@ def verdict_counts(
     seed: int = DEFAULT_SEED,
     binom_p: float = DEFAULT_BINOM_P,
     event_sigma: float = DEFAULT_EVENT_SIGMA,
+    h_max: int | None = None,
 ) -> dict[str, int]:
     """Tally ``delta1_oos_verdict`` verdicts over ``n_draws`` synthetic draws.
 
@@ -413,6 +471,11 @@ def verdict_counts(
     annualized Sharpe is ``true_sharpe``, timestamped by
     :func:`synthetic_event_times`, handed to the REAL
     :func:`optionsr.lib.afml.gates.delta1_oos_verdict`.
+
+    ``h_max`` is the pre-registered maximum holding horizon the gate uses to set
+    its Newey-West bandwidth (D1.3). ``None`` -> the gate's own published
+    default, which is the operating point every campaign that declares none
+    actually runs at.
 
     Returns:
         A dict keyed by verdict string. Keys ``"SURVIVE"``, ``"FAIL"`` and
@@ -429,6 +492,7 @@ def verdict_counts(
             binom_p=float(binom_p),
             event_times=event_times,
             n_trials=int(n_trials),
+            h_max=h_max,
         )
         counts[verdict.verdict] += 1
     return dict(counts)
@@ -444,6 +508,7 @@ def power_at(
     seed: int = DEFAULT_SEED,
     binom_p: float = DEFAULT_BINOM_P,
     event_sigma: float = DEFAULT_EVENT_SIGMA,
+    h_max: int | None = None,
 ) -> float:
     """Fraction of draws the REAL gate advances at a KNOWN true Sharpe.
 
@@ -465,6 +530,7 @@ def power_at(
         seed=seed,
         binom_p=binom_p,
         event_sigma=event_sigma,
+        h_max=h_max,
     )
     return counts["SURVIVE"] / float(n_draws)
 
@@ -481,6 +547,7 @@ def minimum_detectable_sharpe(
     event_sigma: float = DEFAULT_EVENT_SIGMA,
     max_sharpe: float = DEFAULT_MAX_SHARPE,
     tol: float = 0.05,
+    h_max: int | None = None,
 ) -> float | None:
     """Smallest true annualized Sharpe the gate advances at ``target_power``.
 
@@ -538,6 +605,7 @@ def minimum_detectable_sharpe(
             seed=seed,
             binom_p=binom_p,
             event_sigma=event_sigma,
+            h_max=h_max,
         )
 
     if _power(float(max_sharpe)) < float(target_power):
@@ -582,6 +650,12 @@ class PowerRow:
     false_positive_rate: float
     n_draws: int
     seed: int
+    #: D1.3/D1.5: the pre-registered holding horizon the gate ran at and the
+    #: Newey-West bandwidth ``L = 2 * h_max`` it implied. Defaulted so existing
+    #: positional construction in tests keeps working.
+    h_max: int = DEFAULT_H_MAX_TRADING_DAYS
+    hac_lag: int = 2 * DEFAULT_H_MAX_TRADING_DAYS
+    n_trade_dates: int = 0
 
 
 def power_table(
@@ -596,6 +670,7 @@ def power_table(
     binom_p: float = DEFAULT_BINOM_P,
     event_sigma: float = DEFAULT_EVENT_SIGMA,
     max_sharpe: float = DEFAULT_MAX_SHARPE,
+    h_max: int | None = None,
 ) -> tuple[PowerRow, ...]:
     """Power rows over a grid of ``n_study`` at one fixed OOS operating point.
 
@@ -613,6 +688,8 @@ def power_table(
     rows: list[PowerRow] = []
     epy = events_per_year(synthetic_event_times(n_events, span_years))
     n_max = max_configurations(span_years)
+    h_used, hac_lag = resolve_hac_bandwidth(h_max)
+    n_dates = distinct_trade_dates(int(n_events), float(span_years))
     for raw_n_trials in n_trials_grid:
         n_trials = int(raw_n_trials)
         rows.append(
@@ -637,6 +714,7 @@ def power_table(
                     binom_p=binom_p,
                     event_sigma=event_sigma,
                     max_sharpe=max_sharpe,
+                    h_max=h_max,
                 ),
                 ref_sharpe=float(ref_sharpe),
                 power_at_ref_sharpe=power_at(
@@ -648,6 +726,7 @@ def power_table(
                     seed=seed,
                     binom_p=binom_p,
                     event_sigma=event_sigma,
+                    h_max=h_max,
                 ),
                 false_positive_rate=power_at(
                     0.0,
@@ -658,9 +737,13 @@ def power_table(
                     seed=seed,
                     binom_p=binom_p,
                     event_sigma=event_sigma,
+                    h_max=h_max,
                 ),
                 n_draws=int(n_draws),
                 seed=int(seed),
+                h_max=h_used,
+                hac_lag=hac_lag,
+                n_trade_dates=n_dates,
             )
         )
     return tuple(rows)
@@ -702,6 +785,10 @@ def format_power_table(rows: Iterable[PowerRow], *, title: str | None = None) ->
             f"  target_power={first.target_power:.2f}  ref_sharpe={first.ref_sharpe:.2f}  "
             f"n_draws={first.n_draws}  seed={first.seed}"
         )
+        lines.append(
+            f"  H_max={first.h_max}  HAC lag L=2*H_max={first.hac_lag}  "
+            f"distinct trade dates={first.n_trade_dates}"
+        )
     lines.append(_HEADER)
     for row in materialized:
         mds = "none" if row.min_detectable_sharpe is None else f"{row.min_detectable_sharpe:.2f}"
@@ -731,10 +818,13 @@ def _cliff_report(
     n_draws: int,
     seed: int,
     n_trials_grid: Sequence[int],
+    h_max: int | None = None,
 ) -> str:
+    h_used, hac_lag = resolve_hac_bandwidth(h_max)
     lines = [
         f"CLIFF PROBE — true annualized Sharpe {true_sharpe}, n_events={n_events}, "
-        f"span_years={span_years:.4f}, n_draws={n_draws}, seed={seed}",
+        f"span_years={span_years:.4f}, n_draws={n_draws}, seed={seed}, "
+        f"H_max={h_used}, L={hac_lag}",
         "    N  minBTL_y  SURVIVE  UNDERPOWERED  FAIL",
     ]
     for n_trials in n_trials_grid:
@@ -745,6 +835,7 @@ def _cliff_report(
             span_years=span_years,
             n_draws=n_draws,
             seed=seed,
+            h_max=h_max,
         )
         lines.append(
             f"  {n_trials:>3d}  {min_btl_years(n_trials):>8.4f}  {counts['SURVIVE']:>7d}  "
@@ -800,6 +891,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print the UNDERPOWERED-cliff verdict tally instead of the power table.",
     )
     parser.add_argument("--cliff-sharpe", type=float, default=10.0)
+    parser.add_argument(
+        "--h-max",
+        type=int,
+        default=None,
+        help=(
+            "Pre-registered maximum holding horizon in TRADING DAYS (D1.3). Sets "
+            "the gate's Newey-West bandwidth L = 2*H_max. Default: the gate's own "
+            f"published default ({DEFAULT_H_MAX_TRADING_DAYS})."
+        ),
+    )
     return parser
 
 
@@ -821,6 +922,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 n_draws=args.n_draws,
                 seed=args.seed,
                 n_trials_grid=args.n_trials,
+                h_max=args.h_max,
             )
         )
         return 0
@@ -849,6 +951,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ref_sharpe=args.ref_sharpe,
             n_draws=args.n_draws,
             seed=args.seed,
+            h_max=args.h_max,
         )
         print()
         print(format_power_table(rows, title=f"span_years = {span:.4f}"))

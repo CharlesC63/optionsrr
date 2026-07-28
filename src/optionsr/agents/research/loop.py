@@ -54,6 +54,7 @@ from optionsr.agents.research.types import (
 )
 from optionsr.agents.research.windows import WindowDerivationError
 from optionsr.lib.activity_log import log_activity
+from optionsr.lib.afml.gates import DEFAULT_H_MAX_TRADING_DAYS
 
 __all__ = ["LoopConfig", "run_cycle", "run_loop"]
 
@@ -327,6 +328,39 @@ def _reproducibility_manifest(cfg: LoopConfig) -> str:
     )
 
 
+def _pre_registered_gate_parameters(hypothesis: Hypothesis) -> str:
+    """The D1.3 pre-registered gate-parameter block (STAGED LOCK-027 am-001).
+
+    ``h_max`` is the maximum holding horizon in TRADING DAYS (target DTE plus the
+    management-hold buffer). It sets the Newey-West bandwidth ``L = 2 * h_max``
+    that BOTH gate legs use to annualize the calendar-day-aggregated P&L series
+    (``lib/afml/gates.hac_annualized_sharpe``), so it must be declared BEFORE the
+    campaign runs or it is a post-hoc choice. This block renders the DECLARED
+    value when the hypothesis carries one and the gate's own published default
+    otherwise, naming which of the two applies. It changes no threshold: the
+    LOCK-027 §7 constants are untouched by D1.
+    """
+    declared = hypothesis.params.get("h_max")
+    if declared is None:
+        source = (
+            f"DEFAULT — this hypothesis declares none, so the gate applies "
+            f"`gates.DEFAULT_H_MAX_TRADING_DAYS` = {DEFAULT_H_MAX_TRADING_DAYS}"
+        )
+        value: object = DEFAULT_H_MAX_TRADING_DAYS
+    else:
+        source = "DECLARED by this hypothesis (params `h_max`)"
+        value = declared
+    return (
+        "## Pre-registered gate parameters (D1.3 — STAGED LOCK-027 amendment 001)\n"
+        f"**H_max (max holding horizon, TRADING DAYS):** {value} — {source}\n"
+        f"**Newey-West bandwidth L = 2 * H_max:** {2 * int(value)}\n"  # type: ignore[call-overload]
+        "**Use:** both gate legs SUM all events sharing a trade date and annualize "
+        "the resulting calendar-day series by `sqrt(252) * mean / sqrt(LRV)` at that "
+        "bandwidth. H_max is DATA declared here in advance; it is never fitted from "
+        "the campaign's realized returns, and it moves no LOCK-027 threshold.\n\n"
+    )
+
+
 def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
     cfg.prereg_dir.mkdir(parents=True, exist_ok=True)
     path = cfg.prereg_dir / f"PREREG-{cid}.md"
@@ -347,6 +381,7 @@ def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
         f"**Repo HEAD (campaign start):** {_repo_head_commit()}\n"
         f"**config/costs.yaml sha256 (LOCK-005):** {_costs_sha256()}\n\n"
         f"{_reproducibility_manifest(cfg)}"
+        f"{_pre_registered_gate_parameters(hypothesis)}"
         f"## Mechanism (required)\n{hypothesis.mechanism}\n\n"
         f"{citation_block}"
         f"## Params\n{hypothesis.params}\n\n"

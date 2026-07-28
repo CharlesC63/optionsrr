@@ -27,6 +27,13 @@ from optionsr.lib.afml.gates import stage_b_gate
 from optionsr.sims.zero_dte_costs import CostModel
 from optionsr.sims.zero_dte_pricer import Leg, Smile, price_structure, year_fraction_to_close
 
+#: D1.3 (STAGED LOCK-027 amendment 001): this engine's PRE-REGISTERED maximum
+#: holding horizon, in trading days. A 0DTE study holds nothing overnight —
+#: entry and exit are minutes apart inside one session and the contract expires
+#: that day — so the horizon is 1 and the gate's HAC bandwidth is L = 2. This is
+#: a declaration of a structural fact about the engine, not a fitted parameter.
+ZERO_DTE_H_MAX_TRADING_DAYS = 1
+
 _SMILE_CACHE = Path("data/cache/orats_0dte_smiles")
 _RATE = 0.04  # flat short-rate for BSM (0DTE — immaterial)
 _STRIKE_GRID = 5.0  # SPX 5-pt strike grid
@@ -181,6 +188,16 @@ class StageBCell:
     advanced: bool
     verdict: str  # "ADVANCE" | "FAIL" | "UNDERPOWERED"
     pnl_ci_halfwidth: float
+    # D1.5 publication duty (STAGED LOCK-027 amendment 001): every packet that
+    # renders a Sharpe must also render the horizon that sized it, the sessions
+    # it was measured over, the pre-D1 per-event reading, and their ratio.
+    h_max: int = 1
+    hac_lag: int = 2
+    n_trade_dates: int = 0
+    trade_dates_per_year: float = 252.0
+    calendar_aggregated: bool = False
+    sharpe_naive_events: float = float("nan")
+    concurrency_ratio: float = float("nan")
 
 
 def _event_pnl(
@@ -266,8 +283,21 @@ def _score_cell(
 ) -> StageBCell:
     """Score one (passer x structure) cell via the canonical ``gates.stage_b_gate``
     (LOCK-027 §2/§3/§7) — minBTL/UNDERPOWERED, N/A-by-design AUC/IC for
-    constant-edge cells, √(events/yr) annualization + legacy column."""
-    g = stage_b_gate(net_pnls=pnls, edges=edges, event_times=times, n_study=n_study)
+    constant-edge cells, calendar-day-aggregated HAC annualization (D1) with the
+    pre-D1 √(events/yr) column published beside it.
+
+    ``h_max = ZERO_DTE_H_MAX_TRADING_DAYS``: this study is 0DTE by construction —
+    every event enters and exits inside one session (``hold_min`` is MINUTES and
+    the contract expires the same day) — so its pre-registered maximum holding
+    horizon is one trading day. Declaring it is the honest reading; inheriting
+    the 21-day cross-book default would over-widen this engine's HAC bandwidth."""
+    g = stage_b_gate(
+        net_pnls=pnls,
+        edges=edges,
+        event_times=times,
+        n_study=n_study,
+        h_max=ZERO_DTE_H_MAX_TRADING_DAYS,
+    )
     return StageBCell(
         indicator=ind,
         direction=dirn,
@@ -290,4 +320,11 @@ def _score_cell(
         advanced=g.advanced,
         verdict=g.verdict,
         pnl_ci_halfwidth=g.pnl_ci_halfwidth,
+        h_max=g.h_max,
+        hac_lag=g.hac_lag,
+        n_trade_dates=g.n_trade_dates,
+        trade_dates_per_year=g.trade_dates_per_year,
+        calendar_aggregated=g.calendar_aggregated,
+        sharpe_naive_events=g.sharpe_naive_events,
+        concurrency_ratio=g.concurrency_ratio,
     )

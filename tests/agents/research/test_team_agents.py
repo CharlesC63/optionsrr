@@ -8,6 +8,8 @@ a free-text verdict maps to PASS/CONCERNS/FAIL.
 
 from __future__ import annotations
 
+import pytest
+
 from optionsr.agents.research.board import parse_board_verdict
 from optionsr.agents.research.edge_backlog import seed_edge_ids, spec_for
 from optionsr.agents.research.hypothesis import next_candidate_edge, spec_to_params
@@ -124,3 +126,35 @@ def test_spec_to_params_carries_the_grid_and_never_renders_none() -> None:
     bare = spec_for("EDGE-02-ivpctile-extreme-short")
     assert bare is not None
     assert "trigger_threshold_grid" not in spec_to_params(bare)
+
+
+def test_spec_to_params_carries_a_declared_h_max_and_omits_an_undeclared_one() -> None:
+    """D1.3 (STAGED LOCK-027 amendment 001): the HAC bandwidth is prereg DATA.
+
+    The prereg document is written from these params verbatim, so a spec that
+    declares a maximum holding horizon must carry it into ``params`` -- that is
+    what makes it a PRE-registration rather than a post-hoc bandwidth choice.
+    Specs that declare none stay byte-identical (no key appears), and the loop
+    renders the gate's own published default in its dedicated prereg block.
+    """
+    from dataclasses import replace as _replace
+
+    bare = spec_for("EDGE-02-ivpctile-extreme-short")
+    assert bare is not None
+    assert bare.h_max is None
+    assert "h_max" not in spec_to_params(bare)
+
+    declared = _replace(bare, h_max=7)
+    assert spec_to_params(declared)["h_max"] == 7
+
+
+def test_edge_spec_rejects_a_nonsense_h_max() -> None:
+    """A declared horizon that is not a positive number of trading days fails
+    CLOSED at construction, rather than silently inheriting the gate default."""
+    from dataclasses import replace as _replace
+
+    bare = spec_for("EDGE-02-ivpctile-extreme-short")
+    assert bare is not None
+    for bad in (0, -1):
+        with pytest.raises(ValueError, match="h_max must be a positive integer"):
+            _replace(bare, h_max=bad)

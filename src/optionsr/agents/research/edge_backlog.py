@@ -158,6 +158,16 @@ class EdgeSpec:
     target_dte: int | None = None
     target_dte_low: int | None = None
     target_dte_high: int | None = None
+    # D1.3 (STAGED LOCK-027 amendment 001): the edge's PRE-REGISTERED maximum
+    # holding horizon in TRADING DAYS -- target DTE plus the management-hold
+    # buffer, expressed in sessions rather than calendar days. It is DATA, not a
+    # fitted quantity: the campaign runner forwards it verbatim onto the
+    # ``CampaignResult`` and the loop commits it to the prereg BEFORE the
+    # campaign runs, so the Newey-West bandwidth ``L = 2 * h_max`` that both
+    # gate legs use is declared in advance and cannot be tuned after the fact.
+    # ``None`` (every curated spec today) -> ``gates.DEFAULT_H_MAX_TRADING_DAYS``,
+    # and every verdict publishes which of the two it used (``h_max_declared``).
+    h_max: int | None = None
     # PR-GATE-GRID-045: optional pre-registered threshold grid (the LOCK-031 D2
     # "grid sweeps would raise it [n_study]" path). Mutually exclusive with a
     # bare ``trigger_threshold``; strictly ascending so the runner's
@@ -218,6 +228,16 @@ class EdgeSpec:
                     f"descending-direction grid needs its own pre-declared rule "
                     f"via amendment), got {self.trigger_op!r}"
                 )
+        # D1.3: a DECLARED holding horizon must be a positive number of trading
+        # days. Fail CLOSED on nonsense rather than silently inheriting the
+        # gate's default -- the whole point of pre-registering it is that the
+        # reader can see which value the campaign committed to.
+        if self.h_max is not None and (not isinstance(self.h_max, int) or self.h_max < 1):
+            raise ValueError(
+                f"{self.edge_id}: h_max must be a positive integer number of "
+                f"TRADING DAYS (target DTE plus the management-hold buffer), got "
+                f"{self.h_max!r}. Omit it to accept the gate's published default."
+            )
 
     @property
     def trigger_display(self) -> str:

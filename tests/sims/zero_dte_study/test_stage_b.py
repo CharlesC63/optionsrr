@@ -11,6 +11,7 @@ import pytest
 from optionsr.sims.zero_dte_costs import CostModel
 from optionsr.sims.zero_dte_pricer import Smile
 from optionsr.sims.zero_dte_study.stage_b import (
+    ZERO_DTE_H_MAX_TRADING_DAYS,
     bs_delta,
     build_credit_vertical,
     build_debit_vertical,
@@ -120,15 +121,58 @@ class TestRunStageB:
         assert res["auc_na_by_design"].all() and res["path_ic_na_by_design"].all()
         assert res["auc"].isna().all() and res["path_ic"].isna().all()
 
-    def test_annualization_is_events_per_year(self):
+    def test_annualization_is_hac_on_the_session_series(self):
+        """D1 RE-MEASUREMENT of ``test_annualization_is_events_per_year``.
+
+        WHAT CHANGED. This test used to pin ``net_sharpe / sharpe_legacy252 ==
+        sqrt(epy/252)``, an identity that held only because both columns were
+        ``mean/std`` on the same PER-EVENT series. Under D1.1/D1.2 ``net_sharpe``
+        is Newey-West-annualized on the calendar-day-aggregated series, so the
+        two columns no longer share a denominator and the identity is gone by
+        design.
+
+        WHY. The old identity is true for ANY events-per-year and therefore
+        cannot detect a mis-sized statistic; the pre-D1 statistic's null standard
+        deviation at the fund's own event geometry measured 7.47 where 1.00 is
+        correctly sized.
+
+        WHAT IS PINNED NOW. ``events_per_year`` is unchanged (72.0, and it still
+        feeds minBTL). The pre-D1 reading survives as ``sharpe_naive_events`` and
+        still carries the old identity against a per-event sqrt(252) column. This
+        engine declares ``h_max = 1`` because a 0DTE study holds nothing
+        overnight, so ``L = 2`` and — the events being one per date on this
+        fixture — the concurrency ratio sits just above 1.0 (1.0577 measured):
+        almost nothing here was concurrency, which is the correct reading for an
+        engine that opens one position at a time.
+        """
         ev = _events(144, drift=0.001, span_days=2 * 365.25)
         res = run_stage_b(ev, ev, n_study=2, cost=_cost(), smile_loader=lambda exp: _flat_smile())
         row = res.iloc[0]
         assert row["events_per_year"] == pytest.approx(72.0, rel=0.05)
-        # honest Sharpe differs from the legacy √252 column by √(epy/252)
-        if np.isfinite(row["net_sharpe"]) and row["sharpe_legacy252"]:
-            ratio = row["net_sharpe"] / row["sharpe_legacy252"]
-            assert ratio == pytest.approx((row["events_per_year"] / 252.0) ** 0.5, rel=1e-6)
+
+        # D1.3: the engine declares its own horizon rather than inheriting the
+        # cross-book default.
+        assert row["h_max"] == ZERO_DTE_H_MAX_TRADING_DAYS == 1
+        assert row["hac_lag"] == 2
+        # One event per trade date on this fixture -> the trade-date rate tracks
+        # the event rate, so D1 is a pure denominator change here.
+        assert row["calendar_aggregated"]
+        assert row["n_trade_dates"] == 144
+        assert row["trade_dates_per_year"] == pytest.approx(72.0, rel=0.05)
+
+        # D1.5: the pre-D1 column is still published and still sqrt(events/yr).
+        per_event_sharpe = row["sharpe_naive_events"] / (row["events_per_year"] ** 0.5)
+        assert row["sharpe_naive_events"] / (per_event_sharpe * 252.0**0.5) == pytest.approx(
+            (row["events_per_year"] / 252.0) ** 0.5, rel=1e-6
+        )
+        assert row["concurrency_ratio"] == pytest.approx(
+            row["sharpe_naive_events"] / row["net_sharpe"], rel=1e-9
+        )
+        # Measured values, so a silent denominator change cannot ship green.
+        assert np.isfinite(row["net_sharpe"])
+        assert row["net_sharpe"] == pytest.approx(5.0560, abs=1e-4)
+        assert row["sharpe_naive_events"] == pytest.approx(5.3475, abs=1e-4)
+        assert row["concurrency_ratio"] == pytest.approx(1.0577, abs=1e-4)
 
     def test_missing_smile_skips_event(self):
         ev = _events(40, drift=0.002)
