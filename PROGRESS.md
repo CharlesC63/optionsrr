@@ -12405,3 +12405,16 @@ TOS-systems as the alpha engine). Session limit gates further agent fan-outs unt
   ORATS top-up/API deferred; full autonomy granted.
 - Deliverable: optionsr_logs/memos/COMPLETION_PLAN_2026-07-30_v2_audited.md (two parallel
   tracks: fill ~week 4-5; TOS-engine research track; one-sitting operator decision packet).
+
+### SESSION-24 addendum 5 — packet execution: risk limits set, canary channel ratified, Alpaca live
+
+- 8f18c12: operator set the L3 risk limits (aggressive-laddered profile; D6.1 ceremony —
+  operator selection + operator-directed commit).
+- LOCK-029 am-002 (canary allowlist tier) RATIFIED: moved out of _staging, manifest-pinned,
+  this commit. One canary at a time, 1-lot, SPY/XSP 2-leg only, hard expiry, ship-rule-exempt
+  via promote.py --canary, plumbing-evidence quarantine, no risk relaxation.
+- Alpaca paper venue LIVE: account PA3APD001RR1, $10k equity, options level 3; read-only
+  probe PASSED (accounts/balances/positions + SPY and XSP chain reads). Credentials in
+  gitignored .env only. Packet items #1/#2/#3 closed.
+- Next: PR #313 decision packet, EDGE-13 retest amendment draft, then fill-track build
+  (run_paper_cycle driver, IntentBatch v2, state.db init, TCA ledger).
