@@ -158,6 +158,106 @@ class TestDeflatedSharpe:
         assert tight == pytest.approx(deflated_sharpe(r, trial_count=1), abs=1e-9)
 
 
+class TestHacBasis:
+    """STAGED LOCK-027 amendment 003 — the daily-HAC DSR basis.
+
+    ``hac_lag=None`` is the pre-amendment iid basis and MUST stay
+    byte-identical (the out-of-scope callers — promotion gate, ship-metrics
+    reporting, replication cross-check — ride on it). An integer ``hac_lag``
+    standardizes ``observed_sr`` by the Bartlett long-run variance, which is
+    what the gate legs pass (``L = 2 * H_max``).
+    """
+
+    def _autocorrelated(self, sr_shift: float = 0.004) -> pd.Series:
+        # 3-day rolling sums of seeded noise + drift: positively
+        # autocorrelated, like the daily series of a multi-day-hold campaign.
+        z = np.random.default_rng(7).standard_normal(260)
+        return pd.Series(np.convolve(z, np.ones(3), mode="valid") * 0.01 + sr_shift)
+
+    def test_default_none_is_byte_identical_to_the_legacy_basis(self) -> None:
+        # Same pins as TestTrialSharpeUnitsContract.test_default_path_is_byte_identical,
+        # re-asserted here because amendment 003 is exactly the change that
+        # could have moved them.
+        r = _series_with_sr(0.12)
+        assert deflated_sharpe(r, trial_count=40) == pytest.approx(0.7200315203947963, abs=1e-12)
+        assert deflated_sharpe(r, trial_count=1) == pytest.approx(0.9972179007516216, abs=1e-12)
+
+    def test_hac_value_matches_the_independent_formula(self) -> None:
+        # DSR(hac_lag=L) recomputed from scratch: observed_sr = mean/sqrt(LRV),
+        # eq.-9 variance at that SR with the series' own moments, N=1 hurdle 0.
+        from optionsr.lib.afml.hac import bartlett_long_run_variance
+
+        r = self._autocorrelated()
+        arr = r.to_numpy()
+        lag = 6
+        lrv = bartlett_long_run_variance(arr, lag)
+        sr = arr.mean() / np.sqrt(lrv)
+        g3 = float(skew(arr, bias=False))
+        g4 = float(kurtosis(arr, fisher=False, bias=False))
+        sr_var = (1.0 - g3 * sr + ((g4 - 1.0) / 4.0) * sr**2) / (arr.size - 1)
+        expected = float(norm.cdf(sr / np.sqrt(sr_var)))
+        assert deflated_sharpe(r, trial_count=1, hac_lag=lag) == pytest.approx(expected, abs=1e-12)
+
+    def test_hac_basis_prices_persistence(self) -> None:
+        # On a positively autocorrelated POSITIVE-MEAN series the long-run
+        # variance exceeds the marginal variance, so the HAC DSR must be
+        # STRICTLY below the iid reading — that is the entire repair. (On a
+        # negative-mean draw the same widening pulls the DSR UP toward 0.5:
+        # the HAC basis shrinks |evidence| in both directions, it is not a
+        # one-sided haircut.)
+        r = self._autocorrelated(sr_shift=0.006)
+        assert float(r.mean()) > 0.0
+        iid = deflated_sharpe(r, trial_count=1)
+        hac = deflated_sharpe(r, trial_count=1, hac_lag=6)
+        assert hac < iid
+        neg = self._autocorrelated(sr_shift=0.004)
+        assert float(neg.mean()) < 0.0
+        assert deflated_sharpe(neg, trial_count=1, hac_lag=6) > deflated_sharpe(neg, trial_count=1)
+
+    def test_lag_zero_is_the_population_variance_reading(self) -> None:
+        # hac_lag=0 standardizes by gamma0 (1/n), not std (ddof=1): the two
+        # differ by exactly sqrt(T/(T-1)) on observed_sr. Pinned so the
+        # near-equality of the two bases at L=0 is a measured fact, not an
+        # assumption.
+        r = self._autocorrelated()
+        arr = r.to_numpy()
+        sr_pop = arr.mean() / np.sqrt(np.var(arr))
+        g3 = float(skew(arr, bias=False))
+        g4 = float(kurtosis(arr, fisher=False, bias=False))
+        sr_var = (1.0 - g3 * sr_pop + ((g4 - 1.0) / 4.0) * sr_pop**2) / (arr.size - 1)
+        expected = float(norm.cdf(sr_pop / np.sqrt(sr_var)))
+        assert deflated_sharpe(r, trial_count=1, hac_lag=0) == pytest.approx(expected, abs=1e-12)
+
+    def test_more_trials_still_deflate_on_the_hac_basis(self) -> None:
+        r = self._autocorrelated(sr_shift=0.008)
+        vals = [deflated_sharpe(r, trial_count=n, hac_lag=6) for n in (1, 5, 40)]
+        assert vals[0] > vals[1] > vals[2]
+
+    def test_degenerate_series_still_nan(self) -> None:
+        assert np.isnan(deflated_sharpe(pd.Series([0.05] * 60), trial_count=1, hac_lag=6))
+
+    def test_hac_lag_with_trial_sharpes_raises(self) -> None:
+        # Fail-closed: the R9(a) per-event units contract has no ratified
+        # reconciliation against a per-trade-date HAC observed_sr. The
+        # activating amendment (LOCK-035 am-002 D4) must settle the pool's
+        # basis before this combination can exist.
+        r = _series_with_sr(0.12)
+        with pytest.raises(ValueError, match="hac_lag"):
+            deflated_sharpe(
+                r,
+                trial_count=40,
+                hac_lag=6,
+                trial_sharpes=np.full(40, 0.12),
+                trial_sharpes_units="per_event",
+                trial_sharpes_periods_per_year=1.0,
+            )
+
+    def test_note_names_the_daily_hac_basis(self) -> None:
+        assert "daily-aggregated" in SIGMA_SR_BASIS_NOTE
+        assert "HAC-standardized" in SIGMA_SR_BASIS_NOTE
+        assert "LOCK-027" in SIGMA_SR_BASIS_NOTE
+
+
 class TestTrialSharpeUnitsContract:
     """R9(a) / LOCK-035 amendment 002 D1-D2 -- the BLOCKING units reconciliation
     and the interim sigma_SR disclosure string."""
@@ -228,9 +328,5 @@ class TestTrialSharpeUnitsContract:
         # unchanged by R9(a). Pinned against the closed-form N=1 PSR identity and
         # the pre-existing band assertion at ``test_sigma_sr_scaling_...``.
         r = _series_with_sr(0.12)
-        assert deflated_sharpe(r, trial_count=40) == pytest.approx(
-            0.7200315203947963, abs=1e-12
-        )
-        assert deflated_sharpe(r, trial_count=1) == pytest.approx(
-            0.9972179007516216, abs=1e-12
-        )
+        assert deflated_sharpe(r, trial_count=40) == pytest.approx(0.7200315203947963, abs=1e-12)
+        assert deflated_sharpe(r, trial_count=1) == pytest.approx(0.9972179007516216, abs=1e-12)

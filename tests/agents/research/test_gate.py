@@ -28,10 +28,20 @@ def _times(n: int) -> list[datetime]:
 
 
 def _strong_edge(n: int = 240) -> CampaignResult:
-    # A clean monotone edge: edges in [0.05, 0.95]; net pnl tracks (edge-0.4),
+    # A clean monotone edge: edges in [0.05, 0.95]; net pnl tracks (edge-0.2),
     # so positive mean, low variance, edges predict sign -> high AUC/IC/Sharpe.
+    #
+    # RE-CUT under STAGED LOCK-027 amendment 003 (was ``edge - 0.4``). The
+    # correctly sized DSR leg prices one year of a HAC-Sharpe-1.23 ramp at
+    # ~Phi(1.0) = 0.84 < SHIP_DSR_MIN — the one-year window's information
+    # floor, not a defect — so a fixture that must represent a PROMOTABLE edge
+    # needs a true mean above that floor. Raising the offset raises the true
+    # per-event mean (HAC net Sharpe 1.2347 -> 3.7040, stage-B DSR 0.8404 ->
+    # 0.9986) while leaving the dependence structure, the edge ordering
+    # (AUC/path-IC 1.0) and every minBTL input byte-identical. The old offset's
+    # numbers survive as the amendment-003 record's §5 fixture-finding.
     edges = [0.05 + 0.9 * (i / (n - 1)) for i in range(n)]
-    net = [0.04 * (e - 0.4) for e in edges]
+    net = [0.04 * (e - 0.2) for e in edges]
     oos = [0.012 + 0.001 * math.sin(i) for i in range(n)]  # positive, low-variance OOS
     return CampaignResult(
         hypothesis_id="H",
