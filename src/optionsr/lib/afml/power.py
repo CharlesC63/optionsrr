@@ -87,6 +87,23 @@ so there is no concurrency here for D1 to remove and the residual drift is the
 extra estimation noise of a Bartlett LRV at ``L = 42``. Declaring ``--h-max 5``
 puts the 4-year row back at 0.865 / 0.015.
 
+# ---- STAGED LOCK-027 amendment 003 (the DSR leg on the same HAC basis) ----
+
+``delta1_oos_verdict`` now forwards ``hac_lag = L`` into ``deflated_sharpe``,
+so the DSR standardizes by the same Bartlett long-run variance the Sharpe leg
+annualizes by. Measured effect on this module's own default table (BEFORE =
+main ``305a382``, AFTER = the amendment-003 branch, same seed 20260727, 200
+draws): the 1-year N=1 row moves FPR@0 0.045 -> 0.060, pow@1.5 0.420 -> 0.510
+and MDS 2.53 -> 2.28; power rises at every economics-bound (span, N) cell
+(e.g. 2y N=2 pow@1.5 0.465 -> 0.545) while FPR@0 drifts 0-3 draws. Both
+directions are the DSR's ``observed_sr`` denominator switching to a Bartlett
+LRV at ``L = 42`` on an iid series: a noisier null estimate (fatter tail) that
+is also smaller on signal draws — the pre-003 DSR at the default bandwidth was
+needlessly conservative against genuine iid edges. The four-year N=1
+acceptance row (0.885 / 0.025) is unchanged to the golden tolerance, and the
+``--cliff`` probe is byte-identical (a calendar refusal reads no return
+series).
+
 # ---- WHY A ROW CAN HAVE NO ANSWER ----
 
 ``gates.delta1_oos_verdict`` sets ``underpowered = bool(n < STAGE_A_MIN_EVENTS

@@ -64,10 +64,30 @@ D1 repairs the SIZE of the statistic and touches no threshold:
   chose it).
 * **D1.4** ``dsr.deflated_sharpe`` receives the AGGREGATED daily series, so its
   ``(T − 1)`` denominator counts trading days rather than concurrent events.
-  ``dsr.py`` is unchanged. Because ``deflated_sharpe`` requires ``T >= 30``, the
+  Because ``deflated_sharpe`` requires ``T >= 30``, the
   ``STAGE_A_MIN_EVENTS`` minimum-observations precondition now also applies to
   the trade-date count; a series with enough events but too few distinct trade
   dates is UNDERPOWERED (reported, no FAIL, no cemetery), never FAIL.
+  D1.4's "no change to ``dsr.py``" clause is SUPERSEDED by the STAGED
+  amendment 003 (below): the daily series of a multi-day-hold campaign is
+  daily but not independent, and the un-HAC'd DSR was measured passing pure
+  noise 23–40 % (amendment-001 §3a named this the required follow-up).
+
+# ---- STAGED LOCK-027 amendment 003: the DSR leg on the SAME HAC basis ----
+
+Both gate legs now pass ``hac_lag = L = 2 * H_max`` into ``deflated_sharpe``,
+which standardizes its observed Sharpe by the SAME Newey-West Bartlett
+long-run variance the amendment-001 Sharpe leg annualizes by (one estimator,
+one home: ``optionsr.lib.afml.hac.bartlett_long_run_variance``). The DSR's
+``observed_sr`` is therefore EXACTLY ``net_sharpe / sqrt(trade_dates_per_year)``
+— the Sharpe leg's own statistic in per-trade-date units — and its BLdP eq.-9
+variance keeps its form, evaluated at that statistic with the daily-series
+skew/kurtosis and ``T`` = distinct trade dates. Under the true-Sharpe-0 null
+this makes the DSR probit correctly sized (measured in the amendment-003
+record §2). The ``< 30`` trade-date UNDERPOWERED routing (D1.4(a)) is
+unchanged. No threshold moves: ``SHIP_DSR_MIN`` stays 0.95 and the bandwidth
+is the D1.2/D1.3 ``L`` already pre-registered per campaign — no new constant
+anywhere.
 * **D1.5** both result dataclasses publish ``h_max``, ``hac_lag`` (``L``),
   ``n_trade_dates``, the naive ``sqrt(events/yr)`` Sharpe, the HAC Sharpe and
   their RATIO. A ratio far from 1.0 is the campaign telling the reader how much
@@ -96,6 +116,7 @@ import pandas as pd
 from scipy.stats import binomtest, norm, spearmanr
 
 from optionsr.lib.afml.dsr import deflated_sharpe
+from optionsr.lib.afml.hac import bartlett_long_run_variance
 from optionsr.lib.afml.minbtl import false_strategy_min_backtest_length
 
 __all__ = [
@@ -214,28 +235,24 @@ def max_overlapping_holds(
 def newey_west_tstat(x: Sequence[float] | _FloatArray, lag: int) -> float:
     """Newey-West (1987) HAC t-statistic of the **mean** of ``x`` (Bartlett
     kernel). ``lag = 0`` reduces to the plain (population-variance) t. Returns
-    ``nan`` for fewer than two finite points or zero variance."""
+    ``nan`` for fewer than two finite points or zero variance.
+
+    The long-run variance itself lives in ONE place —
+    :func:`optionsr.lib.afml.hac.bartlett_long_run_variance` (extracted from
+    this function's body, byte-identical numerics, STAGED amendment 003) — so
+    the DSR leg can standardize by the SAME estimator this leg annualizes by.
+    """
     a = _finite(x)
     n = int(a.size)
     if n < 2:
         return float("nan")
-    mean = float(a.mean())
-    d = a - mean
-    gamma0 = float(d @ d) / n
-    if gamma0 <= 0.0:
+    lrv = bartlett_long_run_variance(a, lag)
+    if not np.isfinite(lrv):
         return float("nan")
-    lrv = gamma0
-    bandwidth = int(min(max(0, int(lag)), n - 1))
-    for ell in range(1, bandwidth + 1):
-        cov = float(d[ell:] @ d[:-ell]) / n
-        weight = 1.0 - ell / (bandwidth + 1.0)
-        lrv += 2.0 * weight * cov
-    if lrv <= 0.0:  # HAC long-run variance can go negative in finite samples
-        lrv = gamma0
     se = math.sqrt(lrv / n)
     if se == 0.0:
         return float("nan")
-    return mean / se
+    return float(a.mean()) / se
 
 
 def _wilson_bounds(successes: int, n: int, z: float) -> tuple[float, float]:
@@ -719,7 +736,11 @@ def stage_b_gate(
     per-event √(events/yr) reading survives as ``sharpe_naive_events`` and their
     ratio as ``concurrency_ratio`` (D1.5). ``events_per_year`` and
     ``min_btl_events`` are UNCHANGED — they still read the per-event series, so
-    the minBTL span precondition is byte-identical to pre-D1."""
+    the minBTL span precondition is byte-identical to pre-D1.
+
+    Amendment 003 (STAGED): the DSR is standardized by the same Bartlett
+    long-run variance (``hac_lag = L`` forwarded into ``deflated_sharpe``), so
+    both delta-1 economics legs now read one statistic on one basis."""
     pnl = np.asarray(net_pnls, dtype=np.float64).ravel()
     e_all = np.asarray(edges, dtype=np.float64).ravel()
     finite = np.isfinite(pnl)
@@ -783,12 +804,16 @@ def stage_b_gate(
     # counts trading days rather than concurrent events. ``deflated_sharpe``
     # requires T >= 30, so the STAGE_A_MIN_EVENTS minimum-observations
     # precondition now also applies to the trade-date count. No new constant.
+    # Amendment 003 (STAGED): the DSR standardizes by the SAME Bartlett
+    # long-run variance the Sharpe leg annualizes by (``hac_lag = L``), so its
+    # observed_sr is exactly ``net_sharpe / sqrt(trade_dates_per_year)``.
     dsr = (
         float(
             deflated_sharpe(
                 pd.Series(daily),
                 trial_count=n_study,
                 kurtosis_method="pearson",
+                hac_lag=hac_lag,
                 trial_sharpes=trial_sharpes,
                 trial_sharpes_units=trial_sharpes_units,
                 trial_sharpes_periods_per_year=trial_sharpes_periods_per_year,
@@ -932,7 +957,11 @@ def delta1_oos_verdict(
     either way, so the ``mean > 0`` leg is unchanged). ``events_per_year`` and
     ``min_btl_events`` are UNCHANGED — the minBTL span precondition is
     byte-identical to pre-D1; relaxing it is D3 of the amendment and is NOT
-    implemented here."""
+    implemented here.
+
+    Amendment 003 (STAGED): the DSR is standardized by the same Bartlett
+    long-run variance (``hac_lag = L`` forwarded into ``deflated_sharpe``), so
+    both delta-1 economics legs now read one statistic on one basis."""
     arr = _finite(net_stopfill)
     n = int(arr.size)
     epy = events_per_year(event_times) if event_times is not None else TRADING_DAYS_YEAR
@@ -947,12 +976,15 @@ def delta1_oos_verdict(
     concurrency_ratio = _concurrency_ratio(sharpe_naive_events, net_sharpe)
     hit = float(np.mean(arr > 0.0)) if n else float("nan")
     # D1.4: the DSR reads the AGGREGATED daily series (T-1 counts trading days).
+    # Amendment 003 (STAGED): standardized by the SAME Bartlett long-run
+    # variance the Sharpe leg annualizes by (``hac_lag = L``).
     dsr = (
         float(
             deflated_sharpe(
                 pd.Series(daily),
                 trial_count=n_trials,
                 kurtosis_method="pearson",
+                hac_lag=hac_lag,
                 trial_sharpes=trial_sharpes,
                 trial_sharpes_units=trial_sharpes_units,
                 trial_sharpes_periods_per_year=trial_sharpes_periods_per_year,

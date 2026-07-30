@@ -9,6 +9,39 @@ The DSR adjusts an observed Sharpe ratio for:
    observed Sharpe — the more strategies one has tried, the higher the
    "lucky-winner" hurdle.
 
+# ---- HAC basis (STAGED LOCK-027 amendment 003) ----
+
+``deflated_sharpe`` accepts an optional ``hac_lag``. When supplied (the gate
+legs in ``gates.py`` always supply it, at the same Bartlett bandwidth
+``L = 2 * H_max`` the amendment-001 Sharpe leg annualizes by):
+
+* ``observed_sr = mean(returns) / sqrt(LRV)`` where ``LRV`` is the Newey-West
+  Bartlett long-run variance of the series
+  (:func:`optionsr.lib.afml.hac.bartlett_long_run_variance` — the SAME
+  estimator, one home). On the gate path ``returns`` is the calendar-day
+  aggregated series, so this ``observed_sr`` is EXACTLY the Sharpe leg's own
+  statistic in per-trade-date units:
+  ``gates.net_sharpe / sqrt(trade_dates_per_year)``.
+* the Bailey-López de Prado (2014) eq.-9 estimator variance
+  ``Var[SR_hat] = (1 - γ3·SR + ((γ4-1)/4)·SR²) / (T - 1)`` keeps its form,
+  evaluated at the HAC ``observed_sr`` with the skew/kurtosis moments of the
+  same (daily) series and ``T`` counting its rows (distinct trade dates on the
+  gate path). Under the null (``SR -> 0``) the moment corrections vanish and
+  the leading ``1/(T-1)`` term is asymptotically EXACT for the
+  LRV-standardized statistic — ``mean/sqrt(LRV)`` is ``t_NW/sqrt(T)`` with
+  null variance ``1/T`` by Newey-West consistency — which is the case that
+  sizes the gate. Away from the null the moment corrections are the same
+  first-order delta-method approximation BLdP/Mertens (2002) make under iid,
+  carried over; the record (LOCK-027 amendment 003 §4) states this honestly.
+* ``hac_lag=None`` (the default) is the pre-amendment iid basis, byte-identical
+  — retained for the out-of-scope callers ruled report-only / realized-series
+  by LOCK-035 amendment 002 D2 (``promotion/gate.py``,
+  ``pipeline/ship_metrics.py``, ``replication.py``).
+* ``hac_lag`` combined with ``trial_sharpes`` RAISES (fail-closed): the
+  R9(a) per-event units contract cannot be reconciled against a
+  per-trade-date HAC ``observed_sr``; the activating amendment LOCK-035
+  amendment 002 D4 already requires must settle the pool's basis first.
+
 DEVIATION (ii) from OptionsRR manual §10: ``trial_count`` is supplied as a
 function parameter rather than loaded from
 ``optionsr_logs/trial_manifest.json``. Math primitives in this package must
@@ -33,6 +66,8 @@ import numpy.typing as npt
 import pandas as pd
 from scipy.stats import kurtosis as _kurtosis
 from scipy.stats import norm, skew
+
+from optionsr.lib.afml.hac import bartlett_long_run_variance
 
 __all__ = [
     "SIGMA_SR_BASIS_NOTE",
@@ -91,12 +126,16 @@ TRIAL_SHARPE_SCALE_RATIO_MAX = 3.0
 #: Every report, Board packet and log that emits a DSR MUST render this string
 #: alongside it.
 SIGMA_SR_BASIS_NOTE = (
-    "DSR basis: estimation-noise sigma_SR (lower-bound hurdle). sigma_SR falls "
-    "back to the observed Sharpe's own estimation error because the empirical "
-    "cross-trial dispersion, though plumbed through the gate, is unpopulated "
-    "(R9(a), LOCK-035 amendment 002; `gates.py` forwards `trial_sharpes` into "
-    "`deflated_sharpe`, but the `CampaignResult` arrays default to None so the "
-    "`trial_sharpes is not None` branch is never taken). "
+    "DSR basis: daily-aggregated, HAC-standardized Sharpe (per-trade-date "
+    "units, Newey-West Bartlett long-run variance at L = 2*H_max — LOCK-027 "
+    "amendment 003), with estimation-noise sigma_SR (lower-bound hurdle). "
+    "sigma_SR falls back to the observed Sharpe's own estimation error because "
+    "the empirical cross-trial dispersion, though plumbed through the gate, is "
+    "unpopulated (R9(a), LOCK-035 amendment 002; `gates.py` forwards "
+    "`trial_sharpes` into `deflated_sharpe`, but the `CampaignResult` arrays "
+    "default to None so the `trial_sharpes is not None` branch is never taken; "
+    "on the daily-HAC basis that branch additionally RAISES until the "
+    "activating amendment settles the pool's basis). "
     "The selection-bias hurdle is therefore a LOWER bound and this DSR is an "
     "UPPER bound on the true deflated value."
 )
@@ -187,6 +226,7 @@ def deflated_sharpe(
     trial_count: int,
     kurtosis_method: Literal["pearson", "kurtosis"] = "pearson",
     *,
+    hac_lag: int | None = None,
     trial_sharpes: pd.Series | npt.NDArray[np.float64] | Sequence[float] | None = None,
     trial_sharpes_units: str | None = None,
     trial_sharpes_periods_per_year: float | None = None,
@@ -195,13 +235,30 @@ def deflated_sharpe(
 
     Args:
         returns: Per-bar return series. Length ``T`` should be ``>= 30``;
-            shorter inputs produce unstable moment estimates.
+            shorter inputs produce unstable moment estimates. On the gate path
+            (STAGED LOCK-027 amendments 001/003) this is the CALENDAR-DAY
+            aggregated series, so ``T`` counts distinct trade dates.
         trial_count: Number of independent strategy variants tried before
             picking the one whose Sharpe is being deflated. Must be ``>= 1``.
         kurtosis_method: ``"pearson"`` returns the raw 4th-moment kurtosis
             (Pearson convention, normal = 3); ``"kurtosis"`` returns the
             excess kurtosis (Fisher convention, normal = 0) and the formula
             adjusts accordingly. AFML uses Pearson.
+        hac_lag: STAGED LOCK-027 amendment 003. ``None`` (default) is the
+            pre-amendment iid basis: ``observed_sr = mean/std(ddof=1)``,
+            byte-identical for every existing caller. An integer switches the
+            statistic to the HAC basis: ``observed_sr = mean / sqrt(LRV)``
+            with ``LRV`` the Newey-West Bartlett long-run variance at this
+            bandwidth (:func:`optionsr.lib.afml.hac.bartlett_long_run_variance`
+            — the same estimator the amendment-001 Sharpe leg annualizes by;
+            the gate passes ``L = 2 * H_max``). The eq.-9 variance keeps its
+            form, evaluated at the HAC ``observed_sr`` (see the module
+            docstring for the derivation and its honesty caveat). Negative
+            values are clipped to 0 and the bandwidth to ``T - 1``, exactly as
+            ``gates.newey_west_tstat`` clips. Mutually exclusive with
+            ``trial_sharpes`` (fail-closed ``ValueError``): the R9(a)
+            per-event units contract has no ratified reconciliation against a
+            per-trade-date HAC ``observed_sr`` yet.
         trial_sharpes: Optional array of the estimated Sharpe ratios of the
             ``trial_count`` strategy variants actually searched, in PER-EVENT
             units (``mean/std`` with ``ddof=1``, NO annualization — the same
@@ -230,15 +287,30 @@ def deflated_sharpe(
         UNDERPOWERED/FAIL via ``np.isfinite`` checks.
 
     Raises:
-        ValueError: on too-short series, invalid ``trial_count``, or
-            unrecognised ``kurtosis_method``. A zero-variance input is a data
-            degeneracy, not a contract violation — it returns ``NaN`` (above).
+        ValueError: on too-short series, invalid ``trial_count``,
+            unrecognised ``kurtosis_method``, or ``hac_lag`` combined with
+            ``trial_sharpes`` (units contract not reconcilable — see above).
+            A zero-variance input is a data degeneracy, not a contract
+            violation — it returns ``NaN`` (above).
     """
     if trial_count < 1:
         raise ValueError(f"trial_count must be >= 1, got {trial_count!r}")
     if kurtosis_method not in {"pearson", "kurtosis"}:
         raise ValueError(
             f"kurtosis_method must be 'pearson' or 'kurtosis', got {kurtosis_method!r}"
+        )
+    if hac_lag is not None and trial_sharpes is not None:
+        # STAGED LOCK-027 amendment 003 fail-closed guard: the R9(a) contract
+        # (LOCK-035 amendment 002 D1) defines trial_sharpes in PER-EVENT
+        # mean/std units, which cannot be reconciled against a per-trade-date
+        # HAC observed_sr. The activating amendment D4 already requires must
+        # settle the empirical pool's basis before this combination can exist.
+        raise ValueError(
+            "trial_sharpes cannot be combined with hac_lag: the per-event "
+            "units contract (LOCK-035 amendment 002 D1) has no ratified "
+            "reconciliation against the daily-HAC observed_sr basis "
+            "(LOCK-027 amendment 003). The D4 activating amendment must "
+            "settle the pool's basis first."
         )
 
     arr = returns.to_numpy(dtype=np.float64)
@@ -262,7 +334,22 @@ def deflated_sharpe(
         # sr_var<=0 branch below, which also degrades gracefully rather than raising.
         return float("nan")
 
-    observed_sr = mean / std
+    if hac_lag is None:
+        # Pre-amendment iid basis (byte-identical): per-observation mean/std.
+        observed_sr = mean / std
+    else:
+        # STAGED LOCK-027 amendment 003: standardize by the Newey-West
+        # Bartlett long-run variance — the SAME estimator the Sharpe leg
+        # annualizes by (one home: optionsr.lib.afml.hac). On the gate path
+        # this makes observed_sr EXACTLY gates.net_sharpe expressed in
+        # per-trade-date units: net_sharpe / sqrt(trade_dates_per_year).
+        lrv = bartlett_long_run_variance(arr, int(hac_lag))
+        if not np.isfinite(lrv) or lrv <= 0.0:
+            # min != max was already established, so gamma0 > 0 and this
+            # branch is unreachable in practice; kept as a defensive mirror of
+            # the std == 0.0 degeneracy handling above.
+            return float("nan")
+        observed_sr = mean / float(np.sqrt(lrv))
     gamma3 = float(skew(arr, bias=False))
     if kurtosis_method == "pearson":
         gamma4 = float(_kurtosis(arr, fisher=False, bias=False))
@@ -273,6 +360,10 @@ def deflated_sharpe(
 
     # Variance of the SR estimator (BLdP eq. 9):
     # Var[SR_hat] = (1 - γ3 * SR + ((γ4 - 1) / 4) * SR²) / (T - 1)
+    # On the HAC basis (amendment 003) SR is the LRV-standardized observed_sr:
+    # under the null its variance is asymptotically 1/T exactly (Newey-West
+    # consistency), and the γ3/γ4 corrections — computed on the same (daily)
+    # series — are the conventional Mertens/BLdP first-order terms carried over.
     sr_var = (1.0 - gamma3 * observed_sr + ((gamma4 - 1.0) / 4.0) * (observed_sr**2)) / float(T - 1)
     if sr_var <= 0.0:
         # Pathological: heavy-skew + heavy-kurt with extreme SR can drive
