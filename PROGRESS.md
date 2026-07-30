@@ -12382,3 +12382,26 @@ indicators on 30 tickers); DASH-02/03 + mining unbuilt.
 
 Full sequenced completion roadmap delivered in-conversation (Phases 0-6, fill-first,
 TOS-systems as the alpha engine). Session limit gates further agent fan-outs until 9:40pm ET.
+
+### SESSION-24 addendum 4 — plan audited, Charter v3 committed, $10k risk framework
+
+- Charter v3 RATIFIED: operator-directed commits 2551807 (LOCK-052 + manifest + adjudication
+  set) and 8584658 (artifact-dir hygiene). Local commits; push policy = operator decision.
+- Plan v1 adversarially audited (5 lenses + 2 surface audits + critic; wf_6c3ed3c4-009).
+  Blockers found: canary allowlist illegality (LOCK-029 am-001 §A5 + promote.py ship-rule
+  refusal — needs am-002 canary tier); no system-primary fill scheduled anywhere in v1;
+  paper-TCA must never write costs.yaml (venue-tagged report-only); AlpacaAdapter hard-rejects
+  SPX/SPXW (canary = SPY; XSP behind live probe); PR #313 disposition + cutoff confirmation
+  precondition any campaign adjudication; iv_surface v2 compute re-budgeted 3-6 days + disk
+  pre-flight; IntentBatch drops strategy_id/tier (driver not pure wiring); Alpaca paper
+  credentials DO NOT EXIST (critic catch); kelly_capped sizes premium notional not max loss
+  (56%-of-equity defect at $10k); EDGE-13 retest condition orphaned by no-backfill ruling.
+- $10k risk research (wf_f10c23a4-649, verified): FINRA PDT rule ELIMINATED 2026-06-04
+  (Notice 26-10; tastytrade + Alpaca adopted day one) — no $25k/3-in-5 constraint; margin
+  account required for spreads; $2k min equity. Proposed framework: max-loss-basis 1-2%
+  risk/trade, 3-5 positions, heat <=6-10%, sigma-ladder drawdown stops, SPY-first/XSP-after-
+  probe, fixed 1-lot until calibrated sizing. All numbers operator-ratified (D6.1).
+- Operator rulings recorded: account = $10k; research universe = ALL ORATS chain-bearing;
+  ORATS top-up/API deferred; full autonomy granted.
+- Deliverable: optionsr_logs/memos/COMPLETION_PLAN_2026-07-30_v2_audited.md (two parallel
+  tracks: fill ~week 4-5; TOS-engine research track; one-sitting operator decision packet).
