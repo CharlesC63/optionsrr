@@ -239,7 +239,7 @@ def test_emit_logs_aggregate_and_per_strategy_tier(tmp_path: Path) -> None:
     assert len(emit) == 1
     assert emit[0]["exit_count"] == 1
     assert emit[0]["intent_count"] == 3
-    assert emit[0]["tier_counts"] == {"paper": 1, "live": 2}
+    assert emit[0]["tier_counts"] == {"paper": 1, "live": 2, "canary": 0}
 
     per_strategy = {r["strategy_id"]: r for r in events if r["event"] == "broker.intent.intent"}
     assert per_strategy["s_alpha"]["tier"] == "paper"

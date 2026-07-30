@@ -12418,3 +12418,28 @@ TOS-systems as the alpha engine). Session limit gates further agent fan-outs unt
   gitignored .env only. Packet items #1/#2/#3 closed.
 - Next: PR #313 decision packet, EDGE-13 retest amendment draft, then fill-track build
   (run_paper_cycle driver, IntentBatch v2, state.db init, TCA ledger).
+
+### SESSION-24 addendum 6 — fill-track build landed (workflow-built, adversarially reviewed)
+
+Two worktree implementers + docs agent (wf_63d23c7e-f18), both reviews MERGE_WITH_FIXES,
+all 11 review findings fixed at integration:
+- promote.py --canary / --canary-retire (ship-rule-exempt, registry untouched, activity
+  trail, one-unexpired-canary refusal) + FIXES: cross-tier id collision refused; strategy_id
+  must lead with a letter (yaml scalar-coercion); comment-safe section regex.
+- Broker core: AttributedIntent (strategy_id, tier end-to-end; contracts.py untouched);
+  L1 canary D2 bounds at intent time; run_paper_cycle.py driver (shadow default = adapter
+  never constructed; --route; state.db auto-init+converge; exit code 0 only on clean cycle)
+  + FIXES: post-sizing canary 1-lot re-check before routing (HIGH); broker-rejected 2xx
+  placement now unclean (HIGH); route except broadened beyond BrokerError (MED); schema
+  convergence unconditional (MED); canary qty parse pinned ==1 (MED); vertical requires
+  distinct strikes; legless fill fallback single-leg only; fill-drain hard deadline;
+  exit-risk-review comment aligned to fail-closed reality.
+- TCA: arrival_quotes schema v2 migration (data-preserving, tested), report-only tca.py
+  (mode=ro + AST costs-quarantine guard), venue=alpaca_paper_sim/tier=canary end-to-end.
+- stage_canary_intents.py (operator-priced; D6.1-clean).
+- Test-isolation fix: test_resolve_missing_raises_without_leaking now isolates the repo
+  .env (live paper credentials exist as of today).
+Suites green at integration: broker+new 438; scripts+registry 482 passed/2 skipped.
+Docs placed: optionsr_logs/memos/PR313_DECISION_PACKET_2026-07-30.md (recommendation:
+fix-then-ratify, 5-step work list) and decisions/_staging/LOCK-052_amendment_001_edge13_
+retest_rekey.md (re-keys EDGE-13 retest to [strikes, bars]; queue section appendix).

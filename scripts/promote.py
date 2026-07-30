@@ -34,6 +34,23 @@ Usage
     # current_paper ONLY via the operator's squash-merged promotion manifest:
     python scripts/promote.py --from-merged-manifest EDGE-042
 
+    # Canary allowlist tier (LOCK-029 amendment 002) — bounded plumbing canary,
+    # ONE unexpired entry fund-wide. EXEMPT from the ship-rule manifest assert
+    # (am-002 D3); never touches models/registry.yaml:
+    python scripts/promote.py --canary path/to/canary_manifest.yaml
+    python scripts/promote.py --canary-retire <strategy_id>
+
+Canary allowlist writes (LOCK-029 amendment 002)
+------------------------------------------------
+``--canary`` / ``--canary-retire`` write the ``canary:`` tier of
+``config/runtime/strategy_allowlist.yaml`` (sole writer, am-002 D3) via the
+same temp-file + ``os.replace`` atomic pattern as the registry. Every byte
+OUTSIDE the ``canary:`` section — the file's header comments and the
+``paper:``/``live:`` tiers — is preserved untouched. The ``canary:`` section
+itself is rewritten wholesale by this writer, so comments placed inside it are
+NOT preserved. The canary path performs no git commit: the binding ceremony is
+the operator squash-merge of the resulting diff (am-002 D3.2).
+
 Slots
 -----
 current_paper   — paper-trading slot; default promotion target
@@ -120,7 +137,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -1026,6 +1043,507 @@ def promote_from_merged_manifest(key: str) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Canary allowlist tier (LOCK-029 amendment 002 — bounded plumbing canary)
+# ---------------------------------------------------------------------------
+#
+# ``promote.py --canary`` is the SOLE writer of the ``canary:`` tier of
+# ``config/runtime/strategy_allowlist.yaml`` (am-002 D3). The canary path is
+# EXEMPT from the ship-rule manifest assert (a plumbing canary never has a
+# four-metric manifest) and NEVER touches ``models/registry.yaml`` — canary
+# fills are plumbing evidence only, quarantined from gate and promotion
+# statistics (am-002 D4). ONE unexpired canary fund-wide (D3.3).
+
+ALLOWLIST_PATH = REPO_ROOT / "config" / "runtime" / "strategy_allowlist.yaml"
+
+CANARY_LOCK_REF = "LOCK-029 amendment 002"
+# D2 fields, in the inscribed order — the written entry carries exactly these.
+CANARY_REQUIRED_FIELDS: tuple[str, ...] = (
+    "strategy_id",
+    "purpose",
+    "max_package_quantity",
+    "underlyings",
+    "structures",
+    "expires",
+)
+# 1-lot only. By construction stricter than the L3 sleeve cap
+# (config/runtime/risk_limits.yaml checks.sleeve_cap.max_package_quantity) —
+# a canary may be stricter than the account limits, never looser (am-002 D5);
+# L1 re-enforces the bound at intent time and L3 at order time.
+CANARY_MAX_PACKAGE_QUANTITY = 1
+CANARY_ALLOWED_UNDERLYINGS: frozenset[str] = frozenset({"SPY", "XSP"})
+CANARY_ALLOWED_STRUCTURES: frozenset[str] = frozenset({"vertical", "single"})
+
+# Plain-scalar-safe strategy ids only, so the hand-rendered YAML never needs
+# quoting and the id round-trips byte-identically. The leading character must
+# be a LETTER: an all-digit id ("20260731") reads back as int and an ISO-date-
+# shaped id ("2026-12-31") as datetime.date under yaml.safe_load — silent type
+# changes the reader would then miscompare.
+_CANARY_STRATEGY_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._\-]*$")
+_CANARY_EXPIRES_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+_CANARY_KEY_LINE_RE = re.compile(r"^canary\s*:")
+# A line that ENDS the canary section: a top-level mapping key (identifier or
+# quote at column 0) or a column-0 comment — a trailing comment after the
+# section must be preserved, never eaten by the re-render. Indented lines,
+# block-sequence items ("- "), and blank lines inside the section do not end it.
+_TOP_LEVEL_KEY_LINE_RE = re.compile(r"^[A-Za-z_\"'#]")
+
+
+def _canary_today() -> date:
+    """The canary calendar runs on UTC dates (deterministic across sessions)."""
+    return datetime.now(UTC).date()
+
+
+def _parse_canary_expires(value: Any, *, field: str) -> date:
+    """Parse an ``expires`` value to a ``date``; sys.exit(1) on anything else.
+
+    Accepts a ``"YYYY-MM-DD"`` string or a ``datetime.date`` (PyYAML resolves
+    an unquoted ISO date to ``date``). A ``datetime`` is refused — the bound
+    is a hard calendar date, not a timestamp (am-002 D2).
+    """
+    if isinstance(value, datetime):
+        print(
+            f"ABORT: {field} must be a calendar date (YYYY-MM-DD), got a timestamp: {value!r}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        if not _CANARY_EXPIRES_RE.match(value):
+            print(
+                f"ABORT: {field} must match YYYY-MM-DD, got {value!r}.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            print(
+                f"ABORT: {field} {value!r} is not a real calendar date.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    print(
+        f"ABORT: {field} must be a 'YYYY-MM-DD' string, got {type(value).__name__}.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
+def _validate_canary_subset(value: Any, *, field: str, allowed: frozenset[str]) -> list[str]:
+    """Validate a non-empty, duplicate-free list drawn from *allowed*."""
+    if not isinstance(value, list) or not value:
+        print(
+            f"ABORT: canary manifest {field} must be a non-empty list "
+            f"(subset of {sorted(allowed)}).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    out: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or item not in allowed:
+            print(
+                f"ABORT: canary manifest {field} entry {item!r} not in the "
+                f"inscribed set {sorted(allowed)} (LOCK-029 amendment 002 D2).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        if item in out:
+            print(
+                f"ABORT: canary manifest {field} entry {item!r} appears more than once.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        out.append(item)
+    return out
+
+
+def _validate_canary_manifest(raw: Any, *, today: date) -> dict[str, Any]:
+    """Strict fail-closed validation of a canary manifest (am-002 D2).
+
+    Returns the normalized allowlist entry (D2 field order). sys.exit(1) on
+    the first failure, before any file side effect. Unknown fields are
+    refused: the manifest carries exactly the six inscribed bounds.
+    """
+    if not isinstance(raw, dict):
+        print("ABORT: canary manifest root must be a mapping.", file=sys.stderr)
+        sys.exit(1)
+    unknown = sorted(set(raw) - set(CANARY_REQUIRED_FIELDS))
+    if unknown:
+        print(
+            f"ABORT: canary manifest carries unknown fields {unknown}; "
+            f"D2 inscribes exactly {list(CANARY_REQUIRED_FIELDS)}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    missing = [k for k in CANARY_REQUIRED_FIELDS if k not in raw]
+    if missing:
+        print(
+            f"ABORT: canary manifest missing required fields: {missing}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    strategy_id = raw["strategy_id"]
+    if not isinstance(strategy_id, str) or not _CANARY_STRATEGY_ID_RE.match(strategy_id):
+        print(
+            f"ABORT: canary manifest strategy_id {strategy_id!r} must be a plain "
+            "identifier ([A-Za-z0-9][A-Za-z0-9._-]*).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    purpose = raw["purpose"]
+    if not isinstance(purpose, str) or not purpose.strip() or "\n" in purpose:
+        print(
+            "ABORT: canary manifest purpose must be one non-empty, single-line "
+            "sentence naming the plumbing question it answers (am-002 D2).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    qty = raw["max_package_quantity"]
+    if isinstance(qty, bool) or not isinstance(qty, int) or qty != CANARY_MAX_PACKAGE_QUANTITY:
+        print(
+            f"ABORT: canary manifest max_package_quantity must be exactly "
+            f"{CANARY_MAX_PACKAGE_QUANTITY} (1-lot only, am-002 D2); got {qty!r}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    underlyings = _validate_canary_subset(
+        raw["underlyings"], field="underlyings", allowed=CANARY_ALLOWED_UNDERLYINGS
+    )
+    structures = _validate_canary_subset(
+        raw["structures"], field="structures", allowed=CANARY_ALLOWED_STRUCTURES
+    )
+
+    expires = _parse_canary_expires(raw["expires"], field="canary manifest expires")
+    if expires <= today:
+        print(
+            f"ABORT: canary manifest expires {expires.isoformat()} is not a "
+            f"future date (today is {today.isoformat()}, UTC). The entry is "
+            "VOID after its expiry — a canary must be born with runway.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    return {
+        "strategy_id": strategy_id,
+        "purpose": purpose.strip(),
+        "max_package_quantity": CANARY_MAX_PACKAGE_QUANTITY,
+        "underlyings": underlyings,
+        "structures": structures,
+        "expires": expires.isoformat(),
+    }
+
+
+def _load_allowlist_for_canary() -> tuple[str, dict[str, Any]]:
+    """Read the allowlist raw text + parsed mapping; fail closed on anything
+    malformed (a broken allowlist is never a license to rewrite it)."""
+    if not ALLOWLIST_PATH.is_file():
+        print(
+            f"ABORT: strategy allowlist not found at {ALLOWLIST_PATH} — refusing "
+            "to create it from the canary path (the paper:/live: tiers are not "
+            "this mode's to invent).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    text = ALLOWLIST_PATH.read_text(encoding="utf-8")
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        print(f"ABORT: strategy allowlist is not valid YAML: {exc}", file=sys.stderr)
+        sys.exit(1)
+    if not isinstance(data, dict):
+        print("ABORT: strategy allowlist top-level must be a mapping.", file=sys.stderr)
+        sys.exit(1)
+    for tier in ("paper", "live"):
+        if tier not in data:
+            print(
+                f"ABORT: strategy allowlist missing required {tier!r} tier — "
+                "refusing to write into a malformed allowlist.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    return text, data
+
+
+def _existing_canary_entries(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the current canary tier rows; fail closed on a malformed tier."""
+    raw = data.get("canary") or []
+    if not isinstance(raw, list):
+        print("ABORT: strategy allowlist canary: tier must be a list.", file=sys.stderr)
+        sys.exit(1)
+    entries: list[dict[str, Any]] = []
+    for row in raw:
+        if not isinstance(row, dict) or "strategy_id" not in row or "expires" not in row:
+            print(
+                f"ABORT: malformed canary tier row: {row!r} (needs strategy_id + expires).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        entries.append(row)
+    return entries
+
+
+def _unexpired_canary_entry(
+    entries: list[dict[str, Any]], today: date
+) -> tuple[dict[str, Any], date] | None:
+    """Return (row, expiry) of the first entry whose expires is today-or-later."""
+    for row in entries:
+        exp = _parse_canary_expires(
+            row["expires"], field=f"canary[{row.get('strategy_id')!r}].expires"
+        )
+        if exp >= today:
+            return row, exp
+    return None
+
+
+def _normalize_canary_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Normalize an existing canary row for re-rendering / logging.
+
+    The tier is sole-writer-owned, so a row missing D2 fields is corruption —
+    fail closed rather than guess.
+    """
+    missing = [k for k in CANARY_REQUIRED_FIELDS if k not in row]
+    if missing:
+        print(
+            f"ABORT: canary tier row {row.get('strategy_id')!r} missing D2 "
+            f"fields {missing} — the tier is corrupt; fix it by hand-audit, "
+            "not by this writer guessing.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    exp = row["expires"]
+    exp_str = (
+        exp.isoformat() if isinstance(exp, date) and not isinstance(exp, datetime) else str(exp)
+    )
+    return {
+        "strategy_id": str(row["strategy_id"]),
+        "purpose": str(row["purpose"]),
+        "max_package_quantity": row["max_package_quantity"],
+        "underlyings": [str(u) for u in row["underlyings"]],
+        "structures": [str(s) for s in row["structures"]],
+        "expires": exp_str,
+    }
+
+
+def _strip_canary_section(text: str) -> str:
+    """Return *text* with the top-level ``canary:`` section removed.
+
+    Every byte outside the canary section — the header comments and the
+    ``paper:``/``live:`` tiers — passes through untouched. Lines inside the
+    canary section (including comments placed there) are owned by this writer
+    and are dropped; the section is re-rendered wholesale.
+    """
+    out: list[str] = []
+    in_canary = False
+    for line in text.splitlines(keepends=True):
+        if in_canary:
+            if _TOP_LEVEL_KEY_LINE_RE.match(line):
+                in_canary = False
+                out.append(line)
+            continue
+        if _CANARY_KEY_LINE_RE.match(line):
+            in_canary = True
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def _render_canary_section(entries: list[dict[str, Any]]) -> str:
+    """Render the canary tier as YAML text (D2 field order, deterministic)."""
+    if not entries:
+        return "canary: []\n"
+    lines = ["canary:\n"]
+    for e in entries:
+        lines.append(f"  - strategy_id: {e['strategy_id']}\n")
+        # json.dumps yields a double-quoted, escape-safe scalar — valid YAML.
+        lines.append(f"    purpose: {json.dumps(e['purpose'])}\n")
+        lines.append(f"    max_package_quantity: {e['max_package_quantity']}\n")
+        lines.append("    underlyings: [" + ", ".join(e["underlyings"]) + "]\n")
+        lines.append("    structures: [" + ", ".join(e["structures"]) + "]\n")
+        lines.append(f'    expires: "{e["expires"]}"\n')
+    return "".join(lines)
+
+
+def _write_allowlist_canary_atomic(base_text: str, canary_entries: list[dict[str, Any]]) -> None:
+    """Atomically rewrite the allowlist: base text minus canary section, plus
+    the re-rendered canary section, via temp file + ``os.replace`` (the same
+    crash-safe pattern as the registry writer)."""
+    stripped = _strip_canary_section(base_text)
+    if stripped and not stripped.endswith("\n"):
+        stripped += "\n"
+    new_text = stripped + _render_canary_section(canary_entries)
+
+    # Belt-and-suspenders: the composed file must round-trip to the intended tier.
+    parsed = yaml.safe_load(new_text)
+    got_ids = (
+        [str(r["strategy_id"]) for r in (parsed.get("canary") or [])]
+        if isinstance(parsed, dict)
+        else None
+    )
+    want_ids = [e["strategy_id"] for e in canary_entries]
+    if got_ids != want_ids:
+        print(
+            f"ABORT: internal error — composed allowlist does not round-trip "
+            f"(canary ids {got_ids!r} != intended {want_ids!r}). No write.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    fd, tmp_path = tempfile.mkstemp(
+        dir=ALLOWLIST_PATH.parent, prefix=".allowlist_tmp_", suffix=".yaml"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(new_text)
+        os.replace(tmp_path, ALLOWLIST_PATH)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def _write_canary_log(mode: str, strategy_id: str, detail: dict[str, Any]) -> Path:
+    """Write a canary activity log to the promotions trail (same trail as every
+    other promote.py write; filename pattern mirrors the amend log)."""
+    PROMOTIONS_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    ts_raw = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts_safe = ts_raw.replace(":", "-")
+    log_entry: dict[str, Any] = {
+        "mode": mode,
+        "tier": "canary",
+        "strategy_id": strategy_id,
+        "lock_ref": CANARY_LOCK_REF,
+        "at": ts_raw,
+        **detail,
+    }
+    log_path = PROMOTIONS_LOG_DIR / f"{ts_safe}_canary_{strategy_id}_{mode}.json"
+    with log_path.open("w", encoding="utf-8") as fh:
+        json.dump(log_entry, fh, indent=2)
+    return log_path
+
+
+def canary_add(manifest_path: Path) -> None:
+    """``--canary``: add a bounded plumbing-canary entry (am-002 D3).
+
+    EXEMPT from the ship-rule manifest assert — this path never calls
+    ``_assert_manifest_metrics_clear_ship_rule`` — and NEVER touches
+    ``models/registry.yaml`` (canary fills are plumbing evidence only, D4).
+    Refuses while the tier holds an entry whose expiry is today-or-later
+    (ONE canary fund-wide, D3.3); expired leftovers are dropped and logged.
+    """
+    today = _canary_today()
+    if not manifest_path.is_file():
+        print(f"ABORT: canary manifest not found: {manifest_path}", file=sys.stderr)
+        sys.exit(1)
+    manifest_bytes = manifest_path.read_bytes()
+    try:
+        raw = yaml.safe_load(manifest_bytes.decode("utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+        print(f"ABORT: canary manifest is not valid YAML: {exc}", file=sys.stderr)
+        sys.exit(1)
+    entry = _validate_canary_manifest(raw, today=today)
+
+    base_text, data = _load_allowlist_for_canary()
+    # Cross-tier collision: a strategy id may appear in exactly one tier (the
+    # allowlist's own header contract) — a canary id already promoted to
+    # paper:/live: must be refused, not shadowed.
+    for tier_name in ("paper", "live"):
+        tier_ids = data.get(tier_name) or []
+        if isinstance(tier_ids, list) and entry["strategy_id"] in tier_ids:
+            print(
+                f"ABORT: strategy_id {entry['strategy_id']!r} already exists in the "
+                f"{tier_name!r} tier — a strategy id may appear in exactly one tier.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    existing = _existing_canary_entries(data)
+    occupied = _unexpired_canary_entry(existing, today)
+    if occupied is not None:
+        row, exp = occupied
+        print(
+            f"ABORT: canary tier already holds an unexpired entry "
+            f"{row.get('strategy_id')!r} (expires {exp.isoformat()}) — ONE canary "
+            f"at a time, fund-wide (LOCK-029 amendment 002 D3.3). Retire it "
+            f"first: scripts/promote.py --canary-retire {row.get('strategy_id')}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    # Everything left in the tier is expired (VOID regardless of state) — drop it.
+    expired_dropped = [str(r.get("strategy_id")) for r in existing]
+
+    _write_allowlist_canary_atomic(base_text, [entry])
+    print(
+        f"Wrote canary entry {entry['strategy_id']!r} to "
+        f"{ALLOWLIST_PATH.relative_to(REPO_ROOT)} (expires {entry['expires']})."
+    )
+    if expired_dropped:
+        print(f"Dropped expired canary entries: {expired_dropped}.")
+
+    log_path = _write_canary_log(
+        "add",
+        entry["strategy_id"],
+        {
+            "entry": entry,
+            "expired_dropped": expired_dropped,
+            "manifest_path": str(manifest_path),
+            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        },
+    )
+    print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
+    print(
+        "Ceremony (LOCK-029 amendment 002 D3.2): this entry binds only after the "
+        "operator squash-merges the allowlist diff — commit it on a branch "
+        f"(e.g. canary/{entry['strategy_id']}) and open a PR; no autonomous entry."
+    )
+
+
+def canary_retire(strategy_id: str) -> None:
+    """``--canary-retire``: remove the canary entry for *strategy_id* (error if
+    absent). Open canary positions are closed at retirement (am-002 D3) — the
+    position close is the broker layer's job; this removes the intent grant."""
+    base_text, data = _load_allowlist_for_canary()
+    existing = _existing_canary_entries(data)
+    removed: dict[str, Any] | None = None
+    keep: list[dict[str, Any]] = []
+    for row in existing:
+        if removed is None and str(row.get("strategy_id")) == strategy_id:
+            removed = row
+        else:
+            keep.append(row)
+    if removed is None:
+        present = [str(r.get("strategy_id")) for r in existing]
+        print(
+            f"ABORT: no canary entry with strategy_id {strategy_id!r} "
+            f"(tier holds {present!r}). Nothing retired.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    normalized_removed = _normalize_canary_row(removed)
+    normalized_keep = [_normalize_canary_row(r) for r in keep]
+    _write_allowlist_canary_atomic(base_text, normalized_keep)
+    print(f"Retired canary entry {strategy_id!r} from " f"{ALLOWLIST_PATH.relative_to(REPO_ROOT)}.")
+
+    log_path = _write_canary_log(
+        "retire",
+        strategy_id,
+        {
+            "removed_entry": normalized_removed,
+            "remaining": [r["strategy_id"] for r in normalized_keep],
+        },
+    )
+    print(f"Promotion log: {log_path.relative_to(REPO_ROOT)}")
+    print("Reminder: close any open canary positions at retirement (am-002 D3).")
+
+
+# ---------------------------------------------------------------------------
 # claude_models config block (PR-FABLE5-FULLAUDIT-037)
 # ---------------------------------------------------------------------------
 
@@ -1253,11 +1771,73 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "--set-claude-models and all field flags."
         ),
     )
+    parser.add_argument(
+        "--canary",
+        dest="canary",
+        default=None,
+        metavar="CANARY_MANIFEST_YAML",
+        help=(
+            "Add a bounded plumbing-canary entry to the canary: tier of "
+            "config/runtime/strategy_allowlist.yaml from a D2 canary manifest "
+            "(strategy_id, purpose, max_package_quantity==1, underlyings subset "
+            "of [SPY, XSP], structures subset of [vertical, single], expires "
+            "future YYYY-MM-DD) — LOCK-029 amendment 002. EXEMPT from the "
+            "ship-rule manifest assert; never touches models/registry.yaml. "
+            "Refuses while an unexpired canary entry exists (ONE canary "
+            "fund-wide). Mutually exclusive with every other mode and field flag."
+        ),
+    )
+    parser.add_argument(
+        "--canary-retire",
+        dest="canary_retire",
+        default=None,
+        metavar="STRATEGY_ID",
+        help=(
+            "Remove the canary entry for STRATEGY_ID from the canary: tier "
+            "(error if absent). Open canary positions are closed at retirement "
+            "(LOCK-029 amendment 002 D3). Mutually exclusive with every other "
+            "mode and field flag."
+        ),
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+
+    # --canary / --canary-retire: sole-writer path for the canary: tier of
+    # config/runtime/strategy_allowlist.yaml (LOCK-029 amendment 002). This
+    # path is EXEMPT from the ship-rule manifest assert (am-002 D3) and never
+    # touches models/registry.yaml.
+    if args.canary is not None or args.canary_retire is not None:
+        conflicting = (
+            (args.canary is not None and args.canary_retire is not None)
+            or args.slot
+            or args.key
+            or args.force
+            or args.amend
+            or args.set_claude_models
+            or args.from_merged_manifest
+            or args.artifact_uri
+            or args.metrics_json
+            or args.lock_ref
+            or args.artifact_sha256_pairs
+            or args.per_fold_metrics_pairs
+            or args.initiated_by
+            or args.promoted_by
+        )
+        if conflicting:
+            print(
+                "error: --canary/--canary-retire are mutually exclusive with each "
+                "other and with every other mode and field flag.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.canary is not None:
+            canary_add(Path(args.canary))
+        else:
+            canary_retire(args.canary_retire)
+        return 0
 
     # --from-merged-manifest: loop-survivor paper promotion gated on the operator
     # squash-merge (LOCK-030 amendment 001). Every field is sourced from the

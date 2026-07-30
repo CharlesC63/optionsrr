@@ -23,7 +23,13 @@ from optionsr.agents.broker.reconciliation import (
     init_state_db,
     register_migration,
 )
-from optionsr.agents.broker.reconciliation_schema import BalanceSnapshot, text_to_decimal
+from optionsr.agents.broker.reconciliation_schema import (
+    CREATE_STATEMENTS,
+    SCHEMA_VERSION,
+    BalanceSnapshot,
+    iso_utc,
+    text_to_decimal,
+)
 from optionsr.contracts import OrderLeg, OrderResult, OrderSpec
 
 _T1 = datetime(2026, 6, 21, 0, 0, 0, tzinfo=UTC)
@@ -235,19 +241,35 @@ def test_close_is_idempotent(db_path: Path) -> None:
 # --- migration framework ---------------------------------------------------
 
 
+def _init_v1(db_path: Path) -> None:
+    """Build a faithful schema-v1 db (pre-``arrival_quotes``), stamped v1."""
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("PRAGMA journal_mode=WAL;")
+    for statement in CREATE_STATEMENTS:
+        if "arrival_quotes" in statement:
+            continue
+        conn.execute(statement)
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (1, ?);",
+        (iso_utc(_T1),),
+    )
+    conn.commit()
+    conn.close()
+
+
 def test_migrate_noop_same_version(db_path: Path) -> None:
     with ReconciliationWriter(db_path) as w:
         w.init_schema()
-        w.migrate(1, 1)  # no-op, no error
-        assert w.current_version() == 1
+        w.migrate(SCHEMA_VERSION, SCHEMA_VERSION)  # no-op, no error
+        assert w.current_version() == SCHEMA_VERSION
 
 
 def test_migrate_runs_then_replays_idempotently(db_path: Path) -> None:
     def fake(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE TABLE IF NOT EXISTS migration_marker (id INTEGER);")
 
+    _init_v1(db_path)
     with ReconciliationWriter(db_path, migrations={(1, 2): fake}) as w:
-        w.init_schema()
         w.migrate(1, 2)
         assert w.current_version() == 2
         tables = {r[0] for r in w._c.execute("SELECT name FROM sqlite_master WHERE type='table';")}
@@ -257,10 +279,23 @@ def test_migrate_runs_then_replays_idempotently(db_path: Path) -> None:
 
 
 def test_migrate_missing_path_raises(db_path: Path) -> None:
-    with ReconciliationWriter(db_path) as w:  # empty registry
-        w.init_schema()
+    _init_v1(db_path)
+    with ReconciliationWriter(db_path, migrations={}) as w:  # empty registry
         with pytest.raises(ReconciliationError, match="no migration path from 1 to 2"):
             w.migrate(1, 2)
+
+
+def test_default_registry_migrates_v1_to_v2_arrival_quotes(db_path: Path) -> None:
+    """The shipped (1, 2) migration adds ``arrival_quotes`` and stamps v2."""
+    _init_v1(db_path)
+    with ReconciliationWriter(db_path) as w:  # default (global) registry
+        assert w.current_version() == 1
+        w.migrate(1, 2)
+        assert w.current_version() == 2
+    tables = {
+        r[0] for r in _raw(db_path).execute("SELECT name FROM sqlite_master WHERE type='table';")
+    }
+    assert "arrival_quotes" in tables
 
 
 def test_register_migration_populates_global_registry() -> None:
@@ -279,12 +314,12 @@ def test_register_migration_populates_global_registry() -> None:
 _SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "init_state_db.py"
 
 
-def test_init_state_db_function_creates_v1_wal(db_path: Path) -> None:
-    assert init_state_db(db_path) == 1
-    assert init_state_db(db_path) == 1  # idempotent
+def test_init_state_db_function_creates_current_version_wal(db_path: Path) -> None:
+    assert init_state_db(db_path) == SCHEMA_VERSION
+    assert init_state_db(db_path) == SCHEMA_VERSION  # idempotent
     conn = sqlite3.connect(str(db_path))
     assert str(conn.execute("PRAGMA journal_mode;").fetchone()[0]).lower() == "wal"
-    assert conn.execute("SELECT MAX(version) FROM schema_version;").fetchone()[0] == 1
+    assert conn.execute("SELECT MAX(version) FROM schema_version;").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_cli_creates_db_and_is_idempotent(tmp_path: Path) -> None:
@@ -304,7 +339,7 @@ def test_cli_creates_db_and_is_idempotent(tmp_path: Path) -> None:
     )
     assert second.returncode == 0, second.stderr
     conn = sqlite3.connect(str(target))
-    assert conn.execute("SELECT MAX(version) FROM schema_version;").fetchone()[0] == 1
+    assert conn.execute("SELECT MAX(version) FROM schema_version;").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_cli_exit_1_on_error(tmp_path: Path) -> None:

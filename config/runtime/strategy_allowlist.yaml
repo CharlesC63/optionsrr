@@ -8,6 +8,20 @@
 # routing (L4): paper -> Alpaca paper venue, live -> tastytrade (human-gated
 # behind LOCK-029). L1 records the tier per emitted intent but never carries it
 # on the OrderSpec.
+#
+# canary: (LOCK-029 amendment-2) — the bounded plumbing-canary tier, PAPER
+# venue only, written solely by `promote.py --canary` under the D3 ceremony
+# (one unexpired entry fund-wide). Each entry carries the D2 bounds L1
+# enforces at intent time:
+#
+#   canary:
+#     - strategy_id: <str>
+#       purpose: <one sentence>
+#       max_package_quantity: 1        # hard cap, <= risk_limits caps
+#       underlyings: [SPY]             # subset of [SPY, XSP]
+#       structures: [vertical, single] # 2-leg defined-risk / single leg
+#       expires: "YYYY-MM-DD"          # entry VOID after this date
 schema_version: 1
 paper: []
 live: []
+canary: []

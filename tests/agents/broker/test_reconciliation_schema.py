@@ -1,8 +1,9 @@
 """Schema invariants for the reconciliation ledger (LOCK-029 amendment-1 §A6).
 
-Covers: idempotent ``init_schema``, WAL pragma, the six tables + their exact
-columns, the ``CHECK`` constraints, and the ``Decimal``<->``TEXT`` codec.
-Hermetic -- every db is a fresh ``tmp_path`` file; no network, no canonical db.
+Covers: idempotent ``init_schema``, WAL pragma, the seven tables (v2 adds the
+TCA ``arrival_quotes`` table, LOCK-029 am-002 D4) + their exact columns, the
+``CHECK`` constraints, and the ``Decimal``<->``TEXT`` codec. Hermetic -- every
+db is a fresh ``tmp_path`` file; no network, no canonical db.
 """
 
 from __future__ import annotations
@@ -46,6 +47,16 @@ _EXPECTED_COLUMNS: dict[str, list[str]] = {
         "price",
         "filled_at",
     ],
+    "arrival_quotes": [
+        "broker_order_id",
+        "occ_symbol",
+        "bid",
+        "ask",
+        "mid",
+        "snapshot_at",
+        "venue",
+        "tier",
+    ],
 }
 
 
@@ -71,11 +82,11 @@ def test_init_schema_idempotent_single_version_row(db_path: Path) -> None:
     assert rows[0] == 1
 
 
-def test_current_version_zero_before_init_then_one_after(db_path: Path) -> None:
+def test_current_version_zero_before_init_then_current_after(db_path: Path) -> None:
     with ReconciliationWriter(db_path) as writer:
         assert writer.current_version() == 0  # no schema_version table yet
         writer.init_schema()
-        assert writer.current_version() == 1
+        assert writer.current_version() == SCHEMA_VERSION
 
 
 # --- WAL -------------------------------------------------------------------
@@ -91,7 +102,7 @@ def test_wal_mode_active_after_init(db_path: Path) -> None:
 # --- table + column shape --------------------------------------------------
 
 
-def test_all_six_tables_present(db_path: Path) -> None:
+def test_all_seven_tables_present(db_path: Path) -> None:
     _init(db_path)
     conn = sqlite3.connect(str(db_path))
     names = {

@@ -217,6 +217,10 @@ def test_no_module_imports_reconciliation_writer_outside_allowlist() -> None:
         "src/optionsr/agents/broker/reconciliation.py",
         "src/optionsr/agents/broker/__init__.py",
         "scripts/init_state_db.py",
+        # The reconciliation/paper-cycle driver (LOCK-029 am-002): the one
+        # process that polls the adapter and records orders/fills/arrival
+        # quotes -- exactly the follow-up consumer §A6 reserved the writer for.
+        "scripts/broker/run_paper_cycle.py",
     }
     offenders: list[str] = []
     for root in (_SRC_ROOT, _SCRIPTS_ROOT):

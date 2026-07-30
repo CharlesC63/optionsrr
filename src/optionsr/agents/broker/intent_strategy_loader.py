@@ -21,8 +21,10 @@ from optionsr.contracts import OrderSpec
 __all__ = ["FileStrategyLoader", "StrategyLoader", "Tier"]
 
 # A strategy lives in exactly one allowlist tier. The tier drives routing
-# downstream (L4); it is never carried on the OrderSpec itself.
-Tier = Literal["paper", "live"]
+# downstream (L4); it is never carried on the OrderSpec itself (attribution
+# rides beside the spec on the broker-internal ``AttributedIntent``).
+# ``canary`` (LOCK-029 am-002 D1) is intent-eligible for the PAPER venue only.
+Tier = Literal["paper", "live", "canary"]
 
 
 @runtime_checkable

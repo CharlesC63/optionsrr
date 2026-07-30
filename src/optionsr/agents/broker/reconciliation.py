@@ -21,9 +21,9 @@ Invariants (all asserted by the acceptance suite):
   :meth:`ReconciliationWriter.migrate` framework advances it via functions keyed
   on ``(from_version, to_version)``.
 
-This PR ships the schema + write surface only. The reconciliation *driver* -- the
-cycle that polls a broker adapter, diffs against db state, and calls these
-methods -- is a follow-up once L4 paper traffic exists.
+The reconciliation *driver* -- the cycle that polls a broker adapter and calls
+these methods -- is ``scripts/broker/run_paper_cycle.py`` (LOCK-029 am-002),
+the one consumer outside this module allowed to hold the writer.
 """
 
 from __future__ import annotations
@@ -40,10 +40,14 @@ from optionsr.agents.broker.errors import BrokerError
 from optionsr.agents.broker.reconciliation_schema import (
     CREATE_STATEMENTS,
     SCHEMA_VERSION,
+    TCA_TIERS,
+    TCA_VENUES,
+    ArrivalQuote,
     BalanceSnapshot,
     VenueLiteral,
     decimal_to_text,
     iso_utc,
+    migrate_v1_to_v2,
 )
 from optionsr.contracts import OrderResult, OrderSpec
 
@@ -65,8 +69,9 @@ _CANONICAL_PATH: Final[Path] = Path(__file__).resolve().parent / "state.db"
 CANONICAL_DB_PATH: Final[Path] = _CANONICAL_PATH
 
 # Migration registry: (from_version, to_version) -> callable that mutates an open
-# connection in place. v1 is the baseline; no v1->v2 exists yet, but the
-# framework does (a future schema-shape change opens a sub-LOCK per §A6).
+# connection in place. v1 is the baseline; v2 adds the TCA ``arrival_quotes``
+# table (LOCK-029 am-002 D4) — the body lives in reconciliation_schema.py and is
+# registered below so every writer carries the path by default.
 MigrationFn = Callable[[sqlite3.Connection], None]
 MIGRATIONS: dict[tuple[int, int], MigrationFn] = {}
 
@@ -78,6 +83,9 @@ class ReconciliationError(BrokerError):
 def register_migration(from_version: int, to_version: int, fn: MigrationFn) -> None:
     """Register a migration in the process-global registry (idempotent overwrite)."""
     MIGRATIONS[(from_version, to_version)] = fn
+
+
+register_migration(1, 2, migrate_v1_to_v2)
 
 
 def _connect_rw(db_path: Path) -> sqlite3.Connection:
@@ -380,6 +388,48 @@ class ReconciliationWriter:
                     decimal_to_text(quantity),
                     decimal_to_text(price),
                     iso_utc(filled_at),
+                ),
+            )
+
+    def record_arrival_quote(self, broker_order_id: str, quote: ArrivalQuote) -> None:
+        """Upsert one per-leg arrival quote keyed on ``(broker_order_id, occ_symbol)``.
+
+        TCA evidence only (LOCK-029 am-002 D4): the snapshot is taken BEFORE
+        submit and persisted after :meth:`record_order` (the FK needs the order
+        row). Canary rows carry ``venue='alpaca_paper_sim', tier='canary'``;
+        nothing downstream of this table ever writes ``config/costs.yaml``.
+        """
+        self._require_nonempty(broker_order_id, "broker_order_id")
+        self._require_nonempty(quote.occ_symbol, "occ_symbol")
+        if quote.venue not in TCA_VENUES:
+            raise ValueError(f"venue must be one of {TCA_VENUES}, got {quote.venue!r}")
+        if quote.tier not in TCA_TIERS:
+            raise ValueError(f"tier must be one of {TCA_TIERS}, got {quote.tier!r}")
+        with self._c as conn:
+            conn.execute(
+                """
+                INSERT INTO arrival_quotes (
+                    broker_order_id, occ_symbol, bid, ask, mid,
+                    snapshot_at, venue, tier
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(broker_order_id, occ_symbol) DO UPDATE SET
+                    bid = excluded.bid,
+                    ask = excluded.ask,
+                    mid = excluded.mid,
+                    snapshot_at = excluded.snapshot_at,
+                    venue = excluded.venue,
+                    tier = excluded.tier;
+                """,
+                (
+                    broker_order_id,
+                    quote.occ_symbol,
+                    decimal_to_text(quote.bid),
+                    decimal_to_text(quote.ask),
+                    decimal_to_text(quote.mid),
+                    iso_utc(quote.snapshot_at),
+                    quote.venue,
+                    quote.tier,
                 ),
             )
 

@@ -51,7 +51,17 @@ def test_resolve_defaults_to_paper() -> None:
     assert creds.env == "paper"
 
 
-def test_resolve_missing_raises_without_leaking() -> None:
+def test_resolve_missing_raises_without_leaking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Isolate BOTH dotfile fallbacks: the operator's real repo-root .env now
+    # exists with live paper credentials (2026-07-30), so without isolation
+    # this test would resolve them instead of raising — a test must never
+    # read live operator state.
+    from optionsr.agents.broker import config as broker_config
+
+    monkeypatch.setattr(broker_config, "_REPO_ROOT", tmp_path)
+    monkeypatch.chdir(tmp_path)
     sentinel = "RESOLVED_SENTINEL_VALUE_4471"
     with pytest.raises(BrokerAuthError) as exc:
         resolve_alpaca_credentials("paper", environ={"ALPACA_PAPER_API_KEY": sentinel})

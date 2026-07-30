@@ -20,26 +20,40 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:  # typing only — no sqlite handle is ever opened here (§A6)
+    import sqlite3
 
 __all__ = [
     "BALANCE_VENUES",
+    "ArrivalQuote",
     "BalanceSnapshot",
     "CREATE_STATEMENTS",
     "ORDER_STATUSES",
     "SCHEMA_VERSION",
+    "TCA_TIERS",
+    "TCA_VENUES",
     "decimal_to_text",
     "iso_utc",
+    "migrate_v1_to_v2",
     "text_to_decimal",
 ]
 
 # Current schema version. Bumped only by a migration (and, per §A6, a sub-LOCK
-# that changes the schema's shape). v1 is the shipped baseline.
-SCHEMA_VERSION = 1
+# that changes the schema's shape). v1 is the shipped baseline; v2 adds the TCA
+# ``arrival_quotes`` table (LOCK-029 am-002 D4 fill-quality evidence).
+SCHEMA_VERSION = 2
 
 # The two venues the ladder knows about (LOCK-029 amendment-1): Alpaca paper and
 # the tastytrade cert sandbox. Kept in sync with the ``accounts.venue`` CHECK.
 BALANCE_VENUES: tuple[str, ...] = ("alpaca_paper", "tastytrade_cert")
+
+# TCA row tags (LOCK-029 am-002 D4): canary rows carry venue=alpaca_paper_sim /
+# tier=canary — the evidentiary quarantine label — while ordinary paper-tier
+# rows carry the real venue name. Kept in sync with the ``arrival_quotes`` CHECKs.
+TCA_VENUES: tuple[str, ...] = ("alpaca_paper", "alpaca_paper_sim", "tastytrade_cert")
+TCA_TIERS: tuple[str, ...] = ("canary", "paper", "live", "exit")
 
 # The order statuses the ledger accepts. Identical to the ``OrderResult.status``
 # contract Literal (LOCK-028) and to the ``orders.status`` CHECK below; a single
@@ -102,6 +116,26 @@ class BalanceSnapshot:
     equity: Decimal
     cash: Decimal
     buying_power: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ArrivalQuote:
+    """One per-leg arrival quote snapshotted at submit time (writer input).
+
+    ``mid`` is stored explicitly (rather than derived at read time) so the
+    fill-quality report reproduces exactly the arrival benchmark the driver
+    observed — :func:`optionsr.agents.broker.tca.arrival_mid` computes it.
+    ``venue``/``tier`` carry the am-002 D4 quarantine tags
+    (``alpaca_paper_sim``/``canary`` for canary plumbing rows).
+    """
+
+    occ_symbol: str
+    bid: Decimal
+    ask: Decimal
+    mid: Decimal
+    snapshot_at: datetime
+    venue: str  # one of TCA_VENUES
+    tier: str  # one of TCA_TIERS
 
 
 # ---------------------------------------------------------------------------
@@ -176,15 +210,39 @@ CREATE TABLE IF NOT EXISTS fills (
 );
 """
 
+# v2 (LOCK-029 am-002 D4): per-leg arrival quotes snapshotted at submit time,
+# keyed to the order they benchmark. Report-only consumers join fills on
+# (broker_order_id, occ_symbol); nothing here ever feeds config/costs.yaml.
+_ARRIVAL_QUOTES_DDL = """
+CREATE TABLE IF NOT EXISTS arrival_quotes (
+    broker_order_id TEXT NOT NULL REFERENCES orders(broker_order_id),
+    occ_symbol TEXT NOT NULL,
+    bid TEXT NOT NULL,
+    ask TEXT NOT NULL,
+    mid TEXT NOT NULL,
+    snapshot_at TEXT NOT NULL,
+    venue TEXT NOT NULL CHECK (
+        venue IN ('alpaca_paper','alpaca_paper_sim','tastytrade_cert')
+    ),
+    tier TEXT NOT NULL CHECK (tier IN ('canary','paper','live','exit')),
+    PRIMARY KEY (broker_order_id, occ_symbol)
+);
+"""
+
 _INDEX_DDL = (
     "CREATE INDEX IF NOT EXISTS idx_orders_strategy ON orders(strategy_id);",
     "CREATE INDEX IF NOT EXISTS idx_orders_account_status ON orders(account_id, status);",
     "CREATE INDEX IF NOT EXISTS idx_balances_account_as_of " "ON balances(account_id, as_of DESC);",
 )
 
+_ARRIVAL_QUOTES_INDEX_DDL = (
+    "CREATE INDEX IF NOT EXISTS idx_arrival_quotes_tier ON arrival_quotes(tier);",
+)
+
 # Ordered: parents (accounts) before children (balances/positions/orders) before
-# grandchildren (fills), so a single pass satisfies the REFERENCES graph; indexes
-# last. ``CREATE ... IF NOT EXISTS`` makes the whole sequence idempotent.
+# grandchildren (fills, arrival_quotes), so a single pass satisfies the
+# REFERENCES graph; indexes last. ``CREATE ... IF NOT EXISTS`` makes the whole
+# sequence idempotent — running it over a v1 db adds the v2 table in place.
 CREATE_STATEMENTS: tuple[str, ...] = (
     _SCHEMA_VERSION_DDL,
     _ACCOUNTS_DDL,
@@ -192,8 +250,25 @@ CREATE_STATEMENTS: tuple[str, ...] = (
     _POSITIONS_DDL,
     _ORDERS_DDL,
     _FILLS_DDL,
+    _ARRIVAL_QUOTES_DDL,
     *_INDEX_DDL,
+    *_ARRIVAL_QUOTES_INDEX_DDL,
 )
+
+# v1 -> v2 migration body (registered with the framework in reconciliation.py).
+# Additive only: creates ``arrival_quotes`` + its index; no existing table or
+# row is touched. The version stamp is the framework's job, not this body's.
+MIGRATION_V1_TO_V2_STATEMENTS: tuple[str, ...] = (
+    _ARRIVAL_QUOTES_DDL,
+    *_ARRIVAL_QUOTES_INDEX_DDL,
+)
+
+
+def migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
+    """Apply the v1 -> v2 DDL on an open connection (framework-invoked)."""
+    for statement in MIGRATION_V1_TO_V2_STATEMENTS:
+        conn.execute(statement)
+
 
 # Mypy: make the Literal venue type importable without widening at call sites.
 VenueLiteral = Literal["alpaca_paper", "tastytrade_cert"]

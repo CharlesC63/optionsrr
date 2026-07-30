@@ -46,7 +46,14 @@ from optionsr.agents.broker.errors import (
     LiveTradingNotEnabled,
     SizingError,
 )
-from optionsr.agents.broker.intent import IntentBatch, IntentError, IntentNode
+from optionsr.agents.broker.intent import (
+    AttributedIntent,
+    CanaryEntry,
+    CanaryRejection,
+    IntentBatch,
+    IntentError,
+    IntentNode,
+)
 from optionsr.agents.broker.intent_strategy_loader import (
     FileStrategyLoader,
     StrategyLoader,
@@ -75,8 +82,11 @@ __all__ = [
     "AccountStateReader",
     "AlpacaAdapter",
     "AlpacaCredentials",
+    "AttributedIntent",
     "BrokerAuthError",
     "BrokerError",
+    "CanaryEntry",
+    "CanaryRejection",
     "CusumDetector",
     "DriftDetector",
     "FileStrategyLoader",
