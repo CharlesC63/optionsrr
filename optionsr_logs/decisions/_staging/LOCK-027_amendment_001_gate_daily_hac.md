@@ -117,31 +117,35 @@ returns `mean / sqrt(LRV / n)`, so the annualized Sharpe is that t multiplied by
 `sqrt(trade_dates_per_year / n)`. Nothing is reimplemented and no constant is
 introduced.
 
-> **DEVIATION FROM THE PARENT REDRAFT, AND THE MEASUREMENT THAT FORCES IT.**
-> The redraft states the basis as a literal `sqrt(252)`. That formula is the
-> annualized Sharpe only when `daily` is a COMPLETE trading-session series.
-> `calendar_day_aggregate` produces one row per **active** trade date, because
-> those are the only dates `event_times` carries. Applying a literal 252 to an
-> active-dates-only series annualizes a sparse campaign as though it traded
-> every session, over-stating its Sharpe by
-> `sqrt(252 · span_years / n_trade_dates)`.
->
-> This is not hypothetical. MEASURED on an 86-event / 86-trade-date OOS year
-> (86 is one of the OOS event counts in the campaign-artifact census the parent
-> redraft's F5 cites), span 0.9281y: the literal-252 reading annualizes by
-> **1.649×** more than the trade-date rate. That is a NEW inflation of exactly
-> the kind D1 exists to remove, introduced on the sparse half of the fund's own
-> campaign mix.
->
-> The measured trade-date rate `n_trade_dates / span_years` — computed by
-> reusing `gates.events_per_year` on the distinct trade dates, so it inherits
-> the same first-to-last / 365.25 rule and the same degenerate-span fallback
-> LOCK-027 §3 already ratified — removes it. This is not a weakening: for a
-> session-dense campaign (the ~20-per-session geometry D1 was written for) the
-> measured rate IS ~252 and the statistic is the redraft's formula verbatim; and
-> it can never exceed the naive statistic's own annualization factor, because
-> distinct trade dates can never outnumber events. **The operator ratifying this
-> record is ratifying the measured rate, not the literal 252.**
+**D1.2(a) — the annualization basis, OPERATIVE (promoted from a deviation box
+2026-07-30, PR #313 decision packet blocker 4).** `trade_dates_per_year` is the
+**measured trade-date rate** `n_trade_dates / span_years`, computed by reusing
+`gates.events_per_year` on the distinct trade dates, so it inherits the same
+first-to-last / 365.25 rule and the same degenerate-span fallback LOCK-027 §3
+already ratified. This is the clause the operator ratifies, and it is exactly
+what `gates.hac_annualized_sharpe` computes — **the ratified formula IS the
+implemented formula.**
+
+~~The parent redraft stated the basis as a literal `sqrt(252)`.~~ **STRUCK as
+the operative basis; superseded by the measured rate above.** The measurement
+that forces the supersession: a literal `sqrt(252)` is the annualized Sharpe
+only when `daily` is a COMPLETE trading-session series, but
+`calendar_day_aggregate` produces one row per **active** trade date (those are
+the only dates `event_times` carries), so a literal 252 annualizes a sparse
+campaign as though it traded every session, over-stating its Sharpe by
+`sqrt(252 · span_years / n_trade_dates)`. MEASURED on an 86-event /
+86-trade-date OOS year (86 is one of the OOS event counts in the
+campaign-artifact census the parent redraft's F5 cites), span 0.9281y: the
+literal-252 reading annualizes by **1.649×** more than the trade-date rate — a
+NEW inflation of exactly the kind D1 exists to remove, on the sparse half of
+the fund's own campaign mix.
+
+The measured rate is not a weakening: for a session-dense campaign (the
+~20-per-session geometry D1 was written for) the measured rate IS ~252 and the
+statistic is the parent redraft's formula verbatim; and it can never exceed the
+naive statistic's own annualization factor, because distinct trade dates can
+never outnumber events. **The operator ratifying this record is ratifying the
+measured rate, not the literal 252.**
 
 **D1.3** `H_max` is the campaign's **pre-registered** maximum holding horizon in
 trading days — target DTE plus the management-hold buffer. It is per-campaign
@@ -308,10 +312,21 @@ pre-registers its own horizon, which is the point of D1.3.
 The parent redraft made two quantitative claims about D1. Both are checked here
 against the implementation, and **one of them does not survive.**
 
+> **THE OPERATIVE EVIDENCE BASE OF THIS RECORD IS §2's MEASURED TABLES, not the
+> parent redraft's claims** (redraft 2026-07-30 per PR #313 decision packet
+> blocker 4). Every parent-redraft number that did not reproduce against the
+> real gate is STRUCK below and carries no ratification weight. What the
+> operator ratifies: SURVIVE on pure noise at the fund's 5-day-hold geometry
+> moves **0.450 → 0.215** (2.1×) — ~~0.412 → 0.075 (5.5×)~~ **STRUCK, not
+> reproduced** — and the residual size distortion **exceeds the redraft's
+> "10–26 %" band at 10–21-day holds (49–62 % at the default bandwidth)** —
+> ~~a flat "10–26 % residual"~~ **STRUCK, holds only up to ~1-week holds.**
+
 ### Claim 1 — "residual understatement 124–1014 % → 10–26 %"
 
-**PARTIALLY CONFIRMED.** Restated as null sd (1.000 == correctly sized), the
-claim is BEFORE 2.24–11.14, AFTER 1.10–1.26.
+**PARTIALLY CONFIRMED — the band claim is STRUCK beyond one-week holds.**
+Restated as null sd (1.000 == correctly sized), the claim is BEFORE 2.24–11.14,
+AFTER 1.10–1.26.
 
 * **BEFORE is worse than claimed.** Measured 3.84–18.28 at ρ > 0 (284 %–1728 %
   understatement), against the claimed 2.24–11.14.
@@ -329,9 +344,11 @@ claim is BEFORE 2.24–11.14, AFTER 1.10–1.26.
 
 ### Claim 2 — the redraft's T1 table ("0.412 → 0.075" at 20/day ρ0.6 5-day)
 
-**NOT REPRODUCED.** Measured against the real gate: **0.450 → 0.215** at the
-default and 0.220 at H = 7 — a 2.1× reduction, not the 5.5× the T1 table
-claims. Two reasons, both measured, both structural:
+**NOT REPRODUCED — STRUCK from the ratification evidence base.** Measured
+against the real gate: **0.450 → 0.215** at the default and 0.220 at H = 7 — a
+2.1× reduction, not the 5.5× the T1 table claims
+(`REDRAFT_LOCK-027_amendment_001_gate_power.md:528`). The measured numbers are
+what the operator ratifies. Two reasons, both measured, both structural:
 
 1. **The DSR leg is not HAC-corrected, by D1.4's own instruction.** D1.4 hands
    `deflated_sharpe` the daily series and says "no change to `dsr.py`". The
@@ -356,7 +373,46 @@ so neither can be claimed as fixed.
 
 ---
 
-## §4 — Discharge of the "no constant moves" condition
+## §3a — Population scope (inscribed 2026-07-30, PR #313 decision packet blocker 3)
+
+**Whom D1 protects, and whom it does not.** Stated so no adjudication decision
+can silently assume a calibration this record does not establish.
+
+* **D1 protects FUTURE dense-concurrency geometry** — the ~20-correlated-legs
+  -per-session shape the live roster implies (`GEN-termslope-calm-condor-01`
+  fires 1285 times in one OOS year on a 20-name universe). That is the
+  population §1/§2 measure and the population on which the 7.5–8.0× standard-
+  error understatement was real.
+* **On the CURRENT archived population D1 is mostly inert.** 44 of 48 archived
+  campaigns run ~1 event/session; there D1.1 calendar-day aggregation is a
+  cardinality no-op (every event is its own trade date). Measured: SURVIVE is
+  **byte-identical BEFORE = AFTER at every span for 1-day holds, and at nearly
+  all spans for 3–7-day holds**, on that sparse geometry.
+* **What still binds on those 44/48 is the DSR leg — and it is NOT calibrated.**
+  `dsr.deflated_sharpe` still divides by `(T − 1)` on a series that D1 makes
+  daily but not independent (D1.4's own instruction: no change to `dsr.py`;
+  §6 N1). On sparse multi-day-hold campaigns the un-HAC'd DSR leg is the
+  binding leg, and pure noise still SURVIVEs **~23–27 % at sparse 3–7-day
+  holds** (and ~20 % at fund geometry; the Sharpe leg alone passes pure noise
+  18–25 % from the one-year-window information floor, §6 N2).
+* **The default bandwidth has a measured cost on exactly that sparse
+  population.** At the default `H = 21` (`L = 42`) the Bartlett LRV on short
+  iid series RAISES the Sharpe-leg pass rate on pure noise (iid row:
+  0.188 → 0.233) and roughly doubles estimator bias at 35-session spans.
+  Declaring a campaign's true `h_max` removes most of it (§2). **Default-`h_max`
+  policy for sparse short-hold campaigns is an OPEN OPERATOR DECISION** — this
+  record ratifies the minimax default for the undeclared case only (D1.3(a)).
+
+**REQUIRED FOLLOW-UP — the DSR-HAC repair.** The DSR variance repair (replacing
+the `(T − 1)` per-observation denominator with a HAC long-run variance, or an
+equivalent effective-sample-size correction) is hereby named a **required
+follow-up amendment**. It MUST carry its own §2-style BEFORE/AFTER measurement
+at both the dense and the sparse geometry, and **until it is ratified, no
+campaign adjudication may treat the DSR leg as calibrated** — a DSR-leg FAIL on
+a sparse multi-day-hold campaign is a verdict from a statistic measured here to
+pass pure noise 23–27 %, and must be read with §3a in hand. This binds the
+adjudication reader, not the gate code: the gate keeps computing and publishing
+the DSR leg exactly as D1.4 states.
 
 **AC — NO CONSTANT MOVES.** No literal in `gates.py`'s pre-registered-threshold
 block changes value: `SHIP_AUC_MIN` 0.55, `SHIP_PATH_IC_MIN` 0.04,

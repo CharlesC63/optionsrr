@@ -355,9 +355,13 @@ def _pre_registered_gate_parameters(hypothesis: Hypothesis) -> str:
         f"**H_max (max holding horizon, TRADING DAYS):** {value} — {source}\n"
         f"**Newey-West bandwidth L = 2 * H_max:** {2 * int(value)}\n"  # type: ignore[call-overload]
         "**Use:** both gate legs SUM all events sharing a trade date and annualize "
-        "the resulting calendar-day series by `sqrt(252) * mean / sqrt(LRV)` at that "
-        "bandwidth. H_max is DATA declared here in advance; it is never fitted from "
-        "the campaign's realized returns, and it moves no LOCK-027 threshold.\n\n"
+        "the resulting calendar-day series by "
+        "`sqrt(trade_dates_per_year) * mean / sqrt(LRV)` at that bandwidth, where "
+        "`trade_dates_per_year` is the MEASURED trade-date rate "
+        "(`n_trade_dates / span_years`; ~252 for a session-dense campaign, never "
+        "a hardcoded 252 — D1.2(a)). H_max is DATA declared here in advance; it "
+        "is never fitted from the campaign's realized returns, and it moves no "
+        "LOCK-027 threshold.\n\n"
     )
 
 

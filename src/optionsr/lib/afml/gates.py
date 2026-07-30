@@ -483,10 +483,12 @@ def hac_annualized_sharpe(
     (fewer than two finite points, or zero variance).
 
     **Why ``periods_per_year`` is the MEASURED trade-date rate and not a hardcoded
-    252.** D1.2 states the statistic as ``sqrt(252) * mean(daily) / sqrt(LRV)``.
-    That formula is the annualized Sharpe only when ``daily`` is a COMPLETE
-    trading-session series — i.e. when the campaign has a P&L row for every
-    session. :func:`calendar_day_aggregate` produces one row per ACTIVE trade
+    252.** The amendment's OPERATIVE D1.2/D1.2(a) clause states exactly this
+    measured rate (the PARENT redraft's literal ``sqrt(252)`` basis is struck
+    there as superseded — the ratified formula IS this implementation). A
+    literal-252 formula is the annualized Sharpe only when ``daily`` is a
+    COMPLETE trading-session series — i.e. when the campaign has a P&L row for
+    every session. :func:`calendar_day_aggregate` produces one row per ACTIVE trade
     date, because those are the only dates ``event_times`` carries. Applying a
     literal 252 to an active-dates-only series annualizes a sparse campaign as
     though it traded every session, which OVER-states its Sharpe by
@@ -501,7 +503,8 @@ def hac_annualized_sharpe(
     Passing the measured rate ``n_trade_dates / span_years`` fixes that and is
     NOT a weakening: for a session-dense campaign (the ~20-events-per-session
     geometry D1 was written for) the measured rate IS ~252, so the statistic is
-    D1.2 verbatim; for a sparse campaign it degrades continuously to the
+    the parent redraft's formula verbatim; for a sparse campaign it degrades
+    continuously to the
     ``sqrt(events/yr)`` basis LOCK-027 section 3 already ratified. It can never
     exceed the naive statistic's own annualization factor, because distinct
     trade dates can never outnumber events.
