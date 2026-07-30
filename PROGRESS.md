@@ -12468,3 +12468,27 @@ post-merge. The gate's concurrency inflation is repaired: noise SURVIVE at fund 
 (required before the DSR leg is treated as calibrated) + default-h_max policy for sparse
 short-hold campaigns (operator decision). PR #166 disposition still pending (needs the
 operator's bars-cadence answer). All main commits pushed through a3e2966.
+
+### SESSION-24 addendum 9 — shadow clock started; both gate amendments staged as PRs
+
+TRACK A — CANARY LIVE: canary-spy-vertical-01 entered the canary tier via promote.py
+--canary and BOUND by squash-merged PR #314 (am-002 D3.2 ceremony, operator "go").
+SHADOW DAY 1 CLEAN (2026-07-30): the first order in the fund's history traversed
+L1 (canary D2 bounds) -> L2 (sized 1-lot) -> L3 (operator risk limits, all pass) ->
+shadow (routed=false, structurally), exit 0; evidence optionsr_logs/runtime/shadow/
+2026-07-30.jsonl; state.db initialized at schema v2. Daily: stage intents (--day) +
+run_paper_cycle each trading day; 10 clean days -> --route. Intent pricing params are
+shadow fixtures — operator confirms before first --route.
+
+TRACK B — GATE AMENDMENTS (measured, adversarially verified MERGE x2, awaiting
+OPERATOR ratification):
+- PR #315 am-002 confirmatory window: oos_span_days -> config (fail-loud; power
+  coupling derived); 365 in force, 1095 PROPOSED. Measured at 1095: fund-geometry
+  noise SURVIVE 0.195->0.065; power@SR1.5 0.42->0.83; minBTL 3->13 configs; cost
+  discovery 8.61y->6.61y; not-retroactively-clean inscribed.
+- PR #316 am-003 DSR-HAC: DSR consumes the daily-HAC basis (T=trade dates, Bartlett
+  LRV shared helper); sparse-noise regression: legacy DSR 0.958 SURVIVE -> HAC 0.842
+  FAIL; SIGMA_SR_BASIS_NOTE coherent. The am-001-REQUIRED follow-up.
+Ratification for each = operator squash-merge (+ config flip to 1095 for #315) moving
+the staged record + manifest pin in the same commit. First run of this workflow died
+on the 4:50am session limit; resumed clean after reset.
