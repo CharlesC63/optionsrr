@@ -3,8 +3,12 @@
 Date: 2026-07-30
 Status: RATIFIED on operator merge of the staging PR (`ratify/costs-tier-xsp-default`).
 Authority: operator ruling 2026-07-30 (in-session: recommendation accepted, "proceed"),
-per `config/costs.yaml:3` ("edited only via PR + LOCK approval") and LOCK-005's
-requirement that changes record old and new side-by-side.
+per `config/costs.yaml:3` ("edited only via PR + LOCK approval"). LOCK-005
+(`optionsr_logs/decisions/LOCK-005.md:7`) locks the file's STRUCTURE and gives
+numeric revisions a successor-LOCK recipe; this change is structural (three
+membership keys, zero numeric revisions), for which LOCK-005 prescribes no
+recipe — this record IS the successor record for that structural addition,
+recording old and new side-by-side in the same spirit.
 
 ## What changes (no numeric constant changes)
 
@@ -18,14 +22,18 @@ Every `half_spread_cents_per_contract` / `max_spread_cents` value is unchanged.
 | Pilot ETF roster (DIA, IWM, XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY) | large_cap via silent fallback | large_cap via explicit `large_cap.tickers` — pricing UNCHANGED |
 | XSP (canary underlying) | large_cap 2.5c via silent fallback | mid_cap 5.0c via `mid_cap.tickers` |
 | Mega-cap 9 (SPY, QQQ, AAPL, MSFT, NVDA, AMZN, META, GOOGL, TSLA) | mega_cap 1.0c | UNCHANGED |
-| Every other ticker (incl. the 12,252-name economics-screen universe minus the above) | large_cap 2.5c | mid_cap 5.0c |
+| Every other ticker (~12,239 names: the 12,252-name economics-screen universe minus the 13 declared above; XSP counted separately) | large_cap 2.5c | mid_cap 5.0c |
 
 ## Measured before/after (population: per-contract per-leg half-spread, iv_rank multiplier 1.0)
 
 Re-priced names: half-spread $2.50 -> $5.00 per contract per leg (+$2.50).
 A 2-leg defined-risk round turn (4 leg-crossings): slippage component
-$10.00 -> $20.00 per contract (+$10.00). Unchanged: mega_cap 9 ($1.00/leg),
-pilot roster 13 ($2.50/leg). XSP: $2.50 -> $5.00/leg.
+$10.00 -> $20.00 per contract (+$10.00). Population caveat: that is the
+generic 4-crossing figure; the PR-SIM-01 sims settle mark-to-intrinsic and
+charge NO exit cost on intrinsic expiry (`sim_helpers.py:19-23`), so their
+realized delta for a held-to-expiry 2-leg is entry-only: +$5.00/contract.
+Unchanged: mega_cap 9 ($1.00/leg), pilot roster 13 ($2.50/leg). XSP:
+$2.50 -> $5.00/leg.
 
 ## Evidence basis (derive-and-propose; operator set the disposition)
 
