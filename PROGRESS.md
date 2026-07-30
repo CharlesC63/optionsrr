@@ -12492,3 +12492,16 @@ OPERATOR ratification):
 Ratification for each = operator squash-merge (+ config flip to 1095 for #315) moving
 the staged record + manifest pin in the same commit. First run of this workflow died
 on the 4:50am session limit; resumed clean after reset.
+
+### SESSION-24 addendum 10 — am-002 + am-003 RATIFIED AND MERGED
+
+Operator "lets merge both" (2026-07-30): PR #316 -> 4c484ee (DSR on the daily-HAC
+basis) and PR #315 -> 55c2842 (confirmatory window config-resited AND the VALUE
+flipped 365 -> 1095 in the ratifying squash). Post-merge gate suites: 1082 passed.
+The gate now stands: daily-HAC Sharpe leg (am-001) + HAC DSR leg (am-003) + 3-year
+confirmatory window (am-002). Measured trajectory of pure-noise SURVIVE at fund
+geometry across the three amendments: 41.5% -> ~19% -> ~6.5% (window, legacy DSR)
+with the DSR repair removing the remaining span-invariant leg miscalibration.
+minBTL now admits 13 configs (cliff at N=14). Remaining under-review (D4.5): the
+gate QUESTION itself (survivability direction), aggregation-mode coherence
+(proposed in am-002 D3.4, not flipped), default-h_max policy for sparse holds.
