@@ -83,6 +83,8 @@ optionsr_logs/activity/
 # not committed as source files.
 optionsr_logs/research/llm_spend_ledger.jsonl
 optionsr_logs/research/LLM_BUDGET_NOTICE.md
+# Pre-excision backups written by scripts/research/excise_phantom_spend_rows.py.
+optionsr_logs/research/llm_spend_ledger.pre-excision-*.jsonl
 # Credit-halt + notify runtime artifacts (same class as LLM_BUDGET_NOTICE.md):
 # operator-cleared halt marker, its notice, the notification ledger, and the
 # notify rate-limit state — runtime state, never committed.
