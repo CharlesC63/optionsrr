@@ -12629,3 +12629,12 @@ truncating the old capture.log now).
 Operator TODO: merge PR #317 (squash, per am-002/003 ceremony); run
   PYTHONPATH=src .venv/bin/python scripts/research/excise_phantom_spend_rows.py --execute
 then commit the quarantine file + filled record block.
+
+### SESSION-25 addendum 3 — LOCK-005 am-001 RATIFIED AND MERGED
+
+Operator "merge" (2026-07-30): PR #317 squash-merged as 0026836. costs.yaml
+now carries the ratified tier assignment (default_tier mid_cap; XSP mid_cap;
+pilot roster DIA/IWM + 11 SPDRs explicit large_cap); record + manifest pin in
+the squash per the am-002/003 ceremony. Verified live post-merge via
+CostModel.from_yaml(). Remaining operator actions: excision --execute (staged,
+ledger untouched), UW/ORATS deferred decisions, shadow day 2 on 07-31.
