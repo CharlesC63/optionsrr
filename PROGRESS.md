@@ -12638,3 +12638,13 @@ pilot roster DIA/IWM + 11 SPDRs explicit large_cap); record + manifest pin in
 the squash per the am-002/003 ceremony. Verified live post-merge via
 CostModel.from_yaml(). Remaining operator actions: excision --execute (staged,
 ledger untouched), UW/ORATS deferred decisions, shadow day 2 on 07-31.
+
+### SESSION-25 addendum 4 — spend-ledger excision EXECUTED
+
+Operator "proceed" (2026-07-30): excision executed under the census-pinned md5
+(84cd1ff9 -> ece8cc22), 1333 -> 577 rows, 756 phantom rows ($1.3230) removed;
+post-verify exact (577 / $179.1363); monthly_status() now reports true July
+spend $179.14/300. Quarantine file COMMITTED
+(llm_spend_ledger.EXCISED-20260730.jsonl, 756 rows) + filled record in
+SPEND_LEDGER_EXCISION_RECORD_2026-07-30.md; gitignored pre-excision backup on
+disk. S3 mirror reconciles at next persist push (loop HARD-PAUSED).
