@@ -144,14 +144,35 @@ def test_slippage_tiers_constant_matches_costs_yaml_schema() -> None:
     assert SLIPPAGE_TIERS == ("mega_cap", "large_cap", "mid_cap", "small_cap")
 
 
-# --- the real costs.yaml: pin today's gap ------------------------------------
-def test_real_costs_yaml_xsp_resolves_to_default_large_cap() -> None:
-    """XSP is a canary underlying (scripts/promote.py CANARY_ALLOWED_UNDERLYINGS)
-    with NO tier entry in config/costs.yaml, so today it silently inherits the
-    large-cap sector-ETF default. This pins the gap the operator is asked to
-    close (memo COSTS_TIER_PROPOSAL_2026-07-30); when an XSP entry is ratified
-    into costs.yaml this assertion should be updated to the ratified tier."""
+# --- the real costs.yaml: pin the ratified assignment ------------------------
+def test_real_costs_yaml_ratified_tier_assignment() -> None:
+    """Pins the 2026-07-30 operator ratification (COSTS_TIER_PROPOSAL memo:
+    Option B for XSP, option ii for the default): XSP is mid_cap (mid of the
+    observed 2.5c-7.5c width band), the flat default for undeclared names is
+    mid_cap (the file's own "universe baseline" tier), and the pilot ETF
+    roster (LOCK-009 v2 tier_1 broad ETFs + 11 SPDR sectors) keeps its
+    large_cap pricing via explicit membership."""
     cm = CostModel.from_yaml()
-    assert cm.default_tier == "large_cap"
-    assert cm.tier_for("XSP") == "large_cap"
-    assert cm.half_spread_dollars("XSP") == pytest.approx(cm.large_cap_half_spread_cents)
+    assert cm.default_tier == "mid_cap"
+    assert cm.tier_for("XSP") == "mid_cap"
+    assert cm.half_spread_dollars("XSP") == pytest.approx(cm.mid_cap_half_spread_cents)
+    # Pilot roster keeps today's pricing (behavior-preserving membership).
+    for etf in (
+        "DIA",
+        "IWM",
+        "XLB",
+        "XLC",
+        "XLE",
+        "XLF",
+        "XLI",
+        "XLK",
+        "XLP",
+        "XLRE",
+        "XLU",
+        "XLV",
+        "XLY",
+    ):
+        assert cm.tier_for(etf) == "large_cap"
+    # Mega-caps unchanged; undeclared single names re-price to the default.
+    assert cm.tier_for("SPY") == "mega_cap"
+    assert cm.tier_for("BAC") == "mid_cap"

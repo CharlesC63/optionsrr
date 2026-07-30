@@ -212,12 +212,12 @@ class CostModel:
         """Per-contract half-spread in dollars for ``ticker``'s liquidity tier.
 
         The tier comes from :meth:`tier_for` (declared membership, else
-        ``default_tier``). With today's costs.yaml only mega_cap declares
-        members and no ``default_tier`` is set, so EVERY other name — XSP, the
-        sector ETFs, and the ~12,252-ticker ORATS screen universe alike — gets
-        the large-cap 2.5c tier. That default described the pilot sector-ETF
-        population; it understates friction for illiquid names (see
-        optionsr_logs/memos/COSTS_TIER_PROPOSAL_2026-07-30.md).
+        ``default_tier``). Under the ratified costs.yaml (LOCK-005 am-001,
+        2026-07-30): mega_cap and the 13-name pilot ETF roster resolve by
+        membership, XSP is mid_cap by membership, and every undeclared name —
+        including the ~12,252-ticker ORATS screen universe — gets the mid_cap
+        ``default_tier`` (the file's own "universe baseline"). Derivation:
+        optionsr_logs/memos/COSTS_TIER_PROPOSAL_2026-07-30.md.
         """
         cents = {
             "mega_cap": self.mega_cap_half_spread_cents,

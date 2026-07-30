@@ -7,7 +7,7 @@
 # at backtest + paper + live, identical formula across all three runtimes.
 
 schema_version: "1.0"
-last_updated: "2026-05-16"
+last_updated: "2026-07-30"
 owner: "Lead-Platform"
 
 # === IBKR commission schedule (Tiered, options) ===
@@ -26,6 +26,11 @@ broker:
 # Applied as half-spread crossed on entry AND exit (worst-case retail liquidity).
 slippage:
   model: "half_spread_crossed"            # alternative: "fixed_cents", "vwap_drift"
+  # Tier for any underlying not named in a tier's `tickers` list. Ratified
+  # 2026-07-30 (operator, COSTS_TIER_PROPOSAL memo option ii): mid_cap is this
+  # file's own "universe baseline" tier; the pre-2026-07-30 emergent fallback
+  # was large_cap, written for the pilot sector-ETF population only.
+  default_tier: mid_cap
 
   # Per-instrument tier; lookup by underlying symbol class.
   tiers:
@@ -37,10 +42,22 @@ slippage:
     large_cap:                            # S&P 100, top sector ETFs
       half_spread_cents_per_contract: 2.5
       max_spread_cents: 5.0
+      # The pilot ETF roster the 2.5c tier was written for — LOCK-009 v2
+      # tier_1 broad ETFs (SPY/QQQ are mega_cap above) + all 11 SPDR sectors
+      # (config/universe_v2.yaml). Explicit membership preserves their pricing
+      # under the mid_cap default; extend by operator PR only.
+      tickers: ["DIA", "IWM",
+                "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE",
+                "XLU", "XLV", "XLY"]
 
     mid_cap:                              # 150-200 spec-target universe baseline
       half_spread_cents_per_contract: 5.0
       max_spread_cents: 10.0
+      # XSP: canary underlying (promote.py CANARY_ALLOWED_UNDERLYINGS).
+      # Ratified 2026-07-30 (operator, COSTS_TIER_PROPOSAL memo Option B):
+      # observed width band $0.05-0.15 => half-spread 2.5c-7.5c; mid of band
+      # = 5.0c = this tier. Revisit with measured TCA arrival_quotes.
+      tickers: ["XSP"]
 
     small_cap:                            # below spec target; should be excluded by universe rules
       half_spread_cents_per_contract: 10.0
