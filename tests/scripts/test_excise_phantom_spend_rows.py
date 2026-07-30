@@ -72,7 +72,27 @@ def test_execute_without_md5_pin_aborts(capsys) -> None:
         excise.main(["--execute"])
 
 
-def test_execute_backs_up_quarantines_rewrites_and_post_verifies(capsys) -> None:
+def test_execute_kill_absent_aborts(monkeypatch, tmp_path: Path) -> None:
+    """The freeze precondition must fire when the loop is not provably paused.
+
+    _repo_root is monkeypatched so the check never reads the real repo's KILL
+    file — the runtime marker exists on the operator machine but not in CI
+    checkouts, and this test must not depend on ambient machine state.
+    """
+    monkeypatch.setattr(excise, "_repo_root", lambda: tmp_path)
+    _write_ledger([_real_row(), _phantom_row()])
+    with pytest.raises(SystemExit, match="KILL"):
+        excise.main(["--execute", "--allow-md5-drift"])
+
+
+def test_execute_backs_up_quarantines_rewrites_and_post_verifies(
+    capsys, monkeypatch, tmp_path: Path
+) -> None:
+    # Hermetic freeze precondition: a tmp repo root WITH a KILL marker, so the
+    # test neither reads the real repo's runtime state nor needs the override.
+    (tmp_path / "optionsr_logs" / "research").mkdir(parents=True)
+    (tmp_path / "optionsr_logs" / "research" / "KILL").write_text("test-pause")
+    monkeypatch.setattr(excise, "_repo_root", lambda: tmp_path)
     path = _write_ledger([_real_row(), _phantom_row(), _phantom_row("HYP-xyz")])
     assert excise.main(["--execute", "--allow-md5-drift"]) == 0
     out = capsys.readouterr().out
