@@ -12594,3 +12594,38 @@ needed); test_market_data.py 2 pre-existing failures suggest the radar's
 canonical bar-cache load path may be broken at runtime; M/Q pivot proximity
 blocked on the dashboard lookback constant (operator number);
 test_retired_vendor_imports_banned globs exclude .claude-nested worktrees.
+
+### SESSION-25 addendum 2 — operator rulings executed: ratification PR staged, excision mechanism landed
+
+Operator ruled in-session ("proceed" on recommendations): XSP -> mid_cap
+(Option B), default_tier -> mid_cap (option ii), phantom-ledger EXCISE,
+CREDIT_HALT semantics ratify-as-built. UW renew deferred (edge-confidence
+condition; recommended launchctl unload of the two zerodte plists meanwhile —
+operator action). ORATS rotation deferred to resubscription (recommended
+truncating the old capture.log now).
+
+- PR #317 (ratify/costs-tier-xsp-default, 5103db3 + 6b4082c) STAGED — merge =
+  ratification: costs.yaml gains default_tier: mid_cap, large_cap.tickers
+  (DIA, IWM + 11 SPDR sectors = LOCK-009 v2 tier_1/tier_2; pricing unchanged),
+  mid_cap.tickers [XSP]; zero numeric constants change; ~12,239 undeclared
+  names re-price 2.5c -> 5.0c half-spread; decision record
+  LOCK-005_amendment_001_tier_assignment.md + lock_manifest pin; pinned test
+  flipped in the same branch.
+- Excision mechanism on main (c6b82f4 + 405c205): dry-run census reproduces
+  the memo exactly (1333 = 577 kept $179.1363 + 756 phantom $1.3230);
+  --execute = gitignored backup + COMMITTABLE quarantine file + atomic rewrite
+  + post-verify (pinned md5 -> exact 577/$179.1363), three-part corroboration
+  (model, GEN-*/HYP-* lineage, eight burst days) aborts on drift, md5-pin and
+  KILL-present preconditions with explicit override flags. Ledger NOT touched;
+  operator runs --execute when ready; record draft:
+  optionsr_logs/memos/SPEND_LEDGER_EXCISION_RECORD_2026-07-30.md.
+- Both pieces adversarially reviewed. Review caught PR #317's lock_integrity
+  LIVE-RED (record unpinned in lock_manifest.txt — fixed, precedent #315/#316)
+  and a docstring that the ratified config would falsify (fixed on branch);
+  excision refinements applied per review. All substantive claims verified by
+  the reviewer (roster exact vs LOCK-009 v2; 28 numeric leaves unchanged;
+  full suite on branch 5112 passed).
+
+Operator TODO: merge PR #317 (squash, per am-002/003 ceremony); run
+  PYTHONPATH=src .venv/bin/python scripts/research/excise_phantom_spend_rows.py --execute
+then commit the quarantine file + filled record block.
