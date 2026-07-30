@@ -71,6 +71,11 @@ _OPS: dict[str, Callable[[Any, Any], Any]] = {
 # Default drift-null for the binomial input statistic (no directional edge).
 _DRIFT_NULL = 0.5
 
+# Default artifact sink for `_write_artifact`. Tests must NEVER inherit this
+# path: an autouse fixture in tests/agents/research/conftest.py repoints it at
+# tmp_path, so only production runners write into the real artifacts census.
+_DEFAULT_ARTIFACT_DIR = Path("optionsr_logs") / "research" / "artifacts"
+
 # R9 — event-time hygiene for EOD-derived signals. A trigger computed from an
 # EOD-published series (any ORATS lake dataset, and the daily-bar-derived
 # ``system:`` scores) is known only at/after the day-``t`` close, so the position
@@ -321,7 +326,7 @@ class EdgeCampaignRunner:
         # probe (:meth:`_materialized_probe`); hermetic tests inject a fake.
         self._dataset_materialized = dataset_materialized
         self._materialization_memo: dict[str, tuple[bool, str]] = {}
-        self._artifact_dir = artifact_dir or (Path("optionsr_logs") / "research" / "artifacts")
+        self._artifact_dir = artifact_dir or _DEFAULT_ARTIFACT_DIR
         self._binom_test = binom_test
         self._drift_null = drift_null
         self._cost_bps = cost_bps
