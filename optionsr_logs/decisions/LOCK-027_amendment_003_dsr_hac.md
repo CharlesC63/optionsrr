@@ -1,54 +1,9 @@
 # LOCK-027 amendment 003: gate power, **the DSR leg on the SAME HAC basis**
 
-> **Status:** STAGED FOR RATIFICATION — ratification completes on the
-> operator-directed squash-merge, which moves this file out of `_staging/`
-> into `optionsr_logs/decisions/` and appends its sha256 to
-> `optionsr_logs/decisions/lock_manifest.txt` **in the same commit**
-> (LOCK-049 D1.5). Nothing in `_staging/` is in force. The decisions root and
-> the manifest are operator-only for every quant (LOCK-040 §D4) and for every
-> Lead identity (LOCK-040 amendment 003 §A1/§A2); the implementing branch
-> touches neither.
->
-> **Amends:** LOCK-027 (validation-stack recalibration) as already amended by
-> **amendment 001** (RATIFIED 2026-07-30, PR #313). Specifically it
-> SUPERSEDES am-001 **D1.4's "no change to `dsr.py`"** clause and DISCHARGES
-> the **REQUIRED FOLLOW-UP** named in am-001 **§3a** ("the DSR-HAC repair …
-> until it is ratified, no campaign adjudication may treat the DSR leg as
-> calibrated"). It does NOT amend LOCK-027 §7: no pre-registered constant
-> moves and **no new constant exists to move** (§4 below is the discharge).
-> **Interacts with, does not amend:** LOCK-035 am-002 (the `sigma_SR` units
-> contract and `SIGMA_SR_BASIS_NOTE` disclosure — D1.8 below keeps both
-> coherent), LOCK-018/LOCK-025 (the promotion gate's realized-series DSR is
-> OUT of scope, D1.8(c)), LOCK-052 D4.2/D4.5 (this record changes a
-> STATISTIC, no config parameter; the four-metric conjunction itself remains
-> UNDER REVIEW and nothing here resolves it).
->
-> **Clause numbering.** am-001's operative clauses are D1.1–D1.5 (D1 = SIZE).
-> This record CONTINUES that sequence as **D1.6–D1.10**: it is the second
-> half of the same SIZE repair, applied to the second economics leg. The
-> parent redraft's D2 (MULTIPLICITY) and D3 (SPAN) remain deliberately
-> untouched and unratified.
->
-> **Number provenance.** `lock_manifest.txt` pins `LOCK-027_amendment_001`;
-> no `LOCK-027_amendment_002` exists anywhere in the repo — four-probe
-> negative run 2026-07-30: (1) `ls optionsr_logs/decisions/LOCK-027_amendment_002*`
-> empty, (2) `find . -name "LOCK-027_amendment_002*"` empty, (3) the parent
-> dirs `decisions/` and `_staging/` exist and were listed in full, (4)
-> `grep -RHn "LOCK-027_amendment_002\|LOCK-027 am-002"` over `src/ tests/
-> scripts/ docs/ optionsr_logs/` empty. This record is numbered **003** by
-> the operator's commissioning directive; **002 is left reserved to the
-> operator.**
->
-> **Drafted:** 2026-07-30. **Implementation:** branch `feat/gate-dsr-hac`,
-> cut from local `main` at **305a382**. Every number below was measured by
-> the author against the REAL gate (`gates.delta1_oos_verdict` /
-> `gates.stage_b_gate`) on that branch, with the BEFORE column measured
-> against `main` **305a382** itself (the base tree re-extracted via
-> `git archive` for the BEFORE runs, and the BEFORE panel re-run and verified
-> cell-identical before any code was edited).
->
-> **Research loop status at drafting:** HARD-PAUSED
-> (`optionsr_logs/research/KILL` present, untouched). Nothing here resumes it.
+> **Status:** RATIFIED — operator directive 2026-07-30 ("lets merge both");
+> this squash-merge of PR #316 is the ratification signature, carrying the
+> record's move out of `_staging/` and its `lock_manifest.txt` sha256 pin in
+> the same commit (LOCK-049 D1.5 ceremony).
 
 ---
 
