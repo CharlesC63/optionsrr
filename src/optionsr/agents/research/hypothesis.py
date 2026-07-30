@@ -99,6 +99,16 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
     # explicit-universe spec's params stay byte-identical.
     if spec.universe_policy is not None:
         params["universe_policy"] = spec.universe_policy
+    # D1.3 (STAGED LOCK-027 amendment 001): same verbatim-prereg rule for the
+    # pre-registered maximum holding horizon. The prereg is written from these
+    # params before the campaign runs (``loop._write_prereg``), so declaring
+    # ``h_max`` here is what makes the gate's Newey-West bandwidth a
+    # PRE-registration rather than a post-hoc choice. Conditional, so every spec
+    # that declares none keeps byte-identical params (and a byte-identical
+    # prereg ``## Params`` block); the loop renders the resolved default in its
+    # own pre-registered-gate-parameters section either way.
+    if spec.h_max is not None:
+        params["h_max"] = spec.h_max
     # PR-HYP-GEN-049: a GENERATED edge round-trips its FULL spec through params so
     # the campaign runner rebuilds it identically (spec_for("GEN-…") is None by
     # design — design-review finding #5). Guarded on spec.generated so EVERY

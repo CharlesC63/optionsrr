@@ -10,7 +10,7 @@ from __future__ import annotations
 import platform
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -26,6 +26,7 @@ from optionsr.agents.research.types import (
     Hypothesis,
 )
 from optionsr.lib.activity_log import read_activity
+from optionsr.lib.afml.gates import DEFAULT_H_MAX_TRADING_DAYS
 
 _TODAY = datetime.now(UTC).strftime("%Y-%m-%d")
 _NOW = datetime(2026, 6, 8, 12, 0, tzinfo=UTC)
@@ -316,6 +317,44 @@ def _prereg_field(body: str, label: str) -> str:
     match = re.search(rf"^\*\*{re.escape(label)}:\*\*\s*(.+)$", body, flags=re.MULTILINE)
     assert match is not None, f"prereg missing field {label!r}"
     return match.group(1).strip()
+
+
+def test_prereg_declares_h_max_before_the_campaign_runs(tmp_path: Path) -> None:
+    """D1.3 (STAGED LOCK-027 amendment 001): the HAC bandwidth is PRE-registered.
+
+    ``H_max`` sets ``L = 2 * H_max``, the Newey-West bandwidth both gate legs use
+    to annualize the calendar-day-aggregated P&L. A bandwidth chosen after seeing
+    the returns is a fitted parameter; this block is what makes it a declaration.
+    The prereg is written and committed BEFORE the campaign runs
+    (``test_prereg_committed_before_campaign_runs``), so the block inherits that
+    ordering.
+
+    A hypothesis that declares nothing must still SAY so and must name the value
+    the gate will actually use -- silence is not an acceptable record.
+    """
+    run_cycle(_config(tmp_path))
+    preregs = sorted((tmp_path / "prereg").glob("PREREG-*.md"))
+    assert preregs, "a prereg record must have been written"
+    body = preregs[0].read_text(encoding="utf-8")
+
+    assert "## Pre-registered gate parameters (D1.3 — STAGED LOCK-027 amendment 001)" in body
+    declared = _prereg_field(body, "H_max (max holding horizon, TRADING DAYS)")
+    assert declared.startswith(str(DEFAULT_H_MAX_TRADING_DAYS))
+    assert "DEFAULT" in declared  # the fixture hypothesis declares none
+    assert _prereg_field(body, "Newey-West bandwidth L = 2 * H_max") == str(
+        2 * DEFAULT_H_MAX_TRADING_DAYS
+    )
+
+
+def test_prereg_records_a_declared_h_max_as_declared(tmp_path: Path) -> None:
+    """And when the hypothesis DOES declare one, the prereg says so and uses it."""
+    hypothesis = replace(_hypothesis(), params={"h_max": 7})
+    run_cycle(_config(tmp_path, hypothesis=hypothesis))
+    body = sorted((tmp_path / "prereg").glob("PREREG-*.md"))[0].read_text(encoding="utf-8")
+    declared = _prereg_field(body, "H_max (max holding horizon, TRADING DAYS)")
+    assert declared.startswith("7")
+    assert "DECLARED" in declared
+    assert _prereg_field(body, "Newey-West bandwidth L = 2 * H_max") == "14"
 
 
 def test_prereg_pins_reproducibility_manifest(tmp_path: Path) -> None:

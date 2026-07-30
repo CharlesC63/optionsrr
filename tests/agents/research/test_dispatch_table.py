@@ -10,19 +10,26 @@ result, never ``blocked_on_engine``.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from optionsr.agents.research import campaign_runner as campaign_runner_module
 from optionsr.agents.research.campaign_runner import (
     _SIM_DISPATCH,
     _STRUCTURES_WITH_ENGINE,
     EdgeCampaignRunner,
+    HMaxPreregDivergenceError,
 )
+from optionsr.agents.research.edge_backlog import spec_for
+from optionsr.agents.research.loop import _pre_registered_gate_parameters
 from optionsr.agents.research.types import Hypothesis
+from optionsr.lib.afml.gates import DEFAULT_H_MAX_TRADING_DAYS, resolve_hac_bandwidth
 
 NEW_STRUCTURES = [
     "long_call",
@@ -159,6 +166,130 @@ def test_resolve_spec_reads_dte_policy_from_params() -> None:
     bare = runner._resolve_spec(_runnable_hypothesis("debit_vertical"))
     assert bare.target_dte is None
     assert bare.target_dte_low is None and bare.target_dte_high is None
+
+
+def test_resolve_spec_round_trips_the_pre_registered_h_max(tmp_path: Path) -> None:
+    """D1.3 (STAGED LOCK-027 amendment 001): prereg -> params -> spec -> result.
+
+    ``h_max`` is written into the prereg BEFORE the campaign runs and must reach
+    the gate unmodified. The runner never computes it from the realized series;
+    it only carries it. Omitted -> None -> the gate applies its published
+    default.
+    """
+    runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["h_max"] = 9
+    assert runner._resolve_spec(hyp).h_max == 9
+    assert runner._resolve_spec(_runnable_hypothesis("debit_vertical")).h_max is None
+
+
+# --- PR #313 B2: prereg-rendered h_max == the h_max the gate legs receive ----
+
+_SEED_EDGE = "EDGE-01-ivfcst-revert-short"
+
+
+def _prereg_rendered_h_max(hyp: Hypothesis) -> int:
+    """The H_max value the committed prereg document renders for ``hyp``."""
+    block = _pre_registered_gate_parameters(hyp)
+    match = re.search(r"\*\*H_max \(max holding horizon, TRADING DAYS\):\*\*\s*(\d+)", block)
+    assert match is not None, block
+    return int(match.group(1))
+
+
+def _seed_hypothesis(**params: object) -> Hypothesis:
+    return Hypothesis(
+        hypothesis_id="H-seed-hmax",
+        sleeve_id="A",
+        edge_id=_SEED_EDGE,
+        mechanism="prereg/gate h_max reconciliation probe (PR #313 B2)",
+        as_of=datetime(2023, 1, 1, tzinfo=UTC),
+        params=dict(params),
+    )
+
+
+class TestPreregGateHMaxReconciliation:
+    """PR #313 B2 (decision packet blocker 2): the prereg's declared ``h_max``
+    must BE the ``h_max`` both gate legs receive. The prereg block renders from
+    ``hypothesis.params`` (``loop._pre_registered_gate_parameters``) while a
+    curated seed edge runs the SEED spec, so ``_resolve_spec`` reconciles the
+    two: identity passes, divergence fails LOUD naming both values. The pins
+    below compare the prereg-rendered value against
+    ``resolve_hac_bandwidth(spec.h_max)[0]`` — the value the gate legs actually
+    resolve (``gates.stage_b_gate`` / ``gates.delta1_oos_verdict``)."""
+
+    def test_params_built_path_prereg_equals_gate_input(self) -> None:
+        runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+        hyp = _runnable_hypothesis("debit_vertical")
+        hyp.params["h_max"] = 9
+        gate_h = resolve_hac_bandwidth(runner._resolve_spec(hyp).h_max)[0]
+        assert _prereg_rendered_h_max(hyp) == gate_h == 9
+
+    def test_seed_edge_default_prereg_equals_gate_input(self) -> None:
+        runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+        hyp = _seed_hypothesis()
+        gate_h = resolve_hac_bandwidth(runner._resolve_spec(hyp).h_max)[0]
+        assert _prereg_rendered_h_max(hyp) == gate_h == DEFAULT_H_MAX_TRADING_DAYS
+
+    def test_seed_edge_divergence_fails_loud_naming_both_values(self) -> None:
+        # The 2026-07-28 adversarial EDGE-01 probe: declaring h_max=7 on a seed
+        # edge produced a prereg asserting "H_max=7 DECLARED" while both gate
+        # legs ran the default 21. Under B2 the campaign refuses to run instead.
+        runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+        hyp = _seed_hypothesis(h_max=7)
+        with pytest.raises(HMaxPreregDivergenceError) as excinfo:
+            runner._resolve_spec(hyp)
+        message = str(excinfo.value)
+        assert _SEED_EDGE in message
+        assert "h_max=7" in message  # the params-declared value
+        assert "h_max=None" in message  # the seed spec's value
+        assert str(DEFAULT_H_MAX_TRADING_DAYS) in message  # what the gate would run
+
+    def test_seed_edge_identity_passes_and_prereg_equals_gate_input(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A seed spec that PINS h_max, declared identically in params: passes,
+        # and the prereg-rendered value is exactly what the gate resolves.
+        pinned = dataclasses.replace(spec_for(_SEED_EDGE), h_max=5)
+        monkeypatch.setattr(campaign_runner_module, "spec_for", lambda _eid: pinned)
+        runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+        hyp = _seed_hypothesis(h_max=5)
+        spec = runner._resolve_spec(hyp)
+        gate_h = resolve_hac_bandwidth(spec.h_max)[0]
+        assert _prereg_rendered_h_max(hyp) == gate_h == 5
+
+    def test_seed_pin_with_silent_params_also_fails_loud(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The mirror-image divergence: the seed pins a horizon the hypothesis
+        # does not declare -> the prereg would render DEFAULT while the gate
+        # runs the pin. Equally a misstatement; equally refused.
+        pinned = dataclasses.replace(spec_for(_SEED_EDGE), h_max=5)
+        monkeypatch.setattr(campaign_runner_module, "spec_for", lambda _eid: pinned)
+        runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+        with pytest.raises(HMaxPreregDivergenceError) as excinfo:
+            runner._resolve_spec(_seed_hypothesis())
+        assert "h_max=None" in str(excinfo.value)
+        assert "h_max=5" in str(excinfo.value)
+
+
+def test_campaign_result_carries_h_max_to_the_gate(tmp_path: Path) -> None:
+    """The end of the plumbing: a declared horizon reaches ``CampaignResult``."""
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = _runnable_hypothesis("debit_vertical")
+    hyp.params["h_max"] = 9
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", result.blocked_reason
+    assert result.h_max == 9
+
+    bare = runner.run(_runnable_hypothesis("debit_vertical"), regime_conditioning=False)
+    assert bare.h_max is None
 
 
 def test_debit_vertical_campaign_runs_end_to_end(tmp_path: Path) -> None:

@@ -52,6 +52,7 @@ from optionsr.lib.afml.power import (
     LEGEND_LINES,
     LIVE_OOS_SPAN_YEARS,
     binding_leg,
+    distinct_trade_dates,
     format_power_table,
     main,
     max_configurations,
@@ -425,17 +426,29 @@ class TestEventCalendarReachesTheGate:
     def test_low_epy_changes_the_measured_power(self) -> None:
         """And a point where it moves the number the table publishes.
 
-        ``epy = 62.5``, and the epy-dependent leg is the one deciding: over
-        these 40 draws the DSR leg passes 37 times and the annualized-Sharpe
-        leg 18, so it is the Sharpe leg that sets the answer. Measured against
-        the real gate: 0.450. Substituting the 252 fallback gives 0.925, so the
-        pin has to be tight.
+        RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). ``epy = 62.5`` and
+        the calendar is still what decides: over these 40 draws the DSR leg
+        passes 37 times and the annualized-Sharpe leg **22**, so it is still the
+        Sharpe leg that sets the answer. Measured against the real gate:
+        **0.550** (was 0.450 pre-D1). Substituting the 252 fallback still gives
+        0.925, so the pin has to stay tight.
+
+        WHAT MOVED AND WHY. The 500 events are 5.86 days apart, so every one of
+        them is its own trade date: D1's calendar-day aggregation is a
+        cardinality no-op here and the trade-date rate equals ``epy``. The whole
+        0.450 -> 0.550 move is D1.2's Newey-West denominator at ``L = 42`` on a
+        500-point iid series, which is slightly smaller than the plain variance
+        for these draws and therefore reports a slightly larger Sharpe. That
+        direction is expected on an INDEPENDENT series — the HAC correction only
+        shrinks a statistic when there is dependence to correct, and there is
+        none here by construction.
         """
         n_events, span = 500, 8.0
         assert events_per_year(synthetic_event_times(n_events, span)) == pytest.approx(62.5)
+        assert distinct_trade_dates(n_events, span) == n_events  # no aggregation to do
         assert binding_leg(n_events=n_events, n_trials=1, span_years=span) == BINDING_ECONOMICS
         power = power_at(1.0, n_events=n_events, n_trials=1, span_years=span, n_draws=FAST_DRAWS)
-        assert power == pytest.approx(0.450, abs=0.05)
+        assert power == pytest.approx(0.550, abs=0.05)
 
 
 class TestGoldenPowerProfile:
@@ -451,6 +464,27 @@ class TestGoldenPowerProfile:
 
     These are measured values at ``seed=20260727``, ``n_draws=200``, pinned to
     +/-2 draws.
+
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). The harness's
+    synthetic events are ~1.46 calendar days apart at the live-window geometry
+    and ~1.46 at the four-year one, so every event is its own trade date and
+    D1's calendar-day aggregation is a cardinality no-op on this harness. The
+    only thing that moves these rows is D1.2's Newey-West denominator at
+    ``L = 2 * DEFAULT_H_MAX_TRADING_DAYS = 42``.
+
+    Measured effect of D1 on these four rows:
+
+    * live window (250 events, 1.0y): null 0.045 -> **0.045**, power@1.0
+      0.235 -> **0.235**, power@1.5 0.420 -> **0.420**. UNCHANGED to the pin's
+      tolerance, which is the correct result: the harness's null is iid by
+      construction, so there is no concurrency for D1 to remove.
+    * four-year row (1001 events, 4.0y): power@1.5 0.860 -> **0.885** and null
+      0.015 -> **0.025**. Both drift up by ~2-5 draws in 200 because a Bartlett
+      LRV at ``L = 42`` is a noisier variance estimate than the plain one, which
+      fattens both tails of the statistic. That is D1's own honest limitation
+      (residual size distortion), not a threshold move: no LOCK-027 constant
+      changed, and ``TestD1MovesNoShipConstant`` in ``tests/afml/test_gates.py``
+      pins all ten of them.
     """
 
     def test_live_window_null_rate(self) -> None:
@@ -468,9 +502,28 @@ class TestGoldenPowerProfile:
 
     def test_four_year_row_is_the_published_acceptance_row(self) -> None:
         # The two numbers the PR body quotes for acceptance criterion 1.
+        # RE-MEASURED under D1: 0.860 -> 0.885 and 0.015 -> 0.025.
         power = power_at(DEFAULT_REF_SHARPE, n_events=1001, n_trials=1, span_years=4.0, n_draws=200)
         fpr = power_at(0.0, n_events=1001, n_trials=1, span_years=4.0, n_draws=200)
-        assert power == pytest.approx(0.860, abs=GOLDEN_TOL)
+        assert power == pytest.approx(0.885, abs=GOLDEN_TOL)
+        assert fpr == pytest.approx(0.025, abs=GOLDEN_TOL)
+
+    def test_declaring_a_shorter_horizon_narrows_the_bandwidth_and_moves_the_row(self) -> None:
+        """D1.3 reaches the harness: a DECLARED h_max is not cosmetic.
+
+        Same operating point as the four-year row, with ``h_max = 5`` (``L =
+        10``) instead of the 21-day default (``L = 42``). Measured: power@1.5
+        0.885 -> **0.865** and the null 0.025 -> **0.015**. A narrower bandwidth
+        is a less noisy variance estimate on an iid series, so both tails thin —
+        and at ``L = 10`` the row lands back within one draw of its pre-D1
+        values (0.860 / 0.015), which is the cleanest available evidence that the
+        four-year row's drift is bandwidth noise and not a threshold move.
+        """
+        power = power_at(
+            DEFAULT_REF_SHARPE, n_events=1001, n_trials=1, span_years=4.0, n_draws=200, h_max=5
+        )
+        fpr = power_at(0.0, n_events=1001, n_trials=1, span_years=4.0, n_draws=200, h_max=5)
+        assert power == pytest.approx(0.865, abs=GOLDEN_TOL)
         assert fpr == pytest.approx(0.015, abs=GOLDEN_TOL)
 
 

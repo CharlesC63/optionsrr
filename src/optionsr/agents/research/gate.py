@@ -38,6 +38,11 @@ def evaluate_gate(campaign: CampaignResult) -> GateOutcome:
     Returns a ``GateOutcome`` whose ``advanced`` flag is the only thing that lets
     a survivor proceed to the Board. ``advanced`` is True iff the Stage-B gate
     ADVANCEs and the delta-1 OOS verdict SURVIVEs.
+
+    D1.3/D1.5 (STAGED LOCK-027 amendment 001): the campaign's pre-registered
+    ``h_max`` (maximum holding horizon, trading days) is forwarded to BOTH legs
+    and the resulting size diagnostics are published into ``metrics``. The
+    composition rule above is UNCHANGED -- D3's re-composition is a later PR.
     """
     stage_b = stage_b_gate(
         net_pnls=campaign.net_pnls,
@@ -54,6 +59,11 @@ def evaluate_gate(campaign: CampaignResult) -> GateOutcome:
         trial_sharpes=campaign.trial_sharpes,
         trial_sharpes_units=campaign.trial_sharpes_units,
         trial_sharpes_periods_per_year=campaign.trial_sharpes_periods_per_year,
+        # D1.3 (STAGED LOCK-027 amendment 001): the PRE-REGISTERED maximum
+        # holding horizon in trading days, carried verbatim off the campaign.
+        # This router never invents, defaults or fits it -- None means the
+        # campaign declared none and the gate applies its own published default.
+        h_max=campaign.h_max,
     )
     delta1 = delta1_oos_verdict(
         net_stopfill=campaign.oos_net_stopfill,
@@ -64,6 +74,8 @@ def evaluate_gate(campaign: CampaignResult) -> GateOutcome:
         trial_sharpes=campaign.oos_trial_sharpes,
         trial_sharpes_units=campaign.trial_sharpes_units,
         trial_sharpes_periods_per_year=campaign.trial_sharpes_periods_per_year,
+        # Same pre-registered horizon on both legs -- one hypothesis, one hold.
+        h_max=campaign.h_max,
     )
 
     underpowered = stage_b.underpowered or delta1.underpowered
@@ -89,6 +101,23 @@ def evaluate_gate(campaign: CampaignResult) -> GateOutcome:
         "oos_net_sharpe": delta1.net_sharpe,
         "oos_dsr": delta1.dsr,
         "oos_hit_rate": delta1.hit_rate,
+        # --- D1.5 (STAGED LOCK-027 amendment 001) published size diagnostics ---
+        # ``h_max`` / ``hac_lag`` are the pre-registered holding horizon and the
+        # Newey-West bandwidth it implies; ``n_trade_dates`` is the number of
+        # distinct sessions the P&L actually spans; ``*_sharpe_naive_events`` is
+        # the pre-D1 sqrt(events/yr) reading and ``*_concurrency_ratio`` is
+        # naive/HAC -- how much of the apparent edge was concurrency.
+        "h_max": float(stage_b.h_max),
+        "hac_lag": float(stage_b.hac_lag),
+        "h_max_declared": 1.0 if stage_b.h_max_declared else 0.0,
+        "n_trade_dates": float(stage_b.n_trade_dates),
+        "calendar_aggregated": 1.0 if stage_b.calendar_aggregated else 0.0,
+        "sharpe_naive_events": stage_b.sharpe_naive_events,
+        "concurrency_ratio": stage_b.concurrency_ratio,
+        "oos_n_trade_dates": float(delta1.n_trade_dates),
+        "oos_calendar_aggregated": 1.0 if delta1.calendar_aggregated else 0.0,
+        "oos_sharpe_naive_events": delta1.sharpe_naive_events,
+        "oos_concurrency_ratio": delta1.concurrency_ratio,
     }
 
     return GateOutcome(

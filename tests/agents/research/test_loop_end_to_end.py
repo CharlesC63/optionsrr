@@ -55,17 +55,25 @@ property pinned here, not a bug this suite tries to fix.
 WHAT MAKES THE CLIFF DIAGNOSABLE
 --------------------------------
 The refusal is a pure function of the EVENT-SERIES SPAN. ``stage_b_gate`` marks
-a cell underpowered when ``n_events < min_btl_events``
-(``src/optionsr/lib/afml/gates.py:503``), and ``min_btl_events`` is
-``minBTL_years(n_study) * events_per_year``, where ``events_per_year`` is
-itself ``n_events / span_years`` (``gates.py:499`` and ``gates.py:263``). The
-``n_events`` factor cancels, so the condition reduces exactly to::
+a cell underpowered when ``n_events < min_btl_events``, and ``min_btl_events``
+is ``false_strategy_min_backtest_length(n_trials=n_study,
+target_annual_sharpe=SHIP_SHARPE_MIN, periods_per_year=events_per_year)``, where
+``events_per_year`` is itself ``n_events / span_years``. The ``n_events`` factor
+cancels, so the condition reduces exactly to::
 
     span_years < minBTL_years(n_study)
 
 The tests below demonstrate all three halves of that claim against the real
 code: lengthening the span moves the boundary, adding events at the same span
 does not, and multiplying the edge strength by 100 does not.
+
+D1 (STAGED LOCK-027 amendment 001) does NOT touch this reduction: it changes the
+Sharpe/DSR STATISTIC, not the minBTL precondition, and ``events_per_year`` still
+reads the per-event series. What D1 did move in this file is the ECONOMIC leg —
+the fixture's monotone-ramp P&L no longer clears ``SHIP_SHARPE_MIN`` once the
+span is stretched, so two tests that used to demonstrate the span claim VIA a
+promotion now demonstrate it directly on ``min_btl_events``. Each carries a
+"RE-MEASURED under D1" block naming the old and new numbers.
 
 HERMETICITY / WHAT IS NOT EXERCISED
 -----------------------------------
@@ -169,9 +177,20 @@ def _strong_edge(
     Monotone edges in [0.05, 0.95] with net pnl tracking ``edge - 0.4`` (so the
     edge perfectly orders the outcome) and a positive low-variance OOS series.
     On the default 240-daily-event series the real gate measures AUC 1.0,
-    path-IC 1.0, DSR ~1.0 and net Sharpe ~7.33 — every one of the four ship
-    metrics clears its LOCK-027 threshold with room to spare (asserted in
+    path-IC 1.0, DSR ~1.0 and net Sharpe 1.2347 — every one of the four ship
+    metrics clears its LOCK-027 threshold (asserted in
     :func:`test_underpowered_cycle_had_all_four_ship_metrics_cleared`).
+
+    D1 CAVEAT (STAGED LOCK-027 amendment 001). ``net_pnls`` here is a MONOTONE
+    RAMP, i.e. a perfectly serially dependent series. The pre-D1 statistic read
+    it as 240 independent observations and reported a Sharpe of 7.3254; the
+    HAC-annualized statistic reports 1.2347 on the same series, and only 0.6173
+    once the span is stretched to 4-day spacing. So "room to spare" was itself an
+    artefact of the un-corrected variance, and the stretched-span cases in this
+    file now FAIL the Sharpe leg rather than promote — see
+    :func:`test_lengthening_the_span_moves_the_boundary`. The fixture is
+    deliberately NOT changed: re-cutting it to make the old outcomes reappear
+    would be fitting the fixture to the gate.
     """
     edges = [0.05 + 0.9 * (i / (n_events - 1)) for i in range(n_events)]
     net = [pnl_scale * 0.04 * (e - 0.4) for e in edges]
@@ -392,9 +411,12 @@ KNOWN_GOOD_BY_N_STUDY: dict[int, tuple[str, str, str, str]] = {
 def test_known_good_hypothesis_outcome_by_n_study(tmp_path: Path, n_study: int) -> None:
     """The operator's question, answered executably at the LOOP level.
 
-    A hypothesis we KNOW is good (perfect edge ordering, ~7.3 annualised Sharpe,
-    DSR ~1.0) is driven through the full ``run_cycle``. It reaches ``promoted``
-    at n_study 1 and 2 and ``gate_underpowered`` at 3, 4, 5 and 7.
+    A hypothesis we KNOW is good (perfect edge ordering, HAC-annualised Sharpe
+    1.2347 on the dense series — 7.3254 under the pre-D1 ``sqrt(events/yr)``
+    reading, also published — DSR ~1.0) is driven through the full ``run_cycle``.
+    It reaches ``promoted`` at n_study 1 and 2 and ``gate_underpowered`` at 3, 4,
+    5 and 7. RE-MEASURED under D1: this table itself is UNCHANGED, because at the
+    dense 1-day spacing the fixture still clears every ship metric.
 
     Breaking this table means the loop's disposition of a maximal-strength edge
     changed. If it moved UPWARD (an UNDERPOWERED row becoming ``promoted``) that
@@ -530,25 +552,57 @@ def test_lengthening_the_span_moves_the_boundary(tmp_path: Path) -> None:
 
     Same fixture, same 240 events, same edge strength — only the spacing between
     event timestamps changes from 1 day to 4 days (span 0.6543y -> 2.6174y).
-    n_study 3, 4, 5 and 7 all flip from ``gate_underpowered`` to ``promoted``.
+    At n_study 3, 4, 5 and 7 the minBTL floor stops binding: the loop stops
+    REFUSING and starts ADJUDICATING.
 
     This is what makes the refusal diagnosable rather than mysterious: the fix
     for an UNDERPOWERED campaign is a longer event history, not a stronger
     signal. It also shows the cliff has not been removed, only relocated — at
     the stretched span the loop refuses again from n_study 11 upward
     (minBTL_years(11) = 2.6315 > 2.6174).
+
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). This test used to
+    assert ``long.stage == "promoted"``. It is now ``gate_fail``, and that is the
+    designed signal rather than a regression:
+
+    * The span claim this test exists to make is UNTOUCHED and is now asserted
+      DIRECTLY rather than inferred from a promotion — ``min_btl_events`` crosses
+      ``n_events`` at exactly the same place, because D1 changes no minBTL input
+      (``events_per_year`` still reads the per-event series).
+    * What changed is the Stage-B Sharpe leg. ``_strong_edge``'s ``net_pnls`` is
+      ``0.04 * (edge - 0.4)`` over a MONOTONE edge ramp — a straight line, the
+      most serially dependent series that exists. The pre-D1 statistic read its
+      240 points as 240 independent observations and reported a Sharpe of 3.6627
+      at this span; under D1's Newey-West denominator the same series reports
+      **0.6173**, below ``SHIP_SHARPE_MIN``. Measured, both values, at
+      ``h_max = 21`` / ``L = 42``.
+    * So this fixture was never a "known-good campaign" in the economic sense;
+      it was a known-good campaign under a statistic that ignored dependence.
+      The module docstring's promotion claims are re-stated in
+      :func:`test_underpowered_cycle_had_all_four_ship_metrics_cleared`, which
+      still shows all four ship metrics clearing at the DENSE span.
     """
     for n_study in (3, 4, 5, 7):
         short = run_cycle(_config(tmp_path / f"s{n_study}", _strong_edge(n_study=n_study)))
         assert short.stage == "gate_underpowered", n_study
+        assert short.gate is not None
+        assert short.gate.metrics["min_btl_events"] > short.gate.metrics["n_events"], n_study
 
         long = run_cycle(
             _config(tmp_path / f"l{n_study}", _strong_edge(step_days=4.0, n_study=n_study))
         )
-        assert long.stage == "promoted", n_study
-        assert _legs(long) == ("ADVANCE", "SURVIVE"), n_study
+        # THE SPAN CLAIM: the floor stops binding at the stretched span.
+        assert long.gate is not None
+        assert long.gate.metrics["min_btl_events"] < long.gate.metrics["n_events"], n_study
+        assert long.gate.underpowered is False, n_study
+        # ...so the gate now ADJUDICATES. Under D1 the ramp fixture's HAC Sharpe
+        # is 0.6173 < SHIP_SHARPE_MIN, so the adjudication is a FAIL.
+        assert long.stage == "gate_fail", n_study
+        assert _legs(long) == ("FAIL", "SURVIVE"), n_study
+        assert long.gate.metrics["net_sharpe"] == pytest.approx(0.6173, abs=1e-4), n_study
+        assert long.gate.metrics["sharpe_naive_events"] == pytest.approx(3.6627, abs=1e-4), n_study
 
-    # the relocated cliff, measured
+    # the relocated cliff, measured — unchanged by D1
     still_refused = run_cycle(_config(tmp_path / "l11", _strong_edge(step_days=4.0, n_study=11)))
     assert still_refused.stage == "gate_underpowered"
     assert still_refused.gate is not None
@@ -608,10 +662,20 @@ def test_underpowered_cycle_had_all_four_ship_metrics_cleared(tmp_path: Path) ->
 
     This is the diagnosis in one assertion. The LOCK-027 four-metric ship rule
     (AUC >= 0.55, path-IC >= 0.04, DSR > 0.95, Sharpe > 1.0) is fully satisfied
-    — AUC 1.0, path-IC 1.0, DSR ~1.0, Sharpe ~7.33 — and the verdict is still
+    — AUC 1.0, path-IC 1.0, DSR ~1.0, Sharpe > 1.0 — and the verdict is still
     UNDERPOWERED, because ``stage_b_gate`` returns before the four legs are ever
-    compared (``gates.py:503-522``). Nobody reading a future UNDERPOWERED report
-    should conclude the edge was weak.
+    compared. Nobody reading a future UNDERPOWERED report should conclude the
+    edge was weak.
+
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). The pinned Sharpe
+    moves **7.325 -> 1.2347**; the claim the test makes does not, because all
+    four metrics still clear. The 7.325 was the pre-D1 ``sqrt(events/yr)``
+    reading of a MONOTONE RAMP — 240 points of a straight line treated as 240
+    independent observations. D1's Newey-West denominator at ``L = 42`` prices
+    that dependence and the same series reports 1.2347. The old number is still
+    published, as ``sharpe_naive_events``, and the ratio between the two (5.933)
+    is exactly the "how much of this was concurrency / persistence" figure D1.5
+    exists to surface.
     """
     out = run_cycle(_config(tmp_path, _strong_edge(n_study=3)))
     assert out.stage == "gate_underpowered"
@@ -625,7 +689,12 @@ def test_underpowered_cycle_had_all_four_ship_metrics_cleared(tmp_path: Path) ->
     # measured values, not just threshold clearance
     assert m["auc"] == pytest.approx(1.0, abs=1e-9)
     assert m["path_ic"] == pytest.approx(1.0, abs=1e-9)
-    assert m["net_sharpe"] == pytest.approx(7.325, abs=0.01)
+    assert m["net_sharpe"] == pytest.approx(1.2347, abs=0.0001)
+    # D1.5: the pre-D1 reading and the ratio are BOTH on the record.
+    assert m["sharpe_naive_events"] == pytest.approx(7.3254, abs=0.0001)
+    assert m["concurrency_ratio"] == pytest.approx(5.9331, abs=0.0001)
+    assert m["h_max"] == 21.0 and m["hac_lag"] == 42.0 and m["h_max_declared"] == 0.0
+    assert m["n_trade_dates"] == 240.0 and m["calendar_aggregated"] == 1.0
     # and yet:
     assert out.gate.advanced is False
     assert out.gate.underpowered is True
@@ -832,11 +901,21 @@ def test_generated_family_deflation_pushes_a_powered_cycle_back_under_the_floor(
     :data:`COMMITTED_GENERATED_CONFIGURATIONS` = 27 configurations, so the next
     4-cell generated grid gates at 31, not 4.
 
-    Measured consequence: the stretched-span fixture that PROMOTES at a local
-    n_study of 4 (see :func:`test_lengthening_the_span_moves_the_boundary`)
-    becomes ``gate_underpowered`` once the family floor is applied. The
-    generated-edge family is therefore further from advancing than its own grid
-    size suggests, and gets further with every generated campaign the fund runs.
+    Measured consequence: the stretched-span fixture that the gate ADJUDICATES
+    at a local n_study of 4 (see
+    :func:`test_lengthening_the_span_moves_the_boundary`) becomes
+    ``gate_underpowered`` once the family floor is applied — the gate stops
+    answering the question at all. The generated-edge family is therefore
+    further from advancing than its own grid size suggests, and gets further
+    with every generated campaign the fund runs.
+
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). The undeflated arm
+    used to be ``promoted`` and is now ``gate_fail``: the ramp fixture's HAC
+    Sharpe at the stretched span is 0.6173, below ``SHIP_SHARPE_MIN``. The claim
+    under test is unaffected — it is about the FLOOR, and what this test needs
+    from the undeflated arm is only that the floor is NOT binding there, which
+    is asserted directly below on ``min_btl_events`` rather than inferred from a
+    promotion.
     """
     local_grid = 4
     family_count = COMMITTED_GENERATED_CONFIGURATIONS + local_grid  # 31
@@ -844,7 +923,11 @@ def test_generated_family_deflation_pushes_a_powered_cycle_back_under_the_floor(
     undeflated = run_cycle(
         _config(tmp_path / "local", _strong_edge(step_days=4.0, n_study=local_grid))
     )
-    assert undeflated.stage == "promoted"
+    assert undeflated.gate is not None
+    # The floor does NOT bind at the local grid size: the gate adjudicates.
+    assert undeflated.gate.underpowered is False
+    assert undeflated.gate.metrics["min_btl_events"] < undeflated.gate.metrics["n_events"]
+    assert undeflated.stage == "gate_fail"
 
     deflated = run_cycle(
         _config(
