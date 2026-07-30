@@ -119,13 +119,22 @@ European, zero early-assignment/pin risk, $0 index fee under 10 contracts,
 Section 1256; thinner book $0.05-0.15). SPX is out at this equity (~$500 risk
 blocks acceptable but uncapped fees + adapter doctrine routes it to tastytrade).
 
-Proposed numbers (derivations in the research record; every one operator-set):
-- Risk per trade = STRUCTURE MAX LOSS capped at 1-2% of net liq ($100-200):
-  0.15-0.30 Kelly at honest edge estimates; Thorp drawdown bound P(ever -50%)
-  ~0.02% at 1%, ~2% at 2%, ~31% at 5%.
-- 3-5 concurrent positions; total open risk (heat) <= 6-10% of equity;
-  buying-power allocation <= 25-50%, reserve >= 50% (BPR can expand >200% in
-  a stress move).
+RULED 2026-07-30 — the operator rejected the conservative 1-2% profile for an
+aggressive-growth account and selected AGGRESSIVE-LADDERED:
+- LIVE: risk per trade = STRUCTURE MAX LOSS at 3% of net liq ($300),
+  escalating to 5% ($500) after 50 fills with positive cumulative net and
+  slippage inside the model; de-escalate to 2% below the HALT rung, restore on
+  a new equity high. Thorp bound: P(ever -50%) ~9% at 3%, ~31% at 5% — accepted
+  as the price of growth-seeking, conditional on the edge being real.
+- PAPER: full 5% profile from day one (nothing at risk; exercise intended scale).
+- 4-6 concurrent positions; total open risk (heat) <= 20%; buying-power
+  allocation <= 60%, reserve >= 40% (BPR can expand >200% in a stress move).
+- Aggression expressed through WIDER structures where possible (per-leg fees
+  fixed -> a 10-wide carries ~half the friction-per-dollar-of-risk of a 5-wide).
+- Staged into config/runtime/risk_limits.yaml (uncommitted — the operator's
+  commit supplies the numbers per the file's own D6.1 rule): kill/halt under
+  optionsr_logs/runtime/, max_position_quantity 4, max_open_orders_per_strategy
+  3, max_package_quantity 2, max_order_notional $800, max_working_orders 8.
 - Drawdown ladder in SLEEVE-SIGMA units (not pod-shop %): ALERT 1.0σm /
   THROTTLE 1.5σm / HALT 2.0σm / KILL 3.0σm of measured monthly sleeve P&L std
   (worked example at f=2%, 8 trades/mo: $340/$510/$680/$1,020).
