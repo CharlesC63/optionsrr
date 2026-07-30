@@ -91,6 +91,21 @@ _DEFAULT_ARTIFACT_DIR = Path("optionsr_logs") / "research" / "artifacts"
 _EOD_ENTRY_SHIFT_EXEMPT: frozenset[str] = frozenset()
 
 
+class HMaxPreregDivergenceError(ValueError):
+    """D1.3 prereg/gate reconciliation failure on a curated seed edge (PR #313 B2).
+
+    Raised when ``hypothesis.params`` declares an ``h_max`` that the curated
+    seed spec does not carry identically. The prereg's "Pre-registered gate
+    parameters" block renders from ``hypothesis.params``
+    (``loop._pre_registered_gate_parameters``) while a seed edge runs the SEED
+    spec's ``h_max``, so any divergence would commit a pre-registration that
+    misstates the Newey-West bandwidth both gate legs actually use — the
+    2026-07-28 EDGE-01 adversarial probe. The anti-HARKing instrument must
+    never misstate the declared bandwidth: divergence fails LOUD, identity
+    passes.
+    """
+
+
 def _next_weekday(d: dt.date, n: int = 1) -> dt.date:
     """Add ``n`` weekday trading days (holiday-naive; matches the cemetery /
     data_coverage 252-day convention, ``cemetery._add_trading_days``)."""
@@ -901,7 +916,7 @@ class EdgeCampaignRunner:
     def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
         spec = spec_for(hypothesis.edge_id)
         if spec is not None:
-            return spec
+            return self._reconcile_seed_h_max(spec, hypothesis)
         # The agent may propose an edge not in the seed table; build a spec from
         # its params (defaults to a blocked-on-engine structure if unparseable).
         p = hypothesis.params
@@ -967,6 +982,38 @@ class EdgeCampaignRunner:
             # params. None -> the gate's published default; EdgeSpec rejects a
             # non-positive declaration.
             h_max=(None if p.get("h_max") is None else int(p["h_max"])),
+        )
+
+    def _reconcile_seed_h_max(self, spec: EdgeSpec, hypothesis: Hypothesis) -> EdgeSpec:
+        """D1.3 (STAGED LOCK-027 am-001) prereg/gate ``h_max`` reconciliation.
+
+        On a curated seed edge the gate legs receive ``spec.h_max`` (via
+        ``CampaignResult.h_max``), while the prereg's declared value renders
+        from ``hypothesis.params`` — so the two must be IDENTICAL or the
+        committed prereg lies about the bandwidth. Identity (both absent, or
+        both the same positive integer) passes; any divergence raises
+        :class:`HMaxPreregDivergenceError` naming both values. Nothing is
+        silently overlaid: an overlay would let a post-hoc params edit move a
+        pre-registered gate parameter without touching the seed table.
+        """
+        from optionsr.lib.afml.gates import DEFAULT_H_MAX_TRADING_DAYS
+
+        declared_raw = hypothesis.params.get("h_max")
+        if declared_raw is None and spec.h_max is None:
+            return spec
+        declared = None if declared_raw is None else int(declared_raw)
+        if declared is not None and spec.h_max is not None and declared == spec.h_max:
+            return spec
+        raise HMaxPreregDivergenceError(
+            f"{hypothesis.edge_id}: hypothesis.params declares h_max={declared_raw!r} "
+            f"but the curated seed spec carries h_max={spec.h_max!r} "
+            f"(None -> the gate's published default, "
+            f"DEFAULT_H_MAX_TRADING_DAYS={DEFAULT_H_MAX_TRADING_DAYS}). The prereg "
+            "renders the params value while both gate legs receive the seed "
+            "spec's value, so running would commit a pre-registration that "
+            "misstates the Newey-West bandwidth the gate actually uses (D1.3, "
+            "STAGED LOCK-027 amendment 001; PR #313 B2). Declare the same value "
+            "in both, or in neither, and re-propose."
         )
 
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
