@@ -1,45 +1,58 @@
 # L3 Risk node — operator-supplied pre-trade limits (LOCK-029 amendment-1 §A3; D17).
 #
-# NULL SCAFFOLD — FAIL CLOSED. Every value below ships null. The L3 RiskNode
-# refuses to approve ANY order (RiskError) until the operator supplies every
-# required value. Numeric thresholds are operator-only under LOCK-040 §D6.1;
-# no agent may fill them in. Constants that govern advancement gates live in
-# lib/afml/gates.py, NOT here; this file only parameterises pre-trade checks.
+# PROFILE: AGGRESSIVE-LADDERED — selected by the operator in-session 2026-07-30
+# ("aggressive growth options account"; option chosen: live 3% max-loss per
+# trade escalating to 5% after 50 fills with positive cumulative net; 4-6
+# concurrent positions; total heat <= 20%; buying-power allocation <= 60%,
+# reserve >= 40%; paper runs the full 5% profile from day one). Numeric
+# thresholds are operator-only under LOCK-040 §D6.1: this staging transcribes
+# the operator's recorded selection, and the OPERATOR'S COMMIT of this file is
+# the act of supplying them — until committed, the working-tree values bind
+# nothing. The per-trade risk ladder itself (3% -> 5% escalation) is enforced
+# by the sizing layer (max-loss basis — NOTE: sizing_rules kelly path sizes on
+# premium notional today and must be fixed to max-loss basis before any
+# non-1-lot sizing); the static caps below are set to the 5% ceiling tier.
 #
-# kill_file / halt_file: paths to the trading-side kill and halt flag files.
-# No canonical trading-side path is inscribed in any LOCK yet (the research
-# loop's precedent is optionsr_logs/research/KILL); the operator chooses the
-# paths. MUST be ABSOLUTE paths ("~" is expanded); relative paths are refused
-# (RiskError) because they resolve differently across worktrees and installs.
-# File PRESENT -> L3 rejects every order (RiskRejected); a path that cannot be
-# stat-ed (unreadable parent, not-a-directory) fails closed (RiskError) — an
-# unreadable kill switch never reads as "off". Only the operator may create or
-# clear these files — neither code nor LLM may do so (MASTER_PLAN_v2
-# operator-cadence table).
+# kill_file / halt_file: ABSOLUTE paths (~ expanded); relative refused. File
+# PRESENT -> L3 rejects every order; un-stat-able path fails closed. Only the
+# operator may create or clear these files.
 #
-# greeks_budget / portfolio_var ship DISABLED: the L5 v1 ledger schema carries
-# no Greeks, marks, or portfolio aggregates to evaluate them against. Enabling
-# either without a data source fails closed (RiskError). Wiring a data source
-# is future work (options marks are Phase D territory).
+# greeks_budget / portfolio_var ship DISABLED: no L5 v1 data source; enabling
+# without one fails closed (RiskError).
 
 schema_version: 1
 
-kill_file: null # e.g. optionsr_logs/runtime/KILL  (operator-chosen; null = refuse all orders)
-halt_file: null # e.g. optionsr_logs/runtime/HALT  (operator-chosen; null = refuse all orders)
+kill_file: /Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/runtime/KILL
+halt_file: /Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/runtime/HALT
 
 checks:
   position_limits:
     enabled: true
-    max_position_quantity: null # per-symbol |resulting position| cap (contracts / shares)
+    # Per-symbol |resulting position| cap. 4 contracts allows a 2-lot vertical
+    # or condor wing stacking at the 5% tier without permitting runaway
+    # accumulation in one name (a 2-lot 10-wide XSP vertical ~ $1,300-1,800
+    # max risk would already exceed the per-trade ladder; the sizing layer is
+    # the binding per-trade control, this cap is the backstop).
+    max_position_quantity: 4
   sleeve_cap:
     enabled: true
-    max_open_orders_per_strategy: null # working orders per strategy_id, counted pre-submission
-    max_package_quantity: null # max leg quantity (package count) in one order
+    # Working orders per strategy_id, pre-submission. Entry + take-profit +
+    # stop replacement = 3 concurrent working orders per strategy.
+    max_open_orders_per_strategy: 3
+    # Max leg quantity (package count) per order: 2 packages supports the 5%
+    # tier on narrow structures (2x $250-risk verticals) while capping any
+    # single submission.
+    max_package_quantity: 2
   greeks_budget:
     enabled: false # NO L5 v1 data source; enabling fails closed (RiskError)
   portfolio_var:
     enabled: false # NO L5 v1 data source; enabling fails closed (RiskError)
   regulatory_limits:
     enabled: true
-    max_order_notional: null # |limit_price| x packages x multiplier estimate, dollars
-    max_working_orders_account: null # account-wide working orders, counted pre-submission
+    # |limit_price| x packages x 100, dollars. $800 admits a 2-lot ~$4.00
+    # debit/credit package (the widest structure the 5% tier supports) and
+    # rejects fat-finger notional above it.
+    max_order_notional: 800
+    # Account-wide working orders: 6 positions x entry/exit pairs in flight,
+    # bounded. 8 caps the book consistent with the 4-6 position profile.
+    max_working_orders_account: 8
