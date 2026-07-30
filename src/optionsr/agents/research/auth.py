@@ -48,6 +48,7 @@ __all__ = [
     "LITERATURE_ROLE",
     "REGISTRY_PATH",
     "AnthropicAuthError",
+    "AnthropicCreditExhaustedError",
     "ModelConfigError",
     "active_model",
     "estimate_cost_usd",
@@ -291,6 +292,37 @@ def _is_safeguard_error(exc: BaseException) -> bool:
     return any(tok in text for tok in ("safeguard", "classifier", "policy", "refusal"))
 
 
+class AnthropicCreditExhaustedError(RuntimeError):
+    """Anthropic rejected the call: the ACCOUNT's credit balance is exhausted.
+
+    Vendor-side billing death (HTTP 400 "credit balance is too low"), distinct
+    from the internal P3.3 spend rail — the cost estimator can run UNDER actual
+    billing, so this fires with the rail unbreached (2026-07: 415 CRASHED ticks
+    with known_usd 51.66 < ceiling 55.00). Retrying is pointless until the
+    operator restores credits, so callers halt instead of crash-looping.
+    """
+
+
+# The API's literal phrasing is "Your credit balance is too low to access the
+# Anthropic API." — matched on the minimal stable substring only, so message
+# rewording around it does not break detection.
+_CREDIT_EXHAUSTED_TOKENS = ("credit balance",)
+
+
+def _is_credit_exhausted_error(exc: BaseException) -> bool:
+    """A 4xx response whose body says the Anthropic account is out of credit.
+
+    Same duck-typed shape as :func:`_is_safeguard_error` (no hard ``anthropic``
+    import): a ``status_code`` attribute in the 4xx range AND the
+    credit-balance phrasing. Anything else keeps its existing handling.
+    """
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int) or not (400 <= status < 500):
+        return False
+    text = str(exc).lower()
+    return any(tok in text for tok in _CREDIT_EXHAUSTED_TOKENS)
+
+
 def _prompt_hash(messages: Any, system: Any = None) -> str:
     """A redacted sha256 over the prompt payload (the ledger NEVER gets the prompt)."""
     payload = json.dumps({"system": system, "messages": messages}, default=str, sort_keys=True)
@@ -314,14 +346,22 @@ def messages_create_with_fallback(
     Returns ``(response, model_id_used)``. On a safeguard-class 4xx from the
     primary: logs ``research.fable5_safeguard_hit`` (role + prompt sha256, no
     prompt text), retries ONCE against *fallback*, then surfaces any error --
-    never an unbounded retry. Every successful call logs ``research.llm_call``
-    with ``cost_usd_estimate``.
+    never an unbounded retry. A credit-exhausted 4xx (vendor billing death)
+    raises :class:`AnthropicCreditExhaustedError` with NO fallback retry — the
+    fallback model bills the same dead account. Every other error keeps its
+    prior behavior. Every successful call logs ``research.llm_call`` with
+    ``cost_usd_estimate``.
     """
     phash = _prompt_hash(create_kwargs.get("messages"), create_kwargs.get("system"))
     used = primary
     try:
         resp = client.messages.create(model=primary, **create_kwargs)
     except Exception as exc:
+        if _is_credit_exhausted_error(exc):
+            raise AnthropicCreditExhaustedError(
+                f"Anthropic credit balance exhausted "
+                f"(status {getattr(exc, 'status_code', None)}): {exc}"
+            ) from exc
         if not _is_safeguard_error(exc):
             raise
         log_activity(
@@ -338,7 +378,15 @@ def messages_create_with_fallback(
             status_code=getattr(exc, "status_code", None),
         )
         used = fallback
-        resp = client.messages.create(model=fallback, **create_kwargs)
+        try:
+            resp = client.messages.create(model=fallback, **create_kwargs)
+        except Exception as fexc:
+            if _is_credit_exhausted_error(fexc):
+                raise AnthropicCreditExhaustedError(
+                    f"Anthropic credit balance exhausted on fallback "
+                    f"(status {getattr(fexc, 'status_code', None)}): {fexc}"
+                ) from fexc
+            raise
 
     usage = getattr(resp, "usage", None)
     in_tok = int(getattr(usage, "input_tokens", 0) or 0)

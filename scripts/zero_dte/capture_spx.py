@@ -33,6 +33,8 @@ import argparse
 import datetime as dt
 import json
 import logging
+import re
+import sys
 from pathlib import Path
 
 import httpx
@@ -40,6 +42,7 @@ import pandas as pd
 
 from optionsr.data.historical._orats_base import ORATS_BASE_URL, resolve_orats_token
 from optionsr.data.uw import resolve_uw_token
+from optionsr.lib.notify import notify
 
 LOGGER = logging.getLogger("zero_dte.capture")
 ROOT = Path("data/capture/zero_dte")
@@ -123,6 +126,30 @@ _KEYS: dict[str, tuple[str, ...]] = {
 
 
 # --- transports --------------------------------------------------------------
+
+
+class RedactQueryStringFilter(logging.Filter):
+    """Strip URL query strings from log records before they reach capture.log.
+
+    httpx logs every request at INFO as ``HTTP Request: GET <full URL>
+    "HTTP/1.1 200 OK"`` with the URL carried in ``record.args`` — for ORATS
+    that URL includes ``?token=<secret>`` (the token rides the query string;
+    UW/Massive send theirs in headers, which httpx never logs). Redaction runs
+    on the FORMATTED message so an args-carried URL cannot sneak through, then
+    the record is mutated in place. Installed on the root handler in
+    :func:`main` so httpx/httpcore/urllib records are covered regardless of
+    logger name.
+    """
+
+    _QUERY = re.compile(r"\?[^\s\"']+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        redacted = self._QUERY.sub("?<redacted>", msg)
+        if redacted != msg:
+            record.msg = redacted
+            record.args = None
+        return True
 
 
 def _uw(path: str, params: dict | None = None) -> dict:
@@ -454,8 +481,12 @@ def capture_once(eod: bool, strike_pct: float, darkpool_min_size: int = DARKPOOL
     return rec
 
 
-def main() -> None:
+def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # Vendor-token hygiene: no full query-string URL may reach capture.log.
+    redact_filter = RedactQueryStringFilter()
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(redact_filter)
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--eod", action="store_true", help="also pull the authoritative ORATS EOD chain"
@@ -470,15 +501,38 @@ def main() -> None:
         help="minimum dark-pool print size in shares (default 50000)",
     )
     args = ap.parse_args()
-    rec = capture_once(
-        eod=args.eod, strike_pct=args.strike_pct, darkpool_min_size=args.darkpool_min_size
-    )
+    try:
+        rec = capture_once(
+            eod=args.eod, strike_pct=args.strike_pct, darkpool_min_size=args.darkpool_min_size
+        )
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status not in (401, 403):
+            raise
+        # Auth death (dead/expired vendor token): one concise line — the 13
+        # scheduled fires/day were each dumping a full traceback — with host +
+        # status only, never the URL (its query string can carry a token). The
+        # notification self-rate-limits to one per (topic, day) in lib/notify.
+        host = exc.request.url.host
+        print(
+            f"capture_spx: auth failure {status} from {host} -- vendor token "
+            "dead/expired; renew it or retire the capture job "
+            "(see docs/zero_dte/CAPTURE_SETUP.md)",
+            file=sys.stderr,
+        )
+        notify(
+            "uw-auth",
+            f"zero_dte capture: {status} auth failure from {host}; the vendor "
+            "token needs renewal (or retire the capture job).",
+        )
+        return 1
     print(f"captured {rec['mode']} snapshot @ {rec['snapshot_ts']}")
     print(f"  SPX spot={rec['spot']:.2f}  0DTE expiry={rec['expiry']}")
     for tbl, (added, total) in rec["tables"].items():
         print(f"  {tbl:12} +{added} rows (table total {total})")
     print(f"  manifest -> {MANIFEST}  (clock_start recorded)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

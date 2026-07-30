@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from optionsr.agents.research.auth import try_estimate_cost_usd
+from optionsr.agents.research.auth import AnthropicCreditExhaustedError, try_estimate_cost_usd
 from optionsr.agents.research.quant_tools import (
     HARNESS_VERSION,
     QuantToolHarness,
@@ -206,6 +206,9 @@ class QuantRunner:
         self._max_turns = max_turns
         self._now_fn = now_fn or (lambda: dt.datetime.now(dt.UTC))
         self._messages_create_fn = messages_create_fn
+        # First credit-death seen this cycle (any quant); spawn_cycle re-raises
+        # it ONCE after the pool drains, instead of N parallel stack traces.
+        self._credit_exhausted: AnthropicCreditExhaustedError | None = None
 
     # -- plumbing ------------------------------------------------------------
 
@@ -388,6 +391,13 @@ class QuantRunner:
         except (LlmBudgetExceededError, ToolBudgetExceededError) as exc:
             halt = f"budget: {exc}"
             logger.error("quant %s halted: %s", quant_id, redact(str(exc)))
+        except AnthropicCreditExhaustedError as exc:
+            # Vendor billing death is cycle-fatal but must not surface as one
+            # stack trace per parallel quant: record the halt here and let
+            # spawn_cycle re-raise ONE coherent signal after the pool drains.
+            halt = f"credit_exhausted: {exc}"
+            self._credit_exhausted = exc
+            logger.error("quant %s halted: %s", quant_id, redact(str(exc)))
 
         hyp = harness.accepted_hypothesis
         if hyp is None and not halt:
@@ -411,8 +421,13 @@ class QuantRunner:
         cycle_ts = self._now_fn().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
         assignments = [(i, self._books[i % len(self._books)]) for i in range(self._n)]
         cap = min(self._n, 3)  # Charter §5.2 hard concurrency cap
+        self._credit_exhausted = None
         with ThreadPoolExecutor(max_workers=cap) as pool:
             spawns = list(pool.map(lambda ib: self._run_quant(ib[0], ib[1], cycle_ts), assignments))
+        if self._credit_exhausted is not None:
+            # One coherent signal to the cycle layer (its handler writes the
+            # CREDIT_HALT marker), not one traceback per parallel quant.
+            raise self._credit_exhausted
         return spawns
 
 

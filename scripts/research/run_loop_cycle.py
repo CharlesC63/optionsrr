@@ -62,6 +62,14 @@ _CYCLE_LOCK = _RESEARCH_DIR / "CYCLE.lock"
 _CYCLE_LEDGER = _RESEARCH_DIR / "CYCLES_LEDGER.md"
 _CAP_STATE = _RESEARCH_DIR / "promotion_cap_state.json"
 _LLM_BUDGET_NOTICE = _RESEARCH_DIR / "LLM_BUDGET_NOTICE.md"
+# Anthropic credit-halt marker (Phase-0 item 3): written when the VENDOR
+# rejects calls with 400 "credit balance is too low" (billing death the
+# internal spend rail cannot see — 2026-07: 415 CRASHED ticks with the rail
+# unbreached). NEVER the KILL file, and NO code path clears it: the operator
+# deletes it manually after restoring credits. While it stands, every tick
+# short-circuits before any client/network work (fail closed).
+_CREDIT_HALT = _RESEARCH_DIR / "CREDIT_HALT"
+_CREDIT_HALT_NOTICE = _RESEARCH_DIR / "CREDIT_HALT_NOTICE.md"
 
 _BACKLOG_PATH = _RESEARCH_DIR / "EDGE_BACKLOG.md"
 _CHARTER_PATH = _REPO_ROOT / "docs" / "charters" / "EDGE_CHARTER_SHARED.md"
@@ -1315,6 +1323,94 @@ def _write_monthly_llm_notice_if_needed(controls: Any, reason: str) -> None:
         pass
 
 
+def _credit_halt_reason(marker: Path | None = None) -> str | None:
+    """Anthropic credit-halt preflight: refuse the tick while the marker stands.
+
+    Returns a one-line refusal reason, or ``None`` to proceed. The marker is
+    written by :func:`_handle_credit_exhausted`; it is cleared ONLY by the
+    operator deleting ``optionsr_logs/research/CREDIT_HALT`` after restoring
+    credits — no code path removes it. An unreadable marker still halts (fail
+    closed): IO noise is never an all-clear.
+    """
+    p = _CREDIT_HALT if marker is None else marker
+    if not p.is_file():
+        return None
+    try:
+        lines = p.read_text(encoding="utf-8").strip().splitlines()
+    except OSError:
+        return f"credit-halt marker unreadable at {p} -- halting anyway (fail closed)"
+    detail = f" -- {lines[0]}" if lines else ""
+    return (
+        f"Anthropic credit-halt marker present ({p}); the operator must delete "
+        f"it manually after restoring credits{detail}"
+    )
+
+
+def _handle_credit_exhausted(exc: BaseException, cid: str, controls: Any) -> bool:
+    """Vendor credit-death handling: marker + notice + notification + one
+    HALTED-CREDIT ledger row (instead of CRASHED). Returns True when ``exc``
+    was the credit class and was handled — the caller still re-raises so the
+    tick exits nonzero. Never touches KILL/ENABLED; the marker is
+    operator-cleared only, and every side effect here is best-effort so the
+    re-raise is never masked.
+    """
+    from optionsr.agents.research.auth import AnthropicCreditExhaustedError
+
+    if not isinstance(exc, AnthropicCreditExhaustedError):
+        return False
+    ts = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+    try:
+        _CREDIT_HALT.parent.mkdir(parents=True, exist_ok=True)
+        _CREDIT_HALT.write_text(
+            f"{ts} Anthropic credit balance exhausted: {str(exc)[:300]}\n"
+            "Cleared ONLY by the operator deleting this file after restoring "
+            "credits. No code path removes it.\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+    try:
+        from optionsr.agents.research.spend_ledger import write_operator_notice
+
+        write_operator_notice(
+            _CREDIT_HALT_NOTICE,
+            controls.llm_monthly_spend_status(),
+            "Anthropic refused API calls: the ACCOUNT credit balance is "
+            "exhausted (vendor-side billing death; the internal monthly rail "
+            "was NOT breached -- the estimator ran under actual billing). The "
+            "loop is credit-halted via optionsr_logs/research/CREDIT_HALT; "
+            "delete that file after restoring credits to resume.",
+        )
+    except Exception:
+        pass
+    try:
+        from optionsr.lib.notify import notify
+
+        notify(
+            "credit-halt",
+            "Research loop credit-halted: Anthropic credit balance exhausted. "
+            "Top up, then delete optionsr_logs/research/CREDIT_HALT to resume.",
+        )
+    except Exception:
+        pass
+    _append_tick_ledger(
+        cid=cid,
+        admits="unknown",
+        halts=1,
+        budget=_monthly_budget_summary(controls),
+        disposition="HALTED-CREDIT",
+        event="cycle_tick",
+        detail=f"AnthropicCreditExhaustedError: {str(exc)[:300]}",
+    )
+    _mirror_after_cycle(cid)
+    print(
+        f"research-loop: CREDIT HALT -- cid={cid} Anthropic credit balance "
+        f"exhausted; marker written to {_CREDIT_HALT}",
+        file=sys.stderr,
+    )
+    return True
+
+
 def _preflight_crash_recovery() -> Any:
     """Run the P3.5 preflight sweep (module-level seam for hermetic tests)."""
     from optionsr.agents.research.crash_recovery import preflight_crash_recovery
@@ -1623,6 +1719,38 @@ def _checkout_preflight_reason() -> str | None:
 
 
 def main() -> int:
+    # Anthropic credit-halt preflight (Phase-0 item 3): while the operator-owned
+    # CREDIT_HALT marker stands, refuse the tick before ANY client build or
+    # vendor API call. The notification self-rate-limits to one per (topic,
+    # calendar day) in lib/notify, so the scheduler firing every tick cannot
+    # spam the operator; the ledger row per tick matches the other preflight
+    # skip paths. Return 0 like those paths: while halted, a tick that declines
+    # to run is the CORRECT outcome, not a scheduler failure.
+    credit_reason = _credit_halt_reason()
+    if credit_reason is not None:
+        try:
+            from optionsr.lib.notify import notify
+
+            notify(
+                "credit-halt",
+                "Research loop still credit-halted: restore Anthropic credits, "
+                "then delete optionsr_logs/research/CREDIT_HALT to resume.",
+            )
+        except Exception:
+            pass
+        halt_cid = f"CREDIT-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+        _append_tick_ledger(
+            cid=halt_cid,
+            admits=0,
+            halts=1,
+            disposition="HALTED-CREDIT",
+            event="cycle_tick",
+            detail=credit_reason,
+        )
+        _mirror_after_cycle(halt_cid)
+        print(f"research-loop: not running this tick -- {credit_reason}")
+        return 0
+
     from optionsr.agents.research.controls import SafetyControls
 
     armed = _is_armed()
@@ -1762,6 +1890,8 @@ def main() -> int:
                 return _run_army()
             except Exception as exc:
                 cid = f"ARMY-ERR-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+                if _handle_credit_exhausted(exc, cid, preflight):
+                    raise
                 _append_tick_ledger(
                     cid=cid,
                     admits="unknown",
@@ -1801,6 +1931,8 @@ def main() -> int:
         except Exception as exc:
             from optionsr.lib.activity_log import log_activity
 
+            if _handle_credit_exhausted(exc, last_cid[0], preflight):
+                raise
             _append_tick_ledger(
                 cid=last_cid[0],
                 admits="unknown",
