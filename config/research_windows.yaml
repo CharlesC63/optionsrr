@@ -1,0 +1,37 @@
+# config/research_windows.yaml — research window empirical parameters.
+#
+# Authority: LOCK-052 D4.2 (empirical parameters are NOT constitutional matter;
+# they live in versioned config, changed by ordinary PR with a measured
+# before/after — the operator sets the value) + LOCK-027 §7 (a gate-reaching
+# constant is never a code literal). The 1-year confirmatory window is on the
+# LOCK-052 D4.5 under-review register; no session may treat it as settled and
+# no LLM may resolve it — this file is where the operator's resolution lands.
+#
+# Consumers (both read FAIL-LOUD; there is NO code-literal fallback anywhere —
+# a missing/malformed file or key RAISES rather than silently reinstating a
+# hardcoded window):
+#   - optionsr.agents.research.windows.derive_windows / resolve_windows
+#     (the standing loop's auto-derived discovery/OOS layout, P2.5/R10)
+#   - optionsr.lib.afml.power (LIVE_OOS_SPAN_DAYS / LIVE_OOS_SPAN_YEARS — the
+#     Type-II harness's "live OOS window" sweep block), via
+#     optionsr.lib.afml.research_windows.load_oos_span_days
+#
+# oos_span_days — calendar-day length of the standing loop's confirmatory
+# (delta-1 OOS) window. The value below is the VALUE IN FORCE.
+#
+#   365 is the value carried since P2.5 (previously the code literal
+#   windows.DEFAULT_OOS_SPAN_DAYS). At the ship-rule threshold Sharpe = 1.0 a
+#   365-day window makes the confirmatory Sharpe leg a t ≈ 1.0 test
+#   (t = S·sqrt(span_years)), which is the information floor LOCK-027 am-001
+#   §3/§6 N2 measured (0.188–0.233 of pure noise clears the Sharpe leg even
+#   when the statistic is correctly sized) — and its calendar power floor
+#   caps the multiplicity budget at max_configurations = 3.
+#
+#   1095 (3 years) is the PROPOSED successor measured in the STAGED record
+#   optionsr_logs/decisions/_staging/LOCK-027_amendment_002_confirmatory_window.md
+#   (t ≈ 1.73 at threshold; max_configurations = 13; measured noise-SURVIVE
+#   and null-sd tables at both values in that record's §2). Flipping this
+#   value is the OPERATOR's act in the ratifying merge of that record —
+#   nothing else may change it (LOCK-040 §D6.1).
+schema_version: 1
+oos_span_days: 365
