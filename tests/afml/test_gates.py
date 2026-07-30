@@ -514,3 +514,148 @@ class TestD1ConcurrencyIsWhatMoves:
         assert twenty.concurrency_ratio / one.concurrency_ratio == pytest.approx(
             inflation, rel=1e-9
         )
+
+
+# --- STAGED LOCK-027 amendment 003: the DSR leg on the SAME HAC basis --------
+
+
+class TestAmendment003DsrHac:
+    """The DSR leg consumes the SAME daily-aggregated, HAC-standardized series
+    the amendment-001 Sharpe leg uses.
+
+    The pre-am-003 defect (am-001 record §3a): ``deflated_sharpe`` divided by
+    ``(T - 1)`` on a series D1 made daily but not independent, so on
+    multi-day-hold campaigns the DSR leg passed pure noise 23-40 %. These
+    tests pin the repair: identity with the Sharpe leg's own statistic, the
+    daily series (not the per-event one) as the input, and a seeded
+    sparse-geometry noise draw whose legacy DSR reading passes while the gate
+    now refuses.
+    """
+
+    @staticmethod
+    def _sparse_37_noise(seed: int = 4, n_days: int = 251) -> tuple[np.ndarray, pd.Series]:
+        """One draw of the am-001 §7 panel generator at the SPARSE geometry:
+        1 event/session, 3-7 business-day holds, PURE NOISE (true Sharpe 0)."""
+        rng = np.random.default_rng(seed)
+        days = pd.bdate_range("2024-07-01", periods=n_days)
+        e = rng.standard_normal(n_days)
+        h = rng.integers(3, 8, size=n_days)
+        cs = np.concatenate([[0.0], np.cumsum(e)])
+        end = np.minimum(np.arange(n_days) + h, n_days)
+        pnl = 0.01 * (cs[end] - cs[np.arange(n_days)])
+        return pnl, pd.Series(days)
+
+    def test_dsr_consumes_the_daily_series_with_T_equal_trade_dates(self):
+        """T == n trade dates: the gate DSR equals an independent recomputation
+        on the calendar-day-aggregated series at the gate's own lag — and does
+        NOT equal the same recomputation on the per-event series."""
+        from optionsr.lib.afml.dsr import deflated_sharpe
+
+        rng = np.random.default_rng(17)
+        days = pd.date_range("2024-01-01", periods=250, freq="D")
+        daily = rng.normal(0.002, 0.01, 250)
+        split_pnl = np.repeat(daily / 20.0, 20) + rng.normal(0.0, 1e-4, 5000)
+        split_times = pd.Series([d for d in days for _ in range(20)])
+
+        v = g.delta1_oos_verdict(
+            net_stopfill=split_pnl, binom_p=1e-6, event_times=split_times, n_trials=1
+        )
+        agg = g.calendar_day_aggregate(split_pnl, split_times)
+        assert agg.n_trade_dates == 250
+        expected = float(
+            deflated_sharpe(pd.Series(agg.daily_pnl), trial_count=1, hac_lag=v.hac_lag)
+        )
+        assert v.dsr == pytest.approx(expected, rel=1e-12)
+        per_event = float(
+            deflated_sharpe(pd.Series(split_pnl), trial_count=1, hac_lag=v.hac_lag)
+        )
+        assert v.dsr != pytest.approx(per_event, rel=1e-6)
+
+    def test_dsr_observed_sr_is_the_sharpe_legs_statistic_in_per_date_units(self):
+        """The coherence identity: the DSR's probit at N=1 is built from
+        ``net_sharpe / sqrt(trade_dates_per_year)`` — the SAME number the
+        Sharpe leg thresholds, in per-trade-date units."""
+        from scipy.stats import kurtosis, norm, skew
+
+        pnl, times = self._sparse_37_noise()
+        v = g.delta1_oos_verdict(net_stopfill=pnl, binom_p=1e-6, event_times=times, n_trials=1)
+        agg = g.calendar_day_aggregate(pnl, times)
+        daily = agg.daily_pnl
+        sr = v.net_sharpe / math.sqrt(v.trade_dates_per_year)
+        g3 = float(skew(daily, bias=False))
+        g4 = float(kurtosis(daily, fisher=False, bias=False))
+        sr_var = (1.0 - g3 * sr + ((g4 - 1.0) / 4.0) * sr**2) / (daily.size - 1)
+        assert v.dsr == pytest.approx(float(norm.cdf(sr / math.sqrt(sr_var))), rel=1e-12)
+
+    def test_sparse_geometry_regression_noise_no_longer_passes_the_dsr_leg(self):
+        """Seed 4 of the sparse 3-7d-hold noise panel: the pre-am-003 DSR
+        reading (iid basis on the daily series) is 0.9580 > SHIP_DSR_MIN and
+        the Sharpe leg passes (1.0277 > 1.0), so the pre-am-003 gate verdict
+        was SURVIVE — pure noise advancing on the DSR leg's un-HAC'd variance.
+        Under am-003 the SAME draw scores DSR 0.8415 and FAILs, with the DSR
+        the only leg that moved."""
+        from optionsr.lib.afml.dsr import deflated_sharpe
+
+        pnl, times = self._sparse_37_noise(seed=4)
+        v = g.delta1_oos_verdict(net_stopfill=pnl, binom_p=1e-6, event_times=times, n_trials=1)
+        agg = g.calendar_day_aggregate(pnl, times)
+        legacy = float(deflated_sharpe(pd.Series(agg.daily_pnl), trial_count=1))
+        assert legacy == pytest.approx(0.9580, abs=1e-4)
+        assert legacy > g.SHIP_DSR_MIN  # the pre-am-003 leg passed this noise
+        assert v.net_sharpe == pytest.approx(1.0277, abs=1e-4)
+        assert v.net_sharpe > g.SHIP_SHARPE_MIN  # Sharpe leg unchanged, passing
+        assert v.dsr == pytest.approx(0.8415, abs=1e-4)
+        assert v.dsr < g.SHIP_DSR_MIN
+        assert v.verdict == "FAIL"
+
+    def test_stage_b_dsr_is_on_the_same_basis(self):
+        from optionsr.lib.afml.dsr import deflated_sharpe
+
+        pnl, times = self._sparse_37_noise(seed=6)
+        r = g.stage_b_gate(
+            net_pnls=pnl, edges=np.arange(float(pnl.size)), event_times=times, n_study=1
+        )
+        agg = g.calendar_day_aggregate(pnl, times)
+        expected = float(
+            deflated_sharpe(pd.Series(agg.daily_pnl), trial_count=1, hac_lag=r.hac_lag)
+        )
+        assert r.dsr == pytest.approx(expected, rel=1e-12)
+
+    def test_declared_h_max_reaches_the_dsr_lag(self):
+        """D1.3 pre-registration reaches the DSR leg too: a declared horizon
+        changes the DSR through L = 2*h_max, not only the Sharpe."""
+        pnl, times = self._sparse_37_noise(seed=6)
+        default = g.delta1_oos_verdict(
+            net_stopfill=pnl, binom_p=1e-6, event_times=times, n_trials=1
+        )
+        declared = g.delta1_oos_verdict(
+            net_stopfill=pnl, binom_p=1e-6, event_times=times, n_trials=1, h_max=7
+        )
+        assert default.hac_lag == 42 and declared.hac_lag == 14
+        assert default.dsr != pytest.approx(declared.dsr, rel=1e-9)
+
+    def test_under_30_trade_dates_still_underpowered_never_fail(self):
+        """am-003 does not disturb the D1.4(a) routing: too few distinct
+        sessions is still a refusal to measure, not a refutation."""
+        rng = np.random.default_rng(15)
+        days = pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"])
+        pnl = rng.normal(0.01, 0.001, 100).tolist()
+        times = pd.Series([d for d in days for _ in range(25)])
+        v = g.delta1_oos_verdict(net_stopfill=pnl, binom_p=1e-6, event_times=times, n_trials=1)
+        assert math.isnan(v.dsr) and v.verdict == "UNDERPOWERED"
+
+    def test_trial_sharpes_through_the_gate_now_fails_closed(self):
+        """A future populator that supplies trial_sharpes through a gate leg
+        hits the dsr-side basis guard and RAISES: no silent per-event pool can
+        be priced against the daily-HAC observed_sr (LOCK-035 am-002 D4)."""
+        pnl, times = self._sparse_37_noise(seed=6)
+        with pytest.raises(ValueError, match="hac_lag"):
+            g.delta1_oos_verdict(
+                net_stopfill=pnl,
+                binom_p=1e-6,
+                event_times=times,
+                n_trials=2,
+                trial_sharpes=[0.1, 0.2],
+                trial_sharpes_units="per_event",
+                trial_sharpes_periods_per_year=1.0,
+            )

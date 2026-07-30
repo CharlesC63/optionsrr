@@ -362,8 +362,14 @@ def test_n_study_equals_grid_size_and_deflates_dsr(tmp_path: Path) -> None:
     # The deflation is real, not notation: the SAME series scores a strictly
     # lower DSR under the grid's n_study=5 than under n_study=1, in both the
     # Stage-B gate and the delta-1 OOS verdict (n >= 30 so DSR is finite).
+    # Probe amplitude re-cut 1.5 -> 0.6 under STAGED LOCK-027 amendment 003:
+    # this anti-persistent oscillator's HAC observed_sr is LARGER than its iid
+    # reading (its long-run variance is below its marginal variance), so at
+    # the old amplitude both DSRs saturate to 1.0 at float precision and the
+    # strict inequality cannot be observed. At 0.6 the probe sits mid-scale
+    # (DSR 0.9692 vs 0.7508) and the deflation is measurable again.
     times = [datetime(2021, 1, 1, tzinfo=UTC) + dt.timedelta(days=18 * i) for i in range(40)]
-    series = [1.5 if i % 3 else -1.0 for i in range(40)]
+    series = [0.6 if i % 3 else -1.0 for i in range(40)]
     edges = [float(i % 7) for i in range(40)]
     b1 = stage_b_gate(net_pnls=series, edges=edges, event_times=times, n_study=1)
     b5 = stage_b_gate(net_pnls=series, edges=edges, event_times=times, n_study=5)

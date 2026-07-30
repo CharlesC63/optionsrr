@@ -485,20 +485,34 @@ class TestGoldenPowerProfile:
       (residual size distortion), not a threshold move: no LOCK-027 constant
       changed, and ``TestD1MovesNoShipConstant`` in ``tests/afml/test_gates.py``
       pins all ten of them.
+
+    RE-MEASURED under amendment 003 (STAGED — the DSR leg on the same HAC
+    basis). The live-window rows move for the first time:
+
+    * live window: null 0.045 -> **0.060**, power@1.0 0.235 -> **0.295**,
+      power@1.5 0.420 -> **0.510**. Both directions are the DSR leg switching
+      its ``observed_sr`` denominator to the Bartlett LRV at ``L = 42`` on an
+      iid ~250-point series: the LRV is a noisier estimate than the plain
+      variance (fatter null tail, +3 draws of FPR) and slightly smaller on
+      signal draws (higher power at every true Sharpe — the pre-003 DSR at
+      the default bandwidth was needlessly conservative against genuine iid
+      edges). Declaring the campaign's true ``h_max`` narrows both effects,
+      exactly as the sibling test with ``h_max=5`` shows for the Sharpe leg.
+    * four-year row: 0.885 / 0.025 — unchanged to the pin's tolerance.
     """
 
     def test_live_window_null_rate(self) -> None:
         fpr = power_at(0.0, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
-        assert fpr == pytest.approx(0.045, abs=GOLDEN_TOL)
+        assert fpr == pytest.approx(0.060, abs=GOLDEN_TOL)
 
     def test_live_window_power_at_the_ship_hurdle(self) -> None:
         # True Sharpe 1.0 is SHIP_SHARPE_MIN itself.
         power = power_at(SHIP_SHARPE_MIN, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
-        assert power == pytest.approx(0.235, abs=GOLDEN_TOL)
+        assert power == pytest.approx(0.295, abs=GOLDEN_TOL)
 
     def test_live_window_power_at_the_reference_sharpe(self) -> None:
         power = power_at(DEFAULT_REF_SHARPE, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
-        assert power == pytest.approx(0.420, abs=GOLDEN_TOL)
+        assert power == pytest.approx(0.510, abs=GOLDEN_TOL)
 
     def test_four_year_row_is_the_published_acceptance_row(self) -> None:
         # The two numbers the PR body quotes for acceptance criterion 1.

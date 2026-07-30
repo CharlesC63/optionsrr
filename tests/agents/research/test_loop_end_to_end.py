@@ -174,26 +174,35 @@ def _strong_edge(
 ) -> CampaignResult:
     """A KNOWN-GOOD campaign: the same shape as ``test_gate.py::_strong_edge``.
 
-    Monotone edges in [0.05, 0.95] with net pnl tracking ``edge - 0.4`` (so the
+    Monotone edges in [0.05, 0.95] with net pnl tracking ``edge - 0.2`` (so the
     edge perfectly orders the outcome) and a positive low-variance OOS series.
     On the default 240-daily-event series the real gate measures AUC 1.0,
-    path-IC 1.0, DSR ~1.0 and net Sharpe 1.2347 — every one of the four ship
-    metrics clears its LOCK-027 threshold (asserted in
+    path-IC 1.0, DSR 0.9986 and HAC net Sharpe 3.7040 — every one of the four
+    ship metrics clears its LOCK-027 threshold (asserted in
     :func:`test_underpowered_cycle_had_all_four_ship_metrics_cleared`).
 
     D1 CAVEAT (STAGED LOCK-027 amendment 001). ``net_pnls`` here is a MONOTONE
     RAMP, i.e. a perfectly serially dependent series. The pre-D1 statistic read
-    it as 240 independent observations and reported a Sharpe of 7.3254; the
-    HAC-annualized statistic reports 1.2347 on the same series, and only 0.6173
-    once the span is stretched to 4-day spacing. So "room to spare" was itself an
-    artefact of the un-corrected variance, and the stretched-span cases in this
-    file now FAIL the Sharpe leg rather than promote — see
-    :func:`test_lengthening_the_span_moves_the_boundary`. The fixture is
-    deliberately NOT changed: re-cutting it to make the old outcomes reappear
-    would be fitting the fixture to the gate.
+    it as 240 independent observations and reported a Sharpe ~6x the HAC one;
+    D1's Newey-West denominator prices the dependence and the published
+    ``concurrency_ratio`` (5.9331) says so on every verdict.
+
+    RE-CUT under STAGED LOCK-027 amendment 003 (the offset was ``edge - 0.4``,
+    HAC Sharpe 1.2347). Once the DSR leg is standardized by the SAME long-run
+    variance, one year of a HAC-Sharpe-1.23 series prices at DSR
+    ~Phi(1.0) = 0.8404 < SHIP_DSR_MIN — the one-year window's information
+    floor (am-001 §6 N2), now visible through a correctly sized DSR. The old
+    fixture was "known good" only under a variance that ignored dependence; a
+    fixture that must represent a genuinely PROMOTABLE edge therefore carries
+    a larger true mean (offset 0.2 -> DSR 0.9986 at n_study 1, 0.9833 at 3).
+    This is the opposite of fitting the fixture to the gate: the old outcomes
+    do not reappear — the stretched-span arm now PROMOTES (its HAC Sharpe
+    1.8520 and DSR clear honestly), where the old fixture's stretched arm
+    failed the Sharpe leg at 0.6173. The old numbers are preserved in the
+    amendment-003 record §5 as the fixture-finding.
     """
     edges = [0.05 + 0.9 * (i / (n_events - 1)) for i in range(n_events)]
-    net = [pnl_scale * 0.04 * (e - 0.4) for e in edges]
+    net = [pnl_scale * 0.04 * (e - 0.2) for e in edges]
     oos = [pnl_scale * (0.012 + 0.001 * math.sin(i)) for i in range(n_events)]
     stamps = _times(n_events, step_days)
     return CampaignResult(
@@ -412,11 +421,13 @@ def test_known_good_hypothesis_outcome_by_n_study(tmp_path: Path, n_study: int) 
     """The operator's question, answered executably at the LOOP level.
 
     A hypothesis we KNOW is good (perfect edge ordering, HAC-annualised Sharpe
-    1.2347 on the dense series — 7.3254 under the pre-D1 ``sqrt(events/yr)``
-    reading, also published — DSR ~1.0) is driven through the full ``run_cycle``.
-    It reaches ``promoted`` at n_study 1 and 2 and ``gate_underpowered`` at 3, 4,
-    5 and 7. RE-MEASURED under D1: this table itself is UNCHANGED, because at the
-    dense 1-day spacing the fixture still clears every ship metric.
+    3.7040 on the dense series — 21.9763 under the pre-D1 ``sqrt(events/yr)``
+    reading, also published — HAC DSR 0.9986) is driven through the full
+    ``run_cycle``. It reaches ``promoted`` at n_study 1 and 2 and
+    ``gate_underpowered`` at 3, 4, 5 and 7. RE-MEASURED under D1 and again
+    under amendment 003: this table itself is UNCHANGED, because at the dense
+    1-day spacing the (re-cut, see ``_strong_edge``) fixture still clears
+    every ship metric.
 
     Breaking this table means the loop's disposition of a maximal-strength edge
     changed. If it moved UPWARD (an UNDERPOWERED row becoming ``promoted``) that
@@ -561,27 +572,30 @@ def test_lengthening_the_span_moves_the_boundary(tmp_path: Path) -> None:
     the stretched span the loop refuses again from n_study 11 upward
     (minBTL_years(11) = 2.6315 > 2.6174).
 
-    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). This test used to
-    assert ``long.stage == "promoted"``. It is now ``gate_fail``, and that is the
-    designed signal rather than a regression:
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001), and AGAIN under
+    amendment 003 with the re-cut fixture (see ``_strong_edge``):
 
-    * The span claim this test exists to make is UNTOUCHED and is now asserted
-      DIRECTLY rather than inferred from a promotion — ``min_btl_events`` crosses
-      ``n_events`` at exactly the same place, because D1 changes no minBTL input
+    * The span claim this test exists to make is UNTOUCHED and is asserted
+      DIRECTLY — ``min_btl_events`` crosses ``n_events`` at exactly the same
+      place, because neither amendment changes any minBTL input
       (``events_per_year`` still reads the per-event series).
-    * What changed is the Stage-B Sharpe leg. ``_strong_edge``'s ``net_pnls`` is
-      ``0.04 * (edge - 0.4)`` over a MONOTONE edge ramp — a straight line, the
-      most serially dependent series that exists. The pre-D1 statistic read its
-      240 points as 240 independent observations and reported a Sharpe of 3.6627
-      at this span; under D1's Newey-West denominator the same series reports
-      **0.6173**, below ``SHIP_SHARPE_MIN``. Measured, both values, at
-      ``h_max = 21`` / ``L = 42``.
-    * So this fixture was never a "known-good campaign" in the economic sense;
-      it was a known-good campaign under a statistic that ignored dependence.
-      The module docstring's promotion claims are re-stated in
-      :func:`test_underpowered_cycle_had_all_four_ship_metrics_cleared`, which
-      still shows all four ship metrics clearing at the DENSE span.
+    * Under D1 with the OLD fixture (offset 0.4, stretched-span HAC Sharpe
+      0.6173 < SHIP_SHARPE_MIN) the adjudication arm was ``gate_fail`` at
+      every n_study. The amendment-003 re-cut raises the fixture's true mean
+      (offset 0.2), so the stretched-span series reports HAC Sharpe **1.8520**
+      and the arm recovers its ORIGINAL claim at n_study 3-5: the floor stops
+      binding and the loop stops refusing and PROMOTES (DSR 0.9833 / 0.9730 /
+      0.9630 at n_study 3/4/5 — the multiplicity deflation visibly eating the
+      margin). At **n_study 7 the deflation itself crosses the threshold**
+      (DSR 0.9443 < SHIP_DSR_MIN) and the arm is ``gate_fail`` — under
+      amendment 003 the family-size hurdle has real teeth on the HAC basis,
+      where the pre-003 saturated DSR (~1.0) made the deflation invisible.
+      Measured, all values, through the real gate at ``h_max=21`` / ``L=42``.
+    * The refusal boundary itself never moved in either direction: n_study 3-7
+      refuse at the dense span, and n_study 11 still refuses at the stretched
+      span, under both fixtures and both amendments.
     """
+    stretched_dsr = {3: 0.9833, 4: 0.9730, 5: 0.9630, 7: 0.9443}
     for n_study in (3, 4, 5, 7):
         short = run_cycle(_config(tmp_path / f"s{n_study}", _strong_edge(n_study=n_study)))
         assert short.stage == "gate_underpowered", n_study
@@ -595,12 +609,17 @@ def test_lengthening_the_span_moves_the_boundary(tmp_path: Path) -> None:
         assert long.gate is not None
         assert long.gate.metrics["min_btl_events"] < long.gate.metrics["n_events"], n_study
         assert long.gate.underpowered is False, n_study
-        # ...so the gate now ADJUDICATES. Under D1 the ramp fixture's HAC Sharpe
-        # is 0.6173 < SHIP_SHARPE_MIN, so the adjudication is a FAIL.
-        assert long.stage == "gate_fail", n_study
-        assert _legs(long) == ("FAIL", "SURVIVE"), n_study
-        assert long.gate.metrics["net_sharpe"] == pytest.approx(0.6173, abs=1e-4), n_study
-        assert long.gate.metrics["sharpe_naive_events"] == pytest.approx(3.6627, abs=1e-4), n_study
+        # ...so the gate now ADJUDICATES: promotion while the deflated DSR
+        # holds above 0.95 (n_study 3-5), FAIL once it crosses (n_study 7).
+        if n_study <= 5:
+            assert long.stage == "promoted", n_study
+            assert _legs(long) == ("ADVANCE", "SURVIVE"), n_study
+        else:
+            assert long.stage == "gate_fail", n_study
+            assert _legs(long) == ("FAIL", "SURVIVE"), n_study
+        assert long.gate.metrics["net_sharpe"] == pytest.approx(1.8520, abs=1e-4), n_study
+        assert long.gate.metrics["sharpe_naive_events"] == pytest.approx(10.9882, abs=1e-4), n_study
+        assert long.gate.metrics["dsr"] == pytest.approx(stretched_dsr[n_study], abs=1e-4), n_study
 
     # the relocated cliff, measured — unchanged by D1
     still_refused = run_cycle(_config(tmp_path / "l11", _strong_edge(step_days=4.0, n_study=11)))
@@ -667,15 +686,16 @@ def test_underpowered_cycle_had_all_four_ship_metrics_cleared(tmp_path: Path) ->
     compared. Nobody reading a future UNDERPOWERED report should conclude the
     edge was weak.
 
-    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). The pinned Sharpe
-    moves **7.325 -> 1.2347**; the claim the test makes does not, because all
-    four metrics still clear. The 7.325 was the pre-D1 ``sqrt(events/yr)``
-    reading of a MONOTONE RAMP — 240 points of a straight line treated as 240
-    independent observations. D1's Newey-West denominator at ``L = 42`` prices
-    that dependence and the same series reports 1.2347. The old number is still
-    published, as ``sharpe_naive_events``, and the ratio between the two (5.933)
-    is exactly the "how much of this was concurrency / persistence" figure D1.5
-    exists to surface.
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001), and again under
+    amendment 003 with the re-cut fixture (see ``_strong_edge``): the pinned
+    Sharpe is now **3.7040** (naive ``sqrt(events/yr)`` reading 21.9763) and
+    the DSR — now standardized by the same Newey-West long-run variance —
+    measures **0.9833** at this n_study=3 deflation. The claim the test makes
+    is unchanged through both amendments, because all four metrics still
+    clear. The concurrency/persistence ratio (5.9331) is invariant to the
+    re-cut: raising the fixture's true mean scales the naive and HAC readings
+    together, and the ratio is exactly the "how much of this was
+    concurrency / persistence" figure D1.5 exists to surface.
     """
     out = run_cycle(_config(tmp_path, _strong_edge(n_study=3)))
     assert out.stage == "gate_underpowered"
@@ -689,9 +709,10 @@ def test_underpowered_cycle_had_all_four_ship_metrics_cleared(tmp_path: Path) ->
     # measured values, not just threshold clearance
     assert m["auc"] == pytest.approx(1.0, abs=1e-9)
     assert m["path_ic"] == pytest.approx(1.0, abs=1e-9)
-    assert m["net_sharpe"] == pytest.approx(1.2347, abs=0.0001)
+    assert m["net_sharpe"] == pytest.approx(3.7040, abs=0.0001)
+    assert m["dsr"] == pytest.approx(0.9833, abs=0.0001)
     # D1.5: the pre-D1 reading and the ratio are BOTH on the record.
-    assert m["sharpe_naive_events"] == pytest.approx(7.3254, abs=0.0001)
+    assert m["sharpe_naive_events"] == pytest.approx(21.9763, abs=0.0001)
     assert m["concurrency_ratio"] == pytest.approx(5.9331, abs=0.0001)
     assert m["h_max"] == 21.0 and m["hac_lag"] == 42.0 and m["h_max_declared"] == 0.0
     assert m["n_trade_dates"] == 240.0 and m["calendar_aggregated"] == 1.0
@@ -909,13 +930,15 @@ def test_generated_family_deflation_pushes_a_powered_cycle_back_under_the_floor(
     further from advancing than its own grid size suggests, and gets further
     with every generated campaign the fund runs.
 
-    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001). The undeflated arm
-    used to be ``promoted`` and is now ``gate_fail``: the ramp fixture's HAC
-    Sharpe at the stretched span is 0.6173, below ``SHIP_SHARPE_MIN``. The claim
-    under test is unaffected — it is about the FLOOR, and what this test needs
-    from the undeflated arm is only that the floor is NOT binding there, which
-    is asserted directly below on ``min_btl_events`` rather than inferred from a
-    promotion.
+    RE-MEASURED under D1 (STAGED LOCK-027 amendment 001) and again under
+    amendment 003. Under D1 with the old fixture the undeflated arm was
+    ``gate_fail`` (stretched-span HAC Sharpe 0.6173 < SHIP_SHARPE_MIN); with
+    the amendment-003 re-cut fixture (HAC Sharpe 1.8520, DSR 0.9730 at
+    n_study 4) it is ``promoted`` again. The claim under test is unaffected by
+    either move — it is about the FLOOR, and what this test needs from the
+    undeflated arm is only that the floor is NOT binding there, which is
+    asserted directly below on ``min_btl_events`` rather than inferred from
+    the promotion.
     """
     local_grid = 4
     family_count = COMMITTED_GENERATED_CONFIGURATIONS + local_grid  # 31
@@ -927,7 +950,7 @@ def test_generated_family_deflation_pushes_a_powered_cycle_back_under_the_floor(
     # The floor does NOT bind at the local grid size: the gate adjudicates.
     assert undeflated.gate.underpowered is False
     assert undeflated.gate.metrics["min_btl_events"] < undeflated.gate.metrics["n_events"]
-    assert undeflated.stage == "gate_fail"
+    assert undeflated.stage == "promoted"
 
     deflated = run_cycle(
         _config(
