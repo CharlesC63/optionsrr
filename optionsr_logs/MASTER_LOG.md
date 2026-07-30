@@ -1959,3 +1959,34 @@ history, exit 0); state.db v2. Loop still KILLed (A1).
 
 **Next session:** optionsr_logs/handoffs/SESSION-24_HANDOFF_2026-07-30.md — daily shadow cycles,
 Phase-0 hygiene batch, economics screen, lake completion -> KILL lift, TOS engine, portfolio layer.
+
+## SESSION-25 (2026-07-30 afternoon) — Phase-0 hygiene batch: 5/5 landed
+
+**Shadow clock:** day 1 (2026-07-30) verified already CLEAN from the morning run;
+NOT re-run (clock counts trading days); day 2 due 07-31. KILL untouched.
+
+**Code changed (main 4352705 -> 000270f, pushed):** promotion gate fails closed
+on non-finite metrics (329559a); config-driven cost-tier rule, costs.yaml
+untouched (ad80988); Anthropic credit-exhaustion guard + CREDIT_HALT marker +
+lib/notify + 0DTE capture 401 health + log token redaction (c922467);
+suite-wide spend/activity ledger test isolation (b2d2822); dashboard radar
+columns raf_stage / channel_pct_21 / pivot_prox_week + COLS sync test
+(7ee3ca3); gitignore for the new runtime artifacts (000270f). Method:
+5-builder/5-adversarial-reviewer/1-fix workflow; every reviewer re-ran the
+builder's tests; one fabricated docstring claim caught and fixed. Full bare
+suite 5114 passed / 0 failed; production ledger md5 unchanged.
+
+**Discovery of note:** the production LLM spend ledger is majority PHANTOM —
+756 test rows ($1.32) vs 577 real ($179.14), accumulating since 07-13 via
+unisolated pytest runs (18 more added live by this session's own baseline run
+before the scout caught it). Census + excision proposal:
+optionsr_logs/memos/LEDGER_POLLUTION_CENSUS_2026-07-30.md. Also: the ORATS
+token was logging in plaintext to capture.log (rotation recommended).
+
+**feature_registry:** unchanged. **discovery_inbox:** untouched.
+**Hypothesis queue:** unchanged (retest queue 3 entries parked).
+
+**Operator decisions queued:** XSP tier + default_tier (memo), phantom-row
+excision (memo), UW renew-or-retire, ORATS rotation, CREDIT_HALT semantics
+ratification. Follow-ups: ship_metrics.py:390 sibling NaN hole, radar
+per-ticker guard, .env fixture promotion, market_data canonical-cache path.

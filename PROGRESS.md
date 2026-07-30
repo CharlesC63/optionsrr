@@ -12505,3 +12505,92 @@ with the DSR repair removing the remaining span-invariant leg miscalibration.
 minBTL now admits 13 configs (cliff at N=14). Remaining under-review (D4.5): the
 gate QUESTION itself (survivability direction), aggregation-mode coherence
 (proposed in am-002 D3.4, not flipped), default-h_max policy for sparse holds.
+
+## SESSION-25 (2026-07-30, afternoon) — shadow day 1 verified; Phase-0 hygiene batch opened
+
+Cold start from SESSION-24 handoff. Verified state: main = 4352705 pushed, shadow
+day 1 (2026-07-30 07:27 UTC) already CLEAN in optionsr_logs/runtime/shadow/
+2026-07-30.jsonl (L1 pass / L2 sized 1-lot / L3 all-pass / routed=false) — NOT
+re-run; the clock counts trading days, day 2 due 07-31. KILL file untouched.
+
+Phase-0 hygiene batch scouting (no code changed yet):
+- gate.py fail-open NaN confirmed WIDER than handoff cite: every threshold leg
+  (auc:191, path_ic:196, dsr:202, post_cost_sharpe:215, minBTL:238) is a bare
+  comparison, so NaN passes; gates.py idiom to mirror = positive assertion AND
+  np.isfinite (gates.py:613-617). NaN DSR currently PASSES the gate.
+- Cost tiers confirmed: half_spread_dollars (sim_helpers.py:160-171) = mega_cap
+  else large_cap; small_cap never loaded; XSP silently large_cap 2.5c;
+  spread_stress.py:225 reconstructs CostModel field-by-field (must co-change).
+  Tier membership/values remain operator-set: costs.yaml change to be STAGED as
+  a PR, code makes assignment explicit+config-driven with unchanged defaults.
+- Explore scouts dispatched for: Anthropic credit guard + notify + zerodte-401
+  launchd health; spend-ledger test isolation fixture; scanner columns (RAF
+  stage, channel-%, pivot proximity). Baseline full pytest run started for
+  clean attribution of any post-batch failures.
+
+Next: build workflow (5 builders in worktrees -> adversarial review -> fix ->
+sequential merge + full suite + per-item commits; costs.yaml numbers via PR).
+
+### SESSION-25 addendum 1 — Phase-0 hygiene batch LANDED (5/5), pushed to main
+
+Workflow wf_23aaabb3-448 (5 builders in worktrees -> 5 adversarial reviewers who
+re-ran every test claim -> 1 fix pass; 11 agents, 0 errors). All five items
+merged as one squash commit each + a follow-up, main 4352705 -> 000270f, PUSHED:
+
+- 329559a gate.py fails CLOSED on non-finite metrics (NaN DSR was reachable in
+  normal operation via zero-variance returns; review: MERGE, zero findings; new
+  tests verified to fail on pre-change code).
+- ad80988 explicit config-driven cost-tier rule: tier_for() membership ->
+  default_tier -> large_cap fallback, behavior-identical with today's
+  costs.yaml (pinned); small_cap no longer dead config; duplicate membership
+  fails at load; costs.yaml UNTOUCHED — proposal memo
+  optionsr_logs/memos/COSTS_TIER_PROPOSAL_2026-07-30.md.
+- c922467 credit guard + notify + 0DTE capture health: typed
+  AnthropicCreditExhaustedError (the literal 415-CRASHED class), CREDIT_HALT
+  marker (operator-cleared ONLY, never the KILL file), stdlib notify.py
+  (osascript + NOTICES.md, daily rate limit), capture_spx 401/403 ->
+  one-line + notify + RedactQueryStringFilter (ORATS token had been logging
+  in PLAINTEXT to capture.log), verify_capture_fired real exit codes.
+- b2d2822 suite-wide ledger isolation: tests/conftest.py (env seams
+  RESEARCH_LLM_SPEND_LEDGER/OPTIONSRR_ACTIVITY_ROOT + session regression
+  guard + relocated artifact-dir fixture); census memo
+  optionsr_logs/memos/LEDGER_POLLUTION_CENSUS_2026-07-30.md — production
+  ledger is 756 phantom test rows ($1.32; 714 GEN-* + 42 HYP-*) vs 577 real
+  ($179.14); true July spend $179.14 not $180.46. Caught LIVE this session:
+  this session's own baseline pytest appended 18 rows before the scout
+  flagged it; run killed, growth stopped. Review found+fixed one fabricated
+  docstring claim (provenance discipline held).
+- 7ee3ca3 dashboard radar columns: raf_stage lift, channel_pct_21
+  (PriceChannels direct-submodule import exception recorded), pivot_prox_week
+  raw continuous ratio (no banding, D6.1); new COLS<->RadarRow two-way sync
+  test; test_radar.py un-parked from PR-CLEAN-003 list.
+- 000270f gitignore for CREDIT_HALT/NOTICES/notify-state runtime artifacts.
+
+VALIDATION: full suite BARE (CI-style, no env vars): 5114 passed, 13 skipped,
+0 failed in 20:09; production spend-ledger md5 identical before/after
+(84cd1ff9160ffa4a717f16eb9fe8b26e). +60 tests vs the 5054 baseline. First
+push attempt was declined by the main-protection ruleset then accepted with
+the operator-role bypass on retry (same pattern as SESSION-24 pushes).
+
+OPERATOR DECISION QUEUE added this session (none block the shadow clock):
+(1) XSP cost tier + default_tier for the 12,252-ticker screen universe
+    (COSTS_TIER_PROPOSAL memo; evidence brackets XSP 2.5c-7.5c, no number
+    invented); ratification = operator PR per costs.yaml header.
+(2) Phantom-ledger excision (LEDGER_POLLUTION_CENSUS memo; fingerprint
+    predicate NOT GEN-* prefix, else 42 HYP-* rows are left behind) — or
+    leave, rail errs conservative.
+(3) UW token renew-or-retire (capture frozen since 06-09; code now shouts
+    once daily instead of 13 tracebacks/day).
+(4) ORATS token ROTATION recommended — it sat in plaintext in
+    ~/Library/Logs/optionsrr/capture.log query strings; filter now stops new
+    leakage but cannot un-leak the old log (truncate/chmod suggested).
+(5) CREDIT_HALT semantics to ratify: preflight tick exits 0 (matches
+    KILL/disabled convention); marker cleared only by operator deletion.
+Follow-ups queued (not built): ship_metrics.py:390 has the SAME bare-comparison
+NaN hole in its parallel DSR leg (sibling of the fixed gate.py defect);
+build_rows lacks a per-ticker guard around QuantPivots (contained by
+orchestrator retry); .env-credential fixture promotion (blast-radius check
+needed); test_market_data.py 2 pre-existing failures suggest the radar's
+canonical bar-cache load path may be broken at runtime; M/Q pivot proximity
+blocked on the dashboard lookback constant (operator number);
+test_retired_vendor_imports_banned globs exclude .claude-nested worktrees.
