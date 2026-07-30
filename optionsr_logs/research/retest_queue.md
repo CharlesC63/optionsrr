@@ -70,3 +70,37 @@ retest_condition:
     superseded by this retest routing (it is NOT cemeteried as of this
     record; no lift entry is needed unless a burial row appears).
 ```
+
+## GEN-ivstress-pcs-01 — CAMP-fbf485b4d7cb49db — queued 2026-07-29
+
+```yaml
+edge_id: GEN-ivstress-pcs-01
+sleeve_id: GEN-ivstress-pcs-01
+correlation_id: CAMP-fbf485b4d7cb49db
+verdict: FAIL
+stamped: FAIL-PROVISIONAL (data coverage)
+queued_at: "2026-07-29"
+queued_by: LOCK-052
+gaps:
+- id: orats-iv-surface-v2-underived
+  dataset: iv_surface
+  source: "LOCK-052 D1; optionsr_logs/research/KILL (2026-07-22)"
+  gap_start: "2007-01-03"
+  gap_end: "2026-06-24"
+  overlap:
+    discovery: ["2016-07-05", "2025-02-14"]
+    oos: ["2025-04-21", "2026-04-20"]
+retest_condition:
+  datasets: [iv_surface]
+  universe: [SPY, QQQ, IWM, AAPL, MSFT, NVDA, AMD, AMZN, META, GOOGL, TSLA, JPM, XOM, BAC, GS, CAT, BA, NFLX, AVGO, CRM]
+  window: ["2016-07-05", "2026-04-20"]
+  human: >-
+    Buried 2026-07-17 on a gate FAIL measured five days after the iv_surface
+    v1 derivation landed and before the SCHEMA-v2 feature columns existed —
+    the operator ruled the July 2026 generated batch ran before the data was
+    ready (LOCK-052 D2). When the v2 derivation closes the
+    orats-iv-surface-v2-underived gap, re-run the FULL campaign (discovery
+    2016-07-05..2025-02-14, OOS 2025-04-21..2026-04-20) on completed data.
+    The burial lifts via data/cemetery_lifts.yaml when this condition is met;
+    the recorded gate verdict STANDS as measured until the re-run reports.
+```

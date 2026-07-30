@@ -33,3 +33,61 @@
 # is not an n_study floor) and would arrive via its own config + amendment.
 schema_version: 1
 aggregation: cumulative_configurations
+
+# vacations — LOCK-052 D3: trial vacations ratified by the operator for the
+# June-July 2026 generated batch, every campaign of which was adjudicated
+# before its trigger dataset was ready (KILL of 2026-07-22; gap entries
+# orats-hvs-stale-and-sparse / orats-ivrank-stale-and-sparse /
+# orats-iv-surface-v2-underived in config/data_coverage.yaml; hvs ends
+# 2025-06, ivrank ends 2024-06 — before GEN-ivrank's OOS window even starts —
+# and the iv_surface SCHEMA-v2 feature columns are underived).
+#
+# Semantics (generated_manifest.load_vacations): these totals are subtracted
+# from the family count AT GATE-READ ONLY. The generated_trial_manifest.json
+# record and its LOCK-036 monotonic high-water guard are untouched — the
+# counter is never turned back; the statistical input is corrected, with the
+# ruling and its evidence cited per entry. Removing or editing an entry
+# RAISES the deflation (fail-safe direction); adding one requires a ratified
+# LOCK naming the data evidence.
+#
+# Evidentiary note (LOCK-052 D3): the four *-absent-data entries rest on
+# registry-documented dataset absence; the three iv_surface entries rest on
+# the operator's data-readiness ruling (v1 columns were derived and
+# validation-gated 2026-07-12/14, but the feature layer the hypothesis
+# generation was designed against — SCHEMA v2 — did not exist).
+vacations:
+  - edge_id: GEN-ivfcst-realized-undershoot
+    correlation_id: CAMP-79d2166eae224002
+    n_configurations: 5
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (iv_fcst_ratio blind tail; no artifact emitted)"
+  - edge_id: GEN-ivstress-pcs-01
+    correlation_id: CAMP-6b6a0dc05fcd4eca
+    n_configurations: 4
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (operator data-readiness ruling; lift pending via data/cemetery_lifts.yaml)"
+  - edge_id: GEN-skewrich-putcredit-h2-01
+    correlation_id: CAMP-6cb0c15230dc4e50
+    n_configurations: 4
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (operator data-readiness ruling; n_disc=4 sparse-column signature)"
+  - edge_id: GEN-termslope-calm-condor-01
+    correlation_id: CAMP-7e58b8cbec974100
+    n_configurations: 4
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (operator data-readiness ruling; also priced on the cost_bps=5.0 defect)"
+  - edge_id: GEN-ivrank-elevated-condor-h3
+    correlation_id: CAMP-e572eae594284ea7
+    n_configurations: 3
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (ivrank ends 2024-06; OOS window entirely inside the gap; n_oos=0)"
+  - edge_id: GEN-rv10spike-dipbuy-cdv-01
+    correlation_id: CAMP-1e81d85375a44322
+    n_configurations: 3
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (hvs ends 2025-06; OOS window inside the gap)"
+  - edge_id: GEN-hvregime-longput-etf-01
+    correlation_id: CAMP-9159cf1c124148be
+    n_configurations: 4
+    n_campaigns: 1
+    authority: "LOCK-052 D3 (hvs ends 2025-06; OOS window inside the gap)"

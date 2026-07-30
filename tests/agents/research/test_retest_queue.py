@@ -167,12 +167,17 @@ def test_runtime_only_park_stays_pending_until_registry_records_the_dataset(
 
 
 def test_committed_seed_queue_parses_and_is_pending_today() -> None:
-    """The two seeded entries (EDGE-01 / EDGE-13) parse and are pending against
-    the committed registry (both gaps are open as of this PR)."""
+    """The committed entries (EDGE-01 / EDGE-13 seeds, plus the LOCK-052
+    GEN-ivstress re-disposition) parse and are pending against the committed
+    registry (all referenced gaps are open as of this record)."""
     repo = Path(__file__).resolve().parents[3]
     queue = repo / "optionsr_logs" / "research" / "retest_queue.md"
     registry = repo / "config" / "data_coverage.yaml"
     entries = load_retest_entries(queue)
     ids = [e.get("edge_id") for e in entries]
-    assert ids == ["EDGE-01-ivfcst-revert-short", "EDGE-13-squeeze-ultra-system"]
+    assert ids == [
+        "EDGE-01-ivfcst-revert-short",
+        "EDGE-13-squeeze-ultra-system",
+        "GEN-ivstress-pcs-01",
+    ]
     assert pending_retest_edge_ids(queue, registry_path=registry) == sorted(ids)

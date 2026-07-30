@@ -374,3 +374,64 @@ gaps:
       forecast leg cached through 2025-06-30; derived iv_fcst_ratio NaN for
       41 NYSE sessions (43 weekdays) because the summaries implied leg ends
       2025-04-30. EDGE-01's last observed OOS trigger: 2025-04-04.
+
+  # LOCK-052 D1: the ORATS hvs vendor dataset is stale and sparse in the lake.
+  # Verified 2026-07-29 against the local lake mirror (data/cache/orats_lake):
+  # last hvs partition = 2025-06 (SPY); QQQ/AAPL and the broad universe have no
+  # hvs partitions at all. The successor-bucket study (2026-07-10,
+  # optionsr_logs/build_2026_07_10/BUCKET_STUDY.md) found no vendor hvs mirror.
+  # GEN-hvregime-longput-etf-01, GEN-rv10spike-dipbuy-cdv-01 and
+  # GEN-hv5-overshoot-vrp triggered on this dataset 2026-06..07 with their OOS
+  # windows inside this gap.
+  - id: orats-hvs-stale-and-sparse
+    dataset: hvs
+    tickers: "*"
+    gap_start: "2025-07-01"
+    gap_end: "2026-06-24"
+    status: open
+    source: "LOCK-052 D1; optionsr_logs/build_2026_07_10/BUCKET_STUDY.md; local-mirror scan 2026-07-29"
+    note: >-
+      hvs ends 2025-06 for the legacy few tickers and is absent entirely for
+      the rest of the chain universe. Closes on an operator ORATS bulk top-up
+      (or on retiring hvs triggers in favour of bars-derived realized-vol
+      columns in underlying_features, LOCK-048 am-004 family).
+
+  # LOCK-052 D1: the ORATS ivrank vendor dataset ends 2024-06 (SPY; verified
+  # 2026-07-29, local lake mirror) — BEFORE the standing OOS window begins.
+  # GEN-ivrank-elevated-condor-h3 (2026-07-18) scored n_events_oos = 0 because
+  # its entire OOS window sits inside this gap.
+  - id: orats-ivrank-stale-and-sparse
+    dataset: ivrank
+    tickers: "*"
+    gap_start: "2024-07-01"
+    gap_end: "2026-06-24"
+    status: open
+    source: "LOCK-052 D1; local-mirror scan 2026-07-29"
+    note: >-
+      ivrank last partition = 2024-06; absent for tickers beyond the legacy
+      few. Any campaign whose OOS window starts after 2024-06 is structurally
+      untestable on this dataset. Closes on an operator ORATS bulk top-up
+      (iv_pctile_1y on the derived iv_surface is the covered substitute).
+
+  # LOCK-052 D1: the iv_surface SCHEMA-v2 alpha-candidate columns (rr25_30d,
+  # iv_rv_gap_30d, vol_of_vol_30d, implied_event_move, + conditioner/control
+  # columns, LOCK-048 am-002 A1) are NOT YET DERIVED — the v2 job runs
+  # post-merge with --derivation-version 3. The KILL of 2026-07-22 names this
+  # as the reason the loop is paused ("the hv/iv_surface feature columns are
+  # not in the lake"). v1 columns (atm_iv_30d/60d/90d, skew_30d,
+  # term_slope_30_90, iv_pctile_1y) ARE derived and validation-gated — this
+  # entry tracks the v2 column set only, but is registered at dataset scope so
+  # the retest queue re-arms when the v2 derivation lands.
+  - id: orats-iv-surface-v2-underived
+    dataset: iv_surface
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2026-06-24"
+    status: open
+    source: "LOCK-052 D1; optionsr_logs/research/KILL (2026-07-22); config/data_coverage.yaml datasets.iv_surface SCHEMA v2 block"
+    note: >-
+      Closes when the v2 derivation (derivation_version 3) is materialized and
+      its evidence PR re-stamps the dataset block. While open, iv_surface is
+      flagged OPEN COVERAGE GAP in the generator inventory — deliberate per
+      the operator's 2026-07-22 halt: no iv_surface campaign runs until the
+      feature layer the hypotheses actually need exists.

@@ -49,6 +49,7 @@ __all__ = [
     "family_count_including",
     "increment_manifest",
     "load_aggregation_rule",
+    "load_vacations",
     "read_manifest",
 ]
 
@@ -110,6 +111,50 @@ def load_aggregation_rule(config_path: Path | None = None) -> str:
     if rule not in _KNOWN_AGGREGATIONS:
         return _DEFAULT_AGGREGATION
     return str(rule)
+
+
+def load_vacations(config_path: Path | None = None) -> dict[str, int]:
+    """Ratified trial-vacation totals (LOCK-052) to subtract at gate-read time.
+
+    Reads the ``vacations:`` list from the multiplicity config. A vacation is a
+    LOCK-ratified ruling that specific adjudicated generated campaigns were run
+    on data later found absent/unready (recorded in config/data_coverage.yaml),
+    so their trials do not represent honest tests of the confirmatory window.
+    The on-disk manifest and its monotonic high-water guard (LOCK-036) are
+    UNTOUCHED — a vacation is an aggregation-time subtraction, never a rewind
+    of the record ("the counter of trials cannot be turned back"; the record
+    stands, the statistical input is corrected).
+
+    Fail-safe direction: a missing/unreadable file, a malformed list, or a
+    malformed entry (missing ``edge_id``/``authority``, non-int or negative
+    counts) contributes NOTHING — an invalid vacation can never lower the
+    deflation.
+    """
+    path = Path(config_path) if config_path is not None else _default_config_path()
+    totals = {"n_configurations": 0, "n_campaigns": 0}
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return totals
+    if not isinstance(raw, dict):
+        return totals
+    entries = raw.get("vacations")
+    if not isinstance(entries, list):
+        return totals
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if not isinstance(entry.get("edge_id"), str) or not isinstance(entry.get("authority"), str):
+            continue
+        n_cfg = entry.get("n_configurations")
+        n_camp = entry.get("n_campaigns")
+        if not isinstance(n_cfg, int) or not isinstance(n_camp, int):
+            continue
+        if isinstance(n_cfg, bool) or isinstance(n_camp, bool) or n_cfg < 0 or n_camp < 0:
+            continue
+        totals["n_configurations"] += n_cfg
+        totals["n_campaigns"] += n_camp
+    return totals
 
 
 def read_manifest(path: Path) -> dict[str, Any]:
@@ -267,6 +312,12 @@ def family_count_including(
         check_not_regressed(path, repo_root=repo_root)
     rule = load_aggregation_rule(config_path)
     count_before = aggregate(read_manifest(path), rule)
+    # LOCK-052: subtract LOCK-ratified vacations (campaigns adjudicated on
+    # absent/unready data) at gate-read only. The raw manifest — and therefore
+    # the LOCK-036 monotonic guard above — never sees this subtraction.
+    vacated = load_vacations(config_path)
+    key = "n_configurations" if rule == "cumulative_configurations" else "n_campaigns"
+    count_before = max(0, count_before - vacated[key])
     current = grid_size if rule == "cumulative_configurations" else 1
     return count_before + current
 

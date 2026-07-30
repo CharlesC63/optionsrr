@@ -14,7 +14,7 @@
 #      specific past blind-data burials; a future burial on completed data
 #      stands and is NOT lifted — no bury/lift churn).
 schema_version: "1.0"
-last_updated: "2026-06-12"
+last_updated: "2026-07-29"
 owner: "operator"
 
 lifts:
@@ -38,3 +38,25 @@ lifts:
         forecast+summaries coverage >= 2025-06-30 -> re-run the FULL campaign
         (discovery 2023-01-01..2024-06-30, OOS 2024-07-01..2025-06-30) on
         completed data; the gate disposes fresh.
+
+  - signal_id: GEN-ivstress-pcs-01
+    lifted_by: LOCK-052.md
+    burials_on_or_before: "2026-07-17"
+    reason: >-
+      Buried 2026-07-17 (moratorium to 2027-07-06) on a gate FAIL measured
+      five days after the iv_surface v1 derivation landed and before the
+      SCHEMA-v2 feature columns existed. The operator ruled (2026-07-29,
+      LOCK-052 D2) that the July 2026 generated batch ran before the feature
+      data was ready — the 2026-07-22 KILL names the missing hv/iv_surface
+      feature columns as the halt reason. The FAIL was measured on a
+      just-derived, incomplete feature layer — provisionally an artifact of
+      data readiness, not an adjudicated falsification.
+    retest_condition:
+      datasets: [iv_surface]
+      universe: [SPY, QQQ, IWM, AAPL, MSFT, NVDA, AMD, AMZN, META, GOOGL, TSLA, JPM, XOM, BAC, GS, CAT, BA, NFLX, AVGO, CRM]
+      window: ["2016-07-05", "2026-04-20"]
+      human: >-
+        iv_surface v2 derivation (derivation_version 3) closes the
+        orats-iv-surface-v2-underived gap -> re-run the FULL campaign
+        (discovery 2016-07-05..2025-02-14, OOS 2025-04-21..2026-04-20) on the
+        completed feature layer; the gate disposes fresh.
