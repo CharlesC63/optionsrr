@@ -34,4 +34,4 @@
 #   value is the OPERATOR's act in the ratifying merge of that record —
 #   nothing else may change it (LOCK-040 §D6.1).
 schema_version: 1
-oos_span_days: 365
+oos_span_days: 1095

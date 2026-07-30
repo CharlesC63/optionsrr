@@ -1,63 +1,10 @@
 # LOCK-027 amendment 002: the confirmatory window, **D3 (SPAN) only**
 
-> **Status: STAGED FOR RATIFICATION** — ratification completes on the
-> operator-directed squash-merge of this branch's PR, at which the INTEGRATOR
-> moves this file out of `_staging/` into `optionsr_logs/decisions/` and
-> appends its sha256 to `optionsr_logs/decisions/lock_manifest.txt` **in the
-> same commit** (LOCK-049 D1.5). Nothing in `_staging/` is in force. This file
-> sits in `_staging/` because the decisions root is operator-only for every
-> quant and every Lead identity (LOCK-040 §D4, am-003 §A1/§A2) — the same
-> staging discipline PR #313 used for amendment 001.
->
-> **Amends:** LOCK-027 (validation-stack recalibration) §2/§3 as amended by
-> amendment 001 (the D1 daily-HAC statistic, RATIFIED at PR #313 squash
-> `a3e2966`, manifest pin `lock_manifest.txt:155`). It does NOT amend §7 — it
-> DISCHARGES §7 for the window constant by re-siting it into versioned config
-> (LOCK-052 D4.2), and it moves **no** constant in `gates.py`.
-> **Interacts with, does not amend:** LOCK-051 §D3 (the `N_max` budget rule —
-> re-measured here, rule unchanged), LOCK-035/LOCK-036 (multiplicity
-> aggregation — a coherence PROPOSAL only, §D3.4, nothing flipped), LOCK-052
-> D4.5 (the 1-year confirmatory window is UNDER REVIEW — this record is the
-> evidence-bearing resolution instrument for that one register entry, and
-> §6 states what it does NOT settle).
->
-> **Scope note — this is D3 ONLY, and it is a TWO-STATE record.** The parent
-> redraft carried D1 (SIZE), D2 (MULTIPLICITY) and D3 (SPAN). Amendment 001
-> shipped D1 alone and made its §8 clause 1 sequencing binding: *"D2/D3
-> without D1 is not ratifiable."* D1 is now ratified, so D3 can be priced —
-> and §2 below prices it at the D1 statistic, which is the only honest basis.
-> D2 (the aggregation mode) is still NOT here (§D3.4 proposes, never enacts).
-> The code on this branch ships with **365 as the value in force**
-> (`config/research_windows.yaml`), byte-identical window layouts, and **1095
-> as the PROPOSED value**: the operator flipping `oos_span_days: 365 → 1095`
-> in the ratifying merge is the ratification act for the VALUE (LOCK-040
-> §D6.1 — an LLM derives and proposes; the operator sets the number). Every
-> measurement table below carries BOTH states. Ratifying the record while
-> declining the flip is a coherent outcome: D3.1/D3.2 (the re-siting) are
-> value-neutral and stand on their own.
->
-> **Number provenance.** `lock_manifest.txt` carries exactly one
-> `LOCK-027_amendment_*` entry (001, line 155). This is therefore
-> **amendment 002**. It discharges amendment 001 §8 clause 6 ("Any change to
-> `DEFAULT_OOS_SPAN_DAYS` re-measures §5") — §5 below IS that re-measurement —
-> and closes amendment 001 §6 N2, which named the window floor and said "No
-> gate change reaches it. Operator decision on `windows.DEFAULT_OOS_SPAN_DAYS`."
->
-> **Drafted:** 2026-07-30. **Implementation:** branch `feat/gate-window-3y`,
-> cut from local `main` at **305a382**. Every number below was measured by the
-> author against the REAL gate (`gates.delta1_oos_verdict`) and the REAL
-> window derivation (`windows.derive_windows` over the live
-> `config/data_coverage.yaml`) on that branch. The §7 panel generator was
-> REBUILT from amendment 001 §7's spec (same seed 20260728, same 400 draws,
-> same 251 business days for the one-year state) and **verified before the
-> proposed-state column was read: every cell of its value-in-force column
-> reproduces amendment 001 §2's AFTER columns identically to three decimals**
-> (null sd 1.267/1.372/1.188/1.092; Sharpe-leg 0.233/0.225/0.205/0.182;
-> SURVIVE 0.072/0.085/0.195/0.182).
->
-> **Research loop status at drafting:** HARD-PAUSED
-> (`optionsr_logs/research/KILL`). Nothing here resumes it, and nothing here
-> touches the KILL file.
+> **Status: RATIFIED** — operator directive 2026-07-30 ("lets merge both"),
+> including the VALUE flip `oos_span_days: 365 -> 1095` carried in this same
+> change set. This squash-merge of PR #315 is the ratification signature,
+> carrying the record's move out of `_staging/` and its `lock_manifest.txt`
+> sha256 pin in the same commit (LOCK-049 D1.5 ceremony).
 
 ---
 
