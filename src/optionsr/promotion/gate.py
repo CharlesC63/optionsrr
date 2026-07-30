@@ -171,7 +171,9 @@ def check_promotion_eligibility(
     """Evaluate all four metric gates plus grade cap; return ``PromotionResult``.
 
     DSR is computed via :func:`deflated_sharpe`; this layer does not
-    re-implement Bailey-LdP 2014.
+    re-implement Bailey-LdP 2014. Non-finite metric values FAIL CLOSED
+    (a NaN/inf leg is a failure, never a silent pass); the path-IC
+    exemption for exempt grades is N/A-by-design and survives NaN.
     """
     if ship_rule is None:
         ship_rule = load_ship_rule()
@@ -188,18 +190,29 @@ def check_promotion_eligibility(
     failures: list[str] = []
     metrics: dict[str, float] = {}
 
-    if inputs.auc < ship_rule.auc_min:
+    # Fail-closed on non-finite metric values (Phase-0 hygiene): a bare
+    # ``NaN < threshold`` comparison is False, so NaN silently PASSED every
+    # float leg below. Mirror the lib/afml/gates.py idiom (a leg passes only
+    # via a positive assertion conjoined with isfinite); the path-IC exemption
+    # stays N/A-by-design rather than NaN → FAIL, matching gates.py.
+    if not math.isfinite(inputs.auc):
+        failures.append(f"AUC {inputs.auc} is non-finite (fail-closed)")
+    elif inputs.auc < ship_rule.auc_min:
         failures.append(f"AUC {inputs.auc:.3f} < {ship_rule.auc_min}")
     metrics["auc"] = float(inputs.auc)
 
     if inputs.confluence_grade not in ship_rule.path_ic_exempt_grades:
-        if inputs.path_ic < ship_rule.path_ic_min:
+        if not math.isfinite(inputs.path_ic):
+            failures.append(f"path-IC {inputs.path_ic} is non-finite (fail-closed)")
+        elif inputs.path_ic < ship_rule.path_ic_min:
             failures.append(f"path-IC {inputs.path_ic:.3f} < {ship_rule.path_ic_min}")
     metrics["path_ic"] = float(inputs.path_ic)
 
     dsr = float(deflated_sharpe(inputs.returns, inputs.trial_count))
     metrics["dsr"] = dsr
-    if dsr <= ship_rule.dsr_min:
+    if not math.isfinite(dsr):
+        failures.append(f"DSR {dsr} is non-finite (fail-closed)")
+    elif dsr <= ship_rule.dsr_min:
         failures.append(f"DSR {dsr:.3f} <= {ship_rule.dsr_min} (strict-greater required)")
 
     # Harvey & Liu (2015) multiple-testing haircut — REPORT-ONLY (LOCK-025).
@@ -212,7 +225,9 @@ def check_promotion_eligibility(
         metrics["haircut_sharpe"] = haircut.haircut_sharpe
         metrics["haircut_ratio"] = haircut.haircut_ratio
 
-    if inputs.post_cost_sharpe < ship_rule.post_cost_sharpe_min:
+    if not math.isfinite(inputs.post_cost_sharpe):
+        failures.append(f"post-cost Sharpe {inputs.post_cost_sharpe} is non-finite (fail-closed)")
+    elif inputs.post_cost_sharpe < ship_rule.post_cost_sharpe_min:
         failures.append(
             f"post-cost Sharpe {inputs.post_cost_sharpe:.3f} < " f"{ship_rule.post_cost_sharpe_min}"
         )
@@ -235,7 +250,9 @@ def check_promotion_eligibility(
         target_annual_sharpe=ship_rule.post_cost_sharpe_min,
     )
     metrics["minbtl_required_days"] = float(min_btl_days)
-    if inputs.history_days < min_btl_days:
+    if not math.isfinite(min_btl_days):
+        failures.append(f"minBTL required days {min_btl_days} is non-finite (fail-closed)")
+    elif inputs.history_days < min_btl_days:
         failures.append(
             f"minBTL {inputs.history_days} days < {math.ceil(min_btl_days)} required "
             f"({inputs.trial_count} trials @ SR*={ship_rule.post_cost_sharpe_min})"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -267,3 +268,69 @@ def test_haircut_reported_but_never_blocks(ship_rule) -> None:
     assert "haircut_ratio" in result.metrics
     assert 0.0 <= result.metrics["haircut_ratio"] <= 1.0
     assert all("haircut" not in f.lower() for f in result.failures)
+
+
+# --- Phase-0 hygiene: non-finite metric values fail CLOSED ----------------------
+# A bare ``NaN < threshold`` comparison is False, so NaN previously PASSED every
+# float leg. Mirrors the lib/afml/gates.py idiom (positive assertion conjoined
+# with isfinite); the path-IC exemption stays N/A-by-design.
+
+
+def test_nan_auc_fails_closed(ship_rule) -> None:
+    result = check_promotion_eligibility(
+        _passing_inputs(auc=float("nan")), "current_live", ship_rule
+    )
+    assert result.eligible is False
+    assert any("AUC" in f and "non-finite" in f for f in result.failures)
+
+
+def test_inf_auc_fails_closed(ship_rule) -> None:
+    """Fail-closed is about finiteness, not sign: +inf AUC is not a pass."""
+    result = check_promotion_eligibility(
+        _passing_inputs(auc=float("inf")), "current_live", ship_rule
+    )
+    assert result.eligible is False
+    assert any("AUC" in f and "non-finite" in f for f in result.failures)
+
+
+def test_nan_path_ic_fails_closed_for_non_exempt_grade(ship_rule) -> None:
+    result = check_promotion_eligibility(
+        _passing_inputs(path_ic=float("nan")), "current_live", ship_rule
+    )
+    assert result.eligible is False
+    assert any("path-IC" in f and "non-finite" in f for f in result.failures)
+
+
+def test_nan_path_ic_stays_exempt_for_macro_overlay(ship_rule) -> None:
+    """Exempt-grade path-IC is N/A-by-design (gates.py doctrine), even when NaN."""
+    result = check_promotion_eligibility(
+        _passing_inputs(grade="macro-overlay", path_ic=float("nan")),
+        "current_live",
+        ship_rule,
+    )
+    assert result.eligible is True
+    assert all("path-IC" not in f for f in result.failures)
+    # metrics still records the raw value.
+    assert math.isnan(result.metrics["path_ic"])
+
+
+def test_nan_post_cost_sharpe_fails_closed(ship_rule) -> None:
+    result = check_promotion_eligibility(
+        _passing_inputs(post_cost_sharpe=float("nan")), "current_live", ship_rule
+    )
+    assert result.eligible is False
+    assert any("post-cost Sharpe" in f and "non-finite" in f for f in result.failures)
+
+
+def test_nan_dsr_fails_closed(ship_rule) -> None:
+    """Zero-variance returns → deflated_sharpe returns NaN (documented degeneracy);
+    the gate must route that to a failure, never a silent pass."""
+    constant = pd.Series([0.01] * 756)
+    assert math.isnan(deflated_sharpe(constant, 10))  # reachable, no monkeypatch
+    result = check_promotion_eligibility(
+        _passing_inputs(returns=constant), "current_live", ship_rule
+    )
+    assert result.eligible is False
+    assert any("DSR" in f and "non-finite" in f for f in result.failures)
+    # metrics still records the raw NaN.
+    assert math.isnan(result.metrics["dsr"])
