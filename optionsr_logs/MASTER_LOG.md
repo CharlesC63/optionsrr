@@ -1930,3 +1930,32 @@ count 0). The two launchd jobs matching a loose `grep optionsrr` are `zerodte.ca
 `zerodte.capture.eod` — 0DTE capture, NOT the research loop.
 
 **Next session:** `~/optionsrr_tranche2_bundles/SESSION-23_KICKOFF.md`. First task is the #296 direction bug.
+
+## SESSION-24 (2026-07-29 → 07-30) — Charter v3; the fill path; the gate repaired; shadow day 1
+
+**Code:** the canary fill path landed (promote.py --canary, AttributedIntent w/ strategy_id+tier,
+run_paper_cycle.py shadow/--route driver, TCA arrival_quotes schema v2 report-only,
+stage_canary_intents.py; 0e83df7, adversarially reviewed, 11 findings fixed). Gate repaired across
+three ratified amendments: am-001 daily-HAC Sharpe leg + PARK semantics (#313 a3e2966), am-003
+DSR-HAC (#316 4c484ee), am-002 confirmatory window config-resited + flipped 365->1095 (#315
+55c2842). Pure-noise SURVIVE at fund geometry 41.5% -> ~6.5%; power@SR1.5 0.42->0.83; minBTL 13
+configs. h_max prereg divergence fails loud. Vacations mechanism (generated_manifest.load_vacations).
+Artifact-dir + credential-test isolation fixtures.
+
+**feature_registry:** unchanged (v2 etchings intact).
+
+**Governance:** LOCK-052 Charter v3 ratified (110-file re-basing: 24 BINDING/41 SPLIT/45 HISTORICAL;
+July GEN batch's 27 trials vacated; GEN-ivstress FAIL-PROVISIONAL w/ condition-gated lift); CLAUDE.md
+rewritten; LOCK-029 am-002 canary tier; LOCK-052 am-001 EDGE-13 re-key to [strikes,bars] + 2 gap
+registrations (9 total); risk_limits SET (aggressive-laddered, $10k account, PDT rule gone per FINRA
+26-10); 42 pytest-residue artifacts quarantined+removed; 5 stale worktrees removed.
+
+**Operations:** Alpaca paper live (PA3APD001RR1, $10k, level 3; creds gitignored .env); canary
+canary-spy-vertical-01 BOUND (#314); SHADOW DAY 1 CLEAN 2026-07-30 (first L1->L3 traversal in fund
+history, exit 0); state.db v2. Loop still KILLed (A1).
+
+**discovery_inbox:** untouched. **Hypothesis queue:** retest queue = 3 entries correctly parked
+(EDGE-01, EDGE-13 re-keyed, GEN-ivstress); re-arm on gap closure.
+
+**Next session:** optionsr_logs/handoffs/SESSION-24_HANDOFF_2026-07-30.md — daily shadow cycles,
+Phase-0 hygiene batch, economics screen, lake completion -> KILL lift, TOS engine, portfolio layer.
