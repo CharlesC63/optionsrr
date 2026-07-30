@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import optionsr.agents.research.windows as windows_mod
 from optionsr.agents.research.windows import (
     MANAGEMENT_HOLD_BUFFER_DAYS,
     MAX_LABEL_HORIZON_DAYS,
@@ -21,9 +22,11 @@ from optionsr.agents.research.windows import (
     WindowDerivationError,
     derive_windows,
     load_dataset_coverage,
+    oos_span_days_in_force,
     resolve_windows,
     validate_windows,
 )
+from optionsr.lib.afml.research_windows import ResearchWindowsConfigError, load_oos_span_days
 
 _BINDING = ("iv_surface", "strikes", "bars")
 
@@ -276,6 +279,88 @@ def test_resolve_over_the_real_repo_registry() -> None:
     assert w.source == "derived"
     assert (w.oos[0] - w.discovery[1]).days >= MAX_LABEL_HORIZON_DAYS
     assert (w.coverage_end - w.oos[1]).days >= MAX_LABEL_HORIZON_DAYS
+
+
+# --- oos_span_days from config (LOCK-027 am-002 D3.1) ------------------------
+def test_default_span_comes_from_the_research_windows_config() -> None:
+    """No-arg derivation lays out EXACTLY the span the config carries.
+
+    The value itself is deliberately unpinned (365 shipped, 1095 proposed —
+    the operator flips the config in the am-002 ratifying merge and this suite
+    must hold under both states); the WIRING is what is pinned: default-path
+    derivation == explicit derivation at the config's own value.
+    """
+    span = oos_span_days_in_force()
+    assert span == load_oos_span_days()
+    cov = load_dataset_coverage(Path("config") / "data_coverage.yaml")
+    w_default = derive_windows(cov)
+    w_explicit = derive_windows(cov, oos_span_days=span)
+    assert w_default == w_explicit
+    assert (w_default.oos[1] - w_default.oos[0]).days == span - 1
+
+
+@pytest.mark.parametrize("span_days", [365, 1095])
+def test_derivation_fits_both_the_shipped_and_the_proposed_span(span_days: int) -> None:
+    """Both am-002 states — 365 in force and 1095 proposed — derive R10-valid
+    windows from the REAL repo registry, with the exact requested OOS length
+    and the documented discovery cost (a longer OOS eats discovery tail)."""
+    cov = load_dataset_coverage(Path("config") / "data_coverage.yaml")
+    w = derive_windows(cov, oos_span_days=span_days)
+    assert (w.oos[1] - w.oos[0]).days == span_days - 1
+    assert (w.oos[0] - w.discovery[1]).days >= MAX_LABEL_HORIZON_DAYS
+    assert (w.coverage_end - w.oos[1]).days >= MAX_LABEL_HORIZON_DAYS
+    assert w.discovery[0] < w.discovery[1] < w.oos[0] < w.oos[1]
+
+
+def test_a_longer_oos_span_shifts_discovery_not_the_tail() -> None:
+    """The honest cost inscribed in am-002: OOS_end is pinned to the coverage
+    edge minus the tail buffer, so every extra OOS day comes out of the
+    DISCOVERY span, day for day."""
+    cov = load_dataset_coverage(Path("config") / "data_coverage.yaml")
+    w365 = derive_windows(cov, oos_span_days=365)
+    w1095 = derive_windows(cov, oos_span_days=1095)
+    assert w365.oos[1] == w1095.oos[1]  # tail-pinned OOS end does not move
+    assert w365.discovery[0] == w1095.discovery[0]  # discovery start is coverage start
+    lost = (w365.discovery[1] - w1095.discovery[1]).days
+    assert lost == 1095 - 365  # 730 days of discovery, day for day
+
+
+def test_config_error_translates_to_window_derivation_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A broken span config must refuse the loop the same way a broken coverage
+    registry does — WindowDerivationError, no fallback."""
+
+    def _boom(config_path: object = None) -> int:
+        raise ResearchWindowsConfigError("synthetic config failure")
+
+    monkeypatch.setattr(windows_mod, "load_oos_span_days", _boom)
+    cov = load_dataset_coverage(Path("config") / "data_coverage.yaml")
+    with pytest.raises(WindowDerivationError, match="cannot resolve oos_span_days"):
+        derive_windows(cov)
+    # An EXPLICIT span never touches the config and still derives.
+    assert derive_windows(cov, oos_span_days=365).source == "derived"
+
+
+def test_env_override_path_does_not_read_the_span_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An all-four env override supplies its own window; the span config is not
+    consulted, so a broken config cannot block an explicit override."""
+
+    def _boom(config_path: object = None) -> int:
+        raise ResearchWindowsConfigError("synthetic config failure")
+
+    monkeypatch.setattr(windows_mod, "load_oos_span_days", _boom)
+    p = _write_registry(tmp_path / "reg.yaml")
+    env = {
+        "RESEARCH_DISCOVERY_START": "2022-01-03",
+        "RESEARCH_DISCOVERY_END": "2024-06-30",
+        "RESEARCH_OOS_START": "2024-10-01",
+        "RESEARCH_OOS_END": "2025-06-30",
+    }
+    w = resolve_windows(p, env=env)
+    assert w.source == "env-override"
 
 
 if __name__ == "__main__":  # pragma: no cover

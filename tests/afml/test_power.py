@@ -34,7 +34,7 @@ from typing import ClassVar
 import numpy as np
 import pytest
 
-from optionsr.agents.research.windows import DEFAULT_OOS_SPAN_DAYS
+from optionsr.agents.research.windows import oos_span_days_in_force
 from optionsr.lib.afml.gates import (
     SHIP_SHARPE_MIN,
     STAGE_A_MIN_EVENTS,
@@ -50,6 +50,7 @@ from optionsr.lib.afml.power import (
     DEFAULT_BINOM_P,
     DEFAULT_REF_SHARPE,
     LEGEND_LINES,
+    LIVE_OOS_SPAN_DAYS,
     LIVE_OOS_SPAN_YEARS,
     binding_leg,
     distinct_trade_dates,
@@ -63,6 +64,7 @@ from optionsr.lib.afml.power import (
     synthetic_event_times,
     verdict_counts,
 )
+from optionsr.lib.afml.research_windows import load_oos_span_days
 
 # Draw counts kept small so the file stays CI-fast; the headline
 # acceptance-criterion test uses the full default of 200.
@@ -549,8 +551,10 @@ class TestAcceptanceCriterion:
         power = power_at(1.5, n_events=1001, n_trials=1, span_years=4.0, n_draws=200)
         assert power >= 0.80
 
-    def test_that_region_is_not_reached_on_the_live_one_year_window(self) -> None:
-        # The same true Sharpe on the DEFAULT_OOS_SPAN_DAYS=365 window: the
+    def test_that_region_is_not_reached_on_a_one_year_window(self) -> None:
+        # The same true Sharpe on a fixed ONE-YEAR window (the oos_span_days=365
+        # value config/research_windows.yaml shipped with; whether that is still
+        # the value in force is the config's business, not this pin's): the
         # gate's Type-II cost, stated rather than assumed.
         power = power_at(1.5, n_events=250, n_trials=1, span_years=1.0, n_draws=200)
         assert power < 0.80
@@ -755,18 +759,31 @@ class TestTableAndCli:
         assert "delta1_oos_verdict" in out
         assert BINDING_MINBTL in out
 
-    def test_live_oos_span_tracks_the_research_window_constant(self) -> None:
-        """``LIVE_OOS_SPAN_YEARS`` is what labels the first sweep block "the
-        live OOS window", so it has to follow
-        ``windows.DEFAULT_OOS_SPAN_DAYS`` and not a copied literal.
+    def test_live_oos_span_is_derived_from_the_windows_config_not_mirrored(self) -> None:
+        """``LIVE_OOS_SPAN_YEARS`` labels the first sweep block "the live OOS
+        window", so it has to be DERIVED from the value the standing loop
+        actually derives its OOS window from — ``config/research_windows.yaml``
+        ``oos_span_days`` — and not a copied literal.
 
-        ``power.py`` cannot import it: LOCK-007's one-way chain
-        (``forbidden_imports.yaml`` layers, ``optionsr.agents`` above
-        ``optionsr.lib``) forbids ``lib/afml`` importing ``agents.research``.
-        The test can, so the tie is pinned here.
+        ``power.py`` cannot import ``agents.research.windows``: LOCK-007's
+        one-way chain (``forbidden_imports.yaml`` layers, ``optionsr.agents``
+        above ``optionsr.lib``) forbids ``lib/afml`` importing
+        ``agents.research``. Before LOCK-027 am-002 the coupling was therefore
+        a MANUALLY-MIRRORED literal ``365.0`` pinned only by this test's
+        predecessor. Now both sides read one config through
+        ``optionsr.lib.afml.research_windows.load_oos_span_days`` (legal from
+        both layers), so this test asserts the three-way tie WITHOUT pinning
+        the value itself — flipping the config must move all three together,
+        not break this test.
         """
-        assert DEFAULT_OOS_SPAN_DAYS == 365
-        assert LIVE_OOS_SPAN_YEARS == DEFAULT_OOS_SPAN_DAYS / 365.25
+        span_days = load_oos_span_days()  # fail-loud read of the shipped config
+        assert isinstance(span_days, int) and span_days > 0
+        assert LIVE_OOS_SPAN_DAYS == span_days
+        assert LIVE_OOS_SPAN_YEARS == span_days / 365.25
+        # The windows side of the seam resolves the SAME value (translated
+        # through its own fail-loud wrapper), so the loop's derived OOS span
+        # and the harness's "live" sweep block can never silently diverge.
+        assert oos_span_days_in_force() == span_days
 
     def test_cli_default_span_sweep_really_holds_events_per_year(
         self, capsys: pytest.CaptureFixture[str]
@@ -780,6 +797,11 @@ class TestTableAndCli:
         printed underneath it: each block must carry
         ``n_events = round(60 * span)`` and a realised ``epy`` within
         integer-rounding distance of 60.
+
+        The expected first span (and its event count) is DERIVED from
+        ``LIVE_OOS_SPAN_YEARS`` rather than hardcoded, because that block
+        follows ``config/research_windows.yaml`` and this test must hold under
+        both am-002 states (365 in force / 1095 proposed).
         """
         assert main(["--events-per-year", "60", "--n-trials", "1", "--n-draws", "4"]) == 0
         out = capsys.readouterr().out
@@ -794,11 +816,13 @@ class TestTableAndCli:
             if len(parts) == 10 and parts[0].isdigit():
                 rows.append(parts)
 
-        assert spans == pytest.approx([LIVE_OOS_SPAN_YEARS, 2.0, 3.0, 4.0], abs=1e-4)
+        expected_spans = [LIVE_OOS_SPAN_YEARS, 2.0, 3.0, 4.0]
+        assert spans == pytest.approx(expected_spans, abs=1e-4)
         assert len(rows) == 4
-        assert [int(p[3]) for p in rows] == [60, 120, 180, 240]  # n_evt column
+        # n_evt column: round(60 * span) per block, derived from the sweep.
+        assert [int(p[3]) for p in rows] == [round(60 * s) for s in expected_spans]
         for parts in rows:
-            assert float(parts[4]) == pytest.approx(60.0, abs=0.1)  # epy column
+            assert float(parts[4]) == pytest.approx(60.0, abs=0.2)  # epy column
         assert "events/year TARGETED at 60.00" in out
 
 

@@ -37,6 +37,15 @@ Env overrides may remain (``RESEARCH_DISCOVERY_START`` / ``_DISCOVERY_END`` /
 ``RESEARCH_OOS_START`` / ``_OOS_END``) but are validated by the SAME
 inequalities (and must lie within coverage); a partial override set (some but
 not all four) is a fail-LOUD config error.
+
+The OOS span itself is an EMPIRICAL PARAMETER, not code (LOCK-052 D4.2; the
+1-year confirmatory window is on the D4.5 under-review register): it is read
+FAIL-LOUD from ``config/research_windows.yaml`` (``oos_span_days``) via
+:func:`optionsr.lib.afml.research_windows.load_oos_span_days` — the retired
+``DEFAULT_OOS_SPAN_DAYS = 365`` code literal has no successor literal here. A
+missing/malformed config raises :class:`WindowDerivationError`; there is no
+hardcoded fallback, for exactly the same reason there is no stale-window
+fallback.
 """
 
 from __future__ import annotations
@@ -47,17 +56,23 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
+from optionsr.lib.afml.research_windows import (
+    RESEARCH_WINDOWS_CONFIG_PATH,
+    ResearchWindowsConfigError,
+    load_oos_span_days,
+)
+
 __all__ = [
     "MANAGEMENT_HOLD_BUFFER_DAYS",
     "MAX_LABEL_HORIZON_DAYS",
     "MAX_TARGET_DTE_HIGH",
     "DEFAULT_BINDING_DATASETS",
-    "DEFAULT_OOS_SPAN_DAYS",
     "DatasetCoverage",
     "Windows",
     "WindowDerivationError",
     "derive_windows",
     "load_dataset_coverage",
+    "oos_span_days_in_force",
     "resolve_windows",
     "validate_windows",
 ]
@@ -89,9 +104,25 @@ MAX_LABEL_HORIZON_DAYS: int = MAX_TARGET_DTE_HIGH + MANAGEMENT_HOLD_BUFFER_DAYS
 #: not by the window bounds.
 DEFAULT_BINDING_DATASETS: tuple[str, ...] = ("iv_surface", "strikes", "bars")
 
-#: Default OOS span (calendar days ≈ 12 months) — a fixed, recent confirmation
-#: window; discovery takes the remaining history before the embargo.
-DEFAULT_OOS_SPAN_DAYS: int = 365
+
+def oos_span_days_in_force(config_path: Path | str | None = None) -> int:
+    """The confirmatory OOS span (calendar days) currently in force — from config.
+
+    This replaces the retired ``DEFAULT_OOS_SPAN_DAYS = 365`` code literal: the
+    span is an empirical parameter (LOCK-052 D4.2; the 1-year confirmatory
+    window is UNDER REVIEW per D4.5), so it lives in
+    ``config/research_windows.yaml`` and is read FAIL-LOUD. Config errors are
+    translated to :class:`WindowDerivationError` — a loop that cannot honestly
+    resolve its window span must not run, exactly as it must not run on a
+    stale hardcoded window (R10).
+    """
+    try:
+        return load_oos_span_days(config_path)
+    except ResearchWindowsConfigError as exc:
+        raise WindowDerivationError(
+            f"cannot resolve oos_span_days from "
+            f"{config_path if config_path is not None else RESEARCH_WINDOWS_CONFIG_PATH}: {exc}"
+        ) from exc
 
 
 class WindowDerivationError(RuntimeError):
@@ -283,7 +314,7 @@ def derive_windows(
     *,
     binding_datasets: tuple[str, ...] = DEFAULT_BINDING_DATASETS,
     horizon_days: int = MAX_LABEL_HORIZON_DAYS,
-    oos_span_days: int = DEFAULT_OOS_SPAN_DAYS,
+    oos_span_days: int | None = None,
     min_discovery_days: int = 180,
 ) -> Windows:
     """Derive R10-valid discovery/OOS windows from the coverage intersection.
@@ -297,13 +328,21 @@ def derive_windows(
     * ``discovery_end   = OOS_start - horizon - 1 day``  (embargo, R10 #1)
     * ``discovery_start = coverage_start``        (all available history)
 
+    ``oos_span_days=None`` (the standing-loop path) resolves the span from
+    ``config/research_windows.yaml`` via :func:`oos_span_days_in_force` —
+    FAIL-LOUD, no code-literal fallback (LOCK-052 D4.2). An explicit integer is
+    honoured as given (study drivers that pre-register their own span).
+
     Raises:
-        WindowDerivationError: the coverage span cannot fit a positive OOS span,
-            the embargo, the tail, and at least ``min_discovery_days`` of
-            discovery. The derived windows are re-validated before return.
+        WindowDerivationError: the span config is missing/invalid, or the
+            coverage span cannot fit a positive OOS span, the embargo, the
+            tail, and at least ``min_discovery_days`` of discovery. The derived
+            windows are re-validated before return.
     """
     if horizon_days < 0:
         raise WindowDerivationError(f"horizon_days must be >= 0, got {horizon_days}")
+    if oos_span_days is None:
+        oos_span_days = oos_span_days_in_force()
     if oos_span_days <= 0:
         raise WindowDerivationError(f"oos_span_days must be > 0, got {oos_span_days}")
     cov_start, cov_end = _intersect_coverage(coverage, binding_datasets)
@@ -364,7 +403,7 @@ def resolve_windows(
     env: Mapping[str, str] | None = None,
     binding_datasets: tuple[str, ...] = DEFAULT_BINDING_DATASETS,
     horizon_days: int = MAX_LABEL_HORIZON_DAYS,
-    oos_span_days: int = DEFAULT_OOS_SPAN_DAYS,
+    oos_span_days: int | None = None,
     min_discovery_days: int = 180,
 ) -> Windows:
     """Resolve the loop's windows: env override (validated) else derived (validated).
@@ -376,9 +415,15 @@ def resolve_windows(
     error (a half-derived / half-overridden window could silently break the
     embargo). No env vars -> auto-derive.
 
+    ``oos_span_days=None`` resolves the span from
+    ``config/research_windows.yaml`` (fail-LOUD) inside :func:`derive_windows`;
+    an env override supplies its own explicit window and does not read the span
+    config at all.
+
     Raises:
-        WindowDerivationError: coverage unreadable, override invalid/partial, or
-            derivation impossible.
+        WindowDerivationError: coverage unreadable, span config
+            missing/invalid on the derivation path, override invalid/partial,
+            or derivation impossible.
     """
     env = os.environ if env is None else env
     coverage = load_dataset_coverage(registry_path, binding_datasets=binding_datasets)

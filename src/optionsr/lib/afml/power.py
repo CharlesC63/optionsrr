@@ -194,6 +194,7 @@ from optionsr.lib.afml.gates import (
     resolve_hac_bandwidth,
 )
 from optionsr.lib.afml.minbtl import false_strategy_min_backtest_length
+from optionsr.lib.afml.research_windows import load_oos_span_days
 
 __all__ = [
     "ANCHOR_EVENT_TIME",
@@ -209,6 +210,7 @@ __all__ = [
     "DEFAULT_SEED",
     "DEFAULT_TARGET_POWER",
     "LEGEND_LINES",
+    "LIVE_OOS_SPAN_DAYS",
     "LIVE_OOS_SPAN_YEARS",
     "PowerRow",
     "binding_leg",
@@ -821,10 +823,20 @@ def format_power_table(rows: Iterable[PowerRow], *, title: str | None = None) ->
 
 # --- CLI ---------------------------------------------------------------------
 
-#: OOS span implied by ``windows.DEFAULT_OOS_SPAN_DAYS = 365``
-#: (``src/optionsr/agents/research/windows.py:94``) converted with the 365.25
-#: divisor ``gates.events_per_year`` uses.
-LIVE_OOS_SPAN_YEARS = 365.0 / _DAYS_PER_YEAR
+#: The confirmatory OOS span IN FORCE, in calendar days — read FAIL-LOUD from
+#: ``config/research_windows.yaml`` (``oos_span_days``), the same key
+#: ``windows.derive_windows`` lays the standing loop's OOS window out from.
+#: This was previously a literal ``365.0`` manually mirrored from
+#: ``windows.DEFAULT_OOS_SPAN_DAYS`` (LOCK-007's one-way layer chain forbids
+#: ``lib/afml`` importing ``optionsr.agents``, so the coupling was maintained
+#: by hand and pinned only by a test). The shared config + the
+#: :mod:`optionsr.lib.afml.research_windows` loader make it DERIVED: both
+#: consumers now read one versioned value, and flipping the config moves both.
+LIVE_OOS_SPAN_DAYS = load_oos_span_days()
+
+#: :data:`LIVE_OOS_SPAN_DAYS` converted with the 365.25 divisor
+#: ``gates.events_per_year`` uses.
+LIVE_OOS_SPAN_YEARS = LIVE_OOS_SPAN_DAYS / _DAYS_PER_YEAR
 
 
 def _cliff_report(
@@ -877,7 +889,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "OOS calendar span. Default: the sweep in --spans, or "
-            f"{LIVE_OOS_SPAN_YEARS:.4f} (windows.DEFAULT_OOS_SPAN_DAYS=365) for --cliff."
+            f"{LIVE_OOS_SPAN_YEARS:.4f} (config/research_windows.yaml "
+            f"oos_span_days={LIVE_OOS_SPAN_DAYS}) for --cliff."
         ),
     )
     parser.add_argument(
