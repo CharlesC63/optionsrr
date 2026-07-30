@@ -16,15 +16,23 @@ Rationale (short form; full census + predicate:
   GEN-*/HYP-* corroboration, memo-listed) and decays as context fades.
 
 Mechanics: `scripts/research/excise_phantom_spend_rows.py` — dry-run census by
-default; `--execute` writes a timestamped backup alongside the ledger, does an
-atomic fsync+rename rewrite, post-verifies zero surviving fingerprint rows, and
-prints the completed record block. ABORTS if any fingerprint-matched row fails
-corroboration (predicate drift) or if post-verify fails.
+default; `--execute` writes a timestamped gitignored backup PLUS the
+COMMITTABLE quarantine file of the removed rows
+(`llm_spend_ledger.EXCISED-<date>.jsonl` — memo step 3; commit it with this
+record so the excision is auditable off-machine), then an atomic fsync+rename
+rewrite and post-verify. ABORTS if: any fingerprint-matched row fails the
+THREE-part corroboration (model, GEN-*/HYP-* lineage, membership in the eight
+burst days — predicate drift); the ledger md5 differs from the census-pinned
+`84cd1ff9160ffa4a717f16eb9fe8b26e` (override: `--allow-md5-drift`, which also
+skips the exact post-state assertions); the KILL file is absent (loop not
+provably paused; override: `--allow-live-loop`); or post-verify fails (under
+the pinned md5, post-state must be exactly 577 rows / $179.1363).
 
 S3 mirror: still holds the pre-excision bytes until the next persist push
 (loop HARD-PAUSED — reconciles at A1 lift, or operator runs the mirror
-manually). The backup file is gitignored
-(`optionsr_logs/research/llm_spend_ledger.pre-excision-*.jsonl`).
+manually). The backup file and rewrite temp are gitignored
+(`llm_spend_ledger.pre-excision-*.jsonl`, `llm_spend_ledger.jsonl.tmp-excision`);
+the quarantine file deliberately is NOT.
 
 Known limitation (inscribed): the fingerprint set is a LOWER BOUND — earlier
 test-code versions could have emitted different prompt bodies; any residue
