@@ -1,6 +1,8 @@
-# STAGED — LOCK-027 amendment 001: gate power, **D1 (SIZE) only**
+# LOCK-027 amendment 001: gate power, **D1 (SIZE) only**
 
-> **Status:** STAGED. NOT RATIFIED. NOT IN FORCE.
+> **Status:** RATIFIED (operator directive 2026-07-30 "I agree with your rec";
+> ratification completes on the operator-directed squash-merge of PR #313,
+> which moves this file out of `_staging/` and pins it in `lock_manifest.txt`).
 >
 > This file sits in `optionsr_logs/decisions/_staging/` — NOT in the operative
 > `optionsr_logs/decisions/` root — by operator direction (PR #313 Option A,
@@ -44,6 +46,16 @@
 > `feat/gate-d1-hac-variance`, cut from `origin/main` at **bcdd5f5**. Every
 > number below was measured by the author against the REAL gate on that branch,
 > with the BEFORE column measured against `origin/main` itself.
+>
+> **Re-measured post-rebase (2026-07-30, PR #313 Option A item 5).** The branch
+> was rebased onto local `main` at **84664a6** (clean; no conflicts). The full
+> §1/§2 BEFORE/AFTER matrix was re-run — §7 generator, same seed 20260728, same
+> 400 draws, same 251 business days, BEFORE = `main` **84664a6**, AFTER = the
+> rebased branch at the default `H = 21` and at declared `H = 7` — and **every
+> cell of every table reproduced identically to three decimals** (headline
+> confirmations: null sd 7.468 → 1.188 and SURVIVE 0.415 → 0.195 at 20/day
+> ρ = 0.6 3–7-day holds; SURVIVE 0.450 → 0.215 at 5-day holds; 0.347 → 0.085
+> at ρ = 0.6 1-day; iid 0.072 → 0.072). The rebase changed no gate behaviour.
 >
 > **Research loop status at drafting:** HARD-PAUSED. Nothing here resumes it.
 
@@ -597,10 +609,10 @@ entries; `config/ship_rule.yaml` is not edited.
 
 | Role | Name | Date | Disposition |
 |---|---|---|---|
-| Drafted | Research (methodology track) | 2026-07-28 | STAGED — not in force |
-| Implemented + measured | `feat/gate-d1-hac-variance` off `origin/main` bcdd5f5 | 2026-07-28 | PR open, NOT merged |
-| Reviewed — statistics | _pending_ | | |
-| Reviewed — repo/governance | _pending_ | | |
-| **Ratified — Operator** | _pending_ | | Ratification = the operator's squash-merge of this file into `optionsr_logs/decisions/` with a non-STAGED `Status:` and its sha256 appended to `lock_manifest.txt` in the same commit (LOCK-049 §D1.5). |
+| Drafted | Research (methodology track) | 2026-07-28 | STAGED — not in force at drafting |
+| Implemented + measured | `feat/gate-d1-hac-variance` off `origin/main` bcdd5f5 | 2026-07-28 | PR #313 open, NOT merged |
+| Reviewed — statistics + repo | Adversarial verification (EDGE-01 probe, 2026-07-28) + PR #313 decision packet (`optionsr_logs/memos/PR313_DECISION_PACKET_2026-07-30.md`, four blockers verified) | 2026-07-30 | Blockers dispositioned by Option A items B1–B4 in this record and on the branch |
+| Rebased + re-measured | branch rebased onto `main` 84664a6; §1/§2 matrix re-run, all cells identical | 2026-07-30 | See "Re-measured post-rebase" provenance note |
+| **Ratified — Operator** | Operator directive 2026-07-30: "I agree with your rec" (Option A — fix, then ratify) | 2026-07-30 | Ratification completes on the operator-directed squash-merge of PR #313: the INTEGRATOR moves this file out of `_staging/` into `optionsr_logs/decisions/` and appends its sha256 to `lock_manifest.txt` in the same commit (LOCK-049 §D1.5). |
 
-**END STAGED RECORD.**
+**END RECORD.**
