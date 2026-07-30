@@ -1,17 +1,22 @@
 """Technical agent: batch pass of the clean-room indicator layer per ticker.
 
-Runs exactly the system-relevant indicators (5 TOS + 2 cheap TSP) over each
-ticker's daily frame and exposes the chartered sub-parts at the last bar:
-``squeeze_type`` / ``is_ideal`` (SqueezeUltra), TM ``total_score`` +
-``total_score_label`` (TrueMomentumScore), RAF ``fire``/``sc``/major flags
-(ReadyAimFire — ready/aim are DERIVED from the ``sc`` setup counter; the
-indicator has no literal ready/aim keys), TenX ``color`` state (TenXBars),
-and the HiLo ``ob_os_band``/``thrust`` (HiLoElite).
+Runs exactly the system-relevant indicators (5 TOS + 2 cheap TSP + the
+layupSAT ``PriceChannels``) over each ticker's daily frame and exposes the
+chartered sub-parts at the last bar: ``squeeze_type`` / ``is_ideal``
+(SqueezeUltra), TM ``total_score`` + ``total_score_label``
+(TrueMomentumScore), RAF ``fire``/``sc``/major flags (ReadyAimFire —
+ready/aim are DERIVED from the ``sc`` setup counter; the indicator has no
+literal ready/aim keys), TenX ``color`` state (TenXBars), the HiLo
+``ob_os_band``/``thrust`` (HiLoElite), and the 21-bar channel-%
+(``pct_21``, PriceChannels).
 
 Imports come from ``optionsr.indicators.tos`` / ``.tsp`` — never the frozen
-legacy package root (same-named superseded classes live there). Frames must
-carry a real DatetimeIndex: TrueMomentumScore silently degrades to per-bar
-pseudo-weeks on any other index type.
+legacy package root (same-named superseded classes live there) — with one
+recorded exception: ``optionsr.indicators.price_channels`` (the LOCK-034 D9
+gap-closure roster addition) is plainly-named with no superseded twin and is
+re-exported by neither sub-package, so its submodule is imported directly.
+Frames must carry a real DatetimeIndex: TrueMomentumScore silently degrades
+to per-bar pseudo-weeks on any other index type.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ import logging
 import pandas as pd
 
 from optionsr.dashboard.models.cards import SQUEEZE_LABELS, TechnicalCard
+from optionsr.indicators.price_channels import PriceChannels
 from optionsr.indicators.tos import (
     HiLoElite,
     ReadyAimFire,
@@ -93,6 +99,7 @@ def compute_technical(frame: pd.DataFrame) -> TechnicalCard:
     hilo = HiLoElite().compute(frame)
     maec = Maec().compute(frame)
     ma_lines = MaLines().compute(frame)
+    channels = PriceChannels().compute(frame)
 
     squeeze_type = _last_int(squeeze.metadata["squeeze_type"])
     raf_fire = _last_int(raf.metadata["fire"])
@@ -124,6 +131,7 @@ def compute_technical(frame: pd.DataFrame) -> TechnicalCard:
         tenx_adx=_last_float(tenx.metadata["adx"]),
         hilo_band=_last_float(hilo.metadata["ob_os_band"]),
         hilo_thrust=_last_int(hilo.metadata["thrust"]),
+        channel_pct_21=_last_float(channels.metadata["pct_21"]),
         maec_efficiency_ratio=_last_float(maec.values),
         ma_stack_state=_last_float(ma_lines.values),
     )

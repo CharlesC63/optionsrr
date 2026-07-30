@@ -26,8 +26,11 @@ def test_radar_row_roundtrip() -> None:
         ideal_squeeze=True,
         tm_score=85.0,
         tm_label="Bull",
+        raf_stage="aim_long",
         rs_pctile=63.6,
         range_52w_pct=91.2,
+        channel_pct_21=77.3,
+        pivot_prox_week=-0.0123,
         iv_rank_1y=42.0,
         iv_pctile_1y=53.0,
         regime="bull",
@@ -38,6 +41,7 @@ def test_radar_row_roundtrip() -> None:
 def test_no_data_row_defaults() -> None:
     row = RadarRow(ticker="ZZZ", no_data=True)
     assert row.close is None and row.regime is None and row.source is None
+    assert row.raf_stage is None and row.channel_pct_21 is None and row.pivot_prox_week is None
 
 
 def test_snapshot_and_messages_roundtrip() -> None:

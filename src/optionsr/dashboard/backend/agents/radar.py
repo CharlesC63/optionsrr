@@ -1,10 +1,11 @@
 """Radar agent: assemble the SqueezeUltra-radar-style table rows.
 
-Per ticker: squeeze tier, ideal-squeeze flag, TM score/label, RS percentile
-vs SPY, 52-week range position, IV rank/percentile, and a simple regime tag.
-The RS percentile and 52-week range position do not exist in the indicator
-layer, so they are computed here from the same causal bar frames — trailing
-windows only, so the research stack can reproduce every number
+Per ticker: squeeze tier, ideal-squeeze flag, TM score/label, RAF stage, RS
+percentile vs SPY, 52-week range position, 21-bar channel-%, WEEK Quant-Pivot
+proximity, IV rank/percentile, and a simple regime tag. The RS percentile,
+52-week range position, and pivot-proximity scalar do not exist in the
+indicator layer, so they are computed here from the same causal bar frames —
+trailing windows only, so the research stack can reproduce every number
 (`docs/architecture/discretionary_support.md` scanner rule).
 """
 
@@ -14,6 +15,7 @@ import pandas as pd
 
 from optionsr.dashboard.backend.agents.market_data import BarHistory
 from optionsr.dashboard.models.cards import IvCard, RadarRow, TechnicalCard
+from optionsr.indicators.tos import QuantPivots
 
 #: Trailing-return window (bars) for relative strength vs the benchmark.
 RS_LOOKBACK_BARS = 63
@@ -91,6 +93,29 @@ def compute_range_position(
     return round(max(0.0, min(100.0, 100.0 * (close - lo) / (hi - lo))), 1)
 
 
+def compute_pivot_proximity(frame: pd.DataFrame) -> float | None:
+    """Signed distance from the last close to the nearest WEEK Quant-Pivot level.
+
+    Runs ``QuantPivots`` on its chartered WEEK defaults and returns
+    ``(close - nearest of {h1, h2, l1, l2}) / close`` — positive when the
+    close sits above the nearest level, negative below. Published as a raw
+    continuous ratio: any "near the pivot" banding cutoff is the operator's
+    to set (LOCK-040 D6.1). None during warm-up (the levels need ~31
+    completed weeks) and on frames the indicator cannot resample into weeks
+    (no DatetimeIndex).
+    """
+    if frame.empty or not isinstance(frame.index, pd.DatetimeIndex):
+        return None
+    result = QuantPivots().compute(frame)
+    close = frame["close"].iloc[-1]
+    levels = [result.metadata[key].iloc[-1] for key in ("h1", "h2", "l1", "l2")]
+    if pd.isna(close) or float(close) <= 0 or any(pd.isna(level) for level in levels):
+        return None
+    last_close = float(close)
+    nearest = min((float(level) for level in levels), key=lambda level: abs(last_close - level))
+    return round((last_close - nearest) / last_close, 4)
+
+
 def compute_regime_tag(frame: pd.DataFrame) -> str:
     """Simple MA-stack regime: bull / bear / mixed / unknown (insufficient bars)."""
     closes = frame["close"].dropna()
@@ -136,8 +161,13 @@ def build_rows(
                 ideal_squeeze=tech.ideal_squeeze,
                 tm_score=None if tech.tm_score is None else round(tech.tm_score, 1),
                 tm_label=tech.tm_label,
+                raf_stage=tech.raf_stage,
                 rs_pctile=rs.get(ticker),
                 range_52w_pct=compute_range_position(history.frame),
+                channel_pct_21=(
+                    None if tech.channel_pct_21 is None else round(tech.channel_pct_21, 1)
+                ),
+                pivot_prox_week=compute_pivot_proximity(history.frame),
                 iv_rank_1y=iv.iv_rank_1y if iv else None,
                 iv_pctile_1y=iv.iv_pctile_1y if iv else None,
                 regime=compute_regime_tag(history.frame),  # type: ignore[arg-type]

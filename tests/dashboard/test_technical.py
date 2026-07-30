@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from optionsr.dashboard.backend.agents.technical import (
     MIN_BARS,
@@ -11,6 +12,7 @@ from optionsr.dashboard.backend.agents.technical import (
     compute_technical,
 )
 from optionsr.dashboard.models.cards import SQUEEZE_LABELS
+from optionsr.indicators.price_channels import PriceChannels
 
 TM_LABEL_DOMAIN = {"Max Bull", "Bull", "Neutral_Up", "Neutral", "Neutral_Dn", "Bear", "Max Bear"}
 
@@ -37,6 +39,8 @@ def test_uptrend_card_exposes_all_subparts(uptrend_300: pd.DataFrame) -> None:
     # HiLoElite (300 bars > p1=99 warmup)
     assert card.hilo_band is not None and 0 <= card.hilo_band <= 15
     assert card.hilo_thrust in {-1, 0, 1}
+    # PriceChannels
+    assert card.channel_pct_21 is not None and 0.0 <= card.channel_pct_21 <= 100.0
     # TSP extras
     assert card.maec_efficiency_ratio is not None
     assert card.ma_stack_state in {-1.0, 0.0, 1.0}
@@ -51,10 +55,19 @@ def test_uptrend_reads_bullish(uptrend_300: pd.DataFrame, downtrend_300: pd.Data
     assert down.tenx_state == "red"
 
 
+def test_channel_pct_pins_to_indicator(uptrend_300: pd.DataFrame) -> None:
+    card = compute_technical(uptrend_300)
+    expected = PriceChannels().compute(uptrend_300).metadata["pct_21"].iloc[-1]
+    assert card.channel_pct_21 == pytest.approx(float(expected))
+    # An uptrend closes in the upper half of its own trailing 21-bar channel.
+    assert card.channel_pct_21 > 50.0
+
+
 def test_short_frame_yields_empty_card(uptrend_300: pd.DataFrame) -> None:
     card = compute_technical(uptrend_300.iloc[: MIN_BARS - 1])
     assert card.squeeze_type is None
     assert card.tm_score is None
+    assert card.channel_pct_21 is None
 
 
 def test_compute_all_survives_a_bad_frame(uptrend_300: pd.DataFrame) -> None:

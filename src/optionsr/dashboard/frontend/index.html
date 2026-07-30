@@ -79,8 +79,11 @@ const COLS = [
   { key: "ideal_squeeze", label: "Ideal",   fmt: v => v ? "▲" : "" },
   { key: "tm_score",      label: "TM",      fmt: signed1 },
   { key: "tm_label",      label: "TM Label", fmt: v => v ?? "—" },
+  { key: "raf_stage",     label: "RAF",     fmt: v => v ?? "—" },
   { key: "rs_pctile",     label: "RS%",     fmt: num1 },
   { key: "range_52w_pct", label: "52W%",    fmt: num1 },
+  { key: "channel_pct_21", label: "Ch21%",  fmt: num1 },
+  { key: "pivot_prox_week", label: "Piv Prox", fmt: prox },
   { key: "iv_rank_1y",    label: "IV Rank", fmt: num1 },
   { key: "iv_pctile_1y",  label: "IV %ile", fmt: num1 },
   { key: "regime",        label: "Regime",  fmt: v => v ?? "—" },
@@ -100,6 +103,8 @@ function signed1(v) {
   return (n > 0 ? "+" : "") + n.toFixed(1);
 }
 function sqz(v) { return v == null ? "—" : (SQZ_LABELS[v] ?? v); }
+// Signed pivot-proximity ratio rendered as % of close (display only — no banding).
+function prox(v) { return v == null ? "—" : (v > 0 ? "+" : "") + (100 * v).toFixed(2) + "%"; }
 
 function cellClass(key, row) {
   const v = row[key];
@@ -107,6 +112,9 @@ function cellClass(key, row) {
   if (key === "ideal_squeeze" && v) return "ideal";
   if (key === "regime" && v) return v;
   if ((key === "tm_score") && v != null) return v > 0 ? "pos" : v < 0 ? "neg" : "";
+  // Categorical long/short direction only — numeric columns stay uncolored
+  // (any color band on channel-%/proximity is an operator cutoff, LOCK-040 D6.1).
+  if (key === "raf_stage" && v) return v.endsWith("_long") ? "pos" : v.endsWith("_short") ? "neg" : "";
   return "";
 }
 

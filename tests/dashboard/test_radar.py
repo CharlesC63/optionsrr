@@ -5,11 +5,13 @@ from __future__ import annotations
 from optionsr.dashboard.backend.agents.market_data import BarHistory
 from optionsr.dashboard.backend.agents.radar import (
     build_rows,
+    compute_pivot_proximity,
     compute_range_position,
     compute_regime_tag,
     compute_rs_percentiles,
 )
 from optionsr.dashboard.models.cards import IvCard, TechnicalCard
+from optionsr.indicators.tos import QuantPivots
 from tests.dashboard.conftest import make_ohlcv
 
 
@@ -71,6 +73,26 @@ def test_range_position_bounds() -> None:
     assert compute_range_position(up.iloc[:10]) is None  # < MIN_RANGE_BARS
 
 
+def test_pivot_proximity_pins_to_indicator_levels() -> None:
+    frame = make_ohlcv(300, seed=5, trend=30.0)  # 300 bdays ~ 60 ISO weeks > warmup
+    prox = compute_pivot_proximity(frame)
+    assert prox is not None
+    result = QuantPivots().compute(frame)
+    close = float(frame["close"].iloc[-1])
+    levels = [float(result.metadata[key].iloc[-1]) for key in ("h1", "h2", "l1", "l2")]
+    nearest = min(levels, key=lambda level: abs(close - level))
+    assert prox == round((close - nearest) / close, 4)
+    # Signed ratio, not a bucket: within (-1, 1) and non-integral in general.
+    assert -1.0 < prox < 1.0
+
+
+def test_pivot_proximity_none_on_warmup_and_bad_index() -> None:
+    # 90 business days ~ 18 ISO weeks < the ~31 completed weeks the levels need.
+    assert compute_pivot_proximity(make_ohlcv(90, seed=5)) is None
+    # QuantPivots needs a DatetimeIndex to resample daily bars into weeks.
+    assert compute_pivot_proximity(make_ohlcv(300, seed=5).reset_index(drop=True)) is None
+
+
 def test_regime_tags() -> None:
     assert compute_regime_tag(make_ohlcv(300, seed=7, trend=40.0)) == "bull"
     assert compute_regime_tag(make_ohlcv(300, seed=8, trend=-40.0)) == "bear"
@@ -85,7 +107,13 @@ def test_build_rows_full_and_no_data() -> None:
     }
     technicals = {
         "AAA": TechnicalCard(
-            squeeze_type=2, squeeze_label="mid", ideal_squeeze=True, tm_score=88.0, tm_label="Bull"
+            squeeze_type=2,
+            squeeze_label="mid",
+            ideal_squeeze=True,
+            tm_score=88.0,
+            tm_label="Bull",
+            raf_stage="aim_long",
+            channel_pct_21=88.44,
         ),
         "SPY": TechnicalCard(),
     }
@@ -99,9 +127,13 @@ def test_build_rows_full_and_no_data() -> None:
     assert aaa.tm_score == 88.0 and aaa.tm_label == "Bull"
     assert aaa.iv_rank_1y == 61.0 and aaa.iv_pctile_1y == 72.0
     assert aaa.rs_pctile is not None and aaa.range_52w_pct is not None
+    assert aaa.raf_stage == "aim_long"
+    assert aaa.channel_pct_21 == 88.4  # rounded to 1dp on the row
+    assert aaa.pivot_prox_week is not None  # 300-bar history clears the WEEK warmup
     assert aaa.regime in {"bull", "bear", "mixed", "unknown"}
     assert aaa.last_bar is not None and aaa.close is not None
 
     zzz = rows["ZZZ"]
     assert zzz.no_data is True
     assert zzz.close is None and zzz.squeeze_type is None and zzz.rs_pctile is None
+    assert zzz.raf_stage is None and zzz.channel_pct_21 is None and zzz.pivot_prox_week is None

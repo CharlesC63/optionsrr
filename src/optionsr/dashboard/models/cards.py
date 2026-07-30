@@ -74,6 +74,10 @@ class TechnicalCard(BaseModel):
     # HiLoElite
     hilo_band: float | None = Field(default=None, description="ob_os_band ladder count, 0-15")
     hilo_thrust: int | None = Field(default=None, description="sticky thrust direction, -1/0/+1")
+    # PriceChannels (layupSAT plainly-named roster addition, LOCK-034 D9)
+    channel_pct_21: float | None = Field(
+        default=None, description="Channel-%: close inside the trailing 21-bar channel, 0-100"
+    )
     # Cheap TSP extras (detail pane only)
     maec_efficiency_ratio: float | None = None
     ma_stack_state: float | None = Field(default=None, description="MaLines stack, -1/0/+1")
@@ -94,12 +98,25 @@ class RadarRow(BaseModel):
     ideal_squeeze: bool | None = None
     tm_score: float | None = None
     tm_label: str | None = None
+    raf_stage: RafStage | None = Field(
+        default=None, description="Ready/Aim/Fire stage derived from the fire pulse + sc counter"
+    )
     rs_pctile: float | None = Field(
         default=None,
         description="Cross-sectional percentile (0-100) of trailing-63d return vs SPY",
     )
     range_52w_pct: float | None = Field(
         default=None, description="Position in the trailing-252d low/high channel, 0-100"
+    )
+    channel_pct_21: float | None = Field(
+        default=None, description="layupSAT channel-%: close inside the trailing 21-bar channel"
+    )
+    pivot_prox_week: float | None = Field(
+        default=None,
+        description=(
+            "Signed (close - nearest WEEK Quant-Pivot level of {h1,h2,l1,l2}) / close; "
+            "raw continuous ratio, no banding (any cutoff is operator-set, LOCK-040 D6.1)"
+        ),
     )
     iv_rank_1y: float | None = None
     iv_pctile_1y: float | None = None

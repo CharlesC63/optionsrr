@@ -24,7 +24,6 @@ _EXPECTED_MAJOR_MINOR = (3, 12)
 collect_ignore_glob = [
     "tests/dashboard/test_app_smoke.py",
     "tests/dashboard/test_market_data.py",
-    "tests/dashboard/test_radar.py",
     "tests/data/historical/test_corporate_actions_universe.py",
     "tests/data/test_adjusted.py",
     "tests/data/test_lake_audit.py",
