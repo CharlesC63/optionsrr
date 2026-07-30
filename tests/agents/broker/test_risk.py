@@ -161,13 +161,32 @@ def _node(
 # -- null-scaffold semantics (operator-required tests) -------------------------
 
 
-def test_shipped_null_scaffold_refuses_any_order() -> None:
-    """The default scaffold approves NOTHING until the operator supplies values."""
-    node = _node(_SHIPPED_LIMITS)
-    with pytest.raises(RiskError) as excinfo:
-        node.review(_spec(), strategy_id="strat-x")
-    assert not isinstance(excinfo.value, RiskRejected)  # unconfigured, not rejected
-    assert "not configured" in str(excinfo.value)
+def test_shipped_limits_are_operator_supplied_and_complete() -> None:
+    """The shipped config is the operator's ratified profile, fully supplied.
+
+    History: this file shipped as a NULL SCAFFOLD (every value null, L3
+    refuses all orders) until the operator set the aggressive-laddered
+    profile on 2026-07-30 (commit 8f18c12, LOCK-040 §D6.1 ceremony). This
+    test now pins the post-ratification invariant: every operator-required
+    value is present (no nulls anywhere the scaffold had them), the flag
+    paths are absolute, and the two data-source-less checks stay disabled.
+    A regression to a partially-null file would silently fail-close L3 —
+    surface it here instead.
+    """
+    import yaml
+
+    raw = yaml.safe_load(_SHIPPED_LIMITS.read_text(encoding="utf-8"))
+    assert str(raw["kill_file"]).startswith("/")
+    assert str(raw["halt_file"]).startswith("/")
+    checks = raw["checks"]
+    assert checks["position_limits"]["max_position_quantity"] is not None
+    assert checks["sleeve_cap"]["max_open_orders_per_strategy"] is not None
+    assert checks["sleeve_cap"]["max_package_quantity"] is not None
+    assert checks["regulatory_limits"]["max_order_notional"] is not None
+    assert checks["regulatory_limits"]["max_working_orders_account"] is not None
+    # No L5 v1 data source for either; enabling without one fails closed.
+    assert checks["greeks_budget"]["enabled"] is False
+    assert checks["portfolio_var"]["enabled"] is False
 
 
 def test_operator_supplied_config_approves_a_valid_order(tmp_path: Path) -> None:

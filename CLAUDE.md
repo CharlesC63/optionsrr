@@ -56,11 +56,16 @@ describes reality, it binds nothing)
 ## WHAT IS BINDING (authority + invariants; the full schedule is LOCK-052
 Appendix A — everything not listed there as binding is config or history)
 
-- **Authority surfaces:** `.github/**`, `.claude/**`, `CLAUDE.md`,
-  `optionsr_logs/decisions/**` are operator-only (LOCK-040 am-003). Per-quant
-  authority and `write_scope` come from `quants/<id>/charter.yaml`, enforced by
-  pre-commit hook + CI (LOCK-040/041). `scripts/promote.py` is the sole writer
-  of `models/registry.yaml`.
+## Authority & write_scope
+
+- `.github/**`, `.claude/**`, `CLAUDE.md`, `optionsr_logs/decisions/**` are
+  operator-only (LOCK-040 am-003). Per-quant authority and `write_scope` come
+  from `quants/<id>/charter.yaml`, enforced by pre-commit hook + CI
+  (LOCK-040/041). Build-time PR scope for swarm Lead sessions is a separate
+  surface whose canonical list lives in `.claude/guild_allowlists.yaml`
+  (LOCK-042 §D3 forbids mirroring it here). `scripts/promote.py` is the sole
+  writer of `models/registry.yaml` and (LOCK-029 am-002) of the canary
+  allowlist tier.
 - **LLM boundary (LOCK-040 §D6.1, unchanged by the re-basing):** no LLM may set
   a number that becomes an OrderSpec field, a sizing multiplier, a risk limit,
   a gate threshold, or a gate-scored feature. Derive and propose; the operator
