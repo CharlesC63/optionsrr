@@ -1,0 +1,13 @@
+# LOCK-029 am-002 canary manifest — operator-directed start 2026-07-30 ("go").
+# Purpose-built plumbing fixture: shadow phase first (nothing routes,
+# structurally); intent pricing parameters are shadow fixtures and will be
+# operator-confirmed before the first --route day.
+strategy_id: canary-spy-vertical-01
+purpose: >-
+  Prove the L1-L5 paper plumbing end-to-end (intent -> size -> risk -> route ->
+  reconcile -> TCA) with one far-OTM SPY 1-lot defined-risk vertical; plumbing
+  evidence only per am-002 D4.
+max_package_quantity: 1
+underlyings: [SPY]
+structures: [vertical]
+expires: "2026-09-15"
