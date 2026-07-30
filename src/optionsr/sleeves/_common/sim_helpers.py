@@ -51,6 +51,7 @@ __all__ = [
     "CONTRACT_MULTIPLIER",
     "PNL_COLUMNS",
     "SKIP_COLUMNS",
+    "SLIPPAGE_TIERS",
     "CostModel",
     "OptionSimSkip",
     "QuoteFilterConfig",
@@ -110,6 +111,10 @@ def _repo_config_path() -> Path:
     return Path(__file__).resolve().parents[4] / "config" / "costs.yaml"
 
 
+# The four slippage tiers of config/costs.yaml, in resolution order.
+SLIPPAGE_TIERS: Final[tuple[str, ...]] = ("mega_cap", "large_cap", "mid_cap", "small_cap")
+
+
 @dataclass(frozen=True, slots=True)
 class CostModel:
     """Per-leg, per-side option transaction-cost model loaded from costs.yaml.
@@ -118,6 +123,12 @@ class CostModel:
     per-share half-spread in cents; one contract is 100 shares, so the dollar
     half-spread per contract equals the cents figure (``cents/100 $/share · 100
     shares``). Moved verbatim from ``debit_vertical_sim`` (PR-SIM-01).
+
+    Tier membership is config-driven: each slippage tier may declare an
+    optional ``tickers`` list, and the slippage block may declare an optional
+    ``default_tier`` for every undeclared name (absent both, the historical
+    large-cap fallback applies). A ticker in two tiers is a load-time error —
+    membership must be deterministic, never order-dependent.
     """
 
     commission_per_contract: float
@@ -132,6 +143,26 @@ class CostModel:
     mega_cap_half_spread_cents: float
     large_cap_half_spread_cents: float
     mid_cap_half_spread_cents: float
+    small_cap_half_spread_cents: float
+    large_cap_tickers: frozenset[str] = frozenset()
+    mid_cap_tickers: frozenset[str] = frozenset()
+    small_cap_tickers: frozenset[str] = frozenset()
+    default_tier: str = "large_cap"
+
+    def __post_init__(self) -> None:
+        if self.default_tier not in SLIPPAGE_TIERS:
+            raise ValueError(
+                f"default_tier must be one of {SLIPPAGE_TIERS} (got {self.default_tier!r})"
+            )
+        seen: dict[str, str] = {}
+        for tier in SLIPPAGE_TIERS:
+            for sym in getattr(self, f"{tier}_tickers"):
+                if sym in seen:
+                    raise ValueError(
+                        f"ticker {sym!r} appears in both {seen[sym]!r} and {tier!r} "
+                        f"slippage tiers; membership must be unambiguous"
+                    )
+                seen[sym] = tier
 
     @classmethod
     def from_yaml(cls, path: Path | None = None) -> CostModel:
@@ -140,8 +171,13 @@ class CostModel:
         with Path(path).open() as fh:
             raw = yaml.safe_load(fh)
         broker = raw["broker"]
-        slip = raw["slippage"]["tiers"]
+        slippage = raw["slippage"]
+        slip = slippage["tiers"]
         reg = raw["regulatory"]
+
+        def _tickers(tier: str) -> frozenset[str]:
+            return frozenset(str(t).upper() for t in slip[tier].get("tickers", ()))
+
         return cls(
             commission_per_contract=float(broker["commission_per_contract_usd"]),
             exchange_fee_per_contract=float(broker["exchange_fee_per_contract_usd"]),
@@ -155,19 +191,40 @@ class CostModel:
             mega_cap_half_spread_cents=float(slip["mega_cap"]["half_spread_cents_per_contract"]),
             large_cap_half_spread_cents=float(slip["large_cap"]["half_spread_cents_per_contract"]),
             mid_cap_half_spread_cents=float(slip["mid_cap"]["half_spread_cents_per_contract"]),
+            small_cap_half_spread_cents=float(slip["small_cap"]["half_spread_cents_per_contract"]),
+            large_cap_tickers=_tickers("large_cap"),
+            mid_cap_tickers=_tickers("mid_cap"),
+            small_cap_tickers=_tickers("small_cap"),
+            default_tier=str(slippage.get("default_tier", "large_cap")),
         )
+
+    def tier_for(self, ticker: str) -> str:
+        """Slippage-tier name for ``ticker``: exact membership in a declared
+        ``tickers`` list, else ``default_tier``. Load-time validation guarantees
+        the tier sets are disjoint, so the lookup order cannot matter."""
+        sym = ticker.upper()
+        for tier in SLIPPAGE_TIERS:
+            if sym in getattr(self, f"{tier}_tickers"):
+                return tier
+        return self.default_tier
 
     def half_spread_dollars(self, ticker: str, *, iv_rank_multiplier: float = 1.0) -> float:
         """Per-contract half-spread in dollars for ``ticker``'s liquidity tier.
 
-        mega-cap (SPY/QQQ/…) -> 1.0c; everything else defaults to the large-cap
-        sector-ETF tier (2.5c) — the conservative-for-this-universe choice (most
-        of the pilot ETFs are broad sector ETFs).
+        The tier comes from :meth:`tier_for` (declared membership, else
+        ``default_tier``). With today's costs.yaml only mega_cap declares
+        members and no ``default_tier`` is set, so EVERY other name — XSP, the
+        sector ETFs, and the ~12,252-ticker ORATS screen universe alike — gets
+        the large-cap 2.5c tier. That default described the pilot sector-ETF
+        population; it understates friction for illiquid names (see
+        optionsr_logs/memos/COSTS_TIER_PROPOSAL_2026-07-30.md).
         """
-        if ticker.upper() in self.mega_cap_tickers:
-            cents = self.mega_cap_half_spread_cents
-        else:
-            cents = self.large_cap_half_spread_cents
+        cents = {
+            "mega_cap": self.mega_cap_half_spread_cents,
+            "large_cap": self.large_cap_half_spread_cents,
+            "mid_cap": self.mid_cap_half_spread_cents,
+            "small_cap": self.small_cap_half_spread_cents,
+        }[self.tier_for(ticker)]
         return cents * iv_rank_multiplier
 
     def leg_cost(

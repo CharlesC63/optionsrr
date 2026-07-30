@@ -42,7 +42,8 @@ _N = 60  # >= STAGE_A_MIN_EVENTS so DSR is defined at every multiplier
 
 def _cost_model() -> CostModel:
     """A self-contained CostModel (no costs.yaml read): mega tier 1.0c, large
-    2.5c, mid 5.0c, so ``half_spread_dollars`` is 1.0 for AAA and 2.5 otherwise."""
+    2.5c, mid 5.0c, small 10.0c, so ``half_spread_dollars`` is 1.0 for AAA and
+    2.5 otherwise (large_cap is the default tier)."""
     return CostModel(
         commission_per_contract=0.65,
         exchange_fee_per_contract=0.10,
@@ -56,6 +57,7 @@ def _cost_model() -> CostModel:
         mega_cap_half_spread_cents=1.0,
         large_cap_half_spread_cents=2.5,
         mid_cap_half_spread_cents=5.0,
+        small_cap_half_spread_cents=10.0,
     )
 
 
@@ -133,12 +135,14 @@ def test_scale_spread_scales_only_half_spread_fields() -> None:
     assert scaled.mega_cap_half_spread_cents == pytest.approx(0.5)
     assert scaled.large_cap_half_spread_cents == pytest.approx(1.25)
     assert scaled.mid_cap_half_spread_cents == pytest.approx(2.5)
+    assert scaled.small_cap_half_spread_cents == pytest.approx(5.0)
     # every non-spread field is untouched
     assert scaled.commission_per_contract == cm.commission_per_contract
     assert scaled.exchange_fee_per_contract == cm.exchange_fee_per_contract
     assert scaled.orf_per_contract == cm.orf_per_contract
     assert scaled.sec_section_31_per_dollar_notional == cm.sec_section_31_per_dollar_notional
     assert scaled.mega_cap_tickers == cm.mega_cap_tickers
+    assert scaled.default_tier == cm.default_tier
 
 
 def test_scale_spread_rejects_negative() -> None:

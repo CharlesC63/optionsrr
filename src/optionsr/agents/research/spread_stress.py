@@ -211,11 +211,11 @@ def quoted_legs_for(structure: str) -> int:
 
 
 def scale_spread(cost_model: CostModel, mult: float) -> CostModel:
-    """Return a copy of ``cost_model`` with ONLY the three half-spread tiers
+    """Return a copy of ``cost_model`` with ONLY the four half-spread tiers
     scaled by ``mult``; every non-spread field (commissions, fees, tier ticker
-    sets) is untouched. Isolates the quoted-spread contribution so a sim re-run
-    under this model changes fills' spread cost and nothing else. Used by the
-    ``per_leg_half_spread`` sim-re-run path."""
+    sets, default tier) is untouched. Isolates the quoted-spread contribution so
+    a sim re-run under this model changes fills' spread cost and nothing else.
+    Used by the ``per_leg_half_spread`` sim-re-run path."""
     if mult < 0.0:
         raise ValueError(f"spread multiplier must be >= 0 (got {mult})")
     return replace(
@@ -223,6 +223,7 @@ def scale_spread(cost_model: CostModel, mult: float) -> CostModel:
         mega_cap_half_spread_cents=cost_model.mega_cap_half_spread_cents * mult,
         large_cap_half_spread_cents=cost_model.large_cap_half_spread_cents * mult,
         mid_cap_half_spread_cents=cost_model.mid_cap_half_spread_cents * mult,
+        small_cap_half_spread_cents=cost_model.small_cap_half_spread_cents * mult,
     )
 
 
