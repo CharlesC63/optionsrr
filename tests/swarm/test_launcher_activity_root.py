@@ -126,6 +126,12 @@ def test_spawn_lead_env_carries_activity_root(
     fake_main_root = tmp_path / "main_repo"
     monkeypatch.setattr(launcher_mod, "_MAIN_REPO_ROOT", fake_main_root)
     monkeypatch.chdir(tmp_path)
+    # spawn_lead builds the child env from os.environ, and an ambient
+    # OPTIONSRR_ACTIVITY_ROOT wins via setdefault (the documented operator
+    # override, asserted above). The suite-wide ledger-isolation fixture in
+    # tests/conftest.py exports exactly that var, so drop it here: this test
+    # asserts the DEFAULT injection when no override exists.
+    monkeypatch.delenv("OPTIONSRR_ACTIVITY_ROOT", raising=False)
 
     q = WorkOrderQueue(tmp_path / "q")
     wo = _wo()
