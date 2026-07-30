@@ -12453,3 +12453,18 @@ superseded_retest_condition); D2.1 strikes pause-tail gap + D2.2 bars vendor-flo
 registered (7 registry gaps total); amendment moved out of _staging + manifest-pinned.
 All three queue entries parse and stay correctly parked until the strikes gaps close.
 PR #313 fix-then-ratify (Option A) also approved — execution next.
+
+### SESSION-24 addendum 8 — PR #313 merged: LOCK-027 am-001 (daily-HAC gate statistic) RATIFIED
+
+Operator-approved Option A executed end-to-end (workflow implementer + adversarial
+verifier, verdict MERGE): branch rebased clean onto main; B1 disposition change named+
+ratified with PARK semantics; B2 HMaxPreregDivergenceError (prereg == gate input, pinned
+by tests); B4 record redrafted to measured numbers (0.450->0.215; trade-date-rate made
+operative); B3 population scope + REQUIRED DSR-HAC follow-up amendment inscribed.
+Post-rebase re-measurement reproduced all record tables to 3 decimals. Squash-merge
+a3e2966 = ratification signature; record + manifest pin in the squash. Suites green
+post-merge. The gate's concurrency inflation is repaired: noise SURVIVE at fund geometry
+41.5% -> ~19%, null sd of t 7.5 -> 1.19. Open per the record: DSR-HAC repair amendment
+(required before the DSR leg is treated as calibrated) + default-h_max policy for sparse
+short-hold campaigns (operator decision). PR #166 disposition still pending (needs the
+operator's bars-cadence answer). All main commits pushed through a3e2966.
