@@ -12443,3 +12443,13 @@ Suites green at integration: broker+new 438; scripts+registry 482 passed/2 skipp
 Docs placed: optionsr_logs/memos/PR313_DECISION_PACKET_2026-07-30.md (recommendation:
 fix-then-ratify, 5-step work list) and decisions/_staging/LOCK-052_amendment_001_edge13_
 retest_rekey.md (re-keys EDGE-13 retest to [strikes, bars]; queue section appendix).
+
+### SESSION-24 addendum 7 — LOCK-052 am-001 RATIFIED (EDGE-13 retest re-key)
+
+Operator agreed the recommendations ("I agree with your rec"). Ratified in this commit:
+EDGE-13 retest condition re-keyed [monies_forecast, summaries] -> [strikes, bars] (the
+datasets the campaign actually consumes; old condition preserved verbatim under
+superseded_retest_condition); D2.1 strikes pause-tail gap + D2.2 bars vendor-floor gap
+registered (7 registry gaps total); amendment moved out of _staging + manifest-pinned.
+All three queue entries parse and stay correctly parked until the strikes gaps close.
+PR #313 fix-then-ratify (Option A) also approved — execution next.

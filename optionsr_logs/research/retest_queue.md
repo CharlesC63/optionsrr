@@ -48,6 +48,11 @@ verdict: FAIL
 stamped: FAIL-PROVISIONAL (data coverage)
 queued_at: "2026-06-12"
 queued_by: DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md
+amended_at: "2026-07-30"
+amended_by: >-
+  LOCK-052 D1 + LOCK-052 amendment 001 (EDGE-13 retest re-keying; staged at
+  optionsr_logs/decisions/_staging/LOCK-052_amendment_001_edge13_retest_rekey.md
+  until ratified)
 gaps:
 - id: orats-summaries-2025-05-06
   dataset: summaries
@@ -57,6 +62,36 @@ gaps:
   overlap:
     oos: ["2025-05-01", "2025-06-30"]
 retest_condition:
+  datasets: [strikes, bars]
+  universe: [SPY, QQQ, IWM, DIA]
+  window: ["2024-07-01", "2025-06-30"]
+  human: >-
+    strikes+bars coverage positively recorded for 2024-07-01..2025-06-30 ->
+    re-run the FULL campaign on completed data. The #156 grid FAIL (no BH
+    survivor; best-sampled cell thr=50: 127 discovery / 93 OOS events) STANDS
+    as reported — this entry changes its DISPOSITION only. Re-keyed 2026-07-30
+    (LOCK-052 D1 + LOCK-052 amendment 001): the campaign's trigger consumes
+    system:squeeze_ultra scores computed from Massive adjusted bars
+    (sleeves/registry.py via sleeves/_bars.py), and its debit-vertical sim
+    prices ORATS strikes chains (orats_lake.load_chain) with raw-bars
+    settlement spots (massive_bars_lake.load_raw_bars) — it never read
+    monies_forecast or summaries, and LOCK-052 D1 ruled those datasets
+    substitute-only with no backfill path, so the original condition could
+    never evaluate met. window_covered is fail-closed, so this condition arms
+    only after a harvest/operator PR records strikes and bars gap entries in
+    config/data_coverage.yaml (the strikes 2025-05-01..2025-06-30 ORATS-pause
+    tail — the blind window that parked this edge — plus any measured mirror
+    holes overlapping the window; the bars pre-2016-07-05 vendor floor does
+    not overlap) and the open strikes entries close on the operator's SMV
+    top-up re-mirror+transcode. It is NOT cemeteried as of this record; no
+    lift entry is needed unless a burial row appears. The re-run resolves its
+    universe by the spec's liquid_chain policy at run time.
+superseded_retest_condition:
+  superseded: >-
+    2026-07-30 by LOCK-052 amendment 001 — kept verbatim for the record.
+    LOCK-052 D1 ruled monies_forecast/summaries substitute-only (no backfill),
+    so this condition could never evaluate met, and the campaign never
+    consumed either dataset.
   datasets: [monies_forecast, summaries]
   universe: [SPY, QQQ, IWM, DIA]
   window: ["2024-07-01", "2025-06-30"]

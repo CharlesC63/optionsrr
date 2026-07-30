@@ -1,10 +1,9 @@
 # LOCK-052 amendment 001 — EDGE-13 retest condition re-keyed to the datasets the campaign consumes
 
-**Status:** STAGED FOR RATIFICATION (this file lives in
-`optionsr_logs/decisions/_staging/`; ratification = the operator's move of this
-file out of `_staging/` + its sha256 appended to `lock_manifest.txt` in the
-same operator-directed commit, per the LOCK-049 ceremony — until then it binds
-nothing)
+**Status:** RATIFIED (operator directive 2026-07-30, in-session "I agree with
+your rec"; this file's move out of `_staging/`, its `lock_manifest.txt` pin,
+the retest_queue.md section replacement, and the D2.1/D2.2 registry entries
+all land in the same operator-directed commit per the LOCK-049 ceremony)
 **Amends:** the EDGE-13 entry of `optionsr_logs/research/retest_queue.md`
 (disposition machinery of LOCK-052 D1/D2 as applied to that entry), and the
 retest queue's append-only discipline for exactly one section (D3 below).

@@ -435,3 +435,40 @@ gaps:
       flagged OPEN COVERAGE GAP in the generator inventory — deliberate per
       the operator's 2026-07-22 halt: no iv_surface campaign runs until the
       feature layer the hypotheses actually need exists.
+
+  # LOCK-052 amendment 001 D2.1: the ORATS strikes subscription-pause tail.
+  # Registers the 41-NYSE-session blind window that parked EDGE-13, so the
+  # re-keyed [strikes, bars] retest condition can evaluate (window_covered is
+  # fail-closed on never-described datasets). 21 truncated-zip mirror days
+  # (config/truncated_strike_days.txt) also overlap the 2024-07-01..2025-06-30
+  # retest window; they heal on the same re-mirror+transcode.
+  - id: orats-strikes-pause-tail-2025-05-06
+    dataset: strikes
+    tickers: "*"
+    gap_start: "2025-05-01"
+    gap_end: "2025-06-30"
+    status: open
+    source: "LOCK-052 amendment 001 D2.1; FABLE5_FULL_AUDIT_2026-06-09.md S3-V5"
+    note: >-
+      ORATS subscription pause: the SMV strikes mirror is materially thin
+      2025-05-01..2025-06-30 (EDGE-01/EDGE-13's shared blind tail), plus 21
+      truncated-zip days inside 2024-07-01..2025-06-30 per
+      config/truncated_strike_days.txt. Closes on the operator's SMV bulk
+      top-up + re-mirror/transcode of the affected day zips.
+
+  # LOCK-052 amendment 001 D2.2: the Massive bars vendor entitlement floor.
+  # Truthful registration (LOCK-051 §D5 vendor-floor doctrine); it predates and
+  # does not overlap the EDGE-13 retest window, so bars evaluates covered for
+  # 2024-07..2025-06 while the floor stays on the record. PERMANENT: the vendor
+  # does not sell pre-2016 bars — this entry never closes.
+  - id: massive-bars-vendor-floor
+    dataset: bars
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "LOCK-052 amendment 001 D2.2; optionsr_logs/build_2026_07_10/BUCKET_STUDY.md (vendor 403 floor ~2016-06-20)"
+    note: >-
+      Massive us_stocks_sip flat files begin 2016-07-05 (entitlement floor).
+      Bars-consuming windows must start on/after 2016-07-05; the pre-floor
+      window is honestly absent, not a healable gap.
