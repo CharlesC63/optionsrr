@@ -15,46 +15,32 @@ READ the same metric *definitions* the gate uses (events/yr Sharpe, deflated
 Sharpe), so the reported sensitivity is gate-faithful without duplicating any
 formula or touching a locked constant (LOCK-027). Everything here is diagnostic.
 
-Re-price model -- must match the panel's ACTUAL cost basis. Two Sleeve-A sim
-families charge execution cost in structurally different ways, so the harness
-re-prices each on the basis its sim used (a single half-spread model applied to
-both would be wrong -- the earlier revision mis-priced the bps-of-credit
-iron-condor by crediting back a fabricated per-leg half-spread):
+Re-price model -- must match the panel's ACTUAL cost basis. Every Sleeve-A sim
+now charges the same schedule -- a SEPARABLE per-leg cost via
+``CostModel.leg_cost`` on entry-only legs (``config/costs.yaml``, LOCK-005) --
+so the harness has a single basis:
 
-* ``per_leg_half_spread`` -- the PR-SIM-01 directional / vertical sims
-  (``long_call``, ``debit_vertical``, the verticals) charge a SEPARABLE per-leg
-  half-spread via ``CostModel.leg_cost`` on entry-only legs; commissions and
-  fees are invariant to the quoted spread. Only ``n_legs`` half-spreads scale::
+* ``per_leg_half_spread`` -- the PR-SIM-01 directional / vertical sims AND the
+  iron-condor sim (four entry legs since the condor cost-model fix; its old
+  ``credit * bps`` proxy -- the 37-220x understatement -- is gone, and every
+  panel priced on that retired ``bps_of_credit`` basis is void, so that basis
+  was removed with it). Commissions and fees are invariant to the quoted
+  spread; only ``n_legs`` half-spreads scale::
 
       net_pnl(m) = net_pnl(1.0) + (1.0 - m) * n_legs * half_spread_dollars(ticker)
 
-  (``config/costs.yaml``, LOCK-005). This is the true "fraction of the quoted
-  spread" re-price for those sims.
+  This is the true "fraction of the quoted spread" re-price for those sims.
 
-* ``bps_of_credit`` -- the iron-condor sim (``sleeves/A/iron_condor_sim.py``)
-  charges a flat ``cost_dollars = credit * (cost_bps/1e4) * 100`` proxy that
-  bundles spread + fees into one figure; there is NO separable half-spread to
-  scale. Here the whole recorded ``cost_dollars`` is the execution-stress target::
-
-      net_pnl(m) = net_pnl(1.0) + (1.0 - m) * cost_dollars(event)
-
-  This is provably identical to re-running the sim with ``cost_bps`` scaled by
-  ``m`` (``cost_dollars`` is linear in ``cost_bps``), so the closed-form panel
-  re-price equals an actual sim re-run -- the strongest possible faithfulness.
-
-At ``m == 1.0`` the baseline is reproduced for either basis; ``m < 1.0`` models
-tighter / more-optimistic fills and ``m > 1.0`` wider fills. Both are REAL
-per-event re-prices tied to the panel's own recorded costs, unlike the
+At ``m == 1.0`` the baseline is reproduced; ``m < 1.0`` models tighter /
+more-optimistic fills and ``m > 1.0`` wider fills. Each row is a REAL per-event
+re-price tied to the panel's own recorded costs, unlike the
 ``cost_sensitivity`` sketch in ``memo/empirics.py`` which re-deducts a proxy
 fraction of ``mean|pnl|``.
 
-A NON-VACUOUS self-check guards the basis: :func:`reconcile_bps_of_credit`
-recomputes the panel's cost from its ``entry_credit`` column and the declared
-bps and asserts it equals the recorded ``cost_dollars`` (a half-spread-priced
-panel FAILS this), and :func:`reconcile_per_leg_half_spread` asserts the
-half-spread stress base never exceeds the total recorded cost. These catch a
-panel / basis mismatch that the ``m == 1.0`` identity (delta term identically
-zero) cannot.
+A NON-VACUOUS self-check guards the basis: :func:`reconcile_per_leg_half_spread`
+asserts the half-spread stress base never exceeds the total recorded cost. This
+catches a panel / basis mismatch that the ``m == 1.0`` identity (delta term
+identically zero) cannot.
 
 The harness is driven through the ``price_events`` seam (a ``mult -> (net_pnls,
 event_times)`` callable): :func:`panel_pricer` re-prices a persisted priced
@@ -74,13 +60,11 @@ import pandas as pd
 
 from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.gates import stage_b_gate
-from optionsr.sleeves._common.sim_helpers import CONTRACT_MULTIPLIER, CostModel
+from optionsr.sleeves._common.sim_helpers import CostModel
 
 __all__ = [
-    "COST_BASIS_BPS_OF_CREDIT",
     "COST_BASIS_PER_LEG_HALF_SPREAD",
     "DEFAULT_SPREAD_MULTS",
-    "IRON_CONDOR_COST_BPS",
     "STRUCTURE_COST_BASIS",
     "STRUCTURE_QUOTED_LEGS",
     "PriceEvents",
@@ -89,7 +73,6 @@ __all__ = [
     "cost_basis_for",
     "panel_pricer",
     "quoted_legs_for",
-    "reconcile_bps_of_credit",
     "reconcile_per_leg_half_spread",
     "render_spread_stress_markdown",
     "run_spread_stress",
@@ -102,20 +85,15 @@ __all__ = [
 # may pass values > 1.0 to probe wider fills -- the re-price is symmetric.
 DEFAULT_SPREAD_MULTS: tuple[float, ...] = (1.0, 0.75, 0.50)
 
-# The two Sleeve-A execution-cost bases (see module docstring).
+# The single Sleeve-A execution-cost basis (see module docstring). The retired
+# ``bps_of_credit`` basis described only the pre-fix iron-condor cost proxy;
+# every panel priced on it is void, so it was removed with the proxy.
 COST_BASIS_PER_LEG_HALF_SPREAD = "per_leg_half_spread"
-COST_BASIS_BPS_OF_CREDIT = "bps_of_credit"
 
-# Round-trip bps-of-credit charged by the iron-condor sim
-# (``sleeves/A/iron_condor_sim.py`` default ``cost_bps=5.0``).
-IRON_CONDOR_COST_BPS: float = 5.0
-
-# Quoted (bid/ask) legs crossed per structure, for the ``per_leg_half_spread``
-# basis ONLY. The PR-SIM-01 sims settle to intrinsic at expiry with NO exit
-# transaction (OCC auto-exercise / worthless expiry), so only the entry legs
-# cross the spread. iron_condor is INTENTIONALLY absent -- its sim charges a
-# bps-of-credit proxy with no separable per-leg half-spread (see
-# ``STRUCTURE_COST_BASIS``), so a quoted-leg count would misdescribe it.
+# Quoted (bid/ask) legs crossed per structure. The Sleeve-A sims settle to
+# intrinsic at expiry with NO exit transaction (OCC auto-exercise / worthless
+# expiry), so only the entry legs cross the spread. The iron condor crosses
+# FOUR entry legs (short put/call at their bids, long wings at their asks).
 STRUCTURE_QUOTED_LEGS: dict[str, int] = {
     "long_call": 1,
     "long_put": 1,
@@ -123,11 +101,13 @@ STRUCTURE_QUOTED_LEGS: dict[str, int] = {
     "put_debit_vertical": 2,
     "call_credit_vertical": 2,
     "put_credit_vertical": 2,
+    "iron_condor": 4,
 }
 
-# The execution-cost basis each structure's sim actually used. Drives which
-# re-price model :func:`panel_pricer` applies (a wrong basis silently mis-prices
-# the stress, so this mapping is authoritative and unmapped structures raise).
+# The execution-cost basis each structure's sim actually used. Every wired
+# structure now charges the shared per-leg CostModel schedule; the mapping stays
+# authoritative (unmapped structures raise) so a future sim with a different
+# cost shape must declare its basis before it can be stressed.
 STRUCTURE_COST_BASIS: dict[str, str] = {
     "long_call": COST_BASIS_PER_LEG_HALF_SPREAD,
     "long_put": COST_BASIS_PER_LEG_HALF_SPREAD,
@@ -135,7 +115,7 @@ STRUCTURE_COST_BASIS: dict[str, str] = {
     "put_debit_vertical": COST_BASIS_PER_LEG_HALF_SPREAD,
     "call_credit_vertical": COST_BASIS_PER_LEG_HALF_SPREAD,
     "put_credit_vertical": COST_BASIS_PER_LEG_HALF_SPREAD,
-    "iron_condor": COST_BASIS_BPS_OF_CREDIT,
+    "iron_condor": COST_BASIS_PER_LEG_HALF_SPREAD,
 }
 
 # A ``mult -> (net_pnls, event_times)`` re-pricing seam.
@@ -197,9 +177,9 @@ def cost_basis_for(structure: str) -> str:
 
 
 def quoted_legs_for(structure: str) -> int:
-    """Quoted-leg count for a ``per_leg_half_spread`` ``structure``; raises for an
-    unmapped structure (e.g. the bps-of-credit iron_condor) so a silent wrong leg
-    count can never bias the re-price."""
+    """Quoted-leg count for a ``per_leg_half_spread`` ``structure``; raises for
+    an unmapped structure so a silent wrong leg count can never bias the
+    re-price."""
     try:
         return STRUCTURE_QUOTED_LEGS[structure]
     except KeyError as exc:
@@ -231,35 +211,6 @@ def spread_cost_1x(cost_model: CostModel, ticker: str, n_legs: int) -> float:
     """Per-event quoted-spread cost at 1.0x: ``n_legs`` half-spreads at the
     ticker's liquidity tier (price-independent, per the half-spread model)."""
     return float(n_legs) * cost_model.half_spread_dollars(ticker)
-
-
-def reconcile_bps_of_credit(
-    panel: pd.DataFrame,
-    *,
-    cost_bps: float = IRON_CONDOR_COST_BPS,
-    credit_col: str = "entry_credit",
-    cost_col: str = "cost_dollars",
-    atol: float = 1e-6,
-) -> float:
-    """NON-VACUOUS basis check for a ``bps_of_credit`` panel.
-
-    Recomputes each event's execution cost from its recorded ``entry_credit`` and
-    the declared ``cost_bps`` (``credit * cost_bps/1e4 * 100``) and asserts it
-    equals the recorded ``cost_dollars``. A panel priced on ANY other basis (a
-    per-leg half-spread, a different bps) FAILS this -- unlike the ``m == 1.0``
-    identity, it detects a panel / basis mismatch. Returns the max abs error.
-    """
-    credit = panel[credit_col].to_numpy(dtype=float)
-    recorded = panel[cost_col].to_numpy(dtype=float)
-    expected = credit * (cost_bps / 1e4) * CONTRACT_MULTIPLIER
-    max_err = float(np.max(np.abs(recorded - expected))) if recorded.size else 0.0
-    if not np.allclose(recorded, expected, atol=atol, rtol=0.0):
-        raise ValueError(
-            f"panel cost does not reconcile to the {cost_bps}bps-of-credit basis "
-            f"(max abs err {max_err:.6g}); this panel was NOT priced on "
-            f"bps-of-credit -- refusing to re-price it on that basis"
-        )
-    return max_err
 
 
 def reconcile_per_leg_half_spread(
@@ -303,7 +254,6 @@ def panel_pricer(
     cost_basis: str | None = None,
     net_pnl_col: str = "net_pnl",
     ticker_col: str = "ticker",
-    cost_col: str = "cost_dollars",
     time_col: str = "trade_date",
     n_legs: int | None = None,
 ) -> PriceEvents:
@@ -318,12 +268,8 @@ def panel_pricer(
 
         net_pnl(m) = net_pnl(1.0) + (1.0 - m) * n_legs * half_spread(ticker)
 
-    * ``bps_of_credit`` (whole recorded ``cost_col`` is the stress target)::
-
-        net_pnl(m) = net_pnl(1.0) + (1.0 - m) * cost_dollars(event)
-
     ``m == 1.0`` reproduces the panel exactly. The panel is never mutated.
-    ``n_legs`` defaults to the structure's quoted-leg count (half-spread basis).
+    ``n_legs`` defaults to the structure's quoted-leg count.
     """
     basis = cost_basis_for(structure) if cost_basis is None else cost_basis
     base_net = panel[net_pnl_col].to_numpy(dtype=float)
@@ -332,15 +278,12 @@ def panel_pricer(
         legs = quoted_legs_for(structure) if n_legs is None else n_legs
         tickers = panel[ticker_col].astype(str).tolist()
         stress_base = np.array([spread_cost_1x(cost_model, t, legs) for t in tickers], dtype=float)
-    elif basis == COST_BASIS_BPS_OF_CREDIT:
-        # The whole recorded modeled cost is the execution-stress target: scaling
-        # cost_dollars by m == re-running the sim with cost_bps scaled by m.
-        stress_base = panel[cost_col].to_numpy(dtype=float)
     else:
         raise ValueError(
             f"unknown cost_basis {basis!r}; "
-            f"expected one of {COST_BASIS_PER_LEG_HALF_SPREAD!r}, "
-            f"{COST_BASIS_BPS_OF_CREDIT!r}"
+            f"expected {COST_BASIS_PER_LEG_HALF_SPREAD!r} (the retired "
+            f"bps_of_credit basis described only the pre-fix iron-condor "
+            f"cost proxy and was removed with it)"
         )
 
     times: list[dt.datetime | dt.date] | None = None
@@ -407,17 +350,6 @@ def _fmt(x: float, places: int = 4) -> str:
 
 
 def _basis_footer(summary: SpreadStressSummary) -> str:
-    if summary.cost_basis == COST_BASIS_BPS_OF_CREDIT:
-        return (
-            f"_Real re-price of the {summary.structure} campaign at fractions of "
-            f"its modeled execution cost (flat {IRON_CONDOR_COST_BPS}bps-of-credit "
-            "basis, matching sleeves/A/iron_condor_sim.py; there is no separable "
-            "quoted half-spread to scale). Scaling the recorded cost_dollars by m "
-            "equals re-running the sim with cost_bps scaled by m. 1.0x is the "
-            "conservative, gate-evaluated full-cost baseline; 0.75/0.50 model "
-            "tighter fills. REPORT-ONLY -- the ship gate still evaluates the "
-            "full-cost net_stopfill and this table changes no verdict._"
-        )
     return (
         f"_Real spread re-price of the {summary.structure} campaign "
         f"({summary.n_legs} quoted legs) at fractions of the pinned per-leg "

@@ -4,7 +4,10 @@ Replaces the synthetic straddle PnL proxy + 30% flat-path injection
 with a real iron-condor (16Δ-wing / 30Δ-short) priced off ORATS
 ``hist-eod-strikes`` and settled at expiry against the Massive-loader
 underlying close. Per-event PnL is the canonical short-condor expiry
-payoff with the existing ``cost_bps`` applied to the entry credit.
+payoff net of the FOUR per-leg entry costs from the shared
+:class:`~optionsr.sleeves._common.sim_helpers.CostModel`
+(``config/costs.yaml``, LOCK-005 — the same schedule the vertical sims
+charge).
 
 Per-event flow
 --------------
@@ -33,9 +36,13 @@ Per-event flow
    ``entry_credit - max(0, short_put_K - close) - max(0, close -
    short_call_K) + max(0, long_put_K - close) + max(0, close -
    long_call_K)``. Multiplied by 100 (contract multiplier).
-7. **Cost** = ``cost_bps * entry_credit`` (5 bps round trip on the
-   premium collected; same convention the existing ship-metrics
-   pipeline applies to the straddle proxy).
+7. **Cost** = the sum of four ``CostModel.leg_cost`` charges at the
+   entry fill prices — ``sell`` on the two short legs (their bids),
+   ``buy`` on the two long wings (their asks). Entry-only: the sim
+   settles to intrinsic at expiry, and the PR-SIM-01 convention charges
+   no exit transaction cost on an intrinsic expiry settlement
+   (``sim_helpers`` module docstring; OCC auto-exercise / worthless
+   expiry) — exactly the convention the vertical sims use.
 
 This module is **read-only** — it does not write to S3, does not
 modify production code paths, and only invokes already-existing
@@ -98,6 +105,7 @@ import numpy as np
 import pandas as pd
 
 from optionsr.sleeves._common.quote_filters import QuoteFilterConfig, filter_entry_chain
+from optionsr.sleeves._common.sim_helpers import CostModel
 
 __all__ = [
     "IronCondorSimSkip",
@@ -301,11 +309,11 @@ def simulate_iron_condor_pnl(
     *,
     orats_chain_loader: Callable[[str, dt.date], pd.DataFrame | None],
     underlying_loader: Callable[[str, dt.date], float | None],
+    cost_model: CostModel | None = None,
     target_dte_low: int = 25,
     target_dte_high: int = 45,
     short_delta: float = 0.30,
     wing_delta: float = 0.16,
-    cost_bps: float = 5.0,
     min_leg_oi: int = 1,
     min_leg_volume: int = 1,
     max_leg_rel_spread: float = 0.60,
@@ -323,10 +331,12 @@ def simulate_iron_condor_pnl(
             Return None to signal "chain missing" → skip.
         underlying_loader: ``(ticker, expiry_date) -> close_or_None``.
             Return None to signal "underlying close missing" → skip.
+        cost_model: Per-leg, per-side transaction-cost model (the shared
+            PR-SIM-01 :class:`CostModel`). ``None`` -> loaded from the
+            ratified ``config/costs.yaml`` via ``CostModel.from_yaml()``,
+            exactly like the vertical sims; injectable for hermetic tests.
         target_dte_low / target_dte_high: DTE window for expiry selection.
         short_delta / wing_delta: |delta| targets for short / long legs.
-        cost_bps: Round-trip cost charged against entry credit (default
-            5 bps — matches existing ship-rule cost basis).
 
     Returns:
         Tuple ``(pnl_df, skips_df)``.
@@ -352,6 +362,11 @@ def simulate_iron_condor_pnl(
     missing = needed - set(flat.columns)
     if missing:
         raise KeyError(f"triggers missing columns {sorted(missing)}")
+
+    # PR-SIM-01 convention (mirrors ``run_event_panel``): ``None`` -> the
+    # ratified config/costs.yaml schedule; tests inject a synthetic model.
+    if cost_model is None:
+        cost_model = CostModel.from_yaml()
 
     pnl_rows: list[dict] = []
     skip_rows: list[dict] = []
@@ -438,7 +453,25 @@ def simulate_iron_condor_pnl(
                 settlement=float(settlement),
             )
             pnl_dollars = per_contract_pnl * CONTRACT_MULTIPLIER
-            cost_dollars = credit * (cost_bps / 1e4) * CONTRACT_MULTIPLIER
+            # FOUR per-leg entry costs at the crossed fill prices (the same
+            # prices _entry_credit validated): sells at the short legs' bids,
+            # buys at the long wings' asks. Entry-only — intrinsic expiry
+            # settlement charges no exit transaction (sim_helpers convention,
+            # matching the vertical sims).
+            cost_dollars = (
+                cost_model.leg_cost(
+                    ticker=ticker, price=float(short_put["putBidPrice"]), side="sell"
+                )
+                + cost_model.leg_cost(
+                    ticker=ticker, price=float(short_call["callBidPrice"]), side="sell"
+                )
+                + cost_model.leg_cost(
+                    ticker=ticker, price=float(long_put["putAskPrice"]), side="buy"
+                )
+                + cost_model.leg_cost(
+                    ticker=ticker, price=float(long_call["callAskPrice"]), side="buy"
+                )
+            )
             net_pnl = pnl_dollars - cost_dollars
 
             pnl_rows.append(

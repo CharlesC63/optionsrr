@@ -8,8 +8,9 @@ cemetery analog.
 Honesty boundary (the charter rule: never fabricate). ``CampaignResult`` carries
 FLAT per-event series (``net_pnls`` / ``oos_net_stopfill`` / ``event_times``) with
 **no per-event ticker label** and **no gross/notional** -- the runner already nets
-costs (``cost_bps=5.0``) before it returns. So three layers are honest
-approximations, labelled as such here and in the memo, never silently invented:
+the per-leg CostModel costs (config/costs.yaml, LOCK-005) before it returns. So
+three layers are honest approximations, labelled as such here and in the memo,
+never silently invented:
 
 - ``per_ticker``: real only when the caller supplies ``event_tickers`` (a future
   seam once the runner carries labels). With no labels we report a single

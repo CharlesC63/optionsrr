@@ -32,11 +32,32 @@ from optionsr.agents.research.payoff_transport import (
 )
 from optionsr.agents.research.types import Hypothesis
 from optionsr.lib.afml.gates import stage_b_gate
+from optionsr.sleeves._common.sim_helpers import CostModel
 
 _DISC = (dt.date(2023, 1, 1), dt.date(2023, 6, 30))
 _OOS = (dt.date(2023, 7, 1), dt.date(2023, 12, 31))
 _NOW = datetime(2023, 1, 1, tzinfo=UTC)
 _CFG = {"survival": {"attenuation_sharpe_ratio": 0.5}, "binding": False}
+
+
+def _cost_model() -> CostModel:
+    """A self-contained CostModel (no costs.yaml read) for the hermetic
+    spread-stress leg — the same fixture shape test_spread_stress.py uses."""
+    return CostModel(
+        commission_per_contract=0.65,
+        exchange_fee_per_contract=0.10,
+        clearing_fee_per_contract=0.05,
+        min_commission_per_order=1.0,
+        max_commission_pct_of_premium=1.0,
+        sec_section_31_per_dollar_notional=0.0000278,
+        orf_per_contract=0.02,
+        taf_per_contract=0.0,
+        mega_cap_tickers=frozenset({"AAA"}),
+        mega_cap_half_spread_cents=1.0,
+        large_cap_half_spread_cents=2.5,
+        mid_cap_half_spread_cents=5.0,
+        small_cap_half_spread_cents=10.0,
+    )
 
 
 def _chain(*, strike: float, call_delta: float, expiry: dt.date, dte: int) -> pd.DataFrame:
@@ -147,7 +168,8 @@ def _iv_loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd
 
 
 def _fake_ic_sim(triggers: pd.DataFrame, **_kwargs: object) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Emit the iron-condor PNL_COLUMNS the bps_of_credit basis needs."""
+    """Emit the iron-condor PNL_COLUMNS the transport panel consumes (the
+    fee-inclusive per-leg ``cost_dollars`` the fixed sim records)."""
     n = len(triggers)
     pnl = triggers[["ticker", "trade_date"]].copy()
     pnl["entry_credit"] = [1.5] * n
@@ -205,11 +227,12 @@ def test_run_payoff_transport_end_to_end_and_identity() -> None:
         chain_loader=_chain_loader_any,
         underlying_loader=_underlying_any,
         cfg=cfg,
+        cost_model=_cost_model(),
     )
 
     assert isinstance(report, TransportReport)
     assert report.structure == "iron_condor"
-    assert report.cost_basis == "bps_of_credit"
+    assert report.cost_basis == "per_leg_half_spread"
     # transport ladder populated at 1.0/0.75/0.50
     assert [round(r.spread_mult, 2) for r in report.transport_rows] == [1.0, 0.75, 0.5]
     # baseline ran on the SAME 3 surviving events.
@@ -253,6 +276,7 @@ def test_baseline_and_transport_run_on_identical_event_frame() -> None:
         chain_loader=_chain_loader_any,
         underlying_loader=_underlying_any,
         cfg=cfg,
+        cost_model=_cost_model(),
     )
     assert report.baseline.n_events == len(panel_events)
 
@@ -266,7 +290,7 @@ def _report(
     return TransportReport(
         anchor="underlying_features.idio_vol_21d > 0.5",
         structure="iron_condor",
-        cost_basis="bps_of_credit",
+        cost_basis="per_leg_half_spread",
         n_study=1,
         baseline=BaselineSummary(
             n_events=50, mean_return=base_mean, net_sharpe=base_sharpe, dsr=0.9
@@ -301,7 +325,7 @@ def _empty_report() -> TransportReport:
     return TransportReport(
         anchor="underlying_features.idio_vol_21d > 0.5",
         structure="iron_condor",
-        cost_basis="bps_of_credit",
+        cost_basis="per_leg_half_spread",
         n_study=1,
         baseline=BaselineSummary(n_events=0, mean_return=0.0, net_sharpe=0.0, dsr=float("nan")),
         transport_rows=(),
@@ -358,6 +382,7 @@ def test_default_is_report_only_non_binding() -> None:
         chain_loader=_chain_loader_any,
         underlying_loader=_underlying_any,
         cfg=cfg,
+        cost_model=_cost_model(),
     )
     # descriptor is inert text; report.binding follows the config default (False).
     label = survival_descriptor(report, cfg)

@@ -7,9 +7,29 @@ import datetime as dt
 import pandas as pd
 
 from optionsr.agents.research.campaign_runner import _lake_long_to_wide_chain
+from optionsr.sleeves._common.sim_helpers import CostModel
 from optionsr.sleeves.A.iron_condor_sim import simulate_iron_condor_pnl
 
 _TRADE = dt.date(2024, 1, 2)
+
+# Synthetic per-leg cost model (no costs.yaml read) — these tests pin the R5
+# liquidity gate, not cost values; the chartered-schedule cost pins live in
+# tests/sleeves/A/test_iron_condor_costs.py.
+_COST_MODEL = CostModel(
+    commission_per_contract=0.65,
+    exchange_fee_per_contract=0.10,
+    clearing_fee_per_contract=0.05,
+    min_commission_per_order=1.0,
+    max_commission_pct_of_premium=1.0,
+    sec_section_31_per_dollar_notional=0.0000278,
+    orf_per_contract=0.02,
+    taf_per_contract=0.0,
+    mega_cap_tickers=frozenset({"SPY"}),
+    mega_cap_half_spread_cents=1.0,
+    large_cap_half_spread_cents=2.5,
+    mid_cap_half_spread_cents=5.0,
+    small_cap_half_spread_cents=10.0,
+)
 
 
 def _wide_chain(*, with_liquidity: bool = True, **overrides: dict) -> pd.DataFrame:
@@ -45,6 +65,7 @@ def _run(chain: pd.DataFrame, **kw: object):
         triggers,
         orats_chain_loader=lambda _t, _d: chain,
         underlying_loader=lambda _t, _d: 101.0,
+        cost_model=_COST_MODEL,
         **kw,  # type: ignore[arg-type]
     )
 

@@ -56,12 +56,14 @@ from optionsr.agents.research.spread_stress import (
     SpreadStressSummary,
     cost_basis_for,
     panel_pricer,
+    quoted_legs_for,
     run_spread_stress,
 )
 from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.gates import stage_b_gate
 from optionsr.sleeves._common.sim_helpers import (
     CONTRACT_MULTIPLIER,
+    CostModel,
     OptionSimSkip,
     _require_quote,
     load_entry_chain,
@@ -116,7 +118,7 @@ def load_payoff_transport_config(path: Path | str | None = None) -> dict[str, An
                 "target_dte_low": 18,
                 "target_dte_high": 45,
             },
-            "transport": {"structure": "iron_condor", "cost_bps": 5.0},
+            "transport": {"structure": "iron_condor"},
             "survival": {"attenuation_sharpe_ratio": 0.5},
         }
     with p.open() as fh:
@@ -146,9 +148,9 @@ class PayoffTransportSpec:
     # and produced a vacuous DOES_NOT_TRANSPORT. LOCK-035 am-003 §4.1.
     universe: tuple[str, ...] = ()
     universe_policy: str | None = None
-    # transport (the alpha trial)
+    # transport (the alpha trial). Execution costs come from the sims' shared
+    # CostModel (config/costs.yaml) — never a spec field.
     structure: str = "iron_condor"
-    cost_bps: float = 5.0
     # baseline (the control)
     baseline_atm_delta: float = 0.50
     baseline_target_dte: int = 30
@@ -188,7 +190,6 @@ class PayoffTransportSpec:
             universe=universe,
             universe_policy=universe_policy,
             structure=str(trans.get("structure", "iron_condor")),
-            cost_bps=float(trans.get("cost_bps", 5.0)),
             baseline_atm_delta=float(base.get("atm_straddle_delta", 0.50)),
             baseline_target_dte=int(base.get("target_dte", 30)),
             baseline_target_dte_low=int(base.get("target_dte_low", 18)),
@@ -431,18 +432,19 @@ def run_payoff_transport(
     )
     baseline = _summarize_baseline(gains, base_times)
 
-    # Leg 3 — spread-stress the transport panel (harness reused UNCHANGED). The
-    # basis follows the structure: iron_condor -> bps_of_credit (needs
-    # cost_dollars, which the iron-condor sim emits); a vertical would be
-    # per_leg_half_spread and would need a cost_model.
+    # Leg 3 — spread-stress the transport panel (harness reused UNCHANGED).
+    # Every wired structure charges the shared per-leg CostModel schedule, so
+    # the basis is per_leg_half_spread with the structure's quoted-leg count
+    # (iron_condor crosses FOUR entry legs). ``cost_model`` None -> the
+    # ratified config/costs.yaml, the same default the sims resolve.
     basis = cost_basis_for(spec.structure)
-    n_legs = 4 if spec.structure == "iron_condor" else 2
+    n_legs = quoted_legs_for(spec.structure)
     summary = _spread_stress_transport(
         panel,
         structure=spec.structure,
         cost_basis=basis,
         n_legs=n_legs,
-        cost_model=cost_model,
+        cost_model=cost_model if cost_model is not None else CostModel.from_yaml(),
     )
     rows = tuple(
         TransportRow(
@@ -483,8 +485,9 @@ def _spread_stress_transport(
     pricer = panel_pricer(
         panel,
         structure=structure,
-        cost_model=cost_model,  # unused on the bps_of_credit (iron_condor) basis
+        cost_model=cost_model,
         cost_basis=cost_basis,
+        n_legs=n_legs,
     )
     return run_spread_stress(
         pricer,

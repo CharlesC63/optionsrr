@@ -301,7 +301,6 @@ class EdgeCampaignRunner:
         artifact_dir: Path | None = None,
         binom_test: Callable[..., float] | None = None,
         drift_null: float = _DRIFT_NULL,
-        cost_bps: float = 5.0,
         coverage_registry_path: Path | None = None,
         universe_resolver: Callable[[dt.date], Any] | None = None,
     ) -> None:
@@ -344,7 +343,6 @@ class EdgeCampaignRunner:
         self._artifact_dir = artifact_dir or _DEFAULT_ARTIFACT_DIR
         self._binom_test = binom_test
         self._drift_null = drift_null
-        self._cost_bps = cost_bps
         # PR-DATA-TRUST-048: known-gap registry for the coverage report (None ->
         # the module default config/data_coverage.yaml; a missing file means no
         # known gaps -> coverage UNKNOWN -> covered, the pre-048 behaviour).
@@ -1350,13 +1348,12 @@ class EdgeCampaignRunner:
         The panel columns are STRUCTURE-SPECIFIC (they are the sim's own output,
         not a uniform schema): the iron-condor sim emits the full
         ``iron_condor_sim.PNL_COLUMNS`` (``ticker/trade_date/entry_credit/
-        cost_dollars/net_pnl/...``), which is exactly what
-        ``spread_stress.panel_pricer`` needs on the ``bps_of_credit`` basis. The
-        directional / vertical sims emit a different (``per_leg_half_spread``)
-        column set with no ``entry_credit``/``cost_dollars``; a caller pricing a
-        vertical panel must drive ``panel_pricer`` on that basis (no
-        ``cost_col``). This method never mutates ``run`` state and computes no
-        verdict.
+        cost_dollars/net_pnl/...``); the directional / vertical sims emit the
+        shared ``sim_helpers.PNL_COLUMNS``. Every structure now charges the
+        shared per-leg CostModel schedule (config/costs.yaml), so
+        ``spread_stress.panel_pricer`` re-prices ANY of these panels on the
+        single ``per_leg_half_spread`` basis. This method never mutates ``run``
+        state and computes no verdict.
         """
         spec = self._resolve_spec(hypothesis)
         spec = self._expand_universe_policy(spec)
@@ -1423,13 +1420,15 @@ class EdgeCampaignRunner:
         sim = getattr(self, override_attr, None) or getattr(self, default_attr)()
 
         if spec.structure == "iron_condor":
-            # Back-compat: the iron-condor sim keeps its ``orats_chain_loader`` /
-            # ``cost_bps`` signature (unchanged).
+            # The condor sim keeps its ``orats_chain_loader`` kwarg and its
+            # wing-delta strike shape (no single ``long_delta``); its COSTS
+            # flow exactly like every other structure — the shared CostModel
+            # (config/costs.yaml via ``from_yaml`` when uninjected).
             pnl_df, skips = sim(
                 sim_triggers,
                 orats_chain_loader=chain_loader,
                 underlying_loader=underlying_loader,
-                cost_bps=self._cost_bps,
+                cost_model=self._cost_model or self._default_cost_model(),
             )
         elif spec.structure in ("debit_vertical", "put_credit_vertical"):
             # PR-SIM-DV-FIX (debit_vertical) / PR-SYS-WIRES-046

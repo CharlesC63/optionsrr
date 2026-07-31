@@ -6,8 +6,9 @@ the quoted-spread / execution cost {1.0, 0.75, 0.50} and prints the four-metric
 sensitivity (net Sharpe / DSR / mean net-PnL) at each. The panel is opened
 READ-ONLY and never mutated; the deterministic ship gate is untouched (it still
 evaluates the conservative full-cost net_stopfill). See
-``optionsr.agents.research.spread_stress`` for the two cost bases
-(``per_leg_half_spread`` / ``bps_of_credit``) and the gate boundary.
+``optionsr.agents.research.spread_stress`` for the single
+``per_leg_half_spread`` cost basis (every Sleeve-A sim charges the shared
+per-leg CostModel schedule) and the gate boundary.
 
 Usage
 -----
@@ -32,14 +33,10 @@ from pathlib import Path
 import pandas as pd
 
 from optionsr.agents.research.spread_stress import (
-    COST_BASIS_BPS_OF_CREDIT,
-    COST_BASIS_PER_LEG_HALF_SPREAD,
     DEFAULT_SPREAD_MULTS,
-    IRON_CONDOR_COST_BPS,
-    STRUCTURE_QUOTED_LEGS,
     cost_basis_for,
     panel_pricer,
-    reconcile_bps_of_credit,
+    quoted_legs_for,
     reconcile_per_leg_half_spread,
     render_spread_stress_markdown,
     run_spread_stress,
@@ -71,12 +68,6 @@ def main(argv: list[str] | None = None) -> int:
         help="Option structure (fixes the cost basis), e.g. iron_condor.",
     )
     parser.add_argument(
-        "--cost-basis",
-        default=None,
-        choices=[COST_BASIS_PER_LEG_HALF_SPREAD, COST_BASIS_BPS_OF_CREDIT],
-        help="Override the structure's default execution-cost basis.",
-    )
-    parser.add_argument(
         "--mults",
         default=None,
         help="Comma-separated spread multipliers (default: 1.0,0.75,0.50).",
@@ -90,15 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--net-pnl-col", default="net_pnl")
     parser.add_argument("--ticker-col", default="ticker")
     parser.add_argument("--cost-col", default="cost_dollars")
-    parser.add_argument("--credit-col", default="entry_credit")
     parser.add_argument("--time-col", default="trade_date")
-    parser.add_argument(
-        "--cost-bps",
-        type=float,
-        default=IRON_CONDOR_COST_BPS,
-        help="Declared bps-of-credit for the reconciliation self-check "
-        f"(default {IRON_CONDOR_COST_BPS}; bps_of_credit basis only).",
-    )
     parser.add_argument(
         "--costs",
         type=Path,
@@ -114,37 +97,26 @@ def main(argv: list[str] | None = None) -> int:
 
     panel = pd.read_parquet(args.panel)
     cost_model = CostModel.from_yaml(args.costs)
-    basis = cost_basis_for(args.structure) if args.cost_basis is None else args.cost_basis
-    n_legs = STRUCTURE_QUOTED_LEGS.get(args.structure, 0)
+    basis = cost_basis_for(args.structure)
+    n_legs = quoted_legs_for(args.structure)
 
-    # NON-VACUOUS self-check: reconcile the panel against the declared basis
-    # BEFORE re-pricing. Unlike a 1.0x==baseline identity (which holds for any
-    # additive model), this fails if the panel was priced on a different basis.
-    if basis == COST_BASIS_BPS_OF_CREDIT:
-        max_err = reconcile_bps_of_credit(
-            panel,
-            cost_bps=args.cost_bps,
-            credit_col=args.credit_col,
-            cost_col=args.cost_col,
-        )
-        self_check = (
-            f"panel cost reconciles to the {args.cost_bps}bps-of-credit basis "
-            f"(max abs err {max_err:.3e}); the stress target is the recorded "
-            f"{args.cost_col} (self-check PASSED)."
-        )
-    else:
-        excess = reconcile_per_leg_half_spread(
-            panel,
-            cost_model=cost_model,
-            n_legs=n_legs,
-            ticker_col=args.ticker_col,
-            cost_col=args.cost_col,
-        )
-        excess_txt = "n/a (no cost column)" if excess != excess else f"{excess:.3e}"
-        self_check = (
-            f"per-leg half-spread stress base within recorded cost "
-            f"(max excess {excess_txt}; self-check PASSED)."
-        )
+    # NON-VACUOUS self-check: reconcile the panel against the basis BEFORE
+    # re-pricing. Unlike a 1.0x==baseline identity (which holds for any
+    # additive model), this fails if the panel was priced on a different basis
+    # (e.g. an archived pre-fix condor panel priced on the retired
+    # bps-of-credit proxy — those panels are void and must not be re-priced).
+    excess = reconcile_per_leg_half_spread(
+        panel,
+        cost_model=cost_model,
+        n_legs=n_legs,
+        ticker_col=args.ticker_col,
+        cost_col=args.cost_col,
+    )
+    excess_txt = "n/a (no cost column)" if excess != excess else f"{excess:.3e}"
+    self_check = (
+        f"per-leg half-spread stress base within recorded cost "
+        f"(max excess {excess_txt}; self-check PASSED)."
+    )
 
     pricer = panel_pricer(
         panel,
@@ -153,8 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         cost_basis=basis,
         net_pnl_col=args.net_pnl_col,
         ticker_col=args.ticker_col,
-        cost_col=args.cost_col,
         time_col=args.time_col,
+        n_legs=n_legs,
     )
 
     summary = run_spread_stress(

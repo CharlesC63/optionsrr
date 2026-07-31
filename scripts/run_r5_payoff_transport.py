@@ -206,7 +206,6 @@ def main(argv: list[str] | None = None) -> int:
     runner = EdgeCampaignRunner(
         discovery_window=windows.discovery,
         oos_window=windows.oos,
-        cost_bps=spec.cost_bps,
         coverage_registry_path=args.coverage_registry,
     )
     # (6) Canonical rails-compliant campaign artifact FIRST (regime_conditioning

@@ -1,13 +1,12 @@
 """Hermetic tests for the spread-stress harness (institutional #54).
 
-No I/O, no network, no real data. Two synthetic sims drive the ``price_events``
-seam so BOTH cost bases are exercised without touching a real campaign panel or
-the deterministic gate's verdict path:
-
-* a directional sim (gross - n_legs*half_spread) for ``per_leg_half_spread``;
-* an iron-condor-style sim (gross - credit*cost_bps) for ``bps_of_credit``,
-  whose closed-form re-price is checked to EQUAL an actual sim re-run under a
-  scaled ``cost_bps`` (the non-vacuous replacement for the old 1.0x identity).
+No I/O, no network, no real data. Synthetic sims drive the ``price_events``
+seam without touching a real campaign panel or the deterministic gate's verdict
+path. Every Sleeve-A sim (the iron condor included, since the condor cost-model
+fix) charges the shared per-leg CostModel schedule, so the harness has ONE
+basis: ``per_leg_half_spread``. The retired ``bps_of_credit`` basis described
+only the pre-fix condor ``credit * bps`` proxy and was removed with it (every
+panel priced on it is void).
 """
 
 from __future__ import annotations
@@ -20,22 +19,20 @@ import pandas as pd
 import pytest
 
 from optionsr.agents.research.spread_stress import (
-    COST_BASIS_BPS_OF_CREDIT,
     COST_BASIS_PER_LEG_HALF_SPREAD,
     DEFAULT_SPREAD_MULTS,
-    IRON_CONDOR_COST_BPS,
+    STRUCTURE_COST_BASIS,
     SpreadStressSummary,
     cost_basis_for,
     panel_pricer,
     quoted_legs_for,
-    reconcile_bps_of_credit,
     reconcile_per_leg_half_spread,
     render_spread_stress_markdown,
     run_spread_stress,
     scale_spread,
     spread_cost_1x,
 )
-from optionsr.sleeves._common.sim_helpers import CONTRACT_MULTIPLIER, CostModel
+from optionsr.sleeves._common.sim_helpers import CostModel
 
 _N = 60  # >= STAGE_A_MIN_EVENTS so DSR is defined at every multiplier
 
@@ -84,14 +81,19 @@ def _synthetic_directional_pricer(structure: str, cost_model: CostModel):
     return _price, gross, spread_1x
 
 
-def _synthetic_iron_condor_panel(cost_bps: float = IRON_CONDOR_COST_BPS) -> pd.DataFrame:
-    """A synthetic bps-of-credit panel mirroring ``iron_condor_sim`` columns:
-    ``cost_dollars = credit * (cost_bps/1e4) * 100`` (no separable half-spread)."""
+def _synthetic_iron_condor_panel(cost_model: CostModel) -> pd.DataFrame:
+    """A synthetic per-leg panel mirroring ``iron_condor_sim`` columns since the
+    condor cost-model fix: cost_dollars is fee-inclusive per-leg (four entry
+    legs), NEVER proportional to the entry credit."""
     rng = np.random.default_rng(11)
     _, tickers, times = _synthetic_gross()
+    legs = quoted_legs_for("iron_condor")
     credit = rng.uniform(1.0, 4.0, size=_N)  # positive entry credit, $/contract
     pnl_dollars = rng.normal(loc=8.0, scale=30.0, size=_N)  # gross, cost-free
-    cost_dollars = credit * (cost_bps / 1e4) * CONTRACT_MULTIPLIER
+    # Recorded modeled cost: the per-leg spread base plus a fee remainder the
+    # spread stress must NOT scale (commissions/fees are spread-invariant).
+    spread = np.array([spread_cost_1x(cost_model, t, legs) for t in tickers])
+    cost_dollars = spread + 1.5
     net_pnl = pnl_dollars - cost_dollars
     return pd.DataFrame(
         {
@@ -106,16 +108,17 @@ def _synthetic_iron_condor_panel(cost_bps: float = IRON_CONDOR_COST_BPS) -> pd.D
 
 
 # --- basis / leg maps --------------------------------------------------------
-def test_iron_condor_uses_bps_of_credit_basis() -> None:
-    assert cost_basis_for("iron_condor") == COST_BASIS_BPS_OF_CREDIT
+def test_every_structure_uses_the_per_leg_basis() -> None:
+    # The condor cost-model fix retired the bps_of_credit basis: every wired
+    # structure charges the shared per-leg CostModel schedule.
+    assert cost_basis_for("iron_condor") == COST_BASIS_PER_LEG_HALF_SPREAD
     assert cost_basis_for("debit_vertical") == COST_BASIS_PER_LEG_HALF_SPREAD
+    assert set(STRUCTURE_COST_BASIS.values()) == {COST_BASIS_PER_LEG_HALF_SPREAD}
 
 
-def test_quoted_legs_iron_condor_has_no_half_spread_legs() -> None:
-    # iron_condor is bps-of-credit: it must NOT expose a quoted-leg count, so the
-    # earlier (wrong) half-spread re-price can never be applied to it by mistake.
-    with pytest.raises(KeyError):
-        quoted_legs_for("iron_condor")
+def test_quoted_legs_iron_condor_crosses_four_entry_legs() -> None:
+    # Four quoted entry legs: short put/call at their bids, long wings at asks.
+    assert quoted_legs_for("iron_condor") == 4
 
 
 def test_quoted_legs_unknown_structure_raises() -> None:
@@ -256,10 +259,10 @@ def test_panel_pricer_half_spread_tighter_adds_back_spread() -> None:
     np.testing.assert_allclose(np.asarray(net_half) - base_net, 0.5 * spread_1x)
 
 
-# --- panel pricer, bps_of_credit (iron_condor; read-only) --------------------
-def test_panel_pricer_bps_1x_reproduces_baseline_read_only() -> None:
+# --- panel pricer, iron_condor (four per-leg entry legs; read-only) ----------
+def test_panel_pricer_condor_1x_reproduces_baseline_read_only() -> None:
     cm = _cost_model()
-    panel = _synthetic_iron_condor_panel()
+    panel = _synthetic_iron_condor_panel(cm)
     original = panel.copy(deep=True)
     pricer = panel_pricer(panel, structure="iron_condor", cost_model=cm)
     net_1x, _ = pricer(1.0)
@@ -267,61 +270,39 @@ def test_panel_pricer_bps_1x_reproduces_baseline_read_only() -> None:
     pd.testing.assert_frame_equal(panel, original)  # never mutated
 
 
-def test_panel_pricer_bps_scales_recorded_cost_not_half_spread() -> None:
-    # The add-back at m<1 is a fraction of the RECORDED cost_dollars, not a
-    # fabricated per-leg half-spread. (This is the fix for the invalid re-price.)
+def test_panel_pricer_condor_scales_four_half_spreads_not_fees() -> None:
+    # Since the condor cost-model fix the condor is per-leg like every other
+    # structure: the add-back at m<1 is a fraction of FOUR half-spreads, never
+    # of the fee-inclusive recorded cost_dollars (commissions/fees are
+    # spread-invariant), and never of the entry credit.
     cm = _cost_model()
-    panel = _synthetic_iron_condor_panel()
+    panel = _synthetic_iron_condor_panel(cm)
+    legs = quoted_legs_for("iron_condor")
+    spread_1x = np.array(
+        [spread_cost_1x(cm, t, legs) for t in panel["ticker"].astype(str)], dtype=float
+    )
     pricer = panel_pricer(panel, structure="iron_condor", cost_model=cm)
     net_half, _ = pricer(0.5)
     add_back = np.asarray(net_half) - panel["net_pnl"].to_numpy()
-    np.testing.assert_allclose(add_back, 0.5 * panel["cost_dollars"].to_numpy())
+    np.testing.assert_allclose(add_back, 0.5 * spread_1x)
+    # NOT the whole recorded cost (the fee remainder must not be credited back)
+    assert not np.allclose(add_back, 0.5 * panel["cost_dollars"].to_numpy())
+    # NOT proportional to credit (the retired bps_of_credit shape)
+    assert not np.allclose(add_back, 0.5 * panel["entry_credit"].to_numpy())
 
 
-def test_bps_closed_form_equals_sim_rerun_under_scaled_cost_bps() -> None:
-    # NON-VACUOUS validation (replaces the old 1.0x==baseline identity): the
-    # closed-form bps re-price at m must EQUAL re-running the sim with cost_bps
-    # scaled by m -- because cost_dollars is linear in cost_bps.
+def test_reconcile_half_spread_passes_on_a_condor_panel() -> None:
+    # The condor panel's four-half-spread stress base sits within its recorded
+    # fee-inclusive cost (the non-vacuous basis self-check for condor panels).
     cm = _cost_model()
-    cost_bps = IRON_CONDOR_COST_BPS
-    panel = _synthetic_iron_condor_panel(cost_bps=cost_bps)
-    pricer = panel_pricer(panel, structure="iron_condor", cost_model=cm)
-    credit = panel["entry_credit"].to_numpy()
-    gross = panel["pnl_dollars"].to_numpy()
-    for m in (1.0, 0.75, 0.50, 1.25):
-        closed_form, _ = pricer(m)
-        # actual sim re-run: recharge cost at cost_bps * m
-        sim_rerun = gross - credit * (cost_bps * m / 1e4) * CONTRACT_MULTIPLIER
-        np.testing.assert_allclose(np.asarray(closed_form), sim_rerun, atol=1e-9)
+    panel = _synthetic_iron_condor_panel(cm)
+    excess = reconcile_per_leg_half_spread(
+        panel, cost_model=cm, n_legs=quoted_legs_for("iron_condor")
+    )
+    assert excess <= 0.0
 
 
 # --- non-vacuous basis reconciliation ----------------------------------------
-def test_reconcile_bps_passes_on_a_bps_panel() -> None:
-    panel = _synthetic_iron_condor_panel(cost_bps=IRON_CONDOR_COST_BPS)
-    max_err = reconcile_bps_of_credit(panel, cost_bps=IRON_CONDOR_COST_BPS)
-    assert max_err == pytest.approx(0.0, abs=1e-9)
-
-
-def test_reconcile_bps_fails_on_a_half_spread_panel() -> None:
-    # A panel priced on per-leg half-spread (the mismatch the reviewer flagged)
-    # must FAIL the bps reconciliation instead of being silently re-priced.
-    cm = _cost_model()
-    gross, tickers, times = _synthetic_gross()
-    legs = quoted_legs_for("debit_vertical")
-    half_spread_cost = np.array([spread_cost_1x(cm, t, legs) for t in tickers])
-    panel = pd.DataFrame(
-        {
-            "ticker": tickers,
-            "trade_date": [pd.Timestamp(t) for t in times],
-            "entry_credit": np.full(_N, 2.0),
-            "cost_dollars": half_spread_cost,  # NOT credit*bps
-            "net_pnl": gross - half_spread_cost,
-        }
-    )
-    with pytest.raises(ValueError, match="bps-of-credit"):
-        reconcile_bps_of_credit(panel, cost_bps=IRON_CONDOR_COST_BPS)
-
-
 def test_reconcile_half_spread_passes_when_within_cost() -> None:
     cm = _cost_model()
     gross, tickers, times = _synthetic_gross()
@@ -367,12 +348,16 @@ def test_reconcile_half_spread_skips_without_cost_column() -> None:
 
 
 # --- rendering ---------------------------------------------------------------
-def test_render_markdown_shape_bps() -> None:
+def test_render_markdown_shape_condor() -> None:
     cm = _cost_model()
-    panel = _synthetic_iron_condor_panel()
+    panel = _synthetic_iron_condor_panel(cm)
     pricer = panel_pricer(panel, structure="iron_condor", cost_model=cm)
     summary = run_spread_stress(
-        pricer, structure="iron_condor", n_legs=4, n_study=1, cost_basis=COST_BASIS_BPS_OF_CREDIT
+        pricer,
+        structure="iron_condor",
+        n_legs=quoted_legs_for("iron_condor"),
+        n_study=1,
+        cost_basis=COST_BASIS_PER_LEG_HALF_SPREAD,
     )
     lines = render_spread_stress_markdown(summary)
     assert lines[0] == "### 5.7 Spread stress (report-only)"
@@ -380,7 +365,9 @@ def test_render_markdown_shape_bps() -> None:
     assert sum(line.startswith("| 1.00 ") for line in lines) == 1
     joined = "\n".join(lines)
     assert "REPORT-ONLY" in joined
-    assert "bps-of-credit" in joined  # footer describes the correct basis
+    # footer describes the single per-leg basis with the condor's 4 quoted legs
+    assert "half-spread" in joined
+    assert "4 quoted legs" in joined
 
 
 def test_render_markdown_shape_half_spread() -> None:

@@ -38,11 +38,12 @@ baseline:
 
 # The defined-risk transport structure (the single alpha trial). iron_condor is
 # the delta-neutral short-vol apples-to-apples transport of a delta-hedged
-# short-vol position and maps to spread_stress's bps_of_credit cost basis. A
-# credit vertical (per_leg_half_spread basis) is selectable but directional.
+# short-vol position. Execution costs come from the sims' shared per-leg
+# CostModel schedule (config/costs.yaml, LOCK-005) — spread_stress's single
+# per_leg_half_spread basis; four quoted entry legs for the condor. A credit
+# vertical (two quoted legs) is selectable but directional.
 transport:
   structure: iron_condor
-  cost_bps: 5.0
 
 # Survival descriptor cutoffs — REPORT-ONLY label thresholds, NOT ship-rule
 # constants. attenuation_sharpe_ratio: transport-net-Sharpe / baseline-Sharpe

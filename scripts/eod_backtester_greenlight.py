@@ -485,13 +485,16 @@ def run(
     chain_loader = make_lake_chain_loader(actual_start, end)
     underlying_loader = make_lake_underlying_loader(TRAINING_UNIVERSE_3, actual_start, last_expiry)
 
+    # Entry costs are charged per leg INSIDE the sim by the shared CostModel
+    # (default: the ratified config/costs.yaml via CostModel.from_yaml()) —
+    # the old credit-proportional cost_bps knob is gone. _COST_BPS below is
+    # the SEPARATE ship-rule bps-on-returns convention only.
     pnl_df, skips_df = simulate_iron_condor_pnl(
         triggers_df,
         orats_chain_loader=chain_loader,
         underlying_loader=underlying_loader,
         target_dte_low=_DTE_LOW,
         target_dte_high=_DTE_HIGH,
-        cost_bps=_COST_BPS,
     )
     n_priced = len(pnl_df)
     n_skipped = len(skips_df)
