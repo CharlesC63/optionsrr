@@ -56,3 +56,60 @@ checks:
     # Account-wide working orders: 6 positions x entry/exit pairs in flight,
     # bounded. 8 caps the book consistent with the 4-6 position profile.
     max_working_orders_account: 8
+  # ---------------------------------------------------------------------------
+  # Ladder checks staged 2026-07-30: machine-readable transcription of the
+  # operator's header prose above (lines 3-14, commit 8f18c12), cited per key.
+  # (The header's NOTE about the kelly premium-notional basis is closed by the
+  # same change set: kelly_capped now sizes on the max-loss basis.)
+  # ---------------------------------------------------------------------------
+  per_trade_max_loss:
+    # L3 BACKSTOP of the ladder L2 enforces as a sizing ceiling: reject any
+    # order whose per-package max loss x packages exceeds the active rung of
+    # per_trade_max_loss_ladder (bottom of this file). Risk-reducing orders
+    # (every leg *_TO_CLOSE) are exempt -- the kill arm's exits must never be
+    # trapped (same doctrine as position_limits).
+    enabled: true
+  total_heat:
+    # STAGED, NOT ENFORCEABLE YET: header line 6 "total heat <= 20%". The L5
+    # v1 schema has no open-position max-loss surface to aggregate heat from;
+    # enabling before one lands fails closed (RiskError), mirroring
+    # greeks_budget. The value is transcribed now so enabling later supplies
+    # no new number.
+    enabled: false
+    max_total_heat_pct_of_equity: 0.20 # header line 6: "total heat <= 20%"
+  buying_power_allocation:
+    # STAGED, NOT ENFORCEABLE YET: header lines 6-7 "buying-power allocation
+    # <= 60%, reserve >= 40%". No committed-buying-power surface exists in
+    # the L5 v1 schema; enabling fails closed (RiskError), mirroring
+    # greeks_budget. Values transcribed now so enabling later supplies no new
+    # number.
+    enabled: false
+    max_buying_power_allocation_pct: 0.60 # header line 6: "buying-power allocation <= 60%"
+    min_reserve_pct: 0.40 # header line 7: "reserve >= 40%"
+
+# -----------------------------------------------------------------------------
+# Per-trade max-loss ladder -- the machine-readable transcription of the
+# operator's committed header prose (lines 3-14, commit 8f18c12). ENFORCED by
+# the L2 sizing layer as a package-count ceiling on the max-loss basis and
+# backstopped by checks.per_trade_max_loss above. Every value below is the
+# operator's number cited to its header line; no agent set any of them
+# (LOCK-040 §D6.1) -- the operator's merge of this block is the act of
+# supplying them in machine-readable form.
+# -----------------------------------------------------------------------------
+per_trade_max_loss_ladder:
+  # header line 7: "paper runs the full 5% profile from day one"
+  paper_max_loss_pct_of_equity: 0.05
+  # header lines 4-5: "live 3% max-loss per trade escalating to 5% after 50
+  # fills with positive cumulative net". The fills counter is READ-ONLY over
+  # the L5 fills surface, tier-scoped so canary/paper plumbing fills can
+  # never escalate the live rung; with zero live fills the rung stays 3%.
+  live_base_max_loss_pct_of_equity: 0.03
+  live_escalated_max_loss_pct_of_equity: 0.05
+  live_escalation_min_fills: 50
+  live_escalation_requires_positive_cumulative_net: true
+  # header lines 5-6: "4-6 concurrent positions". The prose gives a BAND; the
+  # enforceable cap is its MAXIMUM, 6. No structure-level open-position
+  # surface exists in the L5 v1 schema yet (positions are per-symbol legs),
+  # so no check reads this key today -- it is staged here so the future
+  # concurrent-positions check transcribes nothing new.
+  max_concurrent_positions: 6

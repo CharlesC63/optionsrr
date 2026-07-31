@@ -23,7 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
-from optionsr.agents.broker.reconciliation_schema import iso_utc, text_to_decimal
+from optionsr.agents.broker.reconciliation_schema import TCA_TIERS, iso_utc, text_to_decimal
 
 __all__ = ["AccountState", "ReconciliationReader"]
 
@@ -143,6 +143,40 @@ class ReconciliationReader:
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
+
+    def tier_fill_stats(self, tier: str) -> tuple[int, Decimal]:
+        """Read-only ``(fill_count, cumulative_net)`` for one execution tier.
+
+        The fills counter behind the risk ladder's live rung ("live 3%
+        max-loss per trade escalating to 5% after 50 fills with positive
+        cumulative net" -- the operator's risk_limits.yaml header). ``fills``
+        rows carry no tier; the v2 schema tags tier on ``arrival_quotes``
+        (LOCK-029 am-002 D4), so a fill inherits the tier of its order's
+        arrival-quote rows -- canary plumbing rows (``tier='canary'``) can
+        therefore never inflate the live counter. ``cumulative_net`` is the
+        same cash-flow proxy :meth:`paper_evidence` uses
+        (``sum(-price * quantity)``, exact ``Decimal``). Zero matching rows
+        return ``(0, Decimal("0"))``, which keeps the live rung at its base.
+        Like every method on this reader the connection is ``mode=ro`` -- the
+        counter can NEVER write.
+        """
+        if tier not in TCA_TIERS:
+            raise ValueError(f"unknown tier {tier!r}; expected one of {TCA_TIERS}")
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT quantity, price
+                FROM fills
+                WHERE broker_order_id IN (
+                    SELECT DISTINCT broker_order_id FROM arrival_quotes WHERE tier = ?
+                );
+                """,
+                (tier,),
+            ).fetchall()
+        net = Decimal("0")
+        for row in rows:
+            net += -(text_to_decimal(row["price"]) * text_to_decimal(row["quantity"]))
+        return len(rows), net
 
     def paper_evidence(self, strategy_id: str, since: datetime) -> dict[str, Any]:
         """Evidence bundle consumed by the advancement gate (LOCK-036).

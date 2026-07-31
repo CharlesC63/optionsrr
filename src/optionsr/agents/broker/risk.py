@@ -46,7 +46,14 @@ from typing import Any, Protocol, runtime_checkable
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from optionsr.agents.broker.errors import BrokerError
+from optionsr.agents.broker.account_state import AccountStateReader
+from optionsr.agents.broker.errors import BrokerError, SizingError
+from optionsr.agents.broker.max_loss import (
+    LadderMode,
+    package_max_loss,
+    parse_ladder,
+    resolve_cap_pct,
+)
 from optionsr.agents.broker.risk_rules import (
     order_notional_estimate,
     order_package_count,
@@ -82,6 +89,21 @@ _CHECKS = (
 # portfolio aggregates). Enabling one is a configuration error, not a silent
 # skip: fail closed until a data source lands (options marks = Phase D).
 _NO_DATA_SOURCE = frozenset({"greeks_budget", "portfolio_var"})
+# OPTIONAL checks staged 2026-07-30 with the operator's risk ladder
+# (risk_limits.yaml header, commit 8f18c12). Optional = a limits file that
+# predates the ladder block (test fixtures, historical configs) is still valid
+# and behaves exactly as before; when a block IS present it is validated and
+# evaluated like any roster check. per_trade_max_loss is the L3 backstop of
+# the L2 sizing ceiling; total_heat / buying_power_allocation are STAGED
+# transcriptions with no L5 v1 data source (no open-position max-loss or
+# committed-buying-power surface) -- enabling either fails closed, mirroring
+# greeks_budget.
+_OPTIONAL_CHECKS = (
+    "per_trade_max_loss",
+    "total_heat",
+    "buying_power_allocation",
+)
+_OPTIONAL_NO_DATA_SOURCE = frozenset({"total_heat", "buying_power_allocation"})
 
 
 class RiskError(BrokerError):
@@ -153,12 +175,25 @@ class RiskNode:
         ledger_reader: LedgerReader,
         account_id: str,
         limits_path: Path = _DEFAULT_LIMITS_PATH,
+        mode: LadderMode | None = None,
+        account_state_reader: AccountStateReader | None = None,
+        live_fill_stats: Callable[[], tuple[int, Decimal]] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         activity_root: Path | None = None,
     ) -> None:
+        # The three ladder inputs back the OPTIONAL per_trade_max_loss check:
+        # ``mode`` is the explicit paper/live rung selector (the node cannot
+        # infer the venue -- LedgerReader carries none); ``account_state_reader``
+        # supplies the equity the %-of-equity cap needs; ``live_fill_stats`` is
+        # the READ-ONLY (fill_count, cumulative_net) counter the live rung's
+        # escalation requires. Each is demanded only when the check is enabled;
+        # a missing one then fails closed (RiskError), never a silent skip.
         self._ledger = ledger_reader
         self._account_id = account_id
         self._limits_path = limits_path
+        self._mode = mode
+        self._account_state = account_state_reader
+        self._live_fill_stats = live_fill_stats
         self._clock = clock
         self._activity_root = activity_root
 
@@ -197,6 +232,29 @@ class RiskNode:
                     )
                 evaluator = getattr(self, f"_check_{name}")
                 evaluator(sized, strategy_id=strategy_id, cfg=cfg, inputs=inputs)
+                checks[name] = "pass"
+
+            # Optional ladder checks (staged 2026-07-30): evaluated only when
+            # present in the yaml so pre-ladder limits files keep today's
+            # semantics; absence is recorded, never silently dropped.
+            for name in _OPTIONAL_CHECKS:
+                cfg = limits["checks"].get(name)
+                if cfg is None:
+                    checks[name] = "absent-not-staged"
+                    warnings.append(f"{name} not staged in risk_limits.yaml (pre-ladder file)")
+                    continue
+                if not cfg["enabled"]:
+                    checks[name] = "skipped-disabled"
+                    warnings.append(f"{name} disabled by operator config")
+                    continue
+                if name in _OPTIONAL_NO_DATA_SOURCE:
+                    raise RiskError(
+                        f"{name} is enabled but has no data source: the L5 v1 schema "
+                        "has no open-position max-loss surface to aggregate heat or "
+                        "committed buying power from; fail closed. Disable it or "
+                        "land a data source first."
+                    )
+                self._check_per_trade_max_loss(sized, cfg=cfg, limits=limits, inputs=inputs)
                 checks[name] = "pass"
         except RiskRejected as rejected:
             self._log(
@@ -368,6 +426,99 @@ class RiskNode:
                 limit=str(max_working),
             )
 
+    def _check_per_trade_max_loss(
+        self,
+        sized: OrderSpec,
+        *,
+        cfg: dict[str, Any],
+        limits: dict[str, Any],
+        inputs: dict[str, Any],
+    ) -> None:
+        """BACKSTOP for the operator's per-trade max-loss ladder (D17 reject arm).
+
+        L2 is the ENFORCING layer (the ladder is a package-count ceiling
+        there); this check re-derives the same bound independently and rejects
+        any order whose per-package max loss x package count exceeds the
+        active rung's % of equity -- so a mis-wired or bypassed L2 can never
+        route past the operator's pre-committed loss. Risk-reducing orders
+        (every leg ``*_TO_CLOSE``) are exempt: the kill arm's exits route
+        through this node and trapping the risk-reducing direction would be
+        worse than the overweight (same doctrine as position_limits).
+        Everything the check cannot POSITIVELY evaluate fails closed.
+        """
+        try:
+            ladder = parse_ladder(limits)
+        except SizingError as exc:
+            raise RiskError(f"per_trade_max_loss: malformed ladder block: {exc}") from exc
+        if ladder is None:
+            raise RiskError(
+                "per_trade_max_loss is enabled but risk_limits.yaml stages no "
+                "per_trade_max_loss_ladder block (fail closed)"
+            )
+        if all(leg.action.endswith("_TO_CLOSE") for leg in sized.legs):
+            inputs["per_trade_max_loss"] = "exempt-risk-reducing"
+            return
+        if self._mode is None:
+            raise RiskError(
+                "per_trade_max_loss is enabled but the risk node was given no "
+                "paper/live mode -- the node cannot know the venue on its own "
+                "and refuses to guess a ladder rung (fail closed)"
+            )
+        fill_count: int | None = None
+        cumulative_net: Decimal | None = None
+        if self._mode == "live":
+            if self._live_fill_stats is None:
+                raise RiskError(
+                    "per_trade_max_loss live rung requires the read-only fills "
+                    "counter and none was wired (fail closed)"
+                )
+            try:
+                fill_count, cumulative_net = self._live_fill_stats()
+            except Exception as exc:
+                raise RiskError(f"live fills counter read failed: {exc} (fail closed)") from exc
+        try:
+            pct = resolve_cap_pct(
+                ladder,
+                self._mode,
+                live_fill_count=fill_count,
+                live_cumulative_net=cumulative_net,
+            )
+        except SizingError as exc:
+            raise RiskError(f"per_trade_max_loss: {exc}") from exc
+        if self._account_state is None:
+            raise RiskError(
+                "per_trade_max_loss is enabled but no account-state reader was "
+                "wired; the cap is a % of equity and cannot be evaluated "
+                "(fail closed)"
+            )
+        try:
+            equity = self._account_state.snapshot().equity
+        except Exception as exc:
+            raise RiskError(f"per_trade_max_loss: equity read failed: {exc} (fail closed)") from exc
+        if equity <= 0:
+            raise RiskError(f"per_trade_max_loss needs positive equity, got {equity} (fail closed)")
+        try:
+            per_package = package_max_loss(sized)
+        except SizingError as exc:
+            raise RiskError(
+                f"per_trade_max_loss cannot bound this structure: {exc} (fail closed)"
+            ) from exc
+        packages = order_package_count(sized.legs)
+        total = per_package * Decimal(packages)
+        cap = pct * equity
+        inputs["per_trade_max_loss_mode"] = self._mode
+        inputs["per_trade_max_loss_cap"] = str(cap)
+        inputs["per_trade_max_loss_observed"] = str(total)
+        if fill_count is not None:
+            inputs["per_trade_max_loss_live_fills"] = fill_count
+        if total > cap:
+            raise RiskRejected(
+                check="per_trade_max_loss",
+                reason=f"order max loss exceeds the {self._mode} ladder rung ({pct} x equity)",
+                observed=str(total),
+                limit=str(cap),
+            )
+
     # -- on-disk config -------------------------------------------------------
     def _load_limits(self) -> dict[str, Any]:
         """Parse + validate ``risk_limits.yaml``. Every defect is a RiskError."""
@@ -393,7 +544,7 @@ class RiskNode:
         checks = raw.get("checks")
         if not isinstance(checks, dict):
             raise RiskError("risk_limits.yaml missing required 'checks:' mapping")
-        unknown = sorted(set(checks) - set(_CHECKS))
+        unknown = sorted(set(checks) - set(_CHECKS) - set(_OPTIONAL_CHECKS))
         if unknown:
             raise RiskError(
                 f"risk_limits.yaml has unknown check(s) {unknown} -- a typo'd check "
@@ -401,6 +552,16 @@ class RiskNode:
             )
         for name in _CHECKS:
             block = checks.get(name)
+            if not isinstance(block, dict):
+                raise RiskError(f"risk_limits.yaml checks.{name} must be a mapping")
+            if not isinstance(block.get("enabled"), bool):
+                raise RiskError(f"risk_limits.yaml checks.{name}.enabled must be a boolean")
+        # Optional (ladder-era) checks: may be absent from pre-ladder files,
+        # but a PRESENT block must be well-formed.
+        for name in _OPTIONAL_CHECKS:
+            block = checks.get(name)
+            if block is None:
+                continue
             if not isinstance(block, dict):
                 raise RiskError(f"risk_limits.yaml checks.{name} must be a mapping")
             if not isinstance(block.get("enabled"), bool):

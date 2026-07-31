@@ -478,13 +478,22 @@ def main(argv: list[str] | None = None, *, adapter: AlpacaAdapter | None = None)
     elif account is None:
         account = "SHADOW"
 
+    account_reader = _CycleAccountReader(
+        account,
+        db_path=db_path,
+        fixture_path=args.account_fixture,
+        activity_root=args.activity_root,
+    )
+    # Ladder mode: this driver is definitionally the PAPER path -- it routes
+    # exclusively to the Alpaca paper venue (paper-endpoint hard-assert in the
+    # adapter) and _ROUTABLE_TIERS contains no live tier -- so the per-trade
+    # max-loss rung is "paper" ("paper runs the full 5% profile from day one",
+    # risk_limits.yaml header). No live fills counter is wired: paper mode
+    # never consults it, and a mis-set live mode without one fails closed.
     sizing_node = SizingNode(
-        account_state_reader=_CycleAccountReader(
-            account,
-            db_path=db_path,
-            fixture_path=args.account_fixture,
-            activity_root=args.activity_root,
-        ),
+        account_state_reader=account_reader,
+        limits_path=args.limits,
+        mode="paper",
         clock=lambda: as_of,
         activity_root=args.activity_root,
     )
@@ -492,6 +501,8 @@ def main(argv: list[str] | None = None, *, adapter: AlpacaAdapter | None = None)
         ledger_reader=ReconciliationReader(db_path),
         account_id=account,
         limits_path=args.limits,
+        mode="paper",
+        account_state_reader=account_reader,
         clock=lambda: as_of,
         activity_root=args.activity_root,
     )

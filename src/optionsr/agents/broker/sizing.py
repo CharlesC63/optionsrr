@@ -18,10 +18,22 @@ Three canonical rules ship in v1 (``HypothesisSpec.params.sizing_rule``):
 * ``fixed_notional``  -- size to ``params['target_notional']`` dollars (equity
   path uses ``params['spot_price']``; options path uses ``abs(limit_price)*100``).
 * ``kelly_capped``    -- ``fraction = min(mean/var, kelly_cap)`` against current
-  equity, then the ``fixed_notional`` math. ``mean``/``var`` are read from the
-  strategy's pre-registered ``edge_stats.json``; a missing file is a
-  :class:`SizingError`, never a silent default. The cap defaults to one-quarter
-  Kelly (Lopez de Prado, AFML §10.3).
+  equity as a per-trade RISK budget, sized on the MAX-LOSS basis: packages =
+  ``budget // package_max_loss`` (``max_loss.package_max_loss``), never premium
+  notional -- the premium basis understated credit-spread risk by width/credit
+  (the defect named in the risk_limits.yaml header NOTE, closed 2026-07-30).
+  ``mean``/``var`` are read from the strategy's pre-registered
+  ``edge_stats.json``; a missing file is a :class:`SizingError`, never a silent
+  default. The cap defaults to one-quarter Kelly (Lopez de Prado, AFML §10.3).
+
+When constructed with ``limits_path`` (the paper-cycle driver wires the
+operator's ``risk_limits.yaml``), the operator's per-trade max-loss ladder is
+applied AFTER the rule sizes, as a CEILING on package count: ladder-% x
+snapshot equity, the % resolved by explicit paper/live ``mode`` (the node has
+no venue knowledge of its own -- a staged ladder with no mode fails closed,
+and the live rung additionally requires a read-only fills counter). The
+``fixed_contracts`` / ``fixed_notional`` rule maths are untouched (canary
+invariant); the ceiling only ever clamps DOWN or fails closed.
 
 Out of scope for v1 (named so reviewers don't ask): vol-targeting,
 drawdown-throttled sizing, gamma-budgeting -- each its own future PR/sub-LOCK.
@@ -45,6 +57,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from optionsr.agents.broker.account_state import AccountSnapshot, AccountStateReader
 from optionsr.agents.broker.errors import SizingError
+from optionsr.agents.broker.max_loss import (
+    LadderConfig,
+    LadderMode,
+    package_max_loss,
+    parse_ladder,
+    resolve_cap_pct,
+)
 from optionsr.agents.broker.sizing_rules import (
     SizingOutcome,
     apply_kelly_cap,
@@ -104,12 +123,26 @@ class SizingNode:
         account_state_reader: AccountStateReader,
         rules_path: Path = _DEFAULT_RULES_PATH,
         edge_stats_root: Path = _DEFAULT_EDGE_STATS_ROOT,
+        limits_path: Path | None = None,
+        mode: LadderMode | None = None,
+        live_fill_stats: Callable[[], tuple[int, Decimal]] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         activity_root: Path | None = None,
     ) -> None:
+        # limits_path wires the operator's per-trade max-loss ladder
+        # (risk_limits.yaml ``per_trade_max_loss_ladder``) as a post-rule
+        # package-count ceiling; None (the default) leaves the rules exactly
+        # as shipped. ``mode`` is the explicit paper/live rung selector -- the
+        # node cannot infer the venue (AccountSnapshot carries none), so a
+        # staged ladder with mode=None fails closed. ``live_fill_stats`` is
+        # the READ-ONLY (fill_count, cumulative_net) counter the live rung's
+        # 50-fill escalation requires; it is never consulted in paper mode.
         self._reader = account_state_reader
         self._rules_path = rules_path
         self._edge_stats_root = edge_stats_root
+        self._limits_path = limits_path
+        self._mode = mode
+        self._live_fill_stats = live_fill_stats
         self._clock = clock
         self._activity_root = activity_root
 
@@ -143,9 +176,13 @@ class SizingNode:
         elif rule == "fixed_notional":
             outcome, inputs = self._fixed_notional(ratios, unsized, is_option, params)
         else:  # kelly_capped
-            outcome, inputs = self._kelly_capped(
-                ratios, unsized, is_option, params, snapshot, strategy_id
-            )
+            outcome, inputs = self._kelly_capped(ratios, unsized, params, snapshot, strategy_id)
+
+        # Operator per-trade max-loss ladder: a post-rule CEILING, wired only
+        # when the caller supplies limits_path (the paper-cycle driver does).
+        if self._limits_path is not None:
+            outcome, ladder_inputs = self._apply_ladder_cap(unsized, ratios, outcome, snapshot)
+            inputs["ladder"] = ladder_inputs
 
         sized_order = self._rebuild(unsized, outcome.quantities)
         result = SizingResult(
@@ -198,11 +235,22 @@ class SizingNode:
         self,
         ratios: tuple[int, ...],
         unsized: OrderSpec,
-        is_option: bool,
         params: dict[str, Any],
         snapshot: AccountSnapshot,
         strategy_id: str,
     ) -> tuple[SizingOutcome, dict[str, Any]]:
+        """Kelly sizing on the MAX-LOSS basis (risk_limits.yaml header NOTE).
+
+        ``fraction x equity`` is a per-trade RISK budget, so it divides by the
+        package's max loss, not its premium notional. The premium basis
+        understated defined-risk credit spreads by width/credit (a $2.00
+        credit on a $100-wide vertical risks $9,800/package, not $200 -- a
+        49x understatement); structures :func:`package_max_loss` cannot bound
+        (equity legs, net-short packages) now fail loud instead of sizing on
+        a fictional exposure. The floor-to-one-with-warning behaviour mirrors
+        ``size_fixed_notional`` (the ladder ceiling, when wired, still bounds
+        the floored package).
+        """
         mean, var = self._load_edge_stats(strategy_id)
         raw = kelly_fraction(mean, var)
         try:
@@ -212,28 +260,136 @@ class SizingNode:
                 f"params['kelly_cap'] is not a number: {params.get('kelly_cap')!r}"
             ) from exc
         applied = apply_kelly_cap(raw, cap)
-        target = Decimal(str(applied)) * snapshot.equity
-        spot = _optional_decimal(params, "spot_price")
-        outcome = size_fixed_notional(
-            ratios,
-            target_notional=target,
-            is_option=is_option,
-            limit_price=unsized.limit_price,
-            spot_price=spot,
+        budget = Decimal(str(applied)) * snapshot.equity
+        if budget <= 0:
+            raise SizingError(f"kelly_capped requires a positive risk budget, got {budget}")
+        per_package = package_max_loss(unsized)
+        base = int(budget // per_package)
+        warnings: list[str] = []
+        if base == 0:
+            base = 1
+            warnings.append(
+                "kelly_capped: risk budget below one package's max loss; floored "
+                "base count to 1 to avoid dropping the order"
+            )
+        outcome = SizingOutcome(
+            quantities=tuple(base * r for r in ratios),
+            package_count=base,
+            warnings=tuple(warnings),
         )
         inputs: dict[str, Any] = {
             "kelly_fraction": raw,
             "kelly_cap": cap,
             "applied_fraction": applied,
             "equity": snapshot.equity,
-            "target_notional": target,
-            "is_option": is_option,
+            "target_notional": budget,  # the risk budget (max-loss basis)
+            "basis": "max_loss_per_package",
+            "package_max_loss": per_package,
         }
-        if is_option:
-            inputs["limit_price"] = unsized.limit_price
-        else:
-            inputs["spot_price"] = spot
         return outcome, inputs
+
+    # -- operator per-trade max-loss ladder (risk_limits.yaml) ---------------
+    def _apply_ladder_cap(
+        self,
+        unsized: OrderSpec,
+        ratios: tuple[int, ...],
+        outcome: SizingOutcome,
+        snapshot: AccountSnapshot,
+    ) -> tuple[SizingOutcome, dict[str, Any]]:
+        """Clamp package count to the operator's per-trade max-loss cap.
+
+        The cap is ladder-% x snapshot equity, the % resolved by explicit
+        paper/live mode (paper runs the full profile from day one; the live
+        rung escalates only on the read-only fills counter's evidence). A
+        limits file staging no ladder block is a pre-ladder config: no ceiling
+        exists there, exactly as before the block shipped. Every ambiguity
+        with a staged ladder fails closed: no mode, a live rung without a
+        counter, an unboundable structure, non-positive equity, or a single
+        package whose max loss already exceeds the cap. Risk-reducing orders
+        (every leg ``*_TO_CLOSE``) are exempt -- capping the exit direction
+        would trap positions (cf. the risk_rules worst-case doctrine).
+        """
+        ladder = self._load_ladder()
+        if ladder is None:
+            return outcome, {"status": "absent-not-staged"}
+        if all(leg.action.endswith("_TO_CLOSE") for leg in unsized.legs):
+            return outcome, {"status": "exempt-risk-reducing"}
+        if self._mode is None:
+            raise SizingError(
+                "per_trade_max_loss_ladder is staged but the sizing node was "
+                "given no paper/live mode; the node cannot know the venue on "
+                "its own and refuses to guess a rung (fail closed)"
+            )
+        fill_count: int | None = None
+        cumulative_net: Decimal | None = None
+        if self._mode == "live":
+            if self._live_fill_stats is None:
+                raise SizingError(
+                    "live ladder rung requires the read-only fills counter and "
+                    "none was wired (fail closed)"
+                )
+            try:
+                fill_count, cumulative_net = self._live_fill_stats()
+            except Exception as exc:
+                raise SizingError(f"live fills counter read failed: {exc} (fail closed)") from exc
+        pct = resolve_cap_pct(
+            ladder,
+            self._mode,
+            live_fill_count=fill_count,
+            live_cumulative_net=cumulative_net,
+        )
+        if snapshot.equity <= 0:
+            raise SizingError(
+                f"ladder cap needs positive equity, got {snapshot.equity} (fail closed)"
+            )
+        cap_dollars = pct * snapshot.equity
+        per_package = package_max_loss(unsized)
+        ceiling = int(cap_dollars // per_package)
+        if ceiling < 1:
+            raise SizingError(
+                f"one package's max loss {per_package} exceeds the per-trade "
+                f"ladder cap {cap_dollars} ({pct} x equity {snapshot.equity}); "
+                "cannot size this order within the operator's pre-committed loss"
+            )
+        ladder_inputs: dict[str, Any] = {
+            "status": "applied",
+            "mode": self._mode,
+            "cap_pct": pct,
+            "cap_dollars": cap_dollars,
+            "package_max_loss": per_package,
+            "package_ceiling": ceiling,
+        }
+        if fill_count is not None:
+            ladder_inputs["live_fill_count"] = fill_count
+            ladder_inputs["live_cumulative_net"] = cumulative_net
+        if outcome.package_count <= ceiling:
+            return outcome, ladder_inputs
+        clamped = SizingOutcome(
+            quantities=tuple(ceiling * r for r in ratios),
+            package_count=ceiling,
+            warnings=(
+                *outcome.warnings,
+                "per-trade max-loss ladder clamped package count "
+                f"{outcome.package_count} -> {ceiling}",
+            ),
+        )
+        return clamped, ladder_inputs
+
+    def _load_ladder(self) -> LadderConfig | None:
+        """Load + parse the ladder block; wired-but-unreadable fails closed."""
+        assert self._limits_path is not None  # guarded by the caller
+        path = (
+            self._limits_path if self._limits_path.is_absolute() else _REPO_ROOT / self._limits_path
+        )
+        if not path.is_file():
+            raise SizingError(f"risk_limits.yaml not found at {path} (ladder wired; fail closed)")
+        try:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise SizingError(f"risk_limits.yaml at {path} is not valid YAML") from exc
+        if not isinstance(doc, dict):
+            raise SizingError(f"risk_limits.yaml at {path} is not a mapping")
+        return parse_ladder(doc)
 
     # -- on-disk inputs -----------------------------------------------------
     def _load_edge_stats(self, strategy_id: str) -> tuple[float, float]:
