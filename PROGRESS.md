@@ -12729,3 +12729,14 @@ correct the thesis?). Pre-existing flags: tests/strategies/
 test_strategy_005_extractors.py references an absent package (parked from the
 main suite); eod_backtester_greenlight still references the retired
 strategy_005 package (import-dead legacy, future excision decision).
+
+### SESSION-25 addendum 7 — SHADOW DAY 2 CLEAN (2026-07-31)
+
+Cycle cycle-20260731T044831: L1 pass -> L2 sized 1-lot fixed_contracts ->
+L3 ALL PASS including the NEW per_trade_max_loss backstop (first live-shadow
+validation of the 165e28d ladder change; staged total_heat/
+buying_power_allocation correctly skipped-disabled) -> routed=false, summary
+clean:true, exit 0. Evidence optionsr_logs/runtime/shadow/2026-07-31.jsonl.
+Clock: 2/10 clean days. Operator clarified the Monster-MOMO EMA8 filter
+(catalog thesis correct; deck includes a TOS-style EMA component) — encoding
+in flight.
