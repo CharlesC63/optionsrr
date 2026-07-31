@@ -12648,3 +12648,34 @@ spend $179.14/300. Quarantine file COMMITTED
 (llm_spend_ledger.EXCISED-20260730.jsonl, 756 rows) + filled record in
 SPEND_LEDGER_EXCISION_RECORD_2026-07-30.md; gitignored pre-excision backup on
 disk. S3 mirror reconciles at next persist push (loop HARD-PAUSED).
+
+### SESSION-25 addendum 5 — operator items: PR #166 closed, GEN artifacts removed, MOMO unblocked-pending-upload, D4.5 determination packet drafted
+
+- PR #166 CLOSED with rationale (no recurring bars top-up exists — no launchd
+  job, LOCK-048 operator-run ingress only; branch merge-conflicted; re-author
+  ~1 day from the PR description when a recurring cadence starts).
+- 7 GEN campaign artifacts DELETED per operator ruling (test run, incomplete
+  data; trials already vacated by LOCK-052; only _staging drafts reference the
+  IDs). memo_charts/ left untracked pending operator call.
+- Monster-MOMO: blocker confirmed = operator ThinkScript upload
+  (sleeves/H1/__init__.py:5-6); questionnaire delivered (script + entry/exit/
+  structure menu/timeframes/frequency); encoding is days once supplied.
+- D4.5: 8-agent workflow (4 readers incl. TARGET_ARCHITECTURE.md from tranche2
+  bundles + architect + 2 adversarial critics + finalize) produced
+  optionsr_logs/memos/D45_DETERMINATION_PACKET_2026-07-30.md — the proposed
+  determination: gate question -> "can this position, at this size, hurt me
+  more than I have pre-committed to lose?"; deterministic survivability hard
+  bar (number-free predicate, values [OPERATOR-SET] in config/survivability.yaml);
+  four metrics demoted to a fixed-slot tournament ranking + a two-leg
+  Sharpe/DSR EVIDENCED qualifier; multiplicity re-sited; ratification =
+  LOCK-053 (or LOCK-052 am-001) staged->operator-filled->squash-merged, with
+  preconditions P1-P4. Binds NOTHING until the operator acts (D4.5 register
+  stays open). Migration steps queued BEHIND D5 (1) economics screen and
+  (2) condor cost fix.
+- VERIFICATION FINDINGS (packet header): (a) the condor cost fix is NOT landed
+  contrary to prior reports — iron_condor_sim.py:308 still cost_bps=5.0,
+  campaign_runner.py:1427-1432 keeps the back-compat signature; D5 priority 2
+  is OPEN; every condor Sharpe/DSR on disk remains priced on the 37-220x
+  defect. (b) risk_limits.yaml's 3->5% ladder is header PROSE only — enforced
+  checks: block has static caps; ladder keys + max-loss (not premium-notional)
+  sizing remain build items.
