@@ -12754,3 +12754,41 @@ tests/dashboard 764 passed; full collection 5198 tests, zero import errors.
 Monster-MOMO system encoding still awaits: exit policy, structure menu, DTE
 band, frequency/universe, and whether Momentum Reversal participates (exit
 trigger vs meta-label feature only).
+
+### SESSION-25 addendum 9 — B2 ECONOMICS SCREEN built, merged, FULL DISCLOSED RUN LAUNCHED
+
+55bb246 (pushed): src/optionsr/research_screens/economics_screen.py + driver +
+rail tests. Report-only, zero-charge (structural AST rail, reviewer-proven
+non-vacuous), local-mirror-only (zero network; production load_chain S3-404
+path unreachable), discovery-window-only (resolve_windows(env={}) =
+2016-07-05..2023-02-15 embedded as provenance; expiry-crossers dropped+
+counted). Three friction overlays: LOCK-005 cost_dollars | empirical summed
+half-spread at traded legs | published ORATS width schedule 0.75/0.56 with
+the 2-leg [0.56,0.75] BRACKET (never interpolated; the handoff's "53%" is
+PROVENANCE-FAILED — nearest real figure is 56% four-leg per the Nasdaq/ORATS
+methodology audit — documented in-module, unused). Review MERGE; 3 minors
+recorded: (1) crossers priced-then-dropped read post-window settlement BARS
+(values discarded, never in outputs); (2) zero-charge rail is per-file AST
+(transitive-import hardening = cheap follow-up); (3) pre-existing worktree-
+environmental test failure. Builder's safety-classifier was unavailable
+(harness note) — mitigated: reviewer independently re-executed pilot/math/
+rail proofs AND this session re-ran the 25-ticker pilot from main checkout
+(1,439 events, byte-consistent with reviewer's).
+
+PILOT HEADLINE (POPULATION: 300-ticker sample, seed 20260731, 80 monthly
+unconditional entries, 18,126 events): every structure's mean gross NEGATIVE
+on unconditional entries (as expected — no signal); credit structures show
+positive-median/negative-mean short-premium skew; quote-derived friction runs
+3-8x the LOCK-005 charge and 16-69% of mean |gross| by structure — condor
+n=457: gross mean -61.65, LOCK-005 $18.86 (fs .080), empirical $40.68 (.172).
+
+FULL RUN launched (disclosed, main checkout, all mirror tickers, ~70-90 min)
+-> optionsr_logs/reports/ECON_SCREEN_2026-07-31/. Distribution memo for the
+operator follows completion.
+
+OPERATOR FLAGS from scouting: QueryLake.strikes() is a DEAD PATH (LOCK-045
+declares it the mandatory read path; its S3 layout is four-probed absent;
+real reads go via orats_lake) — needs disposition. Strikes-only window
+binding (2007+, +9.5y discovery) available as operator choice (needs
+pre-2016 settlement source). CLAUDE.md condor-defect text stale post-ccc381f
+(operator-only file).
