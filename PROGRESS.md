@@ -12740,3 +12740,17 @@ clean:true, exit 0. Evidence optionsr_logs/runtime/shadow/2026-07-31.jsonl.
 Clock: 2/10 clean days. Operator clarified the Monster-MOMO EMA8 filter
 (catalog thesis correct; deck includes a TOS-style EMA component) — encoding
 in flight.
+
+### SESSION-25 addendum 8 — MovAvgExponential landed (Monster-MOMO EMA8 filter encoded)
+
+b7c2499: clean-room tos MovAvgExponential (length=8 = the operator-confirmed
+deck constant; metadata ema/rising/falling/above/above_rising — the deck
+entry filter), registered in ALL_INDICATORS (13->14) under the truncation/
+intraday/output-pin CI suites; composition test proves continuation-buy AND
+above-rising-EMA8 expressible; originals provenance addendum + manifest
+re-pin per protocol; indicator catalog reconciled 14/232. Review: MERGE (one
+doc-only minor re length=1 degenerate case). Suites: tests/indicators +
+tests/dashboard 764 passed; full collection 5198 tests, zero import errors.
+Monster-MOMO system encoding still awaits: exit policy, structure menu, DTE
+band, frequency/universe, and whether Momentum Reversal participates (exit
+trigger vs meta-label feature only).
