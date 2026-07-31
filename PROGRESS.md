@@ -12679,3 +12679,53 @@ disk. S3 mirror reconciles at next persist push (loop HARD-PAUSED).
   defect. (b) risk_limits.yaml's 3->5% ladder is header PROSE only — enforced
   checks: block has static caps; ladder keys + max-loss (not premium-notional)
   sizing remain build items.
+
+### SESSION-25 addendum 6 — batch 2 LANDED: condor cost fix, risk ladder enforced, Monster-MOMO source mapped
+
+Workflow wf_918d2006-c4b (3 builders -> 3 adversarial reviewers -> 1 fix).
+Main 83076b8 -> 289be5c, full bare suite 5167 passed / 0 failed, PUSHED.
+
+- ccc381f CONDOR COST FIX (doctrine priority 2 CLOSED): cost_bps proxy retired
+  everywhere on the condor path; four per-leg entry costs via the shared
+  CostModel (sells at short bids, buys at wing asks, entry-only), mirroring
+  put_credit_vertical; spread_stress/payoff_transport moved off the
+  bps_of_credit basis; regression test pins cost independent of credit.
+  Measured on the ratified schedule: representative small-credit 1-lot condor
+  $0.051 (old) -> $23.95 mid_cap / $7.95 SPY. Remaining repo cost_bps hits are
+  the SEPARATE D4.5 ship-rule bps-on-returns mechanism (operator config,
+  untouched) + one provenance string in the ratified vacation ruling.
+  Review: FIX (stale eod_backtester_greenlight call site) -> fixed, reviewer
+  re-ran 1514 tests green.
+- 165e28d RISK LADDER + MAX-LOSS SIZING: new max_loss.py package_max_loss();
+  kelly_capped sizes fraction*equity / per-package MAX LOSS (pinned defect
+  case: 2 packages vs premium-basis 125); risk_limits.yaml gains the
+  machine-readable ladder block transcribing the operator's 8f18c12 header
+  prose verbatim (paper 5%; live 3%->5% @50 fills + positive cum net; heat
+  20% / BP 60% / reserve 40% STAGED enabled:false fail-closed; positions cap 6
+  = max of the 4-6 band, staged unwired); L2 ladder ceiling + L3 backstop
+  (risk-reducing *_TO_CLOSE exempt); explicit paper/live mode input; fills
+  counter read-only + tier-scoped (canary fills can NEVER escalate the live
+  rung). Reviewer diffed every value word-by-word vs 8f18c12 and re-ran the
+  end-to-end shadow cycle CLEAN against the shipped yaml — canary path
+  byte-identical. Minors recorded: kelly equity(spot_price) path now fails
+  loud (SizingError) on unboundable structures — options-only fund, no user
+  of that path; positions cap staged unwired (no open-position surface yet).
+- 289be5c MONSTER-MOMO SOURCE MAPPED: premise corrected by verification — the
+  operator's 2026-07-30 upload is BYTE-IDENTICAL to the 2026-06-03 sha-pinned
+  §4/§5 originals, and clean-rooms exist since PR #105 (tos
+  MomentumContinuation/MomentumReversal, truncation-CI covered). What was
+  missing was the deck MAPPING: provenance addendum appended (manifest sha
+  updated per protocol), catalog/H1 blocker flipped to source-received.
+  One substantive change per spec: continuation {-1,0,+1} tie-break now emits
+  0 + both_fired flag (proven no-op on the canonical 900-bar pin frame; the
+  adjudicated 0DTE artifacts were produced under the old tie-break and NOT
+  re-adjudicated; sleeves/A features import the LEGACY indicator, untouched).
+
+OPERATOR ANSWERS STILL NEEDED for the Monster-MOMO SYSTEM encoding (H1
+subpackage not created): exit policy, structure menu, DTE band, expected
+frequency/universe — and the EMA8 discrepancy: catalog thesis says "above
+rising EMA8" but the deck study has no EMA8 term (further deck component, or
+correct the thesis?). Pre-existing flags: tests/strategies/
+test_strategy_005_extractors.py references an absent package (parked from the
+main suite); eod_backtester_greenlight still references the retired
+strategy_005 package (import-dead legacy, future excision decision).
