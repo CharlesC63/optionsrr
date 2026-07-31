@@ -1,4 +1,4 @@
-# Indicator Catalog — clean-room layer `optionsr.indicators.tos` (13 indicators, 225 sub-parts)
+# Indicator Catalog — clean-room layer `optionsr.indicators.tos` (14 indicators, 232 sub-parts)
 
 > **Rebuilt 2026-06-03 (PR-Indicator-Fresh-Rebuild).** This catalog is written
 > **FROM the verbatim ThinkScript originals** in
@@ -14,14 +14,14 @@
 > imports them. `B3Ensemble` is **excluded** by operator directive ("forget
 > about b3"). DAILY aggregation branches are canonical throughout.
 
-## The 13 clean-room indicators
+## The 14 clean-room indicators
 
 | # | Class (`optionsr.indicators.tos`) | Original (line range in originals file) | Sub-parts | Primary `values` |
 |---|---|---|---:|---|
 | 1 | `SqueezeUltra` | Squeeze Ultra (27–110) | 21 | `histogram` (TTM Inertia momentum) |
 | 2 | `ReadyAimFire` | Ready Aim Fire (112–186) | 18 | `fire` ∈ {−3, 0, +3} |
 | 3 | `QuantPivots` | Quant Pivots (188–338) | 16 | `signal` (above-H2 / below-L2) |
-| 4 | `MomentumContinuation` | Momentum Continuation (340–376) | 15 | `signal` ∈ {−1, 0, +1} |
+| 4 | `MomentumContinuation` | Momentum Continuation (340–376) | 16 | `signal` ∈ {−1, 0, +1} |
 | 5 | `MomentumReversal` | Momentum Reversal (378–408) | 14 | `signal` ∈ {−1, 0, +1} |
 | 6 | `TenXBars` | 10x Bar (410–442) | 12 | `signal` (green/yellow/red) |
 | 7 | `HolbLohb` | HOLB LOHB V2 (444–471) | 15 | `signal` ∈ {−1, 0, +1} |
@@ -31,10 +31,13 @@
 | 11 | `TrueMomentumScore` | True Momentum Score (816–1418) | 38 | `score` |
 | 12 | `HiLoElite` | HiLo Elite (1419–2142) | 16 | `slow_d` band state |
 | 13 | `EmaFibStack` | StackedEMAs (NOT uploaded — canonical spec) | 14 | `state` ∈ {−1, 0, +1} |
+| 14 | `MovAvgExponential` | TOS **built-in** (no script block — `ExpAverage` semantics via `_primitives.ema`; Monster-MOMO deck constant `length=8`, operator-confirmed 2026-07-31) | 6 | `ema` (EMA of close) |
 
-**Total: 225 numeric sub-parts** (every meaningful internal state is exposed as
+**Total: 232 numeric sub-parts** (every meaningful internal state is exposed as
 a named numeric metadata series — the new feature surface; count corrected
-224→225 by the 2026-06-09 import audit, `TrueMomentumScore` 37→38). Run
+224→225 by the 2026-06-09 import audit, `TrueMomentumScore` 37→38; 225→226 by
+the 2026-07-30 `both_fired` addition to `MomentumContinuation` 15→16; 226→232
+by the 2026-07-31 `MovAvgExponential` addition). Run
 `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.tos import ALL_INDICATORS"`.
 
 ## TOS primitives (`optionsr.indicators.tos._primitives`)
@@ -218,7 +221,7 @@ NetPnL −1.09%), SGE-A2C (own IS WR 52.4% "trained, not predictive" → OOS 33.
 TOF (strike walls marked `[SYN]` = synthetic). Concepts get transparent
 plainly-named equivalents later from real UW/ORATS data — never claimed as clones.
 
-## Intraday branches for the 13 `tos` indicators
+## Intraday branches for the 14 `tos` indicators
 
 The `tos` layer is parameterised for 5-min/15-min use **with no formula changes**:
 `SqueezeUltraParams.intraday()` gives the original's intraday `Length = 13`
@@ -227,7 +230,7 @@ params, **those daily params apply per-bar on intraday data**. The aggregation-
 gated HiLo Elite OB/OS tables and True-Momentum/Score HTF+L1/L2 tables remain
 canonical DAILY/WEEK (per the fresh-rebuild design); their per-aggregation tables
 are recorded in `ORIGINALS_thinkscript.md` and left un-activated to preserve "no
-formula changes". `tests/indicators/tos/test_intraday_branches.py` proves all 13
+formula changes". `tests/indicators/tos/test_intraday_branches.py` proves all 14
 run + stay truncation-invariant on 5-min/15-min `DatetimeIndex` frames and that
 `iso_week_id` / True-Momentum weekly cadence / Quant-Pivots completed-week stats
 behave correctly on intraday timestamps.

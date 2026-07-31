@@ -24,6 +24,10 @@ from optionsr.indicators.tos.momentum_reversal import (
     MomentumReversal,
     MomentumReversalParams,
 )
+from optionsr.indicators.tos.mov_avg_exponential import (
+    MovAvgExponential,
+    MovAvgExponentialParams,
+)
 from optionsr.indicators.tos.quant_pivots import QuantPivots, QuantPivotsParams
 from optionsr.indicators.tos.ready_aim_fire import ReadyAimFire, ReadyAimFireParams
 from optionsr.indicators.tos.sam_cloud import SamCloud, SamCloudParams
@@ -36,7 +40,9 @@ from optionsr.indicators.tos.true_momentum_score import (
     TrueMomentumScoreParams,
 )
 
-# The 13 canonical clean-room indicator classes (B3Ensemble excluded by directive).
+# The 14 canonical clean-room indicator classes (B3Ensemble excluded by directive).
+# MovAvgExponential added 2026-07-31 (operator-confirmed Monster-MOMO EMA8 chart
+# component — see mov_avg_exponential.py provenance docstring).
 ALL_INDICATORS: tuple[type[Indicator], ...] = (
     SqueezeUltra,
     ReadyAimFire,
@@ -51,6 +57,7 @@ ALL_INDICATORS: tuple[type[Indicator], ...] = (
     TrueMomentumScore,
     HiLoElite,
     EmaFibStack,
+    MovAvgExponential,
 )
 
 __all__ = [
@@ -67,6 +74,8 @@ __all__ = [
     "MomentumContinuationParams",
     "MomentumReversal",
     "MomentumReversalParams",
+    "MovAvgExponential",
+    "MovAvgExponentialParams",
     "QuantPivots",
     "QuantPivotsParams",
     "ReadyAimFire",

@@ -2,5 +2,5 @@
 # Verified by tests/indicators/test_originals_integrity.py (required pytest check).
 # To legitimately update an original: replace the file AND this line in the same commit.
 7839e26b9ce0f716307a8741d27fac41b52e4e129b8a79834d24327972900291  ORIGINALS_simplertrading.md
-e3d52111a251c24ad2b43a31dc7ae0bc65c43e98dfdab62722b5fa6a536719cd  ORIGINALS_thinkscript.md
+55b3a830a4ad9453a9c8dfaf9da40a5ada3a50b16d9486746e7e3c34d8a828c5  ORIGINALS_thinkscript.md
 09867a8012ae8bc35fcb7c5aaacdb9e1e0efb7b719f2ee58edafd9a39e58c781  ORIGINALS_trendspider.md

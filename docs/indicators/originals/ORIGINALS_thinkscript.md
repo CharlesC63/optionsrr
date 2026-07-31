@@ -2162,3 +2162,12 @@ MOMO deck ↔ script mapping for the sleeve roster: the `Monster-MOMO` (H1) and
 encoding remains pending the operator's trade-management spec (exit policy,
 structure menu, DTE band, frequency) — per LOCK-034 D2, system/roster PRs are
 their own ceremony.
+
+Operator clarification 2026-07-31 (no script text; an entry-filter note, not an
+upload): the Monster MOMO deck's chart also carries an EMA(8)-of-close
+component beyond the two captured studies — the TOS **built-in**
+MovAvgExponential ("like in TOS") — confirming the catalog thesis
+"volume-driven momentum continuation above rising EMA8"; the mechanical entry
+filter is continuation buy (§4) AND close above a rising EMA8, encoded
+clean-room as `optionsr.indicators.tos.mov_avg_exponential`
+(`above_rising`) with deck constant `length=8`.

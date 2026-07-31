@@ -44,7 +44,7 @@ division-of-labor table in `docs/signals/catalog.md`.
 | System | One-line thesis | Source system | Status |
 |---|---|---|---|
 | `Layups` | mean-reversion inside 21d/252d channel bounds, squeeze-timed | layupSAT deck | RESEARCH (needs channel-% indicator) |
-| `Monster-MOMO` | volume-driven momentum continuation above rising EMA8 | Monster MOMO deck | source received 2026-07-30 (continuation + reversal studies); system encoding pending trade-management spec |
+| `Monster-MOMO` | volume-driven momentum continuation above rising EMA8 | Monster MOMO deck | source received 2026-07-30 (continuation + reversal studies); EMA8 filter component operator-confirmed 2026-07-31 — mechanical entry = continuation buy AND close above rising EMA8, encoded as tos `MovAvgExponential` `above_rising`; system encoding pending trade-management spec |
 | `RAF-fast` | exhaustion reversal (Ready+Aim+osc±1.2+arrow, no squeeze), short-hold variant | RAF Pro deck | RESEARCH |
 | `Mean-Reversion` | RSI/BB ensemble fade in flat regime | v1 MR charter work | RESEARCH |
 

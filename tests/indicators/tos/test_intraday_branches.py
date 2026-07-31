@@ -1,4 +1,4 @@
-"""Intraday branches for the 13 `tos` indicators (PR-TrendSpider-Indicators Task 5).
+"""Intraday branches for the 14 `tos` indicators (PR-TrendSpider-Indicators Task 5).
 
 The `tos` clean-room layer is DAILY-canonical (the fresh-rebuild collapsed every
 ``GetAggregationPeriod()`` branch to its ``>= DAY`` value). For the discretionary
@@ -121,8 +121,8 @@ def test_indicator_runs_and_is_truncation_invariant_on_15min(ind_cls) -> None:
     assert not offenders, f"{ind_cls.__name__} look-ahead on intraday: {offenders}"
 
 
-def test_all_thirteen_run_on_5min() -> None:
-    """All 13 also compute on a finer 5-min frame (daily params apply per-bar)."""
+def test_all_roster_indicators_run_on_5min() -> None:
+    """The full roster also computes on a finer 5-min frame (daily params apply per-bar)."""
     df5 = _intraday_ohlcv(days=8, freq="5min")  # 624 bars
     for cls in ALL_INDICATORS:
         res = cls().compute(df5)
