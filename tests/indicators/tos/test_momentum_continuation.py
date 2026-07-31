@@ -64,6 +64,7 @@ def test_metadata_surface_and_shapes():
         "volume_surge",
         "buy",
         "sell",
+        "both_fired",
     }
     assert set(res.metadata) == expected
     for key, s in res.metadata.items():
@@ -403,8 +404,32 @@ def test_signal_matches_buy_sell_metadata():
     assert (sig[buy & ~sell] == 1).all()
     assert (sig[sell & ~buy] == -1).all()
     assert (sig[~buy & ~sell] == 0).all()
-    # Ties resolve to a non-zero directional value.
-    assert np.all(np.isin(sig[tie], (-1, 1)))
+    # ENCODING DECISION (source precedence undefined): ties collapse to 0 and
+    # are flagged, bar-for-bar, via both_fired.
+    assert (sig[tie] == 0).all()
+    np.testing.assert_array_equal(res.metadata["both_fired"].to_numpy() == 1.0, tie)
+
+
+def test_both_fired_tie_emits_zero_and_sets_flag():
+    # Deterministic tie construction: a constant close makes the MACD histogram
+    # exactly 0 (Diff >= 0 AND Diff <= 0 both hold) and collapses the Bollinger
+    # bands onto the price (std == 0), so every post-warmup bar pierces BOTH
+    # bands (PH == PL == 1). With the volume gate off, buy and sell fire
+    # together — the source defines no precedence, so the encoding emits 0 and
+    # raises the both_fired flag while leaving both raw booleans untouched.
+    df = _frame(np.full(60, 100.0))
+    res = MomentumContinuation(MomentumContinuationParams(use_volume=False)).compute(df)
+
+    # Bands defined from bar 19 (20-bar window): both booleans fire there.
+    assert res.metadata["buy"].iloc[30] == 1.0
+    assert res.metadata["sell"].iloc[30] == 1.0
+    assert res.metadata["both_fired"].iloc[30] == 1.0
+    assert (res.metadata["both_fired"].iloc[19:] == 1.0).all()
+    # The collapsed primary refuses to invent a direction: 0 everywhere.
+    assert (res.values.to_numpy() == 0).all()
+    # The flag is exactly buy AND sell, bar-for-bar.
+    both = res.metadata["buy"].to_numpy() * res.metadata["sell"].to_numpy()
+    np.testing.assert_array_equal(res.metadata["both_fired"].to_numpy(), both)
 
 
 # ---------------------------------------------------------------------------

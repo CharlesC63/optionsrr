@@ -36,7 +36,7 @@ division-of-labor table in `docs/signals/catalog.md`.
 |---|---|---|---|
 | `0DTE-Dir` | directional ATM on negative-GEX momentum | v1 0DTE charter work | blocked-on-data |
 | `0DTE-PC` | premium-collection iron flies on positive-GEX low-VIX VRP | v1 0DTE charter work | blocked-on-data |
-| `MOMO-intraday` | volume-momentum continuation, 30/60m persistence | Monster MOMO deck | blocked-on-source+data |
+| `MOMO-intraday` | volume-momentum continuation, 30/60m persistence | Monster MOMO deck | source received 2026-07-30 (continuation + reversal studies); system encoding pending trade-management spec; blocked-on-data |
 | `TM-expert` | True Momentum on sub-15m frames ("expert mode") | TM Pro deck | blocked-on-data |
 
 ### H1 — 2–4 day
@@ -44,7 +44,7 @@ division-of-labor table in `docs/signals/catalog.md`.
 | System | One-line thesis | Source system | Status |
 |---|---|---|---|
 | `Layups` | mean-reversion inside 21d/252d channel bounds, squeeze-timed | layupSAT deck | RESEARCH (needs channel-% indicator) |
-| `Monster-MOMO` | volume-driven momentum continuation above rising EMA8 | Monster MOMO deck | blocked-on-source |
+| `Monster-MOMO` | volume-driven momentum continuation above rising EMA8 | Monster MOMO deck | source received 2026-07-30 (continuation + reversal studies); system encoding pending trade-management spec |
 | `RAF-fast` | exhaustion reversal (Ready+Aim+osc±1.2+arrow, no squeeze), short-hold variant | RAF Pro deck | RESEARCH |
 | `Mean-Reversion` | RSI/BB ensemble fade in flat regime | v1 MR charter work | RESEARCH |
 

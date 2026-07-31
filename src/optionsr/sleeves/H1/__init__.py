@@ -2,8 +2,9 @@
 
 Fixed system roster (roster changes only via a LOCK citing LOCK-034):
 ``Layups``, ``Monster-MOMO``, ``RAF-fast``, ``Mean-Reversion``
-(docs/sleeves/catalog.md; Monster-MOMO is blocked-on-source pending the
-operator's ThinkScript upload).
+(docs/sleeves/catalog.md; Monster-MOMO source received 2026-07-30 — the
+continuation + reversal studies, clean-roomed in ``optionsr.indicators.tos``;
+system encoding pending the operator's trade-management spec).
 
 Each system lives in its own subpackage (e.g. ``H1/layups/``) added by its
 own system PR: a causal score function registered as a literal entry in

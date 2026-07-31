@@ -33,9 +33,14 @@ running average.
   band was touched on this bar or within the previous ``signalWindow - 1``
   bars". ``PL`` is the mirror for the lower band.
 * ``Diff >= 0`` (histogram non-negative) confirms an up-continuation; ``Diff <=
-  0`` confirms a down-continuation. On the exact zero crossing both can be
-  eligible; the primary signal resolves ties toward the band that was actually
-  pierced (see ``ambiguities_resolved`` in the porting notes / class docstring).
+  0`` confirms a down-continuation. ``buy`` and ``sell`` are NOT mutually
+  exclusive in the original (``Diff == 0`` exactly, with both bands pierced
+  inside the window): the source plots them as two independent booleans and
+  defines no precedence. That non-exclusivity is preserved — both raw booleans
+  are exposed unmodified in ``metadata``. ENCODING DECISION (ours, not the
+  source's): the collapsed ``{-1, 0, +1}`` primary emits ``0`` on a bar where
+  both fire and flags it via the ``both_fired`` metadata series, because the
+  source leaves the precedence undefined and we refuse to invent one.
 
 Causality
 ---------
@@ -57,7 +62,8 @@ Primary value
          histogram + volume confirmation when enabled)
     -1 = sell (down-continuation: recent lower-band pierce + non-positive MACD
          histogram + volume confirmation when enabled)
-     0 = no signal.
+     0 = no signal, OR both booleans fired on the same bar (source precedence
+         undefined — see ``both_fired`` in metadata and the Mechanics note).
 
 Metadata (named numeric feature surface)
 ----------------------------------------
@@ -75,6 +81,8 @@ Metadata (named numeric feature surface)
 ``volume_surge``    — 1.0 when ``volume > volume_avg`` else 0.0 (the volume gate).
 ``buy``             — TOS ``buy`` boolean as 1.0/0.0.
 ``sell``            — TOS ``sell`` boolean as 1.0/0.0.
+``both_fired``      — 1.0 when ``buy`` AND ``sell`` fired on the same bar (the
+                      collapsed primary emits 0 there; encoding decision).
 """
 
 from __future__ import annotations
@@ -211,16 +219,16 @@ class MomentumContinuation(Indicator):
         sell = recent_lower & vol_term & diff_down
 
         # --- Primary signal in {-1, 0, +1} -----------------------------------
-        # On the rare bar where both buy and sell are True (e.g. Diff exactly 0
-        # with both a recent upper AND lower pierce), resolve toward the band
-        # most recently pierced; if equally recent, prefer the up-continuation
-        # (buy) since the original lists buySignal first. See ambiguities.
-        both = buy & sell
-        prefer_sell = both & (bb_lower_age < bb_upper_age)
+        # buy and sell are NOT mutually exclusive in the source (Diff exactly 0
+        # with both bands pierced inside the window); the original plots them as
+        # two independent booleans with NO defined precedence. ENCODING DECISION
+        # (ours, not the source's): when both fire, emit 0 and flag the bar via
+        # `both_fired`; the raw buy/sell booleans are preserved unmodified.
+        both_fired = buy & sell
         signal = pd.Series(
             np.select(
-                [sell & ~buy, prefer_sell, buy],
-                [-1, -1, 1],
+                [buy & ~both_fired, sell & ~both_fired],
+                [1, -1],
                 default=0,
             ),
             index=close.index,
@@ -245,6 +253,7 @@ class MomentumContinuation(Indicator):
                 "volume_surge": volume_surge,
                 "buy": buy.astype(float),
                 "sell": sell.astype(float),
+                "both_fired": both_fired.astype(float),
             },
             params={
                 "signal_window": p.signal_window,

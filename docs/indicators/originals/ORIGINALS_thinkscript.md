@@ -2140,3 +2140,25 @@ def BullCycle2 = SlowD_X > 80;
 def BearCycle2 = SlowD_X < 20;
 AddLabel(BullCycle2 or BearCycle2, "Extreme", if BullCycle2 then GlobalColor("Bull2") else GlobalColor("Bear2"));
 ```
+
+---
+
+## Provenance addendum — 2026-07-30 operator upload (Monster MOMO deck)
+
+Operator upload 2026-07-30 (in-session), Monster MOMO deck: two studies,
+"Momentum Continuation" and "Momentum Reversal". A line-by-line diff against
+the 2026-06-03 upload confirmed the supplied script text is **byte-identical**
+to the blocks already pinned above as §4 (Momentum Continuation) and §5
+(Momentum Reversal) — including source quirks such as
+`MovingAverage(AverageType.SIMPLE,close, 20)` and `def PL= if low <= LowerBand`.
+The script blocks are therefore NOT duplicated here: §4/§5 remain the single
+canonical ground-truth copies, now carrying dual provenance (2026-06-03
+verification upload; 2026-07-30 Monster MOMO deck upload).
+
+What this upload establishes (it carried no new script text) is the Monster
+MOMO deck ↔ script mapping for the sleeve roster: the `Monster-MOMO` (H1) and
+`MOMO-intraday` (H0) systems in `docs/sleeves/catalog.md` are sourced by
+§4 + §5, clearing their `blocked-on-source` status as of 2026-07-30. System
+encoding remains pending the operator's trade-management spec (exit policy,
+structure menu, DTE band, frequency) — per LOCK-034 D2, system/roster PRs are
+their own ceremony.
