@@ -2031,3 +2031,18 @@ window; memo_charts disposition; httpx pin ruling.
 **Next session:** confirm shadow day 3+ clean; support route day per
 ROUTE_DAY_RUNBOOK_2026-07-31.md; after the fill — feedback seed (realized
 slippage vs LOCK-005/econ-screen), then portfolio layer.
+
+**SESSION-26 (continued, 08-01):** Research-restart track opened on operator
+direction. Scouts corrected the record: iv_surface v2 is BUILT+VALIDATED
+(PASSED 2026-07-17) with a dv3 publish run aborted at 411/12,252 on the #298
+orphan ratchet — resume needs no vendor top-up. Hermetic loop rehearsal
+PROVEN: two real main() cycles in a sandboxed clone (promoted terminal incl.
+REAL replication REPRODUCED; cemetery terminal), production record
+byte-identical (independent 139-pin re-hash), zero LLM spend; genuine
+finding: fresh-clone first armed tick crashes on the LOCK-036 ancestry
+guard (evidence-ref overwrite). Fix branch PR #320 (d982ecf,
+READY-FOR-OPERATOR-PR, 271 tests green): containment + finally-merge,
+cadence 50, --reconcile-orphans (sidecar-verified, metadata-only),
+--no-local-mirror. Operator runbook committed
+(IV_SURFACE_V2_RESUME_RUNBOOK_2026-08-01.md): reconcile -> ~3-day resume ->
+evidence PR -> gap close -> retest re-arm -> KILL lift (operator-only).

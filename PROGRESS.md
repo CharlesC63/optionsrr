@@ -12923,3 +12923,59 @@ INSTALL.md (log dir created, plist copied, bootstrapped gui/501; verified
 loaded, state not-running, RunAtLoad false — nothing fired). First
 automated shadow cycle: Mon 2026-08-03 15:45 ET. Gap G2 RETIRED. Route-day
 reminder stands: bootout this job before staging confirmed intents (F5).
+
+### SESSION-26 addendum 4 — HERMETIC LOOP REHEARSAL PROVEN + iv_surface v2 RESUME FIX (PR #320)
+
+Operator directive: "yes for both" (v2 derivation track + hermetic loop
+rehearsal). Method: 5-scout recon workflow (wf_44296b36), then 5-agent
+build workflow (wf_10f17466: rehearsal executor + independent verifier;
+fix builder + adversarial reviewer + runbook writer).
+
+SCOUT HEADLINE (corrects the session's framing): iv_surface SCHEMA-v2 is
+NOT unbuilt — module/driver/validation merged 2026-07-16 (PR #251), §6
+validation PASSED 2026-07-17, financing fully staged 2007-01→2026-06, and
+a dv3 full-window publish run STARTED 2026-07-17, aborting at 411/12,252
+tickers on the #298 whole-run orphan ratchet (merge cadence 500 never
+fired -> 411 tickers' partitions in S3 with zero manifest rows). am-003 A2
+already authorizes the resume at the pinned ceilings. The raw-SMV top-up
+is NOT needed for the 2007-01→2026-06 window (financing pre-staged); hvs/
+ivrank gaps have registered no-top-up substitutes.
+
+REHEARSAL: PROVEN (verifier verdict). Sandboxed clone (origin re-pointed
+to a local sink before any cycle), real main() -> real run_cycle -> real
+durable writers, TWO cycles: strong-edge fixture -> prereg git commit ->
+trial increment (real log_trial.py subprocess) -> gate ADVANCE (measured
+net_sharpe 3.138, DSR 0.9986) -> falsification (report-only) -> REAL A2
+replication REPRODUCED (detached-worktree pinned-commit path) -> stub
+Board PASS -> held-promotion R6' terminal; no-edge fixture -> gate FAIL ->
+cemetery row + FAIL ledger row. Zero LLM calls (sandbox spend ledger never
+created). Production statistical record BYTE-IDENTICAL — 139-line md5 pin
+list re-hashed independently by the verifier; the sole ref-digest delta
+was this session's own concurrent fix-branch creation, proven arithmetically.
+Sandbox destroyed post-verification (logs + pins retained in scratchpad).
+GENUINE FINDING: a fresh clone's first armed tick CRASHES at the trial
+increment — the LOCK-036 ancestry guard's candidate refs lose the
+squash-merge SHA when the loop's own prereg-first evidence push overwrites
+the remote-tracking research-evidence ref before step 7; any operator
+standing up a fresh checkout hits this. Remedy (documented, not applied):
+materialize local refs/heads/research-evidence before first armed tick.
+
+FIX BRANCH: lake/iv-surface-v2-resume-fix (d982ecf) — PR #320, review
+verdict READY-FOR-OPERATOR-PR (all 7 gates; R3' proven un-weakened;
+revert-check exact; 271 passed / 0 failed; ruff clean). Contents:
+per-ticker containment + finally-merge (S3BudgetExceededError still
+re-raised), merge cadence 500->50, --reconcile-orphans (sidecar-verified
+adoption only, metadata-only client by construction, budget-charged),
+--no-local-mirror (default unchanged; ~4x publish latency + spares the
+95%-full disk ~20GB).
+
+RUNBOOK: optionsr_logs/memos/IV_SURFACE_V2_RESUME_RUNBOOK_2026-08-01.md
+(committed with this addendum) — every citation re-verified; arithmetic:
+~3.0M requests vs 4M ceiling, ~18-22GB vs 30GB, ~3 days mirror-off serial
+(populations stated). Operator sequence: merge #320 -> --reconcile-orphans
+-> resume -> C-4 evidence PR (re-stamp + gap flip) -> retest queue re-arms
+(GEN-ivstress lift armed) -> KILL lift per its own A1 text (operator-only).
+
+feature_registry: unchanged. discovery_inbox: untouched. Hypothesis queue:
+unchanged. Trial counters: production untouched (sandbox increments
+destroyed with the sandbox; never copied back).
