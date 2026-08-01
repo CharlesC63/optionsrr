@@ -22,7 +22,15 @@ Run the validation harness FIRST (fail = stop, publish nothing):
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_iv_surface_v2.py \
         --start-month 2007-01 --end-month 2026-06 --validate-only
 
-Publish (validation always re-runs in-process first; version bump explicit):
+Reconcile orphans from an aborted publish run BEFORE resuming (record repair
+only — sidecar-verified coverage rows; no derivation, no partition PUTs):
+    PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_iv_surface_v2.py \
+        --start-month 2007-01 --end-month 2026-06 \
+        --budget-requests 4000000 --budget-gb 30 --reconcile-orphans
+
+Publish (validation always re-runs in-process first; version bump explicit;
+add --no-local-mirror to skip the local-mirror copies — the APFS os.replace
+cost dominated the 2026-07-17 run — while --lake-cache keeps serving reads):
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_iv_surface_v2.py \
         --start-month 2007-01 --end-month 2026-06 \
         --budget-requests 4000000 --budget-gb 30 --derivation-version 3
@@ -47,6 +55,7 @@ from optionsr.ingest.orats.iv_surface_v2 import (
     derive_month_frame_v2,
     discover_local_smv_zips,
     enforce_am002_budget_ceiling,
+    reconcile_orphans,
     run_derivation_v2,
     stage_financing_month,
 )
@@ -179,7 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end-month", required=True, help="range end YYYY-MM")
     parser.add_argument("--tickers", help="comma-separated allowlist (default: whole local mirror)")
     parser.add_argument(
-        "--budget-requests", type=int, help="R4 request ceiling (required to publish; <= 4000000, LOCK-048 am-003)"
+        "--budget-requests",
+        type=int,
+        help="R4 request ceiling (required to publish; <= 4000000, LOCK-048 am-003)",
     )
     parser.add_argument(
         "--budget-gb", type=float, help="R4 bytes ceiling, GB (required to publish; <= 10)"
@@ -193,6 +204,19 @@ def main(argv: list[str] | None = None) -> int:
         "--stage-financing",
         action="store_true",
         help="stage + assemble the financing tables from the local raw SMV zips, then exit",
+    )
+    parser.add_argument(
+        "--reconcile-orphans",
+        action="store_true",
+        help="repair-only mode, run BEFORE resuming an aborted publish: adopt coverage-"
+        "manifest rows for partitions the abort left orphaned (sidecar-verified; no "
+        "derivation, no partition PUTs), then exit",
+    )
+    parser.add_argument(
+        "--no-local-mirror",
+        action="store_true",
+        help="publish WITHOUT writing local-mirror copies of the partitions; --lake-cache "
+        "still serves the strikes READS (default behavior mirrors into --lake-cache)",
     )
     parser.add_argument(
         "--derivation-version",
@@ -226,6 +250,29 @@ def main(argv: list[str] | None = None) -> int:
         return _stage_financing(
             months, args.smv_mirror_root, args.financing_root, args.use_smooth_vol_fallback
         )
+
+    if args.reconcile_orphans:
+        # Record repair only (no derivation, no partition PUTs) — the §6
+        # harness gates PUBLISHES; reconciliation adopts rows for bytes that
+        # are already in S3. It still spends S3 requests, so R4 binds.
+        if args.budget_requests is None or args.budget_gb is None:
+            parser.error("--budget-requests and --budget-gb are required to reconcile (rail R4)")
+        budget = S3Budget(max_requests=args.budget_requests, max_bytes=int(args.budget_gb * 10**9))
+        try:
+            enforce_am002_budget_ceiling(budget)  # am-002 Condition 2, also re-checked inside
+            summary = reconcile_orphans(staging_root=args.staging, budget=budget)
+        except Am002BudgetCeilingError as exc:
+            LOGGER.error("REFUSED (am-002 Condition 2): %s", exc)
+            return 4
+        except S3BudgetExceededError as exc:
+            LOGGER.error("HALT (R4): %s", exc)
+            return 3
+        LOGGER.info(
+            "orphan reconciliation done. summary=%s final budget: %s",
+            {k: v for k, v in summary.items() if k != "failures"},
+            budget.snapshot(),
+        )
+        return 0
 
     bars_loader = _bars_loader_factory(args.bars_mirror, end_date)
 
@@ -270,7 +317,10 @@ def main(argv: list[str] | None = None) -> int:
             bars_loader=bars_loader,
             budget=budget,
             derivation_version=args.derivation_version,
-            local_mirror=args.lake_cache,
+            # Mirror-off publish seam: --no-local-mirror skips the local
+            # partition copies (the APFS os.replace tax) while --lake-cache
+            # continues to serve the strikes/financing READS unchanged.
+            local_mirror=None if args.no_local_mirror else args.lake_cache,
             use_smooth_vol_fallback=args.use_smooth_vol_fallback,
         )
     except Am002BudgetCeilingError as exc:

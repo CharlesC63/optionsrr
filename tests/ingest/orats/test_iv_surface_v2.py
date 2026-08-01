@@ -10,6 +10,7 @@ network, no real bucket, no real lake.
 from __future__ import annotations
 
 import datetime as dt
+import inspect
 import io
 import json
 import math
@@ -22,7 +23,6 @@ import pytest
 
 from optionsr.ingest.orats.iv_surface import (
     IV_SURFACE_MANIFEST_KEY,
-    DerivationVersionError,
     derive_month_frame,
 )
 from optionsr.ingest.orats.iv_surface_v2 import (
@@ -49,6 +49,7 @@ from optionsr.ingest.orats.iv_surface_v2 import (
     enforce_am002_budget_ceiling,
     extract_financing_day,
     load_financing_month,
+    reconcile_orphans,
     run_derivation_v2,
     run_ticker_v2,
     sanitize_strikes,
@@ -70,7 +71,7 @@ from optionsr.ingest.orats.iv_surface_v2_validation import (
 )
 from optionsr.ingest.orats.paths import MonthPartition
 from optionsr.ingest.orats.strikes_transcode import SMV_HEADER
-from optionsr.lib.s3_budget import S3Budget
+from optionsr.lib.s3_budget import S3Budget, S3BudgetExceededError
 
 _BUCKET = "test-bucket"
 
@@ -700,16 +701,25 @@ def test_v2_bump_over_recorded_v1_partition_is_authorized(tmp_path: Path) -> Non
 
 
 def test_same_version_different_bytes_still_refused(tmp_path: Path) -> None:
+    """R3' semantics untouched by containment: a same-version different-bytes
+    republish is still REFUSED (never overwritten) — the refusal is recorded
+    per-ticker instead of aborting the whole run."""
     lake = tmp_path / "lake"
     _write_strikes_partition(lake, "AAA", 2024, 1, _standard_month("AAA"))
     fake = _FakeS3()
     _run_v2(fake, lake, tmp_path / "staging1")
+    part_key = MonthPartition(ticker="AAA", source="iv_surface", year=2024, month=1).s3_key(
+        "historical"
+    )
+    published_blob = fake.objects[part_key]
 
     changed = _standard_month("AAA")
     changed["mid_iv"] = changed["mid_iv"] + 0.01
     _write_strikes_partition(lake, "AAA", 2024, 1, changed)
-    with pytest.raises(DerivationVersionError):
-        _run_v2(fake, lake, tmp_path / "staging2")  # still version 3 -> refuse
+    totals = _run_v2(fake, lake, tmp_path / "staging2")  # still version 3 -> refuse
+    assert totals["errored"] == 1 and totals["published"] == 0
+    assert "DerivationVersionError" in totals["errored_tickers"]["AAA"]
+    assert fake.objects[part_key] == published_blob  # bytes never overwritten
     totals = _run_v2(fake, lake, tmp_path / "staging3", derivation_version=4)
     assert totals["published"] == 1
 
@@ -754,6 +764,176 @@ def test_new_columns_tuple_matches_schema_dtype_map() -> None:
         assert schema.dtype_map[col] == "float64"
         assert col in schema.allow_all_nan_columns
         assert col not in schema.required_columns
+
+
+# --------------------------------------------------------------------------
+# Resume fixes: per-ticker containment, merge cadence, orphan reconciliation
+# (the #298 whole-run abort ratchet — the 2026-07-17 dv3 run aborted at
+# 411/12,252 tickers with ZERO coverage-manifest rows merged)
+# --------------------------------------------------------------------------
+
+
+def test_orphan_probe_contained_and_trailing_merge_still_runs(tmp_path: Path) -> None:
+    """Defect (a): an R3' orphan probe (DerivationVersionError) must be recorded
+    per-ticker, not abort the run — the abort stranded every collected coverage
+    row, manufacturing MORE orphans on each resume. The healthy ticker still
+    publishes and the trailing merge still lands its manifest row."""
+    lake, staging = tmp_path / "lake", tmp_path / "staging"
+    _write_strikes_partition(lake, "AAA", 2024, 1, _standard_month("AAA"))
+    _write_strikes_partition(lake, "BBB", 2024, 1, _standard_month("BBB"))
+    fake = _FakeS3()
+    orphan_key = MonthPartition(ticker="AAA", source="iv_surface", year=2024, month=1).s3_key(
+        "historical"
+    )
+    fake.objects[orphan_key] = b"orphan-bytes-from-a-crashed-run"  # no manifest row anywhere
+
+    totals = _run_v2(fake, lake, staging)
+
+    assert totals["errored"] == 1
+    assert list(totals["errored_tickers"]) == ["AAA"]
+    assert "DerivationVersionError" in totals["errored_tickers"]["AAA"]
+    assert totals["published"] == 1  # BBB still landed
+    # R3' untouched: the orphan bytes were never overwritten.
+    assert fake.objects[orphan_key] == b"orphan-bytes-from-a-crashed-run"
+    uni = pd.read_parquet(io.BytesIO(fake.objects[IV_SURFACE_MANIFEST_KEY]))
+    assert uni["ticker"].tolist() == ["BBB"]  # trailing merge fired despite the error
+
+
+def test_abort_still_merges_collected_rows(tmp_path: Path) -> None:
+    """Defect (a): a run-level abort (here an operator interrupt) must still
+    merge the already-collected coverage rows — the finally-merge is what
+    bounds the orphan-manufacture window."""
+    lake, staging = tmp_path / "lake", tmp_path / "staging"
+    _write_strikes_partition(lake, "AAA", 2024, 1, _standard_month("AAA"))
+    _write_strikes_partition(lake, "BBB", 2024, 1, _standard_month("BBB"))
+    fake = _FakeS3()
+
+    def _interrupt_on_bbb(ticker: str) -> pd.DataFrame | None:
+        if ticker == "BBB":
+            raise KeyboardInterrupt
+        return None
+
+    with pytest.raises(KeyboardInterrupt):
+        _run_v2(fake, lake, staging, bars_loader=_interrupt_on_bbb)
+    uni = pd.read_parquet(io.BytesIO(fake.objects[IV_SURFACE_MANIFEST_KEY]))
+    assert uni["ticker"].tolist() == ["AAA"]
+
+
+def test_budget_halt_is_not_contained(tmp_path: Path) -> None:
+    """R4 guard: containment never degrades a budget HALT to skip-and-continue."""
+    lake, staging = tmp_path / "lake", tmp_path / "staging"
+    _write_strikes_partition(lake, "AAA", 2024, 1, _standard_month("AAA"))
+    _write_strikes_partition(lake, "BBB", 2024, 1, _standard_month("BBB"))
+    # 1 manifest GET + AAA (HEAD + 2 PUTs) = 4; BBB's HEAD is request 5, its
+    # first PUT would be request 6 -> HALT mid-roster.
+    budget = S3Budget(max_requests=5, max_bytes=10**9)
+    with pytest.raises(S3BudgetExceededError):
+        _run_v2(_FakeS3(), lake, staging, budget=budget)
+
+
+def test_merge_cadence_default_is_50() -> None:
+    """Defect (b): at cadence 500 the 2026-07-17 abort at ticker 411 had merged
+    NOTHING — every published partition became an orphan. 50 bounds the loss."""
+    assert inspect.signature(run_derivation_v2).parameters["merge_every"].default == 50
+
+
+def test_merge_cadence_fires_mid_run_and_counts_errored_tickers(tmp_path: Path) -> None:
+    """Defect (b): the mid-run merge fires on cadence, counting errored tickers
+    toward the window (their earlier months may already be published)."""
+    lake, staging = tmp_path / "lake", tmp_path / "staging"
+    for ticker in ("AAA", "BBB", "CCC"):
+        _write_strikes_partition(lake, ticker, 2024, 1, _standard_month(ticker))
+    fake = _FakeS3()
+    orphan_key = MonthPartition(ticker="AAA", source="iv_surface", year=2024, month=1).s3_key(
+        "historical"
+    )
+    fake.objects[orphan_key] = b"orphan-bytes-from-a-crashed-run"
+
+    totals = _run_v2(fake, lake, staging, merge_every=2)
+
+    assert totals["errored"] == 1 and totals["published"] == 2
+    # One mid-run merge after 2 processed tickers (AAA errored + BBB), one trailing.
+    assert fake.put_keys.count(IV_SURFACE_MANIFEST_KEY) == 2
+
+
+def _orphaned_state(tmp_path: Path, tickers: tuple[str, ...]) -> tuple[_FakeS3, Path, Path]:
+    """Publish ``tickers`` fully, then delete the coverage manifest — the
+    2026-07-17 abort state: partitions + sidecars + done records in place,
+    ZERO manifest rows."""
+    lake, staging = tmp_path / "lake", tmp_path / "staging"
+    for ticker in tickers:
+        _write_strikes_partition(lake, ticker, 2024, 1, _standard_month(ticker))
+    fake = _FakeS3()
+    _run_v2(fake, lake, staging)
+    del fake.objects[IV_SURFACE_MANIFEST_KEY]
+    return fake, lake, staging
+
+
+def test_reconcile_orphans_adopts_only_sidecar_verified_rows(tmp_path: Path) -> None:
+    """Defect (c): reconciliation rebuilds coverage rows from the per-partition
+    sidecars WITHOUT re-deriving or re-PUTting; a missing/malformed sidecar or
+    a missing parquet is recorded, never adopted (R3' integrity)."""
+    fake, _, staging = _orphaned_state(tmp_path, ("AAA", "BBB", "CCC", "DDD"))
+
+    def _keys(ticker: str) -> tuple[str, str]:
+        part = MonthPartition(ticker=ticker, source="iv_surface", year=2024, month=1)
+        return part.s3_key("historical"), part.s3_key("historical", manifest=True)
+
+    del fake.objects[_keys("BBB")[1]]  # sidecar missing
+    fake.objects[_keys("CCC")[1]] = b"{not-json"  # sidecar malformed
+    del fake.objects[_keys("DDD")[0]]  # parquet missing (sidecar intact)
+    fake.get_keys.clear()
+    fake.put_keys.clear()
+
+    budget = _budget()
+    summary = reconcile_orphans(
+        staging_root=staging, budget=budget, client_factory=lambda: fake, bucket=_BUCKET
+    )
+
+    assert summary["adopted"] == 1
+    assert summary["sidecar_missing"] == 1
+    assert summary["sidecar_malformed"] == 1
+    assert summary["parquet_missing"] == 1
+    assert set(summary["failures"]) == {_keys("BBB")[0], _keys("CCC")[0], _keys("DDD")[0]}
+
+    uni = pd.read_parquet(io.BytesIO(fake.objects[IV_SURFACE_MANIFEST_KEY]))
+    row = uni.iloc[0]
+    assert uni["ticker"].tolist() == ["AAA"]
+    assert (int(row["yyyy"]), int(row["mm"])) == (2024, 1)
+    assert (int(row["n_days"]), int(row["n_rows"])) == (2, 2)
+    assert int(row["derivation_version"]) == MIN_DERIVATION_VERSION_V2
+    assert int(row["schema_version"]) == SCHEMA_VERSION_V2
+
+    # Metadata-only by construction: no partition PUTs, no data-parquet GETs.
+    assert set(fake.put_keys) == {IV_SURFACE_MANIFEST_KEY}
+    assert all(k == IV_SURFACE_MANIFEST_KEY or k.endswith(".manifest.json") for k in fake.get_keys)
+    # R4: 1 manifest GET + 4 sidecar GETs + 2 HEADs (AAA ok, DDD missing) +
+    # merge GET/PUT — all charged.
+    assert budget.requests == 9
+
+
+def test_reconcile_orphans_is_idempotent(tmp_path: Path) -> None:
+    fake, _, staging = _orphaned_state(tmp_path, ("AAA",))
+    first = reconcile_orphans(
+        staging_root=staging, budget=_budget(), client_factory=lambda: fake, bucket=_BUCKET
+    )
+    assert first["adopted"] == 1 and first["already_recorded"] == 0
+    puts_before = len(fake.put_keys)
+    second = reconcile_orphans(
+        staging_root=staging, budget=_budget(), client_factory=lambda: fake, bucket=_BUCKET
+    )
+    assert second["adopted"] == 0 and second["already_recorded"] == 1
+    assert len(fake.put_keys) == puts_before  # nothing to merge -> no manifest PUT
+
+
+def test_reconcile_orphans_enforces_am002_ceiling(tmp_path: Path) -> None:
+    with pytest.raises(Am002BudgetCeilingError):
+        reconcile_orphans(
+            staging_root=tmp_path,
+            budget=S3Budget(max_requests=AM002_MAX_REQUESTS + 1, max_bytes=1),
+            client_factory=_FakeS3,
+            bucket=_BUCKET,
+        )
 
 
 # --------------------------------------------------------------------------

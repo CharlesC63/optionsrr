@@ -64,6 +64,7 @@ from optionsr.ingest.orats.iv_surface import (
     IV_SURFACE_MANIFEST_KEY,
     MIN_BRACKET_DTE,
     LocalOnlyClient,
+    LocalOnlyDoctrineError,
     PercentileState,
     TickerDoneRecord,
     _default_client_factory,
@@ -75,10 +76,11 @@ from optionsr.ingest.orats.iv_surface import (
     discover_local_strikes_tickers,
     load_recorded_versions,
 )
+from optionsr.ingest.orats.manifest import Manifest
 from optionsr.ingest.orats.paths import CANONICAL_BUCKET, MonthPartition
 from optionsr.ingest.orats.schemas import validate_dataframe
 from optionsr.ingest.orats.strikes_transcode import _lake_ticker, read_smv_zip
-from optionsr.lib.s3_budget import S3Budget
+from optionsr.lib.s3_budget import S3Budget, S3BudgetExceededError
 
 __all__ = [
     "AM002_MAX_BYTES",
@@ -92,6 +94,7 @@ __all__ = [
     "Am002BudgetCeilingError",
     "DOiState",
     "FinancingSidecar",
+    "ReconcileOnlyClient",
     "SchemaVersionError",
     "V2TrailingState",
     "VolOfVolState",
@@ -108,6 +111,7 @@ __all__ = [
     "load_smooth_month",
     "merge_universe_manifest_v2",
     "month_table_v2",
+    "reconcile_orphans",
     "run_derivation_v2",
     "run_ticker_v2",
     "sanitize_strikes",
@@ -959,32 +963,17 @@ _MANIFEST_COLUMNS_V2 = [
 ]
 
 
-def merge_universe_manifest_v2(
-    client: Any, *, bucket: str, budget: S3Budget, staging_root: Path
+def _merge_manifest_rows(
+    client: Any, *, bucket: str, budget: S3Budget, rows: Sequence[dict[str, Any]]
 ) -> int:
-    """Merge every done-record's coverage rows into the manifest (schema_version=2).
+    """Read-modify-write ``rows`` into the coverage manifest; return its row count.
 
-    Single-writer read-modify-write (the v1 pattern); rows written by v1 gain
-    ``schema_version = 1`` on read (additive, spec §1). Returns the merged
-    row count.
+    Single-writer pattern (the v1 machinery); rows written by v1 gain
+    ``derivation_version = 1`` / ``schema_version = 1`` on read (additive,
+    spec §1). Shared by the run merges (done-record rows) and the orphan
+    reconciliation (sidecar-verified rows ONLY).
     """
-    rows: list[dict[str, Any]] = []
-    for path in sorted(staging_root.glob("*.json")):
-        rec = TickerDoneRecord.load(path)
-        for month_str, counts in sorted(rec.months.items()):
-            yyyy, mm = (int(x) for x in month_str.split("-"))
-            rows.append(
-                {
-                    "ticker": rec.ticker,
-                    "yyyy": yyyy,
-                    "mm": mm,
-                    "n_days": int(counts["n_days"]),
-                    "n_rows": int(counts["n_rows"]),
-                    "derivation_version": rec.derivation_version,
-                    "schema_version": SCHEMA_VERSION_V2,
-                }
-            )
-    new = pd.DataFrame(rows, columns=_MANIFEST_COLUMNS_V2)
+    new = pd.DataFrame(list(rows), columns=_MANIFEST_COLUMNS_V2)
     try:
         budget.charge(requests=1)
         body = client.get_object(Bucket=bucket, Key=IV_SURFACE_MANIFEST_KEY)["Body"].read()
@@ -1011,6 +1000,199 @@ def merge_universe_manifest_v2(
     budget.charge(requests=1, nbytes=len(blob))
     client.put_object(Bucket=bucket, Key=IV_SURFACE_MANIFEST_KEY, Body=blob)
     return len(merged)
+
+
+def merge_universe_manifest_v2(
+    client: Any, *, bucket: str, budget: S3Budget, staging_root: Path
+) -> int:
+    """Merge every done-record's coverage rows into the manifest (schema_version=2).
+
+    Single-writer read-modify-write (the v1 pattern); rows written by v1 gain
+    ``schema_version = 1`` on read (additive, spec §1). Returns the merged
+    row count.
+    """
+    rows: list[dict[str, Any]] = []
+    for path in sorted(staging_root.glob("*.json")):
+        rec = TickerDoneRecord.load(path)
+        for month_str, counts in sorted(rec.months.items()):
+            yyyy, mm = (int(x) for x in month_str.split("-"))
+            rows.append(
+                {
+                    "ticker": rec.ticker,
+                    "yyyy": yyyy,
+                    "mm": mm,
+                    "n_days": int(counts["n_days"]),
+                    "n_rows": int(counts["n_rows"]),
+                    "derivation_version": rec.derivation_version,
+                    "schema_version": SCHEMA_VERSION_V2,
+                }
+            )
+    return _merge_manifest_rows(client, bucket=bucket, budget=budget, rows=rows)
+
+
+# --------------------------------------------------------------------------
+# Orphan reconciliation (record repair for an aborted publish run)
+# --------------------------------------------------------------------------
+
+#: The ONLY data-plane keys reconciliation may GET: this dataset's own
+#: per-partition sidecars (written by ``_publish_partition`` alongside every
+#: parquet), matching the MonthPartition layout exactly.
+_V2_SIDECAR_KEY_RE = re.compile(r"/iv_surface/yyyy=\d{4}/mm=\d{2}/[^/]+\.manifest\.json$")
+
+
+class ReconcileOnlyClient:
+    """S3 client wrapper making orphan reconciliation metadata-only in code.
+
+    GETs: the coverage manifest plus this dataset's OWN ``.manifest.json``
+    sidecars — never a data parquet, never another dataset (the LOCK-048
+    am-001 ingress doctrine stays code-enforced, matching
+    :class:`LocalOnlyClient`). PUTs: the coverage manifest ONLY —
+    reconciliation repairs the RECORD; it never re-PUTs a partition (R3').
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def get_object(self, *, Bucket: str, Key: str, **kw: Any) -> Any:  # noqa: N803
+        if Key != IV_SURFACE_MANIFEST_KEY and not _V2_SIDECAR_KEY_RE.search(Key):
+            raise LocalOnlyDoctrineError(
+                f"get_object({Key!r}) refused — orphan reconciliation reads only the "
+                f"coverage manifest and this dataset's own partition sidecars."
+            )
+        return self._inner.get_object(Bucket=Bucket, Key=Key, **kw)
+
+    def head_object(self, *, Bucket: str, Key: str, **kw: Any) -> Any:  # noqa: N803
+        return self._inner.head_object(Bucket=Bucket, Key=Key, **kw)
+
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, **kw: Any) -> Any:  # noqa: N803
+        if Key != IV_SURFACE_MANIFEST_KEY:
+            raise LocalOnlyDoctrineError(
+                f"put_object({Key!r}) refused — orphan reconciliation merges coverage-"
+                f"manifest rows only; it never re-PUTs a partition (R3')."
+            )
+        return self._inner.put_object(Bucket=Bucket, Key=Key, Body=Body, **kw)
+
+
+def reconcile_orphans(
+    *,
+    staging_root: Path,
+    budget: S3Budget,
+    client_factory: Callable[[], Any] | None = None,
+    bucket: str = CANONICAL_BUCKET,
+    prefix_base: str = "historical",
+) -> dict[str, Any]:
+    """Adopt coverage-manifest rows for published-but-unmerged partitions.
+
+    The 2026-07-17 dv3 abort left every published partition without a
+    coverage-manifest row (the merge cadence never fired), so each is an R3'
+    orphan whose next probe raises :class:`DerivationVersionError`. This
+    repairs the RECORD only — no derivation, no partition PUT. For every
+    done-record month absent from the manifest it GETs the per-partition
+    ``.manifest.json`` sidecar (``n_rows`` + ``parquet_sha256``, the
+    publish-time truth), HEADs the parquet to confirm it exists, cross-checks
+    the sidecar against the done record, and merges the verified rows. A
+    missing/malformed sidecar or a missing parquet is recorded LOUDLY and
+    skipped — never adopted (R3' integrity); those partitions stay orphaned
+    for an explicit version-bump re-derivation. Every S3 call is charged to
+    ``budget`` (R4); the am-002 Condition 2 ceilings bind here too.
+    """
+    enforce_am002_budget_ceiling(budget)
+    client = ReconcileOnlyClient((client_factory or _default_client_factory)())
+    recorded = load_recorded_versions(client, bucket=bucket, budget=budget)
+    rows: list[dict[str, Any]] = []
+    failures: dict[str, str] = {}
+    summary: dict[str, Any] = {
+        "tickers": 0,
+        "already_recorded": 0,
+        "adopted": 0,
+        "sidecar_missing": 0,
+        "sidecar_malformed": 0,
+        "parquet_missing": 0,
+        "mismatched": 0,
+        "manifest_rows": 0,
+    }
+    for path in sorted(staging_root.glob("*.json")):
+        rec = TickerDoneRecord.load(path)
+        summary["tickers"] += 1
+        for month_str, counts in sorted(rec.months.items()):
+            yyyy, mm = (int(x) for x in month_str.split("-"))
+            if (rec.ticker, yyyy, mm) in recorded:
+                summary["already_recorded"] += 1
+                continue
+            partition = MonthPartition(ticker=rec.ticker, source="iv_surface", year=yyyy, month=mm)
+            data_key = partition.s3_key(prefix_base)
+            sidecar_key = partition.s3_key(prefix_base, manifest=True)
+
+            budget.charge(requests=1)
+            try:
+                body = client.get_object(Bucket=bucket, Key=sidecar_key)["Body"].read()
+            except Exception as exc:
+                if _is_missing_key_error(exc):
+                    summary["sidecar_missing"] += 1
+                    failures[data_key] = "sidecar missing — not adopted (R3')"
+                else:
+                    summary["sidecar_malformed"] += 1
+                    failures[data_key] = f"sidecar GET failed: {type(exc).__name__}: {exc}"
+                continue
+            budget.charge(requests=0, nbytes=len(body))
+            try:
+                sidecar = Manifest.from_json(body)
+            except (KeyError, TypeError, ValueError) as exc:
+                summary["sidecar_malformed"] += 1
+                failures[data_key] = f"sidecar malformed: {type(exc).__name__}: {exc}"
+                continue
+            if (sidecar.source, sidecar.ticker, sidecar.year, sidecar.month) != (
+                "iv_surface",
+                rec.ticker,
+                yyyy,
+                mm,
+            ) or not sidecar.parquet_sha256:
+                summary["mismatched"] += 1
+                failures[data_key] = "sidecar describes a different partition — not adopted"
+                continue
+            if sidecar.n_rows != int(counts["n_rows"]):
+                summary["mismatched"] += 1
+                failures[data_key] = (
+                    f"sidecar n_rows={sidecar.n_rows} != done-record "
+                    f"n_rows={counts['n_rows']} — not adopted"
+                )
+                continue
+
+            budget.charge(requests=1)
+            try:
+                client.head_object(Bucket=bucket, Key=data_key)
+            except Exception as exc:
+                if not _is_missing_key_error(exc):
+                    raise
+                summary["parquet_missing"] += 1
+                failures[data_key] = "parquet missing in S3 — nothing to reconcile"
+                continue
+
+            rows.append(
+                {
+                    "ticker": rec.ticker,
+                    "yyyy": yyyy,
+                    "mm": mm,
+                    "n_days": int(counts["n_days"]),
+                    "n_rows": int(sidecar.n_rows),
+                    "derivation_version": rec.derivation_version,
+                    "schema_version": SCHEMA_VERSION_V2,
+                }
+            )
+            summary["adopted"] += 1
+    if rows:
+        summary["manifest_rows"] = _merge_manifest_rows(
+            client, bucket=bucket, budget=budget, rows=rows
+        )
+    summary["failures"] = failures
+    for key, why in sorted(failures.items()):
+        logger.error("iv_surface_v2: reconcile SKIPPED %s: %s", key, why)
+    logger.info(
+        "iv_surface_v2: orphan reconciliation %s [budget %s]",
+        {k: v for k, v in summary.items() if k != "failures"},
+        budget.snapshot(),
+    )
+    return summary
 
 
 # --------------------------------------------------------------------------
@@ -1164,16 +1346,35 @@ def run_derivation_v2(
     bucket: str = CANONICAL_BUCKET,
     prefix_base: str = "historical",
     local_mirror: Path | None = None,
-    merge_every: int = 500,
+    merge_every: int = 50,
     use_smooth_vol_fallback: bool = False,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Derive + publish v2 iv_surface for every (ticker, month) with local strikes.
 
     The am-002 Condition 2 budget ceilings are enforced HERE (not only at the
     CLI) so no caller can bypass them. Publishes ONLY iv_surface parquets +
     sibling manifests + the coverage manifest — never a strikes object (R3).
+
+    Per-ticker failures (including an R3' orphan probe's
+    :class:`DerivationVersionError`) are CONTAINED: recorded in
+    ``totals["errored"]`` / ``totals["errored_tickers"]`` and the run
+    continues — the pre-fix whole-run abort stranded every collected coverage
+    row, and each aborted resume then manufactured MORE orphans (the #298
+    ratchet; 2026-07-17 dv3 abort at 411 tickers, zero rows merged). An R4
+    budget HALT (:class:`S3BudgetExceededError`) is NEVER contained — HALT
+    does not degrade to skip-and-continue. The coverage manifest merges every
+    ``merge_every`` processed tickers AND in a ``finally`` block, so collected
+    rows survive even an abort (bounded loss window).
     """
     enforce_am002_budget_ceiling(budget)
+    if derivation_version < MIN_DERIVATION_VERSION_V2:
+        # Fail fast ONCE: this is a run-configuration error, not a per-ticker
+        # failure — containment must not convert it into a full-roster skip.
+        raise SchemaVersionError(
+            f"iv_surface SCHEMA v2 requires derivation_version >= {MIN_DERIVATION_VERSION_V2} "
+            f"(spec §1: the manifest already records v2 deep-window partitions), "
+            f"got {derivation_version}."
+        )
     client = LocalOnlyClient((client_factory or _default_client_factory)())
 
     recorded_versions = load_recorded_versions(client, bucket=bucket, budget=budget)
@@ -1192,43 +1393,82 @@ def run_derivation_v2(
         use_smooth_vol_fallback,
         lake_cache,
     )
-    totals = {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 0, "tickers": 0}
+    totals: dict[str, Any] = {
+        "published": 0,
+        "byte_identical": 0,
+        "absent": 0,
+        "skipped_done": 0,
+        "tickers": 0,
+        "errored": 0,
+    }
+    errored: dict[str, str] = {}
     since_merge = 0
-    for ticker in roster:
-        _, stats = run_ticker_v2(
-            ticker,
-            months,
-            lake_cache=lake_cache,
-            staging_root=staging_root,
-            financing_root=financing_root,
-            bars_loader=bars_loader,
-            budget=budget,
-            client=client,
-            bucket=bucket,
-            prefix_base=prefix_base,
-            derivation_version=derivation_version,
-            recorded_versions=recorded_versions,
-            local_mirror=local_mirror,
-            use_smooth_vol_fallback=use_smooth_vol_fallback,
-        )
-        for k, v in stats.items():
-            totals[k] += v
-        totals["tickers"] += 1
-        since_merge += 1
-        if since_merge >= merge_every:
-            merge_universe_manifest_v2(
+    run_exc: BaseException | None = None
+    try:
+        for ticker in roster:
+            try:
+                _, stats = run_ticker_v2(
+                    ticker,
+                    months,
+                    lake_cache=lake_cache,
+                    staging_root=staging_root,
+                    financing_root=financing_root,
+                    bars_loader=bars_loader,
+                    budget=budget,
+                    client=client,
+                    bucket=bucket,
+                    prefix_base=prefix_base,
+                    derivation_version=derivation_version,
+                    recorded_versions=recorded_versions,
+                    local_mirror=local_mirror,
+                    use_smooth_vol_fallback=use_smooth_vol_fallback,
+                )
+            except S3BudgetExceededError:
+                raise  # R4: HALT never degrades to skip-and-continue
+            except Exception as exc:
+                errored[ticker] = f"{type(exc).__name__}: {exc}"
+                totals["errored"] += 1
+                logger.error(
+                    "iv_surface_v2: ticker %s FAILED (%s) — recorded, continuing",
+                    ticker,
+                    errored[ticker],
+                )
+            else:
+                for k, v in stats.items():
+                    totals[k] += v
+            totals["tickers"] += 1
+            since_merge += 1
+            if since_merge >= merge_every:
+                merge_universe_manifest_v2(
+                    client, bucket=bucket, budget=budget, staging_root=staging_root
+                )
+                since_merge = 0
+            if totals["tickers"] % 100 == 0:
+                logger.info(
+                    "iv_surface_v2: %d/%d tickers done [budget %s]",
+                    totals["tickers"],
+                    len(roster),
+                    budget.snapshot(),
+                )
+    except BaseException as exc:
+        run_exc = exc
+        raise
+    finally:
+        # The trailing merge ALWAYS runs: collected coverage rows must never
+        # be stranded by an abort — every stranded row is a future R3' orphan.
+        try:
+            totals["manifest_rows"] = merge_universe_manifest_v2(
                 client, bucket=bucket, budget=budget, staging_root=staging_root
             )
-            since_merge = 0
-        if totals["tickers"] % 100 == 0:
-            logger.info(
-                "iv_surface_v2: %d/%d tickers done [budget %s]",
-                totals["tickers"],
-                len(roster),
-                budget.snapshot(),
+        except Exception as merge_exc:
+            if run_exc is None:
+                raise
+            logger.error(
+                "iv_surface_v2: trailing manifest merge failed after abort (%s: %s) — "
+                "the original abort propagates",
+                type(merge_exc).__name__,
+                merge_exc,
             )
-    totals["manifest_rows"] = merge_universe_manifest_v2(
-        client, bucket=bucket, budget=budget, staging_root=staging_root
-    )
+    totals["errored_tickers"] = errored
     logger.info("iv_surface_v2: run complete %s [budget %s]", totals, budget.snapshot())
     return totals
