@@ -63,6 +63,13 @@ class FakeGateway:
     def __init__(self) -> None:
         self.submit_calls: list[tuple[str, OrderSpec, bool]] = []
         self.cancel_calls: list[tuple[str, str]] = []
+        self.get_order_calls: list[tuple[str, str]] = []
+        self.order_body: dict[str, object] = {
+            "id": "ORD-1",
+            "status": "canceled",  # raw venue vocabulary
+            "filled_at": "2026-06-21T14:31:00Z",
+            "legs": [{"symbol": "AAPL250117C00150000", "filled_avg_price": "1.10"}],
+        }
         self.quotes: list[Quote] = [
             Quote(
                 symbol="AAPL",
@@ -104,6 +111,10 @@ class FakeGateway:
 
     async def cancel_order(self, account: str, order_id: str) -> None:
         self.cancel_calls.append((account, order_id))
+
+    async def get_order(self, account: str, order_id: str) -> dict[str, object]:
+        self.get_order_calls.append((account, order_id))
+        return dict(self.order_body)
 
     async def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
         for q in self.quotes:
@@ -301,6 +312,25 @@ async def test_read_surface(tmp_path: Path) -> None:
     assert positions[0]["qty"] == 1
     chain = await adapter.get_option_chain("AAPL", date(2025, 1, 17))
     assert chain[0]["strike"] == 150
+
+
+async def test_get_order_normalizes_status_and_passes_body_through(tmp_path: Path) -> None:
+    """Reconcile-pass surface: venue status -> contract vocabulary, rest verbatim."""
+    gw = FakeGateway()
+    adapter = _adapter("paper", gw, tmp_path)
+    body = await adapter.get_order("PA123", "ORD-1")
+    assert gw.get_order_calls == [("PA123", "ORD-1")]
+    assert body["status"] == "cancelled"  # venue "canceled" -> contract form
+    assert body["legs"] == gw.order_body["legs"]  # everything else verbatim
+    assert body["filled_at"] == gw.order_body["filled_at"]
+
+
+async def test_get_order_unmapped_status_raises(tmp_path: Path) -> None:
+    gw = FakeGateway()
+    gw.order_body["status"] = "teleported"
+    adapter = _adapter("paper", gw, tmp_path)
+    with pytest.raises(BrokerError, match="unmapped Alpaca order status"):
+        await adapter.get_order("PA123", "ORD-1")
 
 
 # --- order translation -----------------------------------------------------

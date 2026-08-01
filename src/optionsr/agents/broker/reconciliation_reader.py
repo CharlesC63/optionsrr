@@ -36,6 +36,12 @@ _CANONICAL_PATH: Final[Path] = Path(__file__).resolve().parent / "state.db"
 # Working (non-terminal) order statuses -- what "open orders" means to L1/L3.
 _OPEN_STATUSES: Final[tuple[str, ...]] = ("received", "live")
 
+# Statuses that by definition carry zero executions at the venue: ``dry_run``
+# never reached it and ``rejected`` was refused by it. Everything else --
+# including ``cancelled``, which may have partially filled before the cancel --
+# can carry fills the driver's bounded WS drain missed.
+_NEVER_FILLED_STATUSES: Final[tuple[str, ...]] = ("dry_run", "rejected")
+
 
 @dataclass(frozen=True, slots=True)
 class AccountState:
@@ -142,6 +148,29 @@ class ReconciliationReader:
         sql += " ORDER BY submitted_at;"
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def orders_missing_fills(self, account_id: str) -> list[dict[str, Any]]:
+        """Orders that reached the venue but have zero recorded fill rows.
+
+        The candidate set for the paper-cycle driver's standalone reconcile
+        pass (fill-evidence backstop): a fill that lands after the bounded
+        ``--fill-wait`` WS drain leaves its order here until the pass re-queries
+        the venue and backfills the rows. Excludes only the statuses that by
+        definition never executed (:data:`_NEVER_FILLED_STATUSES`); rows are
+        returned like :meth:`open_orders` (``spec_json`` left as the stored
+        JSON string).
+        """
+        placeholders = ",".join("?" for _ in _NEVER_FILLED_STATUSES)
+        sql = (
+            "SELECT broker_order_id, account_id, strategy_id, status, "
+            "submitted_at, last_updated_at, spec_json, message "
+            f"FROM orders WHERE account_id = ? AND status NOT IN ({placeholders}) "
+            "AND broker_order_id NOT IN (SELECT DISTINCT broker_order_id FROM fills) "
+            "ORDER BY submitted_at, broker_order_id;"
+        )
+        with self._connect() as conn:
+            rows = conn.execute(sql, [account_id, *_NEVER_FILLED_STATUSES]).fetchall()
         return [dict(row) for row in rows]
 
     def tier_fill_stats(self, tier: str) -> tuple[int, Decimal]:

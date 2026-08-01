@@ -147,6 +147,30 @@ def test_open_orders_filters_terminal_and_by_strategy(db_path: Path) -> None:
     assert {o["broker_order_id"] for o in reader.open_orders("ACC1", "S1")} == {"O1"}
 
 
+# --- orders_missing_fills (fill-evidence backfill candidates) ---------------
+
+
+def test_orders_missing_fills_selects_backfill_candidates(db_path: Path) -> None:
+    with ReconciliationWriter(db_path) as w:
+        w.init_schema()
+        w.upsert_account("ACC1", "alpaca_paper", seen_at=_T1)
+        # O1: reached the venue, zero fill rows -> candidate.
+        w.record_order("ACC1", "S1", _result("O1", "received", _T1), _spec(), observed_at=_T1)
+        # O2: already carries a fill row -> not a candidate.
+        w.record_order("ACC1", "S1", _result("O2", "filled", _T1), _spec(), observed_at=_T1)
+        w.record_fill("O2", 1, 0, _OCC, Decimal("1"), Decimal("1.10"), _T1)
+        # O3: cancelled orders MAY carry partial fills at the venue -> candidate.
+        w.record_order("ACC1", "S1", _result("O3", "cancelled", _T1), _spec(), observed_at=_T1)
+        # O4/O5: by definition never executed at the venue -> excluded.
+        w.record_order("ACC1", "S1", _result("O4", "rejected", _T1), _spec(), observed_at=_T1)
+        w.record_order("ACC1", "S1", _result("O5", "dry_run", _T1), _spec(), observed_at=_T1)
+        # Another account's order is not this account's business.
+        w.upsert_account("ACC2", "alpaca_paper", seen_at=_T1)
+        w.record_order("ACC2", "S1", _result("O6", "received", _T1), _spec(), observed_at=_T1)
+    reader = ReconciliationReader(db_path)
+    assert [o["broker_order_id"] for o in reader.orders_missing_fills("ACC1")] == ["O1", "O3"]
+
+
 # --- paper_evidence --------------------------------------------------------
 
 
