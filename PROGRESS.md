@@ -12820,3 +12820,57 @@ Reversal role); QueryLake.strikes() dead-path disposition; strikes-only
 end-to-end to a paper fill.
 
 Discovery-inbox: unchanged. Hypotheses queue: unchanged.
+
+### SESSION-26 addendum 1 — PAPER-FILL GAP MAP + ROUTE-PREP PACK (D5 priority 3)
+
+Two workflows (wf_2178b050: 5 scouts + synthesis; wf_7e581e54: 5 builders +
+2 adversarial reviewers), ~1.34M subagent tokens total.
+
+GAP MAP (optionsr_logs/memos/PAPER_FILL_GAP_MAP_2026-07-31.md): nothing on
+the critical path to the first paper fill is a missing code module — the
+intent→adapter seam is code-complete (CLAUDE.md "seam does not exist" and
+"risk_limits null scaffold" are STALE, operator-only file), the canary is
+allowlisted/ratified (PR #314, VOID after 2026-09-15), and no new LOCK/
+charter/promotion is required (the "new ratified charter" clause is
+live-only). Remaining gaps G1-G9: 8 more clean shadow days (manual, prose-
+tier bar, no code enforcement), operator pricing confirmation (D6.1),
+credential validation (staged, never venue-verified), --route during market
+hours with --fill-wait > 0 (default 0.0 skips fill capture), first-contact
+risk on the never-exercised real gateway, and far-OTM quote availability
+(all runs to date were off-hours).
+
+ROUTE-PREP PACK (built, adversarially reviewed, review fixes applied):
+- optionsr_logs/memos/ROUTE_DAY_RUNBOOK_2026-07-31.md — operator runbook:
+  preconditions, market-hours invocation, outcome table, state.db
+  verification, failure triage. ~90 citations verified by reviewer; fixes
+  F1/F2/F5/F8 applied.
+- optionsr_logs/memos/CANARY_PRICING_PROPOSAL_2026-07-31.md — D6.1
+  derive-and-propose: chain-mode staging recommended (quote-derived strikes/
+  limit at route time); proposed parameterization 28 DTE (21-35 band),
+  otm-pct 0.07, width 5, fill-wait 300 — operator types every value.
+  Reviewer reproduced the SPY econ extract exactly (78 events, fs 0.014);
+  fix F10 (fill-wait = per-event timeout, ceiling 10xN) + cosmetics applied.
+- ops/launchd/com.optionsrr.paper-shadow-cycle.plist + INSTALL.md — 15:45 ET
+  weekday shadow-cycle job, commands byte-verbatim from the SESSION-24
+  handoff (programmatically diffed), shadow-only, RunAtLoad false; INSTALL
+  is operator-act-only. Review finding F5 (the job would overwrite operator-
+  confirmed route-day intents at 15:45 — bootout before routing) now warned
+  in plist header, INSTALL caveat 1, and runbook §1.4.
+
+DRAFT BRANCHES for operator PR + squash-merge (committed locally, NOT
+pushed; scripts/broker/** is operator authority, LOCK-029 D5):
+- canary/preflight-alpaca-paper (5e31282): scripts/broker/
+  preflight_paper_account.py — read-only GET-only-by-construction account/
+  clock preflight, paper hard-assert reused, no secret printed; 11 hermetic
+  tests. Review: READY-FOR-OPERATOR-PR (confirm the _MLEG_OPTIONS_LEVEL=3
+  venue-mechanical bar at merge).
+- canary/fill-capture-hardening (bf50fb2): package-sentinel fill row for
+  legless mleg fill events (defect pinned by failing-first tests) + new
+  --reconcile pass backfilling late fills via GET /v2/orders/{id} (new
+  get_order on the internal gateway seam; contracts untouched). 842 passed/
+  2 pre-existing skips. Review: READY-FOR-OPERATOR-PR; note in PR: an order
+  captured only as a package sentinel is excluded from later per-leg
+  backfill (deliberate anti-double-count tradeoff).
+
+feature_registry: unchanged. Discovery-inbox: unchanged. Hypotheses queue:
+unchanged. Trial counters: untouched (all work report/plumbing-tier).
