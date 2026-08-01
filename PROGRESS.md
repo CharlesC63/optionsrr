@@ -12906,3 +12906,20 @@ Parked operator decisions (none block the fill): Monster-MOMO encoding
 answers; QueryLake.strikes() disposition; CLAUDE.md staleness (seam exists,
 risk_limits set, condor fixed); strikes-only 2007+ window choice;
 memo_charts disposition; httpx pin one-liner ruling.
+
+### SESSION-26 addendum 3 — PREFLIGHT PASS (first venue contact) + launchd job installed
+
+Operator-directed. `scripts/broker/preflight_paper_account.py` run from main:
+PASS 8/8, exit 0 — the FIRST network contact between this codebase and the
+Alpaca paper venue. Credentials valid (values never printed), endpoint
+paper-asserted, account PA3APD001RR1 ACTIVE, options level trading=3
+approved=3 (meets the mleg bar), no blocks, buying_power=40000 cash=10000
+equity=10000 USD (confirms the pricing memo's ~$500 route-day max-loss cap
+at 0.05 x equity), clock reachable (next open 2026-08-03T09:30-04:00).
+Gap G4 RETIRED; the credential-validity slice of G9 retired with it.
+
+launchd job com.optionsrr.paper-shadow-cycle installed per ops/launchd/
+INSTALL.md (log dir created, plist copied, bootstrapped gui/501; verified
+loaded, state not-running, RunAtLoad false — nothing fired). First
+automated shadow cycle: Mon 2026-08-03 15:45 ET. Gap G2 RETIRED. Route-day
+reminder stands: bootout this job before staging confirmed intents (F5).
