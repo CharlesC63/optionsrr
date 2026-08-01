@@ -18,6 +18,16 @@ Two modes, shadow by default:
   ``venue=alpaca_paper_sim, tier=canary``; live-tier intents are NEVER routed
   by this driver.
 
+A third, standalone mode backstops fill evidence (the doctrine target is a
+FILL, not a placement):
+
+* ``--reconcile`` — no ladder, nothing places. For each recorded order that
+  reached the venue but has zero fill rows, re-query its current state over
+  the adapter's REST surface and backfill fill rows + order status into
+  ``state.db``. Exists because a fill can land after the ``--fill-wait`` drain
+  window ends (the drain default stays ``0.0``; the operator sets the wait —
+  this pass makes late fills recoverable instead of lost).
+
 If ``state.db`` is absent it is initialised in place with the same mechanics as
 ``python scripts/init_state_db.py --db-path <path>`` (idempotent, WAL).
 
@@ -72,7 +82,7 @@ from optionsr.agents.broker.reconciliation_schema import (  # noqa: E402
 )
 from optionsr.agents.broker.symbology import is_occ21, occ21_to_alpaca, parse_occ  # noqa: E402
 from optionsr.agents.broker.tca import arrival_mid  # noqa: E402
-from optionsr.contracts import OrderSpec  # noqa: E402
+from optionsr.contracts import OrderResult, OrderSpec  # noqa: E402
 
 _DEF_ALLOWLIST = _REPO_ROOT / "config" / "runtime" / "strategy_allowlist.yaml"
 _DEF_LIMITS = _REPO_ROOT / "config" / "runtime" / "risk_limits.yaml"
@@ -98,6 +108,13 @@ _UNCLEAN_PLACEMENT_STATUSES = frozenset({"rejected", "cancelled"})
 # Strategy label recorded for exit-queue orders (exit files carry no
 # attribution; the label keeps ledger rows and risk correlation ids honest).
 _EXIT_STRATEGY_ID = "__exit__"
+# Sentinel identity for a package-level fill on a multi-leg order whose event
+# carries no per-leg detail: the fill must be recorded (evidence is the whole
+# point), but its price is attributable to NO single leg, so the row is keyed
+# off the real leg-index space and off every real occ_symbol — the per-leg TCA
+# join (arrival_quotes.occ_symbol) skips it by construction.
+_PACKAGE_LEG_INDEX = -1
+_PACKAGE_FILL_SYMBOL = "__package__"
 
 
 class _CycleAccountReader:
@@ -280,20 +297,26 @@ def _record_fill_event(
                 filled_at,
             )
             written += 1
-        return written
-    # Legless fallback: a package-level price is only attributable to a leg when
-    # there is exactly one — writing it against legs[0] of a multi-leg order
+        if written:
+            return written
+    # Package-level fallback (legless events, or leg entries carrying no fill
+    # detail): with exactly one leg the package price IS that leg's price; with
+    # several it is attributable to no single leg — writing it against legs[0]
     # would corrupt the fill-vs-arrival-mid evidence the canary exists to
-    # collect (am-002 D4).
+    # collect (am-002 D4) — so the fill is preserved as a package sentinel row
+    # (``_PACKAGE_LEG_INDEX``/``_PACKAGE_FILL_SYMBOL``, quantity = packages).
     price = payload.get("price")
     qty = payload.get("qty")
-    if price is not None and qty is not None and len(spec.legs) == 1:
-        leg = spec.legs[0]
-        writer.record_fill(
-            order_id, fill_seq, 0, leg.occ_symbol, Decimal(str(qty)), Decimal(str(price)), filled_at
-        )
-        written += 1
-    return written
+    if price is None or qty is None:
+        return written
+    if len(spec.legs) == 1:
+        leg_index, symbol = 0, spec.legs[0].occ_symbol
+    else:
+        leg_index, symbol = _PACKAGE_LEG_INDEX, _PACKAGE_FILL_SYMBOL
+    writer.record_fill(
+        order_id, fill_seq, leg_index, symbol, Decimal(str(qty)), Decimal(str(price)), filled_at
+    )
+    return written + 1
 
 
 async def _drain_fills(
@@ -340,6 +363,121 @@ async def _drain_fills(
 
 
 # ---------------------------------------------------------------------------
+# Standalone reconcile pass (fill-evidence backstop; no ladder, nothing places)
+# ---------------------------------------------------------------------------
+async def _reconcile_order_fills(
+    adapter: AlpacaAdapter,
+    account: str,
+    writer: ReconciliationWriter,
+    row: dict[str, Any],
+    *,
+    as_of: datetime,
+) -> tuple[str, int]:
+    """Re-query one order's venue state; backfill status + fill rows.
+
+    ``row`` is an ``orders_missing_fills`` ledger row. The venue body's fills
+    are recorded through the same :func:`_record_fill_event` path the WS drain
+    uses (per-leg detail preferred, package sentinel otherwise); ``fill_seq``
+    is 1 because the candidate set is defined by having zero fill rows.
+    Returns ``(status, fill_rows_written)``.
+    """
+    order_id = str(row["broker_order_id"])
+    body = await adapter.get_order(account, order_id)
+    spec = OrderSpec.model_validate_json(row["spec_json"])
+    status = str(body.get("status") or row["status"])
+    result = OrderResult(
+        order_id=order_id,
+        status=status,  # already contract vocabulary (the adapter maps it)
+        submitted_at=datetime.fromisoformat(row["submitted_at"]),
+        message=row["message"],
+    )
+    writer.record_order(row["account_id"], row["strategy_id"], result, spec, observed_at=as_of)
+    payload = {
+        "timestamp": body.get("filled_at"),
+        "order": {"id": order_id, "legs": body.get("legs")},
+        "price": body.get("filled_avg_price"),
+        "qty": body.get("filled_qty"),
+    }
+    written = _record_fill_event(writer, order_id, 1, spec, payload, as_of)
+    return status, written
+
+
+def _run_reconcile(
+    args: argparse.Namespace,
+    adapter: AlpacaAdapter | None,
+    as_of: datetime,
+    db_path: Path,
+) -> int:
+    """One standalone reconcile pass over every fill-less routed order.
+
+    Mechanism only: no ladder runs, nothing places, no wait or threshold is
+    introduced — an unfilled order simply backfills zero rows and stays a
+    candidate for the next pass. Exit 0 only when every candidate was
+    re-queried and recorded without error.
+    """
+    try:
+        if adapter is None:
+            adapter = AlpacaAdapter.from_env(activity_root=args.activity_root)
+        account = args.account
+        if account is None:
+            accounts = asyncio.run(adapter.get_accounts())
+            if not accounts:
+                print("error: adapter reports no accounts", file=sys.stderr)
+                return 1
+            account = accounts[0]
+    except BrokerError as exc:
+        print(f"error: cannot open the paper adapter: {exc}", file=sys.stderr)
+        return 1
+
+    candidates = ReconciliationReader(db_path).orders_missing_fills(account)
+    clean = True
+    fill_rows = 0
+    writer = ReconciliationWriter(db_path)
+    try:
+        for row in candidates:
+            order_id = row["broker_order_id"]
+            try:
+                status, written = asyncio.run(
+                    _reconcile_order_fills(adapter, account, writer, row, as_of=as_of)
+                )
+            except Exception as exc:
+                # Same containment as the route loop: one bad order must not
+                # kill the pass for the rest of the candidates.
+                print(
+                    f"error: reconcile failed for order {order_id}: "
+                    f"{type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
+                clean = False
+                continue
+            fill_rows += written
+            print(
+                json.dumps(
+                    {
+                        "as_of": as_of.isoformat(),
+                        "broker_order_id": order_id,
+                        "fill_rows": written,
+                        "mode": "reconcile",
+                        "status": status,
+                        "strategy_id": row["strategy_id"],
+                    },
+                    sort_keys=True,
+                )
+            )
+    finally:
+        writer.close()
+
+    summary = {
+        "mode": "reconcile",
+        "orders_checked": len(candidates),
+        "fill_rows": fill_rows,
+        "clean": clean,
+    }
+    print(json.dumps({"summary": summary}, sort_keys=True))
+    return 0 if clean else 1
+
+
+# ---------------------------------------------------------------------------
 # Shadow ledger
 # ---------------------------------------------------------------------------
 def _write_shadow_line(shadow_dir: Path, as_of: datetime, record: dict[str, Any]) -> None:
@@ -368,6 +506,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--shadow",
         action="store_true",
         help="Explicit shadow mode (the default); mutually exclusive with --route.",
+    )
+    parser.add_argument(
+        "--reconcile",
+        action="store_true",
+        help=(
+            "Standalone pass (no ladder, nothing places): re-query venue state for "
+            "recorded orders with zero fill rows and backfill fills + status — the "
+            "backstop for fills that land after the --fill-wait drain window."
+        ),
     )
     parser.add_argument("--allowlist", type=Path, default=_DEF_ALLOWLIST)
     parser.add_argument("--limits", type=Path, default=_DEF_LIMITS)
@@ -406,6 +553,12 @@ def main(argv: list[str] | None = None, *, adapter: AlpacaAdapter | None = None)
     if args.route and args.shadow:
         print("error: --route and --shadow are mutually exclusive", file=sys.stderr)
         return 2
+    if args.reconcile and (args.route or args.shadow):
+        print(
+            "error: --reconcile is a standalone pass; it excludes --route and --shadow",
+            file=sys.stderr,
+        )
+        return 2
     mode = "route" if args.route else "shadow"
     as_of = _resolve_as_of(args.as_of)
     cycle_id = f"cycle-{as_of:%Y%m%dT%H%M%S}"
@@ -426,6 +579,9 @@ def main(argv: list[str] | None = None, *, adapter: AlpacaAdapter | None = None)
             f"state.db absent; initialised {db_path} at schema v{version} "
             f"(same mechanics as: python scripts/init_state_db.py --db-path {db_path})"
         )
+
+    if args.reconcile:
+        return _run_reconcile(args, adapter, as_of, db_path)
 
     # L1 — deterministic intent emission (canary D2 bounds enforced inside).
     node = IntentNode(

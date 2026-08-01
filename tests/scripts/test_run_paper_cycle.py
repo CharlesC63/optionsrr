@@ -62,6 +62,8 @@ class FakeGateway:
         self.submit_calls: list[tuple[str, OrderSpec, bool]] = []
         self.chain_calls: list[tuple[str, str]] = []
         self.fill_events: list[AccountEvent] = []
+        self.order_bodies: dict[str, dict[str, Any]] = {}
+        self.get_order_calls: list[tuple[str, str]] = []
 
     async def get_account_numbers(self) -> list[str]:
         return ["PA123"]
@@ -89,6 +91,10 @@ class FakeGateway:
 
     async def cancel_order(self, account: str, order_id: str) -> None:
         raise AssertionError("cancel_order must not be called by the cycle driver")
+
+    async def get_order(self, account: str, order_id: str) -> dict[str, Any]:
+        self.get_order_calls.append((account, order_id))
+        return dict(self.order_bodies[order_id])
 
     async def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]:
         return
@@ -422,3 +428,127 @@ def test_route_and_shadow_flags_are_mutually_exclusive(tmp_path: Path) -> None:
     mod = _load()
     rc = mod.main(_argv(paths, "--route", "--shadow"))
     assert rc == 2
+
+
+# --- fill-evidence capture hardening (gap map G8) ---------------------------
+
+
+def _package_fill_event(order_id: str) -> AccountEvent:
+    """A legless package-level fill event, as the WS stream may emit for mleg."""
+    return AccountEvent(
+        account="PA123",
+        event_type="fill",
+        as_of=datetime(2026, 7, 30, 14, 32, 0, tzinfo=UTC),
+        payload={
+            "event": "fill",
+            "timestamp": "2026-07-30T14:32:00Z",
+            "order": {"id": order_id},
+            "price": "0.04",
+            "qty": "1",
+        },
+    )
+
+
+def test_legless_package_fill_event_records_a_package_row(tmp_path: Path) -> None:
+    """A package-level fill on an mleg order must not vanish from state.db."""
+    paths = _env(tmp_path)
+    _stage_vertical(paths["strategies"], "canary_v1")
+    gateway = FakeGateway()
+    gateway.fill_events = [_package_fill_event("ORD-1")]
+    mod = _load()
+
+    rc = mod.main(
+        _argv(paths, "--route", "--account", "PA123", "--fill-wait", "2"),
+        adapter=_adapter(gateway, tmp_path),
+    )
+
+    assert rc == 0
+    conn = sqlite3.connect(str(paths["db"]))
+    conn.row_factory = sqlite3.Row
+    fills = conn.execute("SELECT * FROM fills;").fetchall()
+    conn.close()
+    assert len(fills) == 1
+    row = fills[0]
+    assert row["broker_order_id"] == "ORD-1"
+    assert row["leg_index"] == -1  # package sentinel: attributable to no leg
+    assert row["occ_symbol"] == "__package__"
+    assert row["price"] == "0.04"
+    assert row["quantity"] == "1"
+    # The package price is NEVER fabricated onto a real leg: the per-leg TCA
+    # report (join on occ_symbol) stays empty rather than lying (am-002 D4).
+    assert summarize_fill_quality(paths["db"], tier="canary") == []
+
+
+def test_reconcile_backfills_fills_that_arrive_after_the_drain_window(
+    tmp_path: Path,
+) -> None:
+    """A fill landing after --fill-wait is recovered by the standalone pass."""
+    paths = _env(tmp_path)
+    _stage_vertical(paths["strategies"], "canary_v1")
+    gateway = FakeGateway()  # no fill events: the WS drain sees nothing
+    mod = _load()
+
+    rc = mod.main(  # default --fill-wait 0.0: the drain is skipped entirely
+        _argv(paths, "--route", "--account", "PA123"),
+        adapter=_adapter(gateway, tmp_path),
+    )
+    assert rc == 0
+    conn = sqlite3.connect(str(paths["db"]))
+    assert conn.execute("SELECT COUNT(*) FROM fills;").fetchone()[0] == 0
+    conn.close()
+
+    # The order fills at the venue AFTER the cycle ended.
+    gateway.order_bodies["ORD-1"] = {
+        "id": "ORD-1",
+        "status": "filled",
+        "filled_at": "2026-07-30T14:35:00Z",
+        "filled_avg_price": "0.04",
+        "filled_qty": "1",
+        "legs": [
+            {"symbol": _ALP_NEAR, "filled_avg_price": "0.065", "filled_qty": "1"},
+            {"symbol": _ALP_FAR, "filled_avg_price": "0.025", "filled_qty": "1"},
+        ],
+    }
+    rc = mod.main(
+        _argv(paths, "--reconcile", "--account", "PA123"),
+        adapter=_adapter(gateway, tmp_path),
+    )
+
+    assert rc == 0
+    assert gateway.get_order_calls == [("PA123", "ORD-1")]
+    assert len(gateway.submit_calls) == 1  # the pass places NOTHING new
+    conn = sqlite3.connect(str(paths["db"]))
+    conn.row_factory = sqlite3.Row
+    fills = conn.execute("SELECT * FROM fills ORDER BY occ_symbol DESC;").fetchall()
+    assert [(f["occ_symbol"], f["price"], f["quantity"]) for f in fills] == [
+        (_OCC_NEAR, "0.065", "1"),
+        (_OCC_FAR, "0.025", "1"),
+    ]
+    order = conn.execute("SELECT * FROM orders;").fetchone()
+    assert order["status"] == "filled"
+    conn.close()
+    # The TCA join is now complete: the route pass snapshotted the arrivals,
+    # the reconcile pass supplied the fills.
+    rows = summarize_fill_quality(paths["db"], tier="canary")
+    assert {(r.occ_symbol, r.fill_vs_mid) for r in rows} == {
+        (_OCC_NEAR, Decimal("0.005")),
+        (_OCC_FAR, Decimal("-0.005")),
+    }
+
+    # Idempotent: a second pass finds no fill-less orders and queries nothing.
+    rc = mod.main(
+        _argv(paths, "--reconcile", "--account", "PA123"),
+        adapter=_adapter(gateway, tmp_path),
+    )
+    assert rc == 0
+    assert gateway.get_order_calls == [("PA123", "ORD-1")]  # unchanged
+    conn = sqlite3.connect(str(paths["db"]))
+    assert conn.execute("SELECT COUNT(*) FROM fills;").fetchone()[0] == 2
+    conn.close()
+
+
+def test_reconcile_flag_excludes_route_and_shadow(tmp_path: Path) -> None:
+    paths = _env(tmp_path)
+    mod = _load()
+    assert mod.main(_argv(paths, "--reconcile", "--route")) == 2
+    assert mod.main(_argv(paths, "--reconcile", "--shadow")) == 2

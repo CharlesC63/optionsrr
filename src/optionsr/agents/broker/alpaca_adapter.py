@@ -126,6 +126,7 @@ class _BrokerGateway(Protocol):
         self, account: str, order: OrderSpec, *, dry_run: bool
     ) -> OrderResult: ...
     async def cancel_order(self, account: str, order_id: str) -> None: ...
+    async def get_order(self, account: str, order_id: str) -> dict[str, Any]: ...
     def stream_quotes(self, symbols: Sequence[str]) -> AsyncIterator[Quote]: ...
     def stream_account(self, account: str) -> AsyncIterator[AccountEvent]: ...
 
@@ -398,6 +399,20 @@ class AlpacaAdapter:
         )
         return await self._gw().get_option_chain(symbol, expiration)
 
+    async def get_order(self, account: str, order_id: str) -> dict[str, Any]:
+        """One order's current venue state (the reconcile pass's read surface).
+
+        Returns the gateway's order body with ``status`` normalised onto the
+        contract ``OrderResult.status`` vocabulary via the same exhaustive map
+        ``submit_order`` uses (an unmapped venue status raises ``BrokerError``);
+        every other field (``legs``, ``filled_avg_price``, ``filled_qty``,
+        ``filled_at``) passes through verbatim.
+        """
+        cid = self._cid_factory("ordq")
+        self._log("broker.get_order", correlation_id=cid, account=account, order_id=order_id)
+        body = await self._gw().get_order(account, order_id)
+        return {**body, "status": _map_alpaca_status(body.get("status"))}
+
     # -- order surface (paper-only; LiveTradingNotEnabled otherwise) ----------
 
     async def place_order(self, account: str, order: OrderSpec) -> OrderResult:
@@ -563,6 +578,17 @@ class _AlpacaHttpxGateway:
         async with httpx.AsyncClient(base_url=_REST_BASE, headers=self._headers) as client:
             resp = await client.delete(f"/orders/{order_id}")
             resp.raise_for_status()
+
+    async def get_order(
+        self, account: str, order_id: str
+    ) -> dict[str, Any]:  # pragma: no cover - network path
+        import httpx
+
+        async with httpx.AsyncClient(base_url=_REST_BASE, headers=self._headers) as client:
+            resp = await client.get(f"/orders/{order_id}")
+            resp.raise_for_status()
+            body: dict[str, Any] = resp.json()
+        return body
 
     async def stream_quotes(
         self, symbols: Sequence[str]
