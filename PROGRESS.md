@@ -13009,3 +13009,18 @@ idempotent; relaunch step (ii) — done tickers skip via sidecar.
 Remaining after the run completes (operator, per runbook §4-5): C-4
 evidence PR (re-stamp datasets.iv_surface + flip the gap) -> retest queue
 re-arms (GEN-ivstress lift) -> KILL lift decision (operator-only).
+
+### SESSION-26 addendum 6 — REMINDER: RAF Pro deck extraction DEFERRED (operator directive)
+
+TOS system-deck intake (7 source decks, sha256-pinned): six extracted
+(monster_momo by main session; layup / weekly_wires / tenx / squeeze_ultra /
+true_momentum by workflow wf_85b2fd61). RAF Pro deck (
+"RAF Pro Aug 28 2021 Sat Class.pptx.pdf", 36MB, sha256 f134eb69603d9de9...)
+DEFERRED by operator after two credit-exhaustion failures mid-read — the
+largest deck; each retry restarts from page 1. TODO when operator
+green-lights: re-run the single RAF reader (workflow resume re-uses all
+cached extractions) + append its section to
+optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md (raf_full
+section is stamped "DECK EXTRACTION PENDING" in the interim). The existing
+raf_full encoding remains live and unaudited against its source deck until
+then.
