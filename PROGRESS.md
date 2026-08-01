@@ -12979,3 +12979,33 @@ RUNBOOK: optionsr_logs/memos/IV_SURFACE_V2_RESUME_RUNBOOK_2026-08-01.md
 feature_registry: unchanged. discovery_inbox: untouched. Hypothesis queue:
 unchanged. Trial counters: production untouched (sandbox increments
 destroyed with the sandbox; never copied back).
+
+### SESSION-26 addendum 5 — RECONCILE CLEAN (zero orphans) + dv3 RESUME PUBLISH LAUNCHED
+
+Operator-directed ("lets proceed"). PR #320 squash-merged (70ae891, 21/21
+checks). Step (i) reconcile ran clean in ~2s: summary {tickers: 411,
+already_recorded: 35064, adopted: 0, all failure counters 0, requests: 1}
+(log: optionsr_logs/build_2026_07_10/p14_reconcile_orphans.log). FINDING —
+corrects the scout narrative: the 35,064 done-record months were NEVER
+manifest-orphans; their (ticker,yyyy,mm) rows exist from the v1/dv2 era
+(reconcile adopts only row-less months, and never touches recorded rows).
+Note for the evidence PR: those 411 tickers' manifest rows still carry the
+v1-era derivation_version while their S3 objects are 20-col dv3 — a
+record-accuracy wart, not a rail violation (future rewrites still satisfy
+version > recorded). The Jul-17 abort's trigger was therefore a genuine
+orphan/byte-differ case mid-roster — exactly the class the merged
+containment now records per-ticker instead of aborting on.
+
+Step (ii) LAUNCHED 2026-08-01 03:22 EDT: pid 73786, reparented to PID 1
+(survives session close), nohup + caffeinate -i, pinned invocation
+--start-month 2007-01 --end-month 2026-06 --budget-requests 4000000
+--budget-gb 30 --derivation-version 3 --no-local-mirror, logging to
+optionsr_logs/build_2026_07_10/p14_iv_surface_v2_publish.log (in-process
+§6 validation runs first; then one progress line per 100 tickers with live
+budget). Expected ~3 days wall (population-stated arithmetic in the
+runbook), ~3.0M/4M requests, ~18-22/30 GB. On HALT/abort: reconcile is
+idempotent; relaunch step (ii) — done tickers skip via sidecar.
+
+Remaining after the run completes (operator, per runbook §4-5): C-4
+evidence PR (re-stamp datasets.iv_surface + flip the gap) -> retest queue
+re-arms (GEN-ivstress lift) -> KILL lift decision (operator-only).
