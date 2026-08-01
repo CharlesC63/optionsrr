@@ -12792,3 +12792,31 @@ real reads go via orats_lake) — needs disposition. Strikes-only window
 binding (2007+, +9.5y discovery) available as operator choice (needs
 pre-2016 settlement source). CLAUDE.md condor-defect text stale post-ccc381f
 (operator-only file).
+
+### SESSION-26 — resume & state verification (2026-07-31 evening)
+
+No code, config, or feature_registry changes this turn. Session opened by
+re-reading the chartered onboarding set (WHAT_OPTIONSRR_IS.md, LOCK-052,
+PROGRESS tail) and verifying the working tree against SESSION-25's close.
+
+State confirmed: economics screen (D5 priority 1) complete and pushed
+(8c3fbbb); condor cost fix (priority 2) landed (ccc381f); shadow clock 2/10
+clean; research loop still HARD-PAUSED (KILL untouched).
+
+Loose ends found in the working tree, awaiting operator direction:
+- UNTRACKED: optionsr_logs/runtime/shadow/2026-07-31.jsonl and
+  optionsr_logs/runtime/strategies/canary-spy-vertical-01/intents/
+  2026-07-31.jsonl — the shadow day-2 evidence cited by SESSION-25
+  addendum 7; day-1 (07-30) counterparts are tracked. Not committed this
+  turn (no operator ask).
+- UNTRACKED: optionsr_logs/research/artifacts/memo_charts/ (six CAMP-* dirs,
+  Jul 20–24) — disposition undecided (commit vs mirror-only).
+
+Open operator items carried forward unchanged: Monster-MOMO system encoding
+answers (exit policy / structure menu / DTE band / frequency / Momentum
+Reversal role); QueryLake.strikes() dead-path disposition; strikes-only
+2007+ window-binding choice; stale condor-defect text in CLAUDE.md
+(operator-only surface). Next per doctrine: D5 priority 3 — one strategy
+end-to-end to a paper fill.
+
+Discovery-inbox: unchanged. Hypotheses queue: unchanged.
