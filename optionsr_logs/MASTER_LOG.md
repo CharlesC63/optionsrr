@@ -1990,3 +1990,44 @@ token was logging in plaintext to capture.log (rotation recommended).
 excision (memo), UW renew-or-retire, ORATS rotation, CREDIT_HALT semantics
 ratification. Follow-ups: ship_metrics.py:390 sibling NaN hole, radar
 per-ticker guard, .env fixture promotion, market_data canonical-cache path.
+
+## SESSION-26 (2026-07-31 eve → 08-01) — paper-fill gap map + route-prep pack; broker PRs merged
+
+**Shadow clock:** 2/10 (day-2 evidence committed 0726e41 with the intent
+record; next countable day Mon 2026-08-03). KILL untouched.
+
+**Method:** two workflows — 5-scout + synthesis gap map (wf_2178b050), then
+5-builder + 2-adversarial-reviewer route-prep build (wf_7e581e54);
+~1.34M subagent tokens; every citation opened by a reviewer; review fixes
+applied before commit.
+
+**Findings of note:** the execution seam EXISTS end-to-end (CLAUDE.md
+"seam does not exist" / "risk_limits null scaffold" both STALE — operator-
+only file, correction memo queued); no new LOCK/charter/promotion needed for
+the first PAPER order (the ratified-charter clause is live-only); the
+10-clean-day bar is plan-tier prose with zero code enforcement; route mode
+writes no jsonl (tee mandated in runbook); launchd job would overwrite
+route-day intents at 15:45 (F5 — warned in plist/INSTALL/runbook).
+
+**Code changed (main 8c3fbbb -> 6e6c59f, pushed):** 0726e41 day-2 shadow
+evidence; 1ec476d route-prep pack (PAPER_FILL_GAP_MAP, ROUTE_DAY_RUNBOOK,
+CANARY_PRICING_PROPOSAL, ops/launchd draft); cad6b5a (#318) read-only Alpaca
+paper preflight + 11 tests; 6e6c59f (#319) fill-capture hardening —
+package-sentinel rows + --reconcile backfill (defects pinned failing-first;
+842 passed). Both PRs full-CI green, squash-merged by operator direction.
+
+**Operations:** fill now blocked only by operator acts + calendar — preflight
+run, optional launchd install (weekend window), 8 clean days, chain-mode
+pricing confirmation, --route --fill-wait N in RTH per runbook. Earliest
+plausible fill ~08-13/14 at the 10/10 bar.
+
+**feature_registry:** unchanged. **discovery_inbox:** untouched.
+**Hypothesis queue:** unchanged (retest queue 3 entries parked, fail-closed).
+
+**Operator decisions queued:** Monster-MOMO encoding answers; QueryLake
+.strikes() disposition; CLAUDE.md staleness corrections; strikes-only 2007+
+window; memo_charts disposition; httpx pin ruling.
+
+**Next session:** confirm shadow day 3+ clean; support route day per
+ROUTE_DAY_RUNBOOK_2026-07-31.md; after the fill — feedback seed (realized
+slippage vs LOCK-005/econ-screen), then portfolio layer.

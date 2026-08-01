@@ -12874,3 +12874,35 @@ pushed; scripts/broker/** is operator authority, LOCK-029 D5):
 
 feature_registry: unchanged. Discovery-inbox: unchanged. Hypotheses queue:
 unchanged. Trial counters: untouched (all work report/plumbing-tier).
+
+### SESSION-26 addendum 2 — CHECKPOINT: both broker PRs merged; fill blocked only by operator acts + calendar
+
+Merged via PR + full CI (21 checks green each, strict up-to-date honored):
+- #318 cad6b5a scripts/broker/preflight_paper_account.py — read-only,
+  GET-only-by-construction Alpaca paper credentials/connectivity preflight
+  (+11 hermetic tests). Operator sign-off on the _MLEG_OPTIONS_LEVEL=3
+  venue-mechanical bar given at merge.
+- #319 6e6c59f fill-evidence hardening — package-sentinel fill rows for
+  legless mleg WS events + standalone --reconcile backfill pass (gap G8).
+
+CHECKPOINT (state of the mission, 2026-08-01): doctrine priorities 1-2 DONE;
+priority 3 reduced to operator acts + calendar. Remaining to the fill:
+G1 clock 2/10 (resumes Mon 2026-08-03), G3 pricing confirmation (chain-mode
+per CANARY_PRICING_PROPOSAL), G4 preflight run (script now on main),
+G5/G6 route-day acts per ROUTE_DAY_RUNBOOK, G7/G9 only observable at route
+time. Earliest plausible fill at the 10/10 bar: ~2026-08-13/14; the bar is
+plan-tier — operator may route earlier.
+
+Completion phases beyond the fill, in doctrine order: (A) the fill =
+first-contact evidence + first TCA rows; (B) feedback seed — realized
+slippage vs LOCK-005 and vs the econ screen's empirical half-spreads
+(priority 5, starts at one row); (C) portfolio layer before any second
+strategy (priority 4); (D) research restart on KILL lift — retest queue
+re-arms fail-closed on gap closure; universe selection by measured width is
+now load-bearing (econ screen); (E) D4.5 gate-question redesign — operator-
+only, recommended deferred until A-B produce data.
+
+Parked operator decisions (none block the fill): Monster-MOMO encoding
+answers; QueryLake.strikes() disposition; CLAUDE.md staleness (seam exists,
+risk_limits set, condor fixed); strikes-only 2007+ window choice;
+memo_charts disposition; httpx pin one-liner ruling.
