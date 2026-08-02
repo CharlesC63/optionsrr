@@ -151,7 +151,10 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
   s124/s127. AMENDED 2026-08-02 by operator directive after the 2026-08-01
   deck audit found the prior "deck: Δ30/Δ15 @ 7–14" attribution false —
   the seed entry now carries `short_delta=0.50 / long_delta=0.30 /
-  target_dte=OPERATOR-PENDING [15, 30]`; the sim joins the None-defaulting
+  target_dte=21 [15, 30]` (target 21 operator-confirmed 2026-08-02 — the
+  session's proposed band-center pairing with the deck's
+  Wednesday-of-expiry-week exit; the etching delegates the point target to
+  the operator, exercised here); the sim joins the None-defaulting
   expiry-policy convention and the runner forwards the overrides through.
   Operator note, same ruling: the deck variant is "not aggressive enough"
   — start here; a more aggressive variant is a flagged future amendment

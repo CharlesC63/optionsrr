@@ -13134,3 +13134,25 @@ prints the band only, s127; session PROPOSES ~21 for confirmation). The
 "not aggressive enough" note is recorded in etching + backlog as a
 future-variant flag. Drift gate: two by-design failures pending the
 operator's manifest commit (weekly_wires RE-PIN + monster_momo pin).
+
+### SESSION-26 addendum 11 — TWO OPERATOR RULINGS: weekly_wires target DTE = 21; 10x IS a trigger system
+
+RULING 1 (2026-08-02): weekly_wires point target CONFIRMED at 21 DTE
+(operator: "Ill confirm your proposal") — stamped into the EDGE-15 seed:
+`short_delta=0.50 / long_delta=0.30 / target_dte=21 [15, 30]`. The
+etching's delegation ("point target within the band is OPERATOR-PENDING")
+stands as written — the delegation is now exercised via the seed; no
+etching re-pin needed.
+
+RULING 2 (2026-08-02, verbatim): "for 10x the triggers are the green bars
+for long and red bars for short and the direction of the arrows from holb
+and lohb." This SUPERSEDES the extraction memo's tenx-as-features-only
+proposal: 10x is a TRIGGER SYSTEM (LOCK-034 D2 primary). Component map —
+both twins already exist with in-repo operative sources: TenXBars
+(catalog #6, originals 410-442, green/yellow/red) + HolbLohb (catalog #7,
+originals 444-471, signal -1/0/+1, lookback=21/signalWindow=5). Deck
+semantics (tenx extraction): transition triggers (yellow->green buy,
+yellow->red short; standing color is NOT a trigger, s.79/82), first
+color change = exit (s.53), yellow = no-go (s.25/53), conviction dots =
+volume >=50% over 20-bar average (s.24/46/52). Encoding launched with
+the standard ceremony.
