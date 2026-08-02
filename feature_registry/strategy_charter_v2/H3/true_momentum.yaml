@@ -13,6 +13,14 @@
 #   sha256: 8a9a040053ecedfb6df8a69abe8992974efad2e66f220ab77a39a27eabb24676
 #   Extraction memo: optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md
 #   (section 2.5 true_momentum; slide citations below are to that extraction).
+#   OPERATIVE SOURCE HIERARCHY: the in-repo verbatim ThinkScript of the
+#   ST_TrueMomentumScore study — docs/indicators/originals/
+#   ORIGINALS_thinkscript.md section 11 (lines 1339-1366, "PULLBACK
+#   BUY/SELL LOGIC") — OUTRANKS slide prose wherever they conflict (the
+#   extraction's own code-over-slide precedent). The bubble predicates are
+#   encoded from it: low-anchored zones (:1347-1348), overlapping bands
+#   ">= 95" / "75 <= s < 100" (:1351-1352), and the cond-and-!cond[1] edge
+#   gate (:1355-1356).
 #   Every numeric constant in this spec and its feature code is the
 #   operator's published deck value, REPRODUCED — nothing is LLM-chosen
 #   (LOCK-040 D6.1: derive and propose; the operator sets values).
@@ -24,34 +32,39 @@
 # The deck itself marks trap and divergence labels INERT (slides 52, 54).
 #
 # The primary is the deck's own automated trigger: the ST_TrueMomentumScore
-# Buy bubble (slides 85, 94, 96; slide 99: "green/red bubbles need no extra
-# confirmation"). system_score = the twin's totalScore on Buy-bubble days
-# (score tier AND entry zone), 0 otherwise — a deck-literal conjunction, so
-# no LLM-chosen component weights exist. Long-side only in v1 — the deck's
-# Trend Sell mirror (-75/-95 tiers, slide 96) is a future system variant.
+# Buy bubble (operative code :1347-1356; slide 99: "green/red bubbles need
+# no extra confirmation"). system_score = the twin's totalScore on
+# NEW-Buy-bubble days — the FIRST bar of a pullback condition
+# (newMaxBullPB / newBullPB, :1355-1356); continuation days pay 0 — so no
+# LLM-chosen component weights exist. Long-side only in v1 — the bear-side
+# mirror (:1349-1350, :1353-1354; slide 96) is a future system variant.
 #
 # OPERATOR-PENDING (encoded honestly, awaiting operator numbers/acts):
 #   1. expected_events_per_year below is a PLACEHOLDER copied from the sibling
 #      H3 etching (squeeze_ultra.yaml [20, 80]) — the deck prints NO frequency
 #      numbers (extraction section 6: no scan result counts; only "rare"
-#      language). The operator sets the band before any campaign prereg.
+#      language). The operator sets the band before any campaign prereg —
+#      recalibrate post-fix: the operative edge-trigger semantics (a bubble
+#      only on the FIRST bar of its condition, :1355-1356) reduce event
+#      counts vs any level-trigger estimate.
 #   2. Structure seed-table overrides: the deck pins delta-70 long options at
 #      EITHER 45 DTE or 21 DTE (slide 123 — both underlined; the only
 #      explicit DTE numbers in the deck) — the 45-vs-21 choice, and the debit
 #      alternate's delta band (long D50-70 / short D30-20, slide 121), are
 #      operator seed-table calls; SystemSpec defines no delta/DTE fields
 #      (EDGE-13/14/15 convention).
-#   3. total_score == 95 falls in NEITHER printed bubble band (the deck
-#      prints "75-94" and "> 95", slides 94/96) — encoded deck-literally
-#      (score exactly 95 does not trigger); the operator may amend the
-#      boundary by decision record.
-#   4. The lock_manifest.txt SHA-256 pin for the etched copy
+#   3. The lock_manifest.txt SHA-256 pin for the etched copy
 #      (feature_registry/strategy_charter_v2/H3/true_momentum.yaml) is an
 #      operator-only write (LOCK-040 am-003) and is NOT part of this PR —
 #      tests/test_strategy_charter_drift.py flags the unpinned etching until
 #      the operator ratifies.
-#   5. No edge_backlog entry / campaign prereg in this PR (encoding only —
+#   4. No edge_backlog entry / campaign prereg in this PR (encoding only —
 #      queuing a campaign is the operator-confirmed next step).
+#   RESOLVED (no longer pending): the former item "total_score == 95 falls
+#   in NEITHER printed bubble band" was an artifact of the slide-prose
+#   labels ("75-94" / "> 95"); the operative code (:1351-1352) answers it —
+#   the bands are ">= 95" and "75 <= s < 100", OVERLAPPING (95 is in both) —
+#   and the encoding follows the operative code.
 
 system_id: true_momentum
 book: H3
@@ -78,18 +91,19 @@ universe_policy: liquid_chain
 dataset: system:true_momentum
 trigger_column: system_score
 trigger_op: ">="
-# Pre-registered grid = the deck's OWN two published trigger tiers — no
-# other cells exist in the deck, and inventing intermediate thresholds would
-# be LLM-chosen numbers (LOCK-040 D6.1): 75 = the Bull-band buy bubble
-# (score 75-94 in the 0.45-ATR zone around the 20 EMA, slides 92/94); 95 =
-# the "Trend Buy" bubble (score > 95 in the 0.33-ATR zone around the 10 EMA,
-# slide 94). Realized scores are multiples of 5 with the deck-literal
-# exactly-95 gap, so ">=" 95 selects precisely the Trend-Buy tier (crossing
-# scores are {100, 105, 110}) and ">=" 75 selects any green Buy bubble —
-# both cells match the deck's printed semantics exactly. Reachability by
-# construction: a textbook Max Bull setup (totalScore >= 100, slide 92)
-# inside its zone scores >= 100, above the top cell — pinned by the
-# mandatory reachability test in
+# Pre-registered grid = the study's OWN two published band bounds — no
+# other cells exist in the source, and inventing intermediate thresholds
+# would be LLM-chosen numbers (LOCK-040 D6.1): 75 = the BullPullback band
+# lower bound (">= 75", :1352; 0.45-ATR low-to-EMA20 zone); 95 = the
+# MaxBullPullback bound (">= 95" INCLUSIVE, :1351 — the operative code, not
+# the slide-prose "> 95"; 0.33-ATR low-to-EMA10 zone). Realized scores are
+# multiples of 5, so ">=" 75 selects every new green Buy bubble and ">=" 95
+# selects the new-bubble days whose totalScore is in the Max-Bull band
+# (crossing scores are {95, 100, 105, 110}; in the operative overlap band
+# [95, 100) a Bull-band bubble can also contribute). Reachability by
+# construction: the first bar a textbook Max Bull setup (totalScore >= 95)
+# pulls back into its zone scores >= 95, at or above the top cell — pinned
+# by the mandatory reachability test in
 # tests/sleeves/H3/test_true_momentum_components.py. Every cell counts:
 # n_study = 2.
 trigger_threshold_grid: [75, 95]

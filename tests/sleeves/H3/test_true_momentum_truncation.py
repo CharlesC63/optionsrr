@@ -2,18 +2,22 @@
 
 The indicator layer is truncation-invariant by CI
 (``tests/indicators/tos/test_truncation_invariance.py``); this suite holds
-the TrueMomentum COMPOSITION (deck-literal bubble components + conjunctive
-``system_score``) to the same bar, per the convention PR-SYS-SQUEEZE-043
-established: the value at bar ``t`` must not change when future bars are
-appended. Includes the planted-look-ahead self-test (a green probe must be
-proven non-vacuous).
+the TrueMomentum COMPOSITION (operative bubble components — low-anchored
+zones, overlapping bands, the ``cond and !cond[1]`` edge gate — plus the
+edge-triggered ``system_score``) to the same bar, per the convention
+PR-SYS-SQUEEZE-043 established: the value at bar ``t`` must not change when
+future bars are appended. Includes the planted-look-ahead self-test (a green
+probe must be proven non-vacuous).
 
-Harness mirrors the layer suites (same N / cuts / tolerance; comparison is
+Harness mirrors the layer suites (same N / tolerance; comparison is
 positional because score frames are RangeIndex'd with a ``trade_date``
 column, and truncation preserves the prefix). The frame is DETERMINISTIC —
 the textbook decline/base/uptrend/consolidation anatomy repeated at scale —
-so the cut points land on real states (Max Bull tiers, fired bubbles, a
-drawdown, chop) rather than on a flat zero score.
+and the cut points are the layer cuts (400/560/720/899: a Bull-band score,
+an in-condition Max Bull continuation day, a drawdown, chop) PLUS the two
+fired new-bubble edges (387, 553) so the edge trigger itself — the one
+backward-looking transform in the composition — is checked at bars where it
+is non-zero.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from optionsr.sleeves.H3.true_momentum.features import FEATURE_COLUMNS, compute_
 from optionsr.sleeves.H3.true_momentum.primary_model import compose_score
 
 N = 900
-CUTS = (400, 560, 720, 899)
+CUTS = (387, 400, 553, 560, 720, 899)
 TOL = 1e-6
 
 
@@ -130,10 +134,14 @@ def test_probe_is_not_vacuous() -> None:
     score = full["system_score"]
     assert all(not pd.isna(score.iloc[t]) for t in CUTS)
     assert float(score.std()) > 0.0  # not a constant series
-    # the composite actually reaches the Max tier and actually fires bubbles
-    assert (full["score_tier"] == 2.0).any()
+    # the composite actually reaches the Max Bull band and actually fires
+    # NEW bubbles — and two of the cut points land ON fired bubble edges, so
+    # the edge gate is checked where its value is 1 (a cut set that only ever
+    # sees score 0 would probe the edge trigger vacuously)
+    assert (full["max_bull_pullback"] == 1.0).any()
     assert (full["buy_bubble"] == 1.0).any()
-    # ...and spends time at zero too (both branches of the conjunction)
+    assert any(score.iloc[t] > 0.0 for t in CUTS)
+    # ...and the frame spends time at zero too (both branches of the trigger)
     assert (full["buy_bubble"] == 0.0).any()
     assert float(full["total_score"].std()) > 0.0
 

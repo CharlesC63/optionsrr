@@ -43,11 +43,13 @@ def test_spec_validates_and_pins_the_proposal() -> None:
     assert spec.book == "H3"
     assert spec.dataset == "system:true_momentum"
     assert spec.trigger_column == "system_score"
-    # The grid is the deck's OWN two published trigger tiers (slides 92/94/96):
-    # 75 = the Bull-band buy bubble, 95 = the "Trend Buy" bubble. ">=" because
-    # the Bull band is inclusive at 75 (slide 94 printed code ">= 75"); on the
-    # realized score lattice (multiples of 5 with the deck-literal exactly-95
-    # gap) ">= 95" selects precisely the Trend-Buy tier.
+    # The grid is the deck's OWN two published trigger tiers, per the
+    # operative ThinkScript (ORIGINALS_thinkscript.md:1351-1352): 75 = the
+    # BullPullback band lower bound (">= 75", inclusive), 95 = the
+    # MaxBullPullback bound (">= 95", inclusive — the operative code, not the
+    # slide-prose "> 95"). ">=" matches both operative bounds; ">= 95"
+    # selects exactly the new-bubble days whose totalScore sits in the
+    # Max-Bull band.
     assert spec.trigger_op == ">="
     assert spec.trigger_threshold is None
     assert spec.trigger_threshold_grid == (75.0, 95.0)
@@ -71,14 +73,16 @@ def test_spec_universe_is_policy_declared() -> None:
 
 def test_constants_are_the_deck_published_values() -> None:
     # LOCK-040 D6.1: every constant is the operator's published deck value,
-    # reproduced (extraction memo section 2.5; slides 85, 92, 94, 96). There
-    # is deliberately NO weights dict — the deck's trigger is conjunctive.
-    assert BULL_TIER_MIN == 75.0
-    assert BULL_TIER_MAX == 95.0
-    assert MAX_TIER_MIN == 95.0
-    assert ZONE_ATR_MULT_EMA10 == 0.33
-    assert ZONE_ATR_MULT_EMA20 == 0.45
-    assert ATR_LENGTH == 14
+    # reproduced from the OPERATIVE ThinkScript (docs/indicators/originals/
+    # ORIGINALS_thinkscript.md:1341-1343 inputs, :1351-1352 bands — it
+    # outranks slide prose). There is deliberately NO weights dict — the
+    # trigger is the study's own conjunction + edge gate.
+    assert BULL_TIER_MIN == 75.0  # :1352 ">= 75", inclusive
+    assert BULL_TIER_MAX == 100.0  # :1352 "< 100", exclusive (NOT the slide "75-94")
+    assert MAX_TIER_MIN == 95.0  # :1351 ">= 95", inclusive (NOT the slide "> 95")
+    assert ZONE_ATR_MULT_EMA10 == 0.33  # :1342 ATRMult10
+    assert ZONE_ATR_MULT_EMA20 == 0.45  # :1343 ATRMult20
+    assert ATR_LENGTH == 14  # :1341 ATRLength
 
 
 def test_etched_charter_is_byte_identical_to_the_sleeve_spec() -> None:
@@ -114,7 +118,7 @@ def test_registry_entry_is_live_and_lake_only() -> None:
     )
     assert list(frame.columns) == list(SCORE_COLUMNS)
     if len(frame):
-        # Realized scores are 0 or a Buy-bubble day's total_score — never
+        # Realized scores are 0 or a NEW-Buy-bubble day's total_score — never
         # negative, never above the twin's construction maximum (110), and
         # never in the sub-tier band (0, 75).
         scores = frame["system_score"].astype(float)
