@@ -41,8 +41,10 @@ standalone triggers):
   mechanical entry-filter component, ``MovAvgExponential`` length=8 —
   b7c2499 / docs/sleeves/catalog.md:47).
 * ``close_above_ema21`` / ``ema8_gt_ema21`` — the 21 EMA trail side and the
-  8/21 alignment ("trail the 21 EMA"; "reversal can be a pause while the
-  8/21 EMAs stay aligned" — slides 18-19, 67, 80).
+  8/21 alignment ("trail the 21 EMA" — slides 18-19, 67; "reversal can be a
+  pause while the 8/21 EMAs stay aligned" — slides 18/22: the pause language
+  is slide 18, the 8/21-alignment condition slide 22; slide 80 shows the
+  arrow-amid-blue + grey-first form).
 
 MomentumReversal wiring (deck slide 70 — SETTLED as BOTH roles, memo §2.6):
 

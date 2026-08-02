@@ -163,7 +163,8 @@ exit_policy: |
   for an opposing continuation signal gives up the move (slides 18-19, 67,
   70, 80). Trailing mechanism: trail the 21 EMA (slides 18-19, 67); a
   reversal arrow can be a PAUSE rather than an exit while the 8/21 EMAs stay
-  aligned (slide 80) — the 8-EMA-flattens + price-below-8EMA + reversal-
+  aligned (slides 18/22; slide 80 shows the arrow-amid-blue + grey-first
+  form) — the 8-EMA-flattens + price-below-8EMA + reversal-
   arrow form is the intraday variant (not encoded). Swing hold horizon ~2-10
   trading days (memo section 2.6). HONEST NOTE: the v1 campaign uses the
   wired sim's built-in hold/exit semantics (settlement/stop-fill of the

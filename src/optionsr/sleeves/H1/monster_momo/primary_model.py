@@ -34,17 +34,26 @@ The LOCK-031 one-row-per-(ticker, trade_date) dedup applies as usual; no
 edge gate exists in the source and none is invented here.
 
 Bars and warmup: bars load through the lake-only ``sleeves/_bars.py`` seam
-with the FIXED 730-calendar-day lookback extension before ``start`` (the
-sibling systems' established constant — squeeze_ultra/raf_full/weekly_wires/
-true_momentum all use 730), sized here for the slowest inputs: the FibPocket
-confirmation-feature anchors (SwingLevels(100,100): a pivot needs up to
-~200 trading days of structure before its first latch), the 50-bar volume
-SMA and MACD(12,26,9) EMAs of the trigger itself, and the squeeze/EMA-stack
-features. Rows before ``start`` are then trimmed. The extension reaches only
+with the FIXED 730-calendar-day lookback extension before ``start`` — the
+true_momentum sibling's constant (H3/true_momentum/primary_model.py:63;
+sibling values vary — squeeze_ultra/raf_full 365, weekly_wires 1100 — 730
+chosen as the largest-warmup sibling precedent covering the
+SwingLevels(100,100) anchors) — sized here for the slowest inputs: the
+FibPocket confirmation-feature anchors (SwingLevels(100,100): a pivot
+needs up to ~200 trading days of structure before its first latch), the
+50-bar volume SMA and MACD(12,26,9) EMAs of the trigger itself, and the
+squeeze/EMA-stack features. Rows before ``start`` are then trimmed. The extension reaches only
 PAST data — causality is untouched — and is constant, so a campaign's scores
 do not depend on how the runner chunks its requests beyond the (documented,
 sub-tolerance) recursive-EMA seed sensitivity shared by every consumer of
-recursive EMAs.
+recursive EMAs, plus a discrete anchor-latch sensitivity on the pocket
+confirmation columns when the most recent confirmed pivot predates the
+warmup horizon (the SwingLevels latch is discrete — a pivot older than one
+request's 730-day reach but inside another's flips ``in_pocket_*`` /
+``bull_leg`` at the same bar 0<->1; confirmation features only, never
+triggers, per D2 — ``system_score`` itself IS chunk-independent to
+sub-tolerance: ``mc_buy``'s longest lookback is the 50-bar volume SMA plus
+EMA convergence).
 """
 
 from __future__ import annotations
@@ -66,9 +75,12 @@ __all__ = [
     "score_frame",
 ]
 
-# Fixed lookback extension for indicator warmup (the sibling systems'
-# established constant; binding constraints here are the SwingLevels(100,100)
-# pocket anchors + the 50-bar volume SMA — see docstring).
+# Fixed lookback extension for indicator warmup — the true_momentum sibling's
+# constant (H3/true_momentum/primary_model.py:63; sibling values vary —
+# squeeze_ultra/raf_full 365, weekly_wires 1100 — 730 chosen as the
+# largest-warmup sibling precedent covering the SwingLevels(100,100)
+# anchors); binding constraints here are the SwingLevels(100,100) pocket
+# anchors + the 50-bar volume SMA — see docstring.
 WARMUP_CALENDAR_DAYS = 730
 
 SCORE_COLUMNS: tuple[str, ...] = ("trade_date", "system_score", *FEATURE_COLUMNS)
