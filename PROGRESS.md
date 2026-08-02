@@ -13116,3 +13116,21 @@ slide-68 reversal-window; primary variant (MC-buy alone vs b7c2499
 MC+rising-EMA8 conjunction); lock_manifest pin; backlog/prereg. Encoded
 lane: daily-degraded swing; 30M GBTS timing + 0DTE index lane documented
 NOT-ENCODED (lake honesty).
+
+### SESSION-26 addendum 10 — OPERATOR RULING LOGGED: weekly_wires realigned to the deck-taught variant
+
+Ruling (2026-08-02, verbatim): "for weekly wires log the class taught it
+as [D]50 long / [D]30 short. I personally dont think thats aggresive
+enough but lets start with that." Transcription note (surfaced to the
+operator in-session): the deck's s71 credit-spread template is SELL the
+Delta-50 put / BUY the Delta-30 put — the ruling's long/short phrasing
+echoed the session summary's inverted shorthand; the deck template is
+what was encoded. Amendment 53417b6 (LOCK-023 channel): etching + sleeve
+spec (byte-identical) + EDGE-15 backlog seed realigned from
+short 0.30 / long 0.15 @ 7-14 DTE (whose "deck intent" attribution the
+2026-08-01 audit proved false) to short_delta 0.50 / long_delta 0.30,
+DTE band [15, 30]; point target within the band OPERATOR-PENDING (deck
+prints the band only, s127; session PROPOSES ~21 for confirmation). The
+"not aggressive enough" note is recorded in etching + backlog as a
+future-variant flag. Drift gate: two by-design failures pending the
+operator's manifest commit (weekly_wires RE-PIN + monster_momo pin).
