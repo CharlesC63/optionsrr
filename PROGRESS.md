@@ -13081,3 +13081,38 @@ workers, PID 34699, log data/cache/derive_iv_surface_v2_parallel.log;
 rate measurement in flight. Manifest version-staleness wart (<=~84
 stranded-merge tickers' rows show pre-dv3 versions while sidecars say
 dv3) carried to the evidence-PR notes.
+
+### SESSION-26 addendum 9 — MONSTER_MOMO ENCODED + MERGED (5th system); fleet at ~125 t/hr
+
+PARALLEL FLEET: measured 125 t/hr at 8 workers (population: 25 tickers
+over a 720s window vs 73 t/hr serial baseline) = 1.7x, GIL-bound as both
+agents predicted; 16 workers declined (I/O overlap already saturated;
+multi-process sharding would need its own proven-mechanism build). ETA
+~Aug 5 (~3.4 days), compatible with the KILL-lift-before-route-day
+timeline.
+
+MONSTER_MOMO (H1) MERGED (da99e09 + 513e948 + 1d40339, ff): components
+commit — grey-bar state as MomentumContinuation twin-metadata (operative
+assignPriceColor §4; both_fired tie is NOT grey, pinned) + NEW FibPocket
+indicator (ALL_INDICATORS 14->15; deck-pinned 0.50/0.618 only; swing
+anchor OPERATOR-PENDING, default SwingLevels(100,100); catalog 15/246);
+system commit — H1 etching + composite primary (operative BuyScan §4:374
+as the daily swing trigger, level semantics faithful to §4's lack of an
+edge gate — contrast TM; D2 confirmation features grey/pocket/squeeze/
+EMA8-21; MomentumReversal dual role: exit_policy + reversal-entry surface
+exposed raw, lane unchartered) + 20 tests incl. an independently
+transcribed §4 oracle (fired-day set equality) + hermetic registry test
+(98aaf1c convention). Review verdict FIX (doc-only: false sibling-730
+claim corrected with real values 365/365/1100/730; anchor-latch
+left-edge sensitivity disclosed; slide cites 18/22 corrected vs the memo's
+s80 lumping — deck re-hashed + re-read to verify); fix 1d40339; verifier
+MERGE (fix agent's report arrived empty; verifier re-derived everything
+from the diff). Suites 1123 passed/7 skipped/1 xfail/1 xpass; drift gate:
+only the by-design unpinned monster_momo.yaml failure.
+
+OPERATOR-PENDING (etching header items 1-8): events placeholder; daily
+entry-price convention; seed-table DTE/deltas; FibPocket anchor param;
+slide-68 reversal-window; primary variant (MC-buy alone vs b7c2499
+MC+rising-EMA8 conjunction); lock_manifest pin; backlog/prereg. Encoded
+lane: daily-degraded swing; 30M GBTS timing + 0DTE index lane documented
+NOT-ENCODED (lake honesty).
