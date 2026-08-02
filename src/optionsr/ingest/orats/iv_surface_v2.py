@@ -49,8 +49,10 @@ import logging
 import math
 import os
 import re
+import threading
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -246,6 +248,35 @@ class SchemaVersionError(RuntimeError):
 
 class Am002BudgetCeilingError(RuntimeError):
     """A budget above the am-002 Condition 2 ceilings was requested (R4, code-enforced)."""
+
+
+def _default_client_factory_v2(
+    *, max_pool_connections: int = 10
+) -> Any:  # pragma: no cover - network
+    """A DEDICATED pool-sized derivation client (the uf parallel-publish
+    mechanism, commit 9bc874a — NOT the process-wide ``_orats_base`` singleton,
+    which carries no botocore Config -> pool 10). At >10 publish workers
+    urllib3's default pool would open-and-discard a fresh TLS connection per
+    overflow request, silently ~40% slower and log-flooding — an efficiency
+    leak that destroys the speedup, not a correctness bug. ``standard`` retries
+    add a client-shared retry-quota token bucket that prevents a synchronized
+    retry storm across N threads (``legacy`` cannot); ``adaptive`` is rejected
+    — its client-side rate limiter makes throughput nondeterministic under a
+    hash-pinned rail. Retries are transparent and do not alter output bytes,
+    so the serial (workers=1) path stays byte-identical."""
+    from boto3 import Session
+    from botocore.config import Config
+
+    return Session(profile_name="optionsrr").client(
+        "s3",
+        region_name="us-east-1",
+        config=Config(
+            max_pool_connections=max_pool_connections,
+            retries={"mode": "standard", "max_attempts": 5},
+            connect_timeout=10,
+            read_timeout=60,
+        ),
+    )
 
 
 def enforce_am002_budget_ceiling(budget: S3Budget) -> None:
@@ -1216,6 +1247,7 @@ def run_ticker_v2(
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None = None,
     use_smooth_vol_fallback: bool = False,
+    rv_lock: threading.Lock | None = None,
 ) -> tuple[TickerDoneRecord, dict[str, int]]:
     """Derive + publish one ticker's v2 months CHRONOLOGICALLY.
 
@@ -1248,9 +1280,16 @@ def run_ticker_v2(
         ):
             logger.info("iv_surface_v2: %s already complete — skip", ticker)
             return prior, {"published": 0, "byte_identical": 0, "absent": 0, "skipped_done": 1}
-        for month_str in prior.months:
-            yyyy, mm = (int(x) for x in month_str.split("-"))
-            recorded_versions.setdefault((ticker, yyyy, mm), prior.derivation_version)
+        # Incomplete or re-parameterised: republish, but remember what the
+        # crashed/previous run already published so the R3' guard applies even
+        # before the coverage manifest was merged. Under a publish_workers
+        # fan-out only the dict touch is locked (uf mechanism, commit 9bc874a);
+        # the keys are this worker's own ticker, so workers never collide.
+        lock = rv_lock if rv_lock is not None else threading.Lock()
+        with lock:
+            for month_str in prior.months:
+                yyyy, mm = (int(x) for x in month_str.split("-"))
+                recorded_versions.setdefault((ticker, yyyy, mm), prior.derivation_version)
 
     record = TickerDoneRecord(
         ticker=ticker,
@@ -1307,6 +1346,7 @@ def run_ticker_v2(
             recorded_versions=recorded_versions,
             local_mirror=local_mirror,
             table_fn=month_table_v2,
+            rv_lock=rv_lock,
         )
         stats[status] += 1
         record.months[month_str] = {
@@ -1348,6 +1388,7 @@ def run_derivation_v2(
     local_mirror: Path | None = None,
     merge_every: int = 50,
     use_smooth_vol_fallback: bool = False,
+    publish_workers: int = 1,
 ) -> dict[str, Any]:
     """Derive + publish v2 iv_surface for every (ticker, month) with local strikes.
 
@@ -1365,6 +1406,16 @@ def run_derivation_v2(
     does not degrade to skip-and-continue. The coverage manifest merges every
     ``merge_every`` processed tickers AND in a ``finally`` block, so collected
     rows survive even an abort (bounded loss window).
+
+    ``publish_workers`` (the PROVEN uf parallel-publish mechanism, commit
+    9bc874a / branch ``df-3-parallel-publish``; 1 = serial = byte-identical):
+    a ticker-major :class:`ThreadPoolExecutor` over the per-ticker loop with a
+    main-thread ``merge_universe_manifest_v2`` barrier at the ``merge_every``
+    cadence and ONE shared thread-safe :class:`S3Budget` — the aggregate spend
+    of all workers is a single locked counter, so the am-003 ceilings can
+    never be exceeded in sum. Each ticker's months stay chronological inside
+    its own worker (trailing state is per-ticker), so worker fan-out cannot
+    reorder anything a ticker's bytes depend on.
     """
     enforce_am002_budget_ceiling(budget)
     if derivation_version < MIN_DERIVATION_VERSION_V2:
@@ -1375,7 +1426,22 @@ def run_derivation_v2(
             f"(spec §1: the manifest already records v2 deep-window partitions), "
             f"got {derivation_version}."
         )
-    client = LocalOnlyClient((client_factory or _default_client_factory)())
+    if publish_workers < 1:
+        raise ValueError(f"publish_workers must be >= 1, got {publish_workers}")
+    # An injected client_factory (all hermetic tests) is used verbatim and
+    # still wrapped in LocalOnlyClient (the ingress-doctrine tests keep their
+    # teeth). The default path builds a pool-sized dedicated client (uf §2.3);
+    # workers=1 -> pool 10, matching today's effective pool.
+    client = LocalOnlyClient(
+        (
+            client_factory
+            or (
+                lambda: _default_client_factory_v2(
+                    max_pool_connections=max(10, 2 * publish_workers)
+                )
+            )
+        )()
+    )
 
     recorded_versions = load_recorded_versions(client, bucket=bucket, budget=budget)
     roster = (
@@ -1402,48 +1468,82 @@ def run_derivation_v2(
         "errored": 0,
     }
     errored: dict[str, str] = {}
-    since_merge = 0
+    rv_lock = threading.Lock()  # guards recorded_versions mutations only
     run_exc: BaseException | None = None
+
+    def _work(ticker: str) -> tuple[str, dict[str, int] | None, str | None]:
+        """One ticker end-to-end with the v2 per-ticker containment INSIDE the
+        worker: a contained failure is a RETURN value (recorded on the main
+        thread), so ``Future.result()`` only ever re-raises what must abort
+        the run — the R4 :class:`S3BudgetExceededError` (never contained) and
+        BaseExceptions like an operator interrupt."""
+        try:
+            _, stats = run_ticker_v2(
+                ticker,
+                months,
+                lake_cache=lake_cache,
+                staging_root=staging_root,
+                financing_root=financing_root,
+                bars_loader=bars_loader,
+                budget=budget,
+                client=client,
+                bucket=bucket,
+                prefix_base=prefix_base,
+                derivation_version=derivation_version,
+                recorded_versions=recorded_versions,
+                local_mirror=local_mirror,
+                use_smooth_vol_fallback=use_smooth_vol_fallback,
+                rv_lock=rv_lock,
+            )
+        except S3BudgetExceededError:
+            raise  # R4: HALT never degrades to skip-and-continue
+        except Exception as exc:
+            msg = f"{type(exc).__name__}: {exc}"
+            logger.error("iv_surface_v2: ticker %s FAILED (%s) — recorded, continuing", ticker, msg)
+            return ticker, None, msg
+        return ticker, stats, None
+
+    def _run_batch(batch: list[str], pool: ThreadPoolExecutor) -> None:
+        futures = {pool.submit(_work, t): t for t in batch}
+        try:
+            for fut in as_completed(futures):
+                # .result() re-raises S3BudgetExceededError on the MAIN thread.
+                # totals/errored accumulation is main-thread only (a shared
+                # dict += in workers would lose counts non-atomically).
+                ticker, stats, err = fut.result()
+                if err is not None:
+                    errored[ticker] = err
+                    totals["errored"] += 1
+                else:
+                    assert stats is not None
+                    for k, v in stats.items():
+                        totals[k] += v
+                totals["tickers"] += 1
+        except BaseException:
+            # R4: HALT must never degrade. cancel_futures drops queued work;
+            # wait=True lets already-CHARGED in-flight PUTs finish (admitted
+            # under the cap, so not a ceiling breach), then we re-raise.
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+
     try:
-        for ticker in roster:
-            try:
-                _, stats = run_ticker_v2(
-                    ticker,
-                    months,
-                    lake_cache=lake_cache,
-                    staging_root=staging_root,
-                    financing_root=financing_root,
-                    bars_loader=bars_loader,
-                    budget=budget,
-                    client=client,
-                    bucket=bucket,
-                    prefix_base=prefix_base,
-                    derivation_version=derivation_version,
-                    recorded_versions=recorded_versions,
-                    local_mirror=local_mirror,
-                    use_smooth_vol_fallback=use_smooth_vol_fallback,
-                )
-            except S3BudgetExceededError:
-                raise  # R4: HALT never degrades to skip-and-continue
-            except Exception as exc:
-                errored[ticker] = f"{type(exc).__name__}: {exc}"
-                totals["errored"] += 1
-                logger.error(
-                    "iv_surface_v2: ticker %s FAILED (%s) — recorded, continuing",
-                    ticker,
-                    errored[ticker],
-                )
-            else:
-                for k, v in stats.items():
-                    totals[k] += v
-            totals["tickers"] += 1
-            since_merge += 1
-            if since_merge >= merge_every:
-                merge_universe_manifest_v2(
-                    client, bucket=bucket, budget=budget, staging_root=staging_root
-                )
-                since_merge = 0
-            if totals["tickers"] % 100 == 0:
+        with ThreadPoolExecutor(max_workers=publish_workers) as pool:
+            for i in range(0, len(roster), merge_every):
+                batch = roster[i : i + merge_every]
+                _run_batch(batch, pool)  # BARRIER: every future in the batch joined
+                # Merge only after a FULL merge_every-sized batch (cumulative
+                # count is an exact multiple) — byte/request-identical to the
+                # sequential `since_merge >= merge_every` cadence. The trailing
+                # partial batch is covered by the finally-merge below, exactly
+                # as the sequential code did.
+                if i + merge_every <= len(roster):
+                    merge_universe_manifest_v2(  # main-thread single writer,
+                        # quiesced staging dir (all batch futures joined above)
+                        client,
+                        bucket=bucket,
+                        budget=budget,
+                        staging_root=staging_root,
+                    )
                 logger.info(
                     "iv_surface_v2: %d/%d tickers done [budget %s]",
                     totals["tickers"],
