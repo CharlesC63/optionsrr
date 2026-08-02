@@ -137,6 +137,24 @@ def _monster_momo_score_frame(
     return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
 
 
+def _tenx_score_frame(
+    ticker: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
+    """Lazy shim for the H2 10x (tenx) score (tenx encoding, 2026-08-02).
+
+    Same convention as the Squeeze-Ultra shim above: the per-call import
+    keeps the registry import light; the registration itself remains the
+    explicit literal entry below.
+    """
+    from optionsr.sleeves.H2.tenx.primary_model import score_frame
+
+    return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
+
+
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
 # Each system PR adds one entry pointing at its score function.
 SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
@@ -145,6 +163,7 @@ SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
     "weekly_wires": _weekly_wires_score_frame,  # H2 (PR-SYS-WIRES-046)
     "true_momentum": _true_momentum_score_frame,  # H3 (TrueMomentum encoding 2026-08-01)
     "monster_momo": _monster_momo_score_frame,  # H1 (monster_momo encoding 2026-08-02)
+    "tenx": _tenx_score_frame,  # H2 (tenx encoding 2026-08-02, RULING 2 — PROGRESS add. 11)
 }
 
 

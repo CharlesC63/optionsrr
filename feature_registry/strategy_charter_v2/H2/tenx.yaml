@@ -1,0 +1,234 @@
+# 10x Trade Formula (tenx) system spec — H2 weekly book (tenx encoding,
+# 2026-08-02). STATUS: PROPOSAL — encoded on the operator's RULING 2
+# (2026-08-02, logged in PROGRESS SESSION-26 addendum 11), which re-chartered
+# 10x as a trigger system; it becomes a binding prereg only when the operator
+# ratifies it (etching hash-pin + any campaign prereg are operator acts — see
+# the OPERATOR-PENDING list below). No campaign runs from this PR; the
+# research loop stays HARD-PAUSED (KILL on).
+#
+# THE RULING (2026-08-02, verbatim — PROGRESS SESSION-26 addendum 11):
+#   "for 10x the triggers are the green bars for long and red bars for short
+#   and the direction of the arrows from holb and lohb."
+# SUPERSESSION NOTE: this ruling SUPERSEDES the extraction memo's
+# tenx-as-features-only proposal (optionsr_logs/memos/
+# TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md §2.3 REPO STATUS and §5 item 5,
+# which carried forward the LOCK-034-era "shared breakout-quality filter"
+# doctrine): 10x is a TRIGGER SYSTEM — a LOCK-034 D2 composite primary.
+#
+# SOURCE PROVENANCE (section 8a discipline):
+#   Deck: "10x Trade Formula Slides.pdf" (class date 2017-08-26, 133 slides)
+#   sha256: 9b84289626b07f040dfeb710979c2250c43166ec08c6be926d2c2d107a0580aa
+#   Extraction memo: optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md
+#   (section 2.3 tenx; slide citations below are to that extraction).
+#   OPERATIVE SOURCE HIERARCHY: the in-repo verbatim ThinkScript of the two
+#   studies — docs/indicators/originals/ORIGINALS_thinkscript.md §6
+#   "10x Bar" (lines 410-442) and §7 "HOLB LOHB V2" (lines 444-471) —
+#   OUTRANKS slide prose wherever they conflict (the true_momentum
+#   precedent). The trigger is encoded from them via the clean-room twins
+#   TenXBars + HolbLohb (canonical DAILY defaults: DMIlength=14 /
+#   ADXThreshold=20 / volumeAveragingLength=20 / volumePercentThreshold=50,
+#   §6:414-417 + :427-429; lookback=21, §7:447).
+#   Every numeric constant in this spec and its feature code is the
+#   operator's published deck/study value or a cited existing repo value,
+#   REPRODUCED — nothing is LLM-chosen (LOCK-040 D6.1: derive and propose;
+#   the operator sets values).
+#
+# LOCK-034 D2 doctrine: this system primary TRIGGERS; the conviction dots
+# (volume >= 50% above the 20-bar average, deck s.24/46/52; the TenXBars
+# pdot/volume_pct sub-parts), the yellow no-go state (s.25/53), and the raw
+# ADX/DI and arrow-recency surface are meta-labeler confirmation features
+# only, NEVER standalone triggers.
+#
+# LANES (lake honesty, memo section 2.3 LAKE FEASIBILITY):
+#   ENCODED  — the ruling's composite on DAILY bars (the deck's Setup #1
+#     10X-bar lane): the 10x color TRANSITION (the deck's transition
+#     semantics — a standing color is NOT a trigger, s.79/82; "a chart with
+#     20 green bars already is NOT a buy") in conjunction with the HolbLohb
+#     arrow direction. The operative transition predicates are the study's
+#     own alerts: long and !long[1] (§6:436) / short and !short[1] (§6:437).
+#   NOT ENCODED — Setup #2 "DMI Explosion" (s.110-131): its
+#     DMI_Oscillator(10) and TTM_Trend(6) components have NO clean-room
+#     twins (memo §4 items 5-6), and the ruling names only bars + arrows;
+#     chartering that lane (and building its twins) is an operator act.
+#   NOT ENCODED — the 78-min/hourly management lane (s.128-130) and the
+#     TSLA-style intraday entries (s.73-77): no intraday chains in the lake.
+#   NOT ENCODED — the yellow-bar premium-selling lane (spreads/iron condors
+#     in chop, s.25/53): a different hypothesis family, and the iron-condor
+#     cost path carries the known 37-220x understatement defect (LOCK-052
+#     D5 priority 2 fixes it first).
+#
+# The primary composition is the ruling's conjunction encoded as a SIGNED
+# INDICATOR FUNCTION: system_score = +1.0 on an into-green transition bar
+# whose most recent HolbLohb arrow is a BUY arrow; -1.0 on the into-red /
+# SELL-arrow mirror; 0.0 otherwise. The deck publishes NO composite
+# magnitude, NO score bands, and NO component weights for Setup #1, so a
+# weighted composition would be an invented formula — no LLM-chosen numbers
+# exist in the trigger (the monster_momo indicator-function precedent).
+#
+# OPERATOR-PENDING (encoded honestly, awaiting operator numbers/acts):
+#   1. expected_events_per_year below is a PLACEHOLDER copied from the
+#      sibling etchings (H3/squeeze_ultra.yaml / H3/true_momentum.yaml /
+#      H1/monster_momo.yaml [20, 80]) — the deck prints NO per-name Setup-#1
+#      frequency numbers (the 56/8 scan counts on s.123/127 are the Setup-#2
+#      DMI-Explosion scan over the whole universe on one demo day). The
+#      operator sets the band before any campaign prereg; the gate
+#      annualizes by REALIZED events/yr (LOCK-027 section 3) regardless.
+#   2. Arrow-direction recency: THE RULING names "the direction of the
+#      arrows", so the encoding carries the MOST RECENT arrow's direction
+#      forward (parameterless; NaN before the first arrow fails closed to
+#      score 0; a same-bar arrow counts). Whether a recency WINDOW should
+#      bound that carry-forward is an operator number — the raw
+#      bars_since_holb_arrow counter is exposed on the feature surface so a
+#      cutoff can be applied downstream without re-encoding.
+#   3. Transition breadth: encoded as the originals' own alert predicates
+#      (ANY transition INTO green / INTO red — long and !long[1] /
+#      short and !short[1], §6:436-437). The deck prints red-to-green
+#      (s.53) and yellow-to-green (s.79) long forms — both are entries into
+#      green — but only yellow-to-red for the short side (s.53/79); the
+#      green-to-red short inclusion rests on the originals' "10x Red Alert"
+#      predicate alone. Narrowing either side to yellow-only transitions is
+#      an operator call at ratification.
+#   4. Short-side campaign chartering: the score is SIGNED per the ruling
+#      ("green bars for long and red bars for short"), but the v1
+#      pre-registered scalar threshold below (>= 1) campaigns the LONG side
+#      only (the sibling long-only-v1 precedent: true_momentum bear side,
+#      monster_momo SellScan). A short-side campaign (op "<=", threshold -1)
+#      is its own family prereg — an operator act.
+#   5. Structure seed-table numbers: the deck's Setup-#1 option expression
+#      is stock or an ITM call near delta 70 (s.55/63: "QQQ at $100 -> buy
+#      the $95 call, NOT the $105"; AMZN ITM puts delta ~.68, s.60/63), with
+#      DTE matched to the target via the expected-move rule (s.57-62: the
+#      trade horizon must match the chain's +/- expected move; worked
+#      examples 27 DTE (AMZN, s.62), 42 DTE (APO, s.124), 3 DTE (TSLA day
+#      trade, s.74); "most people buy options that don't have enough time
+#      to work", s.61-62). The concrete campaign delta/DTE numbers are
+#      operator seed-table calls; SystemSpec defines no delta/DTE fields
+#      (EDGE-13/14/15 convention).
+#   6. Book confirmation: H2 (weekly) is chosen because the deck's
+#      expected-move horizon rule prices the BASE momentum trade against
+#      the WEEKLY expected move (s.57-58: AMZN weekly EM +/-$20.16; the
+#      AMZN momentum trade targets the weekly EM, s.60/63), the exit is the
+#      first color change (s.53) with a 2-day time stop on non-performers
+#      (s.133), and the 27/42-DTE prints are TIME PURCHASED beyond the
+#      hold, not the hold itself (s.61-62). If the operator instead reads
+#      the EM-matched 27/42-DTE examples as the intended hold, H3
+#      (position) is the defensible alternative — flagged AMBIGUOUS; the
+#      operator confirms the book at ratification.
+#   7. Roster formalization: tenx appears in NO book roster
+#      (docs/sleeves/catalog.md lists 10x only as the "shared filter (not a
+#      sleeve)" — the pre-ruling doctrine). THE RULING supersedes that
+#      doctrine, but the roster addition itself (a decision record citing
+#      LOCK-034, plus the catalog row) is operator-only and is NOT part of
+#      this PR.
+#   8. The lock_manifest.txt SHA-256 pin for the etched copy
+#      (feature_registry/strategy_charter_v2/H2/tenx.yaml) is an
+#      operator-only write (LOCK-040 am-003) and is NOT part of this PR —
+#      tests/test_strategy_charter_drift.py flags the unpinned etching (BY
+#      DESIGN) until the operator ratifies.
+#   9. No edge_backlog entry / campaign prereg in this PR (encoding only —
+#      queuing a campaign is an operator act).
+#  10. Conviction-dot sizing: the deck ties conviction to larger size and
+#      longer holds (s.77; momentum+conviction -> hold past the expected
+#      move, s.59-60/64-65) — sizing is the trader-agent/operator layer
+#      (LOCK-040 D6.1: no LLM sets a sizing multiplier); the dots ride the
+#      feature surface as confirmation only.
+
+system_id: tenx
+book: H2
+
+# OPERATOR-PENDING PLACEHOLDER (see header item 1): the deck prints no
+# per-name Setup-#1 frequency numbers; band copied from the sibling etchings
+# (feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml /
+# H3/true_momentum.yaml / H1/monster_momo.yaml) as scaffold only. The
+# transition trigger is an EDGE condition by source (s.79/82), so realized
+# counts may sit below a level-trigger estimate; the gate annualizes by the
+# REALIZED events/yr (LOCK-027 §3); the campaign measures the actual count.
+expected_events_per_year: [20, 80]
+
+# Universe BY POLICY (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10): the
+# constitutional research universe — chain-bearing per the strikes coverage
+# manifest (LOCK-048 D2, ratified 2026-07-10) AND liquid_priced (Charter
+# §6.1), resolved to concrete tickers as-of each campaign's discovery-window
+# end by the campaign runner (never inside the sleeves layer). Pinned by
+# tests/sleeves/H2/test_tenx_spec.py. The deck's own scan filters — all
+# optionable, Last >= $20, Volume >= 100k, Mcap >= $600M (s.123, the
+# Setup-#2 scan) — are superseded by policy doctrine (universe-by-deck was
+# already superseded for the five sibling systems); the deck's
+# liquidity-first intent is consistent with liquid_chain.
+universe_policy: liquid_chain
+
+dataset: system:tenx
+trigger_column: system_score
+trigger_op: ">="
+# Pre-registered SCALAR threshold — the ruling's conjunction is a signed
+# boolean, so the score is its signed indicator function and 1 is the
+# indicator function's own value, NOT a tuned threshold (LOCK-040 D6.1: no
+# score bands exist in the source, so there is no grid to pre-register;
+# inventing intermediate cells would be LLM-chosen numbers). Realized scores
+# are exactly {-1.0, 0.0, 1.0}; ">= 1" selects every LONG composite trigger
+# day and nothing else — the -1 short side is encoded per the ruling but its
+# campaign is a separate operator prereg (header item 4). n_study = 1.
+# Reachability by construction: a decline to a fresh 21-bar low, a close
+# above that low bar's high (buy arrow, §7:452), then a DI+/ADX>20 regime
+# onset (into-green transition, §6:436) scores 1.0 — pinned by the mandatory
+# constructive fixture in tests/sleeves/H2/test_tenx_components.py.
+trigger_threshold: 1
+
+# Structure menu, primary first (one structure per campaign). Deck intent
+# for the Setup-#1 momentum lane (s.55/60/63): buy the stock or an ITM
+# option near delta 70 — ITM so "the right option" pays ~100% on an
+# expected-move-sized swing while OTM expires worthless (the AMZN 970-put
+# walkthrough, s.63). The PRIMARY is long_call (the long-trigger
+# expression; wired engine); long_put documents the deck's short-side
+# mirror expression (AMZN ITM puts on daily momentum turning red, s.60/63)
+# for the operator-pending short-side family (header item 4). Delta/DTE
+# numbers are operator seed-table calls (header item 5). The yellow-bar
+# premium-selling lane (spreads/condors, s.25/53) is NOT in the menu
+# (header LANES note).
+structures:
+  - long_call
+  - long_put
+
+exit_policy: |
+  Deck rules (10x Trade Formula deck 2017-08-26): the FIRST change in
+  momentum color is the exit — long positions exit when bars turn yellow or
+  red ("conditions are either TRUE or no longer TRUE"; stay in as long as
+  true, s.53-54); the downside mirror stays in until yellow or green bars
+  (s.53/68); "priceless for knowing when to exit a winning position"
+  (s.72). Initial stop: the daily 14-period ATR — any stop inside the ATR
+  is "an invitation to get stopped out" (s.80-81). EMA ladder: 89 EMA
+  initial stop, 55 EMA trailing stop (s.99). Time stop: if after 2 days the
+  position is not making money, cut it loose — "these work right away or
+  not at all; re-entry is only a commission away" (s.133). No holding
+  through earnings (s.67). Momentum without conviction: expect termination
+  near the 1.272 extension; with conviction dots, hold for the
+  greater-than-expected move (s.59-60/64-65/67/69-70). HONEST NOTE: the v1
+  campaign uses the wired sim's built-in hold/exit semantics
+  (settlement/stop-fill of the structure engine); the color-change exit,
+  ATR/EMA stops, time stop, and earnings rule belong to the future
+  trader-agent layer (LOCK-034 D6) and are NOT simulated by the campaign —
+  they are documented here for the reader and the future trader agent
+  (sleeves/_spec.py exit-policy honesty note).
+
+mechanism_required: true
+mechanism: |
+  Directional-control regime change confirmed by swing-structure failure:
+  the 10x transition fires only when directional control of the tape
+  changes hands with trend strength present (DI+/DI- dominance flip or
+  emergence while ADX > 20, §6:421-422 — "whoever is on top is in control",
+  s.34) — and the composite demands that the most recent swing-extreme
+  break (a close through the high of the latest 21-bar-low bar, or through
+  the low of the latest 21-bar-high bar, §7) already points the SAME way:
+  structure failure and momentum control agreeing at a transition point,
+  not a standing trend chased late (s.79/82). The deck's own evidence
+  claim: breakouts on yellow bars "will generally fail" while red/green
+  bars push through S/R (s.40-41). Losing side: chop-faders shorting fresh
+  directional control at the exact bar structure has failed against them,
+  and late chasers who buy standing green bars instead of transitions —
+  both transact for behavioral reasons, so the edge is not
+  self-extinguishing on discovery. Persists because acting at the
+  transition bar (buying a name that until today was yellow/red) is
+  psychologically hard exactly when control has just changed. Falsifiable:
+  across >= 30 triggered events, post-cost mean P&L of the pre-registered
+  structure <= 0, or returns indistinguishable from unconditioned
+  same-structure entries, falsifies the edge.
