@@ -13024,3 +13024,33 @@ optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md (raf_full
 section is stamped "DECK EXTRACTION PENDING" in the interim). The existing
 raf_full encoding remains live and unaudited against its source deck until
 then.
+
+### SESSION-26 addendum 7 — TRUE_MOMENTUM ENCODED + MERGED (4th system); PARALLEL-PUBLISH PORT PR #321
+
+TRUE_MOMENTUM (H3) MERGED to main (300a8cd + f99671d, ff): 4th encoded
+system (10 files, +1,612). Etching feature_registry/strategy_charter_v2/H3/
+true_momentum.yaml (provenance: deck sha 8a9a0400..., class 2026-05-16,
+extraction memo §2.5) + sleeves/H3/true_momentum composite primary + 27
+tests incl. e2e through EdgeCampaignRunner. QUALITY STORY: the adversarial
+review discovered the OPERATIVE thinkscript verbatim in-repo
+(docs/indicators/originals/ORIGINALS_thinkscript.md:1339-1366) and proved
+three slide-prose predicates wrong (zone anchors on LOW not close; bands
+>=95 inclusive + 75<=s<100 OVERLAPPING — resolving the flagged ==95 gap
+from the operative source; bubbles fire FIRST-BAR-ONLY, killing a 1.4-3.3x
+event inflation). Fix f99671d re-encoded from the operative source with a
+transcribed-reference day-set equality test (7/7 days match); verifier
+verdict MERGE. OPERATOR-PENDING (etching header): expected_events
+placeholder (recalibrate post-fix), seed-table D70 @ 45-vs-21 DTE (slide
+123 prints both), lock_manifest.txt pin (drift gate fails by design until
+ratified), edge_backlog/prereg (awaits KILL lift).
+
+PARALLEL-PUBLISH PORT: PR #321 (d357348 + 0579448). Ports the PROVEN uf
+mechanism (one process, --publish-workers ThreadPoolExecutor, main-thread
+manifest merges, one shared locked S3Budget; default 1 = byte-identical
+serial). Review verdict FIX->doc-only, both applied: kill -INT switchover
+(no SIGTERM handler exists), interrupted-run budget arithmetic (no final
+snapshot; last periodic + operator margin), + pgrep concurrent-writer
+guard. Reviewer added 3 adversarial tests (mid-ticker crash, shard
+boundary, serial-HALT->parallel-resume oracle), all pass. Operator launch
+checklist in the PR body; serial run (pid 73786) UNTOUCHED and grinding
+(~2,000+/12,252 at ~73 t/hr).
