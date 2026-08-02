@@ -60,7 +60,9 @@ import json
 import logging
 import math
 import os
+import threading
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -491,6 +493,7 @@ def _publish_partition(
     recorded_versions: dict[tuple[str, int, int], int],
     local_mirror: Path | None,
     table_fn: Callable[[pd.DataFrame], pa.Table] = month_table,
+    rv_lock: threading.Lock | None = None,
 ) -> str:
     """Publish one iv_surface MonthPartition under the R3' guard.
 
@@ -502,6 +505,15 @@ def _publish_partition(
     ``table_fn`` is the frame->arrow seam (default: the v1 :func:`month_table`;
     the schema-v2 derivation passes ``iv_surface_v2.month_table_v2``) — the
     version-guard mechanics are identical for both schemas.
+
+    ``rv_lock`` (the uf parallel-publish mechanism, commit 9bc874a): under a
+    ``publish_workers`` fan-out, ONLY the ``recorded_versions`` dict touches
+    are locked — never the head/put S3 calls (that would re-serialize exactly
+    what the fan-out parallelizes). Correctness of releasing the lock between
+    the read and the final write rests on proven key disjointness: ``key3`` is
+    always the calling worker's own de-duplicated ticker (roster is
+    uppercased+unique), so no other worker ever touches this key. ``None``
+    (every serial caller) keeps today's unlocked behavior byte-identically.
     """
     table = table_fn(frame)
     sink = io.BytesIO()
@@ -517,7 +529,9 @@ def _publish_partition(
     )
     data_key = partition.s3_key(prefix_base)
     key3 = (partition.ticker, partition.year, partition.month)
-    recorded = recorded_versions.get(key3)
+    lock = rv_lock if rv_lock is not None else nullcontext()
+    with lock:
+        recorded = recorded_versions.get(key3)
     status = "published"
 
     if recorded is not None and recorded > derivation_version:
@@ -584,7 +598,8 @@ def _publish_partition(
         tmp = local.with_suffix(".parquet.tmp")
         tmp.write_bytes(blob)
         os.replace(tmp, local)
-    recorded_versions[key3] = derivation_version
+    with lock:
+        recorded_versions[key3] = derivation_version
     return status
 
 

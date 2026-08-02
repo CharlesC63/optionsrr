@@ -107,3 +107,30 @@ def test_reconcile_orphans_requires_budget(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(DRIVER, "reconcile_orphans", lambda **kw: {})
     with pytest.raises(SystemExit):
         DRIVER.main(["--start-month", "2007-01", "--end-month", "2026-06", "--reconcile-orphans"])
+
+
+def test_publish_workers_default_is_serial(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """uf convention (commit 9bc874a): --publish-workers defaults to 1 =
+    serial = byte-identical; the operator dials up via the supervisor."""
+    _patch_validation_pass(monkeypatch)
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(DRIVER, "run_derivation_v2", lambda months, **kw: captured.update(kw) or {})
+    assert DRIVER.main(_publish_argv(tmp_path)) == 0
+    assert captured["publish_workers"] == 1
+
+
+def test_publish_workers_flag_forwards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _patch_validation_pass(monkeypatch)
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(DRIVER, "run_derivation_v2", lambda months, **kw: captured.update(kw) or {})
+    assert DRIVER.main(_publish_argv(tmp_path, "--publish-workers", "16")) == 0
+    assert captured["publish_workers"] == 16
+
+
+def test_publish_workers_rejects_non_positive(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _patch_validation_pass(monkeypatch)
+    monkeypatch.setattr(DRIVER, "run_derivation_v2", lambda months, **kw: {})
+    with pytest.raises(SystemExit):
+        DRIVER.main(_publish_argv(tmp_path, "--publish-workers", "0"))

@@ -231,12 +231,23 @@ def main(argv: list[str] | None = None) -> int:
         help="pinned OPTION (spec §2, default OFF): substitute vendor smoothSmvVol where "
         "mid_iv is degenerate; substitution counts are disclosed in the done records",
     )
+    parser.add_argument(
+        "--publish-workers",
+        type=int,
+        default=1,
+        help="publish concurrency (ticker-major; the proven underlying_features "
+        "mechanism, commit 9bc874a). 1 = serial = byte-identical (default). "
+        "Operator dials up via scripts/ingest/resume_iv_surface_v2_parallel.sh; "
+        "pool + retries scale automatically.",
+    )
     parser.add_argument("--staging", type=Path, default=DEFAULT_STAGING)
     parser.add_argument("--lake-cache", type=Path, default=DEFAULT_LAKE_CACHE)
     parser.add_argument("--financing-root", type=Path, default=DEFAULT_FINANCING_ROOT)
     parser.add_argument("--smv-mirror-root", type=Path, default=DEFAULT_SMV_MIRROR)
     parser.add_argument("--bars-mirror", type=Path, default=DEFAULT_BARS_MIRROR)
     args = parser.parse_args(argv)
+    if args.publish_workers < 1:
+        parser.error("--publish-workers must be >= 1")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -322,6 +333,7 @@ def main(argv: list[str] | None = None) -> int:
             # continues to serve the strikes/financing READS unchanged.
             local_mirror=None if args.no_local_mirror else args.lake_cache,
             use_smooth_vol_fallback=args.use_smooth_vol_fallback,
+            publish_workers=args.publish_workers,
         )
     except Am002BudgetCeilingError as exc:
         LOGGER.error("REFUSED (am-002 Condition 2): %s", exc)
