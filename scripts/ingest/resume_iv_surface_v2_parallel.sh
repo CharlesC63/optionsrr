@@ -15,8 +15,12 @@
 #
 # SWITCHOVER FROM THE LIVE SERIAL RUN (operator-driven; never automated):
 #   1. Leave the running serial publish alone until you decide to switch.
-#      To switch: kill -TERM <serial-pid> — the driver's finally-merge lands
-#      every collected coverage row before it exits (the #320 machinery).
+#      To switch: kill -INT <serial-pid> (SIGINT -> KeyboardInterrupt -> the
+#      driver's finally-merge lands every collected coverage row, the #320
+#      machinery). Do NOT use -TERM: no SIGTERM handler exists, Python
+#      default-terminates without running `finally`, stranding since-last-merge
+#      rows (still repaired by step 2 + the per-month atomic sidecars, but
+#      -INT avoids needing the repair).
 #   2. Repair any stragglers the stop orphaned (record-only, no partition
 #      PUTs; sidecar-verified rows only):
 #        PYTHONPATH=src .venv/bin/python scripts/ingest/derive_iv_surface_v2.py \
@@ -31,10 +35,19 @@
 #   won't match.
 #
 # BUDGET (aggregate am-003 rail): pass the REMAINING headroom — the am-003
-# ceilings (4,000,000 requests / 30 GB decimal) MINUS the spend the stopped
-# serial run's final "budget" snapshot reports in its log. The driver refuses
-# anything above the ceilings in code (enforce_am002_budget_ceiling), and the
-# single shared S3Budget HALTs the whole pool at the cap (R4 never degrades).
+# ceilings (4,000,000 requests / 30 GB decimal) MINUS the stopped serial run's
+# spend. CAUTION: an interrupted run logs NO final budget line — the "done.
+# totals=... final budget:" line prints only on clean exit. Use the LAST
+# periodic "[budget ...]" snapshot in its log, then subtract an ADDITIONAL
+# stale-window margin the operator sets: spend since that snapshot is unlogged
+# (worst case ~one logging interval of tickers; at ~234 months x 3 requests
+# per ticker that can be tens of thousands of requests). Alternative bound:
+# count done-record sidecars added since launch and multiply by the per-ticker
+# request estimate. Over-granting here can breach the AGGREGATE am-003 ceiling
+# across the two runs — under-grant and relaunch rather than guess high. The
+# driver refuses anything above the ceilings in code
+# (enforce_am002_budget_ceiling), and the single shared S3Budget HALTs the
+# whole pool at the cap (R4 never degrades).
 set -euo pipefail
 
 usage() {
@@ -83,6 +96,15 @@ CMD=(
 if [ "${RESUME_DRY_RUN:-0}" = "1" ]; then
   echo "${CMD[*]}"
   exit 0
+fi
+
+# Refuse to launch while another derivation is writing: two concurrent
+# writers race the coverage-manifest read-modify-write and double-spend the
+# aggregate budget. Stop the serial run first (header step 1).
+if pgrep -f "derive_iv_surface_v2.py" >/dev/null 2>&1; then
+  echo "REFUSED: a derive_iv_surface_v2.py process is already running" >&2
+  echo "(pgrep -fl derive_iv_surface_v2.py to inspect; stop it per header step 1)" >&2
+  exit 3
 fi
 
 cd "$REPO"
