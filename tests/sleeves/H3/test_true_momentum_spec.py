@@ -110,21 +110,27 @@ def test_etched_charter_is_hash_pinned_in_lock_manifest() -> None:
 
 def test_registry_entry_is_live_and_lake_only() -> None:
     assert "true_momentum" in SYSTEM_SCORES
-    # The production path is cache-only: with no bars cache (CI) it returns an
-    # EMPTY score frame; with a local cache it returns bounded daily scores.
-    # Either way it must return the registry frame contract and never fetch.
+    # HERMETIC by construction: route through the registry seam with an
+    # injected empty-bars loader. This proves the registry wiring and the
+    # frame contract without touching the lake — the uninjected production
+    # path is environment-dependent (a bars cache-miss constructs an S3
+    # client via the optionsrr profile, absent in CI; caught on PR #321's
+    # pytest run 2026-08-02). Score bounds are pinned by the components
+    # suite; empty-bars honesty by test_empty_bars_yield_an_empty_score_frame.
+    import pandas as pd
+
+    from optionsr.sleeves._bars import BAR_COLUMNS
+
+    empty_loader = lambda *_a, **_k: pd.DataFrame({c: [] for c in BAR_COLUMNS})  # noqa: E731
     frame = load_system_scores(
-        "SPY", "system:true_momentum", start=dt.date(2023, 1, 1), end=dt.date(2023, 3, 1)
+        "SPY",
+        "system:true_momentum",
+        start=dt.date(2023, 1, 1),
+        end=dt.date(2023, 3, 1),
+        bars_loader=empty_loader,
     )
     assert list(frame.columns) == list(SCORE_COLUMNS)
-    if len(frame):
-        # Realized scores are 0 or a NEW-Buy-bubble day's total_score — never
-        # negative, never above the twin's construction maximum (110), and
-        # never in the sub-tier band (0, 75).
-        scores = frame["system_score"].astype(float)
-        assert float(scores.min()) >= 0.0
-        assert float(scores.max()) <= 110.0
-        assert bool(((scores == 0.0) | (scores >= 75.0)).all())
+    assert len(frame) == 0
 
 
 def test_empty_bars_yield_an_empty_score_frame() -> None:
