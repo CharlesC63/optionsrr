@@ -101,12 +101,31 @@ def _weekly_wires_score_frame(
     return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
 
 
+def _true_momentum_score_frame(
+    ticker: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
+    """Lazy shim for the H3 TrueMomentum score (TrueMomentum encoding, 2026-08-01).
+
+    Same convention as the Squeeze-Ultra shim above: the per-call import
+    keeps the registry import light; the registration itself remains the
+    explicit literal entry below.
+    """
+    from optionsr.sleeves.H3.true_momentum.primary_model import score_frame
+
+    return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
+
+
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
 # Each system PR adds one entry pointing at its score function.
 SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
     "squeeze_ultra": _squeeze_ultra_score_frame,  # H3 (PR-SYS-SQUEEZE-043)
     "raf_full": _raf_full_score_frame,  # H2 (PR-SYS-RAF-047)
     "weekly_wires": _weekly_wires_score_frame,  # H2 (PR-SYS-WIRES-046)
+    "true_momentum": _true_momentum_score_frame,  # H3 (TrueMomentum encoding 2026-08-01)
 }
 
 

@@ -1,0 +1,162 @@
+# TrueMomentum (TMS Pro) system spec — H3 position book (TrueMomentum
+# encoding, 2026-08-01). STATUS: PROPOSAL — encoded on operator direction as
+# step 1 of the ratified-order proposal in
+# optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md (section 5,
+# item 1); it becomes a binding prereg only when the operator ratifies it
+# (etching hash-pin + any campaign prereg are operator acts — see the
+# OPERATOR-PENDING list below). No campaign runs from this PR; the research
+# loop stays HARD-PAUSED (KILL on).
+#
+# SOURCE PROVENANCE (section 8a discipline):
+#   Deck: "2026 Sam True Momentum System Pro Class-1.pdf" (TrueMomentum
+#   Evolution / TMS Pro, class date 2026-05-16, 152 slides)
+#   sha256: 8a9a040053ecedfb6df8a69abe8992974efad2e66f220ab77a39a27eabb24676
+#   Extraction memo: optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md
+#   (section 2.5 true_momentum; slide citations below are to that extraction).
+#   OPERATIVE SOURCE HIERARCHY: the in-repo verbatim ThinkScript of the
+#   ST_TrueMomentumScore study — docs/indicators/originals/
+#   ORIGINALS_thinkscript.md section 11 (lines 1339-1366, "PULLBACK
+#   BUY/SELL LOGIC") — OUTRANKS slide prose wherever they conflict (the
+#   extraction's own code-over-slide precedent). The bubble predicates are
+#   encoded from it: low-anchored zones (:1347-1348), overlapping bands
+#   ">= 95" / "75 <= s < 100" (:1351-1352), and the cond-and-!cond[1] edge
+#   gate (:1355-1356).
+#   Every numeric constant in this spec and its feature code is the
+#   operator's published deck value, REPRODUCED — nothing is LLM-chosen
+#   (LOCK-040 D6.1: derive and propose; the operator sets values).
+#
+# LOCK-034 D2 doctrine: this system primary TRIGGERS; the TrueMomentum /
+# HiLoElite / SwingLevels indicator sub-parts (trend labels, thrust arrows,
+# traps, divergences — all clean-room twins in src/optionsr/indicators/tos/)
+# are meta-labeler confirmation features only, NEVER standalone triggers.
+# The deck itself marks trap and divergence labels INERT (slides 52, 54).
+#
+# The primary is the deck's own automated trigger: the ST_TrueMomentumScore
+# Buy bubble (operative code :1347-1356; slide 99: "green/red bubbles need
+# no extra confirmation"). system_score = the twin's totalScore on
+# NEW-Buy-bubble days — the FIRST bar of a pullback condition
+# (newMaxBullPB / newBullPB, :1355-1356); continuation days pay 0 — so no
+# LLM-chosen component weights exist. Long-side only in v1 — the bear-side
+# mirror (:1349-1350, :1353-1354; slide 96) is a future system variant.
+#
+# OPERATOR-PENDING (encoded honestly, awaiting operator numbers/acts):
+#   1. expected_events_per_year below is a PLACEHOLDER copied from the sibling
+#      H3 etching (squeeze_ultra.yaml [20, 80]) — the deck prints NO frequency
+#      numbers (extraction section 6: no scan result counts; only "rare"
+#      language). The operator sets the band before any campaign prereg —
+#      recalibrate post-fix: the operative edge-trigger semantics (a bubble
+#      only on the FIRST bar of its condition, :1355-1356) reduce event
+#      counts vs any level-trigger estimate.
+#   2. Structure seed-table overrides: the deck pins delta-70 long options at
+#      EITHER 45 DTE or 21 DTE (slide 123 — both underlined; the only
+#      explicit DTE numbers in the deck) — the 45-vs-21 choice, and the debit
+#      alternate's delta band (long D50-70 / short D30-20, slide 121), are
+#      operator seed-table calls; SystemSpec defines no delta/DTE fields
+#      (EDGE-13/14/15 convention).
+#   3. The lock_manifest.txt SHA-256 pin for the etched copy
+#      (feature_registry/strategy_charter_v2/H3/true_momentum.yaml) is an
+#      operator-only write (LOCK-040 am-003) and is NOT part of this PR —
+#      tests/test_strategy_charter_drift.py flags the unpinned etching until
+#      the operator ratifies.
+#   4. No edge_backlog entry / campaign prereg in this PR (encoding only —
+#      queuing a campaign is the operator-confirmed next step).
+#   RESOLVED (no longer pending): the former item "total_score == 95 falls
+#   in NEITHER printed bubble band" was an artifact of the slide-prose
+#   labels ("75-94" / "> 95"); the operative code (:1351-1352) answers it —
+#   the bands are ">= 95" and "75 <= s < 100", OVERLAPPING (95 is in both) —
+#   and the encoding follows the operative code.
+
+system_id: true_momentum
+book: H3
+
+# OPERATOR-PENDING PLACEHOLDER (see header item 1): the deck prints no
+# frequency numbers; band copied from the sibling H3 etching
+# (feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml) as scaffold
+# only. The gate annualizes by the REALIZED events/yr (LOCK-027 §3); the
+# campaign measures the actual count.
+expected_events_per_year: [20, 80]
+
+# Universe BY POLICY (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10): the
+# constitutional research universe — chain-bearing per the strikes coverage
+# manifest (LOCK-048 D2, ratified 2026-07-10) AND liquid_priced (Charter
+# §6.1), resolved to concrete tickers as-of each campaign's discovery-window
+# end by the campaign runner (never inside the sleeves layer). Pinned by
+# tests/sleeves/H3/test_true_momentum_spec.py. The deck's own scan universe
+# is NOT numeric (extraction section 6: no filter values or result counts
+# printed; scanner deferred to vendor-shared ToS files) and universe-by-deck
+# is superseded by policy doctrine regardless; the deck's liquidity-first
+# doctrine (slides 136-137) is consistent with liquid_chain.
+universe_policy: liquid_chain
+
+dataset: system:true_momentum
+trigger_column: system_score
+trigger_op: ">="
+# Pre-registered grid = the study's OWN two published band bounds — no
+# other cells exist in the source, and inventing intermediate thresholds
+# would be LLM-chosen numbers (LOCK-040 D6.1): 75 = the BullPullback band
+# lower bound (">= 75", :1352; 0.45-ATR low-to-EMA20 zone); 95 = the
+# MaxBullPullback bound (">= 95" INCLUSIVE, :1351 — the operative code, not
+# the slide-prose "> 95"; 0.33-ATR low-to-EMA10 zone). Realized scores are
+# multiples of 5, so ">=" 75 selects every new green Buy bubble and ">=" 95
+# selects the new-bubble days whose totalScore is in the Max-Bull band
+# (crossing scores are {95, 100, 105, 110}; in the operative overlap band
+# [95, 100) a Bull-band bubble can also contribute). Reachability by
+# construction: the first bar a textbook Max Bull setup (totalScore >= 95)
+# pulls back into its zone scores >= 95, at or above the top cell — pinned
+# by the mandatory reachability test in
+# tests/sleeves/H3/test_true_momentum_components.py. Every cell counts:
+# n_study = 2.
+trigger_threshold_grid: [75, 95]
+
+# Structure menu, primary first (one structure per campaign; the trigger
+# grid above sets n_study = 2 — every threshold cell counted, LOCK-031 D2).
+# Deck intent for the primary (full-alignment lane, slides 121/123): buy
+# calls at ~delta-70, at either 45 or 21 DTE — the 45-vs-21 choice is an
+# operator seed-table call (header item 2). Alternates are menu-only
+# documentation of the deck's secondary expressions: debit spreads long
+# D50-70 / short D30-20 (slide 121) for the faster-directional lane, and the
+# messy/neutral lane's credit spreads ("most favorable bread & butter",
+# slide 122). The deck also lists iron condors and butterflies (slide 122) —
+# NOT in the menu: the condor cost path carries the known 37-220x
+# understatement defect (LOCK-052 D5 priority 2 fixes it first) and no
+# butterfly engine exists. The day-trade 0DTE/weeklys lane (slide 118) is
+# out of scope (no intraday chains in the lake; 0DTE line separately
+# paused).
+structures:
+  - long_call
+  - debit_vertical
+  - put_credit_vertical
+
+exit_policy: |
+  Deck rules (TMS Pro deck 2026-05-16): setup-invalidation is the primary
+  exit — "you need many reasons to get into a trade, but only one reason to
+  exit"; if ANY entry condition changes (S/R break, momentum change, index
+  change, ATR flip), exit and reevaluate (slide 116). Trailing mechanism:
+  the embedded ATR trailing stop (trail type modified, atr period 10, atr
+  factor 3.1, average type EXPONENTIAL — slides 51, 88); a flip against the
+  position is an exit factor. Profit targets: previous swing highs/lows,
+  Fibonacci extensions/retracements, and other S/R including moving
+  averages (slide 115). Extreme conditions (TM both lines > 70 / < 30; HiLo
+  secondary > 80 / < 20): hold but tighten stops (slides 47-48, 79). HONEST
+  NOTE: the v1 campaign uses the wired sim's built-in hold/exit semantics
+  (settlement/stop-fill of the structure engine); the setup-invalidation
+  logic, ATR trailing stop, and target ladder belong to the future
+  trader-agent layer (LOCK-034 D6) and are NOT simulated by the campaign.
+
+mechanism_required: true
+mechanism: |
+  Multi-factor trend/momentum alignment (MA-grid structure, leak-free
+  weekly higher-timeframe momentum, thrust state, ATR side, MACD sign —
+  the deck's own composite) marks names where systematic trend-following
+  and re-leveraging flows are already engaged; the entry zone times the
+  fill to a pullback into the 10/20 EMA "price mean" (slides 12, 26), the
+  band where those flows re-accumulate, rather than chasing extension.
+  Losing side: mean-reversion sellers fading a confirmed multi-factor
+  trend and late breakout-chasers paying up outside the zone — both
+  transact for mandate/behavioral reasons, so the edge is not
+  self-extinguishing on discovery. Persists because pullback fear inside
+  uptrends recurs every cycle and buying the mean of a trending name is
+  psychologically hard exactly when the composite is at its strongest.
+  Falsifiable: across >= 30 triggered events, post-cost mean P&L of the
+  pre-registered structure <= 0, or returns indistinguishable from
+  unconditioned same-structure entries, falsifies the edge.
