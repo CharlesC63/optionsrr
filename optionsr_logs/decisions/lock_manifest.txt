@@ -158,3 +158,4 @@ d92362f77b0613b9f116b2da0f3ca0cc440e9abfe1511d860d68f4c899a4da02  LOCK-035_amend
 2a73be3a51c4c7d1034734843d609e777b1652a3cc358680bc9f3b6d627d6e88  LOCK-005_amendment_001_tier_assignment.md
 77513f9bb826412ffbae7294430921ec2fc6e0950d444ed196d2e3dc9c0de85e  ../../feature_registry/strategy_charter_v2/H3/true_momentum.yaml
 c6ced95fdae604f8028d859c4d20c28cf0dce917bfd2d4b76498f99cca62e8f4  ../../feature_registry/strategy_charter_v2/H1/monster_momo.yaml
+f725a0b19fe0a8a8a25dd6760171cd624e4abc0d0580f938559f183cf502bb11  ../../feature_registry/strategy_charter_v2/H2/tenx.yaml
