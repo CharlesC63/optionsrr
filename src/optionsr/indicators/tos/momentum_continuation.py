@@ -83,6 +83,17 @@ Metadata (named numeric feature surface)
 ``sell``            — TOS ``sell`` boolean as 1.0/0.0.
 ``both_fired``      — 1.0 when ``buy`` AND ``sell`` fired on the same bar (the
                       collapsed primary emits 0 there; encoding decision).
+``grey``            — 1.0 on a NO-SIGNAL candle: the operative bar coloring
+                      (``assignPriceColor``, originals §4 line 371, with the
+                      default ``colorNoSignalCandles = yes`` §4:348) paints
+                      GRAY exactly when NEITHER raw boolean fired — grey =
+                      ``!buy and !sell``. This is the Monster-MOMO deck's
+                      "grey bar" state (the GBTS pullback phase). NOT the
+                      same as ``signal == 0``: a ``both_fired`` tie also
+                      collapses the primary to 0, but the operative else-if
+                      chain colors that bar via the FIRST (buy) branch, so a
+                      tie bar is not grey. Added 2026-08-02 (monster_momo
+                      encoding, grey-bar component).
 """
 
 from __future__ import annotations
@@ -225,6 +236,14 @@ class MomentumContinuation(Indicator):
         # (ours, not the source's): when both fire, emit 0 and flag the bar via
         # `both_fired`; the raw buy/sell booleans are preserved unmodified.
         both_fired = buy & sell
+
+        # --- Grey (no-signal) candle state -----------------------------------
+        # Operative bar coloring (originals §4:371, colorNoSignalCandles=yes
+        # default §4:348): GRAY exactly when neither raw boolean fired. A
+        # both_fired tie is colored by the FIRST (buy) branch of the else-if
+        # chain, so it is NOT grey — grey is strictly !buy and !sell.
+        grey = ~(buy | sell)
+
         signal = pd.Series(
             np.select(
                 [buy & ~both_fired, sell & ~both_fired],
@@ -254,6 +273,7 @@ class MomentumContinuation(Indicator):
                 "buy": buy.astype(float),
                 "sell": sell.astype(float),
                 "both_fired": both_fired.astype(float),
+                "grey": grey.astype(float),
             },
             params={
                 "signal_window": p.signal_window,

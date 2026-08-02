@@ -14,6 +14,7 @@ directive — see the fresh-rebuild decision record).
 
 from optionsr.indicators._base import Indicator, IndicatorResult
 from optionsr.indicators.tos.ema_fib_stack import EmaFibStack, EmaFibStackParams
+from optionsr.indicators.tos.fib_pocket import FibPocket, FibPocketParams
 from optionsr.indicators.tos.hilo_elite import HiLoElite, HiLoEliteParams
 from optionsr.indicators.tos.holb_lohb import HolbLohb, HolbLohbParams
 from optionsr.indicators.tos.momentum_continuation import (
@@ -40,9 +41,11 @@ from optionsr.indicators.tos.true_momentum_score import (
     TrueMomentumScoreParams,
 )
 
-# The 14 canonical clean-room indicator classes (B3Ensemble excluded by directive).
+# The 15 canonical clean-room indicator classes (B3Ensemble excluded by directive).
 # MovAvgExponential added 2026-07-31 (operator-confirmed Monster-MOMO EMA8 chart
-# component — see mov_avg_exponential.py provenance docstring).
+# component — see mov_avg_exponential.py provenance docstring). FibPocket added
+# 2026-08-02 (Monster-MOMO 50-61.8% GBTS pocket, deck slides 83-85; anchor
+# parameterization OPERATOR-PENDING — see fib_pocket.py provenance docstring).
 ALL_INDICATORS: tuple[type[Indicator], ...] = (
     SqueezeUltra,
     ReadyAimFire,
@@ -58,12 +61,15 @@ ALL_INDICATORS: tuple[type[Indicator], ...] = (
     HiLoElite,
     EmaFibStack,
     MovAvgExponential,
+    FibPocket,
 )
 
 __all__ = [
     "ALL_INDICATORS",
     "EmaFibStack",
     "EmaFibStackParams",
+    "FibPocket",
+    "FibPocketParams",
     "HiLoElite",
     "HiLoEliteParams",
     "HolbLohb",

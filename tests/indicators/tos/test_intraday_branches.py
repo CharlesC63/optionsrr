@@ -1,4 +1,4 @@
-"""Intraday branches for the 14 `tos` indicators (PR-TrendSpider-Indicators Task 5).
+"""Intraday branches for the 15 `tos` indicators (PR-TrendSpider-Indicators Task 5).
 
 The `tos` clean-room layer is DAILY-canonical (the fresh-rebuild collapsed every
 ``GetAggregationPeriod()`` branch to its ``>= DAY`` value). For the discretionary

@@ -1,4 +1,4 @@
-# Indicator Catalog — clean-room layer `optionsr.indicators.tos` (14 indicators, 232 sub-parts)
+# Indicator Catalog — clean-room layer `optionsr.indicators.tos` (15 indicators, 246 sub-parts)
 
 > **Rebuilt 2026-06-03 (PR-Indicator-Fresh-Rebuild).** This catalog is written
 > **FROM the verbatim ThinkScript originals** in
@@ -14,14 +14,14 @@
 > imports them. `B3Ensemble` is **excluded** by operator directive ("forget
 > about b3"). DAILY aggregation branches are canonical throughout.
 
-## The 14 clean-room indicators
+## The 15 clean-room indicators
 
 | # | Class (`optionsr.indicators.tos`) | Original (line range in originals file) | Sub-parts | Primary `values` |
 |---|---|---|---:|---|
 | 1 | `SqueezeUltra` | Squeeze Ultra (27–110) | 21 | `histogram` (TTM Inertia momentum) |
 | 2 | `ReadyAimFire` | Ready Aim Fire (112–186) | 18 | `fire` ∈ {−3, 0, +3} |
 | 3 | `QuantPivots` | Quant Pivots (188–338) | 16 | `signal` (above-H2 / below-L2) |
-| 4 | `MomentumContinuation` | Momentum Continuation (340–376) | 16 | `signal` ∈ {−1, 0, +1} |
+| 4 | `MomentumContinuation` | Momentum Continuation (340–376) | 17 | `signal` ∈ {−1, 0, +1} |
 | 5 | `MomentumReversal` | Momentum Reversal (378–408) | 14 | `signal` ∈ {−1, 0, +1} |
 | 6 | `TenXBars` | 10x Bar (410–442) | 12 | `signal` (green/yellow/red) |
 | 7 | `HolbLohb` | HOLB LOHB V2 (444–471) | 15 | `signal` ∈ {−1, 0, +1} |
@@ -32,12 +32,15 @@
 | 12 | `HiLoElite` | HiLo Elite (1419–2142) | 16 | `slow_d` band state |
 | 13 | `EmaFibStack` | StackedEMAs (NOT uploaded — canonical spec) | 14 | `state` ∈ {−1, 0, +1} |
 | 14 | `MovAvgExponential` | TOS **built-in** (no script block — `ExpAverage` semantics via `_primitives.ema`; Monster-MOMO deck constant `length=8`, operator-confirmed 2026-07-31) | 6 | `ema` (EMA of close) |
+| 15 | `FibPocket` | Monster-MOMO deck component (no script block — the 50–61.8% GBTS retracement pocket, deck slides 83–85; ratios deck-pinned, anchor = `SwingLevels` twin with the parameterization **OPERATOR-PENDING**) | 13 | `signal` ∈ {−1, 0, +1} (pocket membership) |
 
-**Total: 232 numeric sub-parts** (every meaningful internal state is exposed as
+**Total: 246 numeric sub-parts** (every meaningful internal state is exposed as
 a named numeric metadata series — the new feature surface; count corrected
 224→225 by the 2026-06-09 import audit, `TrueMomentumScore` 37→38; 225→226 by
 the 2026-07-30 `both_fired` addition to `MomentumContinuation` 15→16; 226→232
-by the 2026-07-31 `MovAvgExponential` addition). Run
+by the 2026-07-31 `MovAvgExponential` addition; 232→233 by the 2026-08-02
+`grey` addition to `MomentumContinuation` 16→17; 233→246 by the 2026-08-02
+`FibPocket` addition — both from the monster_momo encoding). Run
 `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.tos import ALL_INDICATORS"`.
 
 ## TOS primitives (`optionsr.indicators.tos._primitives`)
@@ -68,6 +71,7 @@ hand-computed unit test (`tests/indicators/tos/test_primitives.py`):
 - **True Momentum / Score:** HTF=`WEEK`, `L1=L2=21` — see HTF rule below; Score composes TM + HiLo thrust + MA grid + ATR-trail + MACD(55,75,55).
 - **Swing Levels:** `(lookForward=100, lookBack=100)` — see causal deviation below.
 - **HiLo Elite:** daily block `P1=99 / P2=3 / P3=3 EXPONENTIAL`; `slow_d` = StochasticFull FullD + the daily OB/OS table.
+- **Fib Pocket:** ratios `0.50 / 0.618` (Monster-MOMO deck slides 83–85, the only deck-pinned numbers); default anchor = `SwingLevels(100, 100)` causal latched levels (the twin's canonical operative params — the anchor parameterization is **OPERATOR-PENDING**; anchor injectable via `compute_pocket`).
 
 ## Two documented deviations from the originals (both for causality)
 

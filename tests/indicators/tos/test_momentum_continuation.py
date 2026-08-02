@@ -65,6 +65,7 @@ def test_metadata_surface_and_shapes():
         "buy",
         "sell",
         "both_fired",
+        "grey",
     }
     assert set(res.metadata) == expected
     for key, s in res.metadata.items():
@@ -430,6 +431,69 @@ def test_both_fired_tie_emits_zero_and_sets_flag():
     # The flag is exactly buy AND sell, bar-for-bar.
     both = res.metadata["buy"].to_numpy() * res.metadata["sell"].to_numpy()
     np.testing.assert_array_equal(res.metadata["both_fired"].to_numpy(), both)
+
+
+# ---------------------------------------------------------------------------
+# Grey-bar (no-signal) state — TOS assignPriceColor, originals §4 line 371
+# ---------------------------------------------------------------------------
+
+
+def test_grey_is_neither_buy_nor_sell_bar_for_bar():
+    # Operative bar-coloring (§4:371): `if buy then CYAN else if sell then
+    # ORANGE else if colorNoSignalCandles then GRAY` (colorNoSignalCandles
+    # defaults yes, §4:348) — a candle is grey exactly when NEITHER raw
+    # boolean fired.
+    rng = np.random.default_rng(17)
+    close = 100 + np.cumsum(rng.normal(0, 1.0, 200))
+    high = close + np.abs(rng.normal(0, 0.5, 200))
+    low = close - np.abs(rng.normal(0, 0.5, 200))
+    volume = np.abs(rng.normal(5_000, 2_000, 200))
+    df = _frame(close, high=high, low=low, volume=volume)
+    res = MomentumContinuation().compute(df)
+
+    buy = res.metadata["buy"].to_numpy() == 1.0
+    sell = res.metadata["sell"].to_numpy() == 1.0
+    grey = res.metadata["grey"].to_numpy()
+    assert set(np.unique(grey)) <= {0.0, 1.0}
+    np.testing.assert_array_equal(grey == 1.0, ~(buy | sell))
+    # The frame must exercise both states or the pin is vacuous.
+    assert (grey == 1.0).any() and (grey == 0.0).any()
+
+
+def test_both_fired_bar_is_not_grey():
+    # The operative else-if chain colors a buy-AND-sell tie via the FIRST
+    # branch (buy -> CYAN): a both_fired bar is NOT a grey bar, even though
+    # the collapsed {-1,0,+1} primary emits 0 there. grey != (signal == 0).
+    df = _frame(np.full(60, 100.0))
+    res = MomentumContinuation(MomentumContinuationParams(use_volume=False)).compute(df)
+    assert res.metadata["both_fired"].iloc[30] == 1.0
+    assert res.values.iloc[30] == 0
+    assert res.metadata["grey"].iloc[30] == 0.0
+    # Post-warmup every bar ties (constant close) -> nothing is grey there.
+    assert (res.metadata["grey"].iloc[19:] == 0.0).all()
+
+
+def test_warmup_bars_are_grey():
+    # Bands undefined during the whole frame -> no boolean can fire -> every
+    # candle is a grey (no-signal) candle.
+    df = _frame(np.linspace(10, 11, 18))
+    res = MomentumContinuation().compute(df)
+    assert (res.metadata["grey"].to_numpy() == 1.0).all()
+
+
+def test_grey_clears_on_a_signal_bar():
+    # The hand-constructed up-continuation (see the buy test): the final bar
+    # fires buy -> not grey; the flat base bars before it are grey.
+    base = 100 + 0.3 * np.sin(np.arange(60) * 0.6)
+    close = base.copy()
+    close[-1] = close[-1] + 8.0
+    volume = np.full(60, 1_000.0)
+    volume[-1] = 100_000.0
+    df = _frame(close, high=close, low=close, volume=volume)
+    res = MomentumContinuation().compute(df)
+    assert res.metadata["buy"].iloc[-1] == 1.0
+    assert res.metadata["grey"].iloc[-1] == 0.0
+    assert res.metadata["grey"].iloc[-5:-1].eq(1.0).all()
 
 
 # ---------------------------------------------------------------------------

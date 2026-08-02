@@ -3,9 +3,9 @@
 Before this suite only the two code-touched indicators (EmaFibStack, QuantPivots)
 carried generation-pinned fixtures; the other 11 TOS + 8 TSP relied on
 unit/spec/golden tests, so a subtle numeric refactor could drift their output
-without any byte-level tripwire. This pins EVERY roster indicator (22 as of
-2026-07-31: 14 TOS + 8 TSP — MovAvgExponential added by the operator-confirmed
-Monster-MOMO EMA8 clarification)
+without any byte-level tripwire. This pins EVERY roster indicator (23 as of
+2026-08-02: 15 TOS + 8 TSP — MovAvgExponential added by the operator-confirmed
+Monster-MOMO EMA8 clarification; FibPocket added by the monster_momo encoding)
 (``optionsr.indicators.tos.ALL_INDICATORS`` + ``.tsp.ALL_TSP_INDICATORS``): each
 indicator's numeric sub-parts, computed on one deterministic frame, are frozen to
 a committed CSV and CI-compared under the documented 1e-12 tolerance (NaN
@@ -106,8 +106,8 @@ _FRAME = _canonical_frame()
 
 def test_roster_pin_coverage_is_complete() -> None:
     """Non-vacuity: exactly one committed fixture per roster indicator, and the
-    roster is the full 14 TOS + 8 TSP (guards a silently-shrunk roster/glob)."""
-    assert len(_ROSTER) == 22, f"expected 22 roster indicators, got {len(_ROSTER)}"
+    roster is the full 15 TOS + 8 TSP (guards a silently-shrunk roster/glob)."""
+    assert len(_ROSTER) == 23, f"expected 23 roster indicators, got {len(_ROSTER)}"
     missing = [
         f"{layer}/{cls.__name__}"
         for layer, cls in _ROSTER
