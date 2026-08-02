@@ -13054,3 +13054,30 @@ guard. Reviewer added 3 adversarial tests (mid-ticker crash, shard
 boundary, serial-HALT->parallel-resume oracle), all pass. Operator launch
 checklist in the PR body; serial run (pid 73786) UNTOUCHED and grinding
 (~2,000+/12,252 at ~73 t/hr).
+
+### SESSION-26 addendum 8 — PR #321 MERGED; SWITCHOVER TO 8-WORKER PARALLEL PUBLISH
+
+Sequence (operator-directed): hermetic-test fix 98aaf1c (the PR's pytest
+caught the non-hermetic registry test — the uninjected production call
+builds an S3 client via the optionsrr profile; TM test now injects the
+empty-bars seam; SIBLING registry tests share the latent pattern, flagged
+for a hermeticization pass). Operator pinned the true_momentum etching
+(2db67d5, LOCK-023 ceremony) -> drift gate green. #321 squash-merged
+c94d014, 21/21 checks.
+
+SWITCHOVER (2026-08-02 ~02:22): serial run stopped at 2,084/12,252
+(22.9h, ~73 t/hr). OPERATIONAL FINDING: the nohup'd background python
+IGNORES SIGINT (non-interactive-shell launch inherits SIGINT=SIG_IGN, so
+CPython never installs KeyboardInterrupt) — the runbook/supervisor "kill
+-INT" guidance only works for interactively-launched runs; TERM was used
+(review X2 proved TERM-convergence: atomic per-month sidecars + reconcile
++ ETag guard). Post-TERM reconcile: clean — 2,084 tickers / 170,024
+done-months, already_recorded all, adopted 0, zero failures (appended to
+p14_reconcile_orphans.log). Budget re-grant (conservative under-grant):
+3,550,000 req / 27 GB (= ceilings minus <=420k req / 2.35 GB estimated
+serial spend incl. 50-ticker margin; populations: measured 250 req +
+1.39 MB per ticker over the 1900->2000 window). PARALLEL LAUNCH: 8
+workers, PID 34699, log data/cache/derive_iv_surface_v2_parallel.log;
+rate measurement in flight. Manifest version-staleness wart (<=~84
+stranded-merge tickers' rows show pre-dv3 versions while sidecars say
+dv3) carried to the evidence-PR notes.
