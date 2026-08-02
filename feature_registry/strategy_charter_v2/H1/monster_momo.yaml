@@ -1,0 +1,194 @@
+# Monster-MOMO system spec — H1 2-4 day book (monster_momo encoding,
+# 2026-08-02). STATUS: PROPOSAL — encoded on operator direction as step 2 of
+# the ratified-order proposal in
+# optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md (section 5,
+# item 2), after the true_momentum ceremony proved the pattern; it becomes a
+# binding prereg only when the operator ratifies it (etching hash-pin + any
+# campaign prereg are operator acts — see the OPERATOR-PENDING list below).
+# No campaign runs from this PR; the research loop stays HARD-PAUSED (KILL
+# on).
+#
+# SOURCE PROVENANCE (section 8a discipline):
+#   Deck: "Monster MOMO June 7 Class Slides-2.pdf" (class date 2025-06-07,
+#   119 slides)
+#   sha256: ca6aa71a92996143347baf05c24d399651c463d21a57ddc171cbf79e0b3011fc
+#   Extraction memo: optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md
+#   (section 2.6 monster_momo; slide citations below are to that extraction).
+#   OPERATIVE SOURCE HIERARCHY: the in-repo verbatim ThinkScript of the two
+#   studies — docs/indicators/originals/ORIGINALS_thinkscript.md §4
+#   "Momentum Continuation" (lines 340-376) and §5 "Momentum Reversal"
+#   (lines 378-408) — OUTRANKS slide prose wherever they conflict (the
+#   true_momentum precedent). The trigger is encoded from it: the scan
+#   boolean BuyScan = buy (§4:374; buy = PH <= signalWindow and volume > VA
+#   and Diff >= 0, §4:361) at the deck configuration
+#   ST_MomentumContinuation(both, yes, yes, 5) — the clean-room twin's
+#   canonical DAILY defaults.
+#   Every numeric constant in this spec and its feature code is the
+#   operator's published deck value or a cited existing repo value,
+#   REPRODUCED — nothing is LLM-chosen (LOCK-040 D6.1: derive and propose;
+#   the operator sets values).
+#
+# LOCK-034 D2 doctrine: this system primary TRIGGERS; the
+# MomentumContinuation grey-bar state, FibPocket 50-61.8% membership,
+# SqueezeUltra context, and EMA8/EMA21 stack sub-parts (all clean-room twins
+# in src/optionsr/indicators/tos/) are meta-labeler confirmation features
+# only, NEVER standalone triggers.
+#
+# LANES (lake honesty, memo section 2.6 LAKE FEASIBILITY):
+#   ENCODED  — the daily-degraded SWING lane: daily MomentumContinuation
+#     BuyScan trigger ("rare — pay attention", slides 20/23/27); the taught
+#     entry refinement — drop to 30M and enter on GBTS (Grey Bars To
+#     Support: pullback to the 8/21 EMA / 50-61.8% fib pocket while the
+#     higher TF stays MOMO, slides 27/83-85; favorite setup = squeeze
+#     turning into MOMO, slide 91) — is encoded as DAILY confirmation
+#     features (grey / in_pocket_bull / squeeze_type / ema8_above_rising),
+#     because the 30M timing as actually taught is not lake-backtestable.
+#   NOT ENCODED — the 0DTE SPX index day-trade lane (PCS/CCS + butterflies,
+#     slides 73/105/108/112; volume filter OFF for indices, slide 10): no
+#     intraday chains in the lake, and the 0DTE line is separately paused.
+#   NOT ENCODED (as a family) — the MomentumReversal reversal-entry lane:
+#     the deck settles MomentumReversal as BOTH the exit signal AND a
+#     standalone reversal-entry trigger with its own SellScan (slides 70,
+#     101), requiring prior monster momentum (slide 68), grey-first
+#     preferred (slide 80). The exit role is in exit_policy below; the
+#     entry role is exposed on the feature surface (mr_signal +
+#     bars_since_mc_buy); chartering the reversal lane as its own campaign
+#     family is an operator act (the true_momentum bear-side precedent).
+#
+# The primary composition is the deck's own scan encoded as an INDICATOR
+# FUNCTION: system_score = 1.0 on daily BuyScan days, 0.0 otherwise. The
+# deck publishes NO composite magnitude, NO score bands, and NO component
+# weights (memo section 2.6: "daily MC 'rare'; scan-day counts are the only
+# rates given"), so a weighted composition would be an invented formula —
+# no LLM-chosen numbers exist in the trigger. Long side only in v1 (the
+# SellScan down-continuation mirror, §4:372, is a future system variant).
+#
+# OPERATOR-PENDING (encoded honestly, awaiting operator numbers/acts):
+#   1. expected_events_per_year below is a PLACEHOLDER copied from the
+#      sibling H3 etchings (squeeze_ultra.yaml / true_momentum.yaml
+#      [20, 80]) — the deck prints NO per-name frequency numbers (only
+#      "rare" language and scan-day universe counts: ~72 daily hits across
+#      the whole scan universe, slides 28/42). The "rare" language suggests
+#      the operator may set a LOWER band; the operator sets it before any
+#      campaign prereg. The gate annualizes by REALIZED events/yr
+#      (LOCK-027 section 3) regardless.
+#   2. Entry-price convention for the degraded daily lane: the taught entry
+#      is the 30M GBTS pullback; on EOD data it becomes close-of-trigger-day
+#      vs a next-day convention — the operator picks (memo section 2.6).
+#   3. Structure seed-table numbers: the deck's swing lane is short-DTE long
+#      calls + ~1-week OTM debit spreads (TSLA walkthrough, slides 61/63-64)
+#      with a ~2-10 trading-day swing DTE band; reversal debit spreads ~8
+#      DTE (COIN, slides 105/108). Deltas are never printed. The DTE/delta
+#      choices are operator seed-table calls; SystemSpec defines no
+#      delta/DTE fields (EDGE-13/14/15 convention).
+#   4. FibPocket anchor parameterization: the deck pins ONLY the two pocket
+#      ratios (0.50/0.618, slides 83-85) — the swing-detection anchor
+#      (default: the SwingLevels twin at its canonical (100,100)) is an
+#      operator call, flagged in the FibPocket twin's provenance docstring.
+#   5. The slide-68 "prior monster momentum" window for the reversal-entry
+#      conjunction: bars_since_mc_buy is exposed raw; the cutoff is an
+#      operator number (encoding one would be invented).
+#   6. Trigger-conjunction variant: the operator-confirmed mechanical entry
+#      (2026-07-31, b7c2499 / docs/sleeves/catalog.md:47) is "continuation
+#      buy AND close above rising EMA8". Per the D2 role split directed for
+#      this encoding, the primary triggers on the scan boolean ALONE and
+#      ema8_above_rising rides as a confirmation feature; whether the
+#      ratified primary should instead be the conjunction is an operator
+#      call at ratification.
+#   7. The lock_manifest.txt SHA-256 pin for the etched copy
+#      (feature_registry/strategy_charter_v2/H1/monster_momo.yaml) is an
+#      operator-only write (LOCK-040 am-003) and is NOT part of this PR —
+#      tests/test_strategy_charter_drift.py flags the unpinned etching (BY
+#      DESIGN) until the operator ratifies.
+#   8. No edge_backlog entry / campaign prereg in this PR (encoding only —
+#      queuing a campaign is an operator act).
+
+system_id: monster_momo
+book: H1
+
+# OPERATOR-PENDING PLACEHOLDER (see header item 1): the deck prints no
+# per-name frequency numbers; band copied from the sibling etchings
+# (feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml /
+# true_momentum.yaml) as scaffold only — the deck's "rare" language suggests
+# the operator may set it lower. The gate annualizes by the REALIZED
+# events/yr (LOCK-027 §3); the campaign measures the actual count.
+expected_events_per_year: [20, 80]
+
+# Universe BY POLICY (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10): the
+# constitutional research universe — chain-bearing per the strikes coverage
+# manifest (LOCK-048 D2, ratified 2026-07-10) AND liquid_priced (Charter
+# §6.1), resolved to concrete tickers as-of each campaign's discovery-window
+# end by the campaign runner (never inside the sleeves layer). Pinned by
+# tests/sleeves/H1/test_monster_momo_spec.py. The deck's own scan filters —
+# min price $20, min daily volume 1M, min mcap $1B, all-optionable,
+# intersect Weeklys (~72 daily hits; slides 28/37/42/44/99/101); volume
+# filter OFF for indices (slide 10) — are superseded by policy doctrine
+# (universe-by-deck was already superseded for the four sibling systems);
+# the deck's liquidity-first intent is consistent with liquid_chain.
+universe_policy: liquid_chain
+
+dataset: system:monster_momo
+trigger_column: system_score
+trigger_op: ">="
+# Pre-registered SCALAR threshold — the deck's scan is a boolean, so the
+# score is its indicator function and 1 is the indicator function's own
+# value, NOT a tuned threshold (LOCK-040 D6.1: no score bands exist in the
+# source, so there is no grid to pre-register; inventing intermediate cells
+# would be LLM-chosen numbers). Realized scores are exactly {0.0, 1.0};
+# ">= 1" selects every daily BuyScan fire and nothing else. n_study = 1.
+# Reachability by construction: any bar that pierces the 20-bar/2-sigma
+# upper band (within the 5-bar window) on above-average volume with a
+# non-negative MACD histogram scores 1.0 — pinned by the mandatory
+# constructive fixture in tests/sleeves/H1/test_monster_momo_components.py.
+trigger_threshold: 1
+
+# Structure menu, primary first (one structure per campaign). Deck intent
+# for the swing lane (slides 61/63-64): short-DTE long calls + ~1-week OTM
+# debit spreads, swing DTE band ~2-10 trading days. The PRIMARY is the
+# debit vertical — the memo's encodable-now lane (section 2.6 LAKE
+# FEASIBILITY: "2-10-day holds in short-DTE debit verticals (~8 DTE) priced
+# off EOD chains"); long_call documents the deck's short-DTE
+# long-call expression as the menu alternate. DTE/delta numbers are
+# operator seed-table calls (header item 3). The reversal lane's ~8 DTE
+# debit spreads belong to the unchartered reversal-entry family (header
+# LANES note); the 0DTE SPX PCS/CCS + butterflies are the NOT-ENCODED index
+# lane (no intraday chains; no butterfly engine exists).
+structures:
+  - debit_vertical
+  - long_call
+
+exit_policy: |
+  Deck rules (Monster MOMO deck 2025-06-07): the REVERSAL arrow is the exit
+  — the MomentumReversal signal against the position ends the swing; waiting
+  for an opposing continuation signal gives up the move (slides 18-19, 67,
+  70, 80). Trailing mechanism: trail the 21 EMA (slides 18-19, 67); a
+  reversal arrow can be a PAUSE rather than an exit while the 8/21 EMAs stay
+  aligned (slide 80) — the 8-EMA-flattens + price-below-8EMA + reversal-
+  arrow form is the intraday variant (not encoded). Swing hold horizon ~2-10
+  trading days (memo section 2.6). HONEST NOTE: the v1 campaign uses the
+  wired sim's built-in hold/exit semantics (settlement/stop-fill of the
+  structure engine); the reversal-arrow exit, 21-EMA trail, and pause logic
+  belong to the future trader-agent layer (LOCK-034 D6) and are NOT
+  simulated by the campaign — they are documented here for the reader and
+  the future trader agent (sleeves/_spec.py exit-policy honesty note).
+
+mechanism_required: true
+mechanism: |
+  Volume-confirmed range-expansion continuation: the daily scan fires only
+  when price has pierced the 20-day/2-sigma band within the last 5 sessions
+  AND volume runs above its 50-day average AND the MACD histogram still
+  confirms the direction (operative §4:361) — i.e. a name where directional
+  flow is strong enough to expand the daily distribution on participation,
+  not on drift. The deck calls the daily signal "rare — pay attention"
+  (slides 20/23): scarcity concentrates the sample in genuine expansion
+  regimes. The confirmation surface times the fill to the re-accumulation
+  band (grey no-signal pullback into the 8/21 EMA zone and the 50-61.8%
+  pocket of the prior swing, slides 27/83-85) rather than the extension.
+  Losing side: mean-reversion sellers fading volume-confirmed expansion and
+  late chasers paying up outside the pullback zone — both transact for
+  mandate/behavioral reasons, so the edge is not self-extinguishing on
+  discovery. Persists because fading fresh expansion is the
+  psychologically comfortable trade exactly when continuation odds are
+  best. Falsifiable: across >= 30 triggered events, post-cost mean P&L of
+  the pre-registered structure <= 0, or returns indistinguishable from
+  unconditioned same-structure entries, falsifies the edge.

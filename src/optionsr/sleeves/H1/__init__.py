@@ -2,9 +2,9 @@
 
 Fixed system roster (roster changes only via a LOCK citing LOCK-034):
 ``Layups``, ``Monster-MOMO``, ``RAF-fast``, ``Mean-Reversion``
-(docs/sleeves/catalog.md; Monster-MOMO source received 2026-07-30 — the
-continuation + reversal studies, clean-roomed in ``optionsr.indicators.tos``;
-system encoding pending the operator's trade-management spec).
+(docs/sleeves/catalog.md). Monster-MOMO is ENCODED (2026-08-02,
+``H1/monster_momo/`` — the daily-degraded swing lane; etching hash-pin
+operator-pending); the others are unencoded research entries.
 
 Each system lives in its own subpackage (e.g. ``H1/layups/``) added by its
 own system PR: a causal score function registered as a literal entry in
