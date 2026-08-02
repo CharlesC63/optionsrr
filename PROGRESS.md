@@ -13156,3 +13156,31 @@ yellow->red short; standing color is NOT a trigger, s.79/82), first
 color change = exit (s.53), yellow = no-go (s.25/53), conviction dots =
 volume >=50% over 20-bar average (s.24/46/52). Encoding launched with
 the standard ceremony.
+
+### SESSION-26 addendum 12 — TENX ENCODED + MERGED (6th system): first-pass MERGE, zero fix cycle
+
+systems/tenx-encoding 56d610b merged (11 files, +1,837). Composite per
+the operator ruling: system_score signed indicator function — +1 on the
+originals' own into-green transition alert (§6:436 long and !long[1])
+whose most recent HolbLohb arrow is a buy (§7:452); -1 mirror; standing
+color never fires (s.79/82); NaN arrow fails closed. Conviction dots /
+yellow-state / adx / bars_since_holb_arrow = D2 confirmation features.
+Zero constants added by the composite (all twin canonical defaults,
+test-pinned). Reviewer re-hashed and RE-READ the deck (14 slides
+verified), diffed every predicate against originals §6/§7, confirmed the
+oracle discrimination (LEVEL semantics would fire 483 days vs the
+oracle's 2; arrow veto load-bearing) — verdict MERGE first pass.
+Suites 1141 passed; drift gate: only the by-design unpinned tenx.yaml.
+
+Book H2 (weekly EM horizon, s.57-63) FLAGGED AMBIGUOUS vs H3 (etching
+item 6). Ten operator-pendings in the etching header. TWO reviewer
+observations for the operator: (a) catalog.md:69 conflates §7 HOLB LOHB
+V2 params with §5 MomentumReversal's signalWindow=5 — the encoding uses
+the §7 study the ruling literally names; IF the operator meant the §5
+Bollinger-gated reversal arrows, that is a different stream (one
+confirming sentence requested at ratification); (b) the 2-day time stop
+(s.133) is Setup-#2 material generalized by the memo — mitigated by the
+book-ambiguity flag; exit_policy documented-not-simulated.
+
+BOARD: 6 of 7 systems encoded. Remaining: layup (operator EOD call),
+RAF deck audit (operator credit green-light).
