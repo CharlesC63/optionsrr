@@ -58,16 +58,31 @@ trigger_threshold_grid: [50, 55, 60, 65, 70]
 
 # Structure menu, primary first (one structure per campaign; the trigger
 # grid above sets n_study = 5 — every threshold cell counted, LOCK-031 D2).
-# Deck intent for the primary: sell the put credit spread at the level test
-# — short ~|delta|-30 / long ~|delta|-15 in a 7-14 DTE band around a ~10 DTE
-# target ("out by Wednesday of expiry week" is the weekly tenor). LIVE in
-# this PR: sleeves/A/put_credit_vertical_sim.py joins the None-defaulting
-# expiry-policy convention (PR-SIM-DV-FIX pattern) and the campaign runner
-# FORWARDS the seed-table overrides (short_delta 0.30 / long_delta 0.15,
-# target DTE 10 in the 7-14 band); the sim's frozen 25-45/35 convention
-# applies only when no overrides are passed. The alternate is menu-only
-# documentation of the deck's secondary expression — no campaign for it in
-# this PR.
+# AMENDMENT 2026-08-02 (operator directive; LOCK-023 amendment channel,
+# manifest re-pin in the operator's companion commit): the primary is
+# realigned to the DECK-TAUGHT template — "Sell a Delta 50 put, buy a
+# Delta 30 put" at the level test; credit spreads sold AT THE MONEY;
+# 15-30 DTE entry band (deck s71 delta template; ATM + DTE pins
+# s124/s127/s132/s135). The prior etch carried short-0.30/long-0.15 in a
+# 7-14 DTE band and attributed it to "deck intent" — the 2026-08-01 deck
+# audit (optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md,
+# weekly_wires conflict #1) found that attribution FALSE. Operator ruling
+# 2026-08-02, verbatim: "for weekly wires log the class taught it as
+# [Delta]50 long / [Delta]30 short. I personally dont think thats
+# aggresive enough but lets start with that" — the long/short assignment
+# is transcribed per the deck's own s71 credit-spread template (SELL the
+# Delta-50 put / BUY the Delta-30 put); the inversion in the ruling's
+# phrasing echoed the session summary and was surfaced to the operator
+# in-session. A MORE AGGRESSIVE variant is a flagged future amendment
+# candidate per the same ruling. Seed-table overrides now: short_delta
+# 0.50 / long_delta 0.30, DTE band [15, 30]; the point target WITHIN the
+# band is OPERATOR-PENDING (the deck prints the band only, s127). LIVE
+# wiring unchanged: sleeves/A/put_credit_vertical_sim.py joins the
+# None-defaulting expiry-policy convention (PR-SIM-DV-FIX pattern) and
+# the campaign runner FORWARDS the seed-table overrides; the sim's frozen
+# 25-45/35 convention applies only when no overrides are passed. The
+# alternate is menu-only documentation of the deck's secondary
+# expression — no campaign for it in this PR.
 structures:
   - put_credit_vertical
   - long_call

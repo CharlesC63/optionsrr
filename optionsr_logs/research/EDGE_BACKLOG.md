@@ -146,11 +146,16 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
 - **confirmation:** the score already composes weekly-trend qualification +
   level-test proximity + first-touch ordinal; options-data conditioning (S-IV)
   is the meta-label phase, not this trigger.
-- **structure:** put_credit_vertical (deck: short ~|Δ|30 / long ~|Δ|15 in a
-  7–14 DTE band — LIVE in this PR: the seed entry carries `short_delta=0.30 /
-  long_delta=0.15 / target_dte=10 [7, 14]`, the sim joins the None-defaulting
-  expiry-policy convention, and the runner forwards them through) · menu
-  alternate: long_call
+- **structure:** put_credit_vertical (deck s71 template: "Sell a Delta 50
+  put, buy a Delta 30 put" at the level test; ATM credit spreads, 15–30 DTE,
+  s124/s127. AMENDED 2026-08-02 by operator directive after the 2026-08-01
+  deck audit found the prior "deck: Δ30/Δ15 @ 7–14" attribution false —
+  the seed entry now carries `short_delta=0.50 / long_delta=0.30 /
+  target_dte=OPERATOR-PENDING [15, 30]`; the sim joins the None-defaulting
+  expiry-policy convention and the runner forwards the overrides through.
+  Operator note, same ruling: the deck variant is "not aggressive enough"
+  — start here; a more aggressive variant is a flagged future amendment
+  candidate) · menu alternate: long_call
 - **stops:** deck GTC buyback at 80% max profit, out by Wednesday of expiry
   week, never hold to expiration — documented only; the v1 campaign uses the
   sim's own hold-to-expiry intrinsic settlement ·
