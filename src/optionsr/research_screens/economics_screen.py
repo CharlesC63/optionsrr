@@ -45,10 +45,12 @@ These bucket edges are report presentation, not decision boundaries.
 Friction columns (all report-only; none gates anything)
 -------------------------------------------------------
 (a) ``lock005_cost`` — the sims' own ``cost_dollars`` (the post-ratification
-    shared ``CostModel``). KNOWN CAVEAT: CLAUDE.md registers an iron-condor
-    cost-path understatement defect (37-220x) as priority-2 work; the condor's
-    ``lock005_cost`` column inherits whatever the current condor sim charges
-    and must be read alongside the two independent overlays below.
+    shared ``CostModel``). Every structure — the iron condor included since
+    the LOCK-052 D5 #2 fix retired its ``credit * bps`` proxy (the 37-220x
+    understatement) — charges the per-leg ``CostModel.from_yaml()`` schedule;
+    any screen output produced BEFORE that fix priced condors on the retired
+    proxy and is void as a ranking input. Read alongside the two independent
+    overlays below.
 (b) ``empirical_half_spread`` — sum over the traded legs of
     ``(ask - bid) / 2 * 100`` at entry, read from the SAME entry chain the sim
     priced against. The legs are recovered from the sims' own outputs
