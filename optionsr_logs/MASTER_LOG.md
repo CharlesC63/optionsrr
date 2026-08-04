@@ -2096,3 +2096,15 @@ consolidated into OPERATOR_DECISION_PACKET_2026-08-04.md (12 items,
 T0-T4; UW token 401 ACTIVE; XSP/CREDIT_HALT already ratified, not
 re-asked). zerodte: venv import chain fixed; remaining failure is the
 dead UW token (operator T0). No code changes.
+
+**SESSION-26 (decision packet rulings, 08-04 ~13:40 ET):** all 12 packet
+items ruled by operator. Highlights: UW renewal deferred (zerodte plists
+unloaded); 08-03 = MISSED shadow day (clock 3/10 holds); KILL lift ON the
+evidence PR; mirror PURGE post-PR; layup HOLDS for RvolByTime (queued);
+RAF audit bundles with credit refuel; **tenx RULING AMENDMENT: trigger =
+third green/red bar (transition bar counts as #1), arrows source = pending
+operator upload -> tenx re-encode required through full ceremony before
+prereg**; monster_momo/true_momentum batch at the KILL-lift sitting; ORATS
+capture.log truncated + chmod 600 (executed); .claude stale dup lock
+deleted operator-directed. CLAUDE.md corrections memo awaits operator
+apply. No code changes.

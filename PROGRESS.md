@@ -13324,3 +13324,51 @@ has NO execution record — flagged). Also: zerodte venv chain fixed but
 captures fail 401 (UW token dead) — operator T0 item, blocks nothing on
 the ladder. No code, feature_registry, discovery-inbox, or hypothesis-
 queue changes.
+
+### SESSION-26 addendum 17 — DECISION PACKET RULINGS (2026-08-04 ~13:40 ET)
+
+Operator worked OPERATOR_DECISION_PACKET_2026-08-04.md interactively; all
+twelve items ruled. Verbatim-faithful record:
+
+1. **UW token:** renewal DEFERRED — "I will renew once I know the project
+   will work. I don't want to pay for a $400 subscription and have it sit."
+   Interim: both zerodte plists UNLOADED (executed this session; plists
+   remain on disk, reversible). 0DTE capture line dormant until renewal.
+2. **08-03 shadow day: MISSED DAY** (not broken). Clock holds 3/10; streak
+   resumes 08-04. Earliest-fill estimate unchanged (~08-14).
+3. **CLAUDE.md corrections:** not yet applied (operator-only path) — memo
+   stands ready; operator applies at convenience.
+4. **KILL lift: ON THE EVIDENCE PR** (not held for the fill). Operator to
+   stage: credit refuel + new ceiling (operator number) + KILL removal +
+   launchd bootstrap + the loop `enabled` flag. ~Thu 08-06.
+5. **P3 mirror hygiene: PURGE** the iv_surface mirror subtree after the
+   evidence PR (frees ~11.5 GiB).
+6. **layup: HOLD FOR RvolByTime** — no degraded EOD encoding; the intraday
+   arming trigger gets built first (task queued). 7/7 board waits.
+7. **RAF Pro deck audit: BUNDLED with the KILL-lift credit refuel** — one
+   credit decision covers both.
+8. **tenx — RULING AMENDMENT (supersedes the ask-(a) framing):** operator:
+   "I need to upload holb and lohb arrows. also it should trigger with the
+   third green or third red bar." Bar-count convention ruled: **transition
+   bar = green/red bar #1** (trigger fires on the 3rd consecutive
+   new-color bar). Consequences: (a) the operative arrows source is a
+   PENDING OPERATOR UPLOAD — neither §7-as-encoded nor §5 is confirmed;
+   (b) the merged composite's first-transition-bar trigger (s.79/82
+   reading) is superseded — tenx REQUIRES RE-ENCODE (third-bar trigger +
+   uploaded arrows source) through the full ceremony (failing-first,
+   adversarial review, re-pin) once the upload lands. Etching 46067ea-era
+   pin stands as the record of what WAS encoded; prereg for tenx is
+   blocked until re-encode.
+9./10. **monster_momo + true_momentum (+ tenx remainder): BATCH at the
+   KILL-lift ratification sitting** (~Thu-Fri). tenx's sitting now also
+   depends on the arrows upload.
+11. **ORATS hygiene:** truncation EXECUTED this session (capture.log
+   emptied + chmod 600, verified 0 bytes); token rotation stays deferred
+   to ORATS resubscription per the standing ruling.
+12. **`.claude/scheduled_tasks 2.lock`:** DELETED by operator direction
+   (recorded here; untracked stale Jun-12 lockfile, no ratified content).
+   Git status now carries zero " 2" duplicates.
+
+Appendix confirmations stand: XSP/default_tier and CREDIT_HALT already
+ratified — not re-decided. No code, feature_registry, discovery-inbox, or
+hypothesis-queue changes (the tenx re-encode is queued work, not begun).
