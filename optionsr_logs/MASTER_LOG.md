@@ -2153,3 +2153,13 @@ ceremony holds, branch waits; resume = refuel + Workflow
 resumeFromRunId wf_ac7b49d4-3be (impl cached, only reviewers re-run).
 Credit pools now two: session usage credits (blocks review) vs Anthropic
 API console (Thursday's lift/RAF refuel).
+
+**SESSION-26 (WFV satellite merged, 08-04 ~16:35 ET):** resumed review
+dual-MERGE; rebase-FF to main (a914dc8/49f23e7/3f52d39, +1,559). R5
+liquidity gate now on 7/7 sims (values verbatim; condor byte-identical;
+fantasy fills stopped — future samples smaller+honest); stopfill honest
+alias + UNPRICED-MANAGEMENT flag (verdict-identity proven); WFV
+chronological fold-replay satellite live as report-only operator-input
+tool (inert unless invoked, same engine, informs D4.5). Audit gaps
+G1/G2a/G3 closed. Queued: two test-quality touch-ups (#13); econ-screen
+re-run decision; gates.py:27 prose fix (operator).

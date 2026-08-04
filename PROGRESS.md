@@ -13519,3 +13519,42 @@ Workflow resumeFromRunId wf_ac7b49d4-3be re-runs ONLY the two reviewers
 on the operator's list: (a) Claude Code usage credits — blocks THIS
 review; (b) Anthropic API console credits — Thursday's KILL-lift/RAF
 refuel (the shadow clock needs NEITHER, confirmed earlier).
+
+### SESSION-26 addendum 22 — WFV SATELLITE + HONESTY FIXES MERGED (2026-08-04 ~16:35 ET)
+
+research/wfv-satellite merged to main via rebase-FF after the resumed
+dual adversarial review (both MERGE, zero blocking; repro reviewer's
+independent full suite at tip: 5,388 passed / 1 failed = only the
+by-design tenx re-pin entry, reproduced pre-existing at base). Three
+commits (reviewed as d8d8b4c/175201a/c8ddf85, landed rebased as
+a914dc8/49f23e7/3f52d39; 20 files, +1,559/−43):
+
+1. **R5 liquidity gate hoisted to all 7 sims** (a914dc8): shared
+   fail-closed primitive in sleeves/_common/sim_helpers.py; values
+   VERBATIM code defaults (1/1/0.60, inspect-pinned); condor
+   byte-identity across 9 fixtures (18 CSVs diff-empty); the six
+   newly-gated sims measurably stop fantasy-filling zero-volume /
+   missing-column chains. BEHAVIORAL NOTE: future campaign re-runs
+   produce smaller, honest samples — no committed artifact or verdict
+   regenerated; econ-screen re-run under the hoisted gate remains the
+   queued operator decision.
+2. **stopfill honesty** (49f23e7): oos_net_unmanaged alias (same
+   object), gate reads unchanged (verdict-identity JSON-diff empty,
+   gate.py untouched); UNPRICED-MANAGEMENT loud flag in artifact +
+   report + memo when stop prose is declared; never rejects
+   (reject-mode = operator option, docstring).
+3. **WFV chronological fold-replay satellite** (3f52d39, 485 lines):
+   report-only, inert unless invoked (loop.py import-free, pinned);
+   fold boundaries REQUIRED operator inputs (no defaults, inspect-
+   pinned); same pricing engine per fold; fold totals reconcile exactly
+   to the pooled series; WFV-<cid>.json/.md published beside the
+   campaign artifact, which stays byte-identical. Failing-first
+   fold-splitter with hand-computed boundaries. Informs D4.5; binds
+   nothing.
+
+Reviewer follow-ups queued (task #13): fix the vacuous
+test_wfv_satellite.py:260 assert (line 259's artifact byte-identity is
+the real pin); strengthen test_unpriced_management's near-self-
+comparison with a true pre-change shape; gates.py:27 'stop-level fill'
+prose misdescription = operator one-liner (inside the D4.5 fence).
+Audit gaps G1/G2a/G3 (2 CRITICAL + 1 HIGH) now CLOSED.
