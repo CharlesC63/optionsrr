@@ -19,12 +19,14 @@ seed table. When the operator lands the backlog entry, this test should
 adopt the sibling ``spec_for``-mirror assertions.
 
 The fixture also pins the operative EDGE-trigger semantics end-to-end
-(transitions, s.79/82 — standing colors never re-fire; contrast the
-monster_momo LEVEL scan): each V-rally fires the composite ONCE (the
-into-green bar after its buy arrow), so the campaign sees exactly ONE event
-per window despite weeks of standing green bars — and the OOS window also
-contains a -1 SHORT-composite day (the rollover's same-bar sell-arrow +
-into-red conjunction) that the ">= 1" long-side threshold must NOT select
+(third-bar semantics, transition = streak bar #1 — the 2026-08-04 ruling
+amendment; standing colors never re-fire, s.79/82; contrast the monster_momo
+LEVEL scan): each V-rally fires the composite ONCE (the THIRD consecutive
+green bar after its buy arrow — the streak-#1 bar, the FIRST encoding's
+trigger, must score 0), so the campaign sees exactly ONE event per window
+despite weeks of standing green bars — and the OOS window also contains a
+-1 SHORT-composite day (the third red bar of the rollover, whose sell arrow
+fired ON streak bar #1) that the ">= 1" long-side threshold must NOT select
 (the signed-score semantics, spec header item 4).
 """
 
@@ -52,19 +54,26 @@ _DISC = (dt.date(2023, 1, 1), dt.date(2023, 6, 30))
 _OOS = (dt.date(2023, 7, 1), dt.date(2023, 12, 31))
 
 # Pinned by the deterministic fixture below: ONE composite long trigger per
-# episode (EDGE semantics — the into-green bar after the episode's buy
-# arrow), plus a -1 short-composite day in the OOS window that ">= 1" must
-# not select.
-_EXPECTED_DISC = [dt.date(2023, 1, 30)]
-_EXPECTED_OOS = [dt.date(2023, 9, 14)]
-_OOS_SHORT_DAY = dt.date(2023, 7, 10)
+# episode (third-bar EDGE semantics — the THIRD consecutive green bar after
+# the episode's buy arrow, 2026-08-04 amendment), plus a -1 short-composite
+# day in the OOS window that ">= 1" must not select.
+_EXPECTED_DISC = [dt.date(2023, 2, 1)]
+_EXPECTED_OOS = [dt.date(2023, 9, 18)]
+_OOS_SHORT_DAY = dt.date(2023, 7, 12)
+# The FIRST encoding's first-transition trigger dates (streak bar #1): they
+# must score 0 under the amended third-bar semantics.
+_FIRST_BAR_DISC = dt.date(2023, 1, 30)
+_FIRST_BAR_OOS = dt.date(2023, 9, 14)
+_FIRST_BAR_OOS_SHORT = dt.date(2023, 7, 10)
 
 
 def _two_episode_bars(n: int = 620) -> pd.DataFrame:
     """Tight chop -> decline -> V-rally 1 (buy arrow 2023-01-23, into-green
-    2023-01-30 = the discovery event) -> plateau -> rollover (same-bar sell
-    arrow + into-red 2023-07-10, score -1) -> V-rally 2 (buy arrow
-    2023-09-04, into-green 2023-09-14 = the OOS event) -> drift."""
+    streak #1 2023-01-30, third green bar 2023-02-01 = the discovery event)
+    -> plateau -> rollover (sell arrow ON streak bar #1 2023-07-10, third
+    red bar 2023-07-12, score -1) -> V-rally 2 (buy arrow 2023-09-04,
+    into-green 2023-09-14, third green 2023-09-18 = the OOS event) ->
+    drift."""
     closes: list[float] = []
     vols: list[float] = []
 
@@ -195,9 +204,10 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     assert result.binom_p == 0.5
 
     # OPERATIVE EDGE-TRIGGER SEMANTICS, end-to-end: each V-rally fires ONCE
-    # (the into-green bar after its buy arrow; standing green bars never
-    # re-fire, s.79/82), one per (ticker, trade_date) despite the DOUBLED
-    # score rows (LOCK-031 dedup on the system path).
+    # (the THIRD consecutive green bar after its buy arrow — the 2026-08-04
+    # amendment; streak bars #1/#2 and standing green bars never fire,
+    # s.79/82), one per (ticker, trade_date) despite the DOUBLED score rows
+    # (LOCK-031 dedup on the system path).
     assert len(result.net_pnls) == 1
     assert len(result.oos_net_stopfill) == 1
     assert [t.date() for t in result.event_times] == _EXPECTED_DISC
@@ -220,6 +230,14 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     ]
     assert set(np.unique(disc_scores["system_score"])) == {0.0, 1.0}
     assert set(np.unique(oos_scores["system_score"])) == {-1.0, 0.0, 1.0}
+    # FIRST-BAR vs THIRD-BAR discrimination (2026-08-04 amendment): the OLD
+    # first-transition trigger dates are streak bar #1 and must score 0.
+    for frame, day in (
+        (disc_scores, _FIRST_BAR_DISC),
+        (oos_scores, _FIRST_BAR_OOS),
+        (oos_scores, _FIRST_BAR_OOS_SHORT),
+    ):
+        assert frame.loc[frame["trade_date"] == day, "system_score"].tolist() == [0.0]
 
     # The deterministic gate disposes: the short fixture windows can never
     # span minBTL years, so the family is honestly UNDERPOWERED; the runner

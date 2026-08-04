@@ -2,24 +2,25 @@
 
 The indicator layer is truncation-invariant by CI
 (``tests/indicators/tos/test_truncation_invariance.py``); this suite holds
-the tenx COMPOSITION (the ruling's transition-AND-arrow-direction conjunction
-plus every confirmation-feature column, incl. the forward-filled
-``holb_dir`` / ``bars_since_holb_arrow`` arrow state) to the same bar, per
-the convention PR-SYS-SQUEEZE-043 established: the value at bar ``t`` must
-not change when future bars are appended. Includes the planted-look-ahead
-self-test (a green probe must be proven non-vacuous).
+the tenx COMPOSITION (the amended ruling's third-consecutive-bar-AND-arrow-
+direction conjunction — 2026-08-04 amendment, transition = streak bar #1 —
+plus every confirmation-feature column, incl. the consecutive-run counters
+and the forward-filled ``holb_dir`` / ``bars_since_holb_arrow`` arrow state)
+to the same bar, per the convention PR-SYS-SQUEEZE-043 established: the
+value at bar ``t`` must not change when future bars are appended. Includes
+the planted-look-ahead self-test (a green probe must be proven non-vacuous).
 
 Harness mirrors the layer suites (same tolerance; comparison is positional
 because score frames are RangeIndex'd with a ``trade_date`` column, and
 truncation preserves the prefix). The frame is DETERMINISTIC — a tight
 yellow chop, a decline through the chop's swing structure (sell arrow, then
-an into-red transition = a SHORT composite trigger), a V-bottom rally (buy
-arrow, then an into-green transition = a LONG composite trigger), a plateau
-with vetoed transitions (arrow disagreement), a rollover whose sell arrow
-lands ON the into-red bar (the same-bar conjunction), and a second rally —
-and the cut points land ON both composite trigger polarities (121 short,
-205/538 long, 420 same-bar short) so the trigger is checked at bars where
-it is non-zero.
+a red streak whose third bar = a SHORT composite trigger), a V-bottom rally
+(buy arrow, then a green streak whose third bar = a LONG composite trigger),
+a plateau with vetoed third-bars (arrow disagreement), a rollover whose sell
+arrow lands ON the streak-#1 bar (the arrow-on-bar-#1 gate case), and a
+second rally — and the cut points land ON both composite trigger polarities
+(123 short, 207/540 long, 422 arrow-on-bar-#1 short) so the trigger is
+checked at bars where it is non-zero.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from optionsr.sleeves.H2.tenx.features import FEATURE_COLUMNS, compute_features
 from optionsr.sleeves.H2.tenx.primary_model import compose_score
 
 N = 900
-CUTS = (121, 205, 400, 420, 538, 899)
+CUTS = (123, 207, 400, 422, 540, 899)
 TOL = 1e-6
 
 
@@ -39,13 +40,16 @@ def _deterministic_ohlcv(n: int = N) -> pd.DataFrame:
     """Chop, decline, V-rally, plateau, rollover, second rally, drift.
 
     Anatomy (empirically pinned in the components suite): tight yellow chop
-    0-119 (transitions at 6/10/14 fire with NO arrow yet — the NaN
-    fail-closed path); sell arrow at 120 and into-red at 121 (score -1);
-    buy arrow at 200 (rally close above the latched HOLB) and into-green at
-    205 (score +1); plateau transitions 387/404 VETOED by arrow
-    disagreement; rollover sell arrow ON the into-red bar 420 (score -1,
-    same-bar conjunction); second-rally buy arrow 530, into-green 538
-    (score +1); volume 3x on each thrust onset (conviction dots).
+    0-119 (streaks at 6-8/10-12/14-16 reach their third bar with NO arrow
+    yet — the NaN fail-closed path); sell arrow at 120, into-red streak #1
+    at 121, third red bar 123 (score -1); buy arrow at 200 (rally close
+    above the latched HOLB), into-green 205, third green 207 (score +1);
+    plateau third-bars 389/406 VETOED by arrow disagreement; rollover sell
+    arrow ON the streak-#1 bar 420, third red 422 (score -1 — the
+    arrow-on-bar-#1 gate case); second-rally buy arrow 530, into-green 538,
+    third green 540 (score +1); volume 3x on each thrust onset (conviction
+    dots). The OLD first-transition trigger bars (121/205/420/538) score 0
+    under the 2026-08-04 third-bar amendment.
     """
     closes: list[float] = []
     vols: list[float] = []
@@ -137,23 +141,39 @@ def test_probe_is_not_vacuous() -> None:
     # Cut points land ON composite trigger days of BOTH polarities — the
     # trigger is probed where its value is non-zero (a cut set that only
     # ever sees score 0 would probe the trigger vacuously) — and the frame
-    # spends time at zero too. 420 is the same-bar conjunction (the sell
-    # arrow fires ON the into-red bar and counts, per the carry-forward's
-    # include-current-bar convention).
-    assert score.iloc[121] == -1.0
-    assert score.iloc[205] == 1.0
-    assert score.iloc[420] == -1.0
-    assert score.iloc[538] == 1.0
+    # spends time at zero too. 422 is the arrow-on-streak-#1 case (the sell
+    # arrow fires ON bar #1 of the red streak, 420, and still gates the
+    # third-bar trigger, per the carry-forward's most-recent-arrow-at-or-
+    # before-the-bar convention).
+    assert score.iloc[123] == -1.0
+    assert score.iloc[207] == 1.0
+    assert score.iloc[422] == -1.0
+    assert score.iloc[540] == 1.0
     assert (score == 0.0).any()
-    # The NaN fail-closed path is live: chop transitions fire BEFORE the
+    # FIRST-BAR vs THIRD-BAR discrimination (2026-08-04 amendment): the OLD
+    # first-transition trigger bars are streak bar #1 and must score 0.
+    assert full["into_red"].iloc[121] == 1.0 and score.iloc[121] == 0.0
+    assert full["into_green"].iloc[205] == 1.0 and score.iloc[205] == 0.0
+    assert full["into_red"].iloc[420] == 1.0 and score.iloc[420] == 0.0
+    assert full["into_green"].iloc[538] == 1.0 and score.iloc[538] == 0.0
+    assert full["holb_arrow"].iloc[420] == -1.0  # the arrow ON streak bar #1
+    # One-shot at exactly bar #3: bars 4+ of any run are standing color and
+    # never re-fire (s.79/82).
+    assert (score.to_numpy()[full["green_run"].to_numpy() > 3.0] == 0.0).all()
+    assert (score.to_numpy()[full["red_run"].to_numpy() > 3.0] == 0.0).all()
+    # The NaN fail-closed path is live: chop streaks reach bar #3 BEFORE the
     # first arrow (holb_dir NaN) and score 0.
     assert full["into_green"].iloc[10] == 1.0
-    assert pd.isna(full["holb_dir"].iloc[10])
-    assert score.iloc[10] == 0.0
-    # Vetoed transitions are live: plateau into-red 387 / into-green 404
-    # disagree with the standing arrow direction and score 0.
-    assert full["into_red"].iloc[387] == 1.0 and score.iloc[387] == 0.0
-    assert full["into_green"].iloc[404] == 1.0 and score.iloc[404] == 0.0
+    assert full["third_green"].iloc[12] == 1.0
+    assert pd.isna(full["holb_dir"].iloc[12])
+    assert score.iloc[12] == 0.0
+    # Vetoed third-bars are live: the plateau red streak's third bar 389 /
+    # green streak's third bar 406 disagree with the standing arrow
+    # direction and score 0 (the arrow veto stays load-bearing).
+    assert full["third_red"].iloc[389] == 1.0 and full["holb_dir"].iloc[389] == 1.0
+    assert score.iloc[389] == 0.0
+    assert full["third_green"].iloc[406] == 1.0 and full["holb_dir"].iloc[406] == -1.0
+    assert score.iloc[406] == 0.0
     # The confirmation surface is live: yellow both ways, conviction dots on
     # the thrust onsets, the ADX magnitude moves, arrows both ways.
     assert set(np.unique(full["yellow_state"])) == {0.0, 1.0}

@@ -144,7 +144,9 @@ def _tenx_score_frame(
     end: dt.date,
     bars_loader: Callable[..., Any] | None = None,
 ) -> Any:
-    """Lazy shim for the H2 10x (tenx) score (tenx encoding, 2026-08-02).
+    """Lazy shim for the H2 10x (tenx) score (tenx encoding, 2026-08-02;
+    third-bar re-encode 2026-08-04, ruling amendment — PROGRESS add. 17
+    item 8).
 
     Same convention as the Squeeze-Ultra shim above: the per-call import
     keeps the registry import light; the registration itself remains the
@@ -163,7 +165,7 @@ SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
     "weekly_wires": _weekly_wires_score_frame,  # H2 (PR-SYS-WIRES-046)
     "true_momentum": _true_momentum_score_frame,  # H3 (TrueMomentum encoding 2026-08-01)
     "monster_momo": _monster_momo_score_frame,  # H1 (monster_momo encoding 2026-08-02)
-    "tenx": _tenx_score_frame,  # H2 (tenx encoding 2026-08-02, RULING 2 — PROGRESS add. 11)
+    "tenx": _tenx_score_frame,  # H2 (tenx 2026-08-02, RULING 2 — add. 11; third-bar amendment 2026-08-04 — add. 17 item 8)
 }
 
 

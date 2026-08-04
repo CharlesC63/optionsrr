@@ -6,10 +6,12 @@ constants in the feature code are the operative studies' published values,
 and the registry entry is live — HERMETICALLY, via the injected empty-bars
 loader seam (the 98aaf1c convention: the uninjected production path is
 environment-dependent — a bars cache-miss constructs an S3 client via the
-optionsrr profile, absent in CI). The lock_manifest.txt hash pin is
-OPERATOR-PENDING (the manifest is operator-only, LOCK-040 am-003) — that
-test xfails until the operator ratifies the etching, and the LOCK-023 drift
-gate flags the unpinned etching BY DESIGN until then.
+optionsrr profile, absent in CI). The lock_manifest.txt hash RE-pin for the
+2026-08-04 third-bar amendment is OPERATOR-PENDING (the manifest is
+operator-only, LOCK-040 am-003; the standing pin records the FIRST
+encoding) — that test xfails until the operator re-ratifies, and the
+LOCK-023 drift gate flags the amended etching BY DESIGN until then (the
+weekly_wires am-004 precedent).
 """
 
 from __future__ import annotations
@@ -72,15 +74,21 @@ def test_spec_universe_is_policy_declared() -> None:
 
 
 def test_score_columns_carry_the_trigger_and_confirmation_surface() -> None:
-    # The trigger components (transitions + arrow direction) and the D2
-    # confirmation features (conviction dots, yellow no-go, ADX, raw arrow
-    # recency) ride the score frame as named columns.
+    # The trigger components (third-bar flags + arrow direction — the
+    # 2026-08-04 third-bar amendment), the streak surface (run counters +
+    # the streak-#1 transition markers), and the D2 confirmation features
+    # (conviction dots, yellow no-go, ADX, raw arrow recency) ride the
+    # score frame as named columns.
     assert SCORE_COLUMNS[0] == "trade_date"
     assert SCORE_COLUMNS[1] == "system_score"
     for col in (
+        "third_green",
+        "third_red",
+        "holb_dir",
+        "green_run",
+        "red_run",
         "into_green",
         "into_red",
-        "holb_dir",
         "tenx_color",
         "yellow_state",
         "pdot",
@@ -103,8 +111,10 @@ def test_etched_charter_is_byte_identical_to_the_sleeve_spec() -> None:
     strict=False,
     reason=(
         "OPERATOR-PENDING: lock_manifest.txt is operator-only (LOCK-040 "
-        "am-003); the SHA-256 pin for the tenx etching lands with the "
-        "operator's ratification, not with the encoding PR"
+        "am-003); the LOCK-023-era pin records the FIRST (first-transition) "
+        "encoding, and the re-pin for the 2026-08-04 third-bar amendment "
+        "lands with the operator's re-ratification, not with this PR (the "
+        "weekly_wires am-004 re-pin precedent)"
     ),
 )
 def test_etched_charter_is_hash_pinned_in_lock_manifest() -> None:

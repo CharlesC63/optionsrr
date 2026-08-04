@@ -66,7 +66,8 @@ hand-computed unit test (`tests/indicators/tos/test_primitives.py`):
 - **Quant Pivots:** weekly pivots from daily bars, `averagingPeriod=30`, `H2L2_SD=1.0`; rolling stats use **only completed prior weeks** (leak-free). `analysis_period` is chartered `WEEK | MONTH | QUARTER` (PR-IND-GAPS-040 — Weekly Wires trades monthly/quarterly L1/L2 levels too): `WEEK` is the canonical default, **regression-pinned byte-identical at generation** (bit-for-bit vs `main` @ d23f6e3; the CI comparison allows 1e-12 for cross-platform 1-ULP float-kernel variance); MONTH/QUARTER apply the same completed-prior-periods leak-free statistics to calendar-month/quarter grouping (truncation-invariance enforced for all three).
 - **Momentum Continuation:** `signalWindow=5`, BB(20,2), MACD(12,26,9), `VA=SMA(volume,50)`.
 - **10x Bar:** `DMIlength=14`, `ADXThreshold=20`, `volumeAvg=20`, `volumePct=50`.
-- **HOLB LOHB V2 / Momentum Reversal:** `lookback=21`, `signalWindow=5`.
+- **HOLB LOHB V2:** `lookback=21`; one-shot close-above-HOLB / close-below-LOHB arrows (§7:452/:459); NO signalWindow (operator arrows upload 2026-08-04 matched §7 byte-for-byte).
+- **Momentum Reversal:** `signalWindow=5` — BB(20,2) touch-recency gate on the same HOLB/LOHB one-shots (§5:381; 21-bar extremes hardcoded, no lookback input).
 - **Sam Cloud:** EMA(20) fast vs SMA(50) slow.
 - **True Momentum / Score:** HTF=`WEEK`, `L1=L2=21` — see HTF rule below; Score composes TM + HiLo thrust + MA grid + ATR-trail + MACD(55,75,55).
 - **Swing Levels:** `(lookForward=100, lookBack=100)` — see causal deviation below.

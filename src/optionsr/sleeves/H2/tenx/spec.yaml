@@ -1,10 +1,11 @@
 # 10x Trade Formula (tenx) system spec — H2 weekly book (tenx encoding,
-# 2026-08-02). STATUS: PROPOSAL — encoded on the operator's RULING 2
-# (2026-08-02, logged in PROGRESS SESSION-26 addendum 11), which re-chartered
-# 10x as a trigger system; it becomes a binding prereg only when the operator
-# ratifies it (etching hash-pin + any campaign prereg are operator acts — see
-# the OPERATOR-PENDING list below). No campaign runs from this PR; the
-# research loop stays HARD-PAUSED (KILL on).
+# 2026-08-02; third-bar re-encode 2026-08-04). STATUS: PROPOSAL — encoded on
+# the operator's RULING 2 (2026-08-02, logged in PROGRESS SESSION-26
+# addendum 11), which re-chartered 10x as a trigger system, as AMENDED by
+# the 2026-08-04 ruling amendment below; it becomes a binding prereg only
+# when the operator ratifies it (etching hash re-pin + any campaign prereg
+# are operator acts — see the OPERATOR-PENDING list below). No campaign runs
+# from this PR; the research loop stays HARD-PAUSED (KILL on).
 #
 # THE RULING (2026-08-02, verbatim — PROGRESS SESSION-26 addendum 11):
 #   "for 10x the triggers are the green bars for long and red bars for short
@@ -14,6 +15,25 @@
 # TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md §2.3 REPO STATUS and §5 item 5,
 # which carried forward the LOCK-034-era "shared breakout-quality filter"
 # doctrine): 10x is a TRIGGER SYSTEM — a LOCK-034 D2 composite primary.
+#
+# RULING AMENDMENT (2026-08-04, verbatim — PROGRESS SESSION-26 addendum 17
+# item 8):
+#   "I need to upload holb and lohb arrows. also it should trigger with the
+#   third green or third red bar."
+# Bar-count convention ruled with it: TRANSITION BAR = new-color bar #1, so
+# the trigger fires on the 3rd consecutive green bar (long) / 3rd
+# consecutive red bar (short). This SUPERSEDES the first encoding's
+# first-transition-bar trigger (the s.79/82 reading; the 46067ea-era
+# etching pin stands as the record of what WAS encoded). The run length 3
+# and the transition = #1 convention are OPERATOR-SOURCED numbers (LOCK-040
+# D6.1). ARROWS-SOURCE RESOLUTION: the operator uploaded the HOLB/LOHB
+# arrows source in-session (2026-08-04); it is BYTE-IDENTICAL (modulo blank
+# lines) to the already-pinned §7 HOLB LOHB V2 block (originals :444-471 —
+# lookback=21, NO signalWindow; the signalWindow=5 mention in the catalog
+# belonged to the §5 Momentum Reversal study, corrected in
+# docs/indicators/catalog.md), so the arrow gate is CONFIRMED as-built and
+# the first review's ask (a) is RESOLVED — the ONLY semantic change in this
+# amendment is the trigger event.
 #
 # SOURCE PROVENANCE (section 8a discipline):
 #   Deck: "10x Trade Formula Slides.pdf" (class date 2017-08-26, 133 slides)
@@ -29,9 +49,10 @@
 #   ADXThreshold=20 / volumeAveragingLength=20 / volumePercentThreshold=50,
 #   §6:414-417 + :427-429; lookback=21, §7:447).
 #   Every numeric constant in this spec and its feature code is the
-#   operator's published deck/study value or a cited existing repo value,
-#   REPRODUCED — nothing is LLM-chosen (LOCK-040 D6.1: derive and propose;
-#   the operator sets values).
+#   operator's published deck/study value, a cited existing repo value, or
+#   the operator's own ruled number (the run length 3 + transition = #1
+#   convention, 2026-08-04 amendment), REPRODUCED — nothing is LLM-chosen
+#   (LOCK-040 D6.1: derive and propose; the operator sets values).
 #
 # LOCK-034 D2 doctrine: this system primary TRIGGERS; the conviction dots
 # (volume >= 50% above the 20-bar average, deck s.24/46/52; the TenXBars
@@ -40,12 +61,14 @@
 # only, NEVER standalone triggers.
 #
 # LANES (lake honesty, memo section 2.3 LAKE FEASIBILITY):
-#   ENCODED  — the ruling's composite on DAILY bars (the deck's Setup #1
-#     10X-bar lane): the 10x color TRANSITION (the deck's transition
-#     semantics — a standing color is NOT a trigger, s.79/82; "a chart with
-#     20 green bars already is NOT a buy") in conjunction with the HolbLohb
-#     arrow direction. The operative transition predicates are the study's
-#     own alerts: long and !long[1] (§6:436) / short and !short[1] (§6:437).
+#   ENCODED  — the amended ruling's composite on DAILY bars (the deck's
+#     Setup #1 10X-bar lane): the 3rd consecutive new-color bar of a 10x
+#     color streak (2026-08-04 amendment; the study's own alerts — long and
+#     !long[1] (§6:436) / short and !short[1] (§6:437) — define streak bar
+#     #1) in conjunction with the HolbLohb arrow direction at the trigger
+#     bar. A standing color is still NOT a trigger (s.79/82; "a chart with
+#     20 green bars already is NOT a buy"): the count is monotone within a
+#     streak, so bar #3 fires once and bars 4+ never do.
 #   NOT ENCODED — Setup #2 "DMI Explosion" (s.110-131): its
 #     DMI_Oscillator(10) and TTM_Trend(6) components have NO clean-room
 #     twins (memo §4 items 5-6), and the ruling names only bars + arrows;
@@ -57,13 +80,16 @@
 #     cost path carries the known 37-220x understatement defect (LOCK-052
 #     D5 priority 2 fixes it first).
 #
-# The primary composition is the ruling's conjunction encoded as a SIGNED
-# INDICATOR FUNCTION: system_score = +1.0 on an into-green transition bar
-# whose most recent HolbLohb arrow is a BUY arrow; -1.0 on the into-red /
-# SELL-arrow mirror; 0.0 otherwise. The deck publishes NO composite
-# magnitude, NO score bands, and NO component weights for Setup #1, so a
-# weighted composition would be an invented formula — no LLM-chosen numbers
-# exist in the trigger (the monster_momo indicator-function precedent).
+# The primary composition is the amended ruling's conjunction encoded as a
+# SIGNED INDICATOR FUNCTION: system_score = +1.0 on the 3rd consecutive
+# green bar of a streak (transition = streak bar #1) whose most recent
+# HolbLohb arrow AT the trigger bar is a BUY arrow; -1.0 on the third-red /
+# SELL-arrow mirror; 0.0 otherwise (streak bars #1/#2, standing color past
+# #3, yellow, and no-arrow-yet all score 0). The deck publishes NO
+# composite magnitude, NO score bands, and NO component weights for Setup
+# #1, so a weighted composition would be an invented formula — the only
+# numbers in the trigger are the operator's (the run length 3 from the
+# 2026-08-04 amendment; the monster_momo indicator-function precedent).
 #
 # OPERATOR-PENDING (encoded honestly, awaiting operator numbers/acts):
 #   1. expected_events_per_year below is a PLACEHOLDER copied from the
@@ -73,21 +99,32 @@
 #      DMI-Explosion scan over the whole universe on one demo day). The
 #      operator sets the band before any campaign prereg; the gate
 #      annualizes by REALIZED events/yr (LOCK-027 section 3) regardless.
+#      AMENDMENT NOTE (2026-08-04): the third-bar trigger is STRICTLY RARER
+#      than the first-transition trigger it supersedes (a streak must
+#      survive to bar #3), so the placeholder band is even less plausible
+#      than before — flagged for the operator's number.
 #   2. Arrow-direction recency: THE RULING names "the direction of the
 #      arrows", so the encoding carries the MOST RECENT arrow's direction
 #      forward (parameterless; NaN before the first arrow fails closed to
-#      score 0; a same-bar arrow counts). Whether a recency WINDOW should
-#      bound that carry-forward is an operator number — the raw
-#      bars_since_holb_arrow counter is exposed on the feature surface so a
-#      cutoff can be applied downstream without re-encoding.
+#      score 0; a same-bar arrow counts). Under the 2026-08-04 third-bar
+#      amendment the gate is evaluated AT the trigger bar (bar #3): the
+#      carry-forward's most-recent-arrow-at-or-before convention transfers
+#      verbatim, so an arrow firing on streak bar #1 or #2 — or on bar #3
+#      itself — counts. (Requiring arrow agreement at streak bar #1
+#      instead would add a second temporal predicate with no source
+#      support.) Whether a recency WINDOW should bound the carry-forward is
+#      an operator number — the raw bars_since_holb_arrow counter is
+#      exposed on the feature surface so a cutoff can be applied downstream
+#      without re-encoding.
 #   3. Transition breadth: encoded as the originals' own alert predicates
 #      (ANY transition INTO green / INTO red — long and !long[1] /
-#      short and !short[1], §6:436-437). The deck prints red-to-green
-#      (s.53) and yellow-to-green (s.79) long forms — both are entries into
-#      green — but only yellow-to-red for the short side (s.53/79); the
-#      green-to-red short inclusion rests on the originals' "10x Red Alert"
-#      predicate alone. Narrowing either side to yellow-only transitions is
-#      an operator call at ratification.
+#      short and !short[1], §6:436-437), which under the 2026-08-04
+#      amendment define STREAK BAR #1 — what starts a streak. The deck
+#      prints red-to-green (s.53) and yellow-to-green (s.79) long forms —
+#      both are entries into green — but only yellow-to-red for the short
+#      side (s.53/79); the green-to-red short inclusion rests on the
+#      originals' "10x Red Alert" predicate alone. Narrowing either side to
+#      yellow-only streak starts is an operator call at ratification.
 #   4. Short-side campaign chartering: the score is SIGNED per the ruling
 #      ("green bars for long and red bars for short"), but the v1
 #      pre-registered scalar threshold below (>= 1) campaigns the LONG side
@@ -120,18 +157,36 @@
 #      doctrine, but the roster addition itself (a decision record citing
 #      LOCK-034, plus the catalog row) is operator-only and is NOT part of
 #      this PR.
-#   8. The lock_manifest.txt SHA-256 pin for the etched copy
+#   8. The lock_manifest.txt SHA-256 RE-pin for the amended etched copy
 #      (feature_registry/strategy_charter_v2/H2/tenx.yaml) is an
 #      operator-only write (LOCK-040 am-003) and is NOT part of this PR —
-#      tests/test_strategy_charter_drift.py flags the unpinned etching (BY
-#      DESIGN) until the operator ratifies.
+#      the standing 46067ea-era pin records the FIRST (first-transition)
+#      encoding, so tests/test_strategy_charter_drift.py flags the amended
+#      etching (BY DESIGN, the weekly_wires am-004 re-pin precedent) until
+#      the operator re-ratifies.
 #   9. No edge_backlog entry / campaign prereg in this PR (encoding only —
-#      queuing a campaign is an operator act).
+#      queuing a campaign is an operator act; prereg for tenx is blocked
+#      until this re-encode is ratified, addendum 17 item 8).
 #  10. Conviction-dot sizing: the deck ties conviction to larger size and
 #      longer holds (s.77; momentum+conviction -> hold past the expected
 #      move, s.59-60/64-65) — sizing is the trader-agent/operator layer
 #      (LOCK-040 D6.1: no LLM sets a sizing multiplier); the dots ride the
 #      feature surface as confirmation only.
+#  11. Streak-break convention (OPERATOR-CONFIRM): the 2026-08-04 amendment
+#      names "the third green or third red bar" but not what interrupts a
+#      streak. Encoded as: ANY non-matching bar — yellow or the opposite
+#      color alike — resets the count to 0, and the count restarts at 1
+#      only on a fresh transition (streak bar #1). This is the only
+#      parameterless reading (the twin's paint is an exhaustive three-state
+#      {-1, 0, +1}; the deck's yellow no-go, s.25/53, supports yellow
+#      breaking a streak) — the operator confirms it at ratification.
+#  12. One-shot-at-3 convention (OPERATOR-CONFIRM): encoded as firing on
+#      EXACTLY bar #3 of a streak, once per streak — never on bars 4+
+#      (standing color is not a trigger, s.79/82) and never on a streak
+#      that dies at length 2. The short mirror uses the identical count
+#      (the amendment's "third green or third red bar" reads symmetric).
+#      Both readings are inferences from the deck's anti-standing-color
+#      doctrine, not ruled text — the operator confirms at ratification.
 
 system_id: tenx
 book: H2
@@ -160,18 +215,20 @@ universe_policy: liquid_chain
 dataset: system:tenx
 trigger_column: system_score
 trigger_op: ">="
-# Pre-registered SCALAR threshold — the ruling's conjunction is a signed
-# boolean, so the score is its signed indicator function and 1 is the
-# indicator function's own value, NOT a tuned threshold (LOCK-040 D6.1: no
-# score bands exist in the source, so there is no grid to pre-register;
+# Pre-registered SCALAR threshold — the amended ruling's conjunction is a
+# signed boolean, so the score is its signed indicator function and 1 is
+# the indicator function's own value, NOT a tuned threshold (LOCK-040 D6.1:
+# no score bands exist in the source, so there is no grid to pre-register;
 # inventing intermediate cells would be LLM-chosen numbers). Realized scores
 # are exactly {-1.0, 0.0, 1.0}; ">= 1" selects every LONG composite trigger
 # day and nothing else — the -1 short side is encoded per the ruling but its
 # campaign is a separate operator prereg (header item 4). n_study = 1.
 # Reachability by construction: a decline to a fresh 21-bar low, a close
 # above that low bar's high (buy arrow, §7:452), then a DI+/ADX>20 regime
-# onset (into-green transition, §6:436) scores 1.0 — pinned by the mandatory
-# constructive fixture in tests/sleeves/H2/test_tenx_components.py.
+# onset (into-green streak bar #1, §6:436) sustained for three consecutive
+# green bars scores 1.0 on the third (the 2026-08-04 amendment's trigger) —
+# pinned by the mandatory constructive fixture in
+# tests/sleeves/H2/test_tenx_components.py.
 trigger_threshold: 1
 
 # Structure menu, primary first (one structure per campaign). Deck intent
@@ -212,23 +269,29 @@ exit_policy: |
 
 mechanism_required: true
 mechanism: |
-  Directional-control regime change confirmed by swing-structure failure:
-  the 10x transition fires only when directional control of the tape
-  changes hands with trend strength present (DI+/DI- dominance flip or
-  emergence while ADX > 20, §6:421-422 — "whoever is on top is in control",
-  s.34) — and the composite demands that the most recent swing-extreme
-  break (a close through the high of the latest 21-bar-low bar, or through
-  the low of the latest 21-bar-high bar, §7) already points the SAME way:
-  structure failure and momentum control agreeing at a transition point,
-  not a standing trend chased late (s.79/82). The deck's own evidence
-  claim: breakouts on yellow bars "will generally fail" while red/green
-  bars push through S/R (s.40-41). Losing side: chop-faders shorting fresh
-  directional control at the exact bar structure has failed against them,
-  and late chasers who buy standing green bars instead of transitions —
-  both transact for behavioral reasons, so the edge is not
-  self-extinguishing on discovery. Persists because acting at the
-  transition bar (buying a name that until today was yellow/red) is
-  psychologically hard exactly when control has just changed. Falsifiable:
-  across >= 30 triggered events, post-cost mean P&L of the pre-registered
-  structure <= 0, or returns indistinguishable from unconditioned
-  same-structure entries, falsifies the edge.
+  Directional-control regime change, held for three bars, confirmed by
+  swing-structure failure: the streak starts only when directional control
+  of the tape changes hands with trend strength present (DI+/DI- dominance
+  flip or emergence while ADX > 20, §6:421-422 — "whoever is on top is in
+  control", s.34), the trigger demands that control HOLD for three
+  consecutive bars (the operator's 2026-08-04 third-bar amendment — two
+  bars of persistence filter the one-bar head-fakes a raw transition
+  trigger accepts), and the composite demands that the most recent
+  swing-extreme break (a close through the high of the latest 21-bar-low
+  bar, or through the low of the latest 21-bar-high bar, §7) already
+  points the SAME way at the trigger bar: structure failure and PERSISTENT
+  momentum control agreeing two bars after the transition — still early in
+  the streak, not a standing trend chased late (s.79/82; the one-shot at
+  bar #3 keeps the entry near the turn while never buying a chart that is
+  "already 20 green bars" in). The deck's own evidence claim: breakouts on
+  yellow bars "will generally fail" while red/green bars push through S/R
+  (s.40-41). Losing side: chop-faders shorting fresh directional control
+  exactly when it has persisted past the head-fake window, and late
+  chasers who buy standing green bars instead of young streaks — both
+  transact for behavioral reasons, so the edge is not self-extinguishing
+  on discovery. Persists because acting on bar #3 (buying a name that
+  three days ago was yellow/red) is still psychologically hard while the
+  turn remains unconfirmed by price distance. Falsifiable: across >= 30
+  triggered events, post-cost mean P&L of the pre-registered structure
+  <= 0, or returns indistinguishable from unconditioned same-structure
+  entries, falsifies the edge.

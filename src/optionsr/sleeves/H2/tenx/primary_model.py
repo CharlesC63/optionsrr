@@ -1,25 +1,32 @@
-"""10x (tenx) primary side model: the ``system_score`` (encoding, 2026-08-02).
+"""10x (tenx) primary side model: the ``system_score`` (encoding, 2026-08-02;
+third-bar re-encode 2026-08-04).
 
 ``score_frame`` is the ``SYSTEM_SCORES`` registry contract
 (``ScoreFrameFn(ticker, *, start, end) -> frame``): one row per trade_date
 with ``system_score`` plus the named sub-components. The composition is the
 operator's RULING 2 (2026-08-02, verbatim — PROGRESS SESSION-26 addendum
 11: "for 10x the triggers are the green bars for long and red bars for
-short and the direction of the arrows from holb and lohb") under the deck's
-transition semantics (standing color is NOT a trigger, s.79/82) and the
-operative alert predicates (originals §6:436-437):
+short and the direction of the arrows from holb and lohb") as AMENDED by
+the RULING AMENDMENT (2026-08-04, verbatim — PROGRESS SESSION-26 addendum
+17 item 8: "I need to upload holb and lohb arrows. also it should trigger
+with the third green or third red bar"; bar-count convention: transition
+bar = new-color bar #1):
 
-    system_score = +1.0  on an into-green transition bar (``long and
-                         !long[1]``, §6:436) whose most recent HolbLohb
-                         arrow is a BUY arrow (holb_dir == +1, §7:452)
-                 = -1.0  on an into-red transition bar (``short and
-                         !short[1]``, §6:437) whose most recent HolbLohb
-                         arrow is a SELL arrow (holb_dir == -1, §7:459)
-                 =  0.0  otherwise (including every standing-color bar,
-                         every yellow bar, and every bar before the first
-                         arrow — a NaN holb_dir fails closed to 0)
+    system_score = +1.0  on the 3rd consecutive green bar of a streak
+                         (``green_run == 3``; streak bar #1 is the §6:436
+                         transition) whose most recent HolbLohb arrow AT
+                         the trigger bar is a BUY arrow (holb_dir == +1,
+                         §7:452)
+                 = -1.0  on the 3rd consecutive red bar (``red_run == 3``,
+                         streak bar #1 per §6:437) whose most recent
+                         HolbLohb arrow is a SELL arrow (holb_dir == -1,
+                         §7:459)
+                 =  0.0  otherwise (including streak bars #1/#2, every
+                         standing-color bar past #3, every yellow bar, and
+                         every bar before the first arrow — a NaN holb_dir
+                         fails closed to 0)
 
-The score is the ruling's conjunction encoded as a SIGNED INDICATOR
+The score is the amended ruling's conjunction encoded as a SIGNED INDICATOR
 FUNCTION — the deck publishes NO composite magnitude, NO score bands, and
 NO component weights for Setup #1 (extraction memo §2.3: only transition/
 no-go/conviction semantics and unaudited rate claims), so any weighted
@@ -28,18 +35,22 @@ monster_momo indicator-function precedent). Realized ``system_score``
 values are exactly {-1.0, 0.0, +1.0}; the spec's pre-registered scalar
 ``trigger_threshold: 1`` with ``op ">="`` selects every LONG composite
 trigger day and nothing else — 1 is the indicator function's own value, not
-a tuned threshold. The -1 short side is encoded (the ruling names both
-sides) but campaigning it (op "<=" -1) is its own family prereg — an
-operator act (spec.yaml OPERATOR-PENDING item 4; the true_momentum
-bear-side precedent). Reachability by construction: a decline to a fresh
-21-bar low followed by a close above that low bar's high (buy arrow) and a
-DI+/ADX>20 regime onset (into-green transition) scores +1.0 — pinned by the
-mandatory constructive fixture in ``tests/sleeves/H2/test_tenx_components.py``.
+a tuned threshold. The -1 short side is encoded (the amended ruling names
+both sides symmetrically: "the third green or third red bar") but
+campaigning it (op "<=" -1) is its own family prereg — an operator act
+(spec.yaml OPERATOR-PENDING item 4; the true_momentum bear-side precedent).
+Reachability by construction: a decline to a fresh 21-bar low followed by a
+close above that low bar's high (buy arrow) and a DI+/ADX>20 regime onset
+sustained for three consecutive green bars scores +1.0 on the third —
+pinned by the mandatory constructive fixture in
+``tests/sleeves/H2/test_tenx_components.py``.
 
-The trigger is an EDGE condition by source (transitions, not levels —
-contrast the monster_momo LEVEL scan): consecutive green bars do NOT re-fire
-(s.79/82). The LOCK-031 one-row-per-(ticker, trade_date) dedup applies as
-usual.
+The trigger is an EDGE condition (one-shot per streak, not a level —
+contrast the monster_momo LEVEL scan): the run count is monotone within a
+streak, so ``== 3`` fires at most once per streak; bars 4+ are standing
+color, which never re-fires (s.79/82), and a streak broken before bar #3
+(by yellow or the opposite color alike) never fires at all. The LOCK-031
+one-row-per-(ticker, trade_date) dedup applies as usual.
 
 Bars and warmup: bars load through the lake-only ``sleeves/_bars.py`` seam
 with a FIXED 730-calendar-day lookback extension before ``start`` — the
@@ -96,19 +107,22 @@ SCORE_COLUMNS: tuple[str, ...] = ("trade_date", "system_score", *FEATURE_COLUMNS
 
 
 def compose_score(features: pd.DataFrame) -> pd.Series:
-    """+1 on into-green bars with a standing buy arrow, -1 on the red/sell
-    mirror, 0 otherwise (the ruling's conjunction; see the module docstring).
+    """+1 on the 3rd consecutive green bar with a standing buy arrow, -1 on
+    the third-red/sell mirror, 0 otherwise (the amended ruling's
+    conjunction, 2026-08-04 — transition = streak bar #1; see the module
+    docstring).
 
     NaN-safe by construction: a NaN ``holb_dir`` (no arrow yet, or an arrow
     beyond the warmup reach) compares False against +/-1, so both sides fail
-    closed to 0. Warmup rows carry ``into_green == into_red == 0`` (the
-    twin's DMI/ADX predicates cannot fire on undefined inputs).
+    closed to 0. The run counters behind ``third_green`` / ``third_red`` are
+    never NaN (the twin's color paint is an exhaustive three-state; warmup
+    bars are yellow and hold the count at 0).
     """
-    into_green = features["into_green"].astype(float).to_numpy()
-    into_red = features["into_red"].astype(float).to_numpy()
+    third_green = features["third_green"].astype(float).to_numpy()
+    third_red = features["third_red"].astype(float).to_numpy()
     holb_dir = features["holb_dir"].astype(float).to_numpy()
-    long_trig = (into_green == 1.0) & (holb_dir == 1.0)
-    short_trig = (into_red == 1.0) & (holb_dir == -1.0)
+    long_trig = (third_green == 1.0) & (holb_dir == 1.0)
+    short_trig = (third_red == 1.0) & (holb_dir == -1.0)
     values = np.where(long_trig, 1.0, np.where(short_trig, -1.0, 0.0))
     return pd.Series(values, index=features.index, name="system_score")
 

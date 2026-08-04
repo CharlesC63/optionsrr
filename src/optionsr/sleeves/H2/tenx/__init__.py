@@ -1,4 +1,5 @@
-"""10x Trade Formula system sleeve — H2 weekly book (tenx encoding, 2026-08-02).
+"""10x Trade Formula system sleeve — H2 weekly book (tenx encoding,
+2026-08-02; third-bar re-encode 2026-08-04).
 
 The sixth LOCK-034 D2 system primary: a deterministic, causal
 ``system_score`` encoded from the operator's 10x Trade Formula system —
@@ -11,11 +12,17 @@ THE RULING (2026-08-02, verbatim — PROGRESS SESSION-26 addendum 11): "for
 10x the triggers are the green bars for long and red bars for short and the
 direction of the arrows from holb and lohb." This SUPERSEDES the extraction
 memo's tenx-as-features-only proposal (memo §2.3 REPO STATUS / §5 item 5):
-10x is a TRIGGER SYSTEM. The composite primary combines the ``TenXBars``
-color state with the ``HolbLohb`` arrow direction under the deck's
-transition semantics (a STANDING color is NOT a trigger, s.79/82; entries
-are transition points only — the operative alert predicates ``long and
-!long[1]`` / ``short and !short[1]``, originals §6:436-437).
+10x is a TRIGGER SYSTEM. AS AMENDED by the RULING AMENDMENT (2026-08-04,
+verbatim — PROGRESS SESSION-26 addendum 17 item 8): "I need to upload holb
+and lohb arrows. also it should trigger with the third green or third red
+bar." — bar-count convention: TRANSITION BAR = new-color bar #1, so the
+trigger is the 3rd consecutive green (long) / red (short) bar. The
+composite primary counts consecutive bars of the ``TenXBars`` color state
+(streak bar #1 = the operative alert predicates ``long and !long[1]`` /
+``short and !short[1]``, originals §6:436-437) and conjoins the ``HolbLohb``
+arrow direction at the trigger bar (the operator's 2026-08-04 arrows upload
+byte-matches originals §7, confirming the arrow gate as-built). A STANDING
+color is still NOT a trigger (s.79/82): one-shot at exactly bar #3.
 
 The encoded lane is the deck's Setup #1 (10X bars) on DAILY bars. Under
 LOCK-034 D2 the system primary triggers; the conviction dots (volume >= 50%
