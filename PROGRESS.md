@@ -13449,3 +13449,46 @@ on main: sleeves/H2 48 passed + 1 xfailed; drift gate 41+1 by-design.
 bar #3; short mirror symmetric) at the ratification sitting; pending 1
 note — third-bar triggers are strictly rarer than first-transition, so
 the events-band placeholder is further overstated.
+
+### SESSION-26 addendum 20 — BACKTEST + WALK-FORWARD AUDIT (2026-08-04 ~15:05 ET)
+
+Operator asked for certainty the fund has proper backtesting and
+walk-forward validation. Six-agent audit (4 maps -> gap analysis ->
+adversarial verify + memo; 6 findings killed/corrected in verification).
+Full memo: optionsr_logs/memos/BACKTEST_WFV_AUDIT_2026-08-04.md.
+
+**BACKTESTING: YES — proper and unusually well-governed.** One pricing
+engine, 7 structure sims on real ORATS chains, crossed-spread fills,
+single CostModel, code-enforced discovery/OOS disjointness with
+auto-derived embargo, t+1, append-only fail-closed trial accounting,
+ratified gate repairs (noise SURVIVE 41.5%->~6.5%); 310 hermetic afml
+tests. Bounded verified caveats: liquidity gate on 1/7 structures (biases
+cross-structure ranking incl. the landed econ screen), 'stopfill' series
+contains NO stop mechanics (prereg management prose silently untested),
+t+1 holiday-naive, noise-calibration harness is prose not code.
+
+**WALK-FORWARD: NO — does not exist in any standard sense.** One-shot
+pooled discovery/OOS only; PurgedCPCV is combinatorial (trains after
+test), positionally purged (t1-purge TODO at walk_forward.py:205), wired
+only to the dormant Phase-8 CLI + 0DTE report-only; the chronological
+fold replay that caught the Outcome-D sign-flip was archaeologized
+(16a62dc); no retrain-advance-retest, no sub-window stability gate, no
+effective-N under trial correlation, no binding PBO, no refit cadence.
+The fund can answer "did this edge beat noise on one held-out window
+after costs and multiplicity" — not "does it persist across time,
+regimes, and re-estimation." These findings INFORM D4.5; none resolves
+it.
+
+Surviving gaps: 2 CRITICAL (no chronological WFV; stopfill misnomer),
+4 HIGH (1/7 liquidity gate; prose-only noise harness; positional purging
++ unembargoed CSCV halves; no effective-N), 4 MEDIUM, 1 LOW. Buildable-
+now items launched as systems build (branch research/wfv-satellite):
+(1) report-only chronological fold-replay satellite (spread_stress
+pattern, registry-derived sub-windows, per-fold economics + sign-
+consistency beside the pooled verdict — binding stays operator/D4.5);
+(2) stopfill honesty (honest ALIAS + UNPRICED-MANAGEMENT flag, no
+verdict change; reject-mode = operator option); (3) R5 liquidity-gate
+hoist to all 7 sims (code-default values VERBATIM; config relocation =
+separate operator act). NOTE for operator: the hoist post-dates the
+econ screen — whether to re-run the screen under the hoisted gate is an
+operator call (the audit says the current ranking carries the 1/7 bias).

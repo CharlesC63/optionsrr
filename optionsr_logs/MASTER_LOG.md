@@ -2132,3 +2132,14 @@ pinned; dual adversarial MERGE; clean-worktree suite 5,330/1 (drift gate
 by design). Operator: re-pin tenx.yaml sha 2aa8ecc3...be5e5; confirm
 conventions pendings 11/12 at the sitting. tenx prereg remains blocked
 until re-pin + ratification.
+
+**SESSION-26 (backtest+WFV audit, 08-04 ~15:05 ET):** BACKTESTING proper
+(YES, verified wired-in; bounded caveats). WALK-FORWARD absent (NO —
+pooled one-shot only; CPCV combinatorial+sidelined; chronological replay
+archaeologized; no stability gate/effective-N/PBO/refit cadence).
+Memo: BACKTEST_WFV_AUDIT_2026-08-04.md (verifier killed 6 claims).
+Buildable-now launched (report-only, informs-D4.5, zero binding
+changes): WFV fold-replay satellite + stopfill honesty alias/flag + R5
+liquidity hoist to 7/7 sims (values verbatim). Operator decisions
+queued: econ-screen re-run under hoisted gate; stop-path settlement
+build; purging/PBO/effective-N bindingness (D4.5 pile).
