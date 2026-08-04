@@ -2121,3 +2121,14 @@ queued). MEDIUM: zerodte disable-not-unload; draft 18-vs-8 corrected;
 drift gate hash-only (tenx re-encode must couple etching+code); RAF audit
 before raf_full prereg. Seam coherent (74/74 broker tests, hermetic
 dry-run clean). Tasks #6/#9 resequenced, #13 added.
+
+**SESSION-26 (tenx third-bar re-encode, 08-04 ~14:50 ET):** operator
+arrows upload verified byte-identical to frozen §7 (reviewer ask (a)
+RESOLVED; catalog §7/§5 conflation fixed). Re-encode merged 86a578f
+(reviewed at 7f2a33c, rebase-FF): trigger = one-shot on streak bar #3
+(transition=#1), arrow gate/mirror/confirmations unchanged;
+failing-first 6-fail->19-pass with LEVEL + first-bar discriminations
+pinned; dual adversarial MERGE; clean-worktree suite 5,330/1 (drift gate
+by design). Operator: re-pin tenx.yaml sha 2aa8ecc3...be5e5; confirm
+conventions pendings 11/12 at the sitting. tenx prereg remains blocked
+until re-pin + ratification.

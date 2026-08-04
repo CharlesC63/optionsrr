@@ -13415,3 +13415,37 @@ hermetic dry-run of today's exact plist commands exits 0 clean). Today's
 15:45 fire succeeds if the host stays awake (fleet caffeinate holds
 PreventUserIdleSystemSleep; lid must stay open through ~16:15). No code
 changes; memo edit only (draft correction).
+
+### SESSION-26 addendum 19 — TENX THIRD-BAR RE-ENCODE MERGED (2026-08-04 ~14:50 ET)
+
+**Upload record (closes the addendum-17 pending):** the operator uploaded
+the operative HOLB/LOHB arrows thinkscript in-session ~13:50 ET; verified
+BYTE-IDENTICAL (modulo blank lines) to the frozen §7 HOLB LOHB V2 block
+(docs/indicators/originals/ORIGINALS_thinkscript.md:444-471, lookback=21,
+NO signalWindow) — reviewer ask (a) RESOLVED: the arrow gate was encoded
+from the right study; no new originals file needed (ground truth already
+pinned). The catalog.md:69 §7/§5 conflation is corrected in this merge
+(docs/indicators/catalog.md — split rows; signalWindow=5 belongs to §5).
+
+**Re-encode merged:** systems/tenx-third-bar 86a578f (rebased from
+reviewed 7f2a33c; content identical; 11 files, +722/−349). Trigger now:
+consecutive-run counters over the never-NaN TenXBars paint;
+third_green/third_red fire on EXACTLY streak bar #3 (transition = #1,
+one-shot per streak, any non-matching bar resets); arrow gate, NaN
+fail-closed, -1 mirror, WARMUP, and all confirmation features unchanged;
+into_green/into_red retained as streak-bar-#1 surface. Failing-first
+proven pre-flip: 6 failed with first-bar-vs-third-bar assertion diffs
+(oracle days [205,538]->[207,540] etc.), 19 passed post-flip; LEVEL
+discrimination retained (483/217 days vs 2+2, exact-count asserted);
+2-bar runs never fire; arrow veto load-bearing (vetoed bars 389/406).
+Dual adversarial MERGE, zero blocking; reviewer clean-worktree full suite
+5,330 passed / 1 failed = ONLY the by-design drift-gate entry. Post-merge
+on main: sleeves/H2 48 passed + 1 xfailed; drift gate 41+1 by-design.
+
+**Operator follow-ups:** re-pin tenx.yaml at sha256
+2aa8ecc37bc04d41d56d720e16deffa83fdcebacd8181baa7a4ae90ff60be5e5
+(etch(pin) ceremony); confirm new OPERATOR-CONFIRM pendings 11
+(streak-break: any non-matching bar resets) and 12 (one-shot at exactly
+bar #3; short mirror symmetric) at the ratification sitting; pending 1
+note — third-bar triggers are strictly rarer than first-transition, so
+the events-band placeholder is further overstated.
