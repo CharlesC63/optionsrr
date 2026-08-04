@@ -2143,3 +2143,13 @@ changes): WFV fold-replay satellite + stopfill honesty alias/flag + R5
 liquidity hoist to 7/7 sims (values verbatim). Operator decisions
 queued: econ-screen re-run under hoisted gate; stop-path settlement
 build; purging/PBO/effective-N bindingness (D4.5 pile).
+
+**SESSION-26 (shadow day 4 + WFV build, 08-04 ~16:15 ET):** clock 4/10 —
+first ON-TIME fire (15:45 sharp, exit 0, L1-L3 approved, routed:false);
+venv repair held. Fleet 7,250/12,252. WFV/honesty/R5 build complete on
+research/wfv-satellite (3 commits, +1,559) but UNMERGED: both
+adversarial reviewers died on exhausted Claude Code usage credits —
+ceremony holds, branch waits; resume = refuel + Workflow
+resumeFromRunId wf_ac7b49d4-3be (impl cached, only reviewers re-run).
+Credit pools now two: session usage credits (blocks review) vs Anthropic
+API console (Thursday's lift/RAF refuel).

@@ -13492,3 +13492,30 @@ hoist to all 7 sims (code-default values VERBATIM; config relocation =
 separate operator act). NOTE for operator: the hoist post-dates the
 econ screen — whether to re-run the screen under the hoisted gate is an
 operator call (the audit says the current ranking carries the 1/7 bias).
+
+### SESSION-26 addendum 21 — SHADOW DAY 4 CLEAN (FIRST ON-TIME FIRE) + WFV BUILD REVIEW-BLOCKED (2026-08-04 ~16:15 ET)
+
+**Shadow clock -> 4/10.** The 08-04 15:45 fire ran ON TIME (first on-time
+successful fire in fund history — days 1-3 were all wake catch-ups):
+2026-08-04.jsonl written 15:45 sharp, L1-L3 all pass, verdict approved,
+routed:false, launchd exit 0 (was 1). The venv repair held. Six more
+clean trading days to 10/10 (earliest route Thu 08-13). Fleet
+7,250/12,252 at 15:56, no errors.
+
+**WFV satellite build: implementation COMPLETE, review BLOCKED on
+usage credits.** Branch research/wfv-satellite, three commits (d8d8b4c
+R5 hoist / 175201a stopfill honesty / c8ddf85 WFV satellite; 20 files,
++1,559/−43). Implementer's self-reported proofs are strong (condor
+byte-identity across 9 fixtures; gate verdict-identity JSON-diff empty;
+six newly-gated sims measurably skip fantasy fills; failing-first
+fold-splitter with hand-computed boundaries; satellite inert unless
+invoked; full suite 5,387 passed with only the two known environmental/
+by-design failures) — but BOTH adversarial reviewers died on "out of
+usage credits" before running. Per ceremony, NOTHING MERGES without
+dual MERGE: the branch stands unmerged and unreviewed. Resume path
+recorded: refuel Claude Code usage credits (or switch model), then
+Workflow resumeFromRunId wf_ac7b49d4-3be re-runs ONLY the two reviewers
+(implementation is cached). NOTE the two distinct credit pools now both
+on the operator's list: (a) Claude Code usage credits — blocks THIS
+review; (b) Anthropic API console credits — Thursday's KILL-lift/RAF
+refuel (the shadow clock needs NEITHER, confirmed earlier).
