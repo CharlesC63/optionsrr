@@ -2108,3 +2108,16 @@ prereg**; monster_momo/true_momentum batch at the KILL-lift sitting; ORATS
 capture.log truncated + chmod 600 (executed); .claude stale dup lock
 deleted operator-directed. CLAUDE.md corrections memo awaits operator
 apply. No code changes.
+
+**SESSION-26 (setup+plan audit, 08-04 ~14:20 ET):** setup
+SOUND_WITH_FINDINGS, plan AT_RISK. BLOCKER: research-cycle launchd DEAD
+since 07-24 (EX_CONFIG, no ledger rows) — KILL removal alone resumes
+nothing; operator must fix scheduler + observe one HALTED tick pre-lift.
+HIGH: credit refuel = hard lift prereq; Phase-2 honesty 3/12 runnable
+(2 registry-invisible cores/dailies, 7 gap-parked) — plan redrafted;
+D4.5 checkpoint inserted; UTC day-dating + Saturday-dated day 3 + plist
+expiry 08-21 compress clock margin; venv SPOF unmonitored (watchdog
+queued). MEDIUM: zerodte disable-not-unload; draft 18-vs-8 corrected;
+drift gate hash-only (tenx re-encode must couple etching+code); RAF audit
+before raf_full prereg. Seam coherent (74/74 broker tests, hermetic
+dry-run clean). Tasks #6/#9 resequenced, #13 added.

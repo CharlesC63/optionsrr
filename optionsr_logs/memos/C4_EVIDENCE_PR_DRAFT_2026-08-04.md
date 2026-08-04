@@ -194,8 +194,11 @@ Run history (all dv3, window 2007-01 -> 2026-06, 12,252-ticker roster):
   p14_reconcile_orphans.log).
 - 2026-08-03 fleet reconcile: ZERO orphans — all 413,695 staged ticker-months
   already in the coverage manifest, 1 request
-  (data/cache/iv_surface_v2_reconcile_20260803.log); ~8 SSL-window H-ticker
-  failures contained per-ticker, re-derived on resume by design.
+  (data/cache/iv_surface_v2_reconcile_20260803.log); 18 SSL-window H-ticker
+  failures (03:51–03:55 EDT, `grep -c 'ticker .* FAILED'` = 18, plus the
+  trailing manifest-merge abort) contained per-ticker, all re-derived on the
+  20:48 resume by design — final done.totals must show errored=0
+  (checklist step 3).
 - 2026-08-03 20:48 EDT parallel relaunch: resume_iv_surface_v2_parallel.sh,
   8 workers, mirror-off, remaining-headroom grant 2,780,000 req / 22 GB
   (aggregate under the 4M/30GB am-003 ceilings), PID 7769.

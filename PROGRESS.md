@@ -13372,3 +13372,46 @@ twelve items ruled. Verbatim-faithful record:
 Appendix confirmations stand: XSP/default_tier and CREDIT_HALT already
 ratified — not re-decided. No code, feature_registry, discovery-inbox, or
 hypothesis-queue changes (the tenx re-encode is queued work, not begun).
+
+### SESSION-26 addendum 18 — SETUP + PLAN AUDIT (2026-08-04 ~14:20 ET): setup SOUND_WITH_FINDINGS, plan AT_RISK
+
+Six-agent adversarial audit (5 dimensions + red-team synthesis; every
+BLOCKER/HIGH independently re-verified, none demoted). Read-only.
+
+**BLOCKER (operator, pre-Thursday):** the research-cycle launchd job is
+DEAD, not KILL-idling — no CYCLES_LEDGER row since 2026-07-24 despite
+runs=561; exit 78 here is launchd EX_CONFIG (likely TCC/background-item
+denial), not the script's KILL exit. Removing KILL on Thursday would
+resume NOTHING. Fix: bootout+bootstrap, then observe ONE HALTED
+'kill file present' ledger row while KILL still stands.
+
+**HIGH:** (1) credits exhausted since 07-22 (415 crash lines; CREDIT_HALT
+absent only because the guard post-dates it) — refuel is a hard lift
+prereq or the first armed tick self-halts. (2) Phase-2 throughput was
+overstated: 3 of 12 edges runnable at lift (iv_surface); 2 REGISTRY-
+INVISIBLE (cores/dailies absent from the registry -> fail-closed); 7
+gap-parked — plan redrafted (task #9). (3) "under the repaired gate"
+treated D4.5 as settled — only COSTS were repaired; operator checkpoint
+inserted before any new campaign adjudication. (4) UTC day-dating makes a
+slept-through 15:45 unrecoverable (day 3 is Saturday-dated evidence,
+08-01 @01:52 ET — operator to rule it stands + the post-20:00-ET rule);
+zero-slack route date 08-13; the plist's hardcoded --expiration
+2026-08-21 binds at ~5-6 misses, tighter than the 09-15 void. (5) The
+unexplained 08-02/03 venv-gutting is a shared SPOF (clock + fleet + loop
+all import the same .venv) with zero monitoring — preflight watchdog
+queued (task #13); root cause OPEN. **MEDIUM:** zerodte plists unloaded
+but not DISABLED — they re-bootstrap at the login/reboot the BLOCKER fix
+likely requires (disable first); evidence-PR draft's "~8" SSL failures
+corrected to the measured 18 (fixed this session); drift gate is
+hash-only — the tenx re-encode must amend etching+code in one commit
+(already required by the running workflow's instructions); RAF deck audit
+sequenced BEFORE raf_full prereg (3-of-6 audits overturned encodings).
+
+Cross-cutting: Thursday is not one event — the lift hides three
+unscheduled operator prerequisites (scheduler fix, refuel, draft
+accuracy); the seam itself is coherent (allowlist/manifest byte-agree,
+state.db zero-baseline, paper hard-assert intact; 74/74 broker tests;
+hermetic dry-run of today's exact plist commands exits 0 clean). Today's
+15:45 fire succeeds if the host stays awake (fleet caffeinate holds
+PreventUserIdleSystemSleep; lid must stay open through ~16:15). No code
+changes; memo edit only (draft correction).
