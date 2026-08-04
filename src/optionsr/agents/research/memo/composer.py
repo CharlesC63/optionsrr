@@ -31,6 +31,7 @@ from optionsr.agents.research.spread_stress import (
     render_spread_stress_markdown,
 )
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
+from optionsr.agents.research.unpriced_management import unpriced_management_markdown_lines
 from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 from optionsr.lib.afml.haircut import haircut_from_returns
 from optionsr.lib.afml.lo_sharpe import LoSharpeResult
@@ -235,6 +236,11 @@ def _edge_spec(hypothesis: Hypothesis) -> list[str]:
         f"| stops/targets | {_spec_field(hypothesis, 'stops')} |",
         f"| sample_target | {_spec_field(hypothesis, 'sample_target')} instances |",
         "",
+        # G2(a) stopfill honesty (BACKTEST_WFV_AUDIT_2026-08-04): loud
+        # UNPRICED-MANAGEMENT flag when the spec pre-registers stop/management
+        # prose the sims never priced. [] when no prose. Flag-only; reject-mode
+        # is an operator option (see ``research.unpriced_management``).
+        *unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default="")),
     ]
 
 

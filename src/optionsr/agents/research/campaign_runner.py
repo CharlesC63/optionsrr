@@ -52,6 +52,7 @@ from optionsr.agents.research.edge_backlog import (
     spec_for,
 )
 from optionsr.agents.research.types import CampaignCell, CampaignResult, Hypothesis
+from optionsr.agents.research.unpriced_management import unpriced_management_artifact_block
 
 # agents -> sleeves is the legal downward edge of the three-groups layer chain;
 # registry.py is import-light (no pandas at module scope), so this is eager.
@@ -860,6 +861,11 @@ class EdgeCampaignRunner:
                 ],
             },
         }
+        # G2(a) stopfill honesty — same conditional flag as the
+        # single-threshold artifact (see _write_artifact).
+        unpriced = unpriced_management_artifact_block(spec.stops)
+        if unpriced is not None:
+            payload["unpriced_management"] = unpriced
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return f"file://{path.resolve()}"
 
@@ -1626,6 +1632,16 @@ class EdgeCampaignRunner:
                 "oos": _per_trial_leg(oos_net, oos_times, oos_exit_times),
             },
         }
+        # G2(a) stopfill honesty (BACKTEST_WFV_AUDIT_2026-08-04): a spec that
+        # pre-registers stop/management prose gets the loud UNPRICED-MANAGEMENT
+        # block — the sims priced no stop path; the gate series is
+        # hold-to-settlement (honest alias ``oos_net_unmanaged``). Flag-only,
+        # never a rejection (reject-mode is an operator option — see
+        # ``research.unpriced_management``); conditional so artifacts of specs
+        # without stops prose stay byte-identical.
+        unpriced = unpriced_management_artifact_block(spec.stops)
+        if unpriced is not None:
+            payload["unpriced_management"] = unpriced
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return f"file://{path.resolve()}"
 

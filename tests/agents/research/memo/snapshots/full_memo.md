@@ -38,6 +38,8 @@ The variance risk premium is a documented, durable premium.
 | stops/targets | STOP -200% credit; SCALE +50% credit; force-close 5 DTE |
 | sample_target | 25 instances |
 
+> **UNPRICED-MANAGEMENT:** This spec pre-registers stop/management rules, but no wired sim prices a stop path: every gate-read series is hold-to-settlement (unmanaged). The series historically named 'oos_net_stopfill' is exactly that unmanaged series (honest alias: 'oos_net_unmanaged'); the stops prose was NOT priced and does not affect any verdict. Flag-only: rejecting such specs instead is an operator option (see research.unpriced_management docstring).
+
 ## 4. Deterministic gate
 
 **Verdict:** FAIL (advanced=False); stage-B FAIL; disjoint-OOS delta-1 FAIL

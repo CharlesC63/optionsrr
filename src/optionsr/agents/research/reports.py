@@ -32,6 +32,7 @@ from optionsr.agents.research.types import (
     GateOutcome,
     Hypothesis,
 )
+from optionsr.agents.research.unpriced_management import unpriced_management_markdown_lines
 from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 
 if TYPE_CHECKING:  # annotations only; avoids importing the memo chain (matplotlib) eagerly
@@ -289,6 +290,12 @@ def _legacy_report(
         f"- **stops/targets:** {_spec_field(hypothesis, 'stops')}",
         f"- **sample_target:** {_spec_field(hypothesis, 'sample_target')} instances",
         "",
+        # G2(a) stopfill honesty (BACKTEST_WFV_AUDIT_2026-08-04): loud
+        # UNPRICED-MANAGEMENT flag when the spec pre-registers stop/management
+        # prose the sims never priced. [] when no prose — those reports stay
+        # byte-identical. Flag-only; reject-mode is an operator option (see
+        # ``research.unpriced_management``).
+        *unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default="")),
     ]
 
     if campaign.status != "ok":

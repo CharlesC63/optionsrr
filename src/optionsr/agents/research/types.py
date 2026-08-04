@@ -139,6 +139,21 @@ class CampaignResult:
     # (``h_max_declared``).
     h_max: int | None = None
 
+    @property
+    def oos_net_unmanaged(self) -> list[float]:
+        """HONEST ALIAS for ``oos_net_stopfill`` (BACKTEST_WFV_AUDIT G2(a)).
+
+        The stored field name says "stopfill", but the series contains no stop
+        mechanics: it is the hold-to-settlement (unmanaged) OOS net PnL — the
+        sims price no stop path and ``spec.stops`` prose is display-only. The
+        old name stays the stored, gate-read canonical field (``gate.py``
+        reads ``campaign.oos_net_stopfill`` byte-identically); this property
+        is the truthful vocabulary for new report-only consumers. See
+        ``optionsr.agents.research.unpriced_management`` for the companion
+        UNPRICED-MANAGEMENT flag and the (operator-option) reject mode.
+        """
+        return self.oos_net_stopfill
+
 
 @dataclass(frozen=True)
 class GateOutcome:
