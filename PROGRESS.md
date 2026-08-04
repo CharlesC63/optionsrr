@@ -13184,3 +13184,117 @@ book-ambiguity flag; exit_policy documented-not-simulated.
 
 BOARD: 6 of 7 systems encoded. Remaining: layup (operator EOD call),
 RAF deck audit (operator credit green-light).
+
+### SESSION-26 addendum 13 — STATUS SWEEP 2026-08-03 03:47 ET (read-only, no changes)
+
+Passive-watch verification; nothing modified. Fleet (derive_iv_surface_v2,
+PID 34699) healthy at 4,950/12,252 tickers (3:27 AM checkpoint), ~125/hr,
+budget 721k/3.55M requests + 4.1/27 GB — ETA ~Wed Aug 5 evening, then the
+evidence PR closing the iv_surface gap / opening the KILL-lift window.
+Shadow: three daily logs (07-30, 07-31, 08-01); 08-01 cycle clean (canary
+SPY 665/660 put credit vertical staged, L1/L2/L3 approved, routed=false);
+launchd paper-shadow-cycle registered exit 0, next fire today 3:45 PM ET
+(clock -> 3/10). Encodings: 6/7 merged+pinned, drift gate green; tenx
+duplicate manifest line already fixed at HEAD 8673593. Research loop still
+HARD-PAUSED (KILL present; research-cycle exits 78 as designed). Hygiene
+note: untracked macOS " 2" duplicate files ("PROGRESS 2.md",
+"EDGE_CHARTER_* 2.md", etc.) clutter git status — delete/ignore when
+convenient. No code, feature_registry, discovery-inbox, or hypothesis-queue
+changes this session.
+
+### SESSION-26 addendum 14 — STATUS SWEEP 2026-08-03 ~20:10 ET (read-only; TWO BREAKAGES FOUND)
+
+Six-probe read-only workflow sweep (fleet, shadow/seam, research loop, git
+hygiene, encodings/drift gate, decision queue). Nothing modified; KILL and
+launchd jobs untouched. Two breakages since addendum 13:
+
+1. **iv_surface v2 fleet CRASHED 03:55:39 ET** (not stalled — process gone,
+   no auto-restart exists). Died in the main-thread manifest merge
+   (`merge_universe_manifest_v2` GET on
+   `orats/_manifests/iv_surface_universe.parquet`) with botocore/urllib3
+   SSLError "[Errno 2] No such file or directory" in `ssl_wrap_socket` — a
+   LOCAL file on the TLS path (CA bundle) missing, not an S3-side failure.
+   Frozen at 4,950/12,252 tickers (40.4%), 4,989 staged JSONs (newest 03:51,
+   alphabet reached the H's), budget 720,981/3.55M requests (20.3%) +
+   4.09/27 GB (15.1%). The in-flight manifest merge may NOT have committed —
+   reconcile S3 manifest vs staging before resuming. ~7,302 tickers remain
+   (~58 h at ~125/hr); the ~Aug-5 ETA is void.
+2. **.venv is gutted** (~15 site-packages, rebuilt ~Aug 1 10:14; no PyYAML,
+   no pytest, likely no certifi — plausibly the same event that later
+   starved the fleet's TLS reconnect). Direct consequence: the Mon 08-03
+   15:45 paper-shadow fire crashed at import (`ModuleNotFoundError: yaml`
+   from account_state.py:31), so NO 2026-08-03 shadow log exists — clock
+   stuck at 3/10 clean days (07-30/07-31/08-01, all clean: canary SPY
+   665/660 PCS approved L1-L3, routed:false, placed:0). zerodte capture
+   jobs also exit 1. Every future fire fails until the venv is restored
+   (`uv sync`). Earliest-fill estimate (~08-13/14) slips ≥1 day.
+
+Otherwise green: research loop HARD-PAUSED as designed (KILL mtime Jul 22;
+ledger tail = clean HALTED skips; 12 admitted edges await A1; KILL note also
+requires API-credit refuel — July spend was $179.92/$200). Encodings 6/7
+pinned, all six shasums verified against lock_manifest.txt (161/161 via
+verify_lock_manifest.py; pytest unavailable — venv), duplicate tenx pin
+confirmed gone at HEAD 8673593. Git: main == origin/main; dirt = the
+addendum-13/14 log appends, the validation-json timestamp bump
+(generated_at_utc only), 16 macOS " 2" duplicates (6 byte-identical, 10
+differing — the " 2" copy stale in all 10, incl. an old `data/cemetery
+2.parquet` and a `_editable_impl_optionsr 2.pth` inside site-packages), and
+expected runtime outputs. No operator-only-path drift. Seam correction
+stands: allowlist (canary entry, expires 2026-09-15) + fully-configured
+risk_limits live at config/runtime/ — CLAUDE.md "seam does not exist" stale,
+correction memo still queued. Open operator queue: venv repair + fleet
+reconcile/restart authorization; layup scope (7/7); RAF deck green-light;
+tenx 10 pendings + 2 reviewer asks (§7-vs-§5 confirm; H2-vs-H3 book
+ambiguity); monster_momo 3 fields; true_momentum pendings; whether 08-03
+counts as broken continuity or a missed shadow day. No code,
+feature_registry, discovery-inbox, or hypothesis-queue changes this session.
+
+### SESSION-26 addendum 15 — REPAIR + CONDOR SEAM PIN LANDED (2026-08-03 evening)
+
+Operator "proceed" on the two breakages, then "do something else meanwhile",
+then a lost-transition order/sequence verification. All three delivered:
+
+**Repairs.** (1) .venv restored via `uv sync --locked --all-extras` (15 ->
+352 packages; yaml/certifi/boto3/pytest/anthropic verified; stray
+`_editable_impl_optionsr 2.pth` removed; shadow-cycle import chain OK; drift
+gate 42/42 under real pytest). Tue 08-04 15:45 shadow fire expected to
+succeed as-is. (2) Fleet reconcile: ZERO orphans — all 413,695 staged
+ticker-months already in the coverage manifest (1 request spent; log
+data/cache/iv_surface_v2_reconcile_20260803.log); the 03:51-03:55 SSL
+window also FAILED ~8 H-tickers per-ticker (contained), whose incomplete
+sidecars re-derive on resume by design. (3) Fleet relaunched via
+resume_iv_surface_v2_parallel.sh: 8 workers, mirror-off, remaining headroom
+2,780,000 req / 22 GB (grant was 3.55M/27GB, snapshot spend 720,981/4.089GB,
+stale-window margin subtracted; projected need ~1.72M/~9.6GB). PID 7769.
+Validation re-PASSED 20:48:18 (same non-fatal vol_spread warning);
+publishing resumed 20:48:20; 5,000/12,252 at 21:05. ETA ~Thu 08-06.
+
+**Condor (D5 rung 2) — premise correction + seam pin.** The understand
+phase of the fix workflow discovered the production fix ALREADY LANDED
+2026-07-30 at ccc381f ("iron-condor charges the chartered per-leg CostModel
+schedule") — CLAUDE.md's "fix before any condor campaign" line and my own
+addendum-14 "no evidence rungs 1-2 executed" note were both stale. What was
+genuinely missing: a RUNNER-seam pin (the defect lived in campaign_runner's
+`cost_bps` plumb, and the landed pin test exercises only the sim). Landed at
+46067ea (FF merge, dual adversarial MERGE, zero blocking): 181-line
+tests/agents/research/test_campaign_runner_costs.py — failing-first proven
+against ccc381f~1 (proxy $0.051 vs schedule $7.9505, ~156x on fixture; 3
+fail pre-fix / 3 pass at HEAD; mirror-oracle non-tautology argued and
+verified) — plus economics_screen.py stale-caveat rewrite (docstring only).
+Full suite 5,330/0 in reviewer's clean worktree; ruff clean. D5 rung 2 is
+CLOSED; condor edges now gated only on KILL lift + retest re-arm.
+
+**Order/sequence verification (operator request after lost transitions).**
+D5 ladder vs SESSION-24 handoff sequence cross-checked from source docs:
+rung 1 econ screen DONE (08-02), rung 2 DONE (07-30 + today's pin), rung 3
+in progress (shadow 3/10, venv unblocked), lake->KILL-lift track in flight,
+TOS-engine line and portfolio layer correctly NOT started. Ledger excision
+confirmed EXECUTED 07-30. Nothing skipped, nothing out of order. Sequence
+tracked as session tasks #1-#6 (task #6 = the 9-item operator queue).
+
+**Also:** CLAUDE_MD_CORRECTIONS_PROPOSAL_2026-08-03.md written (5
+corrections, paste-ready; C4 updated post-merge with ccc381f/46067ea).
+Duplicate-file quarantine (16 " 2" files) BLOCKED by permission classifier —
+needs operator permission or a manual mv; `.claude/scheduled_tasks 2.lock`
+left for operator regardless. No feature_registry, discovery-inbox, or
+hypothesis-queue changes.

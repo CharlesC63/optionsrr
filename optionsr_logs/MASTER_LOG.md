@@ -2046,3 +2046,42 @@ cadence 50, --reconcile-orphans (sidecar-verified, metadata-only),
 --no-local-mirror. Operator runbook committed
 (IV_SURFACE_V2_RESUME_RUNBOOK_2026-08-01.md): reconcile -> ~3-day resume ->
 evidence PR -> gap close -> retest re-arm -> KILL lift (operator-only).
+
+**SESSION-26 (status sweep, 08-03 03:47 ET):** Read-only verification, no
+changes. Fleet 4,950/12,252 at ~125/hr (budget 20%/15% used), ETA ~Wed
+08-05 evening. Shadow logs through 08-01 clean (staged-not-routed); next
+launchd fire 08-03 3:45 PM ET (clock -> 3/10). 6/7 systems pinned, drift
+gate green, tenx manifest dedupe confirmed at 8673593. KILL present;
+research loop paused as designed. No code / feature_registry /
+discovery-inbox / hypothesis-queue changes.
+
+**SESSION-26 (status sweep, 08-03 ~20:10 ET):** Read-only six-probe sweep;
+no changes. TWO BREAKAGES: (1) iv_surface v2 fleet CRASHED 03:55 ET in the
+manifest merge — local TLS/CA-bundle file missing (urllib3 SSLError Errno 2);
+frozen at 4,950/12,252 (4,989 staged), no process, no auto-restart;
+reconcile S3 manifest vs staging before resume; ~Aug-5 ETA void. (2) .venv
+gutted (~15 pkgs, no PyYAML/pytest/certifi, rebuilt ~08-01 10:14 — likely
+the same event); Mon 15:45 shadow fire died on ModuleNotFoundError: yaml,
+so NO 08-03 shadow log — clock stuck 3/10; zerodte jobs also exit 1; `uv
+sync` needed before any launchd job succeeds. Otherwise green: KILL intact
+(loop paused, 12 edges await A1 + credit refuel); 6/7 encodings pinned,
+manifest 161/161 verified, tenx dedupe at HEAD; main == origin/main; 16
+macOS " 2" dups (all stale where differing). Open queue: venv repair +
+fleet restart authorization; layup scope; RAF green-light; tenx/monster_momo/
+true_momentum pendings; 08-03 shadow-day continuity ruling. No code /
+feature_registry / discovery-inbox / hypothesis-queue changes.
+
+**SESSION-26 (repair + condor seam pin, 08-03 evening):** venv restored
+(uv sync --locked --all-extras, 352 pkgs; drift gate 42/42); fleet
+reconciled (ZERO orphans, 413,695 months already recorded) and relaunched
+(8 workers, 2.78M req/22GB headroom, PID 7769; validation re-PASSED
+20:48; 5,000/12,252 at 21:05; ETA ~08-06). Condor D5 rung 2: production
+fix found ALREADY LANDED at ccc381f (2026-07-30) — this session landed
+the missing runner-seam pin + economics_screen caveat rewrite at 46067ea
+(failing-first ~156x proof vs ccc381f~1; dual adversarial MERGE; suite
+5,330/0). Rung 2 CLOSED. CLAUDE.md corrections proposal memo written
+(operator applies). Sequence re-verified after lost transitions: nothing
+skipped, nothing out of order; tracked as tasks #1-#6. Code changed:
+46067ea (test + docstring only). feature_registry unchanged.
+discovery_inbox untouched. Hypothesis queue: retest entries parked,
+condor edges now code-unblocked pending KILL lift.
