@@ -26,6 +26,7 @@ from optionsr.sleeves._common.sim_helpers import (
     load_entry_chain,
     pick_call_by_delta,
     pnl_row,
+    r5_leg_liquidity_gate,
     run_event_panel,
     settle_underlying_close,
 )
@@ -57,11 +58,17 @@ def simulate_long_call_pnl(
     target_dte_low: int = 25,
     target_dte_high: int = 45,
     target_dte: int = 35,
+    min_leg_oi: int = 1,
+    min_leg_volume: int = 1,
+    max_leg_rel_spread: float = 0.60,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate single long-call PnL on a ``ticker``/``trade_date`` trigger panel.
 
     ``long_delta`` (call delta, default 0.30) selects the strike; ``short_delta``
     is accepted for a uniform dispatch signature but unused (single leg).
+    ``min_leg_oi`` / ``min_leg_volume`` / ``max_leg_rel_spread`` drive the shared
+    fail-closed R5 per-leg liquidity gate on the traded leg (defaults carried
+    VERBATIM from the iron-condor sim; BACKTEST_WFV_AUDIT_2026-08-04 G3).
     Returns ``(pnl_df, skips_df)`` with :data:`PNL_COLUMNS` / :data:`SKIP_COLUMNS`.
     """
     ld = DEFAULT_LONG_DELTA if long_delta is None else float(long_delta)
@@ -84,6 +91,15 @@ def simulate_long_call_pnl(
         )
         leg = pick_call_by_delta(exp_chain, target_delta=ld)
         strike = float(leg["strike"])
+        # R5 per-leg liquidity gate (shared, fail-closed) — same placement as
+        # the iron-condor sim: after leg selection, before quote validation.
+        r5_leg_liquidity_gate(
+            [(leg, "long_call", "call")],
+            min_leg_oi=min_leg_oi,
+            min_leg_volume=min_leg_volume,
+            max_leg_rel_spread=max_leg_rel_spread,
+            skip_exc=LongCallSimSkip,
+        )
         debit = _require_quote(leg, "callAskPrice", "long_call")
         if debit <= 0:
             raise LongCallSimSkip("non_positive_debit", f"debit={debit:.4f}")

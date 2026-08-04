@@ -40,6 +40,14 @@ def _entry_chain() -> pd.DataFrame:
             "putAskPrice": [0.12, 0.34, 1.00, 2.20, 4.40],
             "expirDate": [EXPIRY_STR] * 5,
             "dte": [21] * 5,
+            # R5 per-leg liquidity columns (shared fail-closed gate, hoisted
+            # from the iron-condor sim): liquid everywhere so the settlement /
+            # cost assertions below are undisturbed; the gate's own trip paths
+            # are pinned in tests/sleeves/A/test_r5_all_sims.py.
+            "callOpenInterest": [500.0] * 5,
+            "callVolume": [40.0] * 5,
+            "putOpenInterest": [600.0] * 5,
+            "putVolume": [50.0] * 5,
         }
     )
 
@@ -375,6 +383,10 @@ def _two_expiry_chain() -> pd.DataFrame:
             "putAskPrice": [0.45, 1.00, 2.10, 3.90, 6.50],
             "expirDate": [EXPIRY_30_STR] * 5,
             "dte": [30] * 5,
+            "callOpenInterest": [500.0] * 5,
+            "callVolume": [40.0] * 5,
+            "putOpenInterest": [600.0] * 5,
+            "putVolume": [50.0] * 5,
         }
     )
     return pd.concat([near, far], ignore_index=True)

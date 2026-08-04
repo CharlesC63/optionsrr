@@ -75,6 +75,7 @@ from optionsr.sleeves._common.sim_helpers import (
     _pick_expiry,
     _repo_config_path,
     _require_quote,
+    r5_leg_liquidity_gate,
 )
 
 __all__ = [
@@ -178,6 +179,9 @@ def simulate_debit_vertical_pnl(
     target_dte_low: int | None = None,
     target_dte_high: int | None = None,
     target_dte: int | None = None,
+    min_leg_oi: int = 1,
+    min_leg_volume: int = 1,
+    max_leg_rel_spread: float = 0.60,
     quote_filter: QuoteFilterConfig | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Simulate long debit call-vertical PnL on a trend-event panel.
@@ -207,6 +211,11 @@ def simulate_debit_vertical_pnl(
             23). The PR-SIM-01 uniform-dispatch convention: the campaign
             runner passes the EdgeSpec's values verbatim and ``None`` means
             "the sim's own default".
+        min_leg_oi / min_leg_volume / max_leg_rel_spread: the shared R5
+            per-leg liquidity gate (``sim_helpers.r5_leg_liquidity_gate``,
+            fail-closed) applied to BOTH entry legs; defaults carried
+            VERBATIM from the iron-condor sim's code-default site
+            (BACKTEST_WFV_AUDIT_2026-08-04 G3).
 
     Returns:
         ``(pnl_df, skips_df)`` with columns :data:`PNL_COLUMNS` /
@@ -267,6 +276,9 @@ def simulate_debit_vertical_pnl(
                     target_dte_low=dte_low,
                     target_dte_high=dte_high,
                     target_dte=dte_target,
+                    min_leg_oi=min_leg_oi,
+                    min_leg_volume=min_leg_volume,
+                    max_leg_rel_spread=max_leg_rel_spread,
                     quote_filter=quote_filter,
                 )
             )
@@ -314,6 +326,9 @@ def _price_one_event(
     target_dte_low: int,
     target_dte_high: int,
     target_dte: int,
+    min_leg_oi: int,
+    min_leg_volume: int,
+    max_leg_rel_spread: float,
     quote_filter: QuoteFilterConfig | None = None,
 ) -> dict:
     """Price a single event; raise :class:`DebitVerticalSimSkip` to skip it.
@@ -347,6 +362,17 @@ def _price_one_event(
     if short_K <= long_K:
         raise DebitVerticalSimSkip("crossed_strikes", f"short_K={short_K} <= long_K={long_K}")
     width = short_K - long_K
+
+    # R5 per-leg liquidity gate (shared, fail-closed) on BOTH actual entry
+    # legs — same placement as the iron-condor sim: after leg selection,
+    # before quote validation/pricing (BACKTEST_WFV_AUDIT_2026-08-04 G3).
+    r5_leg_liquidity_gate(
+        [(long_call, "long_call", "call"), (short_call, "short_call", "call")],
+        min_leg_oi=min_leg_oi,
+        min_leg_volume=min_leg_volume,
+        max_leg_rel_spread=max_leg_rel_spread,
+        skip_exc=DebitVerticalSimSkip,
+    )
 
     long_ask = _require_quote(long_call, "callAskPrice", "long")
     short_bid = _require_quote(short_call, "callBidPrice", "short")

@@ -59,6 +59,14 @@ def _chain(dte: int = 41) -> Callable[[str, dt.date], pd.DataFrame]:
                 "putAskPrice": [0.12, 0.34, 1.00, 2.20, 4.40],
                 "expirDate": [EXPIRY_STR] * 5,
                 "dte": [dte] * 5,
+                # R5 per-leg liquidity columns (shared fail-closed gate, hoisted
+                # from the iron-condor sim): liquid everywhere so the pricing
+                # assertions below are undisturbed; the gate's own trip paths
+                # are pinned in tests/sleeves/A/test_r5_all_sims.py.
+                "callOpenInterest": [500.0] * 5,
+                "callVolume": [40.0] * 5,
+                "putOpenInterest": [600.0] * 5,
+                "putVolume": [50.0] * 5,
             }
         )
 
@@ -162,10 +170,14 @@ def test_call_credit_vertical_keeps_credit_when_otm() -> None:
 
 
 def test_missing_quote_routes_to_skip() -> None:
-    # A NaN ask on the long-call strike -> missing_quote skip.
+    # An invalid (negative) ask on the long-call strike -> missing_quote skip.
+    # (A NaN quote on a liquidity-columned chain is caught EARLIER by the R5
+    # gate as ``leg_liquidity`` — mid becomes non-positive so the rel-spread
+    # check fails closed, exactly like the iron-condor sim; a negative print
+    # slips past the spread arithmetic and exercises ``_require_quote``.)
     def _bad_chain(_t: str, _d: dt.date) -> pd.DataFrame:
         df = _chain()("SPY", TRADE_DATE)
-        df.loc[df["strike"] == 105, "callAskPrice"] = float("nan")
+        df.loc[df["strike"] == 105, "callAskPrice"] = -1.0
         return df
 
     pnl, skips = simulate_long_call_pnl(
@@ -221,7 +233,10 @@ def test_put_credit_vertical_max_gain() -> None:
     assert gain["pnl_dollars"] == pytest.approx(18.0)
 
 
-# (structure-owned non-positive-premium skip) -> chain that inverts the picked legs
+# (structure-owned non-positive-premium skip) -> chain that inverts the picked legs.
+# The credit-vertical overrides keep BOTH legs' quoted spreads inside the R5
+# rel-spread cap (0.60) so the non-positive-premium path — not the liquidity
+# gate — is what routes the skip (the gate runs before quote pricing).
 _NONPOS = {
     # name: ((column, strike, value), ...), expected reason
     "long_call": ([("callAskPrice", 105, 0.0)], "non_positive_debit"),
@@ -231,11 +246,11 @@ _NONPOS = {
         "non_positive_debit",
     ),
     "call_credit_vertical": (
-        [("callBidPrice", 105, 1.00), ("callAskPrice", 110, 1.50)],
+        [("callBidPrice", 105, 1.30), ("callAskPrice", 105, 1.35), ("callAskPrice", 110, 1.50)],
         "non_positive_credit",
     ),
     "put_credit_vertical": (
-        [("putBidPrice", 95, 0.05), ("putAskPrice", 90, 0.10)],
+        [("putBidPrice", 90, 0.35), ("putAskPrice", 90, 0.40)],
         "non_positive_credit",
     ),
 }

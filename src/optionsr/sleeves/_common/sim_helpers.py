@@ -36,7 +36,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -60,6 +60,7 @@ __all__ = [
     "pick_call_by_delta",
     "pick_put_by_abs_delta",
     "pnl_row",
+    "r5_leg_liquidity_gate",
     "run_event_panel",
     "settle_underlying_close",
 ]
@@ -358,6 +359,72 @@ def settle_underlying_close(
     if s is None or not np.isfinite(s):
         raise OptionSimSkip("missing_settlement_underlying", f"{ticker}@{on_date}")
     return float(s)
+
+
+# --- R5 per-leg liquidity gate (shared, fail-closed) --------------------------
+
+
+def r5_leg_liquidity_gate(
+    legs: Sequence[tuple[pd.Series, str, str]],
+    *,
+    min_leg_oi: int = 1,
+    min_leg_volume: int = 1,
+    max_leg_rel_spread: float = 0.60,
+    skip_exc: type[Exception] = OptionSimSkip,
+) -> None:
+    """R5: every ACTUAL traded leg must be liquid on ITS OWN side, or skip.
+
+    Hoisted VERBATIM from ``sleeves/A/iron_condor_sim.py`` (O-5 red-team rail
+    R5) so all seven structure sims share ONE fail-closed liquidity primitive
+    with one skip-reason taxonomy (BACKTEST_WFV_AUDIT_2026-08-04 G3: the
+    economics screen must not compare liquidity-screened condor economics
+    against fantasy-liquidity economics elsewhere).
+
+    ``legs`` is ``(row, label, side)`` with side in ``{"call", "put"}``; the
+    row must carry ``{side}OpenInterest`` / ``{side}Volume`` /
+    ``{side}BidPrice`` / ``{side}AskPrice``. A chain without per-leg liquidity
+    columns skips fail-closed (``liquidity_columns_missing``) — a sim never
+    fills at fantasy prices.
+
+    The parameter defaults (``1`` / ``1`` / ``0.60``) are carried VERBATIM
+    from the condor sim's code-default site (``iron_condor_sim.py``,
+    ``simulate_iron_condor_pnl``); they are code defaults, NOT operator
+    config — relocating them into operator-set config is a separate operator
+    act (LOCK-040 §D6.1; audit §2 correction to Gap 3).
+
+    ``skip_exc`` is the per-sim structured-skip class, constructed as
+    ``skip_exc(reason, detail)`` — the condor passes ``IronCondorSimSkip``
+    (which predates :class:`OptionSimSkip`) so its skip taxonomy and catch
+    semantics stay byte-identical.
+    """
+    for leg, label, side in legs:
+        oi_col = f"{side}OpenInterest"
+        vol_col = f"{side}Volume"
+        bid_col = f"{side}BidPrice"
+        ask_col = f"{side}AskPrice"
+        oi = leg.get(oi_col)
+        vol = leg.get(vol_col)
+        if oi is None or vol is None or pd.isna(oi) or pd.isna(vol):
+            raise skip_exc(
+                "liquidity_columns_missing",
+                f"{label}: chain lacks {oi_col}/{vol_col} — R5 gate is fail-closed",
+            )
+        if float(oi) < min_leg_oi or float(vol) < min_leg_volume:
+            raise skip_exc(
+                "leg_liquidity",
+                f"{label}: oi={oi} vol={vol} (need oi>={min_leg_oi}, vol>={min_leg_volume})",
+            )
+        bid = float(leg.get(bid_col, float("nan")))
+        ask = float(leg.get(ask_col, float("nan")))
+        if not (bid > 0.0):
+            raise skip_exc("leg_liquidity", f"{label}: bid={bid} (need bid>0)")
+        mid = (bid + ask) / 2.0
+        rel_spread = (ask - bid) / mid if mid > 0 else float("inf")
+        if rel_spread > max_leg_rel_spread:
+            raise skip_exc(
+                "leg_liquidity",
+                f"{label}: rel_spread={rel_spread:.3f} > cap {max_leg_rel_spread}",
+            )
 
 
 # --- Output row + per-event panel runner -------------------------------------

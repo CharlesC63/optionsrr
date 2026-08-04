@@ -105,7 +105,7 @@ import numpy as np
 import pandas as pd
 
 from optionsr.sleeves._common.quote_filters import QuoteFilterConfig, filter_entry_chain
-from optionsr.sleeves._common.sim_helpers import CostModel
+from optionsr.sleeves._common.sim_helpers import CostModel, r5_leg_liquidity_gate
 
 __all__ = [
     "IronCondorSimSkip",
@@ -253,35 +253,20 @@ def _r5_leg_liquidity_gate(
     ``legs`` is ``(row, label, side)`` with side in {"call", "put"}. A chain
     without per-leg liquidity columns skips fail-closed — the sim never fills
     at fantasy prices (red-team rail R5).
+
+    The implementation was HOISTED VERBATIM to the shared
+    :func:`~optionsr.sleeves._common.sim_helpers.r5_leg_liquidity_gate`
+    (BACKTEST_WFV_AUDIT_2026-08-04 G3) so all seven structure sims share one
+    fail-closed primitive; this wrapper keeps the condor's skip class
+    (:class:`IronCondorSimSkip`) and behaviour byte-identical.
     """
-    for leg, label, side in legs:
-        oi_col = f"{side}OpenInterest"
-        vol_col = f"{side}Volume"
-        bid_col = f"{side}BidPrice"
-        ask_col = f"{side}AskPrice"
-        oi = leg.get(oi_col)
-        vol = leg.get(vol_col)
-        if oi is None or vol is None or pd.isna(oi) or pd.isna(vol):
-            raise IronCondorSimSkip(
-                "liquidity_columns_missing",
-                f"{label}: chain lacks {oi_col}/{vol_col} — R5 gate is fail-closed",
-            )
-        if float(oi) < min_leg_oi or float(vol) < min_leg_volume:
-            raise IronCondorSimSkip(
-                "leg_liquidity",
-                f"{label}: oi={oi} vol={vol} (need oi>={min_leg_oi}, vol>={min_leg_volume})",
-            )
-        bid = float(leg.get(bid_col, float("nan")))
-        ask = float(leg.get(ask_col, float("nan")))
-        if not (bid > 0.0):
-            raise IronCondorSimSkip("leg_liquidity", f"{label}: bid={bid} (need bid>0)")
-        mid = (bid + ask) / 2.0
-        rel_spread = (ask - bid) / mid if mid > 0 else float("inf")
-        if rel_spread > max_leg_rel_spread:
-            raise IronCondorSimSkip(
-                "leg_liquidity",
-                f"{label}: rel_spread={rel_spread:.3f} > cap {max_leg_rel_spread}",
-            )
+    r5_leg_liquidity_gate(
+        legs,
+        min_leg_oi=min_leg_oi,
+        min_leg_volume=min_leg_volume,
+        max_leg_rel_spread=max_leg_rel_spread,
+        skip_exc=IronCondorSimSkip,
+    )
 
 
 def _expiry_pnl(
