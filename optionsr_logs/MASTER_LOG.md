@@ -2085,3 +2085,14 @@ skipped, nothing out of order; tracked as tasks #1-#6. Code changed:
 46067ea (test + docstring only). feature_registry unchanged.
 discovery_inbox untouched. Hypothesis queue: retest entries parked,
 condor edges now code-unblocked pending KILL lift.
+
+**SESSION-26 (meantime prep, 08-04 midday):** fleet 6,800/12,252 healthy.
+Re-arm chain audited WILL_ARM + adversarially confirmed (simulation:
+GEN-ivstress re-arms + lift arms on gap closure; EDGE-01/EDGE-13 correctly
+stay parked; 50 hermetic tests green; do-not-delete-the-gap trap + loop
+`enabled` flag documented). C-4 evidence PR pre-drafted
+(C4_EVIDENCE_PR_DRAFT_2026-08-04.md, placeholders only). Operator queue
+consolidated into OPERATOR_DECISION_PACKET_2026-08-04.md (12 items,
+T0-T4; UW token 401 ACTIVE; XSP/CREDIT_HALT already ratified, not
+re-asked). zerodte: venv import chain fixed; remaining failure is the
+dead UW token (operator T0). No code changes.

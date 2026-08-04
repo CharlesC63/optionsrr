@@ -13298,3 +13298,29 @@ Duplicate-file quarantine (16 " 2" files) BLOCKED by permission classifier —
 needs operator permission or a manual mv; `.claude/scheduled_tasks 2.lock`
 left for operator regardless. No feature_registry, discovery-inbox, or
 hypothesis-queue changes.
+
+### SESSION-26 addendum 16 — MEANTIME PREP (2026-08-04 midday)
+
+Three artifacts while the fleet publishes (6,800/12,252 at 12:02, no
+errors): (1) **Re-arm readiness audit: WILL_ARM, adversarially CONFIRMED.**
+Full chain traced (data_coverage.py:271-302 window_covered is the single
+predicate, keyed on dataset string not gap id; retest_queue.py:144-186;
+cemetery.py:110-175) and SIMULATED against a scratchpad registry copy with
+only the gap flipped: GEN-ivstress-pcs-01 re-arms + its lift arms (all four
+conditions incl. the exact-equality retirement-date boundary); EDGE-01
+stays dead, EDGE-13 stays parked (their gaps remain open) — correct on both
+sides. Hermetic tests 50/50 green. TRAP documented for the C-4 author: the
+gap must be CLOSED BY STATUS FLIP, never deleted — deletion permanently
+fail-closes every [iv_surface] condition. Verifier's addition: post-lift
+arming also needs the loop's global `enabled` flag (controls.py preflight
+checks it before the KILL) — one more operator act at lift time.
+(2) **C4_EVIDENCE_PR_DRAFT_2026-08-04.md** — fill-in-the-facts PR draft
+({{PLACEHOLDER}} slots, zero invented numbers, 8-step completion-day
+checklist; aggregate-budget arithmetic flagged as operator-stated).
+(3) **OPERATOR_DECISION_PACKET_2026-08-04.md** — 12 decisions in urgency
+tiers T0-T4 (UW 401 verified ACTIVE; XSP/CREDIT_HALT marked already-
+ratified so they are not re-decided; ORATS capture.log truncation ruling
+has NO execution record — flagged). Also: zerodte venv chain fixed but
+captures fail 401 (UW token dead) — operator T0 item, blocks nothing on
+the ladder. No code, feature_registry, discovery-inbox, or hypothesis-
+queue changes.
