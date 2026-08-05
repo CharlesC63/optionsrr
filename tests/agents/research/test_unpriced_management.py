@@ -102,12 +102,21 @@ def test_gate_verdict_and_series_identical_to_pre_alias_shape(tmp_path: Path) ->
     result = _run_campaign(tmp_path)
     gate_now = evaluate_gate(result)
 
-    # Rebuild the campaign as a minimal pre-change-shaped result carrying the
-    # SAME series under the old field name only, and route it through the same
-    # gate: identical verdict, identical metrics — the alias/flag changed no
-    # gate input. (dataclasses.replace re-validates nothing extra; the copy is
-    # field-for-field the pre-change payload.)
-    pre_shape = dataclasses.replace(result)
+    # Rebuild the campaign as a TRUE pre-change-shaped result: a fresh frozen
+    # dataclass carrying the same stored fields (old names only) but WITHOUT
+    # the ``oos_net_unmanaged`` alias property. Routing it through the same
+    # gate proves the gate reads ONLY the pre-change fields — if the gate (or
+    # anything on its path) ever started depending on the alias, this shape
+    # would raise AttributeError / diverge instead of trivially matching.
+    pre_change_cls = dataclasses.make_dataclass(
+        "PreAliasCampaignResult",
+        [(f.name, f.type) for f in dataclasses.fields(CampaignResult)],
+        frozen=True,
+    )
+    pre_shape = pre_change_cls(
+        **{f.name: getattr(result, f.name) for f in dataclasses.fields(result)}
+    )
+    assert not hasattr(pre_shape, "oos_net_unmanaged")  # genuinely pre-change
     gate_pre = evaluate_gate(pre_shape)
     assert gate_now.verdict == gate_pre.verdict
     assert gate_now.advanced == gate_pre.advanced
