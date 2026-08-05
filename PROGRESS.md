@@ -13654,3 +13654,56 @@ feature-for-feature. LOCK-048 lane discipline encoded (no live vendor
 calls on research; execution/discretionary + bulk mirrors only). No code
 changes. Waiting-room batch (RvolByTime + remediation + venv forensics)
 still in flight.
+
+### SESSION-26 addendum 27 — SHADOW DAY 5 + WAITING-ROOM BATCH LANDED + VENV ROOT CAUSE: iCLOUD (2026-08-05 ~16:30 ET)
+
+**Shadow clock 5/10 (halfway).** 08-05 fire on time (15:45 sharp, exit 0,
+L1-L3 approved, routed:false) — second consecutive on-time fire.
+
+**RvolByTime MERGED (c1e53a9, task #8 done).** Clean-room from the §7
+ORIGINALS_simplertrading.md script (:378-404) + the PR-Rotation-
+Instruments Lead-prompt build contract; new st indicator layer (263-line
+module, 5 sub-parts); prior-sessions-only expanding mean (today NEVER in
+its own average — pinned by a 10x-perturbation test); premarket NaN;
+zero-volume + duplicate-bar guards; intraday truncation-invariance
+harness with planted-look-ahead self-test. Adversarial MERGE (reviewer
+independently re-derived from source + reproduced goldens; clean-tree
+suite 5,415/1 = tenx re-pin only). OPERATOR-CONFIRM outstanding:
+expanding vs 15-session default for the future layup twin. NEXT (all
+gated): layup arming trigger = RvolByTime(15).above_ref (prereg), 
+monster_momo third volume-confirmation feature (LOCK-017), 0DTE
+marketstate display.
+
+**Remediation batch MERGED (dd5c0bb tip, task #13 done)** after one
+review-FIX cycle: the shipped watchdog crashed under its own documented
+interpreter (/usr/bin/python3 = 3.9.6 vs dt.UTC needing 3.11+) —
+resolved IN-SESSION by the reviewer's alternative: explicit
+sys.version_info guard (exit 2 loud), runbook re-pointed to
+/opt/homebrew/bin/python3 (3.14.3), PLUS a session addition: zerodte
+labels marked EXPECTED_DORMANT per addendum-17 ruling (unloaded = green
+"RULED DORMANT", loaded-and-failing still RED) with 2 new pinning tests
+(22/22). Verified live under BOTH interpreters: 3.9 -> guard exit 2;
+3.14 -> single RED = the dead research-cycle (correct). Batch also
+landed: WFV vacuous-assert fix + unpriced-management true pre-change
+comparison (each proven to fail under its guarded regression),
+data_dictionary hv family row, CORES_DAILIES_REGISTRY_STANZAS_DRAFT
+memo (OPERATOR APPLIES; note: draft gap windows also cover the local-
+mirror months — flagged).
+
+**VENV-GUTTING ROOT CAUSE: iCloud FileProvider (~90% confidence).**
+Forensics: `.venv/lib 2` created 2026-08-01 10:14:32 carrying the
+com.apple.fileprovider.dir xattr (sync-engine-only marker), containing
+the OLD full 344-package site-packages with original May-Jul mtimes —
+iCloud conflict-renamed the healthy lib tree aside and left a sparse
+replacement; pyvenv.cfg/uv.lock untouched (no uv/rm/agent involvement —
+all ruled out); SAME signature as every " 2" duplicate file (incl.
+_editable_impl 2.pth), likely re-triggered by the 06-26 CloudDocs
+container reset. The repo lives INSIDE the iCloud domain
+(~/Documents). **OPERATOR PREVENTION (queued task #6): (a) cheapest —
+rename .venv -> .venv.nosync + symlink (iCloud skips *.nosync) — do
+AFTER the fleet completes (it runs from .venv now); (b) real fix —
+move the repo out of ~/Documents entirely, which also stops the ongoing
+" 2" corruption of tracked files; capture `brctl diagnose` first if
+more certainty wanted (logs rotating).** Fleet ~10,050+/12,252 healthy
+throughout. No feature_registry / discovery-inbox / hypothesis-queue
+changes.

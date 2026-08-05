@@ -2197,3 +2197,15 @@ only.
 drafted for AI Agents / Trading Tools / Live-Intraday API — two-lane
 eval, bulk-historical gap-fill question, SpotGamma/UW three-way
 comparison + UW-replacement analysis. Lane discipline per LOCK-048.
+
+**SESSION-26 (day 5 + batch + forensics, 08-05 ~16:30 ET):** shadow
+5/10 (on-time). RvolByTime merged c1e53a9 (clean-room §7, adversarial
+MERGE, look-ahead pinned) — layup path open pending prereg + window
+OPERATOR-CONFIRM. Remediation batch merged dd5c0bb after in-session FIX
+resolution (watchdog 3.11+ guard + homebrew interpreter + zerodte
+EXPECTED_DORMANT per ruling; live-verified both interpreters; single
+RED = dead research-cycle, correct). VENV ROOT CAUSE FOUND: iCloud
+FileProvider conflict-rename (~90%; fileprovider xattr on `.venv/lib 2`
+@ 08-01 10:14:32, old tree intact inside; same signature as all " 2"
+dups). Prevention queued operator: .venv.nosync symlink post-fleet;
+repo relocation out of ~/Documents = the full fix. Tasks #8/#13 closed.
