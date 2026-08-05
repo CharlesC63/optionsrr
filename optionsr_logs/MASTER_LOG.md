@@ -2172,3 +2172,16 @@ strikes-only; hvs/ivrank never downloaded; registry stamps month-exact
 iv_pctile_1y (in flight); hvs via bars-derived hv_5d/10d proposal ($0,
 floor-aligned); vendor-only = monies_forecast + summaries + strikes
 currency.
+
+**SESSION-26 (hv_5d/10d merged, 08-04 ~21:30 ET):** $0 hvs remedy code
+side DONE — 2eff64c FF (dual adversarial MERGE; independent numpy
+golden-vector recomputation both lenses; suite 5,396/1 by-design).
+HV_WINDOWS extended (20,60,5,10), estimator byte-untouched, windows =
+preregistered edge columns, 6 new columns incl. yz/gk twins,
+truncation-invariance suite added, MIN_DV 2->3. Ratification package
+memo shelf-ready (alias-fold draft, four-edge re-key draft,
+materialization plan post-fleet; bytes ceiling LIKELY BREACH ->
+operator measure/amend; 7 OPERATOR-CONFIRM flags incl. the
+COLUMN_ALIASES widening that landed with the merge, revertible at the
+sitting). Operator queue Thursday: ratify fold+re-keys, set ceilings,
+authorize materialization after fleet.

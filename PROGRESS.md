@@ -13587,3 +13587,36 @@ $0; proposal queued, operator ratifies re-keys); irreducible vendor
 needs = monies_forecast + summaries top-up and post-2026-06-24 strikes
 currency (same download->transcode->mirror path). Registry verdict:
 stamps accurate; "stale-and-sparse" precise.
+
+### SESSION-26 addendum 24 — HV_5D/HV_10D COLUMNS MERGED ($0 hvs remedy, code side) (2026-08-04 ~21:30 ET)
+
+Per the operator's "proceed to get hv" ruling: lake/hv-5d-10d-columns
+merged FF at 2eff64c (10 files, +753/−70) after dual adversarial MERGE
+(zero blocking; both reviewers independently recomputed the golden
+vectors with their own numpy oracles, rtol 1e-10..1e-12; repro
+clean-worktree full suite 5,396 passed / 1 failed = tenx re-pin
+by-design). Six new columns: hv_{5,10}d + _yz/_gk twins — the ONLY code
+delta is HV_WINDOWS (20,60)->(20,60,5,10); the estimator path
+(sqrt(252)·ddof=1 rolling std of ln returns, min_periods=N, YZ/GK by
+construction) is byte-untouched, so the new windows run the identical
+pinned am-004 family. Windows 5/10 = the preregistered trigger columns
+of GEN-hv5-overshoot-vrp / GEN-rv10spike-dipbuy-cdv-01 (D6.1: zero
+invented numbers). Failing-first: 6 tests captured failing pre-impl.
+MIN_DERIVATION_VERSION 2->3. Look-ahead: new truncation-invariance
+suite covers every output column.
+
+**Ratification package on the shelf:**
+optionsr_logs/memos/HV_5D_10D_RATIFICATION_PACKAGE_2026-08-04.md —
+draft alias-fold YAML, draft LOCK-052-am-001-form four-edge re-key
+amendment (D1.1 immediate for hv_20d/60d edges; D1.2
+materialization-conditional for 5d/10d), materialization plan (AFTER
+the iv_surface fleet; requests ~3.58M fits the 4M ceiling; naive bytes
+~19.5 GB vs the 15 GB am-003 ceiling = LIKELY BREACH -> operator
+measure-then-decide via smoke run or ceiling amendment; ceilings =
+OPERATOR-SETS blanks), C-4 evidence-PR steps, hvs-gap closure
+condition. SEVEN OPERATOR-CONFIRM flags in memo §e — most notable:
+(4) the COLUMN_ALIASES code widening for hv_{5,10}d LANDED WITH THIS
+MERGE (conservative dedup direction only; no data read-path resolves
+through it — reviewer-verified) — the operator may revert those hunks
+at the sitting if the widening should ride the amendment instead.
+Docs follow-up queued: data_dictionary.md:193 still lists 20d/60d only.
