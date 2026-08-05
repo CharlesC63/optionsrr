@@ -113,3 +113,60 @@ tier fill my hvs/ivrank/summaries/monies lake gaps in bulk?); (3) the
 three-way ORATS vs SpotGamma vs UW comparison with the recommendation
 matrix; (4) open questions I should ask ORATS sales directly; (5) an
 unchecked list for anything you couldn't verify.
+
+---
+
+## ADDENDUM (operator directive 2026-08-05 ~16:35 ET) — live-site research
+via Chrome, thinkorswim context, and the desk-setup deliverable
+
+Paste-ready addition below the line.
+
+---
+
+Three additions to the investigation:
+
+**1. Research SpotGamma and Unusual Whales through the Chrome browser
+connector — live sites, not from memory.** Use the Chrome connector to
+actually browse spotgamma.com and unusualwhales.com: product pages,
+feature/pricing pages, documentation, and — if I am logged in to either
+in this browser — the real dashboards themselves. Build the three-way
+comparison from what the products actually show today, citing the pages
+you visited. If a login wall blocks something, note exactly what you
+could not see rather than guessing. Do the same Chrome-based verification
+for the three ORATS pages.
+
+**2. My discretionary charting/execution hub is thinkorswim.** I run a
+custom thinkscript indicator suite there: squeeze/momentum studies,
+price-channel breakout arrow systems (close-above-high-of-low-bar style),
+colored-bar trend systems, relative-volume and expected-move studies. My
+discretionary entries and exits are taken off these TOS charts. Factor
+this in everywhere: which ORATS/SpotGamma/UW capabilities COMPLEMENT a
+TOS-indicator-driven workflow (vol context, dealer levels, flow
+confirmation that my charts cannot show) vs which merely DUPLICATE what
+TOS + my studies already give me (scanners, basic charting, standard
+greeks). Where a product has TOS integration or exportable
+levels/watchlists that can feed TOS, flag it.
+
+**3. Design my trading desk.** Given: thinkorswim + my indicator suite
+(execution + charts), my existing ORATS historical data, and whichever of
+ORATS live/tools/agents + SpotGamma + UW you end up recommending —
+produce a concrete desk-setup recommendation:
+
+- **Layout**: what lives on which screen (assume 2-4 monitors — give a
+  2-monitor minimum and a 4-monitor ideal): TOS charts/DOM, vol-context
+  panel, dealer-levels panel, flow tape, alerting.
+- **Daily workflow by session phase**: pre-market prep (what I check, in
+  what order, from which tool), intraday monitoring for my
+  weekly-to-monthly credit-spread book, the separate 0DTE routine
+  (which intraday levels/flows matter and from which source), and
+  end-of-day review/journaling.
+- **Role assignment**: one sentence per tool — what it is THE authority
+  for on my desk, so nothing overlaps ambiguously (e.g. "SpotGamma owns
+  index dealer levels; TOS owns entry timing; ORATS owns vol
+  fairness/edge context; UW owns flow confirmation" — validate or
+  correct this split against what you actually find).
+- **Alerting architecture**: which tool pushes alerts for what, so I am
+  not drowning in three overlapping alert streams.
+- **The subscription bottom line**: the minimal stack that covers the
+  desk without redundancy, with monthly cost; then the "fully loaded"
+  stack and what the extra spend actually buys in the daily workflow.
