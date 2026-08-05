@@ -116,6 +116,21 @@ def test_launchd_red_when_job_not_loaded(wd: ModuleType) -> None:
     assert "NOT LOADED" in result.detail
 
 
+def test_launchd_dormant_zerodte_is_green_when_not_loaded(wd: ModuleType) -> None:
+    """Addendum-17 ruling: unloaded zerodte jobs are the CORRECT state, not a RED."""
+    for label in sorted(wd.EXPECTED_DORMANT_LABELS):
+        result = wd.check_launchd_job(label, 501, lambda argv: _proc(113))
+        assert result.ok
+        assert "RULED DORMANT" in result.detail
+
+
+def test_launchd_dormant_zerodte_still_red_when_loaded_and_failing(wd: ModuleType) -> None:
+    result = wd.check_launchd_job(
+        "com.optionsrr.zerodte.capture.eod", 501, lambda argv: _proc(0, "last exit code = 1\n")
+    )
+    assert not result.ok
+
+
 def test_launchd_green_when_never_exited(wd: ModuleType) -> None:
     result = wd.check_launchd_job(
         "com.optionsrr.research-cycle", 501, lambda argv: _proc(0, "state = running\n")

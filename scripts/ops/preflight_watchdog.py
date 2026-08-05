@@ -13,7 +13,8 @@ Checks (all read-only — stat/parse/exit-code only, no lake reads, no writes):
 1. **venv import sanity** — ``<venv-python> -c "import yaml; from
    optionsr.agents.broker import AlpacaAdapter"`` must exit 0 (the modules the
    loop clock, the fleet, and the broker preflight all need). Run THIS script
-   with the system ``python3``, never with the venv under test.
+   with a NON-VENV Python >= 3.11 (e.g. Homebrew ``/opt/homebrew/bin/python3``),
+   never with the venv under test; a version guard below fails loud otherwise.
 2. **launchd last-exit codes** — ``launchctl print gui/<uid>/<label>`` for
    every ``com.optionsrr.*`` job; a missing job or a non-zero last exit code
    is RED, and 78 (EX_CONFIG — the DEAD-not-idling launchd failure) gets its
@@ -43,7 +44,7 @@ and thresholds are the operator's numbers)::
     <plist version="1.0"><dict>
       <key>Label</key><string>com.optionsrr.preflight-watchdog</string>
       <key>ProgramArguments</key><array>
-        <string>/usr/bin/python3</string>
+        <string>/opt/homebrew/bin/python3</string>
         <string>/Users/charleslyding/Documents/Projects/optionsrr/scripts/ops/preflight_watchdog.py</string>
         <!-- operator adds --fleet-max-age-hours / --ledger-max-age-hours -->
       </array>
@@ -63,6 +64,17 @@ import os
 import re
 import subprocess
 import sys
+
+# This file must PARSE and fail loud on pre-3.11 interpreters (dt.UTC below is
+# 3.11+): the runbook interpreter is host-installed, not the repo's toolchain,
+# so the repo's py312 target does not apply here.
+if sys.version_info < (3, 11):  # noqa: UP036
+    _v = sys.version.split()[0]
+    sys.stderr.write(
+        f"preflight_watchdog: needs Python >= 3.11 (got {_v}) — use a non-venv "
+        f"3.11+ interpreter, e.g. /opt/homebrew/bin/python3\n"
+    )
+    sys.exit(2)
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -79,6 +91,16 @@ LAUNCHD_LABELS: tuple[str, ...] = (
     "com.optionsrr.paper-shadow-cycle",
     "com.optionsrr.zerodte.capture.intraday",
     "com.optionsrr.zerodte.capture.eod",
+)
+
+#: Jobs the operator has RULED dormant (unloaded) — PROGRESS.md SESSION-26
+#: addendum 17 item 1: zerodte plists unloaded pending UW renewal. Unloaded is
+#: their CORRECT state; loaded-and-failing is the anomaly worth a RED.
+EXPECTED_DORMANT_LABELS: frozenset[str] = frozenset(
+    {
+        "com.optionsrr.zerodte.capture.intraday",
+        "com.optionsrr.zerodte.capture.eod",
+    }
 )
 
 #: launchd EX_CONFIG — the "job is DEAD, not idling" exit (TCC denial etc.).
@@ -132,6 +154,10 @@ def check_launchd_job(label: str, uid: int, runner: Runner = _run) -> CheckResul
     name = f"launchd:{label}"
     proc = runner(["launchctl", "print", f"gui/{uid}/{label}"])
     if proc.returncode != 0:
+        if label in EXPECTED_DORMANT_LABELS:
+            return CheckResult(
+                name, True, "not loaded — RULED DORMANT (addendum 17 item 1), correct state"
+            )
         return CheckResult(
             name, False, f"job NOT LOADED (launchctl print exited {proc.returncode})"
         )
