@@ -13620,3 +13620,21 @@ MERGE (conservative dedup direction only; no data read-path resolves
 through it — reviewer-verified) — the operator may revert those hunks
 at the sitting if the widening should ride the amendment instead.
 Docs follow-up queued: data_dictionary.md:193 still lists 20d/60d only.
+
+### SESSION-26 addendum 25 — WRDS ACCESS + COWORK DISCOVERY PROMPT (2026-08-05 ~15:10 ET)
+
+Operator gained UPenn WRDS access. Drafted the Cowork data-discovery
+prompt (optionsr_logs/memos/WRDS_COWORK_PROMPT_2026-08-05.md):
+self-contained, carries the verified gap list (addendum 23) as a
+7-item priority shopping list — OptionMetrics IvyDB as highest-value
+target (second-source IV audit + 1996-2007 extension + the
+summaries/monies-forecast-shaped aggregates), TAQ for pre-2016
+intraday, CRSP for survivorship-clean pre-2016 dailies, IBES earnings
+timestamps, Markit borrow, point-in-time constituents, options-adjacent
+extras. Encodes the LOCK-048 bulk-ingress constraint and a MANDATORY
+per-dataset license/permitted-use column (university access vs live
+trading use — operator judges). Deliverable spec: summary table +
+per-dataset cited notes + per-gap verdicts + explicit unchecked list;
+instructs checking the actual subscription tier first. Any resulting
+data enters only via operator-run mirrors + registry stanzas + C-4
+evidence PRs, per standing rails. No code changes.

@@ -2185,3 +2185,10 @@ operator measure/amend; 7 OPERATOR-CONFIRM flags incl. the
 COLUMN_ALIASES widening that landed with the merge, revertible at the
 sitting). Operator queue Thursday: ratify fold+re-keys, set ceilings,
 authorize materialization after fleet.
+
+**SESSION-26 (WRDS prompt, 08-05 ~15:10 ET):** operator gained WRDS
+access; Cowork discovery prompt drafted
+(WRDS_COWORK_PROMPT_2026-08-05.md) — 7-gap shopping list (OptionMetrics
+highest-value), license/permitted-use column mandatory, bulk-ingress
+rails encoded. Data would enter via operator mirrors + registry + C-4
+only.
