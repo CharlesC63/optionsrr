@@ -212,6 +212,7 @@ def test_satellite_replays_folds_and_publishes_beside_the_pooled_artifact(
     result = runner.run(_hyp(), regime_conditioning=False)
     artifact_path = Path(result.artifact_uri.removeprefix("file://"))
     artifact_bytes_before = artifact_path.read_bytes()
+    verdict_before = evaluate_gate(result).verdict
 
     summary, json_path, md_path = run_wfv_satellite(
         runner,
@@ -255,9 +256,11 @@ def test_satellite_replays_folds_and_publishes_beside_the_pooled_artifact(
     assert "| pooled |" in md  # the fold table sits beside the pooled row
 
     # INERT vs the pooled record: the campaign artifact is byte-identical and
-    # the gate verdict recomputed from the untouched result is unchanged.
+    # the gate verdict recomputed AFTER the satellite ran equals the verdict
+    # captured BEFORE it was invoked (a satellite that mutated any gate input
+    # would flip this).
     assert artifact_path.read_bytes() == artifact_bytes_before
-    assert evaluate_gate(result).verdict == evaluate_gate(result).verdict
+    assert evaluate_gate(result).verdict == verdict_before
 
 
 def test_satellite_inputs_are_required_operator_inputs_with_no_defaults() -> None:
