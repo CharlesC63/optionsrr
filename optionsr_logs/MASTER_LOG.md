@@ -2163,3 +2163,12 @@ chronological fold-replay satellite live as report-only operator-input
 tool (inert unless invoked, same engine, informs D4.5). Audit gaps
 G1/G2a/G3 closed. Queued: two test-quality touch-ups (#13); econ-screen
 re-run decision; gates.py:27 prose fix (operator).
+
+**SESSION-26 (data-gap verification, 08-04 ~20:30 ET):** operator
+challenge four-probed at all levels (S3 enumerated, local mirror
+partition tails, the 169 GB Desktop bulk archive, CSV header) — bulk =
+strikes-only; hvs/ivrank never downloaded; registry stamps month-exact
+(legacy coverage = SPY alone). Shopping list sharpened: ivrank via
+iv_pctile_1y (in flight); hvs via bars-derived hv_5d/10d proposal ($0,
+floor-aligned); vendor-only = monies_forecast + summaries + strikes
+currency.

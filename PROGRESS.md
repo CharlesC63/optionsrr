@@ -13558,3 +13558,32 @@ the real pin); strengthen test_unpriced_management's near-self-
 comparison with a true pre-change shape; gates.py:27 'stop-level fill'
 prose misdescription = operator one-liner (inside the D4.5 fence).
 Audit gaps G1/G2a/G3 (2 CRITICAL + 1 HIGH) now CLOSED.
+
+### SESSION-26 addendum 23 — DATA-GAP VERIFICATION vs THE BULK ARCHIVE (2026-08-04 ~20:30 ET)
+
+Operator challenged whether the bulk data already contained complete
+hvs/ivrank. Four-probe verification, all levels:
+(1) S3 lake: every root prefix enumerated (orats/=smv_strikes+manifests,
+historical/=iv_surface|strikes|underlying_features only, mirrors/=cboe,
+research_mirror/=state backups) — zero hvs/ivrank objects.
+(2) Local mirror: exactly ONE ticker (SPY) carries legacy hvs/ivrank;
+partition tails ls-verified hvs -> yyyy=2025/mm=06 and ivrank ->
+yyyy=2024/mm=06 — the registry stamps are month-exact ("legacy few" is
+literally one).
+(3) The operator's /Users/charleslyding/Desktop/ORATS_Historical_Bulk
+(169 GB, 2007->2026-06-24): every file is ORATS_SMV_Strikes_YYYYMMDD.zip
+(find for hvs/ivrank/cores/summaries/monies patterns: empty) — it is the
+source archive of the existing strikes mirror.
+(4) Source-level proof: the 20260624 CSV header carries per-strike
+quotes/IVs/smoothSmvVol/greeks/rates ONLY — no orHv*, no rank, no
+forecast, no summary columns. hvs/ivrank/summaries/monies are separate
+ORATS endpoints (pullers.py parses them as distinct schemas).
+
+Sharpened shopping list: ivrank remedy = iv_pctile_1y (fleet is deriving
+it from this same data; re-keys post-Thursday); hvs remedy candidate =
+derive hv_5d/hv_10d from Massive daily bars in underlying_features
+(bars floor 2016-07-05 == the edges' discovery start — full coverage,
+$0; proposal queued, operator ratifies re-keys); irreducible vendor
+needs = monies_forecast + summaries top-up and post-2026-06-24 strikes
+currency (same download->transcode->mirror path). Registry verdict:
+stamps accurate; "stale-and-sparse" precise.
