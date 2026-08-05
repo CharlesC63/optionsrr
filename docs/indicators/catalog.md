@@ -273,3 +273,59 @@ Feature-registry cards: `feature_registry/cards/price_channels__*.yaml` (8, seed
 scanner column (LOCK-034 D7).
 
 Run `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.price_channels import PriceChannels"`.
+
+---
+
+# Simpler Trading layer `optionsr.indicators.st` (operator-authorized addition #2, 2026-06-04)
+
+> **PR-Rotation-Instruments** (Lead prompt
+> `optionsr_logs/handoffs/PR-Rotation-Instruments_Lead_prompt.md`; operator
+> 2026-06-04: "these indicators may help as well" — batch declared FINAL). Built
+> clean-room **FROM** the staged ground truth
+> `docs/indicators/originals/ORIGINALS_simplertrading.md` (operator uploads,
+> READ-ONLY), mirroring the `tsp` package pattern on the shared causal
+> primitives (`tos._primitives`, `tsp._common`). Every sub-part is causal —
+> enforced forever by `tests/indicators/st/test_truncation_invariance.py`
+> (BLOCKING, planted-look-ahead self-test, intraday minute-bar frame).
+>
+> **Binding scope guard (Lead prompt, verbatim):** Study 2
+> (`ZERO_DTE_CONFLUENCE_STUDY_RESULTS_2026-06-05.md`) FAILED the MTF-vote
+> hypothesis family 0/320. These components are **NOT entry signals** and
+> **MUST NOT** be added to any study grid, sweep, or trigger table without a
+> fresh operator-approved pre-registration. Their sanctioned uses are exactly
+> two: (a) **candidate meta-label FEATURES** for the upcoming LOCK-017 two-tier
+> study (entry stream fixed elsewhere; features declared in that study's own
+> prereg), and (b) **display instruments** (dashboard/TOS context).
+
+## OHLCV bar indicators (`ALL_ST_INDICATORS` — 1 landed, **5 sub-parts**)
+
+| Class | Class group | Original (§ in originals file) | Sub-parts | Primary `values` |
+|---|---|---|---:|---|
+| `RvolByTime` | A (verbatim script) | §7 UNNAMED — Cumulative Session Volume vs Same-Time Average (378–404 + clean-room note 406–411) | 5 | `pct_of_ave` |
+
+**`RvolByTime` sub-parts** (4 metadata + `values` aliasing `pct_of_ave`):
+`cum_vol` (per-session cumulative volume anchored 09:30 ET), `avg_cum_vol_prior`
+(mean CV at the same minute-of-day over **PRIOR sessions only** — today strictly
+excluded, first session NaN never fabricated), `pct_of_ave` (= 100·CV/avg − 100,
+the "Intraday Vol%" label, unrounded — the script's `Round(,3)` is display-only),
+`above_ref` (STRICT `pct_of_ave > referencePercentage`; NaN where pct is NaN).
+Premarket bars (before the anchor) are NaN on every sub-part. Volume MUST come
+from a traded instrument (**SPY**) — a zero-volume series raises (the I:SPX /
+study-1 MomentumContinuation lesson). Intraday-native: requires a
+`DatetimeIndex` (tz-aware converted to ET; tz-naive treated as ET wall clock),
+1–15-minute bars per the script's chart-period warning (duplicate same-minute
+bars within a session raise).
+
+**Defaults (every constant traced — LOCK-040 D6.1):**
+`reference_time_et=930` and `reference_percentage=100` are the script's `input`
+defaults (§7); `window_sessions=None` = **expanding** mean over all prior
+sessions (the §7 clean-room note + Lead prompt pin). The layup deck's
+`$Intraday VolAvg(15,100)` 15-session rolling variant (slides s62/84/93 via
+`optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md`) is available as
+`window_sessions=15`; **which default the layup twin uses is OPERATOR-CONFIRM.**
+
+The remaining six Lead-prompt components (`SqueezeRotation`, `TrendRotation`,
+`TrendSpark`, `ProfitZones`, `LayupChannels`, `HtfKeltner`) are **QUEUED, not
+built** — `ALL_ST_INDICATORS` grows as each lands.
+
+Run `PYTHONPATH=src .venv/bin/python -c "from optionsr.indicators.st import ALL_ST_INDICATORS"`.
