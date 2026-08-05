@@ -2192,3 +2192,8 @@ access; Cowork discovery prompt drafted
 highest-value), license/permitted-use column mandatory, bulk-ingress
 rails encoded. Data would enter via operator mirrors + registry + C-4
 only.
+
+**SESSION-26 (ORATS products prompt, 08-05 ~16:20 ET):** Cowork prompt
+drafted for AI Agents / Trading Tools / Live-Intraday API — two-lane
+eval, bulk-historical gap-fill question, SpotGamma/UW three-way
+comparison + UW-replacement analysis. Lane discipline per LOCK-048.

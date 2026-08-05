@@ -13638,3 +13638,19 @@ per-dataset cited notes + per-gap verdicts + explicit unchecked list;
 instructs checking the actual subscription tier first. Any resulting
 data enters only via operator-run mirrors + registry stanzas + C-4
 evidence PRs, per standing rails. No code changes.
+
+### SESSION-26 addendum 26 — ORATS PRODUCTS COWORK PROMPT (2026-08-05 ~16:20 ET)
+
+Operator evaluating ORATS AI Agents / Trading Tools / Live-Intraday API.
+Drafted ORATS_PRODUCTS_COWORK_PROMPT_2026-08-05.md: two-lane evaluation
+(systematic: execution-time re-pricing/TCA/liquidity checks + the
+CRITICAL question whether any tier unlocks bulk HISTORICAL
+hvs/ivrank/summaries/monies — would fill the remaining lake gaps via the
+normal mirror path; discretionary: scanner/backtester/earnings-vol
+workflow), MCP/agent-integration surface question for AI Agents, and a
+three-way complement/overlap analysis vs SpotGamma + lapsed UW incl.
+whether the ORATS live API could replace the dead UW 0DTE capture
+feature-for-feature. LOCK-048 lane discipline encoded (no live vendor
+calls on research; execution/discretionary + bulk mirrors only). No code
+changes. Waiting-room batch (RvolByTime + remediation + venv forensics)
+still in flight.
