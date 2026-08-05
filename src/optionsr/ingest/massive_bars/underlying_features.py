@@ -38,9 +38,12 @@ changes after the first partition write require a further amendment):
   ROSTER-DEPENDENT by construction: publishing against a different roster
   changes bytes and therefore REQUIRES a ``derivation_version`` bump (R3').
 
-Realized-vol family (B2-1 pins — added in derivation_version 2 under
-**LOCK-048 amendment 004**; the shipped windows are ``{20, 60}`` and ``hv_10d``
-is a trivial authorized-on-request extension). All are annualized by
+Realized-vol family (B2-1 pins — ``{20, 60}`` added in derivation_version 2
+under **LOCK-048 amendment 004**; ``{5, 10}`` added in derivation_version 3 as
+the am-004-anticipated authorized-on-request extension, the window lengths
+being the PREREGISTERED trigger columns of ``GEN-hv5-overshoot-vrp`` and
+``GEN-rv10spike-dipbuy-cdv-01`` in
+``optionsr_logs/research/generated_edges.json``). All are annualized by
 ``sqrt(252)`` and computed from the SAME split-and-dividend-adjusted OHLC
 (``_adjust_one_ticker``), so the within-day terms are back-adjustment-invariant
 and the overnight/close-to-close terms are dividend-neutral (an ex-date is not a
@@ -48,20 +51,22 @@ fake gap). Each requires the FULL window (``min_periods = N``) — a partial
 window publishes honest NaN, never a spuriously-small vol (contrast ORATS, which
 returns 0 for short listings):
 
-* **hv_20d / hv_60d** — close-to-close: ``sqrt(252)`` times the ddof=1 sample
-  standard deviation of ``ln(C_t / C_{t-1})`` over the trailing N *returns*
-  (needs N+1 closes). This is the ORATS ``clsHv{N}d`` convention (total-return,
-  log, demeaned) and is the alias-canonical realized-vol column for its window
-  (``hvs.hv_{N}d`` folds here; see ``column_aliases``). ROLE alpha_candidate —
-  the vol-regime campaigns (``GEN-hvregime-*``, ``GEN-defvol-*``) trigger on it.
-* **hv_20d_yz / hv_60d_yz** — Yang-Zhang (2000): ``sqrt(252 * (sigma_o^2 +
+* **hv_Nd (N in HV_WINDOWS)** — close-to-close: ``sqrt(252)`` times the ddof=1
+  sample standard deviation of ``ln(C_t / C_{t-1})`` over the trailing N
+  *returns* (needs N+1 closes). This is the ORATS ``clsHv{N}d`` convention
+  (total-return, log, demeaned) and is the alias-canonical realized-vol column
+  for its window (``hvs.hv_{N}d`` folds here; see ``column_aliases``). ROLE
+  alpha_candidate — the vol-regime campaigns (``GEN-hvregime-*``,
+  ``GEN-defvol-*``, and on materialization the re-keyed ``GEN-hv5-*`` /
+  ``GEN-rv10spike-*``) trigger on it.
+* **hv_Nd_yz** — Yang-Zhang (2000): ``sqrt(252 * (sigma_o^2 +
   k*sigma_c^2 + (1-k)*sigma_rs^2))`` with overnight ``o_t = ln(O_t/C_{t-1})``,
   open-close ``c_t = ln(C_t/O_t)`` (both ddof=1 sample variances over N),
   Rogers-Satchell ``rs_t = ln(H_t/C_t)ln(H_t/O_t)+ln(L_t/C_t)ln(L_t/O_t)`` (mean
   over N), and ``k = 0.34/(1.34+(N+1)/(N-1))``. Handles overnight gaps + drift
   and is ~5-7x more efficient than close-to-close (Molnár 2012) — the errors-in-
   variables fix the Fable-5 audit (R4) requested.
-* **hv_20d_gk / hv_60d_gk** — Garman-Klass: ``sqrt(252 * mean_N(0.5*ln(H/L)^2 -
+* **hv_Nd_gk** — Garman-Klass: ``sqrt(252 * mean_N(0.5*ln(H/L)^2 -
   (2 ln2 - 1)*ln(C/O)^2))`` (per-day variance averaged over N *bars*; finite one
   row earlier than cc/YZ because it needs no prior close). A range-based
   cross-check on YZ.
@@ -202,10 +207,17 @@ RET_WINDOW = 21  # ret_21d lookback, in the ticker's own observations
 DV_WINDOW = 21  # trailing mean dollar-volume window
 DV_MIN_PERIODS = 15
 
-#: Realized-vol windows (trading days), B2-1 pin (LOCK-048 am-004). The shipped
-#: set is {20, 60}; hv_10d is a trivial authorized-on-request extension (same
-#: estimators, N=10). Each hv_Nd* column requires the FULL window (min_periods=N).
-HV_WINDOWS: tuple[int, ...] = (20, 60)
+#: Realized-vol windows (trading days), B2-1 pin (LOCK-048 am-004). {20, 60}
+#: shipped in derivation_version 2; {5, 10} are the am-004-anticipated
+#: authorized-on-request extension (same estimators) added in
+#: derivation_version 3 — the window lengths are NOT chosen here, they are the
+#: PREREGISTERED trigger columns of GEN-hv5-overshoot-vrp (hvs.hv_5d) and
+#: GEN-rv10spike-dipbuy-cdv-01 (hvs.hv_10d) in
+#: optionsr_logs/research/generated_edges.json (LOCK-040 D6.1 provenance).
+#: 5/10 are APPENDED after 20/60 so the v2 physical column prefix is preserved
+#: (the am-004 append precedent). Each hv_Nd* column requires the FULL window
+#: (min_periods=N).
+HV_WINDOWS: tuple[int, ...] = (20, 60, 5, 10)
 
 #: Annualization basis for every realized-vol column (close-to-close + range).
 TRADING_DAYS_PER_YEAR: int = 252
@@ -217,10 +229,13 @@ HV_COLUMNS: tuple[str, ...] = tuple(
     f"hv_{n}d{suffix}" for n in HV_WINDOWS for suffix in ("", "_yz", "_gk")
 )
 
-#: The am-004 realized-vol family is derivation_version >= 2 BY DEFINITION: v1
-#: partitions predate these columns, so this code can never honestly stamp its
-#: (hv-bearing) output as v1. :func:`run_derivation` refuses a lower version.
-MIN_DERIVATION_VERSION: int = 2
+#: The hv_5d/hv_10d extension of the am-004 realized-vol family is
+#: derivation_version >= 3 BY DEFINITION: v2 partitions predate these two
+#: windows (and v1 predates the family entirely), so this code can never
+#: honestly stamp its output as v2 or lower. :func:`run_derivation` refuses a
+#: lower version — the same "never conflate schema generations" logic that
+#: pinned the am-004 floor at 2.
+MIN_DERIVATION_VERSION: int = 3
 
 #: LOCK-048 am-003 A1 ceilings — HARD code-enforced maxima for any run of
 #: this job: 4M S3 requests / 15 GB up (revised from am-002's 100k/10GB after
@@ -236,7 +251,8 @@ _SUBSTRATE_FLOOR = LAKE_FLOOR
 
 #: Output column order == the published parquet column order. The realized-vol
 #: columns are appended (derivation_version 2, LOCK-048 am-004) so the pre-am-004
-#: prefix ordering is preserved.
+#: prefix ordering is preserved; the hv_{5,10}d trios append after the 20/60
+#: trios (derivation_version 3) so the v2 prefix ordering is preserved in turn.
 OUT_COLUMNS: tuple[str, ...] = (
     "trade_date",
     "ticker",
@@ -1000,8 +1016,9 @@ def run_derivation(
     if derivation_version < MIN_DERIVATION_VERSION:
         raise DerivationVersionError(
             f"derivation_version={derivation_version} < {MIN_DERIVATION_VERSION}: this code "
-            f"emits the LOCK-048 am-004 realized-vol family ({', '.join(HV_COLUMNS)}), which "
-            f"is v{MIN_DERIVATION_VERSION}+ by definition — v1 partitions predate it and must "
+            f"emits the LOCK-048 am-004 realized-vol family incl. the hv_5d/hv_10d extension "
+            f"({', '.join(HV_COLUMNS)}), which is v{MIN_DERIVATION_VERSION}+ by definition — "
+            f"v2 partitions predate the 5/10d windows (and v1 the family entirely) and must "
             f"not be conflated. Re-derive with --derivation-version {MIN_DERIVATION_VERSION}."
         )
     if budget.max_requests > MAX_BUDGET_REQUESTS or budget.max_bytes > MAX_BUDGET_UPLOAD_BYTES:

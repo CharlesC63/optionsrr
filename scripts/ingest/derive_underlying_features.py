@@ -13,19 +13,22 @@ re-confirmation via a LOCK amendment, not a bigger flag.
 Full-mirror publish run (the ONLY roster a publishing run should use —
 ``dollar_vol_pctile_21d`` is cross-sectional, so a subset roster produces
 different bytes and the R3' version guard will HALT it against full-roster
-partitions). This is the LOCK-048 am-004 re-derivation: it adds the
-realized-vol family (``hv_20d``/``hv_60d`` close-to-close + ``_yz`` Yang-Zhang +
-``_gk`` Garman-Klass) and is derivation_version 2 by definition — v1 partitions
-predate those columns, so this run OVERWRITES the partial v1 lake (the explicit
-version bump authorises the overwrite, R3'). ``--derivation-version`` defaults
-to 2 and the writer refuses anything lower::
+partitions). The current code generation is the hv_{5,10}d extension of the
+LOCK-048 am-004 realized-vol family (``hv_{20,60,5,10}d`` close-to-close +
+``_yz`` Yang-Zhang + ``_gk`` Garman-Klass; the 5/10 windows are the
+PREREGISTERED GEN-hv5-overshoot-vrp / GEN-rv10spike-dipbuy-cdv-01 triggers,
+``generated_edges.json``) and is derivation_version 3 by definition — v2
+partitions predate the 5/10d windows (v1 the family entirely), so a full run
+OVERWRITES the v2 lake (the explicit version bump authorises the overwrite,
+R3'). ``--derivation-version`` defaults to 3 and the writer refuses anything
+lower::
 
     PYTHONPATH=src uv run --no-sync python scripts/ingest/derive_underlying_features.py \\
         --start-month 2016-07 --end-month 2026-07 \\
         --budget-requests 4000000 --budget-gb 15
 
 A later re-derivation (e.g. after a bars-mirror top-up changes history, or a
-roster change) is the SAME command with ``--derivation-version 3`` (or higher) —
+roster change) is the SAME command with ``--derivation-version 4`` (or higher) —
 the explicit version bump is what authorises overwriting existing partitions
 (R3'; never a silent overwrite).
 
@@ -103,8 +106,9 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=MIN_DERIVATION_VERSION,
         help=f"R3' version (default {MIN_DERIVATION_VERSION}, the am-004 realized-vol "
-        f"floor; lower is refused): overwriting an existing partition with different "
-        f"bytes requires this to EXCEED the manifest's recorded version",
+        f"family floor incl. the hv_5d/hv_10d extension; lower is refused): overwriting "
+        f"an existing partition with different bytes requires this to EXCEED the "
+        f"manifest's recorded version",
     )
     parser.add_argument("--staging", type=Path, default=DEFAULT_STAGING)
     parser.add_argument(

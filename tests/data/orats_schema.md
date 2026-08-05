@@ -140,6 +140,12 @@ Re-run after any schema or parser change. Hash-pinned in
 | `hv_60d` | `derived` | `underlying_features` |
 | `hv_60d_yz` | `derived` | `underlying_features` |
 | `hv_60d_gk` | `derived` | `underlying_features` |
+| `hv_5d` | `derived` | `underlying_features` |
+| `hv_5d_yz` | `derived` | `underlying_features` |
+| `hv_5d_gk` | `derived` | `underlying_features` |
+| `hv_10d` | `derived` | `underlying_features` |
+| `hv_10d_yz` | `derived` | `underlying_features` |
+| `hv_10d_gk` | `derived` | `underlying_features` |
 | `trade_date` | `derived` | `vix_slope` |
 | `ticker` | `derived` | `vix_slope` |
 | `vix_slope` | `derived` | `vix_slope` |
@@ -617,19 +623,19 @@ bible covers this set.
 - **Primary key:** `(trade_date, ticker)`
 - **Note:** computed from one or more raw endpoints; no live probe required.
 
-### `underlying_features` (derived)
-
-- **Schema constant:** `_UNDERLYING_FEATURES`
-- **Persisted columns:** ['correl_spy_252d', 'dollar_vol_pctile_21d', 'hv_20d', 'hv_20d_gk', 'hv_20d_yz', 'hv_60d', 'hv_60d_gk', 'hv_60d_yz', 'idio_vol_21d', 'ret_21d', 'ticker', 'trade_date', 'volume']
-- **Primary key:** `(trade_date, ticker)`
-- **Note:** computed from one or more raw endpoints; no live probe required.
-
 ### `strikes_ext` (derived)
 
 - **Schema constant:** `_STRIKES_EXT`
-- **Persisted columns:** ['div_rate', 'expir_date', 'ext_theo', 'ext_vol', 'i_rate', 'iv_ask', 'iv_bid', 'iv_spread', 'option_type', 'phi', 'residual_rate_data', 'rho', 'smooth_smv_vol', 'spot_px', 'stk_px', 'strike', 'theo_value', 'ticker', 'trade_date', 'yte']
+- **Persisted columns:** ['div_rate', 'driftless_theta', 'expir_date', 'ext_theo', 'ext_vol', 'i_rate', 'iv_ask', 'iv_bid', 'iv_spread', 'option_type', 'phi', 'residual_rate_data', 'rho', 'smooth_smv_vol', 'spot_px', 'stk_px', 'strike', 'theo_value', 'ticker', 'trade_date', 'yte']
 - **Primary key:** `(trade_date, ticker, expir_date, strike, option_type)`
-- **Note:** LOCK-048 am-005 per-contract recovery of the dropped SMV strikes fields (recovered from the LOCAL orats/smv_strikes/** mirror onto the strikes melt; joins 1:1 to strikes); no live probe required.
+- **Note:** computed from one or more raw endpoints; no live probe required.
+
+### `underlying_features` (derived)
+
+- **Schema constant:** `_UNDERLYING_FEATURES`
+- **Persisted columns:** ['correl_spy_252d', 'dollar_vol_pctile_21d', 'hv_10d', 'hv_10d_gk', 'hv_10d_yz', 'hv_20d', 'hv_20d_gk', 'hv_20d_yz', 'hv_5d', 'hv_5d_gk', 'hv_5d_yz', 'hv_60d', 'hv_60d_gk', 'hv_60d_yz', 'idio_vol_21d', 'ret_21d', 'ticker', 'trade_date', 'volume']
+- **Primary key:** `(trade_date, ticker)`
+- **Note:** computed from one or more raw endpoints; no live probe required.
 
 ### `vix_slope` (derived)
 

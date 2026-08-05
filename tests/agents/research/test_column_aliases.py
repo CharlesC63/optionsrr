@@ -29,6 +29,15 @@ def test_table_is_pinned() -> None:
         ("underlying_features", "hv_20d_gk"): ("underlying_features", "hv_20d"),
         ("underlying_features", "hv_60d_yz"): ("underlying_features", "hv_60d"),
         ("underlying_features", "hv_60d_gk"): ("underlying_features", "hv_60d"),
+        # hv_{5,10}d extension: the PREREGISTERED windows of GEN-hv5-overshoot-vrp
+        # (hvs.hv_5d) and GEN-rv10spike-dipbuy-cdv-01 (hvs.hv_10d) —
+        # generated_edges.json (LOCK-040 D6.1); identical am-004 family treatment.
+        ("hvs", "hv_5d"): ("underlying_features", "hv_5d"),
+        ("hvs", "hv_10d"): ("underlying_features", "hv_10d"),
+        ("underlying_features", "hv_5d_yz"): ("underlying_features", "hv_5d"),
+        ("underlying_features", "hv_5d_gk"): ("underlying_features", "hv_5d"),
+        ("underlying_features", "hv_10d_yz"): ("underlying_features", "hv_10d"),
+        ("underlying_features", "hv_10d_gk"): ("underlying_features", "hv_10d"),
         ("dailies", "volume"): ("underlying_features", "volume"),
         # LOCK-048 am-005 (strikes_ext): the single spot_px -> stk_px fold.
         ("strikes_ext", "spot_px"): ("strikes_ext", "stk_px"),
@@ -43,23 +52,24 @@ def test_fold_legacy_to_canonical() -> None:
 
 def test_fold_realized_vol_family_to_close_to_close_canonical() -> None:
     # ORATS hvs -> bars-derived canonical (the dataset the loop can extend).
-    assert canonical_dataset_column("hvs", "hv_20d") == ("underlying_features", "hv_20d")
-    assert canonical_dataset_column("hvs", "hv_60d") == ("underlying_features", "hv_60d")
-    # Yang-Zhang / Garman-Klass estimators fold to the cc canonical (one estimand).
-    for est in ("yz", "gk"):
-        assert canonical_dataset_column("underlying_features", f"hv_20d_{est}") == (
+    # Windows 5/10 are the preregistered GEN-hv5-overshoot-vrp /
+    # GEN-rv10spike-dipbuy-cdv-01 triggers (generated_edges.json).
+    for n in (5, 10, 20, 60):
+        assert canonical_dataset_column("hvs", f"hv_{n}d") == (
             "underlying_features",
-            "hv_20d",
+            f"hv_{n}d",
         )
-        assert canonical_dataset_column("underlying_features", f"hv_60d_{est}") == (
+        # Yang-Zhang / Garman-Klass estimators fold to the cc canonical (one estimand).
+        for est in ("yz", "gk"):
+            assert canonical_dataset_column("underlying_features", f"hv_{n}d_{est}") == (
+                "underlying_features",
+                f"hv_{n}d",
+            )
+        # The cc canonicals are terminal (fold to themselves) — no transitive chains.
+        assert canonical_dataset_column("underlying_features", f"hv_{n}d") == (
             "underlying_features",
-            "hv_60d",
+            f"hv_{n}d",
         )
-    # The cc canonicals are terminal (fold to themselves) — no transitive chains.
-    assert canonical_dataset_column("underlying_features", "hv_20d") == (
-        "underlying_features",
-        "hv_20d",
-    )
 
 
 def test_fold_dailies_volume_to_bars_derived_surface() -> None:
@@ -82,7 +92,8 @@ def test_fold_strikes_ext_spot_px_to_stk_px() -> None:
 def test_identity_for_non_aliased_pairs() -> None:
     assert canonical_dataset_column("cores", "skew_30d") == ("cores", "skew_30d")
     assert canonical_dataset_column("cores", "iv_pctile_1y") == ("cores", "iv_pctile_1y")
-    assert canonical_dataset_column("hvs", "hv_5d") == ("hvs", "hv_5d")  # only 20d/60d aliased
+    # Only the {5,10,20,60} windows are aliased — hv_30d has no bars-derived twin.
+    assert canonical_dataset_column("hvs", "hv_30d") == ("hvs", "hv_30d")
     assert canonical_dataset_column("", "") == ("", "")
 
 

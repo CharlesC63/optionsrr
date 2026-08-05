@@ -18,9 +18,11 @@ inverting the repo's fail-closed direction. Changes are LOCK-governed like
 
 Scope is the three ``atm_iv_{30,60,90}d`` twins
 (`docs/architecture/data_dictionary.md` "Alias note") plus the LOCK-048 am-004
-realized-vol family (``hvs.hv_{20,60}d`` and the ``underlying_features``
+realized-vol family (``hvs.hv_{5,10,20,60}d`` and the ``underlying_features``
 Yang-Zhang/Garman-Klass estimators, all folding to the close-to-close
-``underlying_features.hv_{20,60}d`` canonical) and the DF-3(b) volume surface
+``underlying_features.hv_{5,10,20,60}d`` canonical — the 5/10 windows are the
+PREREGISTERED triggers of GEN-hv5-overshoot-vrp and
+GEN-rv10spike-dipbuy-cdv-01, generated_edges.json) and the DF-3(b) volume surface
 (``dailies.volume`` -> ``underlying_features.volume``). Deliberately NOT aliased:
 
 - ``skew_30d`` — the iv_surface column is 25Δ putIV minus 25Δ callIV in decimals;
@@ -67,6 +69,18 @@ COLUMN_ALIASES: Final[Mapping[tuple[str, str], tuple[str, str]]] = MappingProxyT
         ("underlying_features", "hv_20d_gk"): ("underlying_features", "hv_20d"),
         ("underlying_features", "hv_60d_yz"): ("underlying_features", "hv_60d"),
         ("underlying_features", "hv_60d_gk"): ("underlying_features", "hv_60d"),
+        # hv_{5,10}d extension (derivation_version 3): identical treatment at the
+        # PREREGISTERED windows of GEN-hv5-overshoot-vrp (hvs.hv_5d) and
+        # GEN-rv10spike-dipbuy-cdv-01 (hvs.hv_10d) — generated_edges.json,
+        # LOCK-040 D6.1. Folding both spellings onto one canonical is the
+        # conservative (dedup) direction: the admitted hvs-keyed edges occupy the
+        # canonical keys the moment these land, so no twin can be re-mined.
+        ("hvs", "hv_5d"): ("underlying_features", "hv_5d"),
+        ("hvs", "hv_10d"): ("underlying_features", "hv_10d"),
+        ("underlying_features", "hv_5d_yz"): ("underlying_features", "hv_5d"),
+        ("underlying_features", "hv_5d_gk"): ("underlying_features", "hv_5d"),
+        ("underlying_features", "hv_10d_yz"): ("underlying_features", "hv_10d"),
+        ("underlying_features", "hv_10d_gk"): ("underlying_features", "hv_10d"),
         # DF-3(b) am-004 A5: the ETF-volume campaign's Massive-volume surface. ORATS
         # dailies is not in S3; underlying_features.volume (split-adjusted, dailies
         # parity) is the materialized twin the loop triggers on.

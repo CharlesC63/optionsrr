@@ -469,6 +469,16 @@ _UNDERLYING_FEATURES = SourceSchema(
         "hv_60d",
         "hv_60d_yz",
         "hv_60d_gk",
+        # hv_{5,10}d extension (derivation_version 3): identical estimators at the
+        # PREREGISTERED windows of GEN-hv5-overshoot-vrp (hvs.hv_5d) and
+        # GEN-rv10spike-dipbuy-cdv-01 (hvs.hv_10d) — generated_edges.json
+        # (LOCK-040 D6.1 provenance). Appended after the v2 trios (append precedent).
+        "hv_5d",
+        "hv_5d_yz",
+        "hv_5d_gk",
+        "hv_10d",
+        "hv_10d_yz",
+        "hv_10d_gk",
     ),
     dtype_map={
         **_COMMON_DTYPES,
@@ -483,6 +493,12 @@ _UNDERLYING_FEATURES = SourceSchema(
         "hv_60d": "float64",  # close-to-close annualized realized vol (ORATS clsHv60d)
         "hv_60d_yz": "float64",  # Yang-Zhang annualized realized vol, 60d
         "hv_60d_gk": "float64",  # Garman-Klass annualized realized vol, 60d
+        "hv_5d": "float64",  # close-to-close annualized realized vol (ORATS clsHv5d), v3
+        "hv_5d_yz": "float64",  # Yang-Zhang annualized realized vol, 5d, v3
+        "hv_5d_gk": "float64",  # Garman-Klass annualized realized vol, 5d, v3
+        "hv_10d": "float64",  # close-to-close annualized realized vol (ORATS clsHv10d), v3
+        "hv_10d_yz": "float64",  # Yang-Zhang annualized realized vol, 10d, v3
+        "hv_10d_gk": "float64",  # Garman-Klass annualized realized vol, 10d, v3
     },
     primary_key=("trade_date", "ticker"),
     # Warm-up months are all-NaN BY DESIGN (min_periods boundaries: 126 paired
@@ -500,6 +516,12 @@ _UNDERLYING_FEATURES = SourceSchema(
         "hv_60d",
         "hv_60d_yz",
         "hv_60d_gk",
+        "hv_5d",
+        "hv_5d_yz",
+        "hv_5d_gk",
+        "hv_10d",
+        "hv_10d_yz",
+        "hv_10d_gk",
     ),
 )
 

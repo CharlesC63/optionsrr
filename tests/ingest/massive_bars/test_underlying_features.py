@@ -397,8 +397,16 @@ def _factor(dates: pd.DatetimeIndex) -> pd.Series:
 
 
 def test_hv_columns_present_and_windowed() -> None:
-    """The family is exactly hv_{20,60}d + _yz + _gk, all in OUT_COLUMNS."""
-    assert HV_WINDOWS == (20, 60)
+    """The family is exactly hv_{20,60,5,10}d + _yz + _gk, all in OUT_COLUMNS.
+
+    Window provenance (LOCK-040 D6.1 — no LLM-invented numbers): 20/60 are the
+    LOCK-048 am-004 B2-1 pins; 5 and 10 are the PREREGISTERED trigger columns of
+    GEN-hv5-overshoot-vrp (hvs.hv_5d) and GEN-rv10spike-dipbuy-cdv-01
+    (hvs.hv_10d) in optionsr_logs/research/generated_edges.json. The tuple
+    APPENDS 5/10 after 20/60 so the derivation_version-2 physical column prefix
+    is preserved (the am-004 append precedent).
+    """
+    assert HV_WINDOWS == (20, 60, 5, 10)
     assert TRADING_DAYS_PER_YEAR == 252  # annualization basis pinned by literal value
     assert HV_COLUMNS == (
         "hv_20d",
@@ -407,6 +415,12 @@ def test_hv_columns_present_and_windowed() -> None:
         "hv_60d",
         "hv_60d_yz",
         "hv_60d_gk",
+        "hv_5d",
+        "hv_5d_yz",
+        "hv_5d_gk",
+        "hv_10d",
+        "hv_10d_yz",
+        "hv_10d_gk",
     )
     assert all(c in OUT_COLUMNS for c in HV_COLUMNS)
 
@@ -577,6 +591,106 @@ def test_hv_clip_guards_negative_variance_to_zero() -> None:
         np.testing.assert_allclose(post, 0.0, atol=1e-12)  # clipped to 0, not NaN
 
 
+# --------------------------------------------------------------------------
+# hv_5d / hv_10d extension (preregistered windows — LOCK-040 D6.1 provenance)
+# --------------------------------------------------------------------------
+# The window lengths 5 and 10 are NOT chosen in this repo change: they are the
+# PREREGISTERED trigger columns of two admitted generated edges —
+#   GEN-hv5-overshoot-vrp        dataset "hvs", trigger_column "hv_5d"
+#                                (optionsr_logs/research/generated_edges.json:7-9)
+#   GEN-rv10spike-dipbuy-cdv-01  dataset "hvs", trigger_column "hv_10d"
+#                                (optionsr_logs/research/generated_edges.json:282-284)
+# The estimator, sqrt(252) annualization, min_periods=N and honest-NaN policy
+# replicate the pinned am-004 hv_20d/hv_60d family VERBATIM (the B2-1 pins in
+# the underlying_features module docstring); nothing here is a new methodology
+# choice.
+
+
+def test_hv_5d_10d_close_to_close_golden_and_warmup() -> None:
+    """cc hv_{5,10}d == sqrt(252) * ddof=1 std of log returns over the trailing
+    N returns (N+1 closes); NaN until the full window exists — the identical
+    formula the hv_20d/hv_60d golden test pins, at the preregistered N=5/N=10."""
+    n_days = 40
+    dates = _dates(n_days)
+    rs = np.random.RandomState(23)
+    logret = 0.015 * rs.randn(n_days)
+    close = 100.0 * np.exp(np.cumsum(logret))
+    out = compute_ticker_features(
+        "AAA", _series(dates, close, np.full(n_days, 1e6)), _factor(dates)
+    )
+
+    u = np.diff(np.log(close))  # close-to-close log returns (index 1..n-1)
+    for n in (5, 10):
+        col = out[f"hv_{n}d"].to_numpy()
+        assert np.isnan(col[:n]).all(), f"hv_{n}d finite before {n} returns"
+        for t in range(n, n_days):
+            window = u[t - n : t]  # the n returns ending at date index t
+            expected = np.sqrt(252) * np.std(window, ddof=1)  # literal-252 oracle
+            assert col[t] == pytest.approx(expected, rel=1e-12), f"hv_{n}d t={t}"
+
+
+def test_hv_5d_10d_hand_computed_alternating_returns() -> None:
+    """Fully hand-computed closed form. Log returns alternate +g/-g (g = 1%):
+
+    * any trailing 5-return window holds three of one sign and two of the other,
+      so mean = ±g/5, deviations {±4g/5 (x3), ∓6g/5 (x2)}, ddof=1 variance
+      = (3*(4g/5)^2 + 2*(6g/5)^2)/4 = 6g^2/5  ->  hv_5d == sqrt(252 * 6/5) * g;
+    * any trailing 10-return window holds five of each sign, so mean = 0 and
+      ddof=1 variance = 10g^2/9  ->  hv_10d == sqrt(252 * 10/9) * g.
+
+    Both columns must be exactly constant at those values past warm-up.
+    """
+    n_days = 30
+    dates = _dates(n_days)
+    g = 0.01
+    alt = np.zeros(n_days)
+    alt[1:] = g * (-1.0) ** np.arange(1, n_days)  # +g, -g, +g, ... from index 1
+    close = 100.0 * np.exp(np.cumsum(alt))
+    out = compute_ticker_features(
+        "AAA", _series(dates, close, np.full(n_days, 1e6)), _factor(dates)
+    )
+
+    expected_5 = math.sqrt(252.0 * 6.0 / 5.0) * g
+    expected_10 = math.sqrt(252.0 * 10.0 / 9.0) * g
+    hv5 = out["hv_5d"].to_numpy()
+    hv10 = out["hv_10d"].to_numpy()
+    assert np.isnan(hv5[:5]).all() and np.isnan(hv10[:10]).all()
+    np.testing.assert_allclose(hv5[5:], expected_5, rtol=1e-12)
+    np.testing.assert_allclose(hv10[10:], expected_10, rtol=1e-12)
+
+
+def test_hv_5d_10d_min_periods_short_listing_floor_edge() -> None:
+    """A 12-bar listing (a new name just past the substrate floor): hv_5d turns
+    finite exactly at index 5 (6 closes / 5 returns), hv_10d at index 10; the
+    _gk twins (within-day only, no prior close) are finite one row earlier; the
+    20d/60d family stays honest NaN end-to-end — min_periods=N publishes NaN,
+    never a spuriously-small vol (the anti-ORATS-zero pin)."""
+    n_days = 12
+    dates = _dates(n_days)
+    rs = np.random.RandomState(31)
+    close = _close_from_returns(0.01 * rs.randn(n_days))
+    high = close * np.exp(np.abs(0.008 * rs.randn(n_days)))
+    low = close * np.exp(-np.abs(0.008 * rs.randn(n_days)))
+    out = compute_ticker_features(
+        "NEW",
+        _series(dates, close, np.full(n_days, 1e6), high=high, low=low),
+        _factor(dates),
+    )
+
+    for n in (5, 10):
+        cc = out[f"hv_{n}d"].to_numpy()
+        yz = out[f"hv_{n}d_yz"].to_numpy()
+        gk = out[f"hv_{n}d_gk"].to_numpy()
+        assert np.isnan(cc[:n]).all() and np.isnan(yz[:n]).all()
+        assert np.isfinite(cc[n:]).all(), f"hv_{n}d not finite from index {n}"
+        assert np.isfinite(yz[n:]).all()
+        assert np.isnan(gk[: n - 1]).all()
+        assert np.isfinite(gk[n - 1 :]).all(), f"hv_{n}d_gk not finite from {n - 1}"
+    # The 12-bar listing never reaches the 20/60 windows: honest NaN, not 0.
+    for col in ("hv_20d", "hv_60d", "hv_20d_yz", "hv_60d_gk"):
+        assert out[col].isna().all(), f"{col} fabricated a value inside warm-up"
+
+
 def test_factor_self_consistency_tripwire() -> None:
     good = pd.DataFrame({"correl_spy_252d": [1.0, float("nan")], "idio_vol_21d": [0.0, 0.0]})
     uf._check_factor_self_consistency(good)  # must not raise
@@ -624,9 +738,10 @@ def test_run_derivation_publishes_partitions_and_manifest(tmp_path: Path) -> Non
 
     uni = pd.read_parquet(io.BytesIO(fake.objects[UNDERLYING_FEATURES_MANIFEST_KEY]))
     assert list(uni.columns) == ["ticker", "yyyy", "mm", "n_days", "n_rows", "derivation_version"]
+    v = MIN_DERIVATION_VERSION  # default version == MIN (am-004 floor + hv_{5,10}d bump)
     assert set(
         zip(uni["ticker"], uni["yyyy"], uni["mm"], uni["derivation_version"], strict=True)
-    ) == {("AAA", 2024, 1, 2), ("SPY", 2024, 1, 2)}  # default version == MIN (am-004)
+    ) == {("AAA", 2024, 1, v), ("SPY", 2024, 1, v)}
     assert uni.set_index("ticker")["n_days"].to_dict() == {"AAA": 23, "SPY": 23}
 
 
@@ -852,32 +967,35 @@ def test_version_bump_guard_and_downgrade_refusal(tmp_path: Path) -> None:
     bars = tmp_path / "bars"
     _standard_lake(bars)
     fake = _FakeS3()
-    _run(fake, bars, tmp_path / "staging1")  # default version 2 (am-004 floor)
+    _run(fake, bars, tmp_path / "staging1")  # default version == MIN (the floor)
 
     # The bars history changes (e.g. a mirror top-up rewrote a partition).
     _write_bars(bars, "AAA", _dates(23), 100.0 * 1.02 ** np.arange(23), 1_000.0)
     with pytest.raises(DerivationVersionError, match="derivation-version"):
-        _run(fake, bars, tmp_path / "staging2")  # same version 2 -> refuse
+        _run(fake, bars, tmp_path / "staging2")  # same version -> refuse
 
-    totals = _run(fake, bars, tmp_path / "staging3", derivation_version=3)
+    bumped = MIN_DERIVATION_VERSION + 1
+    totals = _run(fake, bars, tmp_path / "staging3", derivation_version=bumped)
     assert totals["published"] >= 1
     key = MonthPartition("AAA", "underlying_features", 2024, 1).s3_key("historical")
     df = pd.read_parquet(io.BytesIO(fake.objects[key]))
-    assert df["ret_21d"].iloc[21] == pytest.approx(1.02**21 - 1.0, rel=1e-12)  # v3 bytes
+    assert df["ret_21d"].iloc[21] == pytest.approx(1.02**21 - 1.0, rel=1e-12)  # bumped bytes
     uni = pd.read_parquet(io.BytesIO(fake.objects[UNDERLYING_FEATURES_MANIFEST_KEY]))
-    assert uni.loc[uni["ticker"] == "AAA", "derivation_version"].tolist() == [3]
+    assert uni.loc[uni["ticker"] == "AAA", "derivation_version"].tolist() == [bumped]
 
     with pytest.raises(DerivationVersionError, match="downgrade"):
-        _run(fake, bars, tmp_path / "staging4", derivation_version=2)  # 2 < recorded 3
+        # MIN < recorded MIN+1 -> refused even though it clears the floor.
+        _run(fake, bars, tmp_path / "staging4", derivation_version=MIN_DERIVATION_VERSION)
 
 
-def test_derivation_version_below_am004_floor_refused(tmp_path: Path) -> None:
-    """v1 predates the realized-vol family; the writer refuses it outright so a
-    v1-tagged partition can never silently carry hv columns."""
+def test_derivation_version_below_floor_refused(tmp_path: Path) -> None:
+    """v1 predates the realized-vol family and v2 predates the hv_{5,10}d
+    windows; the writer refuses a lower version outright so a v1/v2-tagged
+    partition can never silently carry columns its generation lacked."""
     bars, staging = tmp_path / "bars", tmp_path / "staging"
     _standard_lake(bars)
     fake = _FakeS3()
-    assert MIN_DERIVATION_VERSION == 2
+    assert MIN_DERIVATION_VERSION == 3  # am-004 floor (2) + the hv_{5,10}d bump
     with pytest.raises(DerivationVersionError, match="am-004"):
         _run(fake, bars, staging, derivation_version=MIN_DERIVATION_VERSION - 1)
     assert fake.put_keys == []  # refused before any publish

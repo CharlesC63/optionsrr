@@ -520,16 +520,33 @@ def test_cemetery_context_lists_both_vocabularies_for_aliased_pairs(tmp_path: Pa
             "trigger_column": "hv_5d",
             "trigger_op": ">",
         },
+        {
+            # A genuinely NON-aliased trigger (hvs.hv_30d has no bars-derived
+            # twin) — pins the single-entry identity path now that hvs.hv_5d
+            # folds to underlying_features.hv_5d like the rest of the family.
+            "edge_id": "GEN-hv30-identity-pin",
+            "dataset": "hvs",
+            "trigger_column": "hv_30d",
+            "trigger_op": ">",
+        },
     ]
     ctx = agent._cemetery_context(
-        ["GEN-h3-elevated-iv-downdrift-pdv", "GEN-hv5-overshoot-vrp"], registry
+        ["GEN-h3-elevated-iv-downdrift-pdv", "GEN-hv5-overshoot-vrp", "GEN-hv30-identity-pin"],
+        registry,
     )
     pairs = {(e["dataset"], e["trigger_column"]) for e in ctx}
     assert ("cores", "atm_iv_30d") in pairs  # legacy vocabulary shown
     assert ("iv_surface", "atm_iv_30d") in pairs  # canonical twin shown too
-    assert sum(1 for e in ctx if e["trigger_column"] == "hv_5d") == 1  # identity: one entry
+    # hvs.hv_5d is aliased (hv_{5,10}d extension of the am-004 family): BOTH
+    # vocabularies must be warned, exactly like the atm_iv pair.
+    assert ("hvs", "hv_5d") in pairs
+    assert ("underlying_features", "hv_5d") in pairs
+    assert sum(1 for e in ctx if e["trigger_column"] == "hv_5d") == 2
+    assert sum(1 for e in ctx if e["trigger_column"] == "hv_30d") == 1  # identity: one entry
     alias_entry = next(e for e in ctx if e["dataset"] == "iv_surface")
     assert "alias of cores.atm_iv_30d" in str(alias_entry["reason"])
+    hv_alias_entry = next(e for e in ctx if e["dataset"] == "underlying_features")
+    assert "alias of hvs.hv_5d" in str(hv_alias_entry["reason"])
 
 
 def test_occupied_folds_legacy_cores_atm_iv_to_canonical() -> None:
