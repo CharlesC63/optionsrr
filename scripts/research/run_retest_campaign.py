@@ -81,7 +81,7 @@ def main() -> int:
         PrebuiltHypothesisAgent,
     )
     from optionsr.agents.research.types import Hypothesis
-    from optionsr.lib.activity import log_activity
+    from optionsr.lib.activity_log import log_activity
 
     # VERBATIM from the committed prereg (git f7de4f0:optionsr_logs/research/
     # prereg/PREREG-CAMP-6b6a0dc05fcd4eca.md) — reproduced, not chosen.
