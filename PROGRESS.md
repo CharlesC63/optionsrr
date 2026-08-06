@@ -13785,3 +13785,31 @@ Manifest verified 161/161 after both re-pins; sleeves H1/H3 suites 101
 passed; st suite 19 passed; ruff clean. Spec mirrors byte-copied.
 Remaining sitting items (post-fleet): hv alias-fold apply + four-edge
 re-key amendment (awaits smoke-run measurement), evidence PR, lift acts.
+
+### SESSION-26 addendum 30 — REPO REORG PLAN (mapped, planned, adversarially corrected; NOTHING MOVED) (2026-08-06 ~01:20 ET)
+
+Operator asked for a proper cleanup/organization. Five-agent workflow:
+3 mappers (inventory/mess taxonomy; frozen-surface census — 7 classes,
+~35 CI-named paths across 22 workflows, 161 manifest pins incl. ONE
+outside feature_registry (config/ship_rule.yaml), 5 launchd plists, S3
+mirror key-layout; reference graph — 9 zones verdicted FREE/COORDINATED/
+BLOCKED) -> architect (REPO_REORG_PLAN_2026-08-06.md) -> adversarial
+verifier (verdict CORRECTED: 6 substantive fixes — a line-wrapped
+immutable-LOCK citation defeating the basename grep; .cursorrules
+falsely FREE (LOCK-040 am-002-4 mandates its doctrine line — escalated
+to operator flag); 3 memos cited in ratified D56 chains; the
+RESEARCH_COMPLETE_EVIDENCE companion edit that would have corrupted the
+build_2026_07_10 provenance colliding with TODAY'S evidence PR —
+withdrawn; forbidden_imports.yaml move escalated to explicit sign-off
+(root placement is a recorded operator decision); grep gates widened).
+
+Sizes discovered: repo ~305 GB — data/ 290 GB (orats_lake mixed mirror
+156G + orats_transcode_staging 122G w/ 60 " 2.parquet" dupes; both
+deferred to the standing P3 purge ruling), .claude/worktrees 8.6 GB (8
+stale), optionsr_logs 6.0 GB (5.9 = four May ingest logs), 62 merged
+branches, ~60 stale remote branches, 10-16 stashes, 1 dead script, 1 CI
+ghost (chaos-replay.yml invokes nonexistent scripts/chaos_replay.py —
+four-probed). Final shape: Phase 0 = 8 hygiene items; Phase 1 = ~29
+grep-gated FREE moves; Phase 2 = 4 coordinated + 1 escalated; Phase X =
+19 explicit rejections. NOTHING EXECUTED — awaiting operator approval
+per phase.
