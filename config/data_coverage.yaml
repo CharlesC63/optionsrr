@@ -15,7 +15,7 @@
 # Day counts are holiday-naive weekdays (the cemetery moratorium convention);
 # the measured NYSE-session counts are recorded in each gap's note.
 schema_version: "1.0"
-last_updated: "2026-07-15"
+last_updated: "2026-08-06"
 owner: "Lead-Runtime"
 
 # Dataset-level coverage notes (additive; the gap-registry consumer
@@ -324,6 +324,50 @@ datasets:
 
 # Research-universe as-of policy (P1.4 documentation; consumed by humans and
 # quant charters, not by code — data_coverage.py reads only `gaps:`).
+  cores:
+    # NOT IN THE S3 LAKE (PROGRESS.md addendum 23: zero cores objects in the
+    # lake; the Desktop ORATS bulk archive is strikes-only — cores is a
+    # separate ORATS API endpoint). What exists is a legacy LOCAL mirror only,
+    # single ticker, written pre-LOCK-048 ingress doctrine.
+    provenance: >-
+      legacy local-mirror ORATS API pulls (data/cache/orats_lake/historical/
+      SPY/cores/ MonthPartitions), single ticker (SPY), NOT in the S3 lake;
+      pre-LOCK-048 ingress (vendor-API path retired by am-001)
+    coverage_start: "2023-01-01"   # month-partition boundary (operator-applied 2026-08-06)
+    coverage_end: "2024-06-30"     # month-partition boundary (operator-applied 2026-08-06)
+    source: >-
+      local-mirror listing 2026-08-05 (18 MonthPartitions yyyy=2023/mm=01 ->
+      yyyy=2024/mm=06, SPY only, mtimes 2026-06-17); PROGRESS.md addendum 23
+      (S3 lake has zero cores/dailies objects; bulk archive is strikes-only)
+    note: >-
+      MONTH-granular stamps (partition names, no parquet reads) — true first/
+      last trade dates may sit inside the boundary months. SPY only; the broad
+      universe has no cores at all. atm_iv_{30,60,90}d fold to iv_surface
+      twins via column_aliases (iv_surface canonical, LOCK-048 am-001 A2 —
+      cores frozen at its surviving footprint). Extends only via an
+      operator-run ORATS bulk mirror (LOCK-048 am-001: no vendor API on any
+      research path).
+
+  dailies:
+    # NOT IN THE S3 LAKE (same addendum-23 finding as cores; separate ORATS
+    # endpoint). Legacy LOCAL mirror only, single ticker, pre-LOCK-048.
+    provenance: >-
+      legacy local-mirror ORATS API pulls (data/cache/orats_lake/historical/
+      SPY/dailies/ MonthPartitions), single ticker (SPY), NOT in the S3 lake;
+      pre-LOCK-048 ingress (vendor-API path retired by am-001)
+    coverage_start: "2023-01-01"   # month-partition boundary (operator-applied 2026-08-06)
+    coverage_end: "2024-06-30"     # month-partition boundary (operator-applied 2026-08-06)
+    source: >-
+      local-mirror listing 2026-08-05 (18 MonthPartitions yyyy=2023/mm=01 ->
+      yyyy=2024/mm=06, SPY only, mtimes 2026-06-17); PROGRESS.md addendum 23
+    note: >-
+      MONTH-granular stamps (partition names, no parquet reads). SPY only.
+      dailies.volume folds to underlying_features.volume via column_aliases
+      (DF-3(b) am-004 A5 — the materialized Massive-volume twin is what the
+      loop triggers on), so the alias-canonical surface is covered 2016-07-05+
+      regardless of this stanza. Extends only via an operator-run ORATS bulk
+      mirror.
+
 universe:
   liquid_universe_asof_policy: >-
     The liquid_chain research universe (chain-bearing per the strikes coverage
@@ -344,6 +388,40 @@ universe:
     (P2.2) until per-date universe evaluation ships.
 
 gaps:
+  # Operator-applied 2026-08-06 (draft: CORES_DAILIES_REGISTRY_STANZAS_DRAFT
+  # _2026-08-05.md): the ORATS cores vendor dataset exists ONLY as a legacy
+  # SPY local mirror 2023-01..2024-06 — absent from the S3 lake entirely
+  # (PROGRESS.md addendum 23). Registered so the fail-closed window_covered
+  # verdict rests on a recorded fact rather than registry invisibility.
+  - id: orats-cores-local-mirror-only
+    dataset: cores
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2026-06-24"
+    status: open
+    source: "local-mirror listing 2026-08-05; PROGRESS.md addendum 23 (zero S3 cores objects)"
+    note: >-
+      cores is not in the S3 lake for ANY ticker; the only material is the
+      legacy SPY local mirror 2023-01..2024-06 (month-granular). The
+      atm_iv_* columns fold to iv_surface (covered) via column_aliases.
+      Closes only on an operator ORATS bulk top-up that lands cores in the
+      lake — or stays open permanently if cores remains retired at its
+      surviving footprint (LOCK-048 am-001 A2).
+
+  - id: orats-dailies-local-mirror-only
+    dataset: dailies
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2026-06-24"
+    status: open
+    source: "local-mirror listing 2026-08-05; PROGRESS.md addendum 23 (zero S3 dailies objects)"
+    note: >-
+      dailies is not in the S3 lake for ANY ticker; the only material is the
+      legacy SPY local mirror 2023-01..2024-06 (month-granular).
+      dailies.volume folds to underlying_features.volume (covered 2016-07-05+)
+      via column_aliases (DF-3(b)). Closes only on an operator ORATS bulk
+      top-up.
+
   # The ORATS summaries partitions for 2025-05 and 2025-06 were never harvested
   # (subscription pause): last cached trade_date is 2025-04-30 for SPY/QQQ/IWM/DIA
   # (FABLE5_FULL_AUDIT_2026-06-09.md S3-V5; PR-Q.4.1 re-backfill ran 2015-01..2025-04).
