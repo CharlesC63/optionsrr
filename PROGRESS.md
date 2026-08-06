@@ -13707,3 +13707,81 @@ move the repo out of ~/Documents entirely, which also stops the ongoing
 more certainty wanted (logs rotating).** Fleet ~10,050+/12,252 healthy
 throughout. No feature_registry / discovery-inbox / hypothesis-queue
 changes.
+
+### SESSION-26 addendum 28 — SCHEDULER BLOCKER FIXED (operator-directed working session, 2026-08-06 ~00:20-00:40 ET)
+
+Operator directed tackling the pre-lift checklist. Phase A — the
+research-cycle scheduler (dead since Jul 24, 765+ failed spawns) —
+DIAGNOSED AND FIXED via stepwise isolation, all acts operator-directed:
+
+1. Payload exonerated: manual runs (with AND without the plist env)
+   exit 0 and append HALTED ledger rows (04:19:38Z, 04:24:51Z) — KILL
+   honored, no API call, untouched throughout.
+2. Stale-registration + LWCR pin cleared (bootout/bootstrap + /bin/sh
+   reshape): still EX_CONFIG — not the killer.
+3. Lowercase->canonical path normalization in the plist (6 occurrences;
+   the lowercase alias is outside the iCloud FileProvider domain
+   registration): still EX_CONFIG — not the killer alone.
+4. **KILLER ISOLATED by /tmp log-path test: launchd could not open the
+   job's StandardOut/ErrPath under iCloud-managed ~/Documents ->
+   EX_CONFIG at job-setup BEFORE Python ran.** This is the documented
+   day-1 zerodte failure (docs/zero_dte/CAPTURE_SETUP.md:23-41)
+   verbatim — same symptom, same cause, same cure.
+5. Cure applied per the zerodte precedent: plist rewritten to exec the
+   venv python DIRECTLY (realpath = the already-FDA-granted
+   cpython-3.12.12 binary — no GUI act needed) with logs at
+   ~/Library/Logs/optionsrr/research-cycle.{out,err}.log; caffeinate
+   wrapper dropped (TCC responsible-process hygiene); $200 ceiling env
+   intact; StartInterval 600 unchanged; backup plist saved
+   (.bak-20260806).
+6. PROOF: launchd-produced HALTED row 04:26:11Z ("kill file present",
+   loop still hard-paused by design). Final-config tick in flight,
+   slowed by iCloud materialization of the freshly-synced venv .so
+   files — a third independent breakage from the SAME FileProvider
+   root cause (venv gutting, " 2" duplicates, scheduler death), further
+   raising the priority of the queued repo-relocation operator act.
+
+KILL file NEVER touched. Next in this working session: ratification
+sitting (operator interactive), then evidence PR at fleet completion
+(~10:00 ET; fleet 11,0xx/12,252 healthy overnight), then lift acts.
+
+### SESSION-26 addendum 29 — RATIFICATION SITTING EXECUTED (operator interactive, 2026-08-06 ~00:45-01:10 ET)
+
+Three rounds, twelve rulings, all applied + committed (a8f1b6f, 8330ef0,
+fbdfd6d, 67762d9). VERBATIM-FAITHFUL record:
+
+**Round 1 (apply-acts):** (1) CLAUDE.md corrections C1-C5 APPLIED
+(operator-directed edit; WHAT-EXISTS re-stamped 2026-08-06 — seam
+exists-not-routed, 6/7 systems, iv_surface in-flight, condor FIXED).
+(2) tenx third-bar etching RE-PINNED (2aa8ecc3...be5e5) + conventions
+11/12 CONFIRMED (any non-matching bar resets; one-shot at exactly bar
+#3, symmetric mirror) — DRIFT GATE FULLY GREEN, 161/161, first time
+since the amendment. (3) cores/dailies registry stanzas + local-mirror-
+only gaps APPLIED (datasets misplacement caught+fixed in-session; YAML
+validated; coverage tests 24/24). (4) Preflight watchdog INSTALLED @
+StartInterval 1800 (/opt/homebrew/bin/python3, logs in ~/Library/Logs,
+--fleet-log pointed at the parallel log) — FIRST REPORT ALL-GREEN
+(research-cycle 0, shadow 0, zerodte dormant-correct, fleet 11,100
+fresh, ledger 0.1h).
+
+**Round 2 (monster_momo, etching amended + re-pinned 8df95b03...):**
+item 1 events band DEFER-TO-REALIZED; item 2 entry = CLOSE-OF-TRIGGER-
+DAY (operator choice — same-close fill convention must be honored
+explicitly by the campaign sim, no silent t+1 remap); item 3 deck DTE
+bands verbatim (swing 2-10td, reversal ~8 DTE), deltas at prereg;
+item 6 primary = SCAN ALONE (ema8 stays D2 confirmation; conjunction =
+future chartered variant). Items 4-5 (FibPocket anchor, slide-68
+cutoff) remain pending for prereg time.
+
+**Round 3:** true_momentum (amended + re-pinned 22441f93...): events
+DEFER-TO-REALIZED under the fixed encoding; D70 = BOTH deck-printed
+DTEs (45 AND 21) as prereg grid points. hv materialization = SMOKE RUN
+FIRST (measured bytes -> operator sets ceilings; am-003 amended only if
+demanded) — recorded in the ratification package memo. RvolByTime layup
+trigger = deck-faithful window_sessions=15 (module default stays
+expanding) — docstring + catalog updated.
+
+Manifest verified 161/161 after both re-pins; sleeves H1/H3 suites 101
+passed; st suite 19 passed; ruff clean. Spec mirrors byte-copied.
+Remaining sitting items (post-fleet): hv alias-fold apply + four-edge
+re-key amendment (awaits smoke-run measurement), evidence PR, lift acts.

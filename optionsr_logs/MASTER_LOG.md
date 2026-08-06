@@ -2209,3 +2209,14 @@ FileProvider conflict-rename (~90%; fileprovider xattr on `.venv/lib 2`
 @ 08-01 10:14:32, old tree intact inside; same signature as all " 2"
 dups). Prevention queued operator: .venv.nosync symlink post-fleet;
 repo relocation out of ~/Documents = the full fix. Tasks #8/#13 closed.
+
+**SESSION-26 (ratification sitting, 08-06 ~01:10 ET):** 12 rulings in 3
+interactive rounds, all applied+pushed. CLAUDE.md corrected (C1-C5);
+tenx re-pinned + conventions confirmed -> DRIFT GATE FULLY GREEN
+161/161; cores/dailies registered; watchdog installed @30min (first
+report ALL-GREEN). monster_momo ruled+re-pinned (events defer-to-
+realized; entry CLOSE-OF-TRIGGER-DAY; deck DTEs, deltas at prereg;
+primary scan-alone). true_momentum ruled+re-pinned (events defer; D70 =
+both 45+21 grid points). hv = smoke-run-first. RvolByTime layup
+window=15. feature_registry changed (2 etchings amended, operator-
+ruled, re-pinned). Scheduler fix (addendum 28) held: exit 0 ticks.
