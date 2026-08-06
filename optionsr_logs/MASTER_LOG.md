@@ -2240,3 +2240,13 @@ now armed: 5 runnable edges + GEN-ivstress retest; CREDIT_HALT guard
 live; $200 ceiling; scheduler ticking 600s; watcher on first armed
 cycle. A1 CONDITION DISCHARGED — the research restart track (SESSION-24
 handoff: "lake completion -> KILL lift") is COMPLETE.
+
+**SESSION-26 (GEN-ivstress retest, 08-06 15:40 ET):** operator-ruled $0
+dispatch executed under standing CREDIT_HALT via the new D3.4 driver.
+**GATE FAIL — FINAL BURIAL** (cemetery row 19, 2026-08-06): all grid
+thresholds 0; discovery events 1,227->1,584 on completed data, verdict
+unchanged — the July FAIL was not a data artifact; mechanism falsified
+per its own prereg. Ceremony perfect: prereg-first a22854b, trial n=23,
+generated raw 27->31, artifact+memos written. Retest queue: EDGE-01 +
+EDGE-13 remain (vendor-gated). Hypothesis queue change: GEN-ivstress-
+pcs-01 FINALLY buried.

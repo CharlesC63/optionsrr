@@ -13936,3 +13936,37 @@ mechanism before any refuel; (c) schema-up-front + fence-visibility
 fixes; (d) refuel sizing from measured burn (~$15.7/cycle). Sub-ruling
 needed: dispatch under the standing CREDIT_HALT marker (spends nothing;
 launchd ticks stay refused) vs clear-then-re-set.
+
+### SESSION-26 addendum 35 — GEN-IVSTRESS RETEST EXECUTED: GATE FAIL, FINAL BURIAL (2026-08-06 ~15:40 ET)
+
+**The experiment the loop was halted for on 2026-07-22 has run on the
+completed data — and the answer is NO.** Operator-ruled dispatch (run
+under standing CREDIT_HALT) via the new scripts/research/
+run_retest_campaign.py (afa69af + three construction fixes: import
+path, as_of field, log_activity signature — all pre-record failures;
+the statistical machinery was entered exactly once). $0 LLM spend
+(ANTHROPIC_API_KEY unset throughout).
+
+**Result: stage=gate_fail, cid CAMP-ef3488dad3a54804.** All four grid
+thresholds (70/80/90/95) scored 0 at the gate. The telling comparison
+vs the July FAIL-PROVISIONAL: discovery events grew 1,227 -> 1,584
+(+29% from the completed dv3 layer), OOS 92 -> 85, and the verdict is
+UNCHANGED — the July failure was NOT a data-gap artifact. The
+LOCK-052 D2 suspicion ("the batch ran before the data was ready") is
+now resolved for this edge: complete data, same answer. The
+front-IV-stress put-credit-vertical mechanism is falsified per its own
+prereg terms.
+
+**Record integrity (all verified):** prereg committed FIRST (a22854b),
+global trial n=23 (3c1712a), generated-manifest raw 27->31 (f33f097 —
+exactly the packet's prediction), campaign artifact 1.6 MB +
+pre_gate/gate_fail memos + memo charts written, cemetery row 19
+appended: retirement_date 2026-08-06 with full metric string. The
+burial is FINAL — retirement_date > burials_on_or_before (2026-07-17),
+so the sanctioned lift no longer applies; the retest-queue entry
+retires by this report. Retest queue now: EDGE-01 + EDGE-13 (both
+awaiting vendor top-ups). Task #9's retest half is DONE; the TOS
+engine line remains (needs preregs at the sitting + the army fixes).
+
+D3.4 now has a permanent executor (the driver). CREDIT_HALT still
+stands (operator-clearable; refuel decision informed by the packet).
