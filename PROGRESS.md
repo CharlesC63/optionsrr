@@ -13876,3 +13876,17 @@ ledger + CREDIT_HALT + err log. Post-lift state: 5 runnable edges
 (3 iv_surface + 2 alias-canonical) + GEN-ivstress-pcs-01 retest ARMED
 (observed re-arming in the test suite when the closure landed).
 15 days, 2 hours KILLed (2026-07-22 14:20 -> 2026-08-06 13:33).
+
+### SESSION-26 addendum 33 — P3 MIRROR PURGE EXECUTED (2026-08-06 ~13:50 ET)
+
+Per the operator's 08-04 P3 ruling ("purge") + explicit "run the purge
+now": all 12,252 local-mirror iv_surface subtrees deleted from
+data/cache/orats_lake/historical/ — the ruled scope EXACTLY. Verified
+post-purge: SPY keeps cores/dailies/hvs/ivrank/monies*/strikes/
+summaries; AAPL keeps strikes/underlying_features; zero iv_surface dirs
+remain; orats_lake 156G -> 144G; volume free 46 -> 54 GiB. Safety-
+checked no derivation process running before deletion. The mixed-schema
+trap (411 v2 + ~11.8k stale v1 copies) is disarmed — iv_surface now has
+exactly ONE source of truth: S3 dv3. The broader data/cache holdings
+(~122G orats_transcode_staging etc.) remain parked in the reorg plan
+Phase X per the log-and-perform-later ruling.
