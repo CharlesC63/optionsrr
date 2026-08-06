@@ -285,3 +285,15 @@ operator's attention for HALT handling. Do not run them concurrently.
    the am-001 D1 pattern) should be recorded in the same pass — verifying the
    four campaigns' sim paths in campaign_runner was out of scope for this
    branch.
+
+---
+
+## SITTING RULINGS (2026-08-06, round 3 — recorded against §d/§e)
+
+- **Materialization path: SMOKE RUN FIRST.** Operator ruled: measure real
+  bytes-per-partition on a small ticker slice after the iv_surface fleet
+  completes, THEN the operator sets run ceilings from measured numbers;
+  am-003 amended only if the measurement demands it. Full-width columns
+  (cc + yz/gk twins) stand as merged pending that measurement.
+- The alias-fold apply + four-edge re-key amendment remain staged for the
+  post-measurement sitting continuation (the fold text in §b is unchanged).

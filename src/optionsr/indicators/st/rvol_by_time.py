@@ -44,9 +44,10 @@ Constants (LOCK-040 D6.1 — every number traced)
   and the clean-room note + Lead prompt pin the expanding form as canonical.
   The layup deck notates a 15-session variant (``$Intraday VolAvg(15,100)``,
   slides s62/84/93 via ``optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md``),
-  available as ``window_sessions=15``. **OPERATOR-CONFIRM: which default the
-  layup twin should use (expanding vs 15) — the expanding default here follows
-  the Lead prompt pin, not an LLM choice of the deck number.**
+  available as ``window_sessions=15``. **RULED 2026-08-06 (ratification
+  sitting round 3): the LAYUP arming trigger uses the deck-faithful
+  ``window_sessions=15``; this module's expanding default stays canonical for
+  the §7 indicator itself (Lead prompt pin).**
 
 Documented deviations from the raw script (all display artifacts / causality)
 -----------------------------------------------------------------------------

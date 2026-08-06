@@ -322,7 +322,7 @@ defaults (§7); `window_sessions=None` = **expanding** mean over all prior
 sessions (the §7 clean-room note + Lead prompt pin). The layup deck's
 `$Intraday VolAvg(15,100)` 15-session rolling variant (slides s62/84/93 via
 `optionsr_logs/memos/TOS_SYSTEM_DECKS_EXTRACTION_2026-08-01.md`) is available as
-`window_sessions=15`; **which default the layup twin uses is OPERATOR-CONFIRM.**
+`window_sessions=15`; **RULED 2026-08-06: the layup arming trigger uses the deck-faithful `window_sessions=15` (module default stays expanding per the Lead-prompt pin).**
 
 The remaining six Lead-prompt components (`SqueezeRotation`, `TrendRotation`,
 `TrendSpark`, `ProfitZones`, `LayupChannels`, `HtfKeltner`) are **QUEUED, not

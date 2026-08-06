@@ -81,6 +81,9 @@
 #      DTE (COIN, slides 105/108). Deltas are never printed. The DTE/delta
 #      choices are operator seed-table calls; SystemSpec defines no
 #      delta/DTE fields (EDGE-13/14/15 convention).
+#      RULED 2026-08-06 (sitting round 2): deck-printed DTE bands adopted
+#      verbatim (swing lane 2-10 trading days; reversal ~8 DTE); DELTA
+#      choices deferred to the campaign prereg grid.
 #   4. FibPocket anchor parameterization: the deck pins ONLY the two pocket
 #      ratios (0.50/0.618, slides 83-85) — the swing-detection anchor
 #      (default: the SwingLevels twin at its canonical (100,100)) is an
@@ -95,6 +98,10 @@
 #      ema8_above_rising rides as a confirmation feature; whether the
 #      ratified primary should instead be the conjunction is an operator
 #      call at ratification.
+#      RULED 2026-08-06 (sitting round 2): PRIMARY = SCAN BOOLEAN ALONE (as
+#      encoded); ema8_above_rising stays a D2 confirmation feature. The
+#      conjunction remains available to a future prereg as a chartered
+#      variant.
 #   7. The lock_manifest.txt SHA-256 pin for the etched copy
 #      (feature_registry/strategy_charter_v2/H1/monster_momo.yaml) is an
 #      operator-only write (LOCK-040 am-003) and is NOT part of this PR —
