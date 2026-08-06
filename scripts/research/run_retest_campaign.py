@@ -196,6 +196,10 @@ def main() -> int:
 
     log_activity(
         "research.retest_campaign_run",
+        domain="research",
+        env="research",
+        actor="retest_dispatch_operator",
+        correlation_id=hyp.hypothesis_id,
         detail=(
             "operator-run GEN-ivstress-pcs-01 retest dispatch (LOCK-052 D2.1 "
             "lift; windows env-overridden to the recorded retest record; "
