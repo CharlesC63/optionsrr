@@ -2220,3 +2220,15 @@ primary scan-alone). true_momentum ruled+re-pinned (events defer; D70 =
 both 45+21 grid points). hv = smoke-run-first. RvolByTime layup
 window=15. feature_registry changed (2 etchings amended, operator-
 ruled, re-pinned). Scheduler fix (addendum 28) held: exit 0 ticks.
+
+**SESSION-26 (fleet complete + PR #322, 08-06 ~11:00 ET):** dv3 publish
+COMPLETE (12,252/12,252; manifest 1,029,518 == v1 total; sha
+3b58d366...681b; budgets inside all ceilings, populations stated). SPX
+= single deterministic errored ticker (SVD; retried; ticker-scoped gap
+registered; 20 legacy dv1 rows). C-4 evidence PR #322 OPEN: gap CLOSED,
+dataset re-stamped, P1.4 evidence appended; GEN-ivstress observed
+re-arming out of the pending set live (WILL_ARM confirmed in
+production); quant_army cores-registration fallout fixed. Suites 844
+green, drift 42/42, manifest 161/161. Lift = refuel + merge #322 +
+delete KILL. Post-fleet unblocked: hv smoke run, P3 purge,
+.venv.nosync, SPX disposition.

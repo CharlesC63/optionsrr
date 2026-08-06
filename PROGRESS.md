@@ -13813,3 +13813,39 @@ four-probed). Final shape: Phase 0 = 8 hygiene items; Phase 1 = ~29
 grep-gated FREE moves; Phase 2 = 4 coordinated + 1 escalated; Phase X =
 19 explicit rejections. NOTHING EXECUTED — awaiting operator approval
 per phase.
+
+### SESSION-26 addendum 31 — FLEET COMPLETE + C-4 EVIDENCE PR #322 OPEN (2026-08-06 ~11:00 ET)
+
+**THE LAKE TRACK IS DONE.** dv3 publish COMPLETE 2026-08-06T14:04:13Z:
+12,252/12,252 tickers; 615,588 published + 449 byte-identical + 4,982
+sidecar-skipped; 1,084,909 honest chain-absences; manifest 1,029,518
+rows == the v1 total exactly (dv census {3: 1,029,498, 1: 20}); budget
+closed 1,848,348/2.78M req + 10.48/22 GB; aggregate resume family
+2,570,037 req / ~14.85 GB inside the am-003 4M/30GB (populations in
+P1.4). ONE errored ticker: SPX — LinAlgError SVD non-convergence,
+DETERMINISTIC (independent 1-worker retry 14:44Z reproduced it; 707 req
+spent; 12,251 sidecar-skips). Manifest sha
+3b58d3664a71e2844acd1b97c1b5ed7721e5523758b4169fb368d523b511681b
+(hashed twice, identical).
+
+**PR #322 open (lake/iv-surface-v2-evidence-c4):** re-stamps
+datasets.iv_surface; CLOSES orats-iv-surface-v2-underived; registers
+ticker-scoped iv-surface-spx-dv3-underived ([SPX] — smoother fix vs
+exclusion = operator disposition; no queued retest/edge includes SPX);
+appends RESEARCH_COMPLETE_EVIDENCE.md §P1.4. Companion test updates:
+test_retest_queue asserts the POST-closure truth (GEN-ivstress-pcs-01
+re-armed OUT of pending — the audited WILL_ARM behavior observed live;
+EDGE-01/13 correctly stay); test_quant_army fixtures repointed off
+cores (the sitting's cores/dailies registration had silently broken 3
+of its tests — pre-existing on main, fixed here). Suites: research 802
+passed; combined 844; drift gate 42/42; manifest 161/161.
+
+**Ledger heartbeat:** CYCLES_LEDGER now accumulating live HALTED ticks
+every 10 min from the repaired scheduler — committed with the PR.
+
+**REMAINING TO LIFT (operator, in order):** (1) refuel Anthropic API
+console credits; (2) merge PR #322; (3) delete optionsr_logs/research/
+KILL. The next 10-minute tick after (3) is the first armed cycle in 15
+days — 5 runnable edges + the GEN-ivstress full-campaign retest.
+Post-fleet queue now unblocked: hv smoke run, P3 mirror purge (~156 GB),
+.venv.nosync symlink (quiet-window act), SPX smoother disposition.
