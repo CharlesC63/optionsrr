@@ -22,31 +22,47 @@ state is, and what the last session changed.
 
 ---
 
-## WHAT EXISTS (verified 2026-07-29 — re-verify before relying; this section
+## WHAT EXISTS (verified 2026-08-06, operator-directed correction pass per
+CLAUDE_MD_CORRECTIONS_PROPOSAL_2026-08-03.md — re-verify before relying; this section
 describes reality, it binds nothing)
 
 - **Data lake** (S3; bucket name only via `src/optionsr/lib/buckets.py`):
   ORATS SMV strikes 2007-01-03 → 2026-06-24 (~181 GB, 12,252 chain-bearing
   tickers, predicate-derived membership); derived `iv_surface` **v1**
   (validation-gated, full window); Massive bars minute+daily 2016-07 → 2026-07.
-  **Not done:** `iv_surface` **v2** alpha columns (underived), `strikes_ext`
-  (underived), `hvs` (ends 2025-06), `ivrank` (ends 2024-06), summaries/monies
-  (end 2025-04/06). Known gaps are REGISTERED in `config/data_coverage.yaml` —
-  check it before proposing any experiment.
+  **In flight:** `iv_surface` **v2** alpha columns (publish ~90% as of
+  2026-08-06; the `orats-iv-surface-v2-underived` gap closes only via its C-4
+  evidence PR). **Not done:** `strikes_ext` (underived), `hvs` (ends 2025-06,
+  SPY-only; bars-derived hv_5d/10d/20d/60d substitutes exist in
+  `underlying_features` — re-keys pending ratification), `ivrank` (ends
+  2024-06, SPY-only; `iv_pctile_1y` on the v2 surface is the covered
+  substitute), summaries/monies (end 2025-04/06, vendor top-up only). Known
+  gaps are REGISTERED in `config/data_coverage.yaml` — check it before
+  proposing any experiment.
 - **Research engine:** `campaign_runner` (7 structure sims off real ORATS
-  chains; iron-condor cost path has a known 37–220× understatement defect —
-  fix before any condor campaign), Stage-A screen + gates
+  chains; iron-condor cost path FIXED 2026-07-30 at `ccc381f` — per-leg
+  CostModel schedule, runner-seam pin `46067ea`; condor Sharpe/DSR artifacts
+  priced BEFORE 2026-07-30 remain void as ranking inputs), Stage-A screen +
+  gates
   (`src/optionsr/lib/afml/gates.py`), the 0DTE study line, 21 clean-room
   indicators (13 TOS / 225 sub-parts + 8 TSP / 112; look-ahead-free by CI),
-  3 of ~7 operator systems encoded as composite-score primaries
-  (`squeeze_ultra`, `raf_full`, `weekly_wires` — LOCK-034 D2 doctrine:
+  6 of 7 operator systems encoded as composite-score primaries
+  (`squeeze_ultra`, `raf_full`, `weekly_wires`, `true_momentum`,
+  `monster_momo`, `tenx` (third-bar trigger per RULING amendment 2026-08-04);
+  `layup` holds for the RvolByTime-based arming trigger — LOCK-034 D2 doctrine:
   system primaries trigger; indicator sub-parts are meta-labeler confirmation
   features only, never standalone triggers).
 - **Broker stack:** Alpaca paper adapter (mleg 1–4 legs, paper-endpoint
   hard-assert; SPX/SPXW live in Alpaca paper since 2026-07-23), tastytrade
-  cert-only adapter. **The execution seam does not exist:** nothing writes
-  intents, `strategy_allowlist.yaml` is empty, `risk_limits.yaml` is a null
-  scaffold. Zero orders have ever been placed, paper or live.
+  cert-only adapter. **The execution seam EXISTS end-to-end but has never
+  routed:** `config/runtime/strategy_allowlist.yaml` carries exactly one
+  `canary:` entry (`canary-spy-vertical-01`, expires 2026-09-15, VOID after);
+  `config/runtime/risk_limits.yaml` carries operator-committed L3 limits;
+  intents are staged daily by the paper-shadow launchd cycle (Mon-Fri 15:45;
+  shadow mode structurally cannot route). Zero orders have ever been placed,
+  paper or live; the fill waits on the clean-shadow-day bar plus the
+  operator-run `--route` invocation (`scripts/broker/**` is operator
+  authority, LOCK-029 D5).
 - **Research loop:** HARD-PAUSED (`optionsr_logs/research/KILL` — do not touch
   it or the launchd job; it lifts on the operator's A1 conditions). The
   June–July 2026 generated batch is adjudicated: 27 trials vacated at
