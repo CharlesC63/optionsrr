@@ -13977,3 +13977,67 @@ Third consecutive on-time fire: exit 0, L1-L3 approved, routed:false.
 **Clock 6/10.** Runway: Fri 08-07 -> 7, Mon 08-10 -> 8, Tue 08-11 -> 9,
 Wed 08-12 -> 10/10; route day Thu 08-13 (fixture expiry margin to
 08-21 intact).
+
+### SESSION-26 addendum 37 — THE THREE FORENSICS COMPLETE: postmortem, quant audit, method assessment (2026-08-06 ~16:45 ET)
+
+Operator's question chain ("why was $50 burnt / did the quants perform /
+was the method correct / were the TOS systems used") answered by three
+adversarial workflows; memos committed:
+FIFTY_DOLLAR_POSTMORTEM_2026-08-06.md,
+QUANT_PERFORMANCE_AUDIT_2026-08-06.md,
+RESEARCH_METHOD_ASSESSMENT_2026-08-06.md (+ RESEARCH_YIELD_LENS3).
+
+**Postmortem:** $45.25 split — 41.4% schema-by-rejection ($18.71),
+31.0% fence collisions ($14.04), 17.8% exploration, 9.8% drafting;
+56.8% of submits got byte-identical rejections already delivered that
+day. Counterfactual: 7 admissible second-order cells existed but were
+invisible; the free ECONOMIC territory (below-threshold half-plane) is
+grammatically inexpressible; the 8 genuinely-open NEW dv3/hv alpha keys
+were hidden behind the Jul-13 column_stats.json cache NO production
+path rebuilds. DEADLOCK CONFIRMED: 24 fenced keys owned by 18 edges no
+in-loop path can ever re-run; occupation NEVER clears (today's final
+burial left its key occupied). "Zero admissions was deterministic at
+any refuel size."
+
+**Quant audit:** quants median B-, duties performed correctly (9/9 ran
+both dedup gates and USED results; zero repeated fence hits
+within-session; ~85% of rejections machine-attributable). Harness
+UNFIT: invisible fence/contract, data tool silently can't serve
+charter-mandated IV columns (predates the purge), no terminal state,
+amnesiac respawns. Fix the harness; don't blame/replace the agents.
+
+**Method assessment (D4.5 INPUT, resolving nothing):** AS DESIGNED —
+correct as a falsification instrument (at/above canon), incorrect as a
+discovery engine (single-column gt-only mining over ~42 correlated
+vendor columns = the settled brief's own Harvey-Liu near-pure-mining
+regime; the fund's OWN MDA/MDI/SFI feature-importance module unused on
+the generated line). AS EXECUTED — yes; every invariant held under
+today's live stress; failures were doctrine-vs-mechanism (D3.4
+executor, fail-open dry guard, fence deadlock, preregistered stops
+silently unpriced). AS AIMED — NO: funded search pointed at the
+lowest-prior axis while the two highest-prior measured axes sat
+unmined (width-quintile economics = the fund's only "worth building"
+verdict, <1/20 of effort, $0 spend; the six encoded systems + D2
+meta-labeling = the only human-vouched priors, 1 of 6 ever campaigned,
+the built-and-ranking-skilled meta-labeler never wired to its doctrinal
+role). Yield table: gate-survived ZERO fund-wide (verified 5 ways) —
+but the statistics are honest: P(0|8 campaigns)=58% under the 6.5%
+noise-pass, so zero weights search-space-wrong + bar-miscalibrated
+co-equally ABOVE no-edge. TOS-usage census (operator ask): squeeze_ultra
+= the most-campaigned strategy in fund history (EDGE-13 full campaign
+FAIL-PROVISIONAL, parked on summaries top-up); raf_full + weekly_wires
+pilots only; true_momentum/monster_momo/tenx never campaigned; the 21
+indicators' 337 sub-parts never fed any campaign (meta-labeler unwired).
+
+**CONSOLIDATED FIX PACKAGE (operator ratification menu, numbers
+OPERATOR-SETS):** (1) cadence revert to ratified daily (designed
+.daily-bak path; schedule ported into the repaired plist); (2)
+dry-guard mechanism A (+B); (3) schema-in-prompt + fence/occupation-map
+disclosure tools; (4) inventory-cache rebuild wired into production
+(the dv3/hv alpha columns are invisible until this lands); (5)
+below-threshold op ruling (research-surface widening); (6) admitted-
+backlog dispatcher (generalize run_retest_campaign.py) + an
+occupation-release doctrine question for D4.5; (7) re-aim: system
+preregs (TOS engine line) + width-axis research + meta-labeler wiring
+BEFORE refueling generated mining; (8) refuel sizing table per fix
+combination. No refuel before (1)+(2) minimum.

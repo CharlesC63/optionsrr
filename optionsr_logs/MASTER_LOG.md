@@ -2250,3 +2250,15 @@ per its own prereg. Ceremony perfect: prereg-first a22854b, trial n=23,
 generated raw 27->31, artifact+memos written. Retest queue: EDGE-01 +
 EDGE-13 remain (vendor-gated). Hypothesis queue change: GEN-ivstress-
 pcs-01 FINALLY buried.
+
+**SESSION-26 (three forensics, 08-06 ~16:45 ET):** postmortem ($45.25
+anatomized to the cent; deadlock CONFIRMED — 24 keys/18 unrunnable
+edges; occupation never clears; new dv3/hv columns invisible behind the
+stale Jul-13 inventory cache; zero admissions deterministic), quant
+audit (quants B-, duties correct; HARNESS UNFIT — fix machine not
+agents), method assessment (falsification instrument sound + proven;
+discovery engine below own canon; AIM wrong — highest-prior axes
+unmined: 1/6 systems campaigned, meta-labeler unwired, width axis $0;
+gate-survived ZERO fund-wide but P(0|8)=58% — weights space-wrong +
+bar-miscalibrated over no-edge; D4.5 INPUT only). Fix package (8 items)
+queued for operator ratification; no refuel before cadence+dry-guard.
