@@ -13970,3 +13970,10 @@ engine line remains (needs preregs at the sitting + the army fixes).
 
 D3.4 now has a permanent executor (the driver). CREDIT_HALT still
 stands (operator-clearable; refuel decision informed by the packet).
+
+### SESSION-26 addendum 36 — SHADOW DAY 6 CLEAN (2026-08-06 15:45:31 ET)
+
+Third consecutive on-time fire: exit 0, L1-L3 approved, routed:false.
+**Clock 6/10.** Runway: Fri 08-07 -> 7, Mon 08-10 -> 8, Tue 08-11 -> 9,
+Wed 08-12 -> 10/10; route day Thu 08-13 (fixture expiry margin to
+08-21 intact).
