@@ -37,14 +37,19 @@ datasets:
     coverage_start: "2007-01-03"   # v2 deep window landed 2026-07-14
     coverage_end: "2026-06-24"     # strikes mirror edge (advances with top-ups)
     source: >-
-      optionsr_logs/build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md §P1.3
-      (v1 2026-07-12: 313,369 ticker-months / 8,008 tickers, 2022-01 ->
-      2026-06; v2 deep 2026-07-14: 716,149 ticker-months, 2007-01 -> 2021-12;
-      manifest total 1,029,518 rows / 12,252 tickers, sha256 a724c4f9...;
-      validation gate PASSED both runs; C-4 dry probe PASSED)
+      optionsr_logs/build_2026_07_10/RESEARCH_COMPLETE_EVIDENCE.md §P1.4
+      (SCHEMA v2 / derivation_version 3 full-window publish COMPLETE
+      2026-08-06T14:04:13Z: 615,588 published + 449 byte-identical + 4,982
+      sidecar-skipped across 12,252 tickers; manifest total 1,029,518 rows =
+      1,029,498 dv3 + 20 SPX legacy dv1, sha256 3b58d3664a71e2844acd1b97c1b5
+      ed7721e5523758b4169fb368d523b511681b; validation PASSED (re-run
+      2026-08-04T00:48Z, one non-fatal vol_spread advisory); reconcile
+      2026-08-03: adopted 0 / already_recorded 413,695 / failures 0)
     note: >-
-      Full window 2007-01 -> 2026-06 across all 12,252 chain-bearing tickers
-      (v1=derivation_version 1 for 2022+, v2=2 for the deep window). Every
+      Full window 2007-01 -> 2026-06 across all 12,252 chain-bearing tickers,
+      uniformly SCHEMA v2 / derivation_version 3 EXCEPT SPX (20 legacy dv1
+      rows; dv3 derivation fails deterministically — see the
+      iv-surface-spx-dv3-underived gap). Every
       iv_pctile_1y baseline is now mature — the criteria-v2 immaturity
       disclosure is LIFTED for post-2008 windows (the first ~252 obs of 2007
       remain warm-up NaN by the binding rule below). 1,489,211 ticker-months
@@ -56,10 +61,9 @@ datasets:
       d_oi_net_1d: "NaN on first obs and until 15 trailing total-OI obs (window 21)"
     consumption_basis: "EOD-derived -> t+1 entry (R9)"
     # ---- SCHEMA v2 (LOCK-048 am-002 A1; pinned by
-    # optionsr_logs/build_2026_07_10/IV_SURFACE_V2_SPEC.md; NOT YET DERIVED —
-    # the v2 job runs post-merge with --derivation-version 3; the
-    # coverage_start/coverage_end stamps above still describe the v1 columns
-    # until the evidence PR of the v2 run re-stamps).
+    # optionsr_logs/build_2026_07_10/IV_SURFACE_V2_SPEC.md; MATERIALIZED
+    # 2026-08-06 at --derivation-version 3, full window, all tickers except
+    # SPX — this C-4 evidence PR is the re-stamp).
     # ROLES are BINDING (am-002 Condition 3). The ENFORCING registry is code:
     # src/optionsr/agents/research/column_roles.py; this block is its
     # human-readable mirror and tests/agents/research/test_column_roles.py
@@ -505,7 +509,7 @@ gaps:
     tickers: "*"
     gap_start: "2007-01-03"
     gap_end: "2026-06-24"
-    status: open
+    status: closed   # CLOSED 2026-08-06 by this C-4 evidence PR (dv3 publish complete)
     source: "LOCK-052 D1; optionsr_logs/research/KILL (2026-07-22); config/data_coverage.yaml datasets.iv_surface SCHEMA v2 block"
     note: >-
       Closes when the v2 derivation (derivation_version 3) is materialized and
@@ -513,6 +517,25 @@ gaps:
       flagged OPEN COVERAGE GAP in the generator inventory — deliberate per
       the operator's 2026-07-22 halt: no iv_surface campaign runs until the
       feature layer the hypotheses actually need exists.
+
+  # Registered 2026-08-06 by the C-4 evidence PR: SPX is the single errored
+  # ticker of the dv3 publish — LinAlgError (SVD did not converge) in the
+  # surface fit, DETERMINISTIC (reproduced on an independent single-ticker
+  # retry 2026-08-06T14:44Z). Its 20 legacy dv1 rows remain in the manifest.
+  # Any iv_surface campaign whose universe includes SPX fails closed here
+  # until the smoother is fixed or the operator rules SPX excluded.
+  - id: iv-surface-spx-dv3-underived
+    dataset: iv_surface
+    tickers: ["SPX"]
+    gap_start: "2007-01-03"
+    gap_end: "2026-06-24"
+    status: open
+    source: "dv3 publish run log data/cache/derive_iv_surface_v2_parallel.log (done.totals 2026-08-06T14:04:13Z errored_tickers SPX; retry 14:44:48Z reproduced)"
+    note: >-
+      SPX surface underived at dv3 (deterministic SVD non-convergence; 20
+      legacy dv1 manifest rows). Closes on a smoother fix + successful SPX
+      re-derivation, or on an operator ruling excluding SPX from the
+      iv_surface universe.
 
   # LOCK-052 amendment 001 D2.1: the ORATS strikes subscription-pause tail.
   # Registers the 41-NYSE-session blind window that parked EDGE-13, so the
