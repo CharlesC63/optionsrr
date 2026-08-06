@@ -297,3 +297,64 @@ report: the v2-written copy was inadvertently reverted to this version by a
 branch-maintenance `reset --hard` + diff re-apply on 2026-07-13. The run-log
 lines above are therefore the authoritative v2 verdict artifact; the JSON is
 committed with this note.
+
+## P1.4 — iv_surface SCHEMA v2 / derivation_version 3, full window (COMPLETE 2026-08-06)
+
+C-4 evidence for the dv3 full-window publish (LOCK-048 am-002 A1 spec;
+am-003 A2 resume authorization; resume runbook
+`optionsr_logs/memos/IV_SURFACE_V2_RESUME_RUNBOOK_2026-08-01.md`).
+
+**Run lineage (populations stated):** (a) 2026-07-17 serial attempt — 411
+tickers / 35,064 months, aborted on the pre-#320 orphan ratchet; orphans
+reconciled 2026-08-01/02 (adopted 35,064 then 170,024 cumulative record
+repair). (b) 2026-08-02 serial resume under grant 3,550,000 req / 27 GB —
+crashed 2026-08-03 03:55 ET on the iCloud-venv TLS event at 4,950 tickers,
+spend 720,981 req / 4.089 GB (last logged snapshot). (c) Reconcile
+2026-08-03: adopted 0 / already_recorded 413,695 / failures 0
+(`data/cache/iv_surface_v2_reconcile_20260803.log`). (d) 2026-08-03 20:48 ET
+8-worker parallel resume under remaining-headroom grant 2,780,000 req /
+22 GB (PID 7769) — COMPLETE 2026-08-06T14:04:13Z. (e) Single-ticker retry
+2026-08-06T14:44Z (grant 900,000/11 GB, spend 707 req / 0.285 GB) —
+reproduced the SPX error deterministically, zero new publishes.
+
+**Final run-log lines, verbatim (`data/cache/derive_iv_surface_v2_parallel.log`):**
+
+```
+2026-08-06 10:04:10,974 INFO iv_surface_v2: 12252/12252 tickers done [budget {'requests': 1848346, 'max_requests': 2780000, 'bytes_moved': 10474494817, 'max_bytes': 22000000000}]
+2026-08-06 10:04:13,405 INFO done. totals={'published': 615588, 'byte_identical': 449, 'absent': 1084909, 'skipped_done': 4982, 'tickers': 12252, 'errored': 1, 'manifest_rows': 1029518, 'errored_tickers': {'SPX': 'LinAlgError: SVD did not converge in Linear Least Squares'}} final budget: {'requests': 1848348, 'max_requests': 2780000, 'bytes_moved': 10475650062, 'max_bytes': 22000000000}
+```
+
+**Aggregate budget vs the am-003 ceilings (4,000,000 req / 30 GB decimal,
+per full-window run):** each launched segment ran under its own
+operator-granted remaining-headroom ceiling; summing the dv3 resume family
+(b)+(c)+(d)+(e) = 2,570,037 requests / ~14.85 GB — inside the aggregate
+ceilings. Population note: segment (a)'s spend predates the resume grants
+and its partitions were adopted by record-repair, not re-published.
+
+**Manifest:** `orats/_manifests/iv_surface_universe.parquet` — 1,029,518
+rows (= the v1 total; same window/roster population), derivation_version
+census {3: 1,029,498, 1: 20}; the 20 dv1 rows are all SPX (the single
+errored ticker). sha256
+`3b58d3664a71e2844acd1b97c1b5ed7721e5523758b4169fb368d523b511681b`
+(downloaded + hashed twice: post-completion and post-retry — identical).
+
+**Validation:** in-process validation PASSED at every launch; latest
+report `optionsr_logs/build_2026_07_10/iv_surface_v2_validation.json`
+(passed: true; one standing non-fatal advisory
+vol_spread_abs_gt_0p5_rate 0.0178 vs stated 0.01, below hard-fail 0.03).
+
+**SPX exception:** dv3 derivation fails deterministically
+(`LinAlgError: SVD did not converge in Linear Least Squares`, reproduced
+on an independent clean retry). Registered as the ticker-scoped gap
+`iv-surface-spx-dv3-underived` in `config/data_coverage.yaml`; SPX's 20
+legacy dv1 rows remain in the manifest. Disposition (smoother fix vs
+universe exclusion) is an operator call; no queued retest or admitted
+edge includes SPX on iv_surface.
+
+**Registry effect of this PR:** `datasets.iv_surface` re-stamped (dv3,
+schema v2, manifest total + sha); `orats-iv-surface-v2-underived` CLOSED;
+the SPX narrow gap registered. Closure arms (fail-closed machinery,
+audited WILL_ARM 2026-08-04, adversarially confirmed): the
+GEN-ivstress-pcs-01 retest re-arm + its sanctioned cemetery lift
+(LOCK-052 D2.1). Effective on the first post-KILL-lift cycle; this PR
+restarts nothing by itself.

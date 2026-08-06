@@ -54,18 +54,18 @@ def _stats() -> gh.ColumnStats:
 
 def _inventory() -> gh.Inventory:
     return gh.Inventory(
-        columns=(gh.InventoryColumn("cores", "gen_test_col", _stats(), False),),
+        columns=(gh.InventoryColumn("iv_surface", "gen_test_col", _stats(), False),),
         chain_universe=("SPY", "QQQ", "IWM", "DIA"),
     )
 
 
 def _payload(**over: object) -> dict:
     base: dict = {
-        "edge_id": "GEN-cores-armytest-h3",
+        "edge_id": "GEN-ivsurf-armytest-h3",
         "title": "Army harness proposal",
         "family": "vol_pricing",
         "mechanism": _GOOD_MECH,
-        "dataset": "cores",
+        "dataset": "iv_surface",
         "trigger_column": "gen_test_col",
         "trigger_op": ">",
         "trigger_threshold_grid": [1.0, 1.1, 1.2],
@@ -144,11 +144,11 @@ def test_query_lake_inventory_returns_structured_columns(tmp_path: Path) -> None
     out = json.loads(harness.execute("query_lake", {"symbols": []}))
 
     assert out["column_count"] == 1
-    assert out["datasets"] == {"cores": 1}
+    assert out["datasets"] == {"iv_surface": 1}
     assert out["chain_universe_count"] == 4
     assert out["inventory"]["columns"] == [
         {
-            "dataset": "cores",
+            "dataset": "iv_surface",
             "column": "gen_test_col",
             "open_gap": False,
             "stats": {"min": 0.5, "p5": 0.8, "p50": 1.0, "p95": 1.3, "max": 1.5, "n": 1000},
@@ -191,12 +191,12 @@ def test_memo_submit_admits_clean_proposal_and_builds_hypothesis(tmp_path: Path)
     assert out["accepted"] is True, out
     hyp = harness.accepted_hypothesis
     assert hyp is not None
-    assert hyp.edge_id == "GEN-cores-armytest-h3"
+    assert hyp.edge_id == "GEN-ivsurf-armytest-h3"
     assert hyp.params["book"] == "H3"
     assert hyp.params["generated"] is True
     # admitted edge landed in the generated registry (same pipeline as legacy)
     registry = gh.read_generated_registry(tmp_path / "generated_edges.json")
-    assert any(e.get("edge_id") == "GEN-cores-armytest-h3" for e in registry)
+    assert any(e.get("edge_id") == "GEN-ivsurf-armytest-h3" for e in registry)
 
 
 def test_tool_budget_ceiling_halts(tmp_path: Path) -> None:

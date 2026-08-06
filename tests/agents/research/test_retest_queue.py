@@ -168,8 +168,11 @@ def test_runtime_only_park_stays_pending_until_registry_records_the_dataset(
 
 def test_committed_seed_queue_parses_and_is_pending_today() -> None:
     """The committed entries (EDGE-01 / EDGE-13 seeds, plus the LOCK-052
-    GEN-ivstress re-disposition) parse and are pending against the committed
-    registry (all referenced gaps are open as of this record)."""
+    GEN-ivstress re-disposition) parse; EDGE-01/EDGE-13 remain pending (their
+    gaps stay open) while GEN-ivstress-pcs-01 RE-ARMED out of the pending set
+    when the 2026-08-06 C-4 evidence PR closed orats-iv-surface-v2-underived
+    (the LOCK-052 D2.1 lift condition — the narrow iv-surface-spx-dv3 gap
+    does not overlap its 20-equity universe)."""
     repo = Path(__file__).resolve().parents[3]
     queue = repo / "optionsr_logs" / "research" / "retest_queue.md"
     registry = repo / "config" / "data_coverage.yaml"
@@ -180,4 +183,6 @@ def test_committed_seed_queue_parses_and_is_pending_today() -> None:
         "EDGE-13-squeeze-ultra-system",
         "GEN-ivstress-pcs-01",
     ]
-    assert pending_retest_edge_ids(queue, registry_path=registry) == sorted(ids)
+    pending = pending_retest_edge_ids(queue, registry_path=registry)
+    assert pending == ["EDGE-01-ivfcst-revert-short", "EDGE-13-squeeze-ultra-system"]
+    assert "GEN-ivstress-pcs-01" not in pending  # re-armed by the gap closure
