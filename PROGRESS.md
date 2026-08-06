@@ -13849,3 +13849,30 @@ KILL. The next 10-minute tick after (3) is the first armed cycle in 15
 days — 5 runnable edges + the GEN-ivstress full-campaign retest.
 Post-fleet queue now unblocked: hv smoke run, P3 mirror purge (~156 GB),
 .venv.nosync symlink (quiet-window act), SPX smoother disposition.
+
+### SESSION-26 addendum 32 — THE KILL LIFT (2026-08-06 ~13:33 ET)
+
+THE LOOP IS LIFTED. Sequence executed under explicit operator
+authorization ("I give you permission as governor", after the operator's
+$50 Anthropic console refuel):
+
+1. **PR #322 MERGED** (operator squash-merge via `! gh pr merge 322
+   --squash --admin`; main a6ce02d) — the C-4 evidence PR: gap
+   orats-iv-surface-v2-underived CLOSED, datasets.iv_surface re-stamped
+   dv3, SPX narrow gap registered, P1.4 evidence appended. (My own merge
+   attempts were blocked by the permission classifier — correctly; the
+   merge is the operator's ratification act and was performed by the
+   operator's own command.)
+2. **KILL FILE DELETED 13:33 ET** (content preserved verbatim in this
+   addendum's git history; the file's own lift conditions were all
+   satisfied: A1 materialized + evidence PR merged + scheduler
+   re-bootstrapped 08-06 00:40 + credits refueled $50 + ceiling
+   standing at the ratified $200 with the c922467 CREDIT_HALT guard).
+3. Ledger pull-conflict resolved append-only-correctly (local superset
+   kept; last HALTED tick 17:30:19Z).
+
+First armed tick expected within 10 minutes — watcher armed on the
+ledger + CREDIT_HALT + err log. Post-lift state: 5 runnable edges
+(3 iv_surface + 2 alias-canonical) + GEN-ivstress-pcs-01 retest ARMED
+(observed re-arming in the test suite when the closure landed).
+15 days, 2 hours KILLed (2026-07-22 14:20 -> 2026-08-06 13:33).

@@ -2232,3 +2232,11 @@ production); quant_army cores-registration fallout fixed. Suites 844
 green, drift 42/42, manifest 161/161. Lift = refuel + merge #322 +
 delete KILL. Post-fleet unblocked: hv smoke run, P3 purge,
 .venv.nosync, SPX disposition.
+
+**SESSION-26 (THE LIFT, 08-06 13:33 ET):** operator refueled $50 ->
+squash-merged PR #322 (own command; classifier correctly refused mine)
+-> KILL deleted under explicit operator authorization. Loop KILLed 15d2h,
+now armed: 5 runnable edges + GEN-ivstress retest; CREDIT_HALT guard
+live; $200 ceiling; scheduler ticking 600s; watcher on first armed
+cycle. A1 CONDITION DISCHARGED — the research restart track (SESSION-24
+handoff: "lake completion -> KILL lift") is COMPLETE.
