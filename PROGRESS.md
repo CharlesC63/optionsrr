@@ -13890,3 +13890,49 @@ trap (411 v2 + ~11.8k stale v1 copies) is disarmed — iv_surface now has
 exactly ONE source of truth: S3 dv3. The broader data/cache holdings
 (~122G orats_transcode_staging etc.) remain parked in the reorg plan
 Phase X per the log-and-perform-later ruling.
+
+### SESSION-26 addendum 34 — RETEST DISPATCH INVESTIGATION (2026-08-06 ~15:15 ET)
+
+Post-mortem of the $50 burn + the no-LLM retest question (4-agent
+workflow; packet: RETEST_DISPATCH_PACKET_2026-08-06.md). THREE findings
+that change the post-lift picture:
+
+1. **NO IN-LOOP PATH CAN EVER RUN THE RETEST.** The retest queue is
+   only a SKIP set (loop.py:706-712,780) — never a dispatch queue; the
+   army's memo_submit deterministically rejects re-proposals of the
+   edge (edge_id_collision + moratorium_overlap on its occupied trigger
+   key). LOCK-052 D3.4's "re-runs happen through the retest queue" HAS
+   NO IMPLEMENTING DISPATCHER (four-probe complete). Refueling buys
+   nothing toward the retest at any spend level. The sanctioned $0
+   route: operator-run one-cycle driver — Hypothesis rebuilt VERBATIM
+   from the committed 2026-07-17 prereg (git f7de4f0, recoverable),
+   RESEARCH_* window env overrides to the recorded retest windows (pass
+   R10), build_loop_config(hypothesis_agent=PrebuiltHypothesisAgent) ->
+   run_cycle with ANTHROPIC_API_KEY unset — every invariant kept
+   (prereg-first, deterministic gate at effective n_study=4 via the
+   LOCK-052 vacation math 27-27+4, +1 global trial, new manifest row,
+   Board degrades honestly to board_blocked on ADVANCE). ~10-60 min;
+   S3-direct iv_surface reads verified post-purge.
+2. **The double-mine is DESIGNED fail-open, not a bug:** HALTED army
+   runs write token-less ledger rows, so the dry-guard baseline never
+   rebases (dry_guard.py:83,229,309 vs run_loop_cycle.py:1680-1699) —
+   a funded loop re-mines the same fingerprint at ~$15.7/tick until a
+   non-HALTED completion; NO cool-down knob exists. Mechanisms A
+   (stalled-attempt memory) / B (cool-down T) proposed, numbers
+   OPERATOR-SETS.
+3. **The $45.25 was structurally doomed:** reconciled to the cent
+   (15.6993 + 15.7931 + 13.7623 partial / 137 entries, all
+   hypothesis_agent). 74 memo_submit attempts, 0 accepted; ~$29.6
+   re-purchased cycle 1's lessons (byte-identical edge_id resubmits);
+   quants burned 4-7 turns each learning the schema by rejection; the
+   ENTIRE reachable feature surface is moratorium-fenced and the fence
+   is invisible at proposal time despite dutiful cemetery_search +
+   retest_queue_check calls. _MAX_TURNS=16 (quant_runner.py:73) is NOT
+   the binding constraint — schema opacity + fence invisibility are.
+   Flagged: '<='/'<' triggers are inexpressible in the submit schema.
+
+Decision menu (packet §4): (a) $0 retest dispatch now; (b) dry-guard
+mechanism before any refuel; (c) schema-up-front + fence-visibility
+fixes; (d) refuel sizing from measured burn (~$15.7/cycle). Sub-ruling
+needed: dispatch under the standing CREDIT_HALT marker (spends nothing;
+launchd ticks stay refused) vs clear-then-re-set.
