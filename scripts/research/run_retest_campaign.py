@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -189,6 +190,7 @@ def main() -> int:
         sleeve_id="GEN-ivstress-pcs-01",
         edge_id="GEN-ivstress-pcs-01",
         mechanism=mechanism,
+        as_of=datetime.now(UTC),
         params=params,
     )
 
