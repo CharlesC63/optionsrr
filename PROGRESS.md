@@ -14226,3 +14226,38 @@ fail-closed, backlog entries for the three systems; operator: width/
 universe decision, FAIL-interpretation pre-commitment, window choice).
 Sequenced after the in-flight system-8 encoding returns to avoid
 worktree contention.
+
+### SESSION-26 addendum 42 — SYSTEM #8 SQUEEZE_ANTICIPATION MERGED (2026-08-07 ~03:30 ET)
+
+The operator-testimony system (addenda 40/40a) is encoded and merged:
+systems/squeeze-anticipation-encoding FF at 06dafa9 (reviewed fd2a1cc;
+12 files, +2,315; dual adversarial MERGE, zero blocking; 26 new tests +
+xfail pin; sleeves+research suites 1,232 green; drift gate red ONLY on
+the new etching's own unpinned entry, by design).
+
+Composite (LOCK-034 D2 primary, 7th encoded system): signed indicator
+{-1,0,+1} — +1 when squeeze ON (not fired) ∧ histogram FALLING (the
+taught adverse-momentum discount) ∧ regime bull (EmaFibStack 8>13>21
+daily leg) ∧ permission ALREADY PRESENT (RAF ready+buy arrow OR HiLo
+Elite buy arrow, parameterless carry-forward per the tenx precedent);
+bearish mirror; every predicate NaN-fails-closed. 20 feature columns
+(9 trigger + 11 confirmation/fade-study). ZERO sleeve-level numeric
+constants (test-scanned); all params = twin canonical DAILY defaults.
+The three HTF regime legs (RAF/MomentumReversal/HolbLohb weekly) are
+NOT encoded — the twins have no completed-period HTF branch; encoding
+a daily stand-in would fake the taught leg — omission is stricter-only
+and flagged. 17-item OPERATOR-PENDING/CONFIRM header (notables: HTF
+legs; "lohb"=HolbLohb-buy reading; fade-exit predicate; book H2 vs H3;
+compression level; adverse=slope vs sign; arrow recency; seed
+delta/DTE; short-side prereg separate; conjunction-vs-decomposition
+chartered variant). Catalog row shipped under a "Testimony-sourced,
+NOT YET ROSTERED" banner (LOCK-034 D1 fixed-roster discipline — roster
+formalization = operator act).
+
+OPERATOR RATIFICATION QUEUE: pin sha
+f6cb2a3737fa64d7694abc8463a2cd5697cac71bfe8683a0809c86409d15be01;
+confirm the 17 pendings (or the subset that matters pre-prereg);
+roster it. Prereg then rides the P0-fixed dispatch path with the other
+systems. The fund now holds 7 encoded systems + 1 (layup) awaiting its
+RvolByTime prereg path = the full 8-system board including the first
+one sourced from the operator's own trading rather than a deck.
