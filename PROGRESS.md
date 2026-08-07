@@ -14170,3 +14170,59 @@ an HTF qualifier (daily). Consequence: all three HTF arrow legs require
 completed-period causality; the always-daily regime leg is the EMA
 stack. Encoding workflow stopped and relaunched with the corrected
 testimony.
+
+### SESSION-26 addendum 41 — D2 METHODOLOGY AUDIT: sound design, half-built, MIS-STAGED FOR NEXT WEEK (2026-08-07 ~02:50 ET)
+
+Memo: D2_METHODOLOGY_AUDIT_2026-08-07.md (3 lenses + synthesis).
+Plain answer: "Sound in design, half-built in implementation, mis-aimed
+as staged for next week."
+
+**Design:** textbook López de Prado meta-labeling; the repo owns every
+canonical primitive (triple-barrier, PurgedCPCV, MDA/MDI/SFI, DSR/PBO/
+minBTL). BUT the trigger/confirm split was ratified from canon +
+operator intuition, not evidence — its central claim is untested
+because the confirmation half was never built. Three incompatible
+composite conventions coexist across the six encodings; "sub-parts
+never trigger" is convention-not-mechanism on the EdgeSpec path
+(column-roles registry FAILS OPEN — unregistered system:* sub-columns
+default to alpha_candidate).
+
+**P0 BLOCKERS found for the planned dispatches (empirically verified):**
+1. run_backlog_campaign's fail-closed coverage preflight REFUSES every
+   system:<id> dataset — the registry has never described one
+   (window_covered(["system:weekly_wires"]) = False for ANY window).
+2. The auto-derived 1095-day OOS window overlaps the open strikes gap
+   (partially self-healing: the heal transcode is running NOW).
+3. 3 of 5 drafted systems have NO dispatchable backlog entry.
+4. EDGE-15's code seed still carries the SUPERSEDED deltas (0.30/0.15
+   @10 vs the ruled D50/D30@21).
+5. long_call sim does NOT forward DTE — tenx/true_momentum would price
+   ~35 DTE regardless of prereg (the ruled 45+21 grid has no engine
+   support).
+6. monster_momo's RULED same-close entry is silently remapped to t+1 by
+   the hardcoded R9 shift.
+7. NO taught exit is priceable by any wired sim — every campaign
+   adjudicates an UNMANAGED hold-to-settlement proxy (for tenx the exit
+   IS the system; ~17x the taught hold).
+
+**Canon findings:** 363-feature confirmation surface vs ~93-127-event
+OOS legs = p>>n (MDA selection discipline required); retail-deck prior
+makes raw-trigger FAILs the MODAL expected outcome — the
+FAIL-INTERPRETATION RULE must be pre-committed before the first
+dispatch: a FAIL falsifies "raw score + t+1 + frozen structure +
+unmanaged hold", NEVER the taught system or the unbuilt confirmation
+thesis (and by default it permanently buries the cell — occupation
+semantics!). The meta-labeler: Sleeve-A harness only (real ranking
+skill AUC 0.656/0.625, negative economics), no persisted model, no
+system twin, no gate seam, G5 leakage prerequisite unbuilt. Regime
+currently dropped, not conditioned. A D2-compliant report-only
+diagnostic-decomposition precedent exists (Sleeve-A underlying
+diagnostic) — generalize as the post-FAIL battery.
+
+**Plan change:** the prereg-blanks hour is POSTPONED behind a P0 fix
+package (session builds: system-dataset registry stanzas draft, EDGE-15
+seed realignment, DTE forwarding, R9 same-close support, column-roles
+fail-closed, backlog entries for the three systems; operator: width/
+universe decision, FAIL-interpretation pre-commitment, window choice).
+Sequenced after the in-flight system-8 encoding returns to avoid
+worktree contention.
