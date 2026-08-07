@@ -403,6 +403,16 @@ def test_f2_real_army_writer_stamps_coverage_attempt_on_every_army_row(
         )
         monkeypatch.setattr(mod, "_make_inventory_fn", lambda: lambda: None)
         monkeypatch.setattr(edge_backlog_mod, "load_edge_ids", lambda path: [])
+        # F3c seam: pin the reachability precheck OPEN — this test exercises
+        # the F2 row writer, not the surface computation (covered by the
+        # test_f3_* drivers below against real fixture files).
+        monkeypatch.setattr(
+            mod,
+            "_army_surface_precheck",
+            lambda inventory: mod._SurfacePrecheck(
+                open_cells=1, occupied_keys=0, inventory_columns=1, fence="(no occupied keys)"
+            ),
+        )
         mod._GUARD_TOKEN_HOLDER[0] = token
 
         spawn = types.SimpleNamespace(
@@ -436,6 +446,128 @@ def test_f2_real_army_writer_stamps_coverage_attempt_on_every_army_row(
     assert f"coverage_asof={token}" in completed_row
     assert "novel_admits=0" in completed_row
     assert f"coverage_attempt={token}" in completed_row
+
+
+def _fixture_inventory(columns: list[tuple[str, str]]) -> Any:
+    from optionsr.agents.research import generated_hypothesis as gh
+
+    stats = gh.ColumnStats(min=0.5, p5=0.8, p50=1.0, p95=1.3, max=1.5, n=1000)
+    return gh.Inventory(
+        columns=tuple(gh.InventoryColumn(ds, col, stats, False) for ds, col in columns),
+        chain_universe=("SPY",),
+    )
+
+
+def _surface_fixtures(
+    mod: ModuleType, monkeypatch, tmp_path: Path, columns: list[tuple[str, str]]
+) -> None:
+    """Point every occupied-set source at tmp fixtures: the registry occupies
+    iv_surface.atm_iv_30d (gt); backlog/cemetery/retest queue are empty."""
+    import json as _json
+
+    registry = tmp_path / "generated_edges.json"
+    registry.write_text(
+        _json.dumps(
+            {
+                "entries": [
+                    {
+                        "edge_id": "GEN-occupier-01",
+                        "dataset": "iv_surface",
+                        "trigger_column": "atm_iv_30d",
+                        "trigger_op": ">=",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    backlog = tmp_path / "EDGE_BACKLOG.md"
+    backlog.write_text("# backlog\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "_GENERATED_EDGES_REGISTRY", registry)
+    monkeypatch.setattr(mod, "_BACKLOG_PATH", backlog)
+    monkeypatch.setattr(mod, "_CEMETERY_PATH", tmp_path / "absent_cemetery.parquet")
+    monkeypatch.setattr(mod, "_RETEST_QUEUE_PATH", tmp_path / "absent_retest_queue.md")
+    monkeypatch.setattr(mod, "_CEMETERY_LIFTS_PATH", tmp_path / "absent_lifts.yaml")
+    monkeypatch.setattr(mod, "_CYCLE_LEDGER", tmp_path / "CYCLES_LEDGER.md")
+    monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+    monkeypatch.setattr(mod, "_make_inventory_fn", lambda: lambda: _fixture_inventory(columns))
+    import datetime as real_dt
+
+    monkeypatch.setattr(
+        mod,
+        "_loop_windows",
+        lambda: types.SimpleNamespace(
+            discovery=(real_dt.date(2016, 7, 5), real_dt.date(2025, 2, 14)),
+            oos=(real_dt.date(2025, 4, 21), real_dt.date(2026, 4, 20)),
+        ),
+    )
+
+
+def test_f3_army_parks_skipped_no_surface_when_every_cell_is_fenced(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    """F3c — the $0 reachability precheck that replaces a $15.70 rediscovery:
+    with the ONLY inventory cell occupied, the army parks BEFORE spawning any
+    quant, with a ledger row naming the fence."""
+    import optionsr.agents.research.quant_runner as quant_runner_mod
+
+    mod = _load()
+    _surface_fixtures(mod, monkeypatch, tmp_path, columns=[("iv_surface", "atm_iv_30d")])
+    mod._GUARD_TOKEN_HOLDER[0] = "bars:2016-07-05..2026-07-02"
+
+    class _NeverSpawn:
+        def __init__(self, **_kw: Any) -> None:
+            raise AssertionError("a SKIPPED_NO_SURFACE tick must never construct QuantRunner")
+
+    monkeypatch.setattr(quant_runner_mod, "QuantRunner", _NeverSpawn)
+    assert mod._run_army() == 0
+    ledger = (tmp_path / "CYCLES_LEDGER.md").read_text(encoding="utf-8")
+    row = next(line for line in ledger.splitlines() if "NOSURF-" in line)
+    assert "| SKIPPED_NO_SURFACE |" in row
+    assert "0 open trigger cells" in row
+    assert "iv_surface.atm_iv_30d(gt)" in row  # the row NAMES the fence
+    assert "coverage_attempt=bars:2016-07-05..2026-07-02" in row
+    assert "coverage_asof=" not in row  # never a completed-cycle record
+    assert "SKIPPED_NO_SURFACE" in capsys.readouterr().out
+
+
+def test_f3_army_spawns_when_one_cell_is_open(monkeypatch, tmp_path: Path) -> None:
+    """One open cell -> the precheck passes and the army proceeds to spawn."""
+    import optionsr.agents.research.edge_backlog as edge_backlog_mod
+    import optionsr.agents.research.quant_runner as quant_runner_mod
+
+    mod = _load()
+    _surface_fixtures(
+        mod,
+        monkeypatch,
+        tmp_path,
+        columns=[("iv_surface", "atm_iv_30d"), ("iv_surface", "atm_iv_60d")],
+    )
+    monkeypatch.setattr(edge_backlog_mod, "load_edge_ids", lambda path: [])
+    mod._GUARD_TOKEN_HOLDER[0] = "bars:2016-07-05..2026-07-02"
+
+    constructed: list[bool] = []
+
+    class _StubRunner:
+        def __init__(self, **_kw: Any) -> None:
+            constructed.append(True)
+
+        def spawn_cycle(self) -> list[Any]:
+            return [
+                types.SimpleNamespace(
+                    stamp=types.SimpleNamespace(quant_id="quant-open-h1-0", book="H1"),
+                    hypothesis=None,
+                    halt_reason="no_mechanism",
+                    tool_calls=2,
+                )
+            ]
+
+    monkeypatch.setattr(quant_runner_mod, "QuantRunner", _StubRunner)
+    assert mod._run_army() == 0
+    assert constructed == [True]
+    ledger = (tmp_path / "CYCLES_LEDGER.md").read_text(encoding="utf-8")
+    assert "SKIPPED_NO_SURFACE" not in ledger
+    assert any("| ARMY-" in line and "| HALTED |" in line for line in ledger.splitlines())
 
 
 def test_army_summary_row_carries_guard_tokens(monkeypatch) -> None:

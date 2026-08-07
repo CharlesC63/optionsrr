@@ -1569,6 +1569,65 @@ def _append_tick_ledger(
         )
 
 
+class _SurfacePrecheck(NamedTuple):
+    """F3c reachability precheck result (open/occupied/inventory counts + fence)."""
+
+    open_cells: int
+    occupied_keys: int
+    inventory_columns: int
+    fence: str
+
+
+def _army_surface_precheck(inventory: Any) -> _SurfacePrecheck:
+    """The $0 deterministic reachability precheck (FIFTY_DOLLAR_POSTMORTEM FIX 1).
+
+    Every ``moratorium_overlap`` rejection of 2026-08-06 was decidable
+    pre-spawn from files on disk — three armies paid ~$15.7 each to rediscover
+    a static fact. This assembles the occupied trigger-key set from the SAME
+    sources the memo_submit validator unions at submit time — the curated
+    backlog, the cemetery moratoria (lift-aware) and the pending retest queue
+    exactly as ``loop.run_cycle`` builds its skip set (loop.py step 2), plus
+    the full generated registry — through the same
+    ``occupied_column_keys``/``open_trigger_cells`` primitives, so the
+    precheck can never drift from the validator. Zero open cells means every
+    expressible trigger is fenced or gap-flagged: the army is skipped before
+    any LLM spend, with a ledger row NAMING the fence.
+    """
+    from optionsr.agents.research.cemetery import dead_signal_ids
+    from optionsr.agents.research.edge_backlog import load_edge_ids
+    from optionsr.agents.research.generated_hypothesis import (
+        occupied_column_keys,
+        open_trigger_cells,
+        read_generated_registry,
+    )
+    from optionsr.agents.research.retest_queue import pending_retest_edge_ids
+
+    backlog = set(load_edge_ids(_BACKLOG_PATH))
+    dead = set(
+        dead_signal_ids(
+            _CEMETERY_PATH,
+            lifts_path=_CEMETERY_LIFTS_PATH,
+            coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+            retest_queue_path=_RETEST_QUEUE_PATH,
+        )
+    )
+    pending = (
+        set(pending_retest_edge_ids(_RETEST_QUEUE_PATH, registry_path=_COVERAGE_REGISTRY_PATH))
+        if _RETEST_QUEUE_PATH.exists()
+        else set()
+    )
+    registry = read_generated_registry(_GENERATED_EDGES_REGISTRY)
+    occupied = occupied_column_keys(backlog | dead | pending, generated_registry=registry)
+    cells = open_trigger_cells(inventory, occupied)
+    fence = ", ".join(f"{d}.{c}({o})" for d, c, o in sorted(occupied)) or "(no occupied keys)"
+    return _SurfacePrecheck(
+        open_cells=len(cells),
+        occupied_keys=len(occupied),
+        inventory_columns=len(getattr(inventory, "columns", ()) or ()),
+        fence=fence,
+    )
+
+
 def _disposition_for_stage(stage: str) -> str:
     """Map CycleOutcome.stage to the P3.2 disposition vocabulary."""
     if stage == "halted":
@@ -1629,6 +1688,42 @@ def _run_army() -> int:
         return _inventory_holder[0]
 
     backlog = load_edge_ids(_BACKLOG_PATH)
+
+    # F3c — the $0 deterministic reachability precheck runs BEFORE any quant
+    # spawns (and shares its inventory build with them): zero open trigger
+    # cells means the entire expressible surface is fenced or gap-flagged, so
+    # spawning would deterministically re-buy the 2026-08-06 zero-admission
+    # outcome (~$15.7/cycle, three times to credit death). Park loudly with
+    # the fence NAMED in the ledger row instead.
+    surface = _army_surface_precheck(_shared_inventory())
+    if surface.open_cells == 0:
+        nosurf_cid = f"NOSURF-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+        _append_tick_ledger(
+            cid=nosurf_cid,
+            admits=0,
+            halts=0,
+            disposition="SKIPPED_NO_SURFACE",
+            event="cycle_tick",
+            detail=(
+                f"quant_army; reachability precheck: 0 open trigger cells "
+                f"(inventory_columns={surface.inventory_columns}, "
+                f"occupied_keys={surface.occupied_keys}); fence={surface.fence}"
+            ),
+            coverage_attempt=_GUARD_TOKEN_HOLDER[0],
+        )
+        _mirror_after_cycle(nosurf_cid)
+        print(
+            "quant-army: SKIPPED_NO_SURFACE -- 0 open trigger cells "
+            f"(inventory_columns={surface.inventory_columns}, "
+            f"occupied_keys={surface.occupied_keys}); operator decision required "
+            f"(fence={surface.fence})"
+        )
+        return 0
+    print(
+        f"quant-army: reachability precheck -- {surface.open_cells} open trigger "
+        f"cells across {surface.inventory_columns} inventory columns "
+        f"(occupied_keys={surface.occupied_keys})"
+    )
 
     def _harness_factory(book: str, scratchpad: Path) -> QuantToolHarness:
         return QuantToolHarness(

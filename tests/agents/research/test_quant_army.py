@@ -384,3 +384,137 @@ def test_tool_log_carries_result_preview(tmp_path: Path) -> None:
         for line in (tmp_path / "scratch" / "tool_log.jsonl").read_text().splitlines()
     ]
     assert "dedup_gate_not_consulted" in entries[-1]["result_preview"]
+
+
+# --------------------------------------------------------------------------
+# F3 (FIFTY_DOLLAR_POSTMORTEM FIX 1): the submission contract stated ONCE in
+# the system prompt, derived from the validator's constants (drift-pinned),
+# and the occupation map / open-cell complement exposed BEFORE proposals by
+# the same code path the validator applies at submit time.
+# --------------------------------------------------------------------------
+
+
+def test_system_prompt_carries_the_validator_contract_verbatim(tmp_path: Path) -> None:
+    """F3a drift test: the prompt's contract section is pinned to the ACTUAL
+    validator constants — a constant changed without the prompt fails here.
+
+    Cost context: every one of the nine 2026-08-06 quants paid its first
+    submit to learn the [low, high] band rule alone ($3.05 across the army),
+    and 41.4% of all spend ($18.71) was schema trial-and-error.
+    """
+    from optionsr.agents.research.campaign_runner import _STRUCTURES_WITH_ENGINE
+    from optionsr.agents.research.quant_tools import memo_submit_contract_text
+
+    contract = memo_submit_contract_text()
+    # Derived from constants, never prose: each fragment below is built FROM
+    # the validator's own values at test time.
+    assert gh.GEN_ID_RE.pattern in contract
+    for family in sorted(gh._FAMILIES):
+        assert family in contract
+    for op in sorted(gh._GRID_OPS):
+        assert f"'{op}'" in contract or op in contract
+    assert str(gh._MECHANISM_MIN_CHARS) in contract
+    for structure in sorted(_STRUCTURES_WITH_ENGINE):
+        assert structure in contract
+    assert "[low, high]" in contract
+    assert "strictly ascending" in contract.lower()
+    # Required-fields single source: the tool schema's required list IS the
+    # contract's required list.
+    harness = _harness(tmp_path)
+    memo_tool = next(t for t in harness.anthropic_tools() if t["name"] == "memo_submit")
+    for field_name in memo_tool["input_schema"]["required"]:
+        assert field_name in contract
+
+    # The runner embeds the contract verbatim in every quant's system prompt.
+    runner = QuantRunner(
+        charters_dir=Path("docs/charters"),
+        harness_factory=lambda book, sp: _harness(sp, book=book),
+        model="stub-model",
+        llm_budget=LlmBudget(),
+        scratchpad_root=tmp_path / "spawns",
+        now_fn=lambda: _NOW,
+        messages_create_fn=lambda **_kw: (_ for _ in ()).throw(AssertionError("no LLM")),
+    )
+    prompt = runner._system_prompt("CHARTER-TEXT", "H1")
+    assert contract in prompt
+
+
+def _occupying_registry(tmp_path: Path) -> Path:
+    """A generated registry occupying the fixture inventory's only column."""
+    registry = tmp_path / "generated_edges.json"
+    registry.write_text(
+        json.dumps(
+            {
+                "entries": [
+                    {
+                        "edge_id": "GEN-occupier-01",
+                        "dataset": "iv_surface",
+                        "trigger_column": "gen_test_col",
+                        "trigger_op": ">=",
+                        "trigger_threshold_grid": [1.0],
+                        "structure": "iron_condor",
+                        "universe": ["SPY"],
+                        "admitted_at": "2026-06-17T11:38:37Z",
+                        "correlation_id": "GEN-test",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    return registry
+
+
+def test_retest_queue_check_exposes_the_validator_occupation_map(tmp_path: Path) -> None:
+    """F3b: the mandatory pre-submit consult now returns the exact occupied
+    (dataset, column, op-direction) map + the open-cell complement — computed
+    by the SAME code path memo_submit's validator applies, so a quant can see
+    the fence for $0 instead of buying one rejection per fenced cell."""
+    harness = _harness(tmp_path)
+    # Occupy the sole inventory column via the registry (the harness fixture's
+    # registry path), then add a free column + a gap-flagged column.
+    _occupying_registry(tmp_path)
+    free_col = gh.InventoryColumn("iv_surface", "atm_iv_60d", _stats(), False)
+    gapped_col = gh.InventoryColumn("hvs", "hv_5d", _stats(), True)
+    occupied_col = gh.InventoryColumn("iv_surface", "gen_test_col", _stats(), False)
+    inv = gh.Inventory(columns=(occupied_col, free_col, gapped_col), chain_universe=("SPY", "QQQ"))
+    harness._inventory_cache = inv
+
+    out = json.loads(harness.execute("retest_queue_check", {"hypothesis_sketch": "vrp"}))
+    assert out["pending_ids"] == []
+    occupied_keys = {
+        (k["dataset"], k["column"], k["op_direction"]) for k in out["occupied_trigger_keys"]
+    }
+    assert ("iv_surface", "gen_test_col", "gt") in occupied_keys
+    open_cells = {(k["dataset"], k["column"], k["op_direction"]) for k in out["open_trigger_cells"]}
+    assert open_cells == {("iv_surface", "atm_iv_60d", "gt")}  # gap + occupied excluded
+    assert out["open_cell_count"] == 1
+
+    # Self-consistency: the key the map reports occupied is EXACTLY what
+    # memo_submit rejects as moratorium_overlap (same code path, no drift).
+    harness.execute("cemetery_search", {"hypothesis_sketch": "vrp"})
+    rejected = json.loads(
+        harness.execute("memo_submit", _payload(edge_id="GEN-fresh-id-01", trigger_op=">"))
+    )
+    assert rejected["accepted"] is False
+    assert "moratorium_overlap" in rejected["reasons"]
+
+
+def test_open_trigger_cells_direction_and_occupancy_semantics() -> None:
+    """F3 core: open cells = inventory minus gap-flagged minus occupied, in the
+    expressible op directions only (gt-only grammar today)."""
+    inv = gh.Inventory(
+        columns=(
+            gh.InventoryColumn("iv_surface", "atm_iv_60d", _stats(), False),
+            gh.InventoryColumn("iv_surface", "skew_30d", _stats(), False),
+            gh.InventoryColumn("hvs", "hv_5d", _stats(), True),  # open gap
+        ),
+        chain_universe=("SPY",),
+    )
+    occupied = {gh.canonical_column_key("iv_surface", "skew_30d", ">")}
+    cells = gh.open_trigger_cells(inv, occupied)
+    assert cells == [("iv_surface", "atm_iv_60d", "gt")]
+    # Occupying the last free key empties the surface — the F3c precheck's
+    # park condition.
+    occupied.add(gh.canonical_column_key("iv_surface", "atm_iv_60d", ">="))
+    assert gh.open_trigger_cells(inv, occupied) == []

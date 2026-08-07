@@ -43,6 +43,7 @@ from optionsr.agents.research.quant_tools import (
     HARNESS_VERSION,
     QuantToolHarness,
     ToolBudgetExceededError,
+    memo_submit_contract_text,
 )
 from optionsr.agents.research.spend_ledger import LlmSpendLedger, resolve_spend_ledger_path
 from optionsr.agents.research.types import Hypothesis
@@ -261,7 +262,13 @@ class QuantRunner:
             "if no honest mechanism exists, reply with the exact text NO MECHANISM. "
             "Never fabricate data you did not query. Budget discipline: every tool "
             "call and every turn spends a hard-capped budget — aim to submit within "
-            "~8 tool calls; when memo_submit rejects, fix ONLY the cited reasons."
+            "~8 tool calls; when memo_submit rejects, fix ONLY the cited reasons.\n\n"
+            # F3a (FIFTY_DOLLAR_POSTMORTEM FIX 1): the submission contract
+            # stated ONCE, up front, derived from the validator's own constants
+            # (drift-pinned by test_quant_army) — on 2026-08-06, 41.4% of all
+            # spend was quants re-learning these rules by paid rejection.
+            "--- MEMO_SUBMIT CONTRACT (deterministic validator — exact, not advisory) ---\n"
+            f"{memo_submit_contract_text()}"
         )
 
     # -- one quant's arc -------------------------------------------------------

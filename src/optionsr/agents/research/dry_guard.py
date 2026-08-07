@@ -126,8 +126,18 @@ _LEDGER_TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 #: Ledger dispositions that can never be a completed-cycle record even if a
 #: future writer accidentally attaches both tokens (belt-and-suspenders; the
 #: primary filter is token presence — see :func:`read_completed_cycle_records`).
+#: SKIPPED_NO_SURFACE is the F3c army reachability park (run_loop_cycle):
+#: nothing ran, so it must never rebase the dry-guard baseline.
 _NEVER_COMPLETED = frozenset(
-    {"SKIPPED_LOCKED", SKIPPED_DRY, SKIPPED_STALLED, SKIPPED_COOLDOWN, "CRASHED", "HALTED"}
+    {
+        "SKIPPED_LOCKED",
+        SKIPPED_DRY,
+        SKIPPED_STALLED,
+        SKIPPED_COOLDOWN,
+        "SKIPPED_NO_SURFACE",
+        "CRASHED",
+        "HALTED",
+    }
 )
 
 

@@ -40,11 +40,78 @@ __all__ = [
     "ToolRefusedError",
     "TOOL_NAMES",
     "HARNESS_VERSION",
+    "memo_submit_contract_text",
 ]
 
 logger = logging.getLogger("optionsr.agents.research.quant_tools")
 
 HARNESS_VERSION = "1.0.0"  # part of the spawn stamp (Charter §3.4)
+
+# memo_submit's required fields — the single source for BOTH the Anthropic
+# tool schema and the F3a contract text (drift between the two is impossible
+# by construction; the contract's other rules are drift-pinned to the
+# validator constants by tests/agents/research/test_quant_army.py).
+_MEMO_SUBMIT_REQUIRED: tuple[str, ...] = (
+    "edge_id",
+    "title",
+    "family",
+    "mechanism",
+    "dataset",
+    "trigger_column",
+    "trigger_op",
+    "trigger_threshold_grid",
+    "structure",
+    "universe",
+    "sample_target",
+    "expected_events_per_year",
+)
+
+
+def memo_submit_contract_text() -> str:
+    """The memo_submit submission contract, derived from the validator's code.
+
+    F3a (FIFTY_DOLLAR_POSTMORTEM FIX 1): 41.4% of the 2026-08-06 spend
+    ($18.71) was schema trial-and-error because these rules were learnable
+    only by paid rejection — all nine quants separately bought the
+    ``[low, high]`` band rule on their first submit. Stated ONCE, up front,
+    in the quant system prompt. Every fragment interpolates the ACTUAL
+    constants ``validate_generated_proposal`` enforces (GEN_ID_RE, _FAMILIES,
+    _GRID_OPS, _MECHANISM_MIN_CHARS, _STRUCTURES_WITH_ENGINE) — never prose
+    restating them — so the prompt cannot drift from the validator.
+    """
+    from optionsr.agents.research import generated_hypothesis as gh
+    from optionsr.agents.research.campaign_runner import _STRUCTURES_WITH_ENGINE
+
+    families = ", ".join(sorted(gh._FAMILIES))
+    ops = ", ".join(repr(op) for op in sorted(gh._GRID_OPS))
+    required = ", ".join(_MEMO_SUBMIT_REQUIRED)
+    structures = ", ".join(sorted(_STRUCTURES_WITH_ENGINE))
+    return (
+        "memo_submit is validated DETERMINISTICALLY; every rule below is exact "
+        "and a violation costs a full rejected turn:\n"
+        f"- required fields: {required}.\n"
+        f"- edge_id: a NEW id matching the regex {gh.GEN_ID_RE.pattern} "
+        "(GEN- namespaced, lowercase; any existing id rejects as edge_id_collision).\n"
+        f"- family: one of [{families}].\n"
+        f"- structure: one of the wired engines [{structures}].\n"
+        f"- trigger_op: one of [{ops}] — greater-than ONLY; below-threshold "
+        "triggers (<, <=, lt, lte) are INEXPRESSIBLE in this grammar and always "
+        "reject as bad_op.\n"
+        "- trigger_threshold_grid: a non-empty list of numbers, STRICTLY "
+        "ascending, on the column's native scale from the inventory stats.\n"
+        "- expected_events_per_year: a 2-element [low, high] band with "
+        "0 <= low <= high (never a scalar).\n"
+        "- universe: a non-empty list of TICKER symbols, each in the chain "
+        "universe (never a universe NAME like 'liquid_priced').\n"
+        f"- mechanism: at least {gh._MECHANISM_MIN_CHARS} characters, the 4-part "
+        "statement, no placeholders/template tokens.\n"
+        "- moratorium: every admitted/buried/retest-queued edge occupies its "
+        "alias-canonical (dataset, column, op-direction) key PERMANENTLY — a "
+        "fresh edge_id on an occupied key rejects as moratorium_overlap. "
+        "retest_queue_check returns the occupied map and the open cells: "
+        "target ONLY open_trigger_cells."
+    )
+
 
 TOOL_NAMES: tuple[str, ...] = (
     "query_lake",
@@ -252,7 +319,11 @@ class QuantToolHarness:
                 "name": "retest_queue_check",
                 "description": (
                     "MANDATORY before memo_submit: check the FAIL-PROVISIONAL retest "
-                    "queue for parked edges matching your sketch."
+                    "queue for parked edges matching your sketch. Also returns the "
+                    "moratorium occupation map — occupied_trigger_keys is the exact "
+                    "alias-canonical (dataset, column, op-direction) set memo_submit "
+                    "rejects as moratorium_overlap, and open_trigger_cells is its "
+                    "admissible complement: target ONLY open cells."
                 ),
                 "input_schema": {
                     "type": "object",
@@ -305,20 +376,7 @@ class QuantToolHarness:
                         "target_dte_high": {"type": "integer"},
                         "cemetery_ack": {"type": "array", "items": {"type": "string"}},
                     },
-                    "required": [
-                        "edge_id",
-                        "title",
-                        "family",
-                        "mechanism",
-                        "dataset",
-                        "trigger_column",
-                        "trigger_op",
-                        "trigger_threshold_grid",
-                        "structure",
-                        "universe",
-                        "sample_target",
-                        "expected_events_per_year",
-                    ],
+                    "required": list(_MEMO_SUBMIT_REQUIRED),
                 },
             },
         ]
@@ -479,6 +537,67 @@ class QuantToolHarness:
         self._seen_collision_ids.update(dead)
         return {"moratorium_active_ids": dead, "matches": matches[:20]}
 
+    def _validator_occupied_state(
+        self, ids: set[str]
+    ) -> tuple[set[tuple[str, str, str]], list[dict[str, Any]]]:
+        """The occupied trigger-key set EXACTLY as ``memo_submit`` computes it.
+
+        Single code path (F3b): both the submit-time validation and the
+        proposal-time occupancy view call THIS method, which delegates to
+        ``occupied_column_keys`` over the full generated registry — a parallel
+        implementation is exactly the drift the postmortem's invisible-fence
+        finding warns against. Returns ``(occupied, registry)`` so the submit
+        path can reuse the registry read for its existing-id check.
+        """
+        from optionsr.agents.research import generated_hypothesis as gh
+
+        registry = gh.read_generated_registry(self._generated_registry_path)
+        return gh.occupied_column_keys(ids, generated_registry=registry), registry
+
+    def _occupancy_view(self, *, extra_ids: set[str]) -> dict[str, Any]:
+        """F3b: the occupation map + open-cell complement, BEFORE any submit.
+
+        31.0% of the 2026-08-06 spend ($14.04) was fence collisions because no
+        tool exposed the (dataset, column, op) map the validator applies —
+        finding a free cell empirically cost one rejected submit per fenced
+        cell. The map here folds in the cemetery moratoria and pending-retest
+        ids via the same readers the dedup tools use (read-only; the dedup
+        GATE flags are untouched), so it equals the set memo_submit will apply
+        after the mandatory consults regardless of consult order.
+        """
+        from optionsr.agents.research import generated_hypothesis as gh
+        from optionsr.agents.research.cemetery import dead_signal_ids
+
+        dead = set(
+            dead_signal_ids(
+                self._cemetery_path,
+                lifts_path=self._cemetery_lifts_path,
+                coverage_registry_path=self._coverage_registry_path,
+                retest_queue_path=self._retest_queue_path,
+            )
+        )
+        occupied, _registry = self._validator_occupied_state(
+            set(self._backlog) | self._seen_collision_ids | dead | extra_ids
+        )
+        open_cells = gh.open_trigger_cells(self._inventory(), occupied)
+
+        def _cell(key: tuple[str, str, str]) -> dict[str, str]:
+            return {"dataset": key[0], "column": key[1], "op_direction": key[2]}
+
+        return {
+            "occupied_trigger_keys": [_cell(k) for k in sorted(occupied)],
+            "open_trigger_cells": [_cell(k) for k in open_cells],
+            "open_cell_count": len(open_cells),
+            "occupancy_note": (
+                "occupied_trigger_keys is the alias-canonical (dataset, column, "
+                "op-direction) set memo_submit's validator applies — any proposal "
+                "on one rejects as moratorium_overlap regardless of edge_id. "
+                "open_trigger_cells is the ONLY admissible surface (runnable "
+                "inventory, no open coverage gap, expressible op direction, "
+                "unoccupied)."
+            ),
+        }
+
     def _retest_queue_check(self, args: dict[str, Any]) -> dict[str, Any]:
         from optionsr.agents.research.retest_queue import (
             load_retest_entries,
@@ -487,16 +606,26 @@ class QuantToolHarness:
 
         self._consulted_retest = True
         if self._retest_queue_path is None or not Path(self._retest_queue_path).exists():
-            return {"pending_ids": [], "entries": []}
-        pending = pending_retest_edge_ids(
-            self._retest_queue_path, registry_path=self._coverage_registry_path
-        )
-        entries = [
-            {k: e.get(k) for k in ("edge_id", "verdict", "stamped", "queued_at")}
-            for e in load_retest_entries(self._retest_queue_path)
-        ]
-        self._seen_collision_ids.update(pending)
-        return {"pending_ids": pending, "entries": entries[:20]}
+            pending: list[str] = []
+            result: dict[str, Any] = {"pending_ids": [], "entries": []}
+        else:
+            pending = pending_retest_edge_ids(
+                self._retest_queue_path, registry_path=self._coverage_registry_path
+            )
+            entries = [
+                {k: e.get(k) for k in ("edge_id", "verdict", "stamped", "queued_at")}
+                for e in load_retest_entries(self._retest_queue_path)
+            ]
+            self._seen_collision_ids.update(pending)
+            result = {"pending_ids": pending, "entries": entries[:20]}
+        # F3b enrichment: loud but non-fatal — the dedup-gate half of this
+        # tool must never fail because the occupancy computation could not
+        # (e.g. an inventory seam error); the error is surfaced, not hidden.
+        try:
+            result.update(self._occupancy_view(extra_ids=set(pending)))
+        except Exception as exc:
+            result["occupancy_error"] = redact(f"{type(exc).__name__}: {exc}")[:300]
+        return result
 
     def _memo_submit(self, args: dict[str, Any]) -> dict[str, Any]:
         from optionsr.agents.research import generated_hypothesis as gh
@@ -550,9 +679,8 @@ class QuantToolHarness:
                 "the material difference in the mechanism, or change the hypothesis",
             )
 
-        registry = gh.read_generated_registry(self._generated_registry_path)
-        occupied = gh.occupied_column_keys(
-            set(self._backlog) | self._seen_collision_ids, generated_registry=registry
+        occupied, registry = self._validator_occupied_state(
+            set(self._backlog) | self._seen_collision_ids
         )
         existing_ids = {e.get("edge_id") for e in registry if isinstance(e.get("edge_id"), str)}
         existing_ids |= set(self._backlog)

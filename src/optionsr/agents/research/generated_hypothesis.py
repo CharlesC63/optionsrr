@@ -82,6 +82,7 @@ __all__ = [
     "canonicalize_trigger_column",
     "citation_rejection",
     "occupied_column_keys",
+    "open_trigger_cells",
     "parse_generated_proposal",
     "proposal_to_edge_spec",
     "read_generated_registry",
@@ -616,6 +617,35 @@ def occupied_column_keys(
         if dataset and column:
             keys.add(canonical_column_key(dataset, column, op))
     return keys
+
+
+def open_trigger_cells(
+    inventory: Inventory, occupied: set[tuple[str, str, str]]
+) -> list[tuple[str, str, str]]:
+    """The open-cell complement of ``occupied`` over the runnable inventory.
+
+    F3 (FIFTY_DOLLAR_POSTMORTEM FIX 1): a cell is one alias-canonical
+    ``(dataset, column, op_direction)`` key the validator would NOT reject on
+    moratorium or coverage grounds — the column is in the (already
+    role-filtered) inventory, carries no open-coverage-gap flag, the direction
+    is expressible in the generated grammar (:data:`_GRID_OPS` — 'gt' only
+    today), and the key is not occupied. Built from the exact primitives
+    :func:`validate_generated_proposal` applies (:func:`canonical_column_key`
+    against the same occupied set), so the $0 army reachability precheck and
+    the quant-facing occupancy view can never drift from the validator.
+    Alias twins fold to one cell (set semantics), sorted for determinism.
+    """
+    directions = sorted({_op_direction(op) for op in _GRID_OPS})
+    representative_op = {"gt": ">", "lt": "<"}
+    cells: set[tuple[str, str, str]] = set()
+    for col in inventory.columns:
+        if col.open_gap:
+            continue
+        for direction in directions:
+            key = canonical_column_key(col.dataset, col.column, representative_op[direction])
+            if key not in occupied:
+                cells.add(key)
+    return sorted(cells)
 
 
 # ---------------------------------------------------------------------------
