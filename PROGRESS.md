@@ -14119,3 +14119,38 @@ NOT on this machine — archive dirs untouched since June (stub
 iCloud placeholders. Awaiting the operator's download-location answer
 (browser download manager / Cyberduck transfers / other-device iCloud
 sync). Path B (ratified-holes amendment) stands ready as fallback.
+
+### SESSION-26 addendum 40 — OPERATOR TESTIMONY: SYSTEM #8 "SQUEEZE ANTICIPATION" (2026-08-07 ~02:15 ET)
+
+Operator disclosed a personally-traded setup not covered by the seven
+deck systems — recorded VERBATIM as the operative source (the RULING-2
+pattern; operator practice = the taught source):
+
+1. "I used to trade setups with the squeeze ultra with raf pro arrow or
+   hilo elite arrow as confirmation"
+2. Trigger (verbatim): "there are squeeze dots but if there is a bullish
+   setup but the momentum is going down the raf pro with ready and buy
+   arrow would allow me to enter the position. the squeeze ofcourse
+   didnt fire and the opposite applies for bearish"
+3. Confirmation timing: "Arrow already present at trigger."
+4. Book/side: "Both sides, daily charts."
+5. Structures/exit: "long calls/puts, debit spreads/ credit spreads and
+   exit on signal fade."
+6. Bullish read while momentum falls (verbatim): "larger timeframe
+   direction but more importantly stacked ema or stacked ema 8 > 13 >
+   21 or larger time frame ready aim fire or momentum reversal arrow or
+   lohb arrow"
+
+INTERPRETATION (to be adversarially verified at encoding): an
+ANTICIPATION entry INSIDE compression — squeeze dots ON (not fired),
+momentum (histogram) still adverse (the discount), regime read bullish
+via ANY of {EmaFibStack 8>13>21 bull state | higher-TF RAF bullish |
+MomentumReversal buy arrow | HolbLohb buy arrow — operator wrote "lohb
+arrow" in the bullish context: interpreted as the HolbLohb BUY arrow,
+OPERATOR-CONFIRM}, entry permitted by RAF ready+buy arrow (or HiLo
+Elite buy arrow) ALREADY PRESENT; bearish mirror; exits on signal fade
+(fade predicate = OPERATOR-PENDING at ratification). All components
+are existing verified twins (SqueezeUltra, ReadyAimFire, HiLoElite,
+EmaFibStack, MomentumReversal, HolbLohb). HTF caution: any weekly
+context must use COMPLETED weeks only (the originals' documented
+look-ahead hazard). Encoding ceremony launched as system #8.
