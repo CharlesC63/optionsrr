@@ -56,6 +56,13 @@ division-of-labor table in `docs/signals/catalog.md`.
 | `RAF-full` | exhaustion reversal, OTM debit spread Δ30/Δ10 10–30 DTE, ≥3:1 RR, 21-EMA reversion target | RAF Pro deck | RESEARCH |
 | `Dip-Buy` | pullback into the EMA entry zone inside an uptrend | v1 B1 charter work + Squeeze Ultra entry mechanics | RESEARCH |
 
+**Testimony-sourced, NOT YET ROSTERED (LOCK-034 D1: the roster addition is an
+operator-only decision record; row shipped flagged, pending ratification):**
+
+| System | One-line thesis | Source system | Status |
+|---|---|---|---|
+| `Squeeze-Anticipation` | anticipation entry INSIDE compression: squeeze dots on (not fired), histogram still adverse (the discount), 8>13>21 stack regime read (HTF regime legs operator-pending), RAF ready+buy or HiLo Elite arrow already present; bearish mirror; exit on signal fade (predicate operator-pending) | operator testimony, system #8 (PROGRESS SESSION-26 add. 40/40a, 2026-08-07 — no deck) | **ENCODED 2026-08-07** (`sleeves/H2/squeeze_anticipation/` — book H2 PROPOSED, OPERATOR-CONFIRM vs H3; etching hash-pin, events band, and all conventions per the spec header's 17-item OPERATOR-PENDING/CONFIRM list; roster addition operator-pending) |
+
 ### H3 — position
 
 | System | One-line thesis | Source system | Status |

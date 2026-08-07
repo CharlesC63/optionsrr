@@ -1,0 +1,304 @@
+# Squeeze-anticipation system spec — H2 weekly book PROPOSED (encoding,
+# 2026-08-07). STATUS: PROPOSAL — encoded on the operator's SYSTEM #8
+# testimony (2026-08-07, logged VERBATIM in PROGRESS SESSION-26 addendum 40,
+# amended by addendum 40a); it becomes a binding prereg only when the
+# operator ratifies it (etching hash pin + any campaign prereg are operator
+# acts — see the OPERATOR-PENDING/CONFIRM list below). No campaign runs from
+# this PR; the research loop stays HARD-PAUSED (KILL on).
+#
+# THE TESTIMONY (2026-08-07, verbatim — PROGRESS SESSION-26 addendum 40):
+#   (1) "I used to trade setups with the squeeze ultra with raf pro arrow or
+#   hilo elite arrow as confirmation"
+#   (2) Trigger: "there are squeeze dots but if there is a bullish setup but
+#   the momentum is going down the raf pro with ready and buy arrow would
+#   allow me to enter the position. the squeeze ofcourse didnt fire and the
+#   opposite applies for bearish"
+#   (3) Confirmation timing: "Arrow already present at trigger."
+#   (4) Book/side: "Both sides, daily charts."
+#   (5) Structures/exit: "long calls/puts, debit spreads/ credit spreads and
+#   exit on signal fade."
+#   (6) Bullish read: "larger timeframe direction but more importantly
+#   stacked ema or stacked ema 8 > 13 > 21 or larger time frame ready aim
+#   fire or momentum reversal arrow or lohb arrow"
+# TESTIMONY AMENDMENT (addendum 40a, verbatim):
+#   "the bullish regime read (any of: 8>13>21 stack / higher-timeframe RAF
+#   /higher timer frame MomentumReversal arrow /higher time frame HolbLohb
+#   buy arrow), and the RAF ready+buy or HiLo Elite arrow already present.
+#   Bearish mirror. NaN"
+# SUPERSESSION NOTE: 40a supersedes the addendum-40 interpretation on one
+# point — the MomentumReversal and HolbLohb regime legs are
+# HIGHER-TIMEFRAME (like the RAF leg), NOT daily; the EMA 8>13>21 stack is
+# the one leg stated without an HTF qualifier (daily). The 40a closing word
+# "NaN" ratifies fail-closed NaN semantics.
+#
+# SOURCE PROVENANCE (section 8a discipline): there is NO DECK for this
+# system — the operator's testimony above is the OPERATIVE SOURCE (the
+# RULING-2 pattern: operator practice = the taught source), recorded
+# verbatim at PROGRESS.md SESSION-26 addenda 40/40a (2026-08-07). Component
+# semantics come from the clean-room twins at canonical DAILY defaults:
+#   SqueezeUltra (ORIGINALS_thinkscript.md lines 27-110; Length=21, the
+#   8/13/21 EMA stack, the {0,1,2,3} squeeze ladder, the TTM histogram),
+#   EmaFibStack zone_8_13_21 (canonical spec, no TOS original; the ribbon
+#   preset is the operator's recorded 2026-06-09 decision — LOCK-034 D9 /
+#   PR-IND-GAPS-040),
+#   ReadyAimFire (lines 112-186; ProLength=28, OB=1.2; the Ready/arrow
+#   sub-part mapping is the raf_full-established reading,
+#   sleeves/H2/raf_full/features.py),
+#   HiLoElite (lines 1419-2142; P1=99/P2=3/P3=3 EXPONENTIAL, DAY OB/OS
+#   table; arrows = any_buy/any_sell).
+#   Every numeric parameter is a twin's canonical DAILY default or a
+#   recorded operator decision, REPRODUCED; the sleeve introduces NO
+#   numeric constants of its own — nothing is LLM-chosen (LOCK-040 D6.1:
+#   derive and propose; the operator sets values).
+#
+# LOCK-034 D2 doctrine: this system primary TRIGGERS; the squeeze
+# ladder/release event, the raw histogram, the flagged-alternative stack
+# reading, the raw arrows and their recency counters, and the HiLo thrust
+# state are meta-labeler/fade-study confirmation features only, NEVER
+# standalone triggers. The taught conjunction is encoded AS PRIMARY per the
+# testimony's own words (the arrows are part of the TAUGHT entry, like the
+# monster_momo b7c2499 question) — see header item 14 for the
+# decomposition chartered-variant question.
+#
+# LANES (lake honesty):
+#   ENCODED  — the taught anticipation conjunction on DAILY bars ("Both
+#     sides, daily charts."): squeeze dots ON (not fired) AND histogram
+#     momentum ADVERSE to the trade direction AND the regime OR-gate's
+#     DAILY-computable leg (the 8>13>21 stack) AND entry permission (RAF
+#     ready+buy arrow OR HiLoElite buy arrow) ALREADY PRESENT at the bar;
+#     bearish mirror; NaN fail-closed.
+#   NOT ENCODED — the three HIGHER-TIMEFRAME regime legs (higher-TF RAF,
+#     higher-TF MomentumReversal arrow, higher-TF HolbLohb buy arrow,
+#     addendum 40a): the twins have NO completed-period higher-timeframe
+#     branch (ReadyAimFire / MomentumReversal / HolbLohb are
+#     DAILY-canonical only; HiLoElite's "> DAY" branch is explicitly
+#     skipped), and running DAILY-parameterized twins on sleeve-side weekly
+#     resamples would use the wrong parameter branch AND invent untested
+#     aggregation machinery — the originals' documented HTF look-ahead
+#     hazard. The regime read is an OR-gate, so omitting pending legs only
+#     makes the trigger STRICTER, never look-ahead. The completed-period
+#     causality pattern a future HTF build must follow exists in
+#     indicators/tos/_primitives.py (weekly_ema / tm_weekly_cadence) and
+#     QuantPivots. See header items 5-6.
+#   NOT ENCODED — the DAILY MomentumReversal / HolbLohb twins as regime
+#     stand-ins: the testimony (40a) names those legs HIGHER-TIMEFRAME, so
+#     a daily stand-in would be a FAKED leg, not a degraded one — they are
+#     not consumed at all.
+#   NOT ENCODED — "exit on signal fade" as a simulated exit: documented in
+#     exit_policy below (header item 8); the fade-predicate CANDIDATE
+#     features (histogram turn, arrow flip, squeeze fire) ride the score
+#     frame for the future exit study.
+#
+# The primary composition is the taught conjunction encoded as a SIGNED
+# INDICATOR FUNCTION: system_score = +1.0 inside compression with falling
+# histogram (adverse to long), a bull daily stack, and standing long
+# permission; -1.0 on the bearish mirror; 0.0 otherwise (incl. every NaN
+# input — fail-closed per 40a). The testimony publishes NO composite
+# magnitude, NO score bands, and NO component weights, so a weighted
+# composition would be an invented formula (LOCK-040 D6.1; the
+# tenx/monster_momo indicator-function precedent).
+#
+# OPERATOR-PENDING / OPERATOR-CONFIRM (encoded honestly, awaiting operator
+# numbers/acts; "encoded as X" below states what THIS etching does):
+#   1. expected_events_per_year below is a PLACEHOLDER copied from the
+#      sibling etchings (H3/squeeze_ultra.yaml / H3/true_momentum.yaml /
+#      H1/monster_momo.yaml / H2/tenx.yaml [20, 80]) — the testimony names
+#      no frequency. The operator sets the band before any campaign prereg;
+#      the gate annualizes by REALIZED events/yr (LOCK-027 section 3)
+#      regardless.
+#   2. Book confirmation (OPERATOR-CONFIRM): H2 (weekly) is PROPOSED — the
+#      testimony's structure menu (item 5: credit/debit spreads alongside
+#      long options) matches H2's structure profile ("weekly credit
+#      spreads, 10-20 DTE debit spreads"), the RAF-component sibling
+#      (raf_full) and the tenx daily-swing system live in H2, and a
+#      squeeze-anticipation entry resolves on the squeeze fire + momentum
+#      run, typically days-to-two-weeks. If the operator's holds ran
+#      through the full post-fire trend instead, H3 (position) is the
+#      defensible alternative — the compression-family sibling
+#      (Squeeze-Ultra) is rostered H3. Flagged AMBIGUOUS; the operator
+#      confirms the book at ratification (the tenx header-item-6 pattern).
+#   3. Compression level (OPERATOR-CONFIRM): "there are squeeze dots" is
+#      encoded as squeeze_type >= 1 (ANY ladder level — the parameterless
+#      reading; "didn't fire" = the dots are still on, a release being the
+#      transition to 0). The twin's own is_ideal uses the specific level
+#      squeeze_type == 2; requiring a specific level (2, or the tightest,
+#      3) is the flagged alternative — an operator call at ratification.
+#      The raw squeeze_type ladder rides the feature surface either way.
+#   4. Adverse-momentum reading (OPERATOR-CONFIRM): "the momentum is going
+#      down" is encoded as the histogram SLOPE (histogram <
+#      histogram[1] for the bull side; TOS paints the TTM histogram BY
+#      SLOPE — rising/falling color — which is what a chart-reading
+#      operator calls "going down"). The SIGN reading (histogram < 0 for
+#      the bull side) is the flagged alternative; the raw histogram column
+#      rides the feature surface so either reading is auditable. Bearish
+#      mirror uses the rising slope.
+#   5. HTF regime legs (OPERATOR-PENDING): the higher-TF RAF, higher-TF
+#      MomentumReversal arrow, and higher-TF HolbLohb buy arrow legs of
+#      the 40a OR-gate are NOT encoded (see LANES). Encoding them requires
+#      operator-chartered completed-period HTF twin branches (the
+#      weekly_ema / tm_weekly_cadence / QuantPivots causality pattern) —
+#      an operator act, never a silent look-ahead.
+#   6. HolbLohb "lohb arrow" reading (OPERATOR-CONFIRM): the operator
+#      wrote "lohb arrow" (add. 40 item 6) / "HolbLohb buy arrow" (40a) in
+#      the BULLISH context — interpreted as the HolbLohb BUY signal (the
+#      close-above-HOLB swing-failure arrow), per the task's map. Encoding
+#      awaits the HTF branch (item 5) regardless; the reading is flagged
+#      so ratification confirms buy-arrow (not the literal LOHB level).
+#   7. Arrow-presence convention (OPERATOR-CONFIRM): "Arrow already
+#      present at trigger" is encoded as the PARAMETERLESS carry-forward
+#      of the most recent signed arrow's direction (the tenx holb_dir
+#      precedent: presence names a direction, not a recency window — a
+#      window would be an un-sourced number). Same-bar-only presence is
+#      the flagged stricter alternative; a recency WINDOW is an operator
+#      number — the raw bars_since_raf_arrow / bars_since_hilo_arrow
+#      counters ride the feature surface so a cutoff can be applied
+#      downstream without re-encoding.
+#   8. Fade-exit predicate (OPERATOR-PENDING): "exit on signal fade" is
+#      documented in exit_policy below, NOT simulated. The fade predicate
+#      itself (which signal fading exits — histogram turn? arrow flip?
+#      squeeze fire? stack break?) is an operator ruling; the candidate
+#      features ride the score frame for the future exit study.
+#   9. RAF "ready and buy arrow" mapping (OPERATOR-CONFIRM): encoded per
+#      the raf_full-established sub-part reading (Ready = sc >= 1
+#      buy-side, arrow = major_buy == 1 or fire == +3; sell mirror), with
+#      the ready STATE evaluated AT the bar and the arrow carried per item
+#      7. Whether "ready" should mean sc == 1 exactly (pre-Aim only) or
+#      include the arrow's own fire==+3 form is confirmed at ratification;
+#      the raw raf_sc counter rides the feature surface.
+#  10. EMA-stack encoding (OPERATOR-CONFIRM): the 8>13>21 stack is encoded
+#      as EmaFibStack zone_8_13_21 bull_aligned/bear_aligned (the
+#      operator's 2026-06-09 preset; strict ladder INCLUDING close at the
+#      top/bottom — the task's interpretation-under-test). The testimony's
+#      bare inequality WITHOUT close is SqueezeUltra's own is_bullish —
+#      exposed as squeeze_is_bullish on the feature surface as the flagged
+#      alternative; the operator confirms which ladder at ratification.
+#  11. Trigger cadence (OPERATOR-CONFIRM): encoded as a LEVEL condition
+#      (state-based — the score holds on every bar where ALL taught
+#      conditions hold, the monster_momo scan convention; "Arrow already
+#      present at trigger" describes standing states at an entry bar). The
+#      one-shot-per-episode EDGE variant (fire only on the first
+#      qualifying bar of a compression episode) is the flagged alternative
+#      — an episode-start convention would itself need ruling. LOCK-031
+#      dedup applies either way.
+#  12. Short-side campaign chartering: the score is SIGNED per the
+#      testimony ("Both sides, daily charts."), but the v1 pre-registered
+#      scalar threshold below (>= 1) campaigns the LONG side only (the
+#      sibling long-only-v1 precedent). A short-side campaign (op "<=",
+#      threshold -1) is its own family prereg — an operator act.
+#  13. Structure seed-table numbers: the menu below is the testimony's own
+#      list (item 5: "long calls/puts, debit spreads/ credit spreads"),
+#      primary first. The concrete campaign delta/DTE numbers are operator
+#      seed-table calls; SystemSpec defines no delta/DTE fields (the
+#      EDGE-13/14/15 convention). OPERATOR-SETS.
+#  14. Conjunction vs decomposition (chartered-variant question, LOCK-034
+#      D2): the testimony teaches the arrows IN-CONJUNCTION ("would allow
+#      me to enter" — permission inside the entry), so they are encoded as
+#      part of the PRIMARY. A scan-alone-style decomposition (compression+
+#      momentum+regime as the primary; arrows demoted to standalone D2
+#      meta-labeler confirmation) is recorded here as a chartered-variant
+#      question for ratification — not encoded.
+#  15. Roster formalization: squeeze_anticipation appears in NO LOCK-034
+#      D1 book roster (the fixed rosters predate this testimony). The
+#      roster addition (a decision record citing LOCK-034) is
+#      operator-only; the catalog row shipped with this PR is marked
+#      testimony-sourced / roster-pending accordingly.
+#  16. The lock_manifest.txt SHA-256 pin for the etched copy
+#      (feature_registry/strategy_charter_v2/H2/squeeze_anticipation.yaml)
+#      is an operator-only write (LOCK-040 am-003) and is NOT part of this
+#      PR — tests/test_strategy_charter_drift.py flags the new etching
+#      (BY DESIGN, the tenx/monster_momo unpinned-etching precedent) until
+#      the operator ratifies and pins.
+#  17. No edge_backlog entry / campaign prereg in this PR (encoding only —
+#      queuing a campaign is an operator act; the research loop is
+#      HARD-PAUSED).
+
+system_id: squeeze_anticipation
+book: H2
+
+# OPERATOR-PENDING PLACEHOLDER (see header item 1): the testimony names no
+# frequency; band copied from the sibling etchings
+# (feature_registry/strategy_charter_v2/H3/squeeze_ultra.yaml /
+# H3/true_momentum.yaml / H1/monster_momo.yaml / H2/tenx.yaml) as scaffold
+# only. The gate annualizes by the REALIZED events/yr (LOCK-027 §3); the
+# campaign measures the actual count.
+expected_events_per_year: [20, 80]
+
+# Universe BY POLICY (SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10): the
+# constitutional research universe — chain-bearing per the strikes coverage
+# manifest (LOCK-048 D2) AND liquid_priced (Charter §6.1), resolved to
+# concrete tickers as-of each campaign's discovery-window end by the
+# campaign runner (never inside the sleeves layer). The testimony names no
+# universe. Pinned by tests/sleeves/H2/test_squeeze_anticipation_spec.py.
+universe_policy: liquid_chain
+
+dataset: system:squeeze_anticipation
+trigger_column: system_score
+trigger_op: ">="
+# Pre-registered SCALAR threshold — the taught conjunction is a signed
+# boolean, so the score is its signed indicator function and 1 is the
+# indicator function's own value, NOT a tuned threshold (LOCK-040 D6.1: no
+# score bands exist in the testimony, so there is no grid to pre-register;
+# inventing intermediate cells would be LLM-chosen numbers). Realized
+# scores are exactly {-1.0, 0.0, 1.0}; ">= 1" selects every LONG
+# anticipation day and nothing else — the -1 bearish mirror is encoded per
+# the testimony but its campaign is a separate operator prereg (header item
+# 12). n_study = 1. Reachability by construction: an uptrend into a tight
+# consolidation — squeeze forming, histogram decaying while the 8>13>21
+# stack stays bull, the RAF buy-side ready counter armed with a buy arrow
+# on the wobble turn-up — scores 1.0 while the dots are still on; the
+# breakout (squeeze fire) closes the window — pinned by the mandatory
+# constructive fixture in
+# tests/sleeves/H2/test_squeeze_anticipation_components.py.
+trigger_threshold: 1
+
+# Structure menu, primary first (one structure per campaign) — the
+# testimony's OWN list (item 5: "long calls/puts, debit spreads/ credit
+# spreads"). The PRIMARY is long_call (the long-trigger expression; wired
+# engine); long_put documents the bearish-mirror expression for the
+# operator-pending short-side family (header item 12); the four vertical
+# forms document the taught spread menu (debit and credit, both sides) for
+# operator seed-table calls. Delta/DTE numbers are OPERATOR-SETS (header
+# item 13).
+structures:
+  - long_call
+  - long_put
+  - debit_vertical
+  - put_debit_vertical
+  - put_credit_vertical
+  - call_credit_vertical
+
+exit_policy: |
+  Taught rule (testimony item 5, verbatim): "exit on signal fade." The fade
+  PREDICATE is OPERATOR-PENDING (header item 8) — the testimony does not
+  say which signal's fading exits (candidates, all exposed as score-frame
+  features for the future exit study: the histogram turning back toward the
+  trade — hist_falling/hist_rising flip; the permission arrow flipping —
+  raf_arrow/hilo_arrow and the carried raf_arrow_dir/hilo_arrow_dir; the
+  squeeze firing — squeeze_released; the stack breaking —
+  regime_bull/regime_bear/ema_stack_state). HONEST NOTE (sleeves/_spec.py
+  exit-policy honesty note): the v1 campaign uses the wired sim's built-in
+  hold/exit semantics (settlement/stop-fill of the structure engine); the
+  fade exit belongs to the future trader-agent layer (LOCK-034 D6) and is
+  NOT simulated by the campaign — it is documented here for the reader and
+  the future trader agent.
+
+mechanism_required: true
+mechanism: |
+  Compression-discount anticipation: inside a volatility squeeze the market
+  has not yet priced the directional resolution, and the operator's taught
+  entry buys the pullback INSIDE the coil — regime aligned (the stack), the
+  momentum histogram still leaning AGAINST the trade (the discount: entry
+  before the crowd's confirmation), and a bottoming/turn signal already on
+  the tape (the RAF ready+buy arrow or HiLoElite arrow — swing/oscillator
+  machinery that fires at the wobble turn). The edge, if real, is paid by
+  confirmation-waiters who buy the squeeze FIRE (after the histogram flips
+  and the range expands, at worse prices) and by chop-faders who short the
+  coil's lower wobble exactly when regime + turn-signal agree against
+  them. Entering while momentum still points the wrong way is
+  psychologically hard, which is why the discount persists and is not
+  self-extinguishing on discovery. The anticipation window is
+  structurally bounded: the squeeze release ends it (the trade either
+  resolves with the fire or fades). Falsifiable: across >= 30 triggered
+  events, post-cost mean P&L of the pre-registered structure <= 0, or
+  returns indistinguishable from unconditioned same-structure entries,
+  falsifies the edge.

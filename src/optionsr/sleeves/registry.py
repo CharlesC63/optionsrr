@@ -157,6 +157,26 @@ def _tenx_score_frame(
     return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
 
 
+def _squeeze_anticipation_score_frame(
+    ticker: str,
+    *,
+    start: dt.date,
+    end: dt.date,
+    bars_loader: Callable[..., Any] | None = None,
+) -> Any:
+    """Lazy shim for the H2 squeeze-anticipation score (encoding 2026-08-07;
+    operator testimony — PROGRESS SESSION-26 addenda 40/40a; book H2 is an
+    OPERATOR-CONFIRM proposal, spec header item 2).
+
+    Same convention as the Squeeze-Ultra shim above: the per-call import
+    keeps the registry import light; the registration itself remains the
+    explicit literal entry below.
+    """
+    from optionsr.sleeves.H2.squeeze_anticipation.primary_model import score_frame
+
+    return score_frame(ticker, start=start, end=end, bars_loader=bars_loader)
+
+
 # EXPLICIT literal registrations ONLY (fixed-roster discipline, LOCK-034 D1).
 # Each system PR adds one entry pointing at its score function.
 SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
@@ -166,6 +186,7 @@ SYSTEM_SCORES: dict[str, ScoreFrameFn] = {
     "true_momentum": _true_momentum_score_frame,  # H3 (TrueMomentum encoding 2026-08-01)
     "monster_momo": _monster_momo_score_frame,  # H1 (monster_momo encoding 2026-08-02)
     "tenx": _tenx_score_frame,  # H2 (tenx 2026-08-02, RULING 2 — add. 11; third-bar amendment 2026-08-04 — add. 17 item 8)
+    "squeeze_anticipation": _squeeze_anticipation_score_frame,  # H2 proposed (system #8, testimony 2026-08-07 — add. 40/40a; roster addition operator-pending)
 }
 
 
