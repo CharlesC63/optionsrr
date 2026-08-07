@@ -14075,3 +14075,47 @@ five. Blanks: sample_target, universes, windows (must avoid the open
 strikes gap until Path A lands), three edge_ids, monster_momo deltas,
 tenx seeds/book/roster row. Drafts bind nothing; the dispatcher
 commits real preregs FIRST at campaign time.
+
+### SESSION-26 addendum 39 — ARMY-FIX PACKAGE MERGED (2026-08-07 ~00:45 ET) + 21-file download NOT FOUND
+
+**Fix package merged** (research/army-fix-package, 5 commits FF at
+a70f86d; dual adversarial MERGE, zero blocking; 14 files +2,313/−64;
+post-merge key suites 69 passed):
+- F9: CREDIT_HALT test isolation (the 20 marker-leak failures now pass
+  with the marker present).
+- F2: dry-guard stalled-attempt memory + army cooldown — SHIPPED
+  INACTIVE (config/dry_guard.yaml keys commented out; byte-identical
+  behavior test-pinned until the operator sets N/T by ordinary PR; the
+  packet's worked example — N=2 would have parked the third 08-06
+  tick — documented in config comments, not enacted).
+- F4: inventory-cache staleness rebuild (registry-stamp fact
+  comparison) — first armed tick surfaces the dv3/hv alpha columns.
+- F3: submission contract stated in the quant prompt (drift-test-pinned
+  to validator constants, single-sourced), occupancy map exposed at
+  consult time via the validator's own code path, and the ALWAYS-ON $0
+  reachability precheck: all-cells-fenced -> SKIPPED_NO_SURFACE ledger
+  row naming the fence, army never spawns.
+- F6: scripts/research/run_backlog_campaign.py — the generalized D3.4
+  executor: any admitted backlog edge (11/12 GEN resolve verbatim;
+  curated EDGE-NN supported), prereg-first, fail-closed on unknown ids
+  + open gaps, CHARGES A TRIAL (operator-run only, key-unset contract).
+  Known limits (operator notes): GEN-hv5-overshoot-vrp lacks its
+  backlog block (fail-closes; needs operator backfill); per-leg
+  delta/DTE overrides ride original preregs, not the registry — edges
+  with overrides dispatch via the prereg-based driver pattern.
+- Reviewer note CORRECTED in this record: the condor-dispatch hazard
+  note cited the 37-220x defect as OPEN — it is FIXED (ccc381f +
+  46067ea, CLAUDE.md C4 applied 2026-08-06); condor-structure edges
+  are dispatchable on the current cost model.
+- Repro reviewer's clean-tree full suite: 5,464 passed / 0 failed.
+
+**Retest record evidence committed** (581b72e — cemetery row 19,
+campaign artifact, memos, shadow days 3-5 runtime evidence, live
+ledger ticks).
+
+**Path A stall:** operator downloaded the 21 ORATS files but they are
+NOT on this machine — archive dirs untouched since June (stub
+20240801.zip byte-identical at 1,944,367), no ~/Downloads hits, no
+iCloud placeholders. Awaiting the operator's download-location answer
+(browser download manager / Cyberduck transfers / other-device iCloud
+sync). Path B (ratified-holes amendment) stands ready as fallback.
