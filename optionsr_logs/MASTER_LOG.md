@@ -2262,3 +2262,11 @@ unmined: 1/6 systems campaigned, meta-labeler unwired, width axis $0;
 gate-survived ZERO fund-wide but P(0|8)=58% — weights space-wrong +
 bar-miscalibrated over no-edge; D4.5 INPUT only). Fix package (8 items)
 queued for operator ratification; no refuel before cadence+dry-guard.
+
+**SESSION-26 (handoff, 08-07 13:50 ET):** context-limit transition;
+handoff file committed (SESSION-26_HANDOFF_2026-08-07.md). Live:
+EDGE-13 dispatch (windows ruled R10-compliant; system datasets
+registered = P0(a) done). State: lake complete (dv3 + strikes heal),
+loop CREDIT_HALTed on daily cadence with fixed harness, 7 systems
+encoded (#8 unpinned), clock 6/10, route day Thu 8/13. Next: EDGE-13
+verdict -> P0 remainder -> operator trio -> system campaigns.
