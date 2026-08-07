@@ -11,6 +11,7 @@ this PR's hunks stay disjoint from the open board/promote PRs.
 from __future__ import annotations
 
 import importlib.util
+import sys
 import types
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,36 @@ def _load() -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(autouse=True)
+def _isolate_credit_halt_marker(monkeypatch, tmp_path: Path) -> None:
+    """Point the credit-halt marker paths at guaranteed-absent tmp paths.
+
+    HERMETICITY (the test_run_loop_cycle.py `_KILL_FILE` fixture pattern):
+    `_CREDIT_HALT = _RESEARCH_DIR / "CREDIT_HALT"` in the script under test
+    resolves against the REAL repo, and main() consults it BEFORE the
+    armed/disarmed preflight — so while the operator's live marker stands
+    (2026-08-06 vendor credit death) every driver here, including the two
+    DISARMED ones `_arm()` never touches, bails at "credit-halt marker
+    present". Redirect the READ path, plus the WRITE paths
+    (`_handle_credit_exhausted` writes marker + notice) so no test can ever
+    write the REAL operator-cleared-only marker. PATH only, never semantics:
+    the credit-halt contract is covered against explicit tmp markers in
+    tests/scripts/test_credit_halt_preflight.py. Deliberately NOT an env
+    override — an env var that can move the marker is a halt-bypass vector.
+    """
+    real_load = _load
+
+    def _load_with_absent_credit_marker() -> ModuleType:
+        mod = real_load()
+        mod._CREDIT_HALT = tmp_path / "absent" / "CREDIT_HALT"  # type: ignore[attr-defined]
+        mod._CREDIT_HALT_NOTICE = (  # type: ignore[attr-defined]
+            tmp_path / "absent" / "CREDIT_HALT_NOTICE.md"
+        )
+        return mod
+
+    monkeypatch.setattr(sys.modules[__name__], "_load", _load_with_absent_credit_marker)
 
 
 @dataclass

@@ -88,6 +88,24 @@ def _pin_dry_guard_to_run(monkeypatch, tmp_path: Path) -> None:
         # can move the kill-file path is a pause-bypass vector, and the pause is
         # ratified.
         mod._KILL_FILE = tmp_path / "absent" / "KILL"  # type: ignore[attr-defined]
+        # Same hermeticity hole for the Anthropic credit-halt marker
+        # (`_CREDIT_HALT = _RESEARCH_DIR / "CREDIT_HALT"`): main() consults it
+        # BEFORE the armed/disarmed preflight, so while the operator's real
+        # marker stands (2026-08-06 vendor credit death) every driver here
+        # bails at "credit-halt marker present" — 20 failures with nothing to
+        # do with the behaviour under test. Point the READ path at a
+        # guaranteed-absent tmp path, and the WRITE paths (marker + notice,
+        # `_handle_credit_exhausted`) at tmp too so no future test can ever
+        # write the REAL operator-cleared-only marker (the tests/conftest.py
+        # ledger-isolation lesson). PATH only, never semantics: the credit-halt
+        # contract is covered against explicit tmp markers in
+        # tests/scripts/test_credit_halt_preflight.py. Deliberately NOT an env
+        # override — an env var that can move the marker is a halt-bypass
+        # vector, and the marker is operator-owned.
+        mod._CREDIT_HALT = tmp_path / "absent" / "CREDIT_HALT"  # type: ignore[attr-defined]
+        mod._CREDIT_HALT_NOTICE = (  # type: ignore[attr-defined]
+            tmp_path / "absent" / "CREDIT_HALT_NOTICE.md"
+        )
         return mod
 
     monkeypatch.setattr(sys.modules[__name__], "_load", _load_with_run_guard)
