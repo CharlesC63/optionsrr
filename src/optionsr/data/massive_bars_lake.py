@@ -250,6 +250,7 @@ def _splits_for(table: pd.DataFrame) -> dict[str, list[tuple[pd.Timestamp, float
         return out
     tickers = table["ticker"].astype(str).str.upper().to_numpy()[keep]
     ex_dates = pd.DatetimeIndex(pd.to_datetime(table["ex_date"])).normalize()[keep]
+    _require_ex_dates(ex_dates, kind="splits")
     for tk, ex, r in zip(tickers, ex_dates, ratio[keep], strict=True):
         out.setdefault(tk, []).append((ex, float(r)))
     return out
@@ -258,27 +259,47 @@ def _splits_for(table: pd.DataFrame) -> dict[str, list[tuple[pd.Timestamp, float
 def _dividends_for(table: pd.DataFrame) -> dict[str, list[tuple[pd.Timestamp, float]]]:
     """Per-ticker ``[(ex_date, cash), ...]`` dividend map (row order preserved).
 
-    Vectorized twin of :func:`_splits_for`. Fidelity notes: ``cash <= 0``
-    rows drop (the row loop's filter); a NaN ``cash_amount`` is KEPT — on the
-    production float64 column the row loop kept NaN too (``nan or 0.0`` is
-    ``nan``, and ``nan <= 0`` is False), and ``_adjust_one_ticker`` skips it
-    downstream with a warning. (A Python ``None`` in an object-dtype column
-    — impossible after a parquet round-trip — was previously coerced to 0.0
-    and dropped; it now folds into the NaN-kept path, which adjusts
-    identically: the row contributes no factor either way.)
+    Vectorized twin of :func:`_splits_for`. ``cash > 0`` is the keep filter:
+    non-positive AND non-finite cash rows drop. Dropping NaN is the review-
+    directed STRICTER-ONLY deviation from the old row loop (which kept a NaN
+    and — the reviewers proved — would have APPLIED the realized ex-day
+    ratio as the factor in ``_adjust_one_ticker``'s large-dividend branch, a
+    spurious adjustment on gate-scored bars). Unreachable on the production
+    table either way: the ingest writer coerces nulls and DIVIDENDS_SCHEMA
+    pins float64 — this guard exists so a future ingest change cannot make
+    it reachable. A null ``ex_date`` on a kept row fails LOUD (the old loop
+    crashed there; the contract is preserved deliberately, not accidentally).
     """
     out: dict[str, list[tuple[pd.Timestamp, float]]] = {}
     if table.empty or "cash_amount" not in table.columns:
         return out
     cash = pd.to_numeric(table["cash_amount"], errors="coerce").to_numpy(dtype=float)
-    keep = ~(cash <= 0)  # NaN compares False -> kept (see docstring)
+    keep = cash > 0  # NaN compares False -> dropped (stricter-only; see docstring)
     if not keep.any():
         return out
     tickers = table["ticker"].astype(str).str.upper().to_numpy()[keep]
     ex_dates = pd.DatetimeIndex(pd.to_datetime(table["ex_date"])).normalize()[keep]
+    _require_ex_dates(ex_dates, kind="dividends")
     for tk, ex, c in zip(tickers, ex_dates, cash[keep], strict=True):
         out.setdefault(tk, []).append((ex, float(c)))
     return out
+
+
+def _require_ex_dates(ex_dates: pd.DatetimeIndex, *, kind: str) -> None:
+    """Fail LOUD on a null ``ex_date`` in a kept corp-actions row.
+
+    The pre-vectorization row loop crashed on null ex-dates (accidentally);
+    the vectorized path would otherwise emit a silent NaT no-op entry. A
+    corrupted reference table must stop the loader, not quietly under-adjust
+    gate-scored bars (review finding, 2026-08-07).
+    """
+    n_null = int(ex_dates.isna().sum())
+    if n_null:
+        raise ValueError(
+            f"massive_bars_lake: {n_null} {kind} row(s) with a null ex_date in the "
+            f"corpactions reference table — refusing to build adjustment maps from "
+            f"a corrupted table (fail-loud contract)"
+        )
 
 
 #: Parsed corp-actions maps, cached per (kind, lake_uri) for process lifetime.

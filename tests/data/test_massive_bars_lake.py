@@ -628,8 +628,11 @@ def test_corpactions_map_builders_pin_reference_semantics() -> None:
         "IWM": [(pd.Timestamp("2024-04-10"), 2.25)],
     }
 
-    # NaN cash is KEPT (downstream skip, not builder drop) — float-column
-    # fidelity with the pre-vectorization loop.
+    # NaN cash is DROPPED — the review-directed STRICTER-ONLY deviation from
+    # the old row loop, which kept NaN and (reviewer-proven) would have
+    # applied the realized ex-day ratio as a spurious factor in
+    # _adjust_one_ticker's large-dividend branch. Unreachable on the
+    # schema-typed production table; the guard is future-proofing.
     nan_div = pd.DataFrame(
         {
             "ticker": ["DIA"],
@@ -637,11 +640,29 @@ def test_corpactions_map_builders_pin_reference_semantics() -> None:
             "cash_amount": [float("nan")],
         }
     )
-    nmap = _dividends_for(nan_div)
-    assert list(nmap) == ["DIA"]
-    ts, cash = nmap["DIA"][0]
-    assert ts == pd.Timestamp("2024-05-10")
-    assert cash != cash  # NaN
+    assert _dividends_for(nan_div) == {}
+
+    # A null ex_date on a KEPT row fails LOUD (the old loop crashed there;
+    # the fail-loud contract is preserved deliberately): a corrupted
+    # reference table must stop the loader, never silently under-adjust.
+    bad_div = pd.DataFrame(
+        {
+            "ticker": ["SPY"],
+            "ex_date": [pd.NaT],
+            "cash_amount": [1.0],
+        }
+    )
+    with pytest.raises(ValueError, match="null ex_date"):
+        _dividends_for(bad_div)
+    bad_split = pd.DataFrame(
+        {
+            "ticker": ["SPY"],
+            "ex_date": [pd.NaT],
+            "ratio": [2.0],
+        }
+    )
+    with pytest.raises(ValueError, match="null ex_date"):
+        _splits_for(bad_split)
 
     # Empty tables -> empty maps.
     assert _splits_for(pd.DataFrame()) == {}
