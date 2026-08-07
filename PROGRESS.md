@@ -14154,3 +14154,19 @@ are existing verified twins (SqueezeUltra, ReadyAimFire, HiLoElite,
 EmaFibStack, MomentumReversal, HolbLohb). HTF caution: any weekly
 context must use COMPLETED weeks only (the originals' documented
 look-ahead hazard). Encoding ceremony launched as system #8.
+
+### SESSION-26 addendum 40a — TESTIMONY AMENDMENT (2026-08-07 ~02:35 ET)
+
+Operator corrected the system-#8 regime-read interpretation (verbatim):
+"the bullish regime read (any of: 8>13>21 stack / higher-timeframe RAF
+/higher timer frame MomentumReversal arrow /higher time frame HolbLohb
+buy arrow), and the RAF ready+buy or HiLo Elite arrow already present.
+Bearish mirror. NaN"
+
+SUPERSEDES the addendum-40 interpretation on one point: the
+MomentumReversal and HolbLohb regime legs are HIGHER-TIMEFRAME (like
+the RAF leg), NOT daily. The EMA 8>13>21 stack remains stated without
+an HTF qualifier (daily). Consequence: all three HTF arrow legs require
+completed-period causality; the always-daily regime leg is the EMA
+stack. Encoding workflow stopped and relaunched with the corrected
+testimony.
