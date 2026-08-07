@@ -343,3 +343,62 @@ class TestUniversePolicyResolution:
             runner._expand_universe_policy(
                 runner._resolve_spec(_hyp("EDGE-13-squeeze-ultra-system"))
             )
+
+
+# --- P0 review fix: BLOCKED_OPERATOR must block at the RUNNER, not only ------
+# --- upstream (dual-review blocking finding, 2026-08-07) ---------------------
+
+
+def test_blocked_operator_seed_blocks_at_the_runner_never_prices(tmp_path: Path) -> None:
+    """The runner is the LAST line: a BLOCKED_OPERATOR seed reaching
+    ``run()`` directly (bypassing next_candidate_edge and the dispatcher)
+    must produce a blocked disposition, never a priced campaign on frozen
+    default deltas/DTE — the exact 'permanent trial on an untaught variant'
+    hazard (D2 audit C2c/d) the readiness exists to prevent."""
+    from optionsr.agents.research.edge_backlog import BLOCKED_OPERATOR, spec_for
+    from optionsr.agents.research.hypothesis import spec_to_params
+
+    spec = spec_for("EDGE-17-monster-momo-system")
+    assert spec is not None
+
+    priced: list[int] = []
+
+    def _tripwire_sim(triggers: pd.DataFrame, **_kwargs: object):
+        priced.append(len(triggers))
+        raise AssertionError("a BLOCKED_OPERATOR edge must never reach a sim")
+
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        system_loader=lambda _t, _d, *, start, end: _score_frame([("2023-02-01", 1.0)]),
+        chain_loader=lambda _t, _d: None,
+        underlying_loader=lambda _t, _d: None,
+        dv_sim=_tripwire_sim,
+        artifact_dir=tmp_path / "art",
+    )
+    # Production-shaped params (the dispatcher builds them via spec_to_params),
+    # so the seed/params reconciliation passes and the disposition is reached.
+    hyp = _hyp("EDGE-17-monster-momo-system", spec_to_params(spec))
+    result = runner.run(hyp, regime_conditioning=False)
+
+    assert result.status == BLOCKED_OPERATOR
+    assert "OPERATOR-SETS" in result.blocked_reason
+    assert priced == []  # nothing was ever handed to a sim
+
+
+def test_seed_entry_timing_divergence_fails_loud() -> None:
+    """PR #313 B2 shape, extended to the fill convention (review finding):
+    on a curated seed edge the runner prices the SEED's entry_timing while
+    the prereg renders from params — divergence would commit a prereg that
+    misstates the fill convention, so it refuses instead (identity passes;
+    the dispatcher's spec_to_params path is identity by construction)."""
+    from optionsr.agents.research.campaign_runner import EntryTimingPreregDivergenceError
+
+    runner = EdgeCampaignRunner(discovery_window=_DISC, oos_window=_OOS)
+    # Bare params on a same_close seed: prereg would render the default t+1
+    # while the runner fills at the seed's ruled same-close -> loud refusal.
+    with pytest.raises(EntryTimingPreregDivergenceError) as excinfo:
+        runner._resolve_spec(_hyp("EDGE-17-monster-momo-system"))
+    message = str(excinfo.value)
+    assert "same_close" in message
+    assert "t+1" in message

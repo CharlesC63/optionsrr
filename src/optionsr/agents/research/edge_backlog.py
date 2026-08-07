@@ -608,10 +608,14 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
                 "§2): DTE mechanism for the ruled [45, 21] grid (separate "
                 "preregistered cells vs an engine DTE axis — D2 audit P0-5) "
                 "and the numeric DTE seed; sample_target; universe/width "
-                "policy (P0-7); campaign windows. Ruled already: grid [75, 95], "
-                "D70, structure long_call, events band DEFER-TO-REALIZED. "
-                "Unblock = operator sets the blanks and flips readiness by "
-                "ordinary PR."
+                "policy (P0-7; universe_policy=liquid_chain here is the "
+                "PROPOSED default and becomes the registered policy on unblock "
+                "unless changed); campaign windows. Sitting-ruled (addendum 29 "
+                "round 3): events band DEFER-TO-REALIZED, DTE grid [45, 21]. "
+                "Etched+pinned (22441f93, operator-ratified re-pin): grid "
+                "[75, 95] (the study's own band bounds), D70 (slide 123), "
+                "structure long_call. Unblock = operator sets the blanks and "
+                "flips readiness by ordinary PR."
             ),
         ),
         EdgeSpec(
@@ -670,7 +674,10 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
                 "days' is a HOLD band — the calendar-DTE translation is the "
                 "operator's); sample_target; universe/width policy (the ruled "
                 "band sits OUTSIDE the econ screen's viable Q1 x 21-35 DTE "
-                "pocket — D2 audit C7 flags the collision); campaign windows; "
+                "pocket — D2 audit C7 flags the collision; "
+                "universe_policy=liquid_chain here is the PROPOSED default and "
+                "becomes the registered policy on unblock unless changed); "
+                "campaign windows; "
                 "R9 same-close reconciliation (P0-5). Ruled already: scan-alone "
                 "trigger >= 1, structure debit_vertical, close-of-trigger-day "
                 "fill, events band DEFER-TO-REALIZED. Unblock = operator sets "
@@ -725,9 +732,11 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
                 "delta 70' — the etching seed section PROPOSES 0.70, operator "
                 "confirms); DTE (the deck pins DTE by the expected-move rule, "
                 "not a number); events band (etched [20,80] is an explicit "
-                "placeholder); sample_target; universe/width policy; campaign "
-                "windows. Unblock = operator sets the blanks and flips "
-                "readiness by ordinary PR."
+                "placeholder); sample_target; universe/width policy "
+                "(universe_policy=liquid_chain here is the PROPOSED default "
+                "and becomes the registered policy on unblock unless "
+                "changed); campaign windows. Unblock = operator sets the "
+                "blanks and flips readiness by ordinary PR."
             ),
         ),
         EdgeSpec(

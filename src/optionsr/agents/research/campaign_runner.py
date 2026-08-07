@@ -46,8 +46,10 @@ from optionsr.agents.research.data_gate import (
 from optionsr.agents.research.edge_backlog import (
     BLOCKED_DATA,
     BLOCKED_ENGINE,
+    BLOCKED_OPERATOR,
     DEALER_FLOW,
     ENTRY_TIMING_SAME_CLOSE,
+    ENTRY_TIMING_T_PLUS_1,
     EdgeSpec,
     effective_readiness,
     spec_for,
@@ -91,6 +93,20 @@ _DEFAULT_ARTIFACT_DIR = Path("optionsr_logs") / "research" / "artifacts"
 # shift. A future intraday / real-time dataset whose trigger is actionable
 # same-session lists here to opt OUT (t+0); none exists yet.
 _EOD_ENTRY_SHIFT_EXEMPT: frozenset[str] = frozenset()
+
+
+class EntryTimingPreregDivergenceError(ValueError):
+    """Seed/params fill-convention divergence on a curated seed edge.
+
+    The PR #313 B2 shape extended to ``entry_timing`` (P0 review finding,
+    2026-08-07): the prereg's ``## Params`` block renders from
+    ``hypothesis.params`` while a curated seed edge prices the SEED spec's
+    declared fill timing, so any divergence would commit a pre-registration
+    that misstates when the campaign actually fills. Identity passes (params
+    omitting the key declare the default t+1); divergence fails LOUD naming
+    both values. The dispatcher's ``spec_to_params`` path is identity by
+    construction.
+    """
 
 
 class HMaxPreregDivergenceError(ValueError):
@@ -921,7 +937,9 @@ class EdgeCampaignRunner:
     def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
         spec = spec_for(hypothesis.edge_id)
         if spec is not None:
-            return self._reconcile_seed_h_max(spec, hypothesis)
+            return self._reconcile_seed_entry_timing(
+                self._reconcile_seed_h_max(spec, hypothesis), hypothesis
+            )
         # The agent may propose an edge not in the seed table; build a spec from
         # its params (defaults to a blocked-on-engine structure if unparseable).
         p = hypothesis.params
@@ -1027,6 +1045,29 @@ class EdgeCampaignRunner:
             "in both, or in neither, and re-propose."
         )
 
+    @staticmethod
+    def _reconcile_seed_entry_timing(spec: EdgeSpec, hypothesis: Hypothesis) -> EdgeSpec:
+        """The B2 reconciliation for the fill convention (P0 review finding).
+
+        The prereg renders ``entry_timing`` from ``hypothesis.params`` (only
+        when declared — the default t+1 is omitted for byte-identity) while a
+        curated seed edge fills at the SEED spec's declared timing. Identity
+        passes; divergence raises :class:`EntryTimingPreregDivergenceError`
+        naming both values — never a silent overlay in either direction.
+        """
+        declared = str(hypothesis.params.get("entry_timing", ENTRY_TIMING_T_PLUS_1))
+        if declared == spec.entry_timing:
+            return spec
+        raise EntryTimingPreregDivergenceError(
+            f"{hypothesis.edge_id}: hypothesis.params declares "
+            f"entry_timing={declared!r} but the curated seed spec carries "
+            f"entry_timing={spec.entry_timing!r}. The prereg renders the params "
+            "value while the campaign fills at the seed spec's declared timing, "
+            "so running would commit a pre-registration that misstates the fill "
+            "convention (the PR #313 B2 shape). Declare the same value in both "
+            "(spec_to_params does this by construction) and re-propose."
+        )
+
     def _blocked_reason(self, spec: EdgeSpec) -> tuple[str, str] | None:
         """Return ``(status, reason)`` if the edge cannot be tested, else None.
 
@@ -1043,6 +1084,16 @@ class EdgeCampaignRunner:
         explicit registration reason, never a crash).
         """
         readiness = effective_readiness(spec)
+        # P0 review fix (dual-review blocking finding, 2026-08-07): the runner
+        # is the LAST enforcement line for an operator-pending seed. Without
+        # this branch a BLOCKED_OPERATOR edge reaching run() directly would
+        # fall through every check below and price a campaign on the sims'
+        # frozen defaults — the untaught-variant trial (D2 audit C2c/d) the
+        # readiness exists to prevent. The upstream refusals
+        # (next_candidate_edge, run_backlog_campaign.resolve_edge_spec) remain;
+        # this makes the block mechanism at every layer.
+        if readiness == BLOCKED_OPERATOR:
+            return (BLOCKED_OPERATOR, spec.blocked_reason)
         if readiness == BLOCKED_ENGINE or spec.structure not in _STRUCTURES_WITH_ENGINE:
             if spec.structure in _STRUCTURES_WITH_ENGINE and spec.dataset.startswith(
                 SYSTEM_DATASET_PREFIX
