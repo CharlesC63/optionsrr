@@ -14280,3 +14280,30 @@ embargo** — discovery_end pulled to 2024-04-27 (65d before the recorded
 OOS start), OOS kept exactly as recorded (2024-07-01..2025-06-30).
 Strictly conservative deviation, honoring the anti-leakage repair;
 recorded here as the window basis for the re-dispatch.
+
+### SESSION-26 addendum 45 — MAC MINI MIGRATION PLAN (proposal; NOTHING MOVED) (2026-08-07 ~18:15 ET)
+
+OPERATOR DIRECTIVE (verbatim): "I also want to start moving this project to
+the mac mini and I have a 4tb sandisk to upload the data so we dont have to
+deal with icloud issues anymore. please propose a plan."
+
+Plan authored as optionsr_logs/memos/MAC_MINI_MIGRATION_PLAN_2026-08-07.md
+(the REPO_REORG_PLAN precedent: proposal only, operator approves phases).
+Planning inventory findings: (1) laptop data volume at 95% (859/926 GiB,
+46 GiB free); (2) the mini is ALREADY on the same iCloud account with
+Desktop & Documents sync ON ("Desktop - Charles's Mac mini" folder visible
+on the laptop Desktop) — moving without addressing it recreates the failure
+mode, so it is a first-class decision (D4); (3) ORATS bulk confirmed at
+~/Desktop/ORATS_Historical_Bulk (~181.5 GB / 4,903 zips per BUCKET_STUDY
+M1.0; du walks time out through iCloud — itself a symptom). Plan shape:
+SanDisk 4TB reformatted APFS as the mini's PERMANENT resident data drive
+(archive + staging + first-ever backups of the statistical record); repo
+clones from GitHub to ~/optionsrr (outside all synced/TCC-gated dirs);
+untracked optionsr_logs state moves by rsync snapshot + cutover delta, never
+re-derived; venv rebuilt to the prereg repro pins (py 3.12.12 / numpy 1.26.4
+/ pandas 2.3.3 / scipy 1.17.1). Hard constraints: shadow clock 7/10 with
+route day Thu 8/13 → recommended cutover AFTER route day (Fri 8/15+); no
+split-brain (laptop bootout before mini bootstrap, ever); EDGE-13 campaign +
+P0 merge complete before wind-down. Six operator decisions queued (timing,
+shortname, drive role, mini iCloud, encryption, laptop end-state). This plan
+SUPERSEDES the task-#6 ".venv.nosync + repo relocation" items.
