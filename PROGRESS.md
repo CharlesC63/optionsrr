@@ -14307,3 +14307,76 @@ split-brain (laptop bootout before mini bootstrap, ever); EDGE-13 campaign +
 P0 merge complete before wind-down. Six operator decisions queued (timing,
 shortname, drive role, mini iCloud, encryption, laptop end-state). This plan
 SUPERSEDES the task-#6 ".venv.nosync + repo relocation" items.
+
+### SESSION-26 addendum 46 — P0 FIX PACKAGE (b)-(f) MERGED (task #18 session builds complete) (2026-08-07 ~19:20 ET)
+
+research/p0-fix-package FF-merged at 26ea09c (c7448e7 build + 26ea09c
+review-fix; 18 files, +1,146/-77). Full ceremony: worktree, failing-first
+(13 new tests captured red pre-implementation), dual adversarial review
+(doctrine + engineering lenses, ~267k tokens), fix cycle, independent
+re-verification, dual-green merge.
+
+THE PACKAGE: (b) EDGE-15 seed realigned to the RULED deck template
+short D50 / long D30 @ 21 [15,30] (addenda 10/11 transcription; leg
+semantics verified against the pcv sim — short_delta picks the SOLD leg).
+(c) long_call/long_put/put_debit/call_credit sims joined the
+None-defaulting expiry-policy convention; the runner forwards target_dte*
+on the shared branch (closes the "follow-up PR" the runner comment named;
+TM/tenx no longer silently price ~35 DTE). (d) entry_timing declaration
+channel: 't+1' default / 'same_close' requiring an operator-ruling
+citation, forbidden on generated edges, honored explicitly in _price
+(shift=0), emitted into prereg params conditionally — monster_momo's
+ruled close-of-trigger-day fill is now executable and prereg-visible; the
+R9-vs-ruling reconciliation itself stays an operator item (P0-5).
+(e) system:* fail-closed at the roles registry (prefix rule: system_score
+sole alpha candidate, all other columns conditioner, future systems
+included; standalone_alpha_rejection funnels through role_for) + EdgeSpec
+refuses a system: dataset with a non-system_score trigger at construction.
+(f) EDGE-16/17/18 seeds (true_momentum / monster_momo / tenx) under the
+new BLOCKED_OPERATOR readiness — a HARD static block effective_readiness
+never upgrades; every OPERATOR-SETS blank named verbatim in blocked_detail;
+zero LLM-chosen numbers (reviewer numbers-audit: every literal traced to
+its ruling/etching/pre-existing default, including the 0.70 deck-pinned-vs-
+proposed distinction — EDGE-16 carries it, EDGE-18 deliberately does not).
+
+REVIEW CYCLE: both reviewers independently returned FIX on the SAME
+blocking finding — _blocked_reason had no BLOCKED_OPERATOR branch, so the
+RUNNER failed OPEN for the three seeds (upstream refusals held; the last
+line did not). Fixed + tripwire test; adopted non-blocking findings:
+entry_timing seed/params B2-shape reconciliation
+(EntryTimingPreregDivergenceError), EDGE-16 provenance rewording
+(sitting-ruled vs etched+pinned), universe_policy silent-adoption caution
+in all three blocked_details. Independent verifier: MERGE — 35/35
+adversarial probes (all three seeds block at run() with 13 tripwires
+silent; EDGE-13 not newly blocked; unregistered-system precedence intact),
+red re-proved against 43233ad src ("SIM REACHED... fails OPEN").
+
+DISCOVERIES FOR THE RECORD: (1) commit 53417b6's message claims "EDGE-15
+backlog seed updated" but the commit touched only the etching — the code
+seed never got the ruling until now (the D2 audit C2d catch, confirmed at
+git level; the md mirror HAD been updated, only code lagged). (2) The G3
+R5-gate hoist (2026-08-04) silently broke 5 end-to-end tests on MAIN
+(test_dispatch_table's _fake_chain lacked the liquidity columns; every
+event skipped, 0 priced) — fixture repaired in this package. (3) INCIDENT,
+disclosed: mid-fix-cycle the session shell's cwd silently reverted to the
+main checkout (a cd without return during migration planning); a 59-line
+test append landed in main's working tree and two test runs measured the
+wrong tree. Caught via git status; main restored via checkout (campaign-
+owned files untouched); all edits re-applied and re-verified in the
+worktree. (4) Red-proof methodology caveat (verifier): pyproject's pytest
+pythonpath=["src"] outranks the PYTHONPATH env var, so archived-src red
+proofs must use -o pythonpath=... — recorded for future ceremonies.
+(5) The prior commit's "tests/agents 1374" ceremony line described the
+tests/agents+tests/lib population (agents alone: 1322+2) — population
+mislabel corrected in 26ea09c's message.
+
+FLAGGED FOLLOW-UPS (not built): same_close ruling citation is free-text
+(verified unreachable from both LLM proposal grammars — no entry_timing
+field, generated=True stamped; hardening = future PR); skips-frame rows
+keep entry dates on t+1 paths (pre-existing, unchanged).
+
+Suites at merge: research+sleeves+scripts 1,704 passed; agents+lib 1,374;
+ruff clean on touched files; drift gate red only on the by-design unpinned
+squeeze_anticipation etching. Task #18 session builds COMPLETE — the
+operator halves (pre-dispatch trio + system-8 ratification) are queued in
+the session report.
