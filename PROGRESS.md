@@ -14380,3 +14380,41 @@ ruff clean on touched files; drift gate red only on the by-design unpinned
 squeeze_anticipation etching. Task #18 session builds COMPLETE — the
 operator halves (pre-dispatch trio + system-8 ratification) are queued in
 the session report.
+
+### SESSION-26 addendum 47 — EDGE-13 3RD DISPATCH KILLED (operator-directed) + ROOT-CAUSE AUDIT (2026-08-07 ~19:20 ET)
+
+OPERATOR DIRECTIVE (verbatim): "should we kill it an and audit before trying
+again?" — session recommended yes and executed a SIGINT kill at ~19:10 ET
+after 5h51m elapsed / 312m CPU (dispatched 13:22 ET).
+
+METHOD: SIGINT (not SIGKILL) so the live KeyboardInterrupt traceback named
+the exact spin site; pre-kill evidence: two /usr/bin/sample stack captures
+(pandas maybe_convert_objects + mass Timestamp GC), flat RSS ~2.4 GB, one
+CLOSE_WAIT S3 socket, zero open data files, universe resolved 1,110 tickers.
+
+ROOT CAUSE (traceback + code read, NOT the campaign math):
+sleeves/_bars.py load_daily_bars is called ONCE PER TICKER by the
+system-score path; every call runs data/massive_bars_lake.load_adjusted_bars,
+which rebuilds the corp-actions maps via _dividends_for/_splits_for —
+full-table pandas iterrows() over the ENTIRE dividends parquet (148.2 MB,
+BUCKET_STUDY) and splits table ON EVERY CALL (massive_bars_lake.py:237,251;
+the traceback caught it live at :251). Effective cost: 1,110 tickers x (up
+to 5 grid cells) x a multi-million-row Python row loop — implied hundreds
+of hours; the run was still in trigger-build. Cross-check: the 2026-08-06
+GEN-ivstress liquid-chain retest ran dispatch->artifact in ~14 min
+(19:25:51Z activity row -> 15:40 ET artifact) — its iv_surface trigger path
+never touches bars, isolating the corp-actions loop as the sole pathology.
+The 4-ETF EDGE-13 pilot (#156) never exposed it (4 scans, not 5,550).
+
+RECORD SAFETY: prereg PREREG-CAMP-e41dfd6042eb4292 + trial charge stand as
+committed; no artifact written; recovery = idempotent re-dispatch under the
+SAME ruled windows (handoff instructions) AFTER the perf fix lands. C8
+side-benefit: this is the first liquid-chain wall-clock measurement — a
+concrete argument for the Q1 x 21-35-DTE pocket universe (operator P0-7).
+
+NEXT (session, ceremony): vectorize _splits_for/_dividends_for (groupby, no
+iterrows) + process-lifetime cache of the parsed per-ticker corp-actions
+maps (keyed per table identity; corpactions are static within a campaign) +
+per-cell progress logging in the runner (report-only). OUTPUT-IDENTITY is
+the review bar: adjusted bars feed gate-scored features, so the fix must be
+provably byte-identical (golden-frame tests) — then re-dispatch.
