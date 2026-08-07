@@ -14261,3 +14261,22 @@ roster it. Prereg then rides the P0-fixed dispatch path with the other
 systems. The fund now holds 7 encoded systems + 1 (layup) awaiting its
 RvolByTime prereg path = the full 8-system board including the first
 one sourced from the operator's own trading rather than a deck.
+
+### SESSION-26 addendum 43 — HEAL COMPLETE + EDGE-13 WINDOW RULING (2026-08-07 ~13:30 ET)
+
+**Strikes heal COMPLETE** (transcode 13:16 ET, exit 0): 9 months
+rebuilt, ~5,714 tickers/month republished, budget 102,605/500k req +
+12.24/200 GB; post-run verification 84/84 (all 21 days x 4 tickers);
+disclosure re-stamped 83->62 (list + constant + 8 test pins);
+orats-strikes-pause-tail-2025-05-06 CLOSED with evidence (343c338);
+EDGE-13 RE-ARMED (test-verified out of the pending set; queue now
+EDGE-01 alone, parked on monies/summaries).
+
+**First dispatch attempt: clean R10 refusal, zero trials charged** —
+the recorded retest windows (disc..2024-06-30 / OOS 2024-07-01..) carry
+a 1-day gap; the post-original-run ratified R10 embargo requires >=65d.
+**OPERATOR RULING (interactive): shrink discovery to respect the
+embargo** — discovery_end pulled to 2024-04-27 (65d before the recorded
+OOS start), OOS kept exactly as recorded (2024-07-01..2025-06-30).
+Strictly conservative deviation, honoring the anti-leakage repair;
+recorded here as the window basis for the re-dispatch.
