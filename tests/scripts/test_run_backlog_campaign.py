@@ -1,0 +1,314 @@
+"""Hermetic tests for the F6 admitted-backlog dispatcher (run_backlog_campaign.py).
+
+FIFTY_DOLLAR_POSTMORTEM_2026-08-06 FIX 2: 18 edges (12 admitted generated + 6
+runnable curated) permanently fence the trigger surface yet are unreachable by
+any in-loop path — the retest queue is a skip set with no dispatcher, and
+memo_submit rejects their ids/triggers. The dispatcher generalizes the
+run_retest_campaign.py precedent to any admitted backlog edge at $0 LLM.
+
+These tests cover only the DETERMINISTIC resolution/refusal layer: id
+resolution from the durable records, the fail-closed window_covered gap
+refusal, the exact-Hypothesis reconstruction (golden dict), and the
+governance guards. The run_cycle dispatch itself is the operator's act (it
+CHARGES A TRIAL) and is never exercised here.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from optionsr.agents.research import generated_hypothesis as gh
+from optionsr.agents.research.edge_backlog import spec_for
+from optionsr.agents.research.hypothesis import spec_to_params
+
+_REPO = Path(__file__).resolve().parents[2]
+_SCRIPT = _REPO / "scripts" / "research" / "run_backlog_campaign.py"
+
+_DISC = (dt.date(2016, 7, 5), dt.date(2025, 2, 14))
+_OOS = (dt.date(2025, 4, 21), dt.date(2026, 4, 20))
+
+_FIXTURE_MECH = (
+    "Longer-tenor ATM vol on liquid ETFs is bid by mandate-constrained hedgers who must roll "
+    "protection regardless of price; the marginal seller harvests the roll premium. It persists "
+    "because the hedging demand is inelastic and the counter-position carries left-tail risk. "
+    "Falsifiable: conditional post-cost expectancy of defined-risk short spreads is positive."
+)
+
+
+def _load() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("run_backlog_campaign_under_test", _SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _write_generated_fixtures(tmp_path: Path) -> tuple[Path, Path]:
+    """The durable pair of records a GEN edge dispatch rebuilds from:
+
+    * ``generated_edges.json`` — the admitted-edge registry
+      (``append_generated_registry`` shape: trigger identity, grid, structure,
+      universe — VERBATIM);
+    * the ``EDGE_BACKLOG.md`` generated section — written here through the
+      REAL admission writer (``gh.append_edge_backlog``) so the dispatcher's
+      parser is pinned to the actual production format (title / family /
+      mechanism / sample target).
+    """
+    registry = tmp_path / "generated_edges.json"
+    registry.write_text(
+        json.dumps(
+            {
+                "entries": [
+                    {
+                        "admitted_at": "2026-08-01T12:00:00Z",
+                        "correlation_id": "QNT-fixture",
+                        "dataset": "iv_surface",
+                        "edge_id": "GEN-test-backlog-pcs-01",
+                        "structure": "put_credit_vertical",
+                        "trigger_column": "atm_iv_60d",
+                        "trigger_op": ">=",
+                        "trigger_threshold_grid": [0.28, 0.3],
+                        "universe": ["SPY", "QQQ"],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    backlog_md = tmp_path / "EDGE_BACKLOG.md"
+    proposal = gh.GeneratedEdgeProposal(
+        edge_id="GEN-test-backlog-pcs-01",
+        title="Backlog dispatch fixture edge",
+        family="vol_pricing",
+        mechanism=_FIXTURE_MECH,
+        dataset="iv_surface",
+        trigger_column="atm_iv_60d",
+        trigger_op=">=",
+        trigger_threshold_grid=(0.28, 0.3),
+        structure="put_credit_vertical",
+        universe=("SPY", "QQQ"),
+        sample_target=400,
+        expected_events_per_year=(10.0, 40.0),
+    )
+    gh.append_edge_backlog(
+        backlog_md,
+        proposal,
+        correlation_id="QNT-fixture",
+        now=dt.datetime(2026, 8, 1, 12, 0, tzinfo=dt.UTC),
+    )
+    return registry, backlog_md
+
+
+def _coverage_registry(tmp_path: Path, *, open_gap_dataset: str | None = None) -> Path:
+    """A gap registry where iv_surface + cores are KNOWN (closed history) and
+    optionally one dataset carries an OPEN gap overlapping the windows."""
+    gaps = [
+        {
+            "id": "iv-surface-history",
+            "dataset": "iv_surface",
+            "status": "closed",
+            "gap_start": "2026-06-25",
+            "gap_end": "2026-07-31",
+            "tickers": "*",
+        },
+        {
+            "id": "cores-history",
+            "dataset": "cores",
+            "status": "closed",
+            "gap_start": "2024-07-01",
+            "gap_end": "2024-12-31",
+            "tickers": "*",
+        },
+    ]
+    if open_gap_dataset is not None:
+        gaps.append(
+            {
+                "id": f"{open_gap_dataset}-open",
+                "dataset": open_gap_dataset,
+                "status": "open",
+                "gap_start": "2020-01-01",
+                "gap_end": "2020-06-30",
+                "tickers": "*",
+            }
+        )
+    path = tmp_path / "data_coverage.yaml"
+    import yaml
+
+    path.write_text(yaml.safe_dump({"last_updated": "2026-08-06", "gaps": gaps}), encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------------------
+# refusal: unknown ids (fail-closed — the dispatcher runs ONLY admitted edges)
+# ---------------------------------------------------------------------------
+
+
+def test_unknown_ids_are_refused(tmp_path: Path) -> None:
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    with pytest.raises(mod.BacklogDispatchError, match="not an admitted generated edge"):
+        mod.resolve_edge_spec(
+            "GEN-never-admitted-01", registry_path=registry, backlog_md_path=backlog_md
+        )
+    with pytest.raises(mod.BacklogDispatchError, match="not in the curated EDGE_SPECS"):
+        mod.resolve_edge_spec("EDGE-99-nope", registry_path=registry, backlog_md_path=backlog_md)
+    with pytest.raises(mod.BacklogDispatchError, match="unrecognized edge id"):
+        mod.resolve_edge_spec("H1-something", registry_path=registry, backlog_md_path=backlog_md)
+
+
+def test_registry_entry_without_backlog_block_is_refused(tmp_path: Path) -> None:
+    """A GEN id must be VERBATIM-reconstructable from BOTH durable records;
+    a missing/renamed backlog section fails closed, never guesses."""
+    mod = _load()
+    registry, _backlog_md = _write_generated_fixtures(tmp_path)
+    with pytest.raises(mod.BacklogDispatchError, match="EDGE_BACKLOG"):
+        mod.resolve_edge_spec(
+            "GEN-test-backlog-pcs-01",
+            registry_path=registry,
+            backlog_md_path=tmp_path / "absent_backlog.md",
+        )
+
+
+def test_blocked_curated_edge_is_refused(tmp_path: Path) -> None:
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    with pytest.raises(mod.BacklogDispatchError, match="blocked"):
+        mod.resolve_edge_spec(
+            "EDGE-03-termstructure-calendar", registry_path=registry, backlog_md_path=backlog_md
+        )
+
+
+# ---------------------------------------------------------------------------
+# refusal: open overlapping gap (reuse window_covered — fail-closed)
+# ---------------------------------------------------------------------------
+
+
+def test_gap_open_edge_is_refused(tmp_path: Path) -> None:
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    spec = mod.resolve_edge_spec(
+        "GEN-test-backlog-pcs-01", registry_path=registry, backlog_md_path=backlog_md
+    )
+    open_registry = _coverage_registry(tmp_path, open_gap_dataset="iv_surface")
+    reason = mod.coverage_refusal(spec, _DISC, _OOS, registry_path=open_registry)
+    assert reason is not None
+    assert "iv_surface" in reason
+    # window_covered is FAIL-CLOSED: a dataset the registry's gap section has
+    # never described is refused too — nothing dispatches by silence.
+    unknown_registry = _coverage_registry(tmp_path)
+    curated = mod.resolve_edge_spec(
+        "EDGE-01-ivfcst-revert-short", registry_path=registry, backlog_md_path=backlog_md
+    )
+    assert curated.dataset == "monies_forecast"  # absent from the fixture gaps
+    reason = mod.coverage_refusal(curated, _DISC, _OOS, registry_path=unknown_registry)
+    assert reason is not None
+    assert "monies_forecast" in reason
+
+
+def test_covered_edge_passes_the_gap_check(tmp_path: Path) -> None:
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    spec = mod.resolve_edge_spec(
+        "GEN-test-backlog-pcs-01", registry_path=registry, backlog_md_path=backlog_md
+    )
+    covered_registry = _coverage_registry(tmp_path)  # iv_surface known, no open gap
+    assert mod.coverage_refusal(spec, _DISC, _OOS, registry_path=covered_registry) is None
+
+
+# ---------------------------------------------------------------------------
+# the exact Hypothesis (golden dict)
+# ---------------------------------------------------------------------------
+
+
+def test_known_covered_generated_edge_constructs_the_exact_hypothesis(tmp_path: Path) -> None:
+    """Golden pin: the rebuilt Hypothesis is byte-exact against the durable
+    records — params in the spec_to_params shape (the same constructor the
+    production admission path uses), mechanism VERBATIM from the backlog
+    block, deterministic hypothesis_id, sleeve==edge id."""
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    spec = mod.resolve_edge_spec(
+        "GEN-test-backlog-pcs-01", registry_path=registry, backlog_md_path=backlog_md
+    )
+    now = dt.datetime(2026, 8, 7, 9, 0, tzinfo=dt.UTC)
+    hyp = mod.build_backlog_hypothesis(spec, now=now)
+
+    golden_params = {
+        "edge_id": "GEN-test-backlog-pcs-01",
+        "family": "vol_pricing",
+        "readiness": "runnable",
+        "dataset": "iv_surface",
+        "trigger_column": "atm_iv_60d",
+        "trigger_op": ">=",
+        "trigger_threshold": None,
+        "trigger": "iv_surface.atm_iv_60d >= grid[0.28, 0.3]",
+        "structure": "put_credit_vertical",
+        "confirmation": "(generated edge — no confirmation declared)",
+        "stops": "(generated edge — sim's own hold/exit semantics)",
+        "sample_target": 400,
+        "universe": ["SPY", "QQQ"],
+        "trigger_threshold_grid": [0.28, 0.3],
+        "generated": True,
+        "title": "Backlog dispatch fixture edge",
+    }
+    assert hyp.params == golden_params
+    assert hyp.mechanism == _FIXTURE_MECH
+    assert hyp.sleeve_id == hyp.edge_id == "GEN-test-backlog-pcs-01"
+    expected_id = f"H-{hashlib.sha256(b'GEN-test-backlog-pcs-01').hexdigest()[:8]}-BACKLOG"
+    assert hyp.hypothesis_id == expected_id
+    assert hyp.as_of == now
+
+
+def test_curated_edge_params_match_the_production_constructor(tmp_path: Path) -> None:
+    """EDGE-NN ids resolve from the curated EDGE_SPECS table and flatten
+    through the SAME spec_to_params the curated proposer uses."""
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    spec = mod.resolve_edge_spec(
+        "EDGE-02-ivpctile-extreme-short", registry_path=registry, backlog_md_path=backlog_md
+    )
+    assert spec is spec_for("EDGE-02-ivpctile-extreme-short")
+    hyp = mod.build_backlog_hypothesis(spec, now=dt.datetime(2026, 8, 7, 9, 0, tzinfo=dt.UTC))
+    assert hyp.params == spec_to_params(spec)
+    assert hyp.mechanism == spec.mechanism
+    assert hyp.sleeve_id == hyp.edge_id == "EDGE-02-ivpctile-extreme-short"
+
+
+# ---------------------------------------------------------------------------
+# governance guards (the run_retest_campaign.py seams, testable)
+# ---------------------------------------------------------------------------
+
+
+def test_worktree_guard_refuses_this_checkout() -> None:
+    """This suite runs INSIDE an isolated worktree in CI-of-the-fix itself is
+    not guaranteed — so pin both directions against explicit paths."""
+    mod = _load()
+    assert mod._worktree_refusal(Path("/repo/.claude/worktrees/wt-1/scripts")) is not None
+    assert mod._worktree_refusal(Path("/Users/op/Documents/Projects/optionsrr")) is None
+
+
+def test_main_refuses_api_key_and_worktree_before_any_resolution(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    mod = _load()
+
+    def _boom(*_a: object, **_kw: object) -> object:
+        raise AssertionError("refusals must precede edge resolution")
+
+    monkeypatch.setattr(mod, "resolve_edge_spec", _boom)
+    # worktree guard first
+    monkeypatch.setattr(mod, "_worktree_refusal", lambda repo=None: "worktree refusal (test)")
+    assert mod.main(["--edge-id", "GEN-x"]) == 2
+    # then the $0 contract: ANTHROPIC_API_KEY must be unset
+    monkeypatch.setattr(mod, "_worktree_refusal", lambda repo=None: None)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    assert mod.main(["--edge-id", "GEN-x"]) == 2
+    err = capsys.readouterr().err
+    assert "ANTHROPIC_API_KEY" in err
