@@ -14418,3 +14418,38 @@ maps (keyed per table identity; corpactions are static within a campaign) +
 per-cell progress logging in the runner (report-only). OUTPUT-IDENTITY is
 the review bar: adjusted bars feed gate-scored features, so the fix must be
 provably byte-identical (golden-frame tests) — then re-dispatch.
+
+### SESSION-26 addendum 48 — CORP-ACTIONS PERF FIX MERGED + EDGE-13 4TH DISPATCH (2026-08-07 ~20:00 ET)
+
+perf/corpactions-hotpath FF-merged at b81b089 (5431fb3 fix + b81b089
+review-hardening; ceremony: failing-first read-once test, dual adversarial
+review — output-identity lens + cache-correctness lens — dual MERGE, zero
+blocking findings, adopted hardenings).
+
+THE FIX: _splits_for/_dividends_for vectorized (2.13s for the full 2.03M-row
+dividends table, measured, vs ~24s PER LOADER CALL for the old iterrows —
+~8h per grid cell at 1,110 tickers, the addendum-47 kill); parsed maps
+cached per (kind, lake_uri) for process lifetime (one consistent corpactions
+snapshot per campaign — strictly better than the old per-call re-read, which
+could have mixed pre/post-republish tables mid-campaign); report-only
+per-cell progress heartbeat in _run_grid (cell k/n + threshold + universe
+size + post-dedup event count).
+
+REVIEW CATCHES ADOPTED (stricter-only): the reviewers PROVED the NaN-cash
+"skipped downstream" docstring claim FALSE (the large-dividend branch
+applies the realized ex-day ratio) — NaN cash now DROPPED at the builder;
+null ex_date on a kept row now raises (the old accidental crash made a
+deliberate fail-loud contract); autouse cache-clear fixture closes latent
+test-order coupling. Identity on the production path: reviewer property
+tests + the 40k-row exact-identity check + behavior-pin suite. Accepted as
+documented: process-lifetime staleness across an operator republish
+(per-tick processes only; clear_corpactions_cache is the seam) and the
+benign GIL-atomic first-touch race under parallel quants. Suites 2,448
+passed at merge.
+
+EDGE-13 4TH DISPATCH (operator direction "before trying again" = the
+addendum-47 kill directive's own recovery): same RULED windows (discovery
+2023-01-01..2024-04-27 / OOS 2024-07-01..2025-06-30, addendum 43),
+ANTHROPIC_API_KEY unset, output tee'd to a session log with the new per-cell
+heartbeat visible; idempotent reconcile against the standing prereg
+PREREG-CAMP-e41dfd6042eb4292 + trial charge.
