@@ -184,5 +184,10 @@ def test_committed_seed_queue_parses_and_is_pending_today() -> None:
         "GEN-ivstress-pcs-01",
     ]
     pending = pending_retest_edge_ids(queue, registry_path=registry)
-    assert pending == ["EDGE-01-ivfcst-revert-short", "EDGE-13-squeeze-ultra-system"]
-    assert "GEN-ivstress-pcs-01" not in pending  # re-armed by the gap closure
+    assert pending == ["EDGE-01-ivfcst-revert-short"]
+    # GEN-ivstress-pcs-01 re-armed by the 2026-08-06 iv_surface closure;
+    # EDGE-13-squeeze-ultra-system re-armed by the 2026-08-07 strikes heal
+    # (orats-strikes-pause-tail closed). EDGE-01 stays pending on its
+    # monies_forecast/summaries gaps (no backfill path, LOCK-052 D1).
+    assert "GEN-ivstress-pcs-01" not in pending
+    assert "EDGE-13-squeeze-ultra-system" not in pending

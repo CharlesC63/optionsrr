@@ -62,7 +62,7 @@ _METADATA_RECON_INCONSISTENT_MAX: int = 0  # complete in-window months allowed t
 #: deep-window). Pinned in BOTH directions: the injected disclosure must carry
 #: exactly this many days AND equal the live failed-day set — changing the
 #: disclosure file without updating this constant in the same PR must FAIL.
-DISCLOSED_TRUNCATED_COUNT: int = 83
+DISCLOSED_TRUNCATED_COUNT: int = 62
 
 THRESHOLDS: tuple[Threshold, ...] = (
     Threshold(

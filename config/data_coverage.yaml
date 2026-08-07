@@ -548,7 +548,7 @@ gaps:
     tickers: "*"
     gap_start: "2025-05-01"
     gap_end: "2025-06-30"
-    status: open
+    status: closed   # CLOSED 2026-08-07: (a) 2025-05/06 thin claim PROVEN STALE (41/41 sessions verified in lake 2026-08-06); (b) 21 truncated days re-downloaded by operator, healed by the 2026-08-07 scoped transcode (9 months, 5,714 tickers/mo, verified 84/84 across SPY/QQQ/IWM/DIA)
     source: "LOCK-052 amendment 001 D2.1; FABLE5_FULL_AUDIT_2026-06-09.md S3-V5"
     note: >-
       ORATS subscription pause: the SMV strikes mirror is materially thin

@@ -4,7 +4,8 @@ Every seam is injected in-memory (no S3, no network): each of the six checks is
 exercised on its PASS, FAIL (with exception rows), and SKIPPED paths. Fixtures
 are deliberately small; the bulky ones are the partition-floor PASS case (the
 8000 floor forces it large) and the truncated-day PASS case (the pre-declared
-DISCLOSED_TRUNCATED_COUNT pins the disclosure at exactly 83 days).
+DISCLOSED_TRUNCATED_COUNT pins the disclosure at exactly 62 days
+(83 -> 62 by the 2026-08-07 strikes heal: 21 days re-downloaded + re-transcoded).
 """
 
 from __future__ import annotations
@@ -481,9 +482,9 @@ def test_metadata_recon_skipped_paths() -> None:
 
 
 # --- check 5: truncated_days_inventory --------------------------------------
-def _disclosed_83() -> tuple[tuple[str, ...], dict[str, dict[str, Any]]]:
+def _disclosed_62() -> tuple[tuple[str, ...], dict[str, dict[str, Any]]]:
     """Exactly DISCLOSED_TRUNCATED_COUNT days spread over 2022-01..2022-03 sidecars."""
-    days = [(date(2022, 1, 1) + timedelta(days=i)).isoformat() for i in range(83)]
+    days = [(date(2022, 1, 1) + timedelta(days=i)).isoformat() for i in range(62)]
     sidecars: dict[str, dict[str, Any]] = {}
     for day in days:
         month = day[:7]
@@ -492,7 +493,7 @@ def _disclosed_83() -> tuple[tuple[str, ...], dict[str, dict[str, Any]]]:
 
 
 def test_truncated_days_pass_exact_match() -> None:
-    days, sidecars = _disclosed_83()
+    days, sidecars = _disclosed_62()
     ctx = _ctx(month_sidecars=sidecars, known_truncated_days=days)
     check, exc = d1._check_truncated_days(ctx)
     assert check.status == PASS
@@ -502,24 +503,24 @@ def test_truncated_days_pass_exact_match() -> None:
 def test_truncated_days_pass_detail_carries_blast_radius() -> None:
     # A PASS must still disclose the blast radius: the per-year histogram of
     # the disclosed days and the affected sidecar month list.
-    days, sidecars = _disclosed_83()
+    days, sidecars = _disclosed_62()
     check, _ = d1._check_truncated_days(_ctx(month_sidecars=sidecars, known_truncated_days=days))
     assert check.status == PASS
-    assert "2022=83" in check.detail  # per-year histogram
+    assert "2022=62" in check.detail  # per-year histogram
     for month in ("2022-01", "2022-02", "2022-03"):  # affected month list
         assert month in check.detail
 
 
 def test_truncated_days_fail_when_disclosed_count_drifts_from_constant() -> None:
     # live == disclosed EXACTLY, but the disclosure carries 2 days, not the
-    # pre-declared 83: editing the disclosure file without updating the
-    # constant in the same PR must FAIL (the old display-only '83' passed).
+    # pre-declared 62: editing the disclosure file without updating the
+    # constant in the same PR must FAIL (the old display-only count passed).
     sidecars = {
         "2022-03": {"days_failed": {"2022-03-01": "truncated zip", "2022-03-02": "truncated zip"}}
     }
     ctx = _ctx(month_sidecars=sidecars, known_truncated_days=("2022-03-01", "2022-03-02"))
     check, exc = d1._check_truncated_days(ctx)
-    assert d1.DISCLOSED_TRUNCATED_COUNT == 83  # the pre-declared constant itself
+    assert d1.DISCLOSED_TRUNCATED_COUNT == 62  # the pre-declared constant itself
     assert check.status == FAIL
     assert check.n_exceptions == len(exc) == 1
     assert "DISCLOSED_TRUNCATED_COUNT 83" in exc.iloc[0]["detail"]
