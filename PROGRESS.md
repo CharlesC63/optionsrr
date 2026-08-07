@@ -14453,3 +14453,44 @@ addendum-47 kill directive's own recovery): same RULED windows (discovery
 ANTHROPIC_API_KEY unset, output tee'd to a session log with the new per-cell
 heartbeat visible; idempotent reconcile against the standing prereg
 PREREG-CAMP-e41dfd6042eb4292 + trial charge.
+
+### SESSION-26 addendum 49 — EDGE-13 RETEST VERDICT: UNDERPOWERED (no burial) (2026-08-07 ~20:05 ET)
+
+4th dispatch COMPLETED end-to-end in ~15 minutes under the fixed engine
+(prereg 19:38 -> gate memo 19:53 ET; the killed 3rd attempt projected ~40h
+— the corp-actions fix delivered ~160x). Full cycle committed: prereg
+1eb4c9f (CAMP-d969f15d3dc646f9), trial 9860659 (global manifest n=24),
+artifact CAMPAIGN-CAMP-6b42f2fea09a4025.json (2.5 MB), gate memo
+CAMP-d969f15d3dc646f9_gate_underpowered.md.
+
+VERDICT: **UNDERPOWERED — advanced=False, NOT cemeteried, no burial** (per
+LOCK-027: n_events < minBTL is no-FAIL/no-cemetery). 7,200 priced events vs
+minBTL 7,808.6 at n_study=5 — 92% of the power bar. Metrics as measured:
+AUC 0.4974, path-IC -0.0061, DSR 0.0142, per-event Sharpe -0.063 (95% CI
+-0.146..0.008), mean PnL -$28.84/event at 31.1% hit, IS/OOS sign-coherent
+(-0.063 / -0.039). No BH-surviving cell.
+
+FAIL-INTERPRETATION FRAMING (D2 audit, pre-committed reading): what was
+measured is the raw-composite-score + t+1 + frozen debit-vertical (D40/D20
+@30) + UNMANAGED-hold-to-settlement VARIANT at liquid-chain scale — the
+memo's own UNPRICED-MANAGEMENT flag states the taught 1/3-off ATR ladder
+was NOT priced. The verdict says the unmanaged variant shows no edge and
+the sample cannot yet rule; it says nothing about the taught managed
+system. The #156 pilot FAIL stands as its own record; this retest verdict
+STANDS as measured.
+
+DECISION INPUTS SURFACED (operator, D4.5 territory — session resolves
+nothing): (a) even 1,110 tickers x 16mo discovery yields 7,200 events —
+below the 5-cell family's minBTL; the R10-embargo window shrink (add.43)
+cost ~2 months of discovery events; power at deck-faithful scale is exactly
+the C8 concern, now measured. (b) The four-metric conjunction's demands at
+n_study=5 vs the fixed-slot-tournament candidate (D4.5) now has its first
+liquid-chain datapoint. (c) Wall-clock at this scale is ~15 min under the
+fixed engine — campaign cost no longer argues against the wider universe;
+POWER does the arguing now. Next step per the memo: hold for more data;
+re-run when additional qualifying events accrue (longer windows are an
+operator window-policy act).
+
+Heartbeat note: the new per-cell INFO logs did not surface in the dispatch
+log (dispatcher configures no logging handler; root default WARNING) —
+trivial follow-up: logging.basicConfig(level=INFO) in the dispatcher.
