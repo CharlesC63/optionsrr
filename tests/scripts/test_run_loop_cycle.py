@@ -111,6 +111,34 @@ def _pin_dry_guard_to_run(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(sys.modules[__name__], "_load", _load_with_run_guard)
 
 
+def test_rebuild_inventory_cli_forces_rebuild_and_skips_the_tick_path(monkeypatch, capsys) -> None:
+    """F4 manual path: `--rebuild-inventory` routes to the forced rebuild, not main().
+
+    The tick path always binds the default (staleness-checked) inventory; the
+    CLI is the only caller passing rebuild_cache=True.
+    """
+    mod = _load()
+    seen: list[dict[str, Any]] = []
+
+    class _FakeColumn:
+        dataset = "iv_surface"
+
+    def _fake_make_inventory_fn(**kwargs: Any) -> Any:
+        seen.append(kwargs)
+        return lambda: types.SimpleNamespace(columns=(_FakeColumn(), _FakeColumn()))
+
+    monkeypatch.setattr(mod, "_make_inventory_fn", _fake_make_inventory_fn)
+
+    def _boom() -> int:
+        raise AssertionError("--rebuild-inventory must never enter the tick path")
+
+    monkeypatch.setattr(mod, "main", _boom)
+    assert mod._rebuild_inventory_main() == 0
+    assert seen == [{"rebuild_cache": True}]
+    out = capsys.readouterr().out
+    assert "REBUILT" in out and "2 runnable columns" in out
+
+
 def test_disabled_main_refuses_and_returns_zero(monkeypatch, capsys) -> None:
     mod = _load()
     monkeypatch.setattr(mod, "_is_armed", lambda: False)

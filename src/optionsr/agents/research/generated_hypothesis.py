@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import logging
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -58,6 +59,8 @@ from optionsr.agents.research.edge_backlog import (
     EdgeSpec,
     spec_for,
 )
+
+logger = logging.getLogger("optionsr.agents.research.generated_hypothesis")
 
 __all__ = [
     "GEN_ID_RE",
@@ -1209,6 +1212,94 @@ def append_rejected_proposal(
 _NON_TRIGGER_COLS: frozenset[str] = frozenset({"trade_date", "ticker", "expir_date", "option_type"})
 
 
+def _registry_freshness_stamp(registry_path: Path | None) -> dict[str, str | None] | None:
+    """The coverage registry's comparable freshness facts, or None when absent.
+
+    Two independent facts (F4 staleness — FIFTY_DOLLAR_POSTMORTEM FIX 5):
+    the top-level ``last_updated`` date and the dataset-stamp fingerprint
+    (:func:`dry_guard.read_coverage_fingerprint` token — the same primitive
+    the mine-until-dry guard compares). Each is read fail-soft: a registry
+    this builder cannot fingerprint (e.g. the hermetic fixtures without the
+    binding three datasets) still yields whatever fact IS readable, and a
+    registry yielding NEITHER fact returns None — no fact, no staleness
+    claim, warm-cache behaviour unchanged.
+    """
+    if registry_path is None:
+        return None
+    path = Path(registry_path)
+    if not path.is_file():
+        return None
+    from optionsr.agents.research import dry_guard as _dry_guard
+
+    last_updated = _dry_guard._registry_last_updated(path)
+    try:
+        fingerprint: str | None = _dry_guard.fingerprint_token(
+            _dry_guard.read_coverage_fingerprint(path)
+        )
+    except Exception:
+        fingerprint = None
+    if last_updated is None and fingerprint is None:
+        return None
+    return {
+        "last_updated": last_updated.isoformat() if last_updated is not None else None,
+        "fingerprint": fingerprint,
+    }
+
+
+def _cache_staleness_reason(
+    cached_payload: Mapping[str, Any], current: Mapping[str, Any]
+) -> str | None:
+    """Why the stats cache is STALE against the current registry; None = fresh.
+
+    A fact comparison only (no operator number): the cache is stale when the
+    registry's dataset stamps or ``last_updated`` are NEWER than the stamp the
+    cache recorded at build time — or when freshness cannot be shown at all
+    (the legacy stampless cache: production's Jul-13 ``column_stats.json``
+    predates the stamp and hid the covered dv3 columns from three paid
+    armies). The failure direction is toward REBUILD: an unprovably-fresh
+    cache rebuilds once and comes out stamped.
+    """
+    recorded = cached_payload.get("registry")
+    if not isinstance(recorded, Mapping):
+        return "the cache records no registry stamp (legacy cache) — freshness cannot be shown"
+
+    cur_updated, rec_updated = current.get("last_updated"), recorded.get("last_updated")
+    if cur_updated is not None:
+        if rec_updated is None:
+            return (
+                f"registry last_updated={cur_updated} but the cache recorded none — "
+                "freshness cannot be shown"
+            )
+        if str(cur_updated) > str(rec_updated):  # ISO dates: lexicographic == chronological
+            return (
+                f"registry last_updated={cur_updated} is newer than the cache's "
+                f"recorded {rec_updated}"
+            )
+
+    cur_fp, rec_fp = current.get("fingerprint"), recorded.get("fingerprint")
+    if cur_fp is not None:
+        if rec_fp is None:
+            return (
+                "the registry carries dataset stamps but the cache recorded no "
+                "fingerprint — freshness cannot be shown"
+            )
+        from optionsr.agents.research import dry_guard as _dry_guard
+
+        try:
+            advanced = _dry_guard.coverage_advanced(
+                _dry_guard.parse_fingerprint_token(str(cur_fp)),
+                _dry_guard.parse_fingerprint_token(str(rec_fp)),
+            )
+        except ValueError:
+            return "the cache's recorded fingerprint is unparseable — freshness cannot be shown"
+        if advanced:
+            return (
+                f"registry dataset stamps advanced since the recorded build "
+                f"(recorded {rec_fp} -> current {cur_fp})"
+            )
+    return None
+
+
 def build_runnable_inventory(
     *,
     discovery_window: tuple[Any, Any],
@@ -1228,17 +1319,41 @@ def build_runnable_inventory(
     (heavy; cached to ``cache_path``), hermetic tests inject canned dicts. The
     expensive lake materialisation is cached as ``column_stats.json``; coverage
     annotation is recomputed each build (cheap, reads the registry yaml).
+
+    F4 staleness (FIFTY_DOLLAR_POSTMORTEM FIX 5): the cache records the
+    registry freshness stamp it was built under, and a warm cache is USED only
+    while the current registry shows no newer dataset stamps / ``last_updated``
+    than the recorded stamp — production never passed ``rebuild_cache=True``,
+    so the Jul-13 cache silently hid every column derived after it (the dv3
+    alpha keys) from three paid armies. A stale or unprovably-fresh cache
+    rebuilds from the lake with a LOUD warning; no registry fact at all keeps
+    the pre-F4 warm-cache behaviour byte-identical (test-pinned).
     """
+    current_stamp = _registry_freshness_stamp(coverage_registry_path)
     stats_map: dict[str, dict[str, ColumnStats]] | None = None
     if cache_path is not None and Path(cache_path).is_file() and not rebuild_cache:
         try:
             cached = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-            stats_map = {
+            candidate = {
                 ds: {col: ColumnStats.from_dict(s) for col, s in cols.items()}
                 for ds, cols in cached.get("stats", {}).items()
             }
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
-            stats_map = None
+            cached, candidate = {}, None
+        if candidate is not None:
+            stale_reason = (
+                _cache_staleness_reason(cached, current_stamp)
+                if current_stamp is not None
+                else None
+            )
+            if stale_reason is None:
+                stats_map = candidate
+            else:
+                logger.warning(
+                    "inventory cache STALE — rebuilding from the lake: %s (cache=%s)",
+                    stale_reason,
+                    cache_path,
+                )
 
     if stats_map is None:
         stats_map = {}
@@ -1250,7 +1365,7 @@ def build_runnable_inventory(
                         continue
                     stats_map[dataset][column] = stats
         if cache_path is not None:
-            _write_stats_cache(cache_path, stats_map)
+            _write_stats_cache(cache_path, stats_map, registry_stamp=current_stamp)
 
     known_gaps = load_known_gaps(coverage_registry_path)
     columns: list[InventoryColumn] = []
@@ -1276,17 +1391,25 @@ def build_runnable_inventory(
 
 
 def _write_stats_cache(
-    cache_path: Path, stats_map: Mapping[str, Mapping[str, ColumnStats]]
+    cache_path: Path,
+    stats_map: Mapping[str, Mapping[str, ColumnStats]],
+    *,
+    registry_stamp: Mapping[str, str | None] | None = None,
 ) -> None:
     import os
     import tempfile
 
     p = Path(cache_path)
-    payload = {
+    payload: dict[str, Any] = {
         "stats": {
             ds: {col: s.as_dict() for col, s in cols.items()} for ds, cols in stats_map.items()
         }
     }
+    # F4: record when and against which registry stamp this cache was built,
+    # so a future build can compare facts instead of trusting mtime forever.
+    payload["built_at"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if registry_stamp is not None:
+        payload["registry"] = dict(registry_stamp)
     p.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".column_stats_tmp_", suffix=".json")
     try:

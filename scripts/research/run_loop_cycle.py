@@ -798,13 +798,20 @@ def _representative_bars_sample(universe: tuple[str, ...]) -> _RepresentativeSam
     )
 
 
-def _make_inventory_fn() -> Callable[[], Any]:
+def _make_inventory_fn(*, rebuild_cache: bool = False) -> Callable[[], Any]:
     """Bind the production runnable-inventory builder (lake + system-score samplers).
 
     The lake materialisation is heavy and is cached to ``column_stats.json`` by
     :func:`build_runnable_inventory`; the per-cycle coverage annotation is cheap
     (reads the registry yaml). Samplers fail SOFT (a dataset that cannot load is
     simply absent from the inventory), never raising into the loop.
+
+    F4 (FIFTY_DOLLAR_POSTMORTEM FIX 5): ``build_runnable_inventory`` now
+    rebuilds a STALE cache on its own (registry dataset stamps / last_updated
+    newer than the cache's recorded build stamp — a fact comparison), so the
+    army/cycle startup path stops mining a frozen inventory. ``rebuild_cache``
+    stays for the operator's manual ``--rebuild-inventory`` CLI, which forces
+    a rebuild regardless of stamps; every tick path calls with the default.
     """
 
     def _column_stats(series: Any) -> Any:
@@ -963,9 +970,29 @@ def _make_inventory_fn() -> Callable[[], Any]:
             chain_universe=chain_tuple,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
             cache_path=_COLUMN_STATS_CACHE,
+            rebuild_cache=rebuild_cache,
         )
 
     return _inventory
+
+
+def _rebuild_inventory_main() -> int:
+    """Operator CLI: force a full inventory-cache rebuild (F4 manual path).
+
+    ``scripts/research/run_loop_cycle.py --rebuild-inventory`` — never reached
+    by the launchd tick (``main()`` is untouched); reads the lake through the
+    exact production samplers/facades bound above and rewrites
+    ``column_stats.json`` with the current registry stamp recorded.
+    """
+    inventory = _make_inventory_fn(rebuild_cache=True)()
+    columns = getattr(inventory, "columns", ()) or ()
+    datasets = sorted({c.dataset for c in columns})
+    print(
+        f"inventory cache REBUILT -> {_COLUMN_STATS_CACHE}: "
+        f"{len(columns)} runnable columns across {len(datasets)} datasets "
+        f"({', '.join(datasets)})"
+    )
+    return 0
 
 
 def _push_evidence_ref(*, correlation_id: str = "prereg-push") -> None:
@@ -2033,4 +2060,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # F4 operator path: `--rebuild-inventory` forces a column_stats.json
+    # rebuild and exits — it never enters the tick path, so the launchd
+    # invocation (no argv) is byte-identical to before.
+    if "--rebuild-inventory" in sys.argv[1:]:
+        sys.exit(_rebuild_inventory_main())
     sys.exit(main())

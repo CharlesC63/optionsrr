@@ -799,6 +799,127 @@ def test_build_inventory_from_samplers_and_caches(tmp_path: Path) -> None:
 
 
 # =====================================================================================
+# F4 inventory-cache staleness (FIFTY_DOLLAR_POSTMORTEM FIX 5): production must
+# rebuild column_stats.json when the coverage registry's dataset stamps /
+# last_updated are newer than the cache's recorded build stamp — the Jul-13
+# cache hid 8 covered, eligible, unoccupied dv3 keys from three paid armies.
+# A fact comparison only; no operator number involved.
+# =====================================================================================
+
+
+def _freshness_registry(
+    path: Path,
+    *,
+    last_updated: str,
+    bars_end: str = "2026-07-02",
+) -> Path:
+    """Registry fixture with the binding three datasets (fingerprintable)."""
+    blocks = {
+        "strikes": ("2007-01-03", "2026-06-24"),
+        "iv_surface": ("2007-01-03", "2026-06-24"),
+        "bars": ("2016-07-05", bars_end),
+    }
+    lines = [f'last_updated: "{last_updated}"', "datasets:"]
+    for name, (start, end) in blocks.items():
+        lines += [
+            f"  {name}:",
+            f'    coverage_start: "{start}"',
+            f'    coverage_end: "{end}"',
+        ]
+    lines += ["gaps: []", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def _build_with(cache: Path, registry: Path, lake: dict, *, expect_sampler: bool) -> gh.Inventory:
+    calls = {"n": 0}
+
+    def _lake() -> dict:
+        calls["n"] += 1
+        return lake
+
+    inv = gh.build_runnable_inventory(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        lake_stats_fn=_lake,
+        system_stats_fn=lambda: {},
+        chain_universe=("SPY",),
+        coverage_registry_path=registry,
+        cache_path=cache,
+    )
+    assert calls["n"] == (1 if expect_sampler else 0)
+    return inv
+
+
+def test_stale_cache_rebuilds_when_registry_stamps_advance(tmp_path: Path, caplog) -> None:
+    """Newer registry (dataset stamp advance + newer last_updated) -> rebuild,
+    loudly; equal stamps -> the warm cache is used (no rebuild)."""
+    import logging
+
+    cache = tmp_path / "column_stats.json"
+    lake_v1 = {"cores": {"a": _stats()}}
+    registry_v1 = _freshness_registry(tmp_path / "cov_v1.yaml", last_updated="2026-07-13")
+
+    _build_with(cache, registry_v1, lake_v1, expect_sampler=True)  # cold build
+    payload = json.loads(cache.read_text(encoding="utf-8"))
+    assert payload["registry"]["fingerprint"]  # the build stamp is recorded
+    assert payload["registry"]["last_updated"] == "2026-07-13"
+
+    # Equal stamps -> no rebuild (the warm-cache contract is unchanged).
+    _build_with(cache, registry_v1, lake_v1, expect_sampler=False)
+
+    # The registry advances (bars coverage_end top-up + re-stamp): the cache
+    # is STALE — the build must go back to the lake and say so loudly.
+    registry_v2 = _freshness_registry(
+        tmp_path / "cov_v2.yaml", last_updated="2026-08-06", bars_end="2026-08-01"
+    )
+    lake_v2 = {"cores": {"a": _stats(), "b": _stats()}}
+    with caplog.at_level(logging.WARNING, logger="optionsr.agents.research.generated_hypothesis"):
+        inv = _build_with(cache, registry_v2, lake_v2, expect_sampler=True)
+    assert inv.has("cores", "b")  # the rebuild surfaced the new column
+    assert any("STALE" in r.message for r in caplog.records)
+
+    # The rebuild re-stamped the cache: same registry again -> warm.
+    _build_with(cache, registry_v2, lake_v2, expect_sampler=False)
+
+
+def test_legacy_stampless_cache_rebuilds_once_under_a_readable_registry(tmp_path: Path) -> None:
+    """The production Jul-13 shape: a {"stats": ...} cache with NO recorded
+    registry stamp cannot be shown fresh -> rebuild once, then warm."""
+    cache = tmp_path / "column_stats.json"
+    legacy = {"stats": {"cores": {"a": _stats().as_dict()}}}
+    cache.write_text(json.dumps(legacy), encoding="utf-8")
+    registry = _freshness_registry(tmp_path / "cov.yaml", last_updated="2026-08-06")
+    lake = {"cores": {"a": _stats(), "b": _stats()}}
+
+    inv = _build_with(cache, registry, lake, expect_sampler=True)  # stale -> rebuild
+    assert inv.has("cores", "b")
+    _build_with(cache, registry, lake, expect_sampler=False)  # now stamped -> warm
+
+
+def test_unreadable_registry_keeps_the_warm_cache(tmp_path: Path) -> None:
+    """No registry fact -> no staleness claim -> the warm-cache behaviour of
+    test_build_inventory_from_samplers_and_caches is preserved verbatim."""
+    cache = tmp_path / "column_stats.json"
+    legacy = {"stats": {"cores": {"a": _stats().as_dict()}}}
+    cache.write_text(json.dumps(legacy), encoding="utf-8")
+
+    def _boom() -> dict:
+        raise AssertionError("sampler called despite warm cache and no registry fact")
+
+    inv = gh.build_runnable_inventory(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        lake_stats_fn=_boom,
+        system_stats_fn=_boom,
+        chain_universe=("SPY",),
+        coverage_registry_path=tmp_path / "absent.yaml",
+        cache_path=cache,
+    )
+    assert inv.has("cores", "a")
+
+
+# =====================================================================================
 # agent generative seam (stub client)
 # =====================================================================================
 def test_agent_admits_valid_proposal(tmp_path: Path) -> None:
