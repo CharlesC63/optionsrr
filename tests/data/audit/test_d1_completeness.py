@@ -523,7 +523,7 @@ def test_truncated_days_fail_when_disclosed_count_drifts_from_constant() -> None
     assert d1.DISCLOSED_TRUNCATED_COUNT == 62  # the pre-declared constant itself
     assert check.status == FAIL
     assert check.n_exceptions == len(exc) == 1
-    assert "DISCLOSED_TRUNCATED_COUNT 83" in exc.iloc[0]["detail"]
+    assert "DISCLOSED_TRUNCATED_COUNT 62" in exc.iloc[0]["detail"]
 
 
 def test_truncated_days_fail_on_new_and_removed() -> None:
