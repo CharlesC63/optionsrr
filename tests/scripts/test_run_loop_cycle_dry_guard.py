@@ -87,6 +87,7 @@ class _FakeGuardDecision:
     coverage_advanced: bool | None = False
     consecutive_zero_novel: int = 0
     baseline: str = "test-baseline"
+    disposition: str = "SKIPPED_DRY"  # F2: the guard names its parked disposition
 
 
 def _install_recovery_ok(monkeypatch, mod: ModuleType) -> _FakeLease:
@@ -335,6 +336,106 @@ def test_stale_checkout_halts_before_the_flock_and_the_dry_guard(monkeypatch, ca
     assert rows[-1]["halts"] == 1
     assert rows[-1]["detail"].startswith("checkout preflight (LOCK-035 am-001 A6)")
     assert "missing data_gate.py" in capsys.readouterr().out
+
+
+def test_f2_parked_stalled_disposition_threads_to_ledger_row_and_cid(monkeypatch, capsys) -> None:
+    """F2: a SKIPPED_STALLED guard park writes its own disposition + cid prefix.
+
+    The guard (not the scheduler) names the parked disposition; the scheduler
+    threads it through and derives the cid prefix (STALLED- / COOLDOWN- / the
+    unchanged DRY-). Byte-compat is pinned by
+    test_dry_guard_skip_logs_skipped_dry_and_runs_nothing above, whose fake
+    decision leaves the default disposition.
+    """
+    mod = _load()
+    _arm(monkeypatch, mod)
+    lease = _install_recovery_ok(monkeypatch, mod)
+    rows = _capture_tick_rows(monkeypatch, mod)
+    monkeypatch.setattr(
+        mod,
+        "_evaluate_dry_guard",
+        lambda: _FakeGuardDecision(
+            run=False,
+            reason="2 consecutive HALTED attempts at this fingerprint",
+            disposition="SKIPPED_STALLED",
+        ),
+    )
+
+    def _boom(**_kw: Any) -> Any:
+        raise AssertionError("a SKIPPED_STALLED tick must never build the loop config")
+
+    monkeypatch.setattr(mod, "build_loop_config", _boom)
+
+    assert mod.main() == 0
+    assert lease.released is True
+    assert rows[-1]["disposition"] == "SKIPPED_STALLED"
+    assert rows[-1]["cid"].startswith("STALLED-")
+    assert rows[-1]["coverage_asof"] == "strikes:2007-01-03..2026-06-24"
+    assert "novel_admits" not in rows[-1]  # NOT a completed-cycle record
+    assert "consecutive HALTED attempts" in capsys.readouterr().out
+
+
+def test_f2_real_army_writer_stamps_coverage_attempt_on_every_army_row(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """F2 mechanism A wiring: the REAL ``_run_army`` summary row records the
+    attempted fingerprint on HALTED and COMPLETED rows alike, while the
+    completed-record tokens keep their exact pre-F2 semantics."""
+    import datetime as real_dt
+
+    import optionsr.agents.research.edge_backlog as edge_backlog_mod
+    import optionsr.agents.research.quant_runner as quant_runner_mod
+
+    token = "bars:2016-07-05..2026-07-02,strikes:2007-01-03..2026-06-24"
+
+    def _drive(halt_reason: str) -> str:
+        mod = _load()
+        ledger = tmp_path / f"CYCLES_LEDGER_{halt_reason or 'ok'}.md"
+        monkeypatch.setattr(mod, "_CYCLE_LEDGER", ledger)
+        monkeypatch.setattr(mod, "_mirror_after_cycle", lambda cid: None)
+        monkeypatch.setattr(
+            mod,
+            "_loop_windows",
+            lambda: types.SimpleNamespace(
+                discovery=(real_dt.date(2016, 7, 5), real_dt.date(2025, 2, 14)),
+                oos=(real_dt.date(2025, 4, 21), real_dt.date(2026, 4, 20)),
+            ),
+        )
+        monkeypatch.setattr(mod, "_make_inventory_fn", lambda: lambda: None)
+        monkeypatch.setattr(edge_backlog_mod, "load_edge_ids", lambda path: [])
+        mod._GUARD_TOKEN_HOLDER[0] = token
+
+        spawn = types.SimpleNamespace(
+            stamp=types.SimpleNamespace(quant_id="quant-test-h1-0", book="H1"),
+            hypothesis=None,
+            halt_reason=halt_reason,
+            tool_calls=0,
+        )
+
+        class _StubRunner:
+            def __init__(self, **_kw: Any) -> None:
+                pass
+
+            def spawn_cycle(self) -> list[Any]:
+                return [spawn]
+
+        monkeypatch.setattr(quant_runner_mod, "QuantRunner", _StubRunner)
+        assert mod._run_army() == 0
+        return ledger.read_text(encoding="utf-8")
+
+    halted = _drive("max_turns")
+    halted_row = next(line for line in halted.splitlines() if "| ARMY-" in line)
+    assert "| HALTED |" in halted_row
+    assert f"coverage_attempt={token}" in halted_row
+    assert "coverage_asof=" not in halted_row  # HALTED stays token-less (pre-F2 semantics)
+    assert "novel_admits=" not in halted_row
+
+    completed = _drive("")
+    completed_row = next(line for line in completed.splitlines() if "| ARMY-" in line)
+    assert "| COMPLETED |" in completed_row
+    assert f"coverage_asof={token}" in completed_row
+    assert "novel_admits=0" in completed_row
+    assert f"coverage_attempt={token}" in completed_row
 
 
 def test_army_summary_row_carries_guard_tokens(monkeypatch) -> None:

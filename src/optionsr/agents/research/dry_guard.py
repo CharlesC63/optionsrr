@@ -37,28 +37,57 @@ carry two ``key=value`` tokens INSIDE the existing 8-column ``detail`` cell —
 optional :class:`~optionsr.agents.research.cycle_ledger.CycleLedgerRow` fields
 of the same names. Existing rows simply lack the tokens and are never counted
 toward dryness (fail-open to RUN).
+
+**F2 stalled-attempt / cool-down mechanisms (FIFTY_DOLLAR_POSTMORTEM_2026-08-06
+FIX 4; RETEST_DISPATCH_PACKET_2026-08-06 §2 mechanisms A+B).** The fail-open
+design above has a proven failure mode: a coverage ADVANCE whose army
+deterministically HALTS never rebases the fingerprint (HALTED rows are
+token-less by design), so every tick re-runs the identical ~$15.7 evaluation
+until success or credit death — three armies did exactly that on 2026-08-06.
+Two additional, operator-armed brakes close it:
+
+(A) **Stalled-attempt memory** — every army row (including HALTED) now also
+    records the fingerprint it ATTEMPTED under the DISTINCT
+    ``coverage_attempt=`` token (completed-record semantics untouched). In the
+    coverage-advanced RUN branch, once ``stalled_attempts_required``
+    consecutive HALTED attempts have mined the SAME current fingerprint since
+    the last completed record, the tick parks as :data:`SKIPPED_STALLED`.
+(B) **Army cool-down** — a would-be RUN parks as :data:`SKIPPED_COOLDOWN`
+    while ``now - newest ARMY-* row timestamp < army_cooldown_seconds``.
+
+Both knobs live in ``config/dry_guard.yaml`` and the OPERATOR sets them
+(LOCK-040 §D6.1 — no LLM may set a value); an absent file, absent key, or
+malformed/non-positive value leaves the mechanism INACTIVE and the guard
+byte-identical to the pre-F2 guard (test-pinned). The failure direction stays
+toward RUNNING.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from optionsr.agents.research.windows import load_dataset_coverage
 
 __all__ = [
     "DRY_CYCLES_REQUIRED",
+    "SKIPPED_COOLDOWN",
     "SKIPPED_DRY",
+    "SKIPPED_STALLED",
     "CompletedCycleRecord",
     "DryGuardDecision",
+    "DryGuardKnobs",
     "coverage_advanced",
     "evaluate_dry_guard",
     "fingerprint_token",
+    "load_dry_guard_knobs",
     "parse_fingerprint_token",
     "read_completed_cycle_records",
     "read_coverage_fingerprint",
+    "read_last_army_row_time",
+    "read_stalled_attempt_streak",
 ]
 
 #: Amendment-2 dry threshold: consecutive completed zero-novel cycles required
@@ -70,17 +99,36 @@ DRY_CYCLES_REQUIRED = 3
 #: "SKIPPED_LOCKED" (another tick already running).
 SKIPPED_DRY = "SKIPPED_DRY"
 
+#: F2 mechanism A parked tick: the coverage-advanced RUN branch found
+#: ``stalled_attempts_required`` consecutive HALTED army attempts already
+#: recorded at TODAY's exact fingerprint — running again would re-buy a
+#: deterministic halt. Operator-clearable by any completed cycle, a further
+#: coverage advance, or unsetting the knob.
+SKIPPED_STALLED = "SKIPPED_STALLED"
+
+#: F2 mechanism B parked tick: the newest ARMY-* row is younger than
+#: ``army_cooldown_seconds`` — a spend-RATE bound, never terminal alone.
+SKIPPED_COOLDOWN = "SKIPPED_COOLDOWN"
+
 #: Coverage fingerprint: dataset -> (coverage_start, coverage_end).
 Fingerprint = dict[str, tuple[date, date]]
 
 _TOKEN_COVERAGE = re.compile(r"coverage_asof=([^;|]+)")
 _TOKEN_NOVEL = re.compile(r"novel_admits=(\d+)")
+#: F2 mechanism A: the fingerprint an army tick ATTEMPTED (present on every
+#: army row, HALTED included — distinct from coverage_asof by design so the
+#: completed-record semantics stay untouched).
+_TOKEN_ATTEMPT = re.compile(r"coverage_attempt=([^;|]+)")
 _PREREG_COMMITTED = re.compile(r"\*\*Committed:\*\*\s*(\d{4}-\d{2}-\d{2})")
+#: The P3.2 ledger writer's timestamp format (cycle_ledger._utc_stamp).
+_LEDGER_TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 #: Ledger dispositions that can never be a completed-cycle record even if a
 #: future writer accidentally attaches both tokens (belt-and-suspenders; the
 #: primary filter is token presence — see :func:`read_completed_cycle_records`).
-_NEVER_COMPLETED = frozenset({"SKIPPED_LOCKED", SKIPPED_DRY, "CRASHED", "HALTED"})
+_NEVER_COMPLETED = frozenset(
+    {"SKIPPED_LOCKED", SKIPPED_DRY, SKIPPED_STALLED, SKIPPED_COOLDOWN, "CRASHED", "HALTED"}
+)
 
 
 @dataclass(frozen=True)
@@ -107,6 +155,62 @@ class DryGuardDecision:
     coverage_advanced: bool | None
     consecutive_zero_novel: int
     baseline: str
+    #: Ledger disposition for a parked (``run=False``) tick. Defaults to the
+    #: pre-F2 :data:`SKIPPED_DRY` so every existing construction/comparison is
+    #: unchanged; the F2 parks set :data:`SKIPPED_STALLED` /
+    #: :data:`SKIPPED_COOLDOWN`. Meaningless when ``run=True``.
+    disposition: str = SKIPPED_DRY
+
+
+@dataclass(frozen=True)
+class DryGuardKnobs:
+    """Operator-set F2 guard knobs (``config/dry_guard.yaml``).
+
+    ``None`` means INACTIVE — the corresponding mechanism does not run and the
+    guard is byte-identical to the pre-F2 guard. LOCK-040 §D6.1: only the
+    operator sets a value, by ordinary PR on the config file.
+    """
+
+    stalled_attempts_required: int | None = None
+    army_cooldown_seconds: float | None = None
+
+
+def load_dry_guard_knobs(path: Path | str | None) -> DryGuardKnobs:
+    """Read the F2 knobs; every uncertainty resolves to INACTIVE.
+
+    An absent path/file, unreadable/malformed yaml, absent key, wrong-typed
+    value, or non-positive value all deactivate that mechanism (module
+    doctrine: the failure direction is toward RUNNING — a config mistake may
+    fail open, never park a tick). Booleans are rejected as values: YAML
+    ``true`` is an ``int`` subclass and must not read as ``1``.
+    """
+    if path is None:
+        return DryGuardKnobs()
+    import yaml
+
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return DryGuardKnobs()
+    if not isinstance(raw, dict):
+        return DryGuardKnobs()
+
+    def _positive_int(key: str) -> int | None:
+        value = raw.get(key)
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return value if value > 0 else None
+
+    def _positive_number(key: str) -> float | None:
+        value = raw.get(key)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return float(value) if value > 0 else None
+
+    return DryGuardKnobs(
+        stalled_attempts_required=_positive_int("stalled_attempts_required"),
+        army_cooldown_seconds=_positive_number("army_cooldown_seconds"),
+    )
 
 
 def read_coverage_fingerprint(registry_path: Path | str) -> Fingerprint:
@@ -244,6 +348,81 @@ def read_completed_cycle_records(ledger_path: Path | str) -> list[CompletedCycle
     return records
 
 
+def read_stalled_attempt_streak(ledger_path: Path | str, *, coverage_token: str) -> int:
+    """Consecutive HALTED army attempts at ``coverage_token`` since the last
+    completed record (F2 mechanism A).
+
+    Scanned newest -> oldest over ``cycle_tick`` rows:
+
+    * a token-bearing completed record (the exact
+      :func:`read_completed_cycle_records` predicate: both amendment-2 tokens
+      present AND disposition outside :data:`_NEVER_COMPLETED`) TERMINATES the
+      scan — a completed cycle rebases the fingerprint, so it bounds the stall
+      window and resets the streak;
+    * a ``HALTED`` row stamped ``coverage_attempt=`` at the SAME token COUNTS;
+    * a ``HALTED`` row stamped at a DIFFERENT fingerprint TERMINATES (the
+      attempts are no longer consecutive at today's fingerprint — a further
+      coverage advance resets the streak);
+    * every other row — preflight refusals (token-less HALTED),
+      HALTED-CREDIT ticks, CRASHED, SKIPPED_* — neither counts nor breaks:
+      only mechanism-stamped attempt rows carry positive knowledge, and a
+      skip therefore requires positive knowledge (module doctrine).
+
+    Legacy token-less HALTED army rows predate the mechanism and are treated
+    like any other unstamped row (fail-open toward RUN).
+    """
+    path = Path(ledger_path)
+    if not path.is_file():
+        return 0
+    streak = 0
+    for line in reversed(path.read_text(encoding="utf-8").splitlines()):
+        cells = _split_ledger_row(line)
+        if cells is None:
+            continue
+        _ts, _cid, _admits, _halts, _budget, disposition, event, detail = cells
+        if event != "cycle_tick":
+            continue
+        if (
+            disposition not in _NEVER_COMPLETED
+            and _TOKEN_COVERAGE.search(detail) is not None
+            and _TOKEN_NOVEL.search(detail) is not None
+        ):
+            break  # the last completed record bounds the stall window
+        attempt = _TOKEN_ATTEMPT.search(detail)
+        if disposition == "HALTED" and attempt is not None:
+            if attempt.group(1).strip() == coverage_token:
+                streak += 1
+            else:
+                break  # consecutive-at-this-fingerprint broken
+    return streak
+
+
+def read_last_army_row_time(ledger_path: Path | str) -> datetime | None:
+    """UTC timestamp of the newest ``ARMY-*`` row, ANY disposition (F2 B).
+
+    ``ARMY-`` cids cover both the army summary rows and the ``ARMY-ERR-*``
+    crash/credit rows — every one marks a funded army attempt, which is what
+    the cool-down rate-limits. ``None`` (no such row, or an unparseable
+    timestamp) deactivates the cool-down for this tick: no positive knowledge,
+    fail open toward RUN.
+    """
+    path = Path(ledger_path)
+    if not path.is_file():
+        return None
+    for line in reversed(path.read_text(encoding="utf-8").splitlines()):
+        cells = _split_ledger_row(line)
+        if cells is None:
+            continue
+        ts, cid = cells[0], cells[1]
+        if not cid.startswith("ARMY-"):
+            continue
+        try:
+            return datetime.strptime(ts, _LEDGER_TS_FORMAT).replace(tzinfo=UTC)
+        except ValueError:
+            continue  # unparseable stamp: keep scanning older rows
+    return None
+
+
 def _newest_prereg_committed(prereg_dir: Path | str) -> date | None:
     """The newest ``**Committed:**`` date across prereg records; None when absent.
 
@@ -293,16 +472,51 @@ def evaluate_dry_guard(
     ledger_path: Path | str,
     prereg_dir: Path | str,
     dry_cycles_required: int = DRY_CYCLES_REQUIRED,
+    knobs_path: Path | str | None = None,
+    now: datetime | None = None,
 ) -> DryGuardDecision:
     """Evaluate the amendment-2 two-condition guard for one scheduled tick.
 
     Raises :class:`WindowDerivationError` when the coverage registry is
     unreadable (fail-LOUD, P2.5 — the same tick could not derive windows
     either). Every OTHER uncertainty fails open toward RUN.
+
+    ``knobs_path``/``now`` arm the F2 mechanisms (module docstring): with the
+    config keys absent — the shipped state — every decision below is
+    byte-identical to a call without these arguments. ``now`` exists for the
+    cool-down's hermetic tests; production passes neither and gets real UTC.
     """
+    knobs = load_dry_guard_knobs(knobs_path)
+    now_utc = now if now is not None else datetime.now(UTC)
     current = read_coverage_fingerprint(registry_path)
     token = fingerprint_token(current)
     records = read_completed_cycle_records(ledger_path)
+
+    def _cooled(decision: DryGuardDecision) -> DryGuardDecision:
+        """F2 mechanism B: park a would-be RUN inside the operator cool-down."""
+        if not decision.run or knobs.army_cooldown_seconds is None:
+            return decision
+        last_army = read_last_army_row_time(ledger_path)
+        if last_army is None:
+            return decision
+        age_seconds = (now_utc - last_army).total_seconds()
+        if age_seconds >= knobs.army_cooldown_seconds:
+            return decision
+        return DryGuardDecision(
+            run=False,
+            reason=(
+                f"newest ARMY row at {last_army.strftime(_LEDGER_TS_FORMAT)} is "
+                f"{age_seconds:.0f}s old < army_cooldown_seconds="
+                f"{knobs.army_cooldown_seconds:g} (operator-set, config/dry_guard.yaml) "
+                "— cooling down; ticks re-open when the cool-down elapses "
+                "(F2 mechanism B)"
+            ),
+            coverage_token=token,
+            coverage_advanced=decision.coverage_advanced,
+            consecutive_zero_novel=decision.consecutive_zero_novel,
+            baseline=decision.baseline,
+            disposition=SKIPPED_COOLDOWN,
+        )
 
     advanced: bool | None
     if records:
@@ -342,35 +556,64 @@ def evaluate_dry_guard(
             break
 
     if advanced is None:
-        return DryGuardDecision(
-            run=True,
-            reason=f"no positive coverage baseline ({baseline}) — first tick RUNS (fail-open)",
-            coverage_token=token,
-            coverage_advanced=None,
-            consecutive_zero_novel=streak,
-            baseline=baseline,
+        return _cooled(
+            DryGuardDecision(
+                run=True,
+                reason=f"no positive coverage baseline ({baseline}) — first tick RUNS (fail-open)",
+                coverage_token=token,
+                coverage_advanced=None,
+                consecutive_zero_novel=streak,
+                baseline=baseline,
+            )
         )
     if advanced:
-        return DryGuardDecision(
-            run=True,
-            reason=f"coverage advanced since {baseline} — mine the new window",
-            coverage_token=token,
-            coverage_advanced=True,
-            consecutive_zero_novel=streak,
-            baseline=baseline,
+        # F2 mechanism A (the coverage-advanced RUN branch is exactly where the
+        # 2026-08-06 re-mining lived): with the operator knob set, park once
+        # enough consecutive HALTED attempts have already mined THIS fingerprint.
+        if knobs.stalled_attempts_required is not None:
+            attempts = read_stalled_attempt_streak(ledger_path, coverage_token=token)
+            if attempts >= knobs.stalled_attempts_required:
+                return DryGuardDecision(
+                    run=False,
+                    reason=(
+                        f"coverage advanced since {baseline}, but {attempts} consecutive "
+                        f"HALTED army attempts already mined this exact fingerprint "
+                        f"(>= stalled_attempts_required="
+                        f"{knobs.stalled_attempts_required}, operator-set, "
+                        "config/dry_guard.yaml) — parking instead of re-buying a "
+                        "deterministic halt; a completed cycle or a further coverage "
+                        "advance re-opens ticks (F2 mechanism A)"
+                    ),
+                    coverage_token=token,
+                    coverage_advanced=True,
+                    consecutive_zero_novel=streak,
+                    baseline=baseline,
+                    disposition=SKIPPED_STALLED,
+                )
+        return _cooled(
+            DryGuardDecision(
+                run=True,
+                reason=f"coverage advanced since {baseline} — mine the new window",
+                coverage_token=token,
+                coverage_advanced=True,
+                consecutive_zero_novel=streak,
+                baseline=baseline,
+            )
         )
     if streak < dry_cycles_required:
-        return DryGuardDecision(
-            run=True,
-            reason=(
-                f"coverage unchanged since {baseline} but only {streak}/"
-                f"{dry_cycles_required} consecutive zero-novel cycles — mine until dry "
-                "(SESSION-9 amendment 2)"
-            ),
-            coverage_token=token,
-            coverage_advanced=False,
-            consecutive_zero_novel=streak,
-            baseline=baseline,
+        return _cooled(
+            DryGuardDecision(
+                run=True,
+                reason=(
+                    f"coverage unchanged since {baseline} but only {streak}/"
+                    f"{dry_cycles_required} consecutive zero-novel cycles — mine until dry "
+                    "(SESSION-9 amendment 2)"
+                ),
+                coverage_token=token,
+                coverage_advanced=False,
+                consecutive_zero_novel=streak,
+                baseline=baseline,
+            )
         )
     return DryGuardDecision(
         run=False,

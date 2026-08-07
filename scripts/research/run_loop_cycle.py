@@ -111,6 +111,11 @@ _GENERATIVE_CONFIG = _REPO_ROOT / "config" / "generated_hypothesis.yaml"
 # flags (FinCAD contract, ensemble-dedup, pre-2007 citation). With every flag off
 # the agent is byte-identical to the pre-R4 agent.
 _GENDIV_CONFIG = _REPO_ROOT / "config" / "generator_diversification.yaml"
+# F2 (FIFTY_DOLLAR_POSTMORTEM FIX 4 / RETEST_DISPATCH_PACKET §2): the dry
+# guard's operator-set stalled-attempt / cool-down knobs. Ships with every key
+# absent -> both mechanisms INACTIVE and the guard byte-identical to pre-F2
+# (LOCK-040 §D6.1: only the operator sets a value).
+_DRY_GUARD_CONFIG = _REPO_ROOT / "config" / "dry_guard.yaml"
 _ACTIVITY_ROOT = Path(
     os.environ.get("OPTIONSRR_ACTIVITY_ROOT", "").strip()
     or str(_REPO_ROOT / "optionsr_logs" / "activity")
@@ -1440,6 +1445,9 @@ def _evaluate_dry_guard() -> Any:
         registry_path=_COVERAGE_REGISTRY_PATH,
         ledger_path=_CYCLE_LEDGER,
         prereg_dir=_PREREG_DIR,
+        # F2 knobs (operator-set; absent keys -> both mechanisms inactive and
+        # the decision byte-identical to a knobs-less evaluation).
+        knobs_path=_DRY_GUARD_CONFIG,
     )
 
 
@@ -1489,12 +1497,17 @@ def _append_tick_ledger(
     detail: str = "",
     coverage_asof: str = "",
     novel_admits: int | str = "",
+    coverage_attempt: str = "",
 ) -> None:
     """Append one P3.2 tick row; never obscure the cycle's own result.
 
     ``coverage_asof``/``novel_admits`` (P3.1 amendment-2 tokens) are set ONLY
     for rows describing a cycle that genuinely ran to a disposition — they are
     what the dry guard reads back as the durable completed-cycle record.
+    ``coverage_attempt`` (F2 mechanism A token) is set on EVERY army row —
+    HALTED included — recording the fingerprint the tick attempted, so the
+    guard's stalled-attempt counter can see a deterministic re-mining streak
+    without touching the completed-record semantics.
     """
     try:
         from optionsr.agents.research.cycle_ledger import CycleLedgerRow, append_cycle_ledger_row
@@ -1511,6 +1524,7 @@ def _append_tick_ledger(
                 detail=detail,
                 coverage_asof=coverage_asof,
                 novel_admits=novel_admits,
+                coverage_attempt=coverage_attempt,
             ),
         )
     except Exception as exc:
@@ -1697,6 +1711,11 @@ def _run_army() -> int:
         detail=f"quant_army; spawns={len(spawns)}; outcomes={stages}",
         coverage_asof=_GUARD_TOKEN_HOLDER[0] if completed else "",
         novel_admits=novel if completed else "",
+        # F2 mechanism A: EVERY army row — HALTED included — records the
+        # fingerprint it attempted under the DISTINCT coverage_attempt token,
+        # so the dry guard can count a stalled re-mining streak while the
+        # completed-record tokens above keep their conservative semantics.
+        coverage_attempt=_GUARD_TOKEN_HOLDER[0],
     )
     _mirror_after_cycle(army_cid)
     return 0
@@ -1858,13 +1877,21 @@ def main() -> int:
             )
             raise
         if not guard.run:
-            dry_cid = f"DRY-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
+            # F2: the guard now names its own parked disposition (SKIPPED_DRY
+            # unchanged; SKIPPED_STALLED / SKIPPED_COOLDOWN when the operator
+            # armed a config/dry_guard.yaml knob). getattr keeps the seam
+            # tolerant of pre-F2 stub decisions in the hermetic suites.
+            parked = str(getattr(guard, "disposition", "SKIPPED_DRY") or "SKIPPED_DRY")
+            prefix = {"SKIPPED_STALLED": "STALLED", "SKIPPED_COOLDOWN": "COOLDOWN"}.get(
+                parked, "DRY"
+            )
+            dry_cid = f"{prefix}-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}"
             _append_tick_ledger(
                 cid=dry_cid,
                 admits=0,
                 halts=0,
                 budget=budget,
-                disposition="SKIPPED_DRY",
+                disposition=parked,
                 event="cycle_tick",
                 detail=guard.reason,
                 coverage_asof=guard.coverage_token,
@@ -1900,6 +1927,10 @@ def main() -> int:
                     disposition="CRASHED",
                     event="cycle_tick",
                     detail=f"quant_army {type(exc).__name__}: {str(exc)[:300]}",
+                    # F2: a crashed army is still a funded attempt at this
+                    # fingerprint — record it (inert for the stall counter,
+                    # which counts only HALTED attempt rows).
+                    coverage_attempt=_GUARD_TOKEN_HOLDER[0],
                 )
                 _mirror_after_cycle(cid)
                 raise

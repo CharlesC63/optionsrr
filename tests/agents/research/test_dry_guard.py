@@ -424,3 +424,244 @@ def test_first_armed_tick_must_run_against_real_registry(tmp_path: Path) -> None
     assert decision.run is True, decision.reason
     assert decision.coverage_advanced is True  # last_updated 2026-07-15 > 2026-07-10 as-of
     assert decision.consecutive_zero_novel == 0
+
+
+# ---------------------------------------------------------------------------
+# F2 mechanisms A+B (FIFTY_DOLLAR_POSTMORTEM FIX 4 / RETEST_DISPATCH_PACKET §2)
+# — stalled-attempt memory + army cool-down. INACTIVE until the operator sets
+# the config/dry_guard.yaml knobs (LOCK-040 §D6.1); knob-absent behaviour is
+# pinned byte-identical to the pre-F2 guard below.
+# ---------------------------------------------------------------------------
+
+
+def _append_army_attempt(
+    ledger: Path, *, cid: str, attempt_token: str, disposition: str = "HALTED"
+) -> None:
+    """One army summary row stamped with the F2 ``coverage_attempt=`` token.
+
+    Mirrors the production ``_run_army`` writer: a HALTED army row stays
+    token-less for the COMPLETED-record tokens (coverage_asof/novel_admits)
+    but now always records the fingerprint it attempted.
+    """
+    append_cycle_ledger_row(
+        ledger,
+        CycleLedgerRow(
+            cid=cid,
+            admits=0,
+            halts=3,
+            budget="cycle_calls=48",
+            disposition=disposition,
+            event="cycle_tick",
+            detail="quant_army; spawns=3; outcomes={}",
+            coverage_attempt=attempt_token,
+        ),
+    )
+
+
+def _knobs(tmp_path: Path, body: str) -> Path:
+    p = tmp_path / "dry_guard.yaml"
+    p.write_text(body, encoding="utf-8")
+    return p
+
+
+def _2026_08_06_fixture(tmp_path: Path) -> tuple[Path, Path, str]:
+    """The actual 2026-08-06 three-tick shape, rebuilt from hand fixtures.
+
+    Baseline: the sole token-bearing completed row (ARMY-20260717T224358Z
+    vintage) recorded at the OLD three-dataset fingerprint. Today's registry
+    additionally stamps underlying_features/cores/dailies -> coverage_advanced
+    is True on every tick. Ticks 1-2 (17:58 / 18:27) were HALTED armies at the
+    CURRENT fingerprint; tick 3 (18:49) re-ran the identical evaluation and
+    died mid-army at $45.25 (CYCLES_LEDGER.md:491-493).
+    """
+    old_registry = _write_registry(tmp_path / "old_cov.yaml")
+    old_token = fingerprint_token(read_coverage_fingerprint(old_registry))
+    registry = _write_registry(
+        tmp_path / "cov.yaml",
+        last_updated="2026-08-06",
+        extra={
+            "underlying_features": ("2016-07-11", "2026-07-09"),
+            "cores": ("2023-01-01", "2024-06-30"),
+            "dailies": ("2023-01-01", "2024-06-30"),
+        },
+    )
+    token = fingerprint_token(read_coverage_fingerprint(registry))
+    ledger = tmp_path / "CYCLES_LEDGER.md"
+    _append_completed(ledger, cid="ARMY-20260717T224358Z", token=old_token, novel=3)
+    _append_army_attempt(ledger, cid="ARMY-20260806T175844Z", attempt_token=token)
+    _append_army_attempt(ledger, cid="ARMY-20260806T182749Z", attempt_token=token)
+    return registry, ledger, token
+
+
+def test_third_tick_parks_skipped_stalled_when_operator_sets_n(tmp_path: Path) -> None:
+    """Mechanism A replay: with N=2 set (test config; the packet §2 worked
+    example), the third 2026-08-06 tick parks instead of re-buying the halt."""
+    from optionsr.agents.research.dry_guard import SKIPPED_STALLED
+
+    registry, ledger, token = _2026_08_06_fixture(tmp_path)
+    knobs = _knobs(tmp_path, "schema_version: 1\nstalled_attempts_required: 2\n")
+    decision = evaluate_dry_guard(
+        registry_path=registry,
+        ledger_path=ledger,
+        prereg_dir=tmp_path / "prereg",
+        knobs_path=knobs,
+    )
+    assert decision.run is False
+    assert decision.disposition == SKIPPED_STALLED
+    assert decision.coverage_advanced is True  # the branch the deadlock lived in
+    assert "2" in decision.reason
+    assert decision.coverage_token == token
+
+
+def test_knob_absent_third_tick_runs_byte_identical_to_pre_f2(tmp_path: Path) -> None:
+    """N absent -> INACTIVE: the same fixture RUNs, and the decision is
+    byte-identical to a call that never heard of the knobs seam."""
+    registry, ledger, _token = _2026_08_06_fixture(tmp_path)
+    baseline = evaluate_dry_guard(
+        registry_path=registry, ledger_path=ledger, prereg_dir=tmp_path / "prereg"
+    )
+    assert baseline.run is True
+    assert baseline.coverage_advanced is True
+    # knobs file entirely absent.
+    absent = evaluate_dry_guard(
+        registry_path=registry,
+        ledger_path=ledger,
+        prereg_dir=tmp_path / "prereg",
+        knobs_path=tmp_path / "no_such_dry_guard.yaml",
+    )
+    assert absent == baseline
+    # knobs file present but keys unset (the shipped config/dry_guard.yaml shape).
+    commented = evaluate_dry_guard(
+        registry_path=registry,
+        ledger_path=ledger,
+        prereg_dir=tmp_path / "prereg",
+        knobs_path=_knobs(tmp_path, "schema_version: 1\n"),
+    )
+    assert commented == baseline
+
+
+def test_stalled_streak_resets_on_completed_row_and_breaks_on_other_fingerprint(
+    tmp_path: Path,
+) -> None:
+    from optionsr.agents.research.dry_guard import read_stalled_attempt_streak
+
+    registry, ledger, token = _2026_08_06_fixture(tmp_path)
+    assert read_stalled_attempt_streak(ledger, coverage_token=token) == 2
+    # Non-attempt rows between attempts (preflight refusals, credit ticks,
+    # CRASHED) neither count nor break the streak.
+    append_cycle_ledger_row(ledger, CycleLedgerRow(cid="CREDIT-x", disposition="HALTED-CREDIT"))
+    append_cycle_ledger_row(ledger, CycleLedgerRow(cid="SKIP-x", disposition="HALTED"))
+    append_cycle_ledger_row(ledger, CycleLedgerRow(cid="ARMY-ERR-x", disposition="CRASHED"))
+    assert read_stalled_attempt_streak(ledger, coverage_token=token) == 2
+    # An attempt at a DIFFERENT fingerprint breaks consecutiveness.
+    _append_army_attempt(ledger, cid="ARMY-otherfp", attempt_token="bars:2016-07-05..2026-08-01")
+    assert read_stalled_attempt_streak(ledger, coverage_token=token) == 0
+    _append_army_attempt(ledger, cid="ARMY-back", attempt_token=token)
+    assert read_stalled_attempt_streak(ledger, coverage_token=token) == 1
+    # A completed cycle bounds the scan — the streak resets toward RUN.
+    _append_completed(ledger, cid="ARMY-completed", token=token, novel=0)
+    assert read_stalled_attempt_streak(ledger, coverage_token=token) == 0
+
+
+def test_cooldown_parks_inside_t_and_is_inactive_when_absent(tmp_path: Path) -> None:
+    """Mechanism B replay: tick 3 fired 603s after the ARMY-20260806T182749Z
+    row; with T set above that spacing (test config) it parks, with T absent
+    it RUNs identically to pre-F2."""
+    from datetime import UTC, datetime
+
+    from optionsr.agents.research.dry_guard import SKIPPED_COOLDOWN
+
+    registry, ledger, _token = _2026_08_06_fixture(tmp_path)
+    # The fixture rows above carry real (test-run) timestamps; append the
+    # newest ARMY row with the actual 2026-08-06T18:27:49Z stamp by hand so
+    # the age computation is deterministic against the injected `now`.
+    with ledger.open("a", encoding="utf-8") as fh:
+        fh.write(
+            "| 2026-08-06T18:27:49Z | ARMY-20260806T182749Z-raw | 0 | 3 | b "
+            "| HALTED | cycle_tick | quant_army; spawns=3; outcomes={} |\n"
+        )
+    now = datetime(2026, 8, 6, 18, 37, 52, tzinfo=UTC)  # the next 600s tick
+    parked = evaluate_dry_guard(
+        registry_path=registry,
+        ledger_path=ledger,
+        prereg_dir=tmp_path / "prereg",
+        knobs_path=_knobs(tmp_path, "army_cooldown_seconds: 900\n"),
+        now=now,
+    )
+    assert parked.run is False
+    assert parked.disposition == SKIPPED_COOLDOWN
+    assert "2026-08-06T18:27:49Z" in parked.reason  # names the row it cooled on
+    ran = evaluate_dry_guard(
+        registry_path=registry,
+        ledger_path=ledger,
+        prereg_dir=tmp_path / "prereg",
+        knobs_path=_knobs(tmp_path, "schema_version: 1\n"),
+        now=now,
+    )
+    assert ran.run is True
+    # Elapsed cool-down -> RUN again (never terminal alone).
+    later = evaluate_dry_guard(
+        registry_path=registry,
+        ledger_path=ledger,
+        prereg_dir=tmp_path / "prereg",
+        knobs_path=_knobs(tmp_path, "army_cooldown_seconds: 900\n"),
+        now=datetime(2026, 8, 6, 18, 50, 0, tzinfo=UTC),
+    )
+    assert later.run is True
+
+
+def test_knobs_loader_fails_open_to_inactive(tmp_path: Path) -> None:
+    from optionsr.agents.research.dry_guard import DryGuardKnobs, load_dry_guard_knobs
+
+    assert load_dry_guard_knobs(None) == DryGuardKnobs()
+    assert load_dry_guard_knobs(tmp_path / "absent.yaml") == DryGuardKnobs()
+    assert load_dry_guard_knobs(_knobs(tmp_path, ": not yaml [")) == DryGuardKnobs()
+    assert load_dry_guard_knobs(_knobs(tmp_path, "- a\n- list\n")) == DryGuardKnobs()
+    # Malformed / non-positive values deactivate (failure direction: RUN).
+    loaded = load_dry_guard_knobs(
+        _knobs(
+            tmp_path,
+            "stalled_attempts_required: never\narmy_cooldown_seconds: -600\n",
+        )
+    )
+    assert loaded == DryGuardKnobs()
+    active = load_dry_guard_knobs(
+        _knobs(tmp_path, "stalled_attempts_required: 2\narmy_cooldown_seconds: 900\n")
+    )
+    assert active.stalled_attempts_required == 2
+    assert active.army_cooldown_seconds == 900.0
+
+
+def test_attempt_token_never_pollutes_completed_records(tmp_path: Path) -> None:
+    """A COMPLETED army row now carries all three tokens; the completed-record
+    reader must read exactly the two it always read, and parked F2 rows are in
+    the never-completed set."""
+    from optionsr.agents.research.dry_guard import (
+        _NEVER_COMPLETED,
+        SKIPPED_COOLDOWN,
+        SKIPPED_STALLED,
+    )
+
+    registry = _write_registry(tmp_path / "cov.yaml")
+    token = fingerprint_token(read_coverage_fingerprint(registry))
+    ledger = tmp_path / "CYCLES_LEDGER.md"
+    append_cycle_ledger_row(
+        ledger,
+        CycleLedgerRow(
+            cid="ARMY-full",
+            admits=1,
+            halts=0,
+            disposition="COMPLETED",
+            event="cycle_tick",
+            detail="quant_army; spawns=3",
+            coverage_asof=token,
+            novel_admits=1,
+            coverage_attempt=token,
+        ),
+    )
+    text = ledger.read_text(encoding="utf-8")
+    assert f"coverage_attempt={token}" in text
+    records = read_completed_cycle_records(ledger)
+    assert [r.cid for r in records] == ["ARMY-full"]
+    assert records[0].coverage_asof == token  # regex not confused by the new token
+    assert {SKIPPED_STALLED, SKIPPED_COOLDOWN} <= set(_NEVER_COMPLETED)

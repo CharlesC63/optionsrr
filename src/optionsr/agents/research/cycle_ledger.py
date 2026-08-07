@@ -13,6 +13,16 @@ count of admitted hypotheses that survived dedup/cemetery/alias).  When set,
 they are serialized as trailing ``key=value`` tokens INSIDE the existing
 8-column ``detail`` cell, so the on-disk table shape and every existing row
 stay untouched; ``optionsr.agents.research.dry_guard`` parses them back.
+
+F2 stalled-attempt addition (FIFTY_DOLLAR_POSTMORTEM_2026-08-06 FIX 4 /
+RETEST_DISPATCH_PACKET §2 mechanism A; same backward-compatible token style):
+``coverage_attempt`` records the coverage fingerprint an ARMY tick ATTEMPTED,
+on EVERY army row including HALTED ones — deliberately DISTINCT from
+``coverage_asof`` so the completed-cycle record semantics (HALTED rows stay
+token-less for the dry streak, conservative toward RUN) are untouched.  The
+dry guard's stalled-attempt counter reads it back to park a tick that keeps
+re-buying the identical zero-yield evaluation (three ~$15.7 armies mined one
+coverage advance to credit death on 2026-08-06).
 """
 
 from __future__ import annotations
@@ -50,6 +60,8 @@ class CycleLedgerRow:
     ``key=value`` tokens appended to the ``detail`` cell — the markdown table
     keeps its original 8 columns, so rows written before this field existed
     remain valid (and are simply never counted by the dry guard).
+    ``coverage_attempt`` is the F2 stalled-attempt token (same rendering):
+    the fingerprint an army tick ATTEMPTED regardless of how it ended.
     """
 
     cid: str
@@ -61,6 +73,7 @@ class CycleLedgerRow:
     detail: str = ""
     coverage_asof: str = ""
     novel_admits: int | str = ""
+    coverage_attempt: str = ""
 
 
 def _utc_stamp() -> str:
@@ -87,6 +100,8 @@ def append_cycle_ledger_row(path: Path | str, row: CycleLedgerRow) -> None:
         detail_parts.append(f"coverage_asof={row.coverage_asof}")
     if row.novel_admits != "":
         detail_parts.append(f"novel_admits={row.novel_admits}")
+    if row.coverage_attempt:
+        detail_parts.append(f"coverage_attempt={row.coverage_attempt}")
     detail = "; ".join(detail_parts)
     line = (
         f"| {_utc_stamp()} | {_escape(row.cid)} | {_escape(row.admits)} | "

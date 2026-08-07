@@ -1,0 +1,38 @@
+# config/dry_guard.yaml — operator knobs for the mine-until-dry tick guard
+# (F2: FIFTY_DOLLAR_POSTMORTEM_2026-08-06 FIX 4; RETEST_DISPATCH_PACKET_2026-08-06
+# §2 mechanisms A + B; consumed by optionsr.agents.research.dry_guard via
+# scripts/research/run_loop_cycle.py).
+#
+# Authority: LOCK-040 §D6.1 — no LLM may set these values. Every knob below
+# SHIPS ABSENT (commented out): with a key absent the corresponding mechanism
+# is INACTIVE and the guard's decision is byte-identical to the pre-F2 guard
+# (test-pinned in tests/agents/research/test_dry_guard.py). Setting a value is
+# the OPERATOR's act, by ordinary PR with a measured before/after. The failure
+# direction stays toward RUNNING (dry_guard.py module doctrine): a malformed
+# or non-positive value is treated as absent, never as a park.
+#
+# Why these exist: on 2026-08-06 a coverage advance whose armies
+# deterministically HALTED re-ran the identical ~$15.7 evaluation on every
+# 600 s tick until vendor credit death ($45.25 in 69 minutes) — a HALTED army
+# row is token-less by design, so the fingerprint never rebased and nothing
+# short of success or death could stop the loop (packet §2, "designed
+# fail-open behaviour").
+#
+# stalled_attempts_required — mechanism A (stalled-attempt memory). In the
+#   coverage-advanced RUN branch, park the tick as SKIPPED_STALLED once this
+#   many CONSECUTIVE HALTED army attempts (ledger rows stamped
+#   coverage_attempt=<fingerprint>) have already mined the SAME current
+#   coverage fingerprint since the last completed cycle. A completed cycle or
+#   a further coverage advance resets the streak. The 2026-08-06 sequence
+#   recorded 2 such attempts before the third tick died mid-army (packet §2's
+#   worked example: at a value of 2, that third funded tick would have
+#   parked). Positive integer; the operator sets the value.
+# stalled_attempts_required:
+#
+# army_cooldown_seconds — mechanism B (last-army-row cool-down). Park a
+#   would-be RUN tick as SKIPPED_COOLDOWN while now - <newest ARMY-* ledger
+#   row timestamp, any disposition> is below this many seconds. Bounds spend
+#   RATE regardless of halt cause; never terminal alone — best combined with
+#   mechanism A. Positive number of seconds; the operator sets the value.
+# army_cooldown_seconds:
+schema_version: 1
