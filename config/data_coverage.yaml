@@ -392,6 +392,72 @@ universe:
     (P2.2) until per-date universe evaluation ships.
 
 gaps:
+  # SYSTEM-SCORE datasets (registered 2026-08-07, P0 fix (a) of
+  # D2_METHODOLOGY_AUDIT_2026-08-07.md; empirically forced by the EDGE-13
+  # dispatch refusal): system:<id> columns are DERIVED from Massive adjusted
+  # bars (the EDGE-13 re-key precedent, retest_queue.md), so their coverage
+  # IS the bars coverage — floor 2016-07-05 (massive-bars-vendor-floor).
+  # One permanent pre-floor gap per encoded system makes the dataset KNOWN
+  # to fail-closed window_covered and covered for any post-floor window.
+  # These rows mirror the massive-bars-vendor-floor entry; they close never
+  # (the vendor has no pre-2016-07 bars).
+  - id: system-squeeze-ultra-pre-bars-floor
+    dataset: "system:squeeze_ultra"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; EDGE-13 re-key (retest_queue.md); D2 audit P0(a)"
+    note: "system:squeeze_ultra scores derive from Massive bars; no pre-floor data exists."
+  - id: system-raf-full-pre-bars-floor
+    dataset: "system:raf_full"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; D2 audit P0(a)"
+    note: "system:raf_full scores derive from Massive bars; no pre-floor data exists."
+  - id: system-weekly-wires-pre-bars-floor
+    dataset: "system:weekly_wires"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; D2 audit P0(a)"
+    note: "system:weekly_wires scores derive from Massive bars; no pre-floor data exists."
+  - id: system-true-momentum-pre-bars-floor
+    dataset: "system:true_momentum"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; D2 audit P0(a)"
+    note: "system:true_momentum scores derive from Massive bars; no pre-floor data exists."
+  - id: system-monster-momo-pre-bars-floor
+    dataset: "system:monster_momo"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; D2 audit P0(a)"
+    note: "system:monster_momo scores derive from Massive bars; no pre-floor data exists."
+  - id: system-tenx-pre-bars-floor
+    dataset: "system:tenx"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; D2 audit P0(a)"
+    note: "system:tenx scores derive from Massive bars; no pre-floor data exists."
+  - id: system-squeeze-anticipation-pre-bars-floor
+    dataset: "system:squeeze_anticipation"
+    tickers: "*"
+    gap_start: "2007-01-03"
+    gap_end: "2016-07-04"
+    status: open
+    source: "bars floor per datasets.bars; testimony add.40/40a; D2 audit P0(a)"
+    note: "system:squeeze_anticipation scores derive from Massive bars; no pre-floor data exists."
+
   # Operator-applied 2026-08-06 (draft: CORES_DAILIES_REGISTRY_STANZAS_DRAFT
   # _2026-08-05.md): the ORATS cores vendor dataset exists ONLY as a legacy
   # SPY local mirror 2023-01..2024-06 — absent from the S3 lake entirely
