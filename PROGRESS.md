@@ -14041,3 +14041,37 @@ occupation-release doctrine question for D4.5; (7) re-aim: system
 preregs (TOS engine line) + width-axis research + meta-labeler wiring
 BEFORE refueling generated mining; (8) refuel sizing table per fix
 combination. No refuel before (1)+(2) minimum.
+
+### SESSION-26 addendum 38 — EDGE-13 HEAL RUNBOOK + FIVE SYSTEM PREREG DRAFTS (2026-08-06 ~23:55 ET)
+
+Operator ruled Path A ("I'll re-download the 21 files") + prereg prep.
+Two verifier-checked memos committed:
+
+**EDGE13_STRIKES_HEAL_RUNBOOK_2026-08-06.md** — the 21-file table with
+per-file corrupt sizes (0.2-13.9MB vs ~67-92MB healthy) + verify
+commands; the transcode reality (NO per-day flag — month-scoped with
+sidecar heal-on-resume retrying ONLY days_failed; --overwrite-legacy
+MANDATORY or the heal never reaches SPY/QQQ/IWM/DIA; atomic
+whole-partition replacement, no byte-guard on strikes; operator aws s3
+cp of healed zips precedes); d1 disclosure re-stamp (83->62 lines +
+DISCLOSED_TRUNCATED_COUNT in the same PR); gap-closure evidence
+checklist (2025-05/06 thin claim PROVEN STALE tonight: 41/41 sessions
+present in lake for all four tickers); closure arms EDGE-13 but NOT
+EDGE-01 (needs its own re-key or monies/summaries top-up — parked);
+iv_surface dv4 fill question parked (R3' byte-guard); the $0 dispatch
+finale with the recorded windows (discovery 2023-01-01..2024-06-30,
+OOS 2024-07-01..2025-06-30). Operator blanks: two transcode budget
+ceilings, dv4 decision, dispatch vehicle choice.
+
+**SYSTEM_PREREG_DRAFTS_2026-08-06.md** — five packages in the f7de4f0
+prereg form, readiness-ordered: weekly_wires (RUNNABLE, fully-ruled
+D50/D30@21), true_momentum (RUNNABLE, dual 45+21 grid),
+monster_momo (RUNNABLE-conditional, deltas=OPERATOR-SETS), tenx
+(pending H2-vs-H3 book + seed blanks), raf_full (BLOCKED-BY deck
+audit per the 3-of-6 overturn base rate). Dataset convention
+system:<id> per registry + EDGE-13 re-key precedent. Honesty flags:
+who-loses/persistence is drafted inference (not deck-taught) in all
+five. Blanks: sample_target, universes, windows (must avoid the open
+strikes gap until Path A lands), three edge_ids, monster_momo deltas,
+tenx seeds/book/roster row. Drafts bind nothing; the dispatcher
+commits real preregs FIRST at campaign time.
