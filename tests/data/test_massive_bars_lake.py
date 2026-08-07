@@ -489,3 +489,160 @@ def test_reader_returns_empty_for_legacy_key_shape() -> None:
             client_factory=lambda: s3,
         )
     assert panel.empty  # legacy object is invisible to the new reader path
+
+
+# --- perf/corpactions-hotpath: parsed-map caching + vectorized builders ------
+# --- (EDGE-13 5.8h-kill root cause, PROGRESS addendum 47) --------------------
+
+
+def test_corpactions_tables_read_once_per_lake_across_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The 2M-row corpactions tables must be read+parsed ONCE per lake per
+    process, not once per load_adjusted_bars call: the system-score path
+    calls the loader once PER TICKER (sleeves/_bars.py), so per-call parsing
+    made a 1,110-ticker campaign re-scan ~2M dividend rows 1,110+ times —
+    the addendum-47 kill's root cause."""
+    from optionsr.data import massive_bars_lake as mbl
+
+    _write_raw(
+        tmp_path,
+        "AAA",
+        2024,
+        [
+            _bar(date(2024, 6, 6), 10, 11, 9, 10.0, 1000.0),
+            _bar(date(2024, 6, 7), 10, 11, 9, 10.5, 1100.0),
+        ],
+    )
+    _write_raw(
+        tmp_path,
+        "BBB",
+        2024,
+        [
+            _bar(date(2024, 6, 6), 20, 21, 19, 20.0, 2000.0),
+            _bar(date(2024, 6, 7), 20, 21, 19, 20.5, 2100.0),
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "splits",
+        [
+            {
+                "ticker": "AAA",
+                "ex_date": date(2024, 6, 7),
+                "split_from": 1.0,
+                "split_to": 2.0,
+                "ratio": 2.0,
+                "id": "s1",
+            }
+        ],
+    )
+    _write_corp(
+        tmp_path,
+        "dividends",
+        [
+            {
+                "ticker": "BBB",
+                "ex_date": date(2024, 6, 7),
+                "cash_amount": 0.5,
+                "currency": "USD",
+                "dividend_type": "CD",
+                "frequency": 4,
+                "pay_date": date(2024, 6, 21),
+                "record_date": date(2024, 6, 8),
+                "id": "d1",
+            }
+        ],
+    )
+    lake = f"file://{tmp_path}"
+
+    mbl.clear_corpactions_cache()
+    corp_keys: list[str] = []
+    real_read = mbl._read_object
+
+    def counting_read(lake_uri: str, key: str, client_factory=None):  # type: ignore[no-untyped-def]
+        if "corpactions" in key:
+            corp_keys.append(key)
+        return real_read(lake_uri, key, client_factory)
+
+    monkeypatch.setattr(mbl, "_read_object", counting_read)
+
+    # The per-ticker call shape the system-score path produces.
+    for tk in ("AAA", "BBB", "AAA"):
+        load_adjusted_bars(
+            [tk], start=date(2024, 6, 1), end=date(2024, 6, 30), lake_uri=lake, cache_dir=None
+        )
+
+    # One read per corpactions kind per lake — EVER — not per call.
+    assert len(corp_keys) == 2, corp_keys
+    mbl.clear_corpactions_cache()
+
+    # And the cached maps still adjust correctly (AAA halves pre-split).
+    adj = load_adjusted_bars(
+        ["AAA"], start=date(2024, 6, 1), end=date(2024, 6, 30), lake_uri=lake, cache_dir=None
+    )
+    aaa = adj.xs("AAA", level="ticker").sort_index()
+    assert abs(aaa["close"].iloc[0] - 5.0) < 1e-9  # 10.0 / 2
+    mbl.clear_corpactions_cache()
+
+
+def test_corpactions_map_builders_pin_reference_semantics() -> None:
+    """Behavior pin for the vectorized _splits_for/_dividends_for: identical
+    maps to the row-loop reference on production-shaped (parquet-typed)
+    tables — mixed-case tickers uppercased, row order preserved, non-finite/
+    non-positive ratios dropped, cash<=0 dropped, NaN cash kept (it is
+    skipped downstream in _adjust_one_ticker with a warning — the
+    pre-existing float-column behavior)."""
+    import pandas as pd
+
+    from optionsr.data.massive_bars_lake import _dividends_for, _splits_for
+
+    splits = pd.DataFrame(
+        {
+            "ticker": ["aapl", "AAPL", "MSFT", "MSFT", "TSLA"],
+            "ex_date": pd.to_datetime(
+                ["2024-01-05", "2023-03-01", "2024-02-02", "2024-02-01", "2024-04-01"]
+            ),
+            "ratio": [2.0, 4.0, float("nan"), 0.0, 3.0],
+        }
+    )
+    smap = _splits_for(splits)
+    assert smap == {
+        "AAPL": [
+            (pd.Timestamp("2024-01-05"), 2.0),
+            (pd.Timestamp("2023-03-01"), 4.0),  # row order preserved, not date order
+        ],
+        "TSLA": [(pd.Timestamp("2024-04-01"), 3.0)],
+    }
+
+    dividends = pd.DataFrame(
+        {
+            "ticker": ["spy", "SPY", "QQQ", "IWM"],
+            "ex_date": pd.to_datetime(["2024-01-10", "2024-02-10", "2024-03-10", "2024-04-10"]),
+            "cash_amount": [1.5, 0.0, -0.25, 2.25],
+        }
+    )
+    dmap = _dividends_for(dividends)
+    assert dmap == {
+        "SPY": [(pd.Timestamp("2024-01-10"), 1.5)],
+        "IWM": [(pd.Timestamp("2024-04-10"), 2.25)],
+    }
+
+    # NaN cash is KEPT (downstream skip, not builder drop) — float-column
+    # fidelity with the pre-vectorization loop.
+    nan_div = pd.DataFrame(
+        {
+            "ticker": ["DIA"],
+            "ex_date": pd.to_datetime(["2024-05-10"]),
+            "cash_amount": [float("nan")],
+        }
+    )
+    nmap = _dividends_for(nan_div)
+    assert list(nmap) == ["DIA"]
+    ts, cash = nmap["DIA"][0]
+    assert ts == pd.Timestamp("2024-05-10")
+    assert cash != cash  # NaN
+
+    # Empty tables -> empty maps.
+    assert _splits_for(pd.DataFrame()) == {}
+    assert _dividends_for(pd.DataFrame()) == {}

@@ -231,31 +231,88 @@ def load_raw_bars(
 
 
 def _splits_for(table: pd.DataFrame) -> dict[str, list[tuple[pd.Timestamp, float]]]:
+    """Per-ticker ``[(ex_date, ratio), ...]`` split map (row order preserved).
+
+    Vectorized (perf/corpactions-hotpath — the addendum-47 5.8h-kill root
+    cause was the previous per-row ``iterrows`` over the full ~2M-row
+    corpactions tables on EVERY loader call): column-level filtering + one
+    C-speed pass, identical output to the row loop on parquet-typed tables
+    (mixed-case tickers uppercased; non-finite / non-positive ratios
+    dropped; per-ticker lists keep ROW order, not date order). Behavior pin:
+    ``test_corpactions_map_builders_pin_reference_semantics``.
+    """
     out: dict[str, list[tuple[pd.Timestamp, float]]] = {}
-    if table.empty:
+    if table.empty or "ratio" not in table.columns:
         return out
-    for _, r in table.iterrows():
-        ratio = float(r.get("ratio", float("nan")))
-        if not np.isfinite(ratio) or ratio <= 0:
-            continue
-        out.setdefault(str(r["ticker"]).upper(), []).append(
-            (pd.Timestamp(r["ex_date"]).normalize(), ratio)
-        )
+    ratio = pd.to_numeric(table["ratio"], errors="coerce").to_numpy(dtype=float)
+    keep = np.isfinite(ratio) & (ratio > 0)
+    if not keep.any():
+        return out
+    tickers = table["ticker"].astype(str).str.upper().to_numpy()[keep]
+    ex_dates = pd.DatetimeIndex(pd.to_datetime(table["ex_date"])).normalize()[keep]
+    for tk, ex, r in zip(tickers, ex_dates, ratio[keep], strict=True):
+        out.setdefault(tk, []).append((ex, float(r)))
     return out
 
 
 def _dividends_for(table: pd.DataFrame) -> dict[str, list[tuple[pd.Timestamp, float]]]:
+    """Per-ticker ``[(ex_date, cash), ...]`` dividend map (row order preserved).
+
+    Vectorized twin of :func:`_splits_for`. Fidelity notes: ``cash <= 0``
+    rows drop (the row loop's filter); a NaN ``cash_amount`` is KEPT — on the
+    production float64 column the row loop kept NaN too (``nan or 0.0`` is
+    ``nan``, and ``nan <= 0`` is False), and ``_adjust_one_ticker`` skips it
+    downstream with a warning. (A Python ``None`` in an object-dtype column
+    — impossible after a parquet round-trip — was previously coerced to 0.0
+    and dropped; it now folds into the NaN-kept path, which adjusts
+    identically: the row contributes no factor either way.)
+    """
     out: dict[str, list[tuple[pd.Timestamp, float]]] = {}
-    if table.empty:
+    if table.empty or "cash_amount" not in table.columns:
         return out
-    for _, r in table.iterrows():
-        cash = float(r.get("cash_amount", 0.0) or 0.0)
-        if cash <= 0:
-            continue
-        out.setdefault(str(r["ticker"]).upper(), []).append(
-            (pd.Timestamp(r["ex_date"]).normalize(), cash)
-        )
+    cash = pd.to_numeric(table["cash_amount"], errors="coerce").to_numpy(dtype=float)
+    keep = ~(cash <= 0)  # NaN compares False -> kept (see docstring)
+    if not keep.any():
+        return out
+    tickers = table["ticker"].astype(str).str.upper().to_numpy()[keep]
+    ex_dates = pd.DatetimeIndex(pd.to_datetime(table["ex_date"])).normalize()[keep]
+    for tk, ex, c in zip(tickers, ex_dates, cash[keep], strict=True):
+        out.setdefault(tk, []).append((ex, float(c)))
     return out
+
+
+#: Parsed corp-actions maps, cached per (kind, lake_uri) for process lifetime.
+#: The reference tables are static within a campaign (they change only when
+#: the operator-run ingest republishes them), while the system-score path
+#: calls the loader once PER TICKER — without this cache a 1,110-ticker
+#: campaign re-read and re-parsed the ~2M-row tables 1,110+ times (the
+#: addendum-47 kill). Entries are treated as FROZEN by all consumers
+#: (``_adjust_one_ticker`` only reads); ``clear_corpactions_cache`` is the
+#: test/refresh seam.
+_CORPACTIONS_MAPS_CACHE: dict[tuple[str, str], dict[str, list[tuple[pd.Timestamp, float]]]] = {}
+
+
+def clear_corpactions_cache() -> None:
+    """Drop the parsed corp-actions maps (tests; post-republish refresh)."""
+    _CORPACTIONS_MAPS_CACHE.clear()
+
+
+def _corpactions_maps(
+    kind: str,
+    builder: Callable[[pd.DataFrame], dict[str, list[tuple[pd.Timestamp, float]]]],
+    *,
+    lake_uri: str,
+    client_factory: Callable[[], Any] | None,
+) -> dict[str, list[tuple[pd.Timestamp, float]]]:
+    key = (kind, lake_uri)
+    cached = _CORPACTIONS_MAPS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    maps = builder(
+        load_corporate_actions_table(kind, lake_uri=lake_uri, client_factory=client_factory)
+    )
+    _CORPACTIONS_MAPS_CACHE[key] = maps
+    return maps
 
 
 def _adjust_one_ticker(
@@ -382,11 +439,11 @@ def load_adjusted_bars(
     if raw.empty:
         return raw
 
-    splits = _splits_for(
-        load_corporate_actions_table("splits", lake_uri=lake_uri, client_factory=client_factory)
+    splits = _corpactions_maps(
+        "splits", _splits_for, lake_uri=lake_uri, client_factory=client_factory
     )
-    divs = _dividends_for(
-        load_corporate_actions_table("dividends", lake_uri=lake_uri, client_factory=client_factory)
+    divs = _corpactions_maps(
+        "dividends", _dividends_for, lake_uri=lake_uri, client_factory=client_factory
     )
 
     pieces: list[pd.DataFrame] = []

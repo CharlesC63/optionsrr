@@ -31,6 +31,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
+import logging
 import operator
 import uuid
 from collections.abc import Callable
@@ -62,6 +63,8 @@ from optionsr.agents.research.unpriced_management import unpriced_management_art
 from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX, system_id_for
 
 __all__ = ["EdgeCampaignRunner"]
+
+logger = logging.getLogger("optionsr.agents.research.campaign_runner")
 
 # Operator-dispatch table: keeps the trigger comparison out of source as a code
 # literal (LOCK-027 §7 tripwire) AND keeps thresholds tunable as DATA.
@@ -605,12 +608,31 @@ class EdgeCampaignRunner:
 
         cell_rows: list[dict[str, Any]] = []
         coverage_attrs: dict[str, str] = {}
-        for threshold in grid:
+        for cell_index, threshold in enumerate(grid, start=1):
+            # Report-only progress heartbeat (addendum-47 lesson: a 1,110-ticker
+            # grid campaign ran ~6h with zero observable progress; these lines
+            # make wall-clock attributable per cell from the dispatch log).
+            logger.info(
+                "campaign %s: grid cell %d/%d (threshold=%s) — building triggers "
+                "over %d tickers",
+                spec.edge_id,
+                cell_index,
+                len(grid),
+                threshold,
+                len(spec.universe),
+            )
             cell_spec = dataclasses.replace(
                 spec, trigger_threshold=float(threshold), trigger_threshold_grid=None
             )
             triggers, missing_col, cell_attrs, cell_attrition = self._build_triggers(
                 cell_spec, start=start, end=end
+            )
+            logger.info(
+                "campaign %s: grid cell %d/%d — %d trigger events after dedup",
+                spec.edge_id,
+                cell_index,
+                len(grid),
+                len(triggers),
             )
             # Coverage attrs are threshold-independent (the same frames load for
             # every cell); keep the first non-empty collection.
