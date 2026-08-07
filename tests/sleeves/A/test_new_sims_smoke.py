@@ -348,3 +348,53 @@ def test_configurable_deltas_change_selected_strikes() -> None:
     default = _price_at(simulate_put_credit_vertical_pnl, 100.0)
     dlegs = {leg["side"]: leg["strike"] for leg in json.loads(default["legs_json"])}
     assert dlegs["sell"] == 95.0 and dlegs["buy"] == 90.0
+
+
+# --- P0 fix (c): the four shared-signature sims join the None-defaulting -----
+# --- expiry-policy convention (frozen defaults unchanged at 25-45/35) --------
+
+_CONVERTED_SIMS = [
+    ("long_call", simulate_long_call_pnl),
+    ("long_put", simulate_long_put_pnl),
+    ("put_debit_vertical", simulate_put_debit_vertical_pnl),
+    ("call_credit_vertical", simulate_call_credit_vertical_pnl),
+]
+
+
+@pytest.mark.parametrize(("name", "simulate"), _CONVERTED_SIMS)
+def test_none_dte_policy_resolves_the_frozen_default(name: str, simulate) -> None:
+    """Explicit None target_dte* == omitting them entirely (byte-identical
+    pricing): None resolves to the sim's own frozen 25-45/35 default, so the
+    runner can forward the spec fields unconditionally."""
+    kwargs = dict(
+        chain_loader=_chain(),
+        underlying_loader=_underlying(103.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    bare_pnl, bare_skips = simulate(_triggers(), **kwargs)
+    none_pnl, none_skips = simulate(
+        _triggers(),
+        target_dte=None,
+        target_dte_low=None,
+        target_dte_high=None,
+        **kwargs,
+    )
+    assert len(bare_skips) == 0 and len(none_skips) == 0
+    pd.testing.assert_frame_equal(bare_pnl, none_pnl)
+
+
+@pytest.mark.parametrize(("name", "simulate"), _CONVERTED_SIMS)
+def test_declared_dte_band_binds_on_every_converted_sim(name: str, simulate) -> None:
+    # A band excluding the fixture's dte-41 expiry must route to the skip
+    # path — the declared policy genuinely reaches expiry selection.
+    pnl, skips = simulate(
+        _triggers(),
+        target_dte=50,
+        target_dte_low=46,
+        target_dte_high=60,
+        chain_loader=_chain(),
+        underlying_loader=_underlying(103.0),
+        cost_model=CostModel.from_yaml(),
+    )
+    assert len(pnl) == 0
+    assert len(skips) == 1

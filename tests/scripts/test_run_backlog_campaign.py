@@ -312,3 +312,20 @@ def test_main_refuses_api_key_and_worktree_before_any_resolution(
     assert mod.main(["--edge-id", "GEN-x"]) == 2
     err = capsys.readouterr().err
     assert "ANTHROPIC_API_KEY" in err
+
+
+def test_blocked_operator_system_seed_is_refused_naming_the_blanks(tmp_path: Path) -> None:
+    """P0 fix (f) — the three new system seeds land with OPERATOR-SETS blanks
+    and a BLOCKED_OPERATOR readiness that the dispatcher refuses fail-closed:
+    a registered system CANNOT make an operator-pending seed dispatchable
+    (D6.1 — the numbers are the operator's to set, and dispatching frozen
+    defaults instead would charge a permanent trial on an untaught variant)."""
+    mod = _load()
+    registry, backlog_md = _write_generated_fixtures(tmp_path)
+    for edge_id in (
+        "EDGE-16-true-momentum-system",
+        "EDGE-17-monster-momo-system",
+        "EDGE-18-tenx-system",
+    ):
+        with pytest.raises(mod.BacklogDispatchError, match="OPERATOR-SETS"):
+            mod.resolve_edge_spec(edge_id, registry_path=registry, backlog_md_path=backlog_md)

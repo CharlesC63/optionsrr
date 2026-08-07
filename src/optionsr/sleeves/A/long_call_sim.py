@@ -42,6 +42,14 @@ LOGGER = logging.getLogger("sleeve_A.long_call_sim")
 
 DEFAULT_LONG_DELTA = 0.30  # call delta of the single long call (~30Δ)
 
+# PR-SIM-DV-FIX convention, extended by the P0 fix package (D2 audit C2d):
+# the frozen expiry-selection defaults, unchanged in value. ``None`` params
+# resolve here, so the campaign runner can forward an EdgeSpec's declared
+# expiry policy verbatim (None -> these defaults, byte-identical pricing).
+DEFAULT_TARGET_DTE_LOW = 25
+DEFAULT_TARGET_DTE_HIGH = 45
+DEFAULT_TARGET_DTE = 35
+
 
 class LongCallSimSkip(OptionSimSkip):
     """Raised internally to short-circuit a single long-call event."""
@@ -55,9 +63,9 @@ def simulate_long_call_pnl(
     cost_model: CostModel | None = None,
     long_delta: float | None = None,
     short_delta: float | None = None,  # accepted for uniform dispatch; unused (single leg)
-    target_dte_low: int = 25,
-    target_dte_high: int = 45,
-    target_dte: int = 35,
+    target_dte_low: int | None = None,
+    target_dte_high: int | None = None,
+    target_dte: int | None = None,
     min_leg_oi: int = 1,
     min_leg_volume: int = 1,
     max_leg_rel_spread: float = 0.60,
@@ -73,6 +81,10 @@ def simulate_long_call_pnl(
     """
     ld = DEFAULT_LONG_DELTA if long_delta is None else float(long_delta)
 
+    dte_low = DEFAULT_TARGET_DTE_LOW if target_dte_low is None else int(target_dte_low)
+    dte_high = DEFAULT_TARGET_DTE_HIGH if target_dte_high is None else int(target_dte_high)
+    dte_target = DEFAULT_TARGET_DTE if target_dte is None else int(target_dte)
+
     def price_one(
         *,
         ticker: str,
@@ -85,9 +97,9 @@ def simulate_long_call_pnl(
             chain_loader,
             ticker=ticker,
             trade_date=trade_date,
-            low=target_dte_low,
-            high=target_dte_high,
-            target=target_dte,
+            low=dte_low,
+            high=dte_high,
+            target=dte_target,
         )
         leg = pick_call_by_delta(exp_chain, target_delta=ld)
         strike = float(leg["strike"])

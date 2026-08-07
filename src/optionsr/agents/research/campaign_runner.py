@@ -47,6 +47,7 @@ from optionsr.agents.research.edge_backlog import (
     BLOCKED_DATA,
     BLOCKED_ENGINE,
     DEALER_FLOW,
+    ENTRY_TIMING_SAME_CLOSE,
     EdgeSpec,
     effective_readiness,
     spec_for,
@@ -981,6 +982,12 @@ class EdgeCampaignRunner:
             # generated-family membership in params (049). Default False keeps
             # every gridless/curated proposal byte-identical.
             generated=bool(p.get("generated", False)),
+            # P0 fix (d): the declared fill-timing convention round-trips from
+            # the prereg'd params; EdgeSpec validates the literal, requires
+            # the ruling citation for same_close, and refuses it on generated
+            # edges. Defaults keep every existing spec byte-identical.
+            entry_timing=str(p.get("entry_timing", "t+1")),
+            entry_timing_ruling=str(p.get("entry_timing_ruling", "")),
             # D1.3 (STAGED LOCK-027 amendment 001): the pre-registered maximum
             # holding horizon in trading days, round-tripped from the prereg'd
             # params. None -> the gate's published default; EdgeSpec rejects a
@@ -1408,7 +1415,15 @@ class EdgeCampaignRunner:
         # shifted entry back for the merge; a next-weekday collision (Fri+Mon
         # both mapping cleanly) cannot occur because trade_date is already unique
         # per (ticker, signal) and the shift is a monotonic per-row function.
-        shift = _entry_shift_days(spec.dataset)
+        # P0 fix (d): a spec DECLARING the operator-ruled same-close fill
+        # (EdgeSpec.entry_timing == "same_close", ruling citation required at
+        # construction) enters at t+0 — the ruled convention honored
+        # EXPLICITLY, never a silent remap in either direction. The default
+        # stays the R9-conservative dataset shift.
+        if spec.entry_timing == ENTRY_TIMING_SAME_CLOSE:
+            shift = 0
+        else:
+            shift = _entry_shift_days(spec.dataset)
         signal_by_entry: dict[tuple[str, dt.date], dt.date] = {}
         if shift:
             entry_dates: list[Any] = []
@@ -1461,12 +1476,12 @@ class EdgeCampaignRunner:
             )
         else:
             # The remaining four PR-SIM-01 structures share one signature and
-            # accept the edge's configurable strike deltas (None -> the sim's
-            # own default). Their DTE windows stay the sims' own typed
-            # defaults: the spec's target_dte* fields are forwarded only on
-            # the branches above today (the four sims' DTE params are typed
-            # ints, not None-defaulting — extending the convention is a
-            # follow-up PR).
+            # accept the edge's configurable strike deltas AND, since the P0
+            # fix package (D2 audit C2d), the None-defaulting expiry policy —
+            # the sims' DTE params joined the debit-vertical convention, so a
+            # long_call/long_put/put_debit/call_credit campaign prices the
+            # DTE its spec pre-registered instead of silently reverting to
+            # the frozen ~35-DTE default (the TM/tenx hazard).
             pnl_df, skips = sim(
                 sim_triggers,
                 chain_loader=chain_loader,
@@ -1474,6 +1489,9 @@ class EdgeCampaignRunner:
                 cost_model=self._cost_model or self._default_cost_model(),
                 long_delta=spec.long_delta,
                 short_delta=spec.short_delta,
+                target_dte=spec.target_dte,
+                target_dte_low=spec.target_dte_low,
+                target_dte_high=spec.target_dte_high,
             )
         return (self._restore_signal_dates(pnl_df, shift, signal_by_entry), skips)
 

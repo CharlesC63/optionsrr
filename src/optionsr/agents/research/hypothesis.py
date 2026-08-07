@@ -28,7 +28,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from optionsr.agents.research.column_aliases import canonical_dataset_column
-from optionsr.agents.research.edge_backlog import RUNNABLE, EdgeSpec, spec_for
+from optionsr.agents.research.edge_backlog import (
+    ENTRY_TIMING_T_PLUS_1,
+    RUNNABLE,
+    EdgeSpec,
+    spec_for,
+)
 from optionsr.agents.research.types import Hypothesis
 from optionsr.lib.activity_log import log_activity
 
@@ -109,6 +114,14 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
     # own pre-registered-gate-parameters section either way.
     if spec.h_max is not None:
         params["h_max"] = spec.h_max
+    # P0 fix (d): same verbatim-prereg rule for a declared fill-timing
+    # convention — the committed pre-registration must state a same-close fill
+    # and its ruling citation (the "dispatcher verifies fill timing" check
+    # reads the prereg). Conditional, so every default-timing spec's params
+    # stay byte-identical.
+    if spec.entry_timing != ENTRY_TIMING_T_PLUS_1:
+        params["entry_timing"] = spec.entry_timing
+        params["entry_timing_ruling"] = spec.entry_timing_ruling
     # PR-HYP-GEN-049: a GENERATED edge round-trips its FULL spec through params so
     # the campaign runner rebuilds it identically (spec_for("GEN-…") is None by
     # design — design-review finding #5). Guarded on spec.generated so EVERY

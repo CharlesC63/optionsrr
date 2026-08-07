@@ -178,6 +178,41 @@ def test_underlying_features_correl_is_conditioner_and_not_trigger_eligible() ->
 # =====================================================================================
 
 
+def test_system_score_is_the_only_alpha_candidate_on_system_datasets() -> None:
+    """P0 fix (e) — D2 audit C6: the sub-parts-never-trigger doctrine becomes
+    MECHANISM at the roles registry. ``system:*`` datasets fail CLOSED: only
+    ``system_score`` (the ratified composition's output) is an alpha
+    candidate; every other column — named confirmation sub-parts included —
+    resolves conditioner, for ANY system id, including ones that do not exist
+    yet (the rule is the dataset prefix, not an enumeration that can lag)."""
+    assert role_for("system:monster_momo", "system_score") == ROLE_ALPHA_CANDIDATE
+    assert role_for("system:tenx", "system_score") == ROLE_ALPHA_CANDIDATE
+    # Named confirmation sub-parts fail closed to conditioner.
+    assert role_for("system:monster_momo", "ema8_above_rising") == ROLE_CONDITIONER
+    assert role_for("system:tenx", "bars_since_holb_arrow") == ROLE_CONDITIONER
+    # Future/unknown systems and columns: same fail-closed direction.
+    assert role_for("system:not_yet_built", "anything_at_all") == ROLE_CONDITIONER
+    assert role_for("system:not_yet_built", "system_score") == ROLE_ALPHA_CANDIDATE
+
+
+def test_system_subcolumns_are_never_trigger_eligible() -> None:
+    assert trigger_eligible("system:monster_momo", "system_score")
+    assert not trigger_eligible("system:monster_momo", "ema8_above_rising")
+    assert not trigger_eligible("system:squeeze_ultra", "squeeze_release")
+
+
+def test_system_subcolumn_standalone_alpha_is_rejected() -> None:
+    rejection = standalone_alpha_rejection(
+        "system:monster_momo", "ema8_above_rising", occupied=set()
+    )
+    assert rejection is not None
+    code, message = rejection
+    assert code == "role_forbids_standalone_alpha"
+    assert "conditioner" in message
+    # The composition output itself stays admissible.
+    assert standalone_alpha_rejection("system:monster_momo", "system_score", occupied=set()) is None
+
+
 def test_role_for_defaults_to_alpha_for_unregistered() -> None:
     assert role_for("iv_surface", "atm_iv_30d") == ROLE_ALPHA_CANDIDATE  # pre-am-002 status quo
     assert role_for("hvs", "hv_5d") == ROLE_ALPHA_CANDIDATE

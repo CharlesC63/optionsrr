@@ -104,6 +104,72 @@ def test_sim_receives_t_plus_1_entry_while_event_times_stay_at_t(tmp_path: Path)
     assert len(result.oos_net_stopfill) == 1
 
 
+def test_same_close_declared_spec_hands_sim_the_signal_date(tmp_path: Path) -> None:
+    """P0 fix (d) — a spec DECLARING the ruled same-close fill enters at t+0.
+
+    The monster_momo ruling (PROGRESS SESSION-26 addendum 29 round 2,
+    2026-08-06): entry = CLOSE-OF-TRIGGER-DAY, honored EXPLICITLY by the
+    campaign sim — no silent t+1 remap. The declaration channel is
+    ``EdgeSpec.entry_timing == "same_close"`` with its ruling citation; the
+    default stays the R9-conservative t+1 (pinned by the tests above).
+    """
+    seen_entry_dates: list[dt.date] = []
+
+    def _capturing_sim(triggers: pd.DataFrame, **_kwargs: object):
+        for d in triggers["trade_date"]:
+            seen_entry_dates.append(pd.Timestamp(d).date())
+        pnl = triggers[["ticker", "trade_date"]].copy()
+        pnl["net_pnl"] = [1.0] * len(pnl)
+        skips = pd.DataFrame(columns=["ticker", "trade_date", "reason", "detail"])
+        return pnl, skips
+
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_iv_loader,
+        chain_loader=lambda _t, _d: None,
+        underlying_loader=lambda _t, _d: None,
+        ic_sim=_capturing_sim,
+        dv_sim=_capturing_sim,
+        binom_test=lambda _k, _n, _p: 0.04,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = Hypothesis(
+        hypothesis_id="H-same-close",
+        sleeve_id="EDGE-SIM-same-close",
+        edge_id="EDGE-SIM-same-close",
+        mechanism="a real mechanism statement for the same-close declaration test",
+        as_of=_NOW,
+        params={
+            "family": "vol_pricing",
+            "readiness": "runnable",
+            "dataset": "cores",
+            "trigger_column": "iv_pctile_1y",
+            "trigger_op": ">",
+            "trigger_threshold": 90.0,
+            "structure": "iron_condor",
+            "universe": ("SPY",),
+            "entry_timing": "same_close",
+            "entry_timing_ruling": (
+                "PROGRESS SESSION-26 addendum 29 round 2 (2026-08-06): entry = "
+                "CLOSE-OF-TRIGGER-DAY, no silent t+1 remap"
+            ),
+        },
+    )
+    result = runner.run(hyp, regime_conditioning=False)
+
+    assert result.status == "ok"
+    # The SIM saw the SIGNAL dates themselves (t+0 same-close fill).
+    assert dt.date(2023, 2, 2) in seen_entry_dates
+    assert dt.date(2023, 8, 4) in seen_entry_dates
+    # No shifted t+1 dates were handed to the sim.
+    assert dt.date(2023, 2, 3) not in seen_entry_dates
+    assert dt.date(2023, 8, 7) not in seen_entry_dates
+    # event_times key on the signal day either way.
+    assert [t.date() for t in result.event_times] == [dt.date(2023, 2, 2)]
+    assert [t.date() for t in result.oos_event_times] == [dt.date(2023, 8, 4)]
+
+
 def test_restore_signal_dates_is_noop_when_unshifted() -> None:
     pnl = pd.DataFrame({"ticker": ["SPY"], "trade_date": [dt.date(2023, 2, 3)], "net_pnl": [1.0]})
     out = EdgeCampaignRunner._restore_signal_dates(pnl, 0, {})

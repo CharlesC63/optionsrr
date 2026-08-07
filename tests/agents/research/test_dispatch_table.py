@@ -89,6 +89,15 @@ def _fake_chain(_ticker: str, trade_date: dt.date) -> pd.DataFrame:
             "putAskPrice": [0.12, 0.34, 1.00, 2.20, 4.40],
             "expirDate": [expiry.strftime("%Y-%m-%d")] * 5,
             "dte": [35] * 5,
+            # R5 per-leg liquidity columns (BACKTEST_WFV_AUDIT_2026-08-04 G3):
+            # the shared fail-closed gate skips any leg without them. The G3
+            # hoist updated test_new_sims_smoke's fixture but missed this one,
+            # silently breaking every end-to-end test here (0 events priced) —
+            # liquid everywhere so the routing assertions test what they claim.
+            "callOpenInterest": [500.0] * 5,
+            "callVolume": [40.0] * 5,
+            "putOpenInterest": [600.0] * 5,
+            "putVolume": [50.0] * 5,
         }
     )
 
@@ -435,3 +444,77 @@ def test_put_credit_vertical_branch_forwards_spec_deltas_and_dte_to_the_sim(
         "target_dte_low": 30,
         "target_dte_high": 40,
     }
+
+
+# --- P0 fix (c): the shared four-sim branch forwards the expiry policy -------
+
+
+@pytest.mark.parametrize("structure", ["long_call", "long_put", "call_credit_vertical"])
+def test_shared_branch_forwards_spec_deltas_and_dte_to_the_sim(
+    structure: str, tmp_path: Path
+) -> None:
+    """Mutation guard for _price's shared four-sim branch (D2 audit C2d).
+
+    Before this fix the branch forwarded deltas only: TM/tenx would price the
+    sims' frozen ~35 DTE regardless of what the prereg declared. The spy pins
+    the five kwargs the branch must now forward on every shared-signature sim.
+    """
+    import importlib
+
+    sim_module = importlib.import_module(f"optionsr.sleeves.A.{structure}_sim")
+    production_sim = getattr(sim_module, f"simulate_{structure}_pnl")
+
+    captured: dict[str, object] = {}
+
+    def spy_sim(triggers: pd.DataFrame, **kwargs: object):
+        captured.update(kwargs)
+        return production_sim(triggers, **kwargs)
+
+    override_attr = _SIM_DISPATCH[structure][0].lstrip("_")  # e.g. "lc_sim"
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        artifact_dir=tmp_path / "art",
+        **{override_attr: spy_sim},
+    )
+    hyp = _runnable_hypothesis(structure)
+    hyp.params["long_delta"] = 0.70
+    hyp.params["short_delta"] = 0.30
+    hyp.params["target_dte"] = 35  # _fake_chain's dte
+    hyp.params["target_dte_low"] = 30  # distinctive band != the frozen 25-45
+    hyp.params["target_dte_high"] = 40
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", f"{structure} -> {result.status}: {result.blocked_reason}"
+    assert captured.get("long_delta") == 0.70
+    assert captured.get("short_delta") == 0.30
+    assert captured.get("target_dte") == 35
+    assert captured.get("target_dte_low") == 30
+    assert captured.get("target_dte_high") == 40
+
+
+def test_shared_branch_dte_band_genuinely_binds(tmp_path: Path) -> None:
+    """Out-of-band proof: a declared band that EXCLUDES the chain's only
+    expiry (dte 35) prices zero events, where the frozen 25-45 default would
+    price all four — the policy genuinely reaches expiry selection."""
+    runner = EdgeCampaignRunner(
+        discovery_window=_DISC,
+        oos_window=_OOS,
+        iv_loader=_fake_iv_loader,
+        chain_loader=_fake_chain,
+        underlying_loader=lambda _t, _d: 101.0,
+        artifact_dir=tmp_path / "art",
+    )
+    hyp = _runnable_hypothesis("long_call")
+    hyp.params["target_dte"] = 50
+    hyp.params["target_dte_low"] = 46
+    hyp.params["target_dte_high"] = 60
+    result = runner.run(hyp, regime_conditioning=False)
+    assert result.status == "ok", f"long_call -> {result.status}: {result.blocked_reason}"
+    assert len(result.net_pnls) == 0  # every event skipped: no eligible expiry
+    assert len(result.oos_net_stopfill) == 0
+
+    bare = runner.run(_runnable_hypothesis("long_call"), regime_conditioning=False)
+    assert len(bare.net_pnls) == 2  # frozen default band still prices

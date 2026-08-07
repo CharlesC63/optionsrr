@@ -123,9 +123,12 @@ def test_real_spec_real_score_runner_dedup_and_gate(tmp_path: Path) -> None:
     assert set(backlog.universe) == set(spec.universe)
     # The etched delta/DTE policy rides the seed entry (SystemSpec carries no
     # DTE field) — the runner forwards it on the put_credit_vertical branch.
-    assert backlog.long_delta == 0.15
-    assert backlog.short_delta == 0.30
-    assert (backlog.target_dte, backlog.target_dte_low, backlog.target_dte_high) == (10, 7, 14)
+    # OPERATOR-RULED 2026-08-02 (PROGRESS SESSION-26 addenda 10/11): deck s71
+    # template SELL D50 / BUY D30 in the 15-30 band, target 21 confirmed. The
+    # prior 0.15/0.30 @ 10 [7, 14] pin encoded the falsified "deck intent".
+    assert backlog.long_delta == 0.30
+    assert backlog.short_delta == 0.50
+    assert (backlog.target_dte, backlog.target_dte_low, backlog.target_dte_high) == (21, 15, 30)
 
     hypothesis = Hypothesis(
         hypothesis_id="H-WIRES-E2E",

@@ -47,6 +47,10 @@ from typing import Final
 
 from optionsr.agents.research.column_aliases import canonical_dataset_column
 
+# agents -> sleeves is the legal downward layer edge; registry.py is
+# import-light (no pandas at module scope), so this import is eager.
+from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
+
 __all__ = [
     "COLUMN_ROLES",
     "NEVER_STANDALONE_ALPHA_ROLES",
@@ -139,8 +143,25 @@ def role_for(dataset: str, column: str) -> str:
     its canonical twin's role. Unregistered pairs default to
     :data:`ROLE_ALPHA_CANDIDATE` — the pre-am-002 status quo; new derived
     columns MUST be registered (completeness is test-enforced).
+
+    EXCEPTION — ``system:*`` datasets fail CLOSED (P0 fix (e), D2 audit C6):
+    the alpha-candidate default is precisely the failure direction this
+    registry exists to prevent on system score frames, whose named
+    confirmation sub-parts are meta-labeler features that may never originate
+    a standalone trigger (LOCK-034 D2). The rule is the dataset PREFIX, not an
+    enumeration that can lag behind newly encoded systems: ``system_score``
+    (the ratified composition's output) is the sole alpha candidate; every
+    other column resolves :data:`ROLE_CONDITIONER`. An explicit
+    ``COLUMN_ROLES`` registration still wins (registrations are
+    LOCK-governed), though none exists for system datasets today.
     """
-    return COLUMN_ROLES.get(canonical_dataset_column(dataset, column), ROLE_ALPHA_CANDIDATE)
+    ds, col = canonical_dataset_column(dataset, column)
+    registered = COLUMN_ROLES.get((ds, col))
+    if registered is not None:
+        return registered
+    if ds.startswith(SYSTEM_DATASET_PREFIX):
+        return ROLE_ALPHA_CANDIDATE if col == "system_score" else ROLE_CONDITIONER
+    return ROLE_ALPHA_CANDIDATE
 
 
 def trigger_eligible(dataset: str, column: str) -> bool:
@@ -172,10 +193,12 @@ def standalone_alpha_rejection(
 
     ``occupied`` is the alias-canonical key set from
     ``generated_hypothesis.occupied_column_keys``. Returns None when a
-    standalone trial is permitted.
+    standalone trial is permitted. Role resolution funnels through
+    :func:`role_for` so the ``system:*`` fail-closed prefix rule binds on
+    this rejection surface too (P0 fix (e)).
     """
     ds, col = canonical_dataset_column(dataset, column)
-    role = COLUMN_ROLES.get((ds, col), ROLE_ALPHA_CANDIDATE)
+    role = role_for(ds, col)
     if role in NEVER_STANDALONE_ALPHA_ROLES:
         return (
             "role_forbids_standalone_alpha",

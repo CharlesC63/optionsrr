@@ -42,8 +42,12 @@ from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
 __all__ = [
     "BLOCKED_DATA",
     "BLOCKED_ENGINE",
+    "BLOCKED_OPERATOR",
     "DEALER_FLOW",
     "EDGE_SPECS",
+    "ENTRY_TIMINGS",
+    "ENTRY_TIMING_SAME_CLOSE",
+    "ENTRY_TIMING_T_PLUS_1",
     "RUNNABLE",
     "SYSTEM_PRIMARY",
     "VOL_PRICING",
@@ -71,9 +75,33 @@ SYSTEM_PRIMARY = "system_primary"
 #                    calendar) is NOT in the historical store -> discovery_inbox.
 # BLOCKED_ENGINE  -> the data exists but no simulator is wired for the structure
 #                    (e.g. calendars) -> discovery_inbox until the engine lands.
+# BLOCKED_OPERATOR -> the seed carries OPERATOR-SETS blanks (LOCK-040 §D6.1:
+#                    deltas / DTE / other numbers the operator has not yet set,
+#                    named verbatim in ``blocked_detail``). A HARD static block:
+#                    ``effective_readiness`` never upgrades it, registry
+#                    presence notwithstanding — dispatching frozen defaults
+#                    instead of the operator's numbers would charge a permanent
+#                    trial on an untaught variant (D2 audit C2d). Unblocking is
+#                    an ordinary PR in which the operator sets the named values
+#                    and flips the readiness.
 RUNNABLE = "runnable"
 BLOCKED_DATA = "blocked_on_data"
 BLOCKED_ENGINE = "blocked_on_engine"
+BLOCKED_OPERATOR = "blocked_on_operator_numbers"
+
+# --- entry-timing declaration (P0 fix (d), D2 audit C2d) ---------------------
+# The campaign's fill-timing convention is DECLARED on the spec and rendered
+# into the committed prereg verbatim. ``t+1`` is the R9-conservative default
+# (an EOD-observed trigger fills next session — campaign_runner applies the
+# dataset shift). ``same_close`` is the operator-ruled exception channel: a
+# close-of-trigger-day fill honored EXPLICITLY by the runner (no silent remap
+# in either direction). Declaring it REQUIRES the ruling citation in
+# ``entry_timing_ruling`` and is FORBIDDEN on generated edges — overriding R9
+# doctrine is operator territory (the monster_momo precedent: PROGRESS
+# SESSION-26 addendum 29 round 2, 2026-08-06).
+ENTRY_TIMING_T_PLUS_1 = "t+1"
+ENTRY_TIMING_SAME_CLOSE = "same_close"
+ENTRY_TIMINGS = frozenset({ENTRY_TIMING_T_PLUS_1, ENTRY_TIMING_SAME_CLOSE})
 
 # The liquid index + sector ETFs these pre-registered backlog entries were
 # chartered over. NOT the chain universe: chain membership is predicate-derived
@@ -183,6 +211,12 @@ class EdgeSpec:
     # own grid. An additive optional field on an internal Devs-Runtime type (NOT
     # a cross-group @stable_contract payload), so it is backward-compatible.
     generated: bool = False
+    # P0 fix (d): the declared fill-timing convention (see ENTRY_TIMINGS above).
+    # Default t+1 keeps every existing spec byte-identical; same_close requires
+    # the operator-ruling citation and is refused on generated edges
+    # (validated in __post_init__).
+    entry_timing: str = ENTRY_TIMING_T_PLUS_1
+    entry_timing_ruling: str = ""
 
     def __post_init__(self) -> None:
         if self.universe_policy is not None:
@@ -238,6 +272,42 @@ class EdgeSpec:
                 f"TRADING DAYS (target DTE plus the management-hold buffer), got "
                 f"{self.h_max!r}. Omit it to accept the gate's published default."
             )
+        # P0 fix (e) — D2 audit C6: the sub-parts-never-trigger doctrine as
+        # MECHANISM at the type boundary. Every runner path constructs an
+        # EdgeSpec, so a system-dataset edge whose trigger column is anything
+        # but the ratified composition's own output refuses HERE — a named
+        # confirmation sub-part can never originate a trigger outside its
+        # ratified composition (LOCK-034 D2; the SystemSpec layer enforces the
+        # same rule on its own path, _spec.py).
+        if self.dataset.startswith(SYSTEM_DATASET_PREFIX) and self.trigger_column != (
+            "system_score"
+        ):
+            raise ValueError(
+                f"{self.edge_id}: a {SYSTEM_DATASET_PREFIX}* dataset may only trigger "
+                f"on 'system_score' (the ratified composition's output); got "
+                f"{self.trigger_column!r}. Confirmation sub-parts are meta-labeler "
+                f"features, never standalone triggers (LOCK-034 D2)."
+            )
+        # P0 fix (d): fill-timing declaration validation (fail-closed).
+        if self.entry_timing not in ENTRY_TIMINGS:
+            raise ValueError(
+                f"{self.edge_id}: unknown entry_timing {self.entry_timing!r} "
+                f"(allowed: {sorted(ENTRY_TIMINGS)}); a fill convention is never "
+                f"silently remapped"
+            )
+        if self.entry_timing == ENTRY_TIMING_SAME_CLOSE:
+            if self.generated:
+                raise ValueError(
+                    f"{self.edge_id}: a generated edge may never declare a "
+                    f"same-close fill — overriding the R9 t+1 doctrine is an "
+                    f"operator ruling, not a proposal surface"
+                )
+            if not self.entry_timing_ruling.strip():
+                raise ValueError(
+                    f"{self.edge_id}: entry_timing='same_close' requires the "
+                    f"operator-ruling citation in entry_timing_ruling (R9 is "
+                    f"ratified doctrine; the exception must cite its ruling)"
+                )
 
     @property
     def trigger_display(self) -> str:
@@ -270,6 +340,11 @@ class EdgeSpec:
             return (
                 f"no simulator wired for structure {self.structure!r} ({self.edge_id}): "
                 f"blocked-on-engine"
+            )
+        if self.readiness == BLOCKED_OPERATOR:
+            return (
+                f"{self.edge_id} carries OPERATOR-SETS blanks the operator has not "
+                f"yet set (LOCK-040 §D6.1): blocked-on-operator-numbers"
             )
         return ""
 
@@ -463,17 +538,197 @@ EDGE_SPECS: dict[str, EdgeSpec] = {
             ),
             universe=(),
             universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
-            # Deck intent for the put credit spread: short ~|delta|-30 / long
-            # ~|delta|-15 in a 7-14 DTE band around a ~10-DTE target ("out by
-            # Wednesday of expiry week" — the weekly tenor). LIVE in this PR:
-            # put_credit_vertical joins the None-defaulting expiry-policy
-            # convention and the runner forwards these through, so the
-            # campaign prices what was pre-registered.
-            long_delta=0.15,
-            short_delta=0.30,
-            target_dte=10,
-            target_dte_low=7,
-            target_dte_high=14,
+            # OPERATOR-RULED template (P0 fix (b), transcribed verbatim from
+            # PROGRESS SESSION-26 addenda 10/11, 2026-08-02): the deck's s71
+            # credit-spread template is SELL the Δ50 put / BUY the Δ30 put in
+            # the deck-printed 15-30 DTE band (s124/s127); point target 21
+            # CONFIRMED by the operator ("Ill confirm your proposal"). The
+            # prior 0.30/0.15 @ 7-14 "deck intent" attribution was proven
+            # FALSE by the 2026-08-01 deck audit; commit 53417b6 realigned the
+            # etching but its claimed seed update never landed here (caught by
+            # the D2 audit, C2d). The operator's "not aggressive enough" note
+            # is a flagged future-variant candidate, not this seed.
+            long_delta=0.30,
+            short_delta=0.50,
+            target_dte=21,
+            target_dte_low=15,
+            target_dte_high=30,
+        ),
+        # --- P0 fix (f) (D2 audit C2c): the remaining three encoded-system
+        # --- seeds, landed BLOCKED_OPERATOR with every OPERATOR-SETS blank
+        # --- named in blocked_detail. Ruled values transcribed verbatim from
+        # --- the 2026-08-06 ratification sitting (PROGRESS SESSION-26
+        # --- addendum 29) + SYSTEM_PREREG_DRAFTS_2026-08-06.md; NO number in
+        # --- these entries is LLM-chosen (LOCK-040 §D6.1). Position continues
+        # --- the system-campaign priority block; header order mirrored in
+        # --- EDGE_BACKLOG.md and pinned by test_edge_backlog.py.
+        EdgeSpec(
+            edge_id="EDGE-16-true-momentum-system",
+            title="True-Momentum (TMS Pro) system primary (H3 position book)",
+            family=SYSTEM_PRIMARY,
+            readiness=BLOCKED_OPERATOR,
+            mechanism=(
+                "Multi-factor trend/momentum alignment (MA-grid structure, "
+                "leak-free weekly higher-TF momentum, thrust state, ATR side, "
+                "MACD sign) marks names where systematic trend-following and "
+                "re-leveraging flows are already engaged; the entry zone times "
+                "the fill to a pullback into the 10/20 EMA price mean, where "
+                "those flows re-accumulate, rather than chasing extension. "
+                "Full prereg: sleeves/H3/true_momentum/spec.yaml (etched, "
+                "hash-pinned, re-pinned 22441f93 at the 2026-08-06 sitting)."
+            ),
+            dataset="system:true_momentum",
+            trigger_column="system_score",
+            trigger_op=">=",
+            # The study's OWN two band bounds as the pre-declared grid — the
+            # cleanest fit to the D2 letter (etching :100-115); n_study = 2.
+            trigger_threshold=None,
+            trigger_threshold_grid=(75.0, 95.0),
+            structure="long_call",
+            confirmation=(
+                "the score itself composes the deck's multi-factor alignment; "
+                "options-data conditioning (S-IV) is the meta-label phase, not "
+                "this trigger"
+            ),
+            stops=(
+                "deck: setup-invalidation primary exit, ATR trailing stop "
+                "(modified/10/3.1 EXP), swing/fib targets — DOCUMENTED ONLY; "
+                "the v1 campaign prices the wired sim's own hold/exit "
+                "semantics (spec.yaml exit_policy)"
+            ),
+            universe=(),
+            universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
+            # Deck-pinned D70 (slide 123; etching :119-120). The ruled DTE
+            # grid [45, 21] (BOTH deck-printed DTEs, addendum 29 round 3) has
+            # NO seed numbers here: the grid MECHANISM is an open operator
+            # decision — see blocked_detail.
+            long_delta=0.70,
+            blocked_detail=(
+                "EDGE-16 OPERATOR-SETS blanks (SYSTEM_PREREG_DRAFTS_2026-08-06 "
+                "§2): DTE mechanism for the ruled [45, 21] grid (separate "
+                "preregistered cells vs an engine DTE axis — D2 audit P0-5) "
+                "and the numeric DTE seed; sample_target; universe/width "
+                "policy (P0-7); campaign windows. Ruled already: grid [75, 95], "
+                "D70, structure long_call, events band DEFER-TO-REALIZED. "
+                "Unblock = operator sets the blanks and flips readiness by "
+                "ordinary PR."
+            ),
+        ),
+        EdgeSpec(
+            edge_id="EDGE-17-monster-momo-system",
+            title="Monster-MOMO BuyScan system primary (H1 swing book)",
+            family=SYSTEM_PRIMARY,
+            readiness=BLOCKED_OPERATOR,
+            mechanism=(
+                "Volume-confirmed range-expansion continuation: the daily scan "
+                "fires only when price pierced the 20-day/2-sigma band within "
+                "the last 5 sessions AND volume runs above its 50-day average "
+                "AND the MACD histogram confirms direction — a name where "
+                "directional flow is strong enough to expand the daily "
+                "distribution on participation, not drift; scarcity "
+                "concentrates the sample in genuine expansion regimes. Full "
+                "prereg: sleeves/H1/monster_momo/spec.yaml (etched, "
+                "hash-pinned, re-pinned 8df95b03 at the 2026-08-06 sitting)."
+            ),
+            dataset="system:monster_momo",
+            trigger_column="system_score",
+            trigger_op=">=",
+            # RULED (addendum 29 round 2): PRIMARY = SCAN BOOLEAN ALONE — the
+            # indicator function's own value, n_study = 1 (ema8_above_rising
+            # stays D2 confirmation; the conjunction is a future chartered
+            # variant).
+            trigger_threshold=1.0,
+            structure="debit_vertical",
+            confirmation=(
+                "ema8_above_rising and the FibPocket/reversal surface are D2 "
+                "confirmation features (meta-label phase), never this trigger"
+            ),
+            stops=(
+                "deck: reversal arrow = exit, 21-EMA trail, pause-vs-exit "
+                "logic — DOCUMENTED ONLY; the v1 campaign prices the wired "
+                "sim's own hold/exit semantics (spec.yaml exit_policy)"
+            ),
+            universe=(),
+            universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
+            # RULED (addendum 29 round 2): entry = CLOSE-OF-TRIGGER-DAY,
+            # honored explicitly by the campaign sim — no silent t+1 remap.
+            # The R9-doctrine reconciliation (exemption with a written
+            # look-ahead argument vs an amended ruling) remains an operator
+            # item (D2 audit P0-5); the declaration channel makes the ruling
+            # executable and prereg-visible either way.
+            entry_timing=ENTRY_TIMING_SAME_CLOSE,
+            entry_timing_ruling=(
+                "PROGRESS SESSION-26 addendum 29 round 2 (2026-08-06): entry = "
+                "CLOSE-OF-TRIGGER-DAY — the same-close fill convention must be "
+                "honored explicitly by the campaign sim, no silent t+1 remap"
+            ),
+            blocked_detail=(
+                "EDGE-17 OPERATOR-SETS blanks (SYSTEM_PREREG_DRAFTS_2026-08-06 "
+                "§3): long_delta/short_delta (the deck never prints deltas — "
+                "RULED deferred to the campaign prereg grid, addendum 29 round "
+                "2); numeric DTE seed (the ruled deck band 'swing 2-10 trading "
+                "days' is a HOLD band — the calendar-DTE translation is the "
+                "operator's); sample_target; universe/width policy (the ruled "
+                "band sits OUTSIDE the econ screen's viable Q1 x 21-35 DTE "
+                "pocket — D2 audit C7 flags the collision); campaign windows; "
+                "R9 same-close reconciliation (P0-5). Ruled already: scan-alone "
+                "trigger >= 1, structure debit_vertical, close-of-trigger-day "
+                "fill, events band DEFER-TO-REALIZED. Unblock = operator sets "
+                "the blanks and flips readiness by ordinary PR."
+            ),
+        ),
+        EdgeSpec(
+            edge_id="EDGE-18-tenx-system",
+            title="10x third-bar streak system primary (book PENDING H2-vs-H3)",
+            family=SYSTEM_PRIMARY,
+            readiness=BLOCKED_OPERATOR,
+            mechanism=(
+                "Directional-control regime change, held for three bars, "
+                "confirmed by swing-structure failure: the streak starts when "
+                "DI+/DI- dominance flips while ADX > 20; the trigger demands "
+                "control HOLD for three consecutive bars (the operator's "
+                "third-bar amendment — two bars of persistence filter one-bar "
+                "head-fakes), and the most recent HOLB/LOHB swing-extreme "
+                "break must already point the same way at the trigger bar. "
+                "Full prereg: sleeves/H2/tenx/spec.yaml (etched, third-bar "
+                "re-encode pinned 2aa8ecc3; conventions 11/12 CONFIRMED at "
+                "the 2026-08-06 sitting)."
+            ),
+            dataset="system:tenx",
+            trigger_column="system_score",
+            trigger_op=">=",
+            # Signed indicator function's own value; LONG side only in v1 —
+            # the short side ('<= -1') is its own operator prereg (etching
+            # item 4), and a descending-direction grid needs its own
+            # pre-declared selection rule anyway (the XOR guard above).
+            trigger_threshold=1.0,
+            structure="long_call",
+            confirmation=(
+                "conviction dots / yellow-state / adx / bars_since_holb_arrow "
+                "are D2 confirmation features (meta-label phase), never this "
+                "trigger"
+            ),
+            stops=(
+                "deck: first color change = exit, 14-ATR initial stop, 89/55 "
+                "EMA ladder, 2-day time stop, no earnings holds — DOCUMENTED "
+                "ONLY; the v1 campaign prices the wired sim's own hold/exit "
+                "semantics (spec.yaml exit_policy) — the ~17x taught-vs-simmed "
+                "hold divergence is the D2 audit's C1 severity leader"
+            ),
+            universe=(),
+            universe_policy=UNIVERSE_POLICY_LIQUID_CHAIN,
+            blocked_detail=(
+                "EDGE-18 OPERATOR-SETS blanks (SYSTEM_PREREG_DRAFTS_2026-08-06 "
+                "§4): book H2-vs-H3 (etching item 6 — moves the annualization "
+                "frame and DTE seed logic); roster formalization (LOCK-034 "
+                "decision record, operator-only); long_delta (deck says 'near "
+                "delta 70' — the etching seed section PROPOSES 0.70, operator "
+                "confirms); DTE (the deck pins DTE by the expected-move rule, "
+                "not a number); events band (etched [20,80] is an explicit "
+                "placeholder); sample_target; universe/width policy; campaign "
+                "windows. Unblock = operator sets the blanks and flips "
+                "readiness by ordinary PR."
+            ),
         ),
         EdgeSpec(
             edge_id="EDGE-02-ivpctile-extreme-short",
@@ -700,8 +955,16 @@ def effective_readiness(spec: EdgeSpec) -> str:
     id, a blank id, a registry fault — resolves ``blocked_on_engine``.
     Fail-safe by construction: never a crash, never a fabricated test, and a
     stale static ``readiness`` on a system entry can neither run an
-    unregistered system nor block a registered one.
+    unregistered system nor block a registered one — with ONE deliberate
+    exception (P0 fix (f), D2 audit C2c): ``BLOCKED_OPERATOR`` is a HARD
+    static block. A seed carrying OPERATOR-SETS blanks stays blocked no
+    matter what the registry says: registration proves the score computes,
+    not that the operator has set the numbers (LOCK-040 §D6.1), and
+    dispatching frozen defaults in their place would charge a permanent
+    trial on an untaught variant.
     """
+    if spec.readiness == BLOCKED_OPERATOR:
+        return BLOCKED_OPERATOR
     if not spec.dataset.startswith(SYSTEM_DATASET_PREFIX):
         return spec.readiness
     try:

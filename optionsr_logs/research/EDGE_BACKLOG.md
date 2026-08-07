@@ -164,6 +164,101 @@ A `Hypothesis` is a fully-specified edge, not a vibe:
   sim's own hold-to-expiry intrinsic settlement ·
   **sample_target:** 25 · **universe:** the 22-ETF chain universe
 
+## EDGE-16-true-momentum-system — True-Momentum (TMS Pro) system primary (H3)
+
+- **family:** system-primary · **readiness:** BLOCKED_OPERATOR (hard static
+  block — OPERATOR-SETS blanks named below; registry presence does NOT
+  unblock it) · *queued directly after EDGE-15: the P0 fix package (D2 audit
+  C2c, 2026-08-07) landed the seed so the edge is dispatchable the moment
+  the operator sets the blanks.*
+- **mechanism:** multi-factor trend/momentum alignment (MA-grid structure,
+  leak-free weekly higher-TF momentum, thrust state, ATR side, MACD sign)
+  marks names where systematic trend-following and re-leveraging flows are
+  already engaged; the entry zone times the fill to a pullback into the
+  10/20 EMA price mean rather than chasing extension. Full prereg:
+  `sleeves/H3/true_momentum/spec.yaml` (etched, re-pinned 22441f93 at the
+  2026-08-06 sitting).
+- **trigger:** `system:true_momentum.system_score >= grid[75, 95]` — the
+  study's OWN two band bounds (the cleanest fit to the D2 letter); n_study = 2.
+- **confirmation:** the score already composes the deck's multi-factor
+  alignment; options-data conditioning (S-IV) is the meta-label phase.
+- **structure:** long_call at the deck-pinned D70 (slide 123). The ruled
+  [45, 21] DTE grid (BOTH deck-printed DTEs, addendum 29 round 3) awaits the
+  operator's grid MECHANISM decision (separate preregistered cells vs an
+  engine DTE axis — D2 audit P0-5); no DTE seed numbers until then.
+- **stops:** deck setup-invalidation primary exit, ATR trailing stop, swing/
+  fib targets — documented only; the v1 campaign uses the sim's own hold/exit
+  semantics · **sample_target:** 25 (convention — OPERATOR-SETS) ·
+  **universe:** liquid_chain policy proposed (etching :95) — width/universe
+  policy is an open operator decision (P0-7)
+- **OPERATOR-SETS blanks:** DTE mechanism + numeric DTE seed; sample_target;
+  universe/width policy; campaign windows. Unblock by ordinary PR.
+
+## EDGE-17-monster-momo-system — Monster-MOMO BuyScan system primary (H1)
+
+- **family:** system-primary · **readiness:** BLOCKED_OPERATOR (hard static
+  block — OPERATOR-SETS blanks named below).
+- **mechanism:** volume-confirmed range-expansion continuation — the daily
+  scan fires only when price pierced the 20-day/2σ band within the last 5
+  sessions AND volume runs above its 50-day average AND the MACD histogram
+  confirms direction; scarcity concentrates the sample in genuine expansion
+  regimes. Full prereg: `sleeves/H1/monster_momo/spec.yaml` (etched,
+  re-pinned 8df95b03 at the 2026-08-06 sitting).
+- **trigger:** `system:monster_momo.system_score >= 1` — RULED (addendum 29
+  round 2): PRIMARY = SCAN BOOLEAN ALONE, the indicator function's own
+  value, n_study = 1 (ema8_above_rising stays D2 confirmation; the
+  conjunction is a future chartered variant).
+- **confirmation:** ema8_above_rising + FibPocket/reversal surface are D2
+  confirmation features (meta-label phase), never this trigger.
+- **structure:** debit_vertical (swing lane). **entry:** CLOSE-OF-TRIGGER-DAY
+  — RULED (addendum 29 round 2), declared on the seed via
+  `entry_timing="same_close"` with the ruling citation; the engine honors it
+  explicitly (P0 fix (d), no silent t+1 remap). The R9-doctrine
+  reconciliation (exemption with a written look-ahead argument vs an amended
+  ruling) remains an operator item (P0-5).
+- **stops:** deck reversal arrow = exit, 21-EMA trail, pause-vs-exit logic —
+  documented only; the v1 campaign uses the sim's own hold/exit semantics ·
+  **sample_target:** 25 (convention — OPERATOR-SETS) · **universe:**
+  liquid_chain policy proposed (etching :135) — NOTE the ruled 2-10
+  trading-day band sits OUTSIDE the econ screen's viable Q1 × 21-35 DTE
+  pocket (D2 audit C7 collision, surfaced not resolved)
+- **OPERATOR-SETS blanks:** long_delta/short_delta (deck never prints them —
+  ruled deferred to the prereg grid); numeric DTE seed (the ruled deck band
+  is a HOLD band in trading days); sample_target; universe/width policy;
+  campaign windows; R9 same-close reconciliation. Unblock by ordinary PR.
+
+## EDGE-18-tenx-system — 10x third-bar streak system primary (book PENDING)
+
+- **family:** system-primary · **readiness:** BLOCKED_OPERATOR (hard static
+  block — OPERATOR-SETS blanks named below; book H2-vs-H3 + roster row
+  pending are governance blanks, not coverage gaps).
+- **mechanism:** directional-control regime change, held for three bars,
+  confirmed by swing-structure failure — DI+/DI- dominance flip while
+  ADX > 20 starts the streak; the trigger demands control HOLD for three
+  consecutive bars (third-bar amendment 2026-08-04 — two bars of persistence
+  filter one-bar head-fakes) with the most recent HOLB/LOHB break already
+  pointing the same way. Full prereg: `sleeves/H2/tenx/spec.yaml` (third-bar
+  re-encode pinned 2aa8ecc3; conventions 11/12 CONFIRMED 2026-08-06).
+- **trigger:** `system:tenx.system_score >= 1` — signed indicator function's
+  own value; LONG side only in v1 (the short side `<= -1` is its own
+  operator prereg, and a descending grid needs its own pre-declared
+  selection rule).
+- **confirmation:** conviction dots / yellow-state / adx /
+  bars_since_holb_arrow are D2 confirmation features (meta-label phase).
+- **structure:** long_call. The deck pins DTE by the expected-move rule, not
+  a number (worked examples 27/42 DTE are reference prints); delta "near 70"
+  is the etching's PROPOSAL — both OPERATOR-SETS.
+- **stops:** deck first color change = exit, 14-ATR initial stop, 89/55 EMA
+  ladder, 2-day time stop, no earnings holds — documented only; the v1
+  campaign uses the sim's own hold/exit semantics (the ~17× taught-vs-simmed
+  hold divergence is the D2 audit's C1 severity leader) ·
+  **sample_target:** 25 (convention — OPERATOR-SETS) · **universe:**
+  liquid_chain policy proposed (etching :213)
+- **OPERATOR-SETS blanks:** book H2-vs-H3 (etching item 6); roster
+  formalization (LOCK-034 decision record, operator-only); long_delta; DTE;
+  events band; sample_target; universe/width policy; campaign windows.
+  Unblock by ordinary PR.
+
 ## EDGE-02-ivpctile-extreme-short — iv_pctile_1y > 95 short-vol
 
 - **family:** vol-pricing · **readiness:** runnable
