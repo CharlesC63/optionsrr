@@ -14521,3 +14521,38 @@ QUEUED SMALL BUILD (next batch, ceremony-proportional): dispatcher
 logging.basicConfig so the per-cell heartbeats print (addendum 49 note).
 NOT dispatched: no system campaign runs before the item-1 pre-commitment —
 the D2 audit's P0-1 gate is an operator act and stands.
+
+### SESSION-26 addendum 51 — PHASE 0 COMPLETE: runbook + hazards + mini transition prompt (2026-08-07 ~21:50 ET)
+
+Five-agent Phase 0 workflow COMPLETE (all read-only; writes scratchpad-only,
+now mirrored into the repo): MIGRATION_RUNBOOK_2026-08-07.md (17 hazards
+each tied to its retiring step; Phases 1-4 copy-pasteable with [OPERATOR]/
+[SESSION] markers + verification after every mutation) + migration_phase0/
+(path sweep, credential-LOCATION map, launchd census + mini plist
+re-templates + cutover sequence, home-config + rsync overlay manifest, byte
+census). MINI_TRANSITION_PROMPT_2026-08-07.md authored — paste-ready for
+the mini's first Claude Code session (operator direction: "Should I spool
+claude code cli on the mac mini and we can have a transition prompt on
+there?" — yes; rails: never bootstrap launchd pre-cutover, no main pushes /
+dispatchers, KILL-file precondition, H1 gate before the shadow-cycle
+verification, exact venv pins, local staging log until cutover).
+
+HEADLINE HAZARD (H1, operator act required): config/runtime/risk_limits.yaml
+pins kill_file/halt_file as ABSOLUTE LAPTOP PATHS; broker/risk.py treats
+FileNotFoundError as "flag absent -> approve", so on the mini the L3 kill
+switch would read OFF forever — operator PR (L3 operator-committed config)
+must land before Phase 2's shadow verification; the runbook's done-criteria
+include a live kill-switch test. H2-H4 (bulk-path defaults in
+upload/probe/leakage scripts) = session PR next batch. Census: bulk 183.4
+GB / optionsr_logs 6.3 GB / repo 312 GB (281 GB = data/cache). NEW operator
+decisions surfaced beyond D1-D6: D-v2 (iv_surface v2 staging dirs must
+survive until the C-4 publish completes?), D-runs (5.9 GB runs/ tar-vs-
+carry), D-zerodte (dormant capture jobs stay dormant?), D-watchdog
+(fleet-log repoint), D-hazard-PR (H1-H4 merge gate). H13 (uncommitted
+liquid_universe.json) already retired by commit 281f3ff.
+
+DISCLOSURE: the harness flagged the credential-inventory subagent's scan
+pattern for review; reviewed — the sweep was session-designed and
+operator-directed (migration Phase 0), locations/names only, and a
+post-hoc grep of every Phase 0 output confirmed ZERO credential values
+persisted anywhere.

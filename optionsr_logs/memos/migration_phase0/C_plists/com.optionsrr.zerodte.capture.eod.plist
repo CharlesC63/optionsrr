@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  EOD authoritative capture (16:05 ET, Mon-Fri) - ORATS chain + SPY candles.
+  SEPARATE-LABEL EOD partner of the intraday scheduler
+  (scripts/zero_dte/com.optionsrr.zerodte.capture.intraday.plist runs the 30-min
+  RTH cadence).
+  This label adds the --eod switch so the authoritative ORATS EOD chain + the day's
+  SPY 1m/5m candles land once after the close.
+  launchd FIRES MISSED StartCalendarInterval events on wake (cron does NOT) - this
+  is laptop-proof against sleep, the day-1 cron failure mode. (Caveat: several missed
+  slots coalesce into ONE catch-up fire on wake.) Weekday 1-5 = Mon-Fri.
+  EDIT the absolute paths below to match this checkout before installing.
+
+  Install:
+    cp scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.optionsrr.zerodte.capture.eod.plist
+    launchctl list | grep optionsrr
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optionsrr.zerodte.capture.eod</string>
+
+    <!-- Exec the venv python DIRECTLY (no /bin/zsh -lc wrapper) so Full Disk Access
+         need only be granted to the one Python binary. Tokens come from
+         ~/.optionsrr/.env (absolute path); PYTHONPATH=src via EnvironmentVariables. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/charleslyding/optionsrr/.venv/bin/python</string>
+        <string>scripts/zero_dte/capture_spx.py</string>
+        <string>--eod</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/charleslyding/optionsrr</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>src</string>
+    </dict>
+
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>5</integer><key>Weekday</key><integer>1</integer></dict>
+        <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>5</integer><key>Weekday</key><integer>2</integer></dict>
+        <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>5</integer><key>Weekday</key><integer>3</integer></dict>
+        <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>5</integer><key>Weekday</key><integer>4</integer></dict>
+        <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>5</integer><key>Weekday</key><integer>5</integer></dict>
+    </array>
+
+    <!-- See the intraday plist: logs go to ~/Library/Logs (not TCC-protected
+         ~/Documents). The launchd job still needs Full Disk Access to write the
+         capture DATA under ~/Documents — see docs/zero_dte/CAPTURE_SETUP.md. -->
+    <key>StandardOutPath</key>
+    <string>/Users/charleslyding/Library/Logs/optionsrr/capture.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/charleslyding/Library/Logs/optionsrr/capture.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

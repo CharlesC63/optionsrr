@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OPERATOR-DIRECTED CADENCE OVERRIDE (2026-07-18): 10-minute interval, start-now,
+  hard credit stop-guard. Set by operator instruction ("run every 10 minutes
+  starting now; if the credit runs out just stop it"). Reverts to daily via the
+  .daily-bak sibling. Loop still honors ENABLED flag + KILL per LLM turn; flock
+  (R11) prevents concurrent ticks; promotion stays HELD (R6').
+
+  CREDIT STOP: RESEARCH_LLM_MONTHLY_CEILING_USD=200.00 (raised 55→102→200; the
+  first $50 was consumed 2026-07-20/21 taking July estimate 52.44→95.02, then
+  credits exhausted; operator added $100 more 2026-07-21. Ceiling set to 200 so
+  the loop uses the full new $100 before the credit BALANCE is the natural stop
+  (est. runs ~15% under actual, so exhaustion ≈ $180 July estimate). The
+  preflight writes optionsr_logs/research/LLM_BUDGET_NOTICE.md on a ceiling
+  breach; a credit-exhaustion stop is a "credit too low" CRASHED row — harmless,
+  matches the "if credit runs out just stop it" directive). Halt now: touch KILL.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optionsrr.research-cycle</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/charleslyding/optionsrr/.venv/bin/python</string>
+        <string>/Users/charleslyding/optionsrr/scripts/research/run_loop_cycle.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/charleslyding/optionsrr</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>/Users/charleslyding/optionsrr/src</string>
+        <key>QUANT_ARMY</key>
+        <string>1</string>
+        <key>RESEARCH_PROMOTION_BRIDGE</key>
+        <string>1</string>
+        <key>RESEARCH_LLM_MONTHLY_CEILING_USD</key>
+        <string>200.00</string>
+        <key>AWS_MAX_ATTEMPTS</key>
+        <string>10</string>
+        <key>AWS_RETRY_MODE</key>
+        <string>adaptive</string>
+    </dict>
+    <!-- CADENCE REVERTED 2026-08-06 (operator direction, post-forensics):
+         the 600s interval was the 2026-07-18 sprint override; this restores
+         the RATIFIED daily 18:00 schedule from the .daily-bak template.
+         RunAtLoad false: no cycle fires at load, only at the daily slot. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>18</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>/Users/charleslyding/Library/Logs/optionsrr/research-cycle.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/charleslyding/Library/Logs/optionsrr/research-cycle.err.log</string>
+</dict>
+</plist>

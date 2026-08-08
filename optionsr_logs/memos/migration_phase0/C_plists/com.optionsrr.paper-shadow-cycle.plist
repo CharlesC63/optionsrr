@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DAILY SHADOW-CYCLE launchd job (gap G2, PAPER_FILL_GAP_MAP_2026-07-31.md;
+  SESSION-24 handoff IMMEDIATE QUEUE item 1: "wire a launchd job ~3:45pm ET").
+
+  DRAFT — INSTALLING THIS FILE IS AN OPERATOR ACT. This plist was drafted by
+  an LLM session and arms NOTHING by existing in the repo. It invokes the
+  operator-authority scripts under scripts/broker/** (LOCK-029 D5); the job
+  runs under the operator's uid only after the operator copies + bootstraps it
+  per ops/launchd/INSTALL.md. This file lives in ops/launchd/ (NOT beside the
+  scripts it schedules, which is the zerodte/research convention) precisely
+  because scripts/broker/** is operator-only.
+
+  SHADOW ONLY: the two commands below are copied VERBATIM from
+  optionsr_logs/memos/SESSION-24_HANDOFF_2026-07-30.md:47-51 (the operator's
+  daily shadow routine). run_paper_cycle.py runs with NO ARGUMENTS = shadow
+  default; nothing routes structurally ("NOTHING routes in shadow mode.",
+  run_paper_cycle.py:588-589) and the broker adapter is only constructed in
+  route mode (run_paper_cycle.py:465-468). The intent pricing values
+  (665/660 @ 0.35) are STANDING-ROUTINE SHADOW FIXTURES, pending operator
+  confirmation before the first route day
+  (manifest_canary-spy-vertical-01.yaml:2-4); they are reproduced here
+  unchanged, not chosen.
+
+  ROUTE-DAY HAZARD: staging OVERWRITES the day's intent file. On a route day,
+  boot this job out FIRST and re-read the intent file immediately before
+  routing (INSTALL.md caveat 1; ROUTE_DAY_RUNBOOK_2026-07-31.md section 1.4).
+
+  `set -e` makes the shell fail-fast: if intent staging fails, the cycle does
+  NOT run and the day is a visible launchd error, not a silent empty-intent
+  "clean" day. Clean = exit 0 + a summary line with "clean": true
+  (SESSION-24_HANDOFF_2026-07-30.md:53-54).
+
+  TIME: launchd StartCalendarInterval uses HOST-LOCAL time. 15:45 below means
+  3:45pm ET ONLY while this host's timezone is America/New_York (verified
+  2026-07-31: /etc/localtime -> /var/db/timezone/zoneinfo/America/New_York;
+  DST is then tracked automatically). If the host timezone ever changes, the
+  fire time silently stops being 3:45pm ET — re-check before relying on it.
+  Weekday 1-5 = Mon-Fri. launchd fires missed StartCalendarInterval events on
+  wake (several missed slots coalesce into ONE catch-up fire — see the
+  catch-up caveats in INSTALL.md). No trading-calendar awareness: it also
+  fires on market holidays (harmless in shadow; see INSTALL.md).
+
+  EDIT the absolute paths below to match the checkout before installing
+  (zerodte plist convention). Install/verify/uninstall: ops/launchd/INSTALL.md
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.optionsrr.paper-shadow-cycle</string>
+
+    <!-- The two-command routine, byte-identical to
+         SESSION-24_HANDOFF_2026-07-30.md:47-51, wrapped in `set -e` so the
+         cycle only runs if staging succeeded. Relative paths resolve via
+         WorkingDirectory; PYTHONPATH=src is set inline, verbatim. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>set -e
+PYTHONPATH=src .venv/bin/python scripts/broker/stage_canary_intents.py \
+  --strategy-id canary-spy-vertical-01 --underlying SPY \
+  --expiration 2026-08-21 --right P --direction credit \
+  --strikes "665,660" --limit-price 0.35
+PYTHONPATH=src .venv/bin/python scripts/broker/run_paper_cycle.py
+</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/charleslyding/optionsrr</string>
+
+    <!-- 15:45 host-local (= 3:45pm ET while host TZ is America/New_York),
+         Mon-Fri — inside regular trading hours, per the handoff's
+         "~3:45pm ET" (SESSION-24_HANDOFF_2026-07-30.md:70). -->
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>45</integer><key>Weekday</key><integer>1</integer></dict>
+        <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>45</integer><key>Weekday</key><integer>2</integer></dict>
+        <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>45</integer><key>Weekday</key><integer>3</integer></dict>
+        <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>45</integer><key>Weekday</key><integer>4</integer></dict>
+        <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>45</integer><key>Weekday</key><integer>5</integer></dict>
+    </array>
+
+    <!-- Logs beside the shadow evidence (create the directory before
+         bootstrapping — launchd does not create parent dirs; INSTALL.md
+         step 1). NOTE: this path is under ~/Documents (TCC-protected); if
+         the job spawns but nothing is written, see the Full Disk Access
+         note in INSTALL.md (zerodte precedent,
+         scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist:52-54). -->
+    <key>StandardOutPath</key>
+    <string>/Users/charleslyding/Library/Logs/optionsrr/paper-shadow-cycle.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/charleslyding/Library/Logs/optionsrr/paper-shadow-cycle.err.log</string>
+
+    <!-- Bootstrapping fires NOTHING; only the daily calendar interval (and
+         an explicit operator `launchctl kickstart`) runs the routine. -->
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>

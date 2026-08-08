@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <!-- Installed 2026-08-06, operator-directed (ratification sitting round 1:
+       "Install @ 30 min"). Read-only observer; NEVER remediates. Logs OUTSIDE
+       ~/Documents (the launchd/iCloud EX_CONFIG lesson, PROGRESS addendum 28).
+       Fleet log pointed at the ACTIVE parallel publish log; retire or repoint
+       the flag when the fleet completes. -->
+  <key>Label</key><string>com.optionsrr.preflight-watchdog</string>
+  <key>ProgramArguments</key><array>
+    <string>/opt/homebrew/bin/python3</string>
+    <string>/Users/charleslyding/optionsrr/scripts/ops/preflight_watchdog.py</string>
+    <string>--fleet-log</string>
+    <string>/Users/charleslyding/optionsrr/data/cache/derive_iv_surface_v2_parallel.log</string>
+  </array>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key>
+  <string>/Users/charleslyding/Library/Logs/optionsrr/watchdog.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/charleslyding/Library/Logs/optionsrr/watchdog.err.log</string>
+</dict></plist>
