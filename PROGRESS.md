@@ -14494,3 +14494,30 @@ operator window-policy act).
 Heartbeat note: the new per-cell INFO logs did not surface in the dispatch
 log (dispatcher configures no logging handler; root default WARNING) —
 trivial follow-up: logging.basicConfig(level=INFO) in the dispatcher.
+
+### SESSION-26 addendum 50 — "PROCEED" EXECUTED: PHASE-0 LAUNCHED + SITTING AGENDA (2026-08-07 ~20:30 ET)
+
+OPERATOR DIRECTIVE (verbatim): "lets proceed" (following the next-steps
+list). Session-executable items started; operator-number items consolidated
+for one-pass decision.
+
+(1) MIGRATION PHASE 0 LAUNCHED (read-only, nothing moved): five-agent
+workflow — hardcoded-path sweep (classify rewrite/dynamic/docs/hazard),
+credential LOCATION inventory (never values), launchd census + mini
+re-templates + no-split-brain cutover sequence, home-config + untracked-
+state census (rsync overlay manifest), runbook assembly — all writes
+scratchpad-only; plus the overnight byte census under caffeinate (bulk +
+optionsr_logs + repo). Runbook draft lands in scratchpad for session review
+before it becomes a memo.
+
+(2) OPERATOR_SITTING_AGENDA_2026-08-07.md authored: the full decision batch
+in dependency order — FAIL-interpretation pre-commitment; universe/width;
+windows (with tonight's 7,200-vs-7,808 power datapoint); system-8
+ratification; EDGE-16/17/18 blanks; dry-guard N/T + refuel + CREDIT_HALT;
+migration D1-D6 (D4 recorded RESOLVED per the operator's local-storage
+ruling); standing queue. Zero session-set numbers.
+
+QUEUED SMALL BUILD (next batch, ceremony-proportional): dispatcher
+logging.basicConfig so the per-cell heartbeats print (addendum 49 note).
+NOT dispatched: no system campaign runs before the item-1 pre-commitment —
+the D2 audit's P0-1 gate is an operator act and stands.
