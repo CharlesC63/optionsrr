@@ -2270,3 +2270,33 @@ registered = P0(a) done). State: lake complete (dv3 + strikes heal),
 loop CREDIT_HALTed on daily cadence with fixed harness, 7 systems
 encoded (#8 unpinned), clock 6/10, route day Thu 8/13. Next: EDGE-13
 verdict -> P0 remainder -> operator trio -> system campaigns.
+
+## SESSION-26 continuation — 2026-08-07 evening (addenda 45–50)
+
+Code: P0 fix package (b)-(f) MERGED at 26ea09c (EDGE-15 seed realigned to
+ruled D50/D30@21; DTE forwarding on the shared four-sim branch; entry_timing
+same-close declaration channel; system:* column-roles fail-closed +
+trigger-column guard; EDGE-16/17/18 seeds under new BLOCKED_OPERATOR hard
+readiness — dual adversarial review caught a runner fail-open, fixed +
+independently verified). Corp-actions perf fix MERGED at b81b089 (EDGE-13
+5.8h runaway killed operator-directed; root cause full-table iterrows per
+ticker call; vectorized + per-lake cache, ~160x, dual MERGE + reviewer-
+directed hardenings). EDGE-13 4th dispatch COMPLETED in ~15 min: verdict
+UNDERPOWERED (7,200 events vs minBTL 7,808.6 — no burial; artifact +
+gate memo committed; trial n=24). Discoveries journaled: 53417b6's claimed
+seed update never landed; G3 R5-gate hoist had silently broken 5 e2e tests
+on main; cwd-contamination incident disclosed + cleaned.
+
+Feature registry: unchanged (system-8 squeeze_anticipation still awaiting
+operator pin f6cb2a37...be01).
+
+Ops: shadow fire banked -> clock 7/10 (route day Thu 8/13); Mac mini
+migration plan authored (proposal; D4 resolved by operator local-storage
+ruling; Phase 0 inventory workflow + byte census RUNNING); operator sitting
+agenda consolidated (FAIL-interpretation pre-commitment gates all system
+dispatches; universe/windows; system-8; seed blanks; dry-guard/refuel;
+migration D1-D6). Loop stays CREDIT_HALTed; retest queue = EDGE-01 only.
+
+Hypotheses in queue: EDGE-15 weekly_wires dispatch-ready behind the P0-1
+pre-commitment; EDGE-16/17/18 behind operator blanks; managed-exit pricing
+study is the next research build (skew-6.8 exhibit from tonight's memo).
