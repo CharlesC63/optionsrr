@@ -14583,3 +14583,21 @@ marketplace + claude-mem plugin — accept install prompts; mem DB starts
 empty, historical DB migrates at runbook 2.8); then paste
 MINI_TRANSITION_PROMPT_2026-08-07.md. Nothing lands under ~/Documents or
 ~/Desktop on the mini per the operator's D4 ruling.
+
+### SESSION-26 addendum 53 — D2 RESOLVED: mini shortname = charlesagent; artifacts re-rendered (2026-08-09)
+
+OPERATOR (verbatim): "says charlesagent thats the name I gave it when I
+first set it up". RULING RECORDED: keep charlesagent — no account rename
+(fresh-machine rename adds TCC churn + a zombie account for zero gain; the
+sweep already enumerated the full shortname surface). Adaptations applied:
+5 mini plist templates re-rendered /Users/charleslyding -> /Users/
+charlesagent (21 path replacements); C_cutover mini-target line updated
+(bootout/bootstrap are uid-based gui/501, name-independent); runbook D2 row
+marked RESOLVED with the remaining per-step edits (statusline path at
+install step 5; settings.local.json at overlay; id -u verification);
+transition prompt gains a SHORTNAME section (never assume /Users/
+charleslyding on the mini; ~-relative everywhere). CLAUDE.md needs NO edit
+(read-order paths are ~-relative). The H1-H4 fix package gains a design
+requirement: repo-relative resolution so risk/bulk paths bind to NEITHER
+shortname. Codebase itself relocation-clean (sweep A: zero /Users literals
+in src/ + pyproject).

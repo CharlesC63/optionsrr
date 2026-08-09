@@ -10,14 +10,14 @@
   <key>Label</key><string>com.optionsrr.preflight-watchdog</string>
   <key>ProgramArguments</key><array>
     <string>/opt/homebrew/bin/python3</string>
-    <string>/Users/charleslyding/optionsrr/scripts/ops/preflight_watchdog.py</string>
+    <string>/Users/charlesagent/optionsrr/scripts/ops/preflight_watchdog.py</string>
     <string>--fleet-log</string>
-    <string>/Users/charleslyding/optionsrr/data/cache/derive_iv_surface_v2_parallel.log</string>
+    <string>/Users/charlesagent/optionsrr/data/cache/derive_iv_surface_v2_parallel.log</string>
   </array>
   <key>StartInterval</key><integer>1800</integer>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key>
-  <string>/Users/charleslyding/Library/Logs/optionsrr/watchdog.out.log</string>
+  <string>/Users/charlesagent/Library/Logs/optionsrr/watchdog.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/charleslyding/Library/Logs/optionsrr/watchdog.err.log</string>
+  <string>/Users/charlesagent/Library/Logs/optionsrr/watchdog.err.log</string>
 </dict></plist>

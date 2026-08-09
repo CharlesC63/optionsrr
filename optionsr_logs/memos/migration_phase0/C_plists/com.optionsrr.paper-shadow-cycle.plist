@@ -68,7 +68,7 @@ PYTHONPATH=src .venv/bin/python scripts/broker/run_paper_cycle.py
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/charleslyding/optionsrr</string>
+    <string>/Users/charlesagent/optionsrr</string>
 
     <!-- 15:45 host-local (= 3:45pm ET while host TZ is America/New_York),
          Mon-Fri — inside regular trading hours, per the handoff's
@@ -89,9 +89,9 @@ PYTHONPATH=src .venv/bin/python scripts/broker/run_paper_cycle.py
          note in INSTALL.md (zerodte precedent,
          scripts/zero_dte/com.optionsrr.zerodte.capture.eod.plist:52-54). -->
     <key>StandardOutPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/paper-shadow-cycle.out.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/paper-shadow-cycle.out.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/paper-shadow-cycle.err.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/paper-shadow-cycle.err.log</string>
 
     <!-- Bootstrapping fires NOTHING; only the daily calendar interval (and
          an explicit operator `launchctl kickstart`) runs the routine. -->

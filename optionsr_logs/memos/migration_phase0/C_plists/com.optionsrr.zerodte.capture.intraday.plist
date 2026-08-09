@@ -39,12 +39,12 @@
          needed. PYTHONPATH=src is supplied via EnvironmentVariables. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/charleslyding/optionsrr/.venv/bin/python</string>
+        <string>/Users/charlesagent/optionsrr/.venv/bin/python</string>
         <string>scripts/zero_dte/capture_spx.py</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/charleslyding/optionsrr</string>
+    <string>/Users/charlesagent/optionsrr</string>
 
     <key>EnvironmentVariables</key>
     <dict>
@@ -127,9 +127,9 @@
          DATA still writes under ~/Documents, so the launchd job ITSELF must be
          granted Full Disk Access — see docs/zero_dte/CAPTURE_SETUP.md. -->
     <key>StandardOutPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/capture.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/capture.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/capture.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/capture.log</string>
 
     <key>RunAtLoad</key>
     <false/>

@@ -26,13 +26,13 @@
          ~/.optionsrr/.env (absolute path); PYTHONPATH=src via EnvironmentVariables. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/charleslyding/optionsrr/.venv/bin/python</string>
+        <string>/Users/charlesagent/optionsrr/.venv/bin/python</string>
         <string>scripts/zero_dte/capture_spx.py</string>
         <string>--eod</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/charleslyding/optionsrr</string>
+    <string>/Users/charlesagent/optionsrr</string>
 
     <key>EnvironmentVariables</key>
     <dict>
@@ -53,9 +53,9 @@
          ~/Documents). The launchd job still needs Full Disk Access to write the
          capture DATA under ~/Documents — see docs/zero_dte/CAPTURE_SETUP.md. -->
     <key>StandardOutPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/capture.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/capture.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/capture.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/capture.log</string>
 
     <key>RunAtLoad</key>
     <false/>

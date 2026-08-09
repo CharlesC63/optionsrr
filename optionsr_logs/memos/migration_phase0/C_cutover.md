@@ -3,7 +3,7 @@
 Serves: `optionsr_logs/memos/MAC_MINI_MIGRATION_PLAN_2026-08-07.md` Phase 3
 (C3: no split-brain — laptop out FIRST, verified empty, before mini bootstrap).
 Re-templated plists: this directory's sibling `C_plists/` (repo →
-`/Users/charleslyding/optionsrr`, logs → `~/Library/Logs/optionsrr/`).
+`/Users/charlesagent/optionsrr`, logs → `~/Library/Logs/optionsrr/`).
 
 **Census fact the plan must absorb:** only **3 of the 5** labels are LOADED on
 the laptop today (research-cycle, paper-shadow-cycle, preflight-watchdog). The

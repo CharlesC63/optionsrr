@@ -22,15 +22,15 @@
     <string>com.optionsrr.research-cycle</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/charleslyding/optionsrr/.venv/bin/python</string>
-        <string>/Users/charleslyding/optionsrr/scripts/research/run_loop_cycle.py</string>
+        <string>/Users/charlesagent/optionsrr/.venv/bin/python</string>
+        <string>/Users/charlesagent/optionsrr/scripts/research/run_loop_cycle.py</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/charleslyding/optionsrr</string>
+    <string>/Users/charlesagent/optionsrr</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PYTHONPATH</key>
-        <string>/Users/charleslyding/optionsrr/src</string>
+        <string>/Users/charlesagent/optionsrr/src</string>
         <key>QUANT_ARMY</key>
         <string>1</string>
         <key>RESEARCH_PROMOTION_BRIDGE</key>
@@ -56,8 +56,8 @@
     <key>RunAtLoad</key>
     <false/>
     <key>StandardOutPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/research-cycle.out.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/research-cycle.out.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/charleslyding/Library/Logs/optionsrr/research-cycle.err.log</string>
+    <string>/Users/charlesagent/Library/Logs/optionsrr/research-cycle.err.log</string>
 </dict>
 </plist>

@@ -28,6 +28,18 @@ you are staging and verifying only.
    followed by its verification command — a failed verification means STOP
    and report, never improvise past it.
 
+**SHORTNAME (D2, RESOLVED 2026-08-09):** this machine's account is
+**`charlesagent`** — home is `/Users/charlesagent`, deliberately different
+from the laptop. Never assume `/Users/charleslyding` anywhere on this
+machine; use `~`-relative paths. Already adapted for you: the 5 plist
+templates in `optionsr_logs/memos/migration_phase0/C_plists/` bake
+`/Users/charlesagent/optionsrr`. You must still: (a) verify the copied
+`~/.claude/settings.json` statusLine path reads
+`/Users/charlesagent/.claude/statusline-command.sh` (fix it if it carries
+the laptop path); (b) when the overlay lands, edit the repo-local
+`.claude/settings.local.json` permission path the same way; (c) run
+`id -u` and report — the cutover commands assume uid 501.
+
 **HARD RAILS (binding until cutover, no exceptions):**
 - **NEVER load or bootstrap any launchd job.** The laptop is live; a second
   15:45 fire corrupts the shadow record (runbook H5). Plists are installed
