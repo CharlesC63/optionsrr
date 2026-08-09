@@ -14601,3 +14601,19 @@ charleslyding on the mini; ~-relative everywhere). CLAUDE.md needs NO edit
 requirement: repo-relative resolution so risk/bulk paths bind to NEITHER
 shortname. Codebase itself relocation-clean (sweep A: zero /Users literals
 in src/ + pyproject).
+
+### SESSION-26 addendum 54 — mini spool-up: Claude Code installed + config placed (2026-08-09 ~15:30 ET)
+
+Mini progress (operator-executed, session-guided): whoami=charlesagent
+confirmed (D2, add.53); Claude Code 2.1.226 installed via native installer
+to ~/.local/bin (laptop 2.1.221 — newer OK, laptop auto-updates); PATH
+export added to ~/.zshrc; first-run wizard entered (terminal setup
+recommended settings); xcode-select --install requested (CLT dialog).
+Config parity: session staged ~/Downloads/claude-config-for-mini on the
+laptop (settings.json + statusline-command.sh + orats skill — which proved
+a SYMLINK to ~/.agents/skills/orats, re-copied with -RL to carry real
+contents); operator AirDropped and placed all three under the mini's
+~/.claude (verified by ls). REMAINING before the transition-prompt paste:
+Full Disk Access, CLT verify, Homebrew + gh auth login, working-session
+launch. Outstanding readouts: id -u (gui/501 cutover assumption) +
+sw_vers/hw.model/df (D3 input).
