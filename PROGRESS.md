@@ -14674,3 +14674,15 @@ GATE: NOT pushed. The branch edits config/runtime/risk_limits.yaml (L3
 operator config — path FORM only, zero limit values). OPERATOR MERGE WORD
 = ratification; on it, FF-merge + push, then the mini's 2.14 hazard gate
 opens and its kill-switch live test (2.15) can run.
+
+### SESSION-26 addendum 57 — OPERATOR RATIFIED: H1-H4 MERGED TO MAIN (2026-08-09 ~17:15 ET)
+
+OPERATOR (verbatim): "merge" — following the venue clarification ("should I
+merge here or the mac mini"; ruled: the laptop is the writer of record until
+cutover, mini pulls only). Executed: fix/machine-portable-paths rebased onto
+main and FF-merged; origin/main now 1f14613 (cd13c9b build + 1f14613 review
+fix). The risk_limits.yaml path-form change (repo:-prefixed flags) is
+thereby operator-ratified per the L3 gate stated in addendum 56. Post-rebase
+smoke: risk + portable-path suites 63 passed. THE MINI'S 2.14 HAZARD GATE IS
+NOW OPEN: on its next git pull it may proceed to the live kill-switch test
+(2.15) and the quarantined shadow-cycle verification per its rails.
