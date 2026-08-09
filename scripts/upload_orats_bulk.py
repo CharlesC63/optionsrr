@@ -32,14 +32,10 @@ from botocore.exceptions import ClientError
 
 from optionsr.lib.buckets import OPTIONSRR_RESEARCH_BUCKET
 
-DEFAULT_SOURCE = Path("/Users/charleslyding/Desktop/ORATS_Historical_Bulk/")
 DEFAULT_BUCKET = OPTIONSRR_RESEARCH_BUCKET
 DEFAULT_PREFIX = "orats-strikes/raw/"
 DEFAULT_REGION = "us-east-1"
 DEFAULT_MAX_CONCURRENCY = 8
-DEFAULT_RELOCATE_TARGET = Path(
-    "/Users/charleslyding/Library/Application Support/optionsrr/orats_historical_bulk_archive/"
-)
 DOCX_NAME = "ORATS Strikes Description 1.1.docx"
 DOCX_KEY = "orats-strikes/_docs/ORATS_Strikes_Description_1.1.docx"
 MANIFEST_LOCAL = Path("/tmp/orats_strikes_raw_manifest_pending.sha256")
@@ -96,7 +92,13 @@ def configure_logging(verbose: bool = False) -> None:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument(
+        "--source",
+        type=Path,
+        required=True,
+        help="Bulk archive root (H2, addendum 55: no machine-baked default — "
+        "post-migration home is /Volumes/ORR-DATA/ORATS_Historical_Bulk)",
+    )
     parser.add_argument("--bucket", default=DEFAULT_BUCKET)
     parser.add_argument("--prefix", default=DEFAULT_PREFIX)
     parser.add_argument("--region", default=DEFAULT_REGION)
@@ -125,11 +127,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--relocate-target",
         type=Path,
-        default=DEFAULT_RELOCATE_TARGET,
-        help="Local cold-backup archive path used with --relocate",
+        default=None,
+        help="Cold-backup archive path; REQUIRED with --relocate (H2, addendum "
+        "55: no silent Application-Support default)",
     )
     parser.add_argument("--verbose", action="store_true")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if getattr(args, "relocate", False) and args.relocate_target is None:
+        parser.error("--relocate requires an explicit --relocate-target")
+    return args
 
 
 def normalize_prefix(prefix: str) -> str:

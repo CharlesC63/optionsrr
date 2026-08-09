@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import logging
 import os
 import re
 import sys
@@ -312,7 +313,19 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _configure_logging() -> None:
+    """INFO-level stderr logging so the runner's per-cell heartbeats print
+    (addendum 49: a 6h grid campaign ran with zero observable progress
+    because nothing configured a handler)."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s %(levelname)s %(message)s",
+        stream=sys.stderr,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _configure_logging()
     args = _parse_args(argv)
 
     refusal = _worktree_refusal()

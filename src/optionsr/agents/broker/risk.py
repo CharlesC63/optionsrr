@@ -541,6 +541,19 @@ class RiskNode:
         for key in ("kill_file", "halt_file"):
             if key not in raw:
                 raise RiskError(f"risk_limits.yaml missing required '{key}:' key")
+            # H1 (machine portability, PROGRESS addendum 55): a ``repo:``-
+            # prefixed value resolves against the CODE's repo root AT LOAD
+            # TIME, so one committed config yields the correct machine-local
+            # absolute path on every checkout (laptop, mini, any future host).
+            # The checker's absolute-only doctrine below is untouched — it
+            # receives an absolute path; bare relative values keep failing
+            # closed. Corner disclosed at review: a broker process running
+            # FROM a worktree would resolve to THAT worktree's flags; no
+            # broker path legitimately runs from a worktree (launchd runs the
+            # main checkout; the mini runs its clone).
+            value = raw[key]
+            if isinstance(value, str) and value.startswith("repo:"):
+                raw[key] = str(_REPO_ROOT / value.removeprefix("repo:"))
         checks = raw.get("checks")
         if not isinstance(checks, dict):
             raise RiskError("risk_limits.yaml missing required 'checks:' mapping")

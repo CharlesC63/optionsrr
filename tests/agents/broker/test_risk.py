@@ -176,8 +176,11 @@ def test_shipped_limits_are_operator_supplied_and_complete() -> None:
     import yaml
 
     raw = yaml.safe_load(_SHIPPED_LIMITS.read_text(encoding="utf-8"))
-    assert str(raw["kill_file"]).startswith("/")
-    assert str(raw["halt_file"]).startswith("/")
+    # H1 (addendum 55): the shipped flags are repo:-anchored — machine-portable,
+    # resolved to absolute at config load. The old absolute-literal pin would
+    # re-detach the kill switch on any non-laptop machine.
+    assert str(raw["kill_file"]).startswith("repo:")
+    assert str(raw["halt_file"]).startswith("repo:")
     checks = raw["checks"]
     assert checks["position_limits"]["max_position_quantity"] is not None
     assert checks["sleeve_cap"]["max_open_orders_per_strategy"] is not None
@@ -567,3 +570,62 @@ def test_rejection_logs_check_and_reason(tmp_path: Path) -> None:
     events = [e for e in _read_events(activity) if e["event"] == "broker.risk.rejected"]
     assert len(events) == 1
     assert events[0]["check"] == "kill_file"
+
+
+# --- H1 (migration runbook, addendum 55): repo:-prefixed flag paths ----------
+
+
+def test_repo_prefixed_kill_path_resolves_against_repo_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``repo:<relative>`` resolves against the CODE's repo root at CONFIG-LOAD
+    time, so one committed risk_limits.yaml yields the correct machine-local
+    absolute path on every machine (the H1 kill-switch-detachment fix). The
+    checker's absolute-only doctrine is untouched — it receives an absolute
+    path and its tri-state semantics are unchanged."""
+    from optionsr.agents.broker import risk as risk_module
+
+    monkeypatch.setattr(risk_module, "_REPO_ROOT", tmp_path)
+    (tmp_path / "optionsr_logs" / "runtime").mkdir(parents=True)
+    (tmp_path / "optionsr_logs" / "runtime" / "KILL").touch()
+    limits = _valid_config(tmp_path, kill_file="repo:optionsr_logs/runtime/KILL")
+    with pytest.raises(RiskRejected) as excinfo:
+        _node(limits).review(_spec(), strategy_id="s")
+    assert excinfo.value.check == "kill_file"
+
+
+def test_repo_prefixed_kill_path_absent_approves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from optionsr.agents.broker import risk as risk_module
+
+    monkeypatch.setattr(risk_module, "_REPO_ROOT", tmp_path)
+    (tmp_path / "optionsr_logs" / "runtime").mkdir(parents=True)
+    limits = _valid_config(tmp_path, kill_file="repo:optionsr_logs/runtime/KILL")
+    decision = _node(limits).review(_spec(), strategy_id="s")
+    assert decision.checks["kill_file"] == "pass"
+
+
+def test_bare_relative_kill_path_still_refused_after_repo_prefix_lands(
+    tmp_path: Path,
+) -> None:
+    # The repo: prefix is EXPLICIT; a bare relative path keeps failing closed
+    # (the original doctrine — pinned above in
+    # test_relative_kill_path_is_a_risk_error — must survive this feature).
+    limits = _valid_config(tmp_path, kill_file="relative/KILL")
+    with pytest.raises(RiskError, match="absolute path"):
+        _node(limits).review(_spec(), strategy_id="s")
+
+
+def test_shipped_risk_limits_yaml_flag_paths_are_machine_portable() -> None:
+    """The committed config must carry repo:-anchored flag paths — an absolute
+    /Users/<name>/ literal detaches the kill switch on every other machine
+    (H1; the mini's broker would read 'switch off' forever)."""
+    import yaml as _yaml
+
+    repo_root = Path(__file__).resolve().parents[3]
+    raw = _yaml.safe_load(
+        (repo_root / "config" / "runtime" / "risk_limits.yaml").read_text(encoding="utf-8")
+    )
+    assert str(raw["kill_file"]).startswith("repo:"), raw["kill_file"]
+    assert str(raw["halt_file"]).startswith("repo:"), raw["halt_file"]

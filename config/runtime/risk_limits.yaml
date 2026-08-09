@@ -22,8 +22,11 @@
 
 schema_version: 1
 
-kill_file: /Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/runtime/KILL
-halt_file: /Users/charleslyding/Documents/Projects/optionsrr/optionsr_logs/runtime/HALT
+# repo:-prefixed = resolved against the running code's repo root at config
+# load (H1, PROGRESS addendum 55): one committed config, correct on every
+# machine. An absolute path remains legal; bare relative remains refused.
+kill_file: repo:optionsr_logs/runtime/KILL
+halt_file: repo:optionsr_logs/runtime/HALT
 
 checks:
   position_limits:

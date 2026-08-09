@@ -28,7 +28,6 @@ from typing import Any, TypedDict
 
 PROBE_DATE = "2026-06-29"
 OUTPUT_STEM = f"orats_bulk_probe_{PROBE_DATE}"
-DEFAULT_BULK_ROOT = Path("~/Desktop/ORATS_Historical_Bulk").expanduser()
 DEFAULT_OUTPUT_DIR = Path("optionsr_logs/probes")
 EXPECTED_WIDTHS = {37, 39}
 NUMERIC_SAMPLE_SEED = 20260629
@@ -162,10 +161,11 @@ def discover_zip_files(bulk_root: Path) -> list[Path]:
 
 
 def _is_default_bulk_root(bulk_root: Path) -> bool:
-    try:
-        return bulk_root.resolve() == DEFAULT_BULK_ROOT.resolve()
-    except OSError:
-        return False
+    """Strict full-archive checks arm on the canonical archive NAME, wherever
+    it lives (H3, addendum 55: the archive moves machines/volumes — a
+    machine-baked path comparison would silently disarm the 4903-count halt
+    reasons after migration)."""
+    return bulk_root.name == "ORATS_Historical_Bulk"
 
 
 def _full_bulk_halt_reasons(records: list[dict[str, Any]], zip_count: int) -> list[str]:
@@ -945,7 +945,12 @@ def _maybe_log_progress(processed: int, total: int) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Read-only ORATS strikes bulk survey harness")
-    parser.add_argument("--bulk-root", type=Path, default=DEFAULT_BULK_ROOT)
+    parser.add_argument(
+        "--bulk-root",
+        type=Path,
+        required=True,
+        help="Bulk archive root (H3, addendum 55: no machine-baked default)",
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--limit", type=int, default=None, help="scan only the first N sorted zip files")

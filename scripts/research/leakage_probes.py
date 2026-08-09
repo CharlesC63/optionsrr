@@ -65,6 +65,10 @@ from optionsr.agents.research.edge_backlog import RUNNABLE, VOL_PRICING
 from optionsr.agents.research.gate import SHIP_THRESHOLDS, evaluate_gate
 from optionsr.agents.research.types import CampaignResult, GateOutcome, Hypothesis
 
+# H4 (addendum 55): the manifests-untouched integrity check anchors to THIS
+# script's own repo, never a machine-baked absolute path.
+DEFAULT_MAIN_CHECKOUT = Path(__file__).resolve().parents[2]
+
 # --- fixed, pre-declared probe configuration (all seeded / deterministic) ------
 
 #: Liquid, non-splitting ETF set — every name has cached ``iv_surface`` + ``strikes``
@@ -815,7 +819,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--main-checkout",
         type=Path,
-        default=Path("/Users/charleslyding/Documents/Projects/optionsrr"),
+        default=DEFAULT_MAIN_CHECKOUT,
         help="Main checkout root — hashed before/after to prove the trial manifests "
         "are untouched.",
     )
