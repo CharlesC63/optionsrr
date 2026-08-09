@@ -14645,3 +14645,32 @@ open. Mini blocked on operator steps 2.1/2.3/2.4/2.6/2.8/2.9/2.12 and on
 the H1-H4 fix package for its 2.14 gate — that build starts NOW on the
 laptop (design requirement per add.53: repo-relative resolution, bound to
 neither shortname).
+
+### SESSION-26 addendum 56 — H1-H4 PORTABILITY PACKAGE BUILT + REVIEW CYCLE; AWAITING OPERATOR MERGE (2026-08-09 ~17:00 ET)
+
+Branch fix/machine-portable-paths: 0bfaebb (build) + 9d35968 (review fix).
+H1: repo:-prefixed kill/halt form resolved against the running code's repo
+root at config load (checker doctrine untouched; laptop resolution proven
+byte-identical to the old literal; the mini's switch finally binds). H2/H3:
+upload --source and probe --bulk-root now REQUIRED, --relocate requires an
+explicit target (no Application-Support default); probe strict checks arm
+by canonical NAME anywhere. H4: leakage --main-checkout derives from the
+script's own repo. Dispatcher INFO logging (add.49 heartbeats now print).
+
+DUAL REVIEW: killswitch lens returned FIX with an EXECUTED blocking repro —
+malformed repo: remainders failed OPEN ('repo:/x' -> pathlib discards the
+root -> SIP-sealed never-exists path -> 'flag absent' -> approve forever:
+the H1 class reintroduced). Fixed: six-shape remainder validation raises
+RiskError at load (red-first with the flag PRESENT). Scripts lens returned
+MERGE; its non-blocking findings ALL adopted (yaml header agreement;
+name-anchor pins both directions; parser-default partial-revert pin;
+logging call-site pin; M1.0 relocate example repaired; ROUTE_DAY_RUNBOOK
+gains the run-from-main-checkout note). Reviewer positives for the merge
+record: parents[4] verified = repo root; no other consumer reads the flag
+keys raw; tri-state doctrine byte-identical. Suites 1,738 passed; ruff
+clean.
+
+GATE: NOT pushed. The branch edits config/runtime/risk_limits.yaml (L3
+operator config — path FORM only, zero limit values). OPERATOR MERGE WORD
+= ratification; on it, FF-merge + push, then the mini's 2.14 hazard gate
+opens and its kill-switch live test (2.15) can run.
