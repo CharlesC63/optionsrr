@@ -83,3 +83,37 @@ def test_backlog_dispatcher_configures_info_logging() -> None:
             root.removeHandler(h)
         for h in prior_handlers:
             root.addHandler(h)
+
+
+def test_probe_strict_checks_arm_by_canonical_name_anywhere(tmp_path: Path) -> None:
+    # Review finding: the silent-disarm half of H3 was unpinned. Strict
+    # full-archive checks arm on the canonical NAME at any location and
+    # disarm on any other name — never a machine-path comparison.
+    mod = _load("probe_orats_bulk.py")
+    anywhere = tmp_path / "volumes-sim" / "ORATS_Historical_Bulk"
+    anywhere.mkdir(parents=True)
+    assert mod._is_default_bulk_root(anywhere)
+    renamed = tmp_path / "volumes-sim" / "bulk-copy"
+    renamed.mkdir()
+    assert not mod._is_default_bulk_root(renamed)
+
+
+def test_leakage_parser_default_is_the_derived_constant() -> None:
+    # Review finding: a partial revert hardcoding the parser default while
+    # leaving the constant defined was caught by nothing. Pin the parser.
+    mod = _load("research/leakage_probes.py")
+    # main() builds its parser inline; pin the constant AND that the source
+    # wires it (a parser-level probe would need main's full arg surface).
+    src = (_REPO / "scripts" / "research" / "leakage_probes.py").read_text(encoding="utf-8")
+    assert "default=DEFAULT_MAIN_CHECKOUT," in src
+    assert '"/Users/' not in src.split("def main")[1].split("--seed")[0]
+    assert Path(mod.DEFAULT_MAIN_CHECKOUT) == _REPO
+
+
+def test_backlog_dispatcher_main_wires_logging() -> None:
+    # Review finding: deleting the _configure_logging() CALL in main() killed
+    # no test. Pin the wiring at source level (main() is exercised end-to-end
+    # elsewhere; a call-site pin is the cheapest honest guard).
+    src = (_REPO / "scripts" / "research" / "run_backlog_campaign.py").read_text(encoding="utf-8")
+    body = src.split("def main(", 1)[1]
+    assert "_configure_logging()" in body.split("args = _parse_args", 1)[0]

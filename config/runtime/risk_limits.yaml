@@ -13,7 +13,9 @@
 # premium notional today and must be fixed to max-loss basis before any
 # non-1-lot sizing); the static caps below are set to the 5% ceiling tier.
 #
-# kill_file / halt_file: ABSOLUTE paths (~ expanded); relative refused. File
+# kill_file / halt_file: ABSOLUTE paths (~ expanded) OR the repo:-prefixed
+# form (resolved against the running code's repo root at config load, H1
+# addendum 55); bare relative refused; malformed repo: remainders refused.
 # PRESENT -> L3 rejects every order; un-stat-able path fails closed. Only the
 # operator may create or clear these files.
 #

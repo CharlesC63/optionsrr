@@ -1,5 +1,11 @@
 # ROUTE-DAY RUNBOOK — canary-spy-vertical-01 first `--route` (drafted 2026-07-31)
 
+> **2026-08-09 (H1 review note):** run every route-day command from the
+> MAIN checkout. The kill/halt flags now resolve against the RUNNING
+> code's repo root (`repo:` form), so a `--route` invoked from a
+> worktree would obey that worktree's KILL file, not the one this
+> runbook's emergency-stop step writes.
+
 **Audience:** the operator, on the morning of the day they decide to route the
 first paper order. **Doctrine anchor:** LOCK-052 D5 priority 3 — the fill is an
 operational test of the plumbing, not a scientific claim.

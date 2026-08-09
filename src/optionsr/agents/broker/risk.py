@@ -553,7 +553,29 @@ class RiskNode:
             # main checkout; the mini runs its clone).
             value = raw[key]
             if isinstance(value, str) and value.startswith("repo:"):
-                raw[key] = str(_REPO_ROOT / value.removeprefix("repo:"))
+                remainder = value.removeprefix("repo:")
+                # Review fix (2026-08-09, executed repro): every malformed
+                # remainder must fail CLOSED at load. The leading-slash case
+                # is the killer — pathlib's absolute-operand-wins join
+                # silently DISCARDS the repo root ('repo:/x' -> '/x', a
+                # SIP-sealed path that can never exist -> 'flag absent' ->
+                # approve forever): the exact detachment class this feature
+                # exists to eliminate. '~' is never expanded after a join;
+                # whitespace survives it; '..' escapes the repo.
+                if (
+                    not remainder
+                    or remainder != remainder.strip()
+                    or remainder.startswith(("/", "~"))
+                    or ".." in Path(remainder).parts
+                ):
+                    raise RiskError(
+                        f"risk_limits.yaml {key} has a malformed 'repo:' remainder "
+                        f"{remainder!r}: it must be a plain repo-relative path — "
+                        "non-empty, no leading '/' or '~', no whitespace edges, "
+                        "no '..' segments (a malformed kill-switch path must "
+                        "never resolve somewhere that reads as 'flag absent')"
+                    )
+                raw[key] = str(_REPO_ROOT / remainder)
         checks = raw.get("checks")
         if not isinstance(checks, dict):
             raise RiskError("risk_limits.yaml missing required 'checks:' mapping")

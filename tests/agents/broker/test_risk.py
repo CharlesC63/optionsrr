@@ -629,3 +629,32 @@ def test_shipped_risk_limits_yaml_flag_paths_are_machine_portable() -> None:
     )
     assert str(raw["kill_file"]).startswith("repo:"), raw["kill_file"]
     assert str(raw["halt_file"]).startswith("repo:"), raw["halt_file"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "repo:/optionsr_logs/runtime/KILL",  # leading slash: pathlib DISCARDS the root
+        "repo: optionsr_logs/runtime/KILL",  # leading space survives the join
+        "repo:~/optionsr_logs/KILL",  # ~ is literal after a join, never expanded
+        "repo:optionsr_logs/runtime/KILL ",  # trailing whitespace
+        "repo:",  # empty remainder stats the repo DIR
+        "repo:../../../etc/KILL",  # escapes the repo root
+    ],
+)
+def test_malformed_repo_remainder_fails_closed(
+    bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review blocking finding (2026-08-09, executed repro): every malformed
+    ``repo:`` remainder must be a RiskError at config load — never a resolved
+    path that can read 'flag absent -> approve'. The leading-slash case is the
+    killer: pathlib's absolute-operand-wins join silently discards the repo
+    root and the switch detaches to a SIP-sealed path that can never exist."""
+    from optionsr.agents.broker import risk as risk_module
+
+    monkeypatch.setattr(risk_module, "_REPO_ROOT", tmp_path)
+    (tmp_path / "optionsr_logs" / "runtime").mkdir(parents=True)
+    (tmp_path / "optionsr_logs" / "runtime" / "KILL").touch()  # operator flag IS present
+    limits = _valid_config(tmp_path, kill_file=bad)
+    with pytest.raises(RiskError, match="repo:"):
+        _node(limits).review(_spec(), strategy_id="s")
