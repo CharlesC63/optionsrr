@@ -14556,3 +14556,30 @@ pattern for review; reviewed — the sweep was session-designed and
 operator-directed (migration Phase 0), locations/names only, and a
 post-hoc grep of every Phase 0 output confirmed ZERO credential values
 persisted anywhere.
+
+### SESSION-26 addendum 52 — repo-currency verification + mini spool-up begun (2026-08-08/09)
+
+Repo-currency check (operator: "is everything up to date on the repo"):
+local main == origin/main verified; two gaps found and closed at 7bf5a99 —
+the 2026-08-07 shadow-fire jsonl + intent (clock 7/10 evidence; prior days
+tracked, today's was not) committed, and MASTER_LOG.md appended with the
+SESSION-26 continuation summary (addenda 45-50). Deliberately untracked
+remain: local_dup2 quarantine (incident record), dispatch log (gitignored),
+handoffs/ (gitignored, mirrored to memos/). A mini git clone now carries
+everything a transition session needs except the overlay (by design).
+
+312 GB question answered from sweep D: 281 GB = gitignored data/cache
+(massive/orats mirrors + iv_surface v2 staging — S3 canonical, excluded
+from migration except pending D-v2), 6.3 GB optionsr_logs, ~25 GB
+venv/.git/worktrees; the clone itself is ~1-2 GB.
+
+MINI SPOOL-UP BEGUN (2026-08-09, operator turned the mini on): exact
+parity install steps delivered — D2 whoami gate FIRST (shortname must be
+charleslyding or stop); Xcode CLT + Homebrew; Claude Code native installer
+(laptop runs 2.1.221 at ~/.local/bin, NOT npm); same-account login; Full
+Disk Access; AirDrop carry-over of ~/.claude/settings.json +
+statusline-command.sh + skills/orats (settings declare the thedotmack
+marketplace + claude-mem plugin — accept install prompts; mem DB starts
+empty, historical DB migrates at runbook 2.8); then paste
+MINI_TRANSITION_PROMPT_2026-08-07.md. Nothing lands under ~/Documents or
+~/Desktop on the mini per the operator's D4 ruling.
