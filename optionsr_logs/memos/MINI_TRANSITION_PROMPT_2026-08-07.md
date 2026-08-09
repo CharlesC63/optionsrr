@@ -42,9 +42,10 @@ the laptop path); (b) when the overlay lands, edit the repo-local
 
 **HARD RAILS (binding until cutover, no exceptions):**
 - **NEVER load or bootstrap any launchd job.** The laptop is live; a second
-  15:45 fire corrupts the shadow record (runbook H5). Plists are installed
-  UNLOADED (step 2.16) and activated only in Phase 3, by the operator, after
-  the laptop is booted out.
+  15:45 fire corrupts the shadow record (runbook H5). Plists are staged in
+  `~/Library/LaunchAgents-staged-optionsrr/` (H18 — the live LaunchAgents
+  dir auto-bootstraps at login) and copied+activated only in Phase 3, by
+  the operator, after the laptop is booted out.
 - **No pushes to `main`, no campaign dispatchers, no research-loop
   invocations.** The laptop owns the statistical ledger until cutover.
   Your test runs are hermetic pytest suites only.
@@ -77,8 +78,9 @@ suites green (research+sleeves+scripts+data — expect the drift gate red
 ONLY on the unpinned squeeze_anticipation etching if still unratified);
 pre-commit hook reinstalled and verified firing (H14); `~/Library/Logs/
 optionsrr/` created; timezone verified America/New_York (H12);
-`/opt/homebrew/bin/python3` present (H12); plists staged UNLOADED from
-`optionsr_logs/memos/migration_phase0/C_plists/`; credentials resolved
+`/opt/homebrew/bin/python3` present (H12); plists staged in the NEUTRAL dir `~/Library/LaunchAgents-staged-optionsrr/`
+(H18: never in `~/Library/LaunchAgents` pre-cutover — that dir
+auto-bootstraps at login); credentials resolved
 (success/failure only); overlay + KILL file present after the operator's
 SanDisk step; H1–H4 path-fix PR confirmed merged; manual shadow cycle run
 once with outputs quarantined (2.15) and L3 kill-switch check verified

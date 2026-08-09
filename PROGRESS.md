@@ -14617,3 +14617,31 @@ contents); operator AirDropped and placed all three under the mini's
 Full Disk Access, CLT verify, Homebrew + gh auth login, working-session
 launch. Outstanding readouts: id -u (gui/501 cutover assumption) +
 sw_vers/hw.model/df (D3 input).
+
+### SESSION-26 addendum 55 — MINI PHASE-2 REPORT + H18 RATIFIED + readouts (2026-08-09 ~16:10 ET)
+
+Mini staging session's first report (verbatim summary; its own log at mini
+~/optionsrr_staging_log.md): clone at 908b219 == origin tip; pre-commit
+hook COMPOSED (no installer exists — four-probe confirmed) and dry-fire
+refused correctly; statusline path fixed (did carry the laptop path);
+id -u=501 (gui/501 cutover assumption HOLDS); ~/Library/Logs/optionsrr
+created; TZ America/New_York; all 5 plists lint-clean with charlesagent
+paths; uv.lock discovered to freeze exactly numpy 1.26.4/pandas 2.3.3/
+scipy 1.17.1 (venv plan: pyenv 3.12.12 + uv sync + C5 assert); hard rails
+held (nothing loaded/pushed/dispatched).
+
+NEW HAZARD H18 (mini finding, RATIFIED into the runbook): ~/Library/
+LaunchAgents auto-bootstraps at LOGIN — "installed unloaded" dies at first
+reboot; none of the 5 plists is Disabled=true (watchdog RunAtLoad=true), so
+pre-cutover install = H5 split-brain on any mini reboot. FIX: stage in
+~/Library/LaunchAgents-staged-optionsrr/, copy to the live dir only at
+Phase 3 after verified laptop bootout. Runbook + transition prompt amended.
+
+READOUTS: Mac16,10, macOS 26.6.1, internal disk 228 GiB with 119 GiB free
+-> CANNOT host the 183 GB bulk: D3 (SanDisk permanent resident) is settled
+by hardware; operator confirmation pro forma. Runbook 2.3 brew list gains
+awscli + uv (mini-report corrections). D-watchdog (fleet-log pointer) still
+open. Mini blocked on operator steps 2.1/2.3/2.4/2.6/2.8/2.9/2.12 and on
+the H1-H4 fix package for its 2.14 gate — that build starts NOW on the
+laptop (design requirement per add.53: repo-relative resolution, bound to
+neither shortname).
