@@ -2300,3 +2300,19 @@ migration D1-D6). Loop stays CREDIT_HALTed; retest queue = EDGE-01 only.
 Hypotheses in queue: EDGE-15 weekly_wires dispatch-ready behind the P0-1
 pre-commitment; EDGE-16/17/18 behind operator blanks; managed-exit pricing
 study is the next research build (skew-6.8 exhibit from tonight's memo).
+
+## SESSION-26 close — 2026-08-11 (addenda 55–60)
+
+Code: H1-H4 machine-portable-paths package merged at 1f14613
+(operator-ratified; repo:-form kill/halt flags with fail-closed remainder
+validation — review caught an executed fail-open repro pre-merge; kill
+switch proven both directions on both machines). Mini staging session
+completed all data-independent Phase-2 work (5,536 tests green, drift red
+only on the unpinned system-8 etching; H18 hazard found by the mini and
+ratified — LaunchAgents auto-bootstrap at login; plists staged in the
+neutral dir). Feature registry: unchanged (system-8 pin still awaiting
+operator). Ops: clock 8/10 through Mon 8/10; Tue/Wed fires unverified at
+close (next session's first act); ROUTE DAY Thu 8/13; migration blocked
+on operator transfers (SanDisk/creds/claude-mem/bundles); cutover after
+route day. Session ended on operator credit exhaustion; handoff =
+SESSION-26_HANDOFF_2026-08-11.md; next session = SESSION-27.

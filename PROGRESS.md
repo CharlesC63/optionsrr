@@ -14721,3 +14721,18 @@ H16 KILL verify + settings.local.json edit), 2.6 credentials (then 2.7
 verify), 2.8 ~/.claude-mem (laptop session quiesces the worker first),
 2.9 tranche bundles, 2.12 repo .env (then 2.18 quarantined shadow cycle +
 live L3 refusal test). Phase-2 sign-off lands when those do.
+
+### SESSION-26 addendum 60 — SESSION END: credit-reset handoff (2026-08-11 ~05:50 ET)
+
+OPERATOR (verbatim): "I am out of credits and it will reset tomorrow.
+please make a transition prompt for when the credits come back." Handoff
+authored: optionsr_logs/memos/SESSION-26_HANDOFF_2026-08-11.md (read-order,
+arrival checklist — Tue/Wed fire verification is FIRST since nobody is
+awake for them — route-day prep, migration state, sitting agenda, session
+lessons). Next session journals as SESSION-27. Session tally (addenda
+45-60): P0 fix package merged 26ea09c; corp-actions perf fix merged
+b81b089 (~160x); EDGE-13 verdict UNDERPOWERED (no burial); Mac mini
+migration Phase 0-2 planned/staged with H1-H18 hazards (H1-H4 fixed +
+ratified 1f14613; kill switch proven both directions); mini fully staged
+data-independent; clock 8/10 with route day Thu 8/13. Paste-ready
+transition prompt delivered to the operator.
