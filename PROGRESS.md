@@ -14696,3 +14696,28 @@ today", answered Tue 05:03 pre-fire): L1 pass, L3 approved, clean:true,
 risk_limits.yaml (merged 1f14613 Sat evening) — kill_file check passed in
 production, confirming laptop byte-equivalence exactly as the review
 proved. Clock 8/10; Tue 15:45 -> 9/10; Wed -> 10/10; ROUTE DAY Thu 8/13.
+
+### SESSION-26 addendum 59 — MINI PHASE-2 DATA-INDEPENDENT STAGING COMPLETE (2026-08-11)
+
+Mini staging session report (relayed verbatim by operator; its log at mini
+~/optionsrr_staging_log.md): 2.17 hermetic battery PASS AS RATIFIED — 5,536
+passed / 16 skipped / 1 xfailed / 3 xpassed with exactly ONE red:
+test_charter_file_hash_pinned[squeeze_anticipation.yaml], the by-design
+unpinned etching — drift-gate state IDENTICAL to the laptop's. 2.11 caveat
+closed: second dry-fire drove the hook's deep-lint path to a genuine
+LOCK-041 refusal (immutable authority_class mutation refused), HEAD
+unchanged 38b3053, tree pristine, C5 pins re-asserted (3.12.12/1.26.4/
+2.3.3/1.17.1). **2.15 KILL-SWITCH LIVE TEST PASSED** — with H1 merged
+(1f14613), a test KILL in the mini's clone made its quarantined cycle
+REFUSE: combined with Monday's live laptop fire (kill_file pass when
+absent, add.58), the repo:-form switch is now proven in BOTH directions on
+BOTH machines. Also verified: 5 plists staged in the H18 neutral dir,
+~/Library/LaunchAgents empty, launchctl empty, id -u 501, TZ/brew-python
+present, hard rails held (nothing bootstrapped/pushed/dispatched; test
+flags verified removed).
+
+REMAINING = operator transfers only: 2.4 SanDisk (then mini 2.13 overlay +
+H16 KILL verify + settings.local.json edit), 2.6 credentials (then 2.7
+verify), 2.8 ~/.claude-mem (laptop session quiesces the worker first),
+2.9 tranche bundles, 2.12 repo .env (then 2.18 quarantined shadow cycle +
+live L3 refusal test). Phase-2 sign-off lands when those do.
