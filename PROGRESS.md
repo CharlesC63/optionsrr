@@ -14686,3 +14686,13 @@ thereby operator-ratified per the L3 gate stated in addendum 56. Post-rebase
 smoke: risk + portable-path suites 63 passed. THE MINI'S 2.14 HAZARD GATE IS
 NOW OPEN: on its next git pull it may proceed to the live kill-switch test
 (2.15) and the quarantined shadow-cycle verification per its rails.
+
+### SESSION-26 addendum 58 — Monday shadow fire verified: clock 8/10 (2026-08-11 ~05:05 ET)
+
+2026-08-10 15:45 fire BANKED (operator check "did the shadow clock run
+today", answered Tue 05:03 pre-fire): L1 pass, L3 approved, clean:true,
+0 canary rejections, routed:false, launchd exit 0; evidence committed
+49940d8. Notable: first LIVE cycle under the ratified repo:-form
+risk_limits.yaml (merged 1f14613 Sat evening) — kill_file check passed in
+production, confirming laptop byte-equivalence exactly as the review
+proved. Clock 8/10; Tue 15:45 -> 9/10; Wed -> 10/10; ROUTE DAY Thu 8/13.
