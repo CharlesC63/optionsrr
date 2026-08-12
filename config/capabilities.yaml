@@ -1,0 +1,15 @@
+# Capability registry — OPERATOR-MERGED ONLY.
+#
+# A capability "lands" when its build merges and the operator flips
+# `landed: true` here by PR. Every consumer fails CLOSED: a missing file,
+# a missing slug, or anything but a literal `landed: true` reads as NOT
+# landed (retest_queue.capability_landed — "nothing re-arms by silence").
+#
+# Registered condition slugs:
+#
+#   managed-exit-pricing-r1 — the managed-exit pricing capability (R1).
+#     P0-1(b) pre-commitment (SESSION-27 addendum 6, operator-ruled
+#     2026-08-12): a system-campaign gate FAIL parks on the retest queue
+#     conditioned on this capability; its entries re-arm only when the
+#     operator records `managed-exit-pricing-r1: {landed: true}` below.
+capabilities: {}

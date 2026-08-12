@@ -29,10 +29,45 @@ from pathlib import Path
 from optionsr.agents.research.data_coverage import window_covered
 
 __all__ = [
+    "DEFAULT_CAPABILITIES_REGISTRY",
     "append_retest_entry",
+    "capability_landed",
     "load_retest_entries",
     "pending_retest_edge_ids",
 ]
+
+# P0-1(b) pre-commitment (SESSION-27 addendum 6, operator-ruled 2026-08-12):
+# capability-conditioned entries re-arm against this operator-merged registry.
+# Same CWD-relative default convention as data_coverage.DEFAULT_COVERAGE_REGISTRY.
+DEFAULT_CAPABILITIES_REGISTRY = Path("config") / "capabilities.yaml"
+
+
+def capability_landed(slug: str, *, capabilities_path: Path | None = None) -> bool:
+    """True ONLY when the capabilities registry positively records
+    ``landed: true`` for ``slug``.
+
+    Every other state — missing file, malformed yaml, non-mapping shapes,
+    absent slug, ``landed`` anything but literal ``True`` — reads NOT landed.
+    Fail-closed by construction: a capability lands by explicit operator
+    merge, never by silence (the retest-queue re-arm doctrine).
+    """
+    import yaml
+
+    path = capabilities_path or DEFAULT_CAPABILITIES_REGISTRY
+    if not Path(path).is_file():
+        return False
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return False
+    if not isinstance(raw, dict):
+        return False
+    caps = raw.get("capabilities")
+    if not isinstance(caps, dict):
+        return False
+    entry = caps.get(slug)
+    return isinstance(entry, dict) and entry.get("landed") is True
+
 
 _HEADER = """# Retest queue — FAIL-PROVISIONAL (data coverage)
 
@@ -63,6 +98,7 @@ def append_retest_entry(
     queued_by: str,
     now: datetime,
     stamped: str = "FAIL-PROVISIONAL (data coverage)",
+    condition_capability: str | None = None,
 ) -> Path:
     """Append one provisional entry (creates the queue with its header).
 
@@ -96,6 +132,11 @@ def append_retest_entry(
             "human": human_condition,
         },
     }
+    if condition_capability is not None:
+        # P0-1(b): the entry re-arms only when this capability is positively
+        # recorded landed (capability_landed) — AND any datasets above are
+        # covered. Absent for every pre-P0-1b caller: payload byte-identical.
+        payload["retest_condition"]["capability"] = condition_capability
     block = yaml.safe_dump(payload, sort_keys=False, default_flow_style=False)
     entry = (
         f"\n## {edge_id} — {correlation_id} — queued {now.date().isoformat()}\n\n"
@@ -145,6 +186,7 @@ def pending_retest_edge_ids(
     queue_path: Path,
     *,
     registry_path: Path | None = None,
+    capabilities_path: Path | None = None,
     as_of: date | None = None,
 ) -> list[str]:
     """Edge ids whose retest condition is NOT yet met (the loop SKIPS these).
@@ -165,6 +207,23 @@ def pending_retest_edge_ids(
         if "parse_error" in entry or not isinstance(cond, dict):
             pending.add(edge_id)  # unknown coverage state -> stays parked
             continue
+        capability = cond.get("capability")
+        if capability is not None:
+            # P0-1(b) (SESSION-27 addendum 6): a capability-conditioned entry
+            # re-arms ONLY when the registry positively records the capability
+            # landed AND any recorded dataset conditions are ALSO met.
+            # Fail-closed in every direction: a malformed capability value
+            # stays parked; an empty-datasets entry with the capability landed
+            # is armed (the capability WAS the whole condition).
+            if not isinstance(capability, str) or not capability_landed(
+                capability, capabilities_path=capabilities_path
+            ):
+                pending.add(edge_id)
+                continue
+            if isinstance(cond.get("datasets"), list) and not cond.get("datasets"):
+                continue  # capability landed, no data condition -> armed
+            # non-empty (or malformed) datasets fall through to the
+            # pre-P0-1b dataset predicate below, unchanged.
         datasets = cond.get("datasets")
         universe = cond.get("universe")
         window = cond.get("window")

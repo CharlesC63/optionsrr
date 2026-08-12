@@ -55,8 +55,26 @@ from optionsr.agents.research.types import (
 from optionsr.agents.research.windows import WindowDerivationError
 from optionsr.lib.activity_log import log_activity
 from optionsr.lib.afml.gates import DEFAULT_H_MAX_TRADING_DAYS
+from optionsr.sleeves.registry import SYSTEM_DATASET_PREFIX
 
-__all__ = ["LoopConfig", "run_cycle", "run_loop"]
+__all__ = ["LoopConfig", "SystemFailRoutingError", "run_cycle", "run_loop"]
+
+
+class SystemFailRoutingError(RuntimeError):
+    """A system-campaign gate FAIL could not route to the retest queue.
+
+    P0-1(b) pre-commitment (operator-ruled 2026-08-12, SESSION-27 addendum 6):
+    the ONE forbidden disposition for a system-campaign FAIL is a cemetery
+    write, so an unwired queue path fails LOUD for the operator instead of
+    falling open into a burial. The campaign record (prereg, trial charge,
+    gate memo) stands; only the disposition is incomplete.
+    """
+
+
+# P0-1(b): the capability slug system-FAIL entries are conditioned on. A NAME,
+# not a value — it re-arms only via the operator-merged capabilities registry
+# (retest_queue.capability_landed, fail-closed).
+_MANAGED_EXIT_CAPABILITY = "managed-exit-pricing-r1"
 
 _ACTOR = "research_loop"
 _DOMAIN = "research"
@@ -967,6 +985,75 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
 
     # 8. dispositions
     if gate.verdict == "FAIL":
+        # P0-1(b) pre-commitment (operator-ruled 2026-08-12, SESSION-27
+        # addendum 6): a SYSTEM-campaign FAIL falsifies the UNMANAGED VARIANT
+        # only — the verdict STANDS as measured, but the cell parks on the
+        # retest queue conditioned on the managed-exit pricing capability (R1)
+        # landing. The cemetery is NEVER written for it; an unwired queue
+        # raises rather than falling open into a burial. Checked BEFORE the
+        # 048 coverage route so a gapped system FAIL parks exactly once,
+        # carrying its gap datasets as an ADDITIONAL re-arm condition.
+        if str(hypothesis.params.get("dataset", "")).startswith(SYSTEM_DATASET_PREFIX):
+            if cfg.retest_queue_path is None:
+                raise SystemFailRoutingError(
+                    f"{hypothesis.edge_id}: system-campaign FAIL requires a wired "
+                    "retest queue (cfg.retest_queue_path is None); refusing to "
+                    "bury under the P0-1(b) pre-commitment."
+                )
+            coverage = campaign.coverage or {}
+            sys_gaps = (
+                [g for g in coverage.get("gaps", []) if isinstance(g, dict)]
+                if coverage.get("covered") is False
+                else []
+            )
+            sys_condition_datasets = sorted({str(g.get("dataset", "")) for g in sys_gaps} - {""})
+            append_retest_entry(
+                cfg.retest_queue_path,
+                edge_id=hypothesis.edge_id,
+                sleeve_id=hypothesis.sleeve_id,
+                correlation_id=cid,
+                verdict=gate.verdict,
+                gaps=sys_gaps,
+                condition_datasets=sys_condition_datasets,
+                universe=[str(t) for t in coverage.get("universe", [])],
+                window=(
+                    str((coverage.get("discovery_window") or ["", ""])[0]),
+                    str((coverage.get("oos_window") or ["", ""])[1]),
+                ),
+                human_condition=(
+                    "managed-exit pricing capability (R1) lands "
+                    "(config/capabilities.yaml: managed-exit-pricing-r1 landed: true)"
+                    + (
+                        " AND coverage_end >= oos_end for the recorded gap datasets"
+                        if sys_condition_datasets
+                        else ""
+                    )
+                    + " -> re-run the full campaign"
+                ),
+                queued_by=_ACTOR,
+                now=cfg.now_fn(),
+                stamped="FAIL-DEFERRED (unmanaged variant; P0-1 pre-commitment)",
+                condition_capability=_MANAGED_EXIT_CAPABILITY,
+            )
+            _log(
+                cfg,
+                "research.fail_deferred_system",
+                cid,
+                signal=hypothesis.edge_id,
+                capability=_MANAGED_EXIT_CAPABILITY,
+                gap_count=len(sys_gaps),
+            )
+            board = _every_cycle_board(cfg, hypothesis, campaign, gate)
+            _write_report(cfg, hypothesis, campaign, gate, board, "fail_deferred_system", cid)
+            return CycleOutcome(
+                stage="fail_deferred_system",
+                correlation_id=cid,
+                hypothesis=hypothesis,
+                gate=gate,
+                board=board,
+                campaign=campaign,
+                prereg_path=str(prereg_path),
+            )
         # PR-DATA-TRUST-048: a FAIL measured on windows overlapping KNOWN data
         # gaps is an artifact, not a falsification -> RETEST QUEUE, not the
         # cemetery. The predicate is deterministic (data_coverage); the gate
