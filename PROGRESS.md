@@ -14772,3 +14772,17 @@ fills/arrival_quotes = 0 — any post-route row is new evidence); §1.3 key
 NAMES resolve in repo .env (validity curl = operator network act). §1.4
 re-price + launchd bootout and the --route itself remain operator acts
 tomorrow, run FROM THE MAIN CHECKOUT per the H1 note.
+
+### SESSION-27 addendum 2 — WEDNESDAY FIRE CLEAN: CLOCK 10/10 (2026-08-12 ~15:46 ET)
+
+2026-08-12 15:45 fire verified live (watcher caught the jsonl at ~15:45:12):
+cycle-20260812T194507, L1 pass, L2 sized [1,1], L3 approved (kill_file/
+halt_file pass under the ratified repo:-form), summary clean:true,
+0 canary rejections, routed:false, launchd LastExitStatus 0. Evidence
+committed per the daily pattern. THE SHADOW CLOCK IS COMPLETE — 10/10
+clean shadow trading days. The COMPLETION_PLAN bar is met; per runbook
+§1.1 the sufficiency judgment is the operator's, and ROUTE DAY stands
+Thu 2026-08-13. All read-only preconditions pre-verified (addendum 1);
+remaining tomorrow are the operator acts: §1.3 credential validity curl,
+§1.4 launchd bootout + operator-typed re-price, the --route itself with
+--fill-wait > 0 from the MAIN checkout, §4 post-run verification.
