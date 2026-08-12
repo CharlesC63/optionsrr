@@ -87,6 +87,7 @@ _ARTIFACT_DIR = _RESEARCH_DIR / "artifacts"
 # the retest queue is the loop's append-only FAIL-PROVISIONAL parking.
 _CEMETERY_LIFTS_PATH = _REPO_ROOT / "data" / "cemetery_lifts.yaml"
 _COVERAGE_REGISTRY_PATH = _REPO_ROOT / "config" / "data_coverage.yaml"
+_CAPABILITIES_REGISTRY_PATH = _REPO_ROOT / "config" / "capabilities.yaml"
 _RETEST_QUEUE_PATH = _RESEARCH_DIR / "retest_queue.md"
 # PR-GATE-GLOBAL-MULTIPLICITY (LOCK-035): the generated-family trial manifest is
 # SEPARATE from the global optionsr_logs/trial_manifest.json so curated-human
@@ -1269,6 +1270,7 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
         cemetery_path=_CEMETERY_PATH,
         cemetery_lifts_path=_CEMETERY_LIFTS_PATH,
         coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+        capabilities_registry_path=_CAPABILITIES_REGISTRY_PATH,
         retest_queue_path=_RETEST_QUEUE_PATH,
         auto_promo_dir=_AUTO_PROMO_DIR,
         needs_human_review_dir=_NEEDS_REVIEW_DIR,
@@ -1608,11 +1610,18 @@ def _army_surface_precheck(inventory: Any) -> _SurfacePrecheck:
             _CEMETERY_PATH,
             lifts_path=_CEMETERY_LIFTS_PATH,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
+            capabilities_registry_path=_CAPABILITIES_REGISTRY_PATH,
             retest_queue_path=_RETEST_QUEUE_PATH,
         )
     )
     pending = (
-        set(pending_retest_edge_ids(_RETEST_QUEUE_PATH, registry_path=_COVERAGE_REGISTRY_PATH))
+        set(
+            pending_retest_edge_ids(
+                _RETEST_QUEUE_PATH,
+                registry_path=_COVERAGE_REGISTRY_PATH,
+                capabilities_path=_CAPABILITIES_REGISTRY_PATH,
+            )
+        )
         if _RETEST_QUEUE_PATH.exists()
         else set()
     )

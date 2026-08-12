@@ -355,3 +355,51 @@ def test_plain_datasets_entry_behavior_unchanged(tmp_path: Path) -> None:
     assert pending_retest_edge_ids(q, capabilities_path=tmp_path / "capabilities.yaml") == [
         "EDGE-01-x"
     ]
+
+
+# --- review-adoption hardenings (dual review 2026-08-12) ---------------------
+
+
+def test_explicit_null_capability_stays_parked(tmp_path: Path) -> None:
+    """A hand-edited ``capability: null`` must NOT degrade to a plain data
+    condition — the key's PRESENCE binds (review adoption)."""
+    q = tmp_path / "retest_queue.md"
+    q.write_text(
+        "# header\n\n## EDGE-15-weekly-wires-system — CAMP-x — queued 2026-08-12\n\n"
+        "```yaml\n"
+        "edge_id: EDGE-15-weekly-wires-system\n"
+        "retest_condition:\n"
+        "  capability: null\n"
+        "  datasets: [monies_forecast]\n"
+        "  universe: [SPY]\n"
+        "  window: ['2023-01-01', '2024-06-30']\n"
+        "```\n",
+        encoding="utf-8",
+    )
+    caps = tmp_path / "capabilities.yaml"
+    caps.write_text(
+        "capabilities:\n  managed-exit-pricing-r1:\n    landed: true\n", encoding="utf-8"
+    )
+    # even with a registry that would cover the datasets, the null capability parks
+    registry = tmp_path / "data_coverage.yaml"
+    registry.write_text(
+        "datasets:\n  monies_forecast:\n    coverage_start: '2007-01-01'\n"
+        "    coverage_end: '2026-06-24'\ngaps: []\n",
+        encoding="utf-8",
+    )
+    assert pending_retest_edge_ids(
+        q, registry_path=registry, capabilities_path=caps
+    ) == ["EDGE-15-weekly-wires-system"]
+
+
+def test_coverage_dataset_system_predicate_defers(tmp_path: Path) -> None:
+    """Defense-in-depth (review adoption): system-ness also keys on the
+    campaign's OWN coverage report, so a params/coverage divergence defers
+    rather than buries — the invariant binds to what actually RAN."""
+    cfg = _config(tmp_path, coverage=_COVERED_COVERAGE, dataset="")  # params blank
+    out = run_cycle(cfg)
+    assert out.stage == "fail_deferred_system"  # coverage says system:weekly_wires
+    assert not cfg.cemetery_path.exists()
+    entries = load_retest_entries(cfg.retest_queue_path)
+    assert len(entries) == 1
+    assert entries[0]["retest_condition"]["capability"] == "managed-exit-pricing-r1"

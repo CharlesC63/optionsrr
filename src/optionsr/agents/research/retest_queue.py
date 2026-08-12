@@ -47,9 +47,12 @@ def capability_landed(slug: str, *, capabilities_path: Path | None = None) -> bo
     ``landed: true`` for ``slug``.
 
     Every other state — missing file, malformed yaml, non-mapping shapes,
-    absent slug, ``landed`` anything but literal ``True`` — reads NOT landed.
-    Fail-closed by construction: a capability lands by explicit operator
-    merge, never by silence (the retest-queue re-arm doctrine).
+    absent slug, ``landed`` anything but boolean ``True`` — reads NOT landed.
+    (PyYAML is YAML 1.1: ``landed: yes``/``on`` ALSO load as boolean True and
+    therefore count; ``landed: "true"`` (string) and ``landed: 1`` do not.
+    The registry's canonical spelling is ``landed: true``.) Fail-closed by
+    construction: a capability lands by explicit operator merge, never by
+    silence (the retest-queue re-arm doctrine).
     """
     import yaml
 
@@ -69,15 +72,25 @@ def capability_landed(slug: str, *, capabilities_path: Path | None = None) -> bo
     return isinstance(entry, dict) and entry.get("landed") is True
 
 
-_HEADER = """# Retest queue — FAIL-PROVISIONAL (data coverage)
+_HEADER = """# Retest queue — provisional/deferred FAIL parking
 
-Edges whose gate FAIL was measured on windows overlapping KNOWN data gaps
-(PR-DATA-TRUST-048; `DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md`). NOT
-cemeteried; NOT re-proposable until each entry's retest condition is met
-against `config/data_coverage.yaml` (harvest PRs close the gaps; the loop
-re-arms queued edges automatically on the next cycle). The gate verdicts
-recorded here STAND as measured — this queue changes their DISPOSITION only.
-Append-only; entries are retired by the re-run campaign's own report.
+Two entry classes, distinguished by each entry's `stamped` label:
+
+- **FAIL/BLOCKED-PROVISIONAL (data coverage)** — a gate FAIL measured on
+  windows overlapping KNOWN data gaps (PR-DATA-TRUST-048;
+  `DATA_SUFFICIENCY_DISPOSITION_2026-06-12.md`). Re-arms automatically when
+  harvest PRs close the recorded gaps in `config/data_coverage.yaml`.
+- **FAIL-DEFERRED (unmanaged variant; P0-1 pre-commitment)** — a
+  SYSTEM-campaign gate FAIL (SESSION-27 addendum 6, operator-ruled
+  2026-08-12): the verdict falsifies the unmanaged variant only. Re-arms
+  ONLY when the operator merges the entry's `capability` slug as
+  `landed: true` in `config/capabilities.yaml` (plus any recorded dataset
+  conditions) — never automatically.
+
+Entries are NOT cemeteried and NOT re-proposable while their condition is
+unmet. The gate verdicts recorded here STAND as measured — this queue
+changes their DISPOSITION only. Append-only; entries are retired by the
+re-run campaign's own report.
 """
 
 _YAML_BLOCK = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
@@ -207,14 +220,17 @@ def pending_retest_edge_ids(
         if "parse_error" in entry or not isinstance(cond, dict):
             pending.add(edge_id)  # unknown coverage state -> stays parked
             continue
-        capability = cond.get("capability")
-        if capability is not None:
+        if "capability" in cond:
             # P0-1(b) (SESSION-27 addendum 6): a capability-conditioned entry
             # re-arms ONLY when the registry positively records the capability
             # landed AND any recorded dataset conditions are ALSO met.
-            # Fail-closed in every direction: a malformed capability value
-            # stays parked; an empty-datasets entry with the capability landed
-            # is armed (the capability WAS the whole condition).
+            # Fail-closed in every direction: a malformed capability value —
+            # including an explicit ``capability: null`` (review adoption: the
+            # key's PRESENCE binds; a hand-edited null must not degrade the
+            # entry to a plain data condition) — stays parked; an
+            # empty-datasets entry with the capability landed is armed (the
+            # capability WAS the whole condition).
+            capability = cond.get("capability")
             if not isinstance(capability, str) or not capability_landed(
                 capability, capabilities_path=capabilities_path
             ):

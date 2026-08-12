@@ -610,7 +610,15 @@ class QuantToolHarness:
             result: dict[str, Any] = {"pending_ids": [], "entries": []}
         else:
             pending = pending_retest_edge_ids(
-                self._retest_queue_path, registry_path=self._coverage_registry_path
+                self._retest_queue_path,
+                registry_path=self._coverage_registry_path,
+                # capabilities registry lives beside the coverage registry in
+                # config/ — anchor to the same absolute dir rather than CWD.
+                capabilities_path=(
+                    Path(self._coverage_registry_path).parent / "capabilities.yaml"
+                    if self._coverage_registry_path is not None
+                    else None
+                ),
             )
             entries = [
                 {k: e.get(k) for k in ("edge_id", "verdict", "stamped", "queued_at")}

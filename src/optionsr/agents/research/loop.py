@@ -145,6 +145,11 @@ class LoopConfig:
     # passes the repo-absolute paths explicitly.
     cemetery_lifts_path: Path | None = None
     coverage_registry_path: Path | None = None
+    # P0-1(b): the operator-merged capabilities registry capability-conditioned
+    # retest entries re-arm against. None -> retest_queue's CWD-relative
+    # default (fail-closed when unresolvable; thread an absolute path in
+    # production, mirroring coverage_registry_path).
+    capabilities_registry_path: Path | None = None
     retest_queue_path: Path | None = None
 
     # regime conditioning is OFF unless the verdict is GREEN (LOCK-030 D5)
@@ -722,7 +727,11 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         retest_queue_path=cfg.retest_queue_path,
     )
     pending_retest = (
-        pending_retest_edge_ids(cfg.retest_queue_path, registry_path=cfg.coverage_registry_path)
+        pending_retest_edge_ids(
+            cfg.retest_queue_path,
+            registry_path=cfg.coverage_registry_path,
+            capabilities_path=cfg.capabilities_registry_path,
+        )
         if cfg.retest_queue_path is not None
         else []
     )
@@ -993,14 +1002,21 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         # raises rather than falling open into a burial. Checked BEFORE the
         # 048 coverage route so a gapped system FAIL parks exactly once,
         # carrying its gap datasets as an ADDITIONAL re-arm condition.
-        if str(hypothesis.params.get("dataset", "")).startswith(SYSTEM_DATASET_PREFIX):
+        # Defense-in-depth (review adoption): key system-ness on BOTH the
+        # hypothesis's self-declared params AND the campaign's own coverage
+        # report — the never-bury invariant binds to what actually RAN, so a
+        # divergence between the two defers rather than buries.
+        _coverage_for_predicate = campaign.coverage or {}
+        if str(hypothesis.params.get("dataset", "")).startswith(SYSTEM_DATASET_PREFIX) or str(
+            _coverage_for_predicate.get("dataset") or ""
+        ).startswith(SYSTEM_DATASET_PREFIX):
             if cfg.retest_queue_path is None:
                 raise SystemFailRoutingError(
                     f"{hypothesis.edge_id}: system-campaign FAIL requires a wired "
                     "retest queue (cfg.retest_queue_path is None); refusing to "
                     "bury under the P0-1(b) pre-commitment."
                 )
-            coverage = campaign.coverage or {}
+            coverage = _coverage_for_predicate
             sys_gaps = (
                 [g for g in coverage.get("gaps", []) if isinstance(g, dict)]
                 if coverage.get("covered") is False

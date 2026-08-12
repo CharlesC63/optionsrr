@@ -51,7 +51,7 @@ def test_append_creates_header_and_parseable_entry(tmp_path: Path) -> None:
     queue = tmp_path / "retest_queue.md"
     _append(queue)
     text = queue.read_text(encoding="utf-8")
-    assert text.startswith("# Retest queue — FAIL-PROVISIONAL (data coverage)")
+    assert text.startswith("# Retest queue — provisional/deferred FAIL parking")
     entries = load_retest_entries(queue)
     assert len(entries) == 1
     e = entries[0]

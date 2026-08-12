@@ -12,4 +12,14 @@
 #     2026-08-12): a system-campaign gate FAIL parks on the retest queue
 #     conditioned on this capability; its entries re-arm only when the
 #     operator records `managed-exit-pricing-r1: {landed: true}` below.
+#
+# BEFORE flipping any `landed: true` (operator tripwires, review findings
+# 2026-08-12):
+#   1. Rule the POST-LANDING disposition of a re-run system FAIL first —
+#      once landed, a system FAIL parks with its condition already met and
+#      could re-propose every cycle (each run charging the monotonic trial
+#      ledger). The dual review flagged this livelock; it needs an operator
+#      ruling before re-arm day.
+#   2. Spelling: PyYAML is YAML 1.1 — `yes`/`on` also read as boolean true.
+#      Use the canonical `landed: true` only.
 capabilities: {}
