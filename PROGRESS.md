@@ -14841,3 +14841,15 @@ Laptop untouched — zero deletions. Next: S3-canonicality spot checks on
 the data/cache classes, then the operator's class-by-class cleanup
 ratification (~460 GB reclaim candidate incl. Desktop bulk per D3
 archive-home). Drive stays mounted pending that + eventual 1.11 eject.
+
+### SESSION-27 addendum 5 — ALPACA PREFLIGHT PASS: first-ever venue validation (2026-08-12 ~17:25 ET)
+
+OPERATOR-RUN (scripts/broker authority, LOCK-029 D5):
+preflight_paper_account.py — ALL PASS. credentials_resolved (redacted);
+endpoint paper-api.alpaca.markets/v2; account PA3APD001RR1 ACTIVE;
+options trading=3 approved=3 (>= the mleg bar); no blocked flags;
+buying_power=40000 cash=10000 equity=10000 USD; clock next_open
+2026-08-13T09:30-04:00. The gap map's G4 unknown (keys never
+network-verified) is CLOSED the night before route day — runbook §1.3
+checkbox retired; tomorrow reduces to §1.4 operator re-price + launchd
+bootout + the --route + §4 verification.
