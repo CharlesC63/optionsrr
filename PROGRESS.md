@@ -14736,3 +14736,39 @@ migration Phase 0-2 planned/staged with H1-H18 hazards (H1-H4 fixed +
 ratified 1f14613; kill switch proven both directions); mini fully staged
 data-independent; clock 8/10 with route day Thu 8/13. Paste-ready
 transition prompt delivered to the operator.
+
+## SESSION-27 (2026-08-12) — arrival: unattended-fire verification + route-day prep
+
+### SESSION-27 addendum 1 — Tuesday fire verified: clock 9/10; arrival checks (2026-08-12 ~15:35 ET)
+
+Handoff item 1 (Tue 2026-08-11 15:45, nobody awake): BANKED on all four
+checks — jsonl present (cycle-20260811T194508), L1 pass, L3 approved with
+kill_file/halt_file pass, summary clean:true, 0 canary rejections,
+routed:false, `launchctl list com.optionsrr.paper-shadow-cycle`
+LastExitStatus 0. Evidence committed de377f4 (jsonl + intent, the
+49940d8/add.58 pattern) and pushed. Clock 9/10; today's Wed 15:45 fire
+-> 10/10 (watcher armed; verification follows as addendum 2).
+
+Forensic note for the record: the cumulative launchd err.log carries one
+`ModuleNotFoundError: No module named 'yaml'` traceback from
+stage_canary_intents.py; by run-count position (pair 2 of 8 in the
+err-log sequence vs the 7 clean cycles in out.log) it belongs to the
+known Mon 2026-08-03 missed fire (the local_dup2_quarantine_2026-08-03
+incident), NOT to Tuesday — Tuesday's run emitted only the benign getcwd
+warnings every run emits.
+
+Also committed 2a0a1e7: CYCLES_LEDGER HALTED-CREDIT ticks 2026-08-08..11
+(append-only loop record SESSION-26 left dirty; precedent 581b72e "live
+ledger ticks"). Loop halt state verified coherent: research/KILL absent
+per the add.32 operator-authorized lift; research/CREDIT_HALT PRESENT
+(2026-08-06T18:49Z marker) and ticking nightly — clearing it is operator
+act, sitting-agenda item 6.
+
+ROUTE-DAY (Thu 8/13) preconditions pre-verified read-only per
+ROUTE_DAY_RUNBOOK_2026-07-31: §1.2 runtime KILL/HALT both absent; §1.5
+canary allowlist entry unexpired (2026-09-15, sole entry, 1-lot SPY
+vertical); §1.6 state.db baseline all-zero (accounts/balances/orders/
+fills/arrival_quotes = 0 — any post-route row is new evidence); §1.3 key
+NAMES resolve in repo .env (validity curl = operator network act). §1.4
+re-price + launchd bootout and the --route itself remain operator acts
+tomorrow, run FROM THE MAIN CHECKOUT per the H1 note.
