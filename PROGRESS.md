@@ -14888,3 +14888,29 @@ unset, tee'd log, idempotent prereg): EDGE-15/weekly_wires dispatch, then
 EDGE-13 re-dispatch under the ruled windows. P0-1(b) mechanics get
 verified against the gate code BEFORE any dispatch (no auto-burial may
 execute under the new ruling).
+
+### SESSION-27 addendum 7 — RATIFIED CLEANUP EXECUTED: laptop 96% -> 46% (2026-08-12 ~18:00 ET)
+
+OPERATOR RATIFICATION (AskUserQuestion, all four classes selected; the
+no-data-loss answer given with the single-home caveat named): A Desktop
+bulk 183 GB (drive copy hash-verified 10/10; the drive is now the raw-zip
+archive's ONLY physical home until a second copy — Deep-Archive S3 of the
+zips proposed as a Phase-4 addition, operator's later call); B
+data/cache/orats_lake 145 GB (5/5 random files byte-identical vs S3);
+C orats_transcode_staging 123 GB (products in the S3-verified lake;
+inputs = the drive's zips); D small caches ~13 GB (S3/vendor-refetchable;
+v2 dirs drive-copied per D-v2). KEPT deliberately: the gap-registry-cited
+data/cache/derive_iv_surface_v2_parallel.log (+ its drive copy), mirrors,
+misc staging odds (~550 MB). Code-reference check preceded execution:
+every reference to the deleted dirs is a cache_dir default with S3
+fallback (campaign_runner documents stale-cache bypass) — cold-start
+warm-up cost only, zero correctness surface; broker/route path reads none
+of it. RESULT (df waypoints): 40 -> 53 (D) -> 175 (C) -> 319 (B) -> 493
+GB avail (A); final 406 Gi used / 495 Gi avail (46%). Both giant
+iCloud-synced trees (Desktop bulk, Documents data/cache) have left sync
+scope. ALSO this evening: runbook 2.8 laptop half executed — claude-mem
+worker quiesced (auto-respawn observed and defeated via single-call copy
++ atomic sqlite3 .backup), ~/.claude-mem (1.32 GB) + chroma DB copied to
+staging/homecfg with integrity_check ok on both dest DBs, ~/.claude.json
+(600) + ~/.claude minus plugins/projects/tasks staged; worker respawned
+and verified. Every handoff operator-transfer item is now ON THE DRIVE.
