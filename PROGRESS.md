@@ -14914,3 +14914,44 @@ worker quiesced (auto-respawn observed and defeated via single-call copy
 staging/homecfg with integrity_check ok on both dest DBs, ~/.claude.json
 (600) + ~/.claude minus plugins/projects/tasks staged; worker respawned
 and verified. Every handoff operator-transfer item is now ON THE DRIVE.
+
+### SESSION-27 addendum 8 — P0-1(b) ROUTING BUILT, DUAL-MERGE REVIEWED, MERGED (2026-08-12 ~18:30 ET)
+
+The addendum-6 ruling's mechanics landed before any dispatch, full
+ceremony: worktree research/p01b-fail-deferred-routing, failing-first
+(9 red pre-implementation), dual adversarial review via workflow (~175k
+tokens, 66 probes) — BOTH lenses returned MERGE, ZERO blocking findings.
+
+THE BUILD (7f97880 + 8442701, FF-merged, origin 8442701): system-campaign
+gate FAILs (system: dataset by params OR the campaign's own coverage
+report) route to the retest queue stamped "FAIL-DEFERRED (unmanaged
+variant; P0-1 pre-commitment)" conditioned on capability
+managed-exit-pricing-r1 in the NEW operator-merged
+config/capabilities.yaml (ships empty; fail-closed in all nine probed
+directions — missing/malformed/landed-anything-but-boolean-true all stay
+parked). Gapped system FAILs park ONCE with gap datasets as a conjunctive
+extra condition. Unwired queue raises SystemFailRoutingError — never
+falls open into a burial (probe-executed; run_loop_cycle wraps it as a
+loud CRASHED tick). Non-system dispositions byte-identical
+(regression-pinned; production queue's 3 entries evaluate identically).
+
+REVIEW POSITIVES OF RECORD: write_failed_cells has exactly one call site
+and the system branch returns before it; trial still charged pre-
+disposition (record loses nothing); D6.1 clean (slug is a name).
+ADOPTED (stricter-only): coverage-dataset predicate; capability-key-
+presence binds (explicit null parks); absolute capabilities-path
+threading at all three call sites (LoopConfig field + run_loop_cycle
+consts + quant_tools sibling anchor); queue header/docstrings now
+describe both entry classes; YAML-1.1 'yes'-is-true documented.
+
+OPERATOR FOLLOW-UPS RECORDED: (1) BEFORE ever flipping landed:true —
+rule the post-R1 disposition of a re-run system FAIL (doctrine reviewer
+proved a park-already-armed re-propose livelock, each cycle charging the
+monotonic trial ledger; tripwire comment sits in capabilities.yaml
+itself); (2) add /config/capabilities.yaml to CODEOWNERS (.github is
+operator-only — session cannot); (3) accepted-as-documented: crash-retry
+duplicate append (pre-existing 048 property, dedup'd at read), two
+hand-corruption park-forever shapes (safe direction), queue-lint idea.
+
+Suites: research 843 passed; loop-cycle + backlog script tests 46
+passed; ruff clean. Post-rebase smoke 30 passed. NEXT: EDGE-15 dispatch.
