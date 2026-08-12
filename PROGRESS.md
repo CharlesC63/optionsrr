@@ -14786,3 +14786,26 @@ Thu 2026-08-13. All read-only preconditions pre-verified (addendum 1);
 remaining tomorrow are the operator acts: §1.3 credential validity curl,
 §1.4 launchd bootout + operator-typed re-price, the --route itself with
 --fill-wait > 0 from the MAIN checkout, §4 post-run verification.
+
+### SESSION-27 addendum 3 — MIGRATION PHASE-1 GATE CLEARED: D5/D-runs/D-v2 ruled (2026-08-12 ~16:45 ET)
+
+OPERATOR RULINGS (AskUserQuestion selections, recorded): D5 = ENCRYPTED
+APFS (passphrase custody operator's; .env may ride the drive per H9);
+D-runs = TAR onto drive (runbook 1.9, H17 no-laptop-intermediate);
+D-v2 = COPY the two v2 staging dirs (~2.4 GB measured: 178M staging +
+2.2G financing) to ORR-DATA staging, laptop copies join the later
+cleanup batch. D3 (permanent resident drive) stands settled by hardware.
+Evidence for the D-v2 ruling: orats-iv-surface-v2-underived registered
+status:closed (C-4, dv3 publish complete 2026-08-06, a6ce02d); the open
+iv-surface-spx-dv3-underived remainder heals from the LAKE (smoother fix
++ re-derivation) or by operator SPX-exclusion ruling — the staging dirs
+are not its remedy path. The gap-cited evidence log
+data/cache/derive_iv_surface_v2_parallel.log is preserved regardless.
+
+CONTEXT: SanDisk plugged in (disk6, 4.0 TB "Extreme Pro", factory
+Microsoft Basic Data, verified EMPTY — 3 MB fs housekeeping only);
+laptop Data volume 860 GiB used / 40 GiB free (96%). Phase 1 runs
+tonight (non-disruptive; the 15:45 fire already banked today). Steps
+1.1/1.2 (format + encrypt) are [OPERATOR]; session takes 1.3-1.10.
+A data/cache component sizing runs in background for the post-copy
+cleanup proposal (S3-canonical mirrors are the ~281 GB bulk of it).
