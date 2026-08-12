@@ -14853,3 +14853,38 @@ buying_power=40000 cash=10000 equity=10000 USD; clock next_open
 network-verified) is CLOSED the night before route day — runbook §1.3
 checkbox retired; tomorrow reduces to §1.4 operator re-price + launchd
 bootout + the --route + §4 verification.
+
+### SESSION-27 addendum 6 — THE PRE-DISPATCH TRIO RULED (sitting agenda items 1-3) (2026-08-12 ~17:40 ET)
+
+OPERATOR RULINGS (AskUserQuestion selections; recommendation texts ratified
+verbatim; the dispatch gate for system campaigns is now OPEN):
+
+**P0-1 FAIL-interpretation pre-commitment — RATIFIED AS RECOMMENDED:**
+RULE: a system-campaign FAIL is recorded as falsifying the UNMANAGED
+VARIANT on that universe/window only, never the taught (managed) system —
+SYMMETRIC: an unmanaged PASS equally validates only the variant, never
+the taught system. CONSEQUENCE (b): a FAIL routes to the retest queue
+conditioned on the managed-exit pricing capability (R1) landing; burial
+deferred until the taught expression has been priced and also fails.
+(Operator selected "Ratified as recommended.")
+
+**P0-7 universe — "liquid_chain now + queue pocket build":** liquid_chain
+is the ruled system-campaign default (rationale recorded: power is the
+binding constraint per the 92% minBTL miss at full scale; per-leg costs
+already surface friction in gate metrics; wall-clock is free post-b81b089).
+The Q1 x 21-35-DTE pocket predicate is QUEUED as a build item so per-seed
+adoption stays available at each unblock. monster_momo band collision
+stays per-seed at EDGE-17's unblock.
+
+**P0-3 windows — "Disc 2022-01-01→2024-04-27, OOS unchanged":** system-line
+standard windows are discovery 2022-01-01..2024-04-27 / OOS
+2024-07-01..2025-06-30 (R10 embargo preserved at 65d; OOS lineage
+unchanged; ~+75% discovery events, adds the 2022 regime). AND: EDGE-13
+re-runs TONIGHT under the new windows after EDGE-15 ("Yes — re-run
+tonight after EDGE-15"; the UNDERPOWERED memo's own prescription).
+
+EXECUTION QUEUE (this session, $0 pattern per add.48 — ANTHROPIC_API_KEY
+unset, tee'd log, idempotent prereg): EDGE-15/weekly_wires dispatch, then
+EDGE-13 re-dispatch under the ruled windows. P0-1(b) mechanics get
+verified against the gate code BEFORE any dispatch (no auto-burial may
+execute under the new ruling).
