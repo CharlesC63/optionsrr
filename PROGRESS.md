@@ -14809,3 +14809,35 @@ tonight (non-disruptive; the 15:45 fire already banked today). Steps
 1.1/1.2 (format + encrypt) are [OPERATOR]; session takes 1.3-1.10.
 A data/cache component sizing runs in background for the post-copy
 cleanup proposal (S3-canonical mirrors are the ~281 GB bulk of it).
+
+### SESSION-27 addendum 4 — MIGRATION PHASE 1 EXECUTED AND VERIFIED (2026-08-12 ~17:05 ET)
+
+Drive: operator formatted disk6 -> APFS "ORR-DATA" + FileVault (D5
+encrypted; passphrase custody operator's; verified 1.2: APFS/FileVault
+Yes/mounted). Session executed 1.3-1.10 + D-v2 + transfer staging:
+
+- 1.4/1.5 SKIPPED-SATISFIED: zero .icloud placeholders — bulk fully
+  materialized (4,922 files, du exactly census 183,427,096 KB).
+- 1.6/1.7 BULK VERIFIED: 4,922 files transferred; dest count 4,922 ==
+  source 4,922; dest 183,427,008 KB (88 KB under census = .DS_Store
+  noise per runbook); 10/10 random sha256 spot hashes identical.
+- 1.8 OVERLAY: 3,946 files / 6.42 GB; overlay optionsr_logs 6,282,544 KB
+  vs census 6,259,104 (delta = post-census session records); dup-pattern
+  check 0. .env INCLUDED per D5=encrypted (verified present on drive).
+- 1.9 RUNS TAR: zstd archive on drive, listable, 13 phase9v2 ingest logs
+  + dir entry; runs/ pruned from overlay (residual grep hit = ship_runs,
+  a different dir — runbook check's want-0 predates it; benign).
+- D-v2: iv_surface_v2_staging + _financing (2.53 GB) + the gap-cited
+  derive_iv_surface_v2_parallel.log copied to staging/iv_surface_v2_cache.
+- 1.10: phase0 artifacts + runbook from the REPO mirror (the scratchpad
+  path in the runbook is the dead prior-session dir); 5 plists plutil OK.
+- TRANSFER STAGING (discharges handoff operator-transfer items on the
+  encrypted drive per H9): tranche bundles (1,213 files, 16.6 MB) ->
+  staging/; ~/.aws + ~/.optionsrr -> staging/secrets/. 2.8 ~/.claude-mem
+  DEFERRED to cutover eve (worker quiesce required; cutover delta 3.4
+  re-syncs regardless).
+
+Laptop untouched — zero deletions. Next: S3-canonicality spot checks on
+the data/cache classes, then the operator's class-by-class cleanup
+ratification (~460 GB reclaim candidate incl. Desktop bulk per D3
+archive-home). Drive stays mounted pending that + eventual 1.11 eject.
