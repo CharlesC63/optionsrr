@@ -126,8 +126,11 @@ class PricingParamsPreregDivergenceError(ValueError):
     ``h_max`` precedent). Identity passes; a params dict declaring NONE of
     the keys passes (reconciliation binds declarations; completeness binds
     the dispatcher's ``spec_to_params``, which emits every spec-carried
-    field by construction). Divergence fails LOUD before any prereg/pricing
-    side effect.
+    field by construction). Divergence fails LOUD before any PRICING side
+    effect — on the loop path the prereg is already committed (run_cycle
+    step 4, the pre-existing h_max ordering), so a divergent hand-built
+    dispatch leaves an orphaned prereg that no priced artifact ever pairs
+    with; the crash is the record of why.
     """
 
 
@@ -1264,6 +1267,18 @@ class EdgeCampaignRunner:
         construction, so real dispatches always declare). Nothing is silently
         overlaid in either direction.
         """
+
+        def _diverged(key: str, declared: object, spec_value: object) -> None:
+            raise PricingParamsPreregDivergenceError(
+                f"{hypothesis.edge_id}: hypothesis.params declares {key}={declared!r} "
+                f"but the curated seed spec carries {key}={spec_value!r}. The prereg's "
+                "priced-object block renders the params value while the sims price the "
+                "seed spec's value, so running would commit a pre-registration that "
+                "misstates the priced object (B2; the EDGE-15 audit's incompleteness "
+                "finding). Declare the same value in both (spec_to_params does this by "
+                "construction) and re-propose."
+            )
+
         for key in (
             "long_delta",
             "short_delta",
@@ -1276,19 +1291,31 @@ class EdgeCampaignRunner:
             declared = hypothesis.params[key]
             spec_value = getattr(spec, key)
             if declared is not None and spec_value is not None:
-                if float(declared) == float(spec_value):
-                    continue
+                # try/except (review fix): an unparseable declaration ('abc')
+                # must raise the NAMED divergence error, not a bare ValueError.
+                try:
+                    if float(declared) == float(spec_value):  # type: ignore[arg-type]
+                        continue
+                except (TypeError, ValueError):
+                    pass
             elif declared is None and spec_value is None:
                 continue
-            raise PricingParamsPreregDivergenceError(
-                f"{hypothesis.edge_id}: hypothesis.params declares {key}={declared!r} "
-                f"but the curated seed spec carries {key}={spec_value!r}. The prereg's "
-                "priced-object block renders the params value while the sims price the "
-                "seed spec's value, so running would commit a pre-registration that "
-                "misstates the priced object (B2; the EDGE-15 audit's incompleteness "
-                "finding). Declare the same value in both (spec_to_params does this by "
-                "construction) and re-propose."
-            )
+            _diverged(key, declared, spec_value)
+        # Review fix: the priced-object block renders structure and universe
+        # under "what the sims will price" — they reconcile too (declared
+        # must equal the seed's; absent passes).
+        if "structure" in hypothesis.params:
+            declared_structure = str(hypothesis.params["structure"])
+            if declared_structure != spec.structure:
+                _diverged("structure", declared_structure, spec.structure)
+        if "universe" in hypothesis.params:
+            declared_universe = tuple(str(t) for t in hypothesis.params["universe"] or ())
+            if declared_universe != tuple(str(t) for t in spec.universe):
+                _diverged("universe", declared_universe, spec.universe)
+        if "universe_policy" in hypothesis.params:
+            declared_policy = hypothesis.params["universe_policy"]
+            if declared_policy != spec.universe_policy:
+                _diverged("universe_policy", declared_policy, spec.universe_policy)
         return spec
 
     @staticmethod

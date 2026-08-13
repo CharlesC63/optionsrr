@@ -102,9 +102,11 @@ def test_prereg_renders_windows_with_env_override_source(tmp_path: Path) -> None
     path = loop._write_prereg(cfg, _hyp({}), "CID-W1")  # type: ignore[arg-type]
     text = path.read_text(encoding="utf-8")
     assert "Pre-registered windows" in text
-    assert "2022-01-01" in text and "2024-04-27" in text
-    assert "2024-07-01" in text and "2025-12-31" in text
-    assert "env-override" in text
+    # Full-line assertions (review vacuity finding): a wholesale
+    # discovery<->OOS swap must fail, not just a missing date.
+    assert "**Discovery:** 2022-01-01 .. 2024-04-27" in text
+    assert "**OOS:** 2024-07-01 .. 2025-12-31" in text
+    assert "**Source:** env-override" in text
 
 
 def test_prereg_renders_windows_derived_source(tmp_path: Path) -> None:
@@ -133,12 +135,19 @@ def test_prereg_renders_priced_object_with_exit_policy_hash(tmp_path: Path) -> N
     cfg = _cfg(tmp_path)
     text = loop._write_prereg(cfg, _hyp(params), "CID-P1").read_text(encoding="utf-8")  # type: ignore[arg-type]
     assert "Pre-registered priced object" in text
-    # Deltas + DTE band of the object the sims will price (EDGE-15: 0.3/0.5,
-    # 21 in [15, 30]).
-    assert "0.3" in text and "0.5" in text
-    assert "21" in text and "15" in text and "30" in text
-    # The exit policy rides verbatim + hashed — the un-HARKable anchor.
-    assert spec.stops in text
+    # FULL-LINE assertions (review vacuity finding, mutation-proven: bare
+    # substrings were satisfied by the ## Params dict repr and the edge id —
+    # a swapped long/short rendering passed). These bind the block's
+    # field-value pairs (EDGE-15: 0.3/0.5, 21 in [15, 30]).
+    assert "**long_delta:** 0.3" in text
+    assert "**short_delta:** 0.5" in text
+    assert "**target_dte:** 21" in text
+    assert "**target_dte_low:** 15" in text
+    assert "**target_dte_high:** 30" in text
+    # The exit policy rides verbatim IN THE BLOCK + hashed — the un-HARKable
+    # anchor (block-scoped: the ## Params repr also carries the text, so the
+    # assertion pins the rendered block itself).
+    assert f"**Exit policy (verbatim):**\n{spec.stops}\n" in text
     assert hashlib.sha256(spec.stops.encode("utf-8")).hexdigest() in text
 
 
@@ -148,8 +157,11 @@ def test_prereg_priced_object_names_sim_defaults_when_spec_is_silent(tmp_path: P
     text = loop._write_prereg(cfg, _hyp(params), "CID-P2").read_text(encoding="utf-8")  # type: ignore[arg-type]
     assert "Pre-registered priced object" in text
     # No fabricated numbers: absent deltas/DTE are NAMED as the sim's own
-    # frozen defaults, not invented values.
-    assert "sim default" in text.lower() or "sim's own frozen default" in text.lower()
+    # frozen defaults, not invented values — exact-line assertion (review
+    # vacuity finding: a fabricated number suffixed '(sim default)' passed
+    # the loose check).
+    assert "**long_delta:** sim's own frozen default (none declared)" in text
+    assert "**target_dte:** sim's own frozen default (none declared)" in text
 
 
 # --- the extended seed reconciliations (fail LOUD on divergence) --------------
@@ -217,6 +229,86 @@ def test_identity_and_absence_both_pass_reconciliation(tmp_path: Path) -> None:
         runner._resolve_spec(_hyp({"edge_id": "EDGE-13-squeeze-ultra-system"})).edge_id
         == spec.edge_id
     )
+
+
+# --- review round: reconciliation extensions + rendering completeness ---------
+
+
+def test_declared_structure_divergence_fails_loud(tmp_path: Path) -> None:
+    from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
+
+    params = spec_to_params(spec_for("EDGE-13-squeeze-ultra-system"))
+    params["structure"] = "calendar"  # spec prices debit_vertical
+    with pytest.raises(PricingParamsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(params))
+
+
+def test_declared_universe_divergence_fails_loud(tmp_path: Path) -> None:
+    from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
+
+    params = spec_to_params(spec_for("EDGE-13-squeeze-ultra-system"))
+    params["universe"] = ["TSLA"]
+    with pytest.raises(PricingParamsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(params))
+
+
+def test_non_numeric_declared_value_raises_the_named_error(tmp_path: Path) -> None:
+    from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
+
+    params = spec_to_params(spec_for("EDGE-13-squeeze-ultra-system"))
+    params["long_delta"] = "abc"  # unparseable — must still be the NAMED error
+    with pytest.raises(PricingParamsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(params))
+
+
+def test_prereg_registers_entry_timing_with_named_default(tmp_path: Path) -> None:
+    params = spec_to_params(spec_for("EDGE-02-ivpctile-extreme-short"))
+    cfg = _cfg(tmp_path)
+    text = loop._write_prereg(cfg, _hyp(params), "CID-ET").read_text(encoding="utf-8")  # type: ignore[arg-type]
+    # The fill-timing convention is registered even at its default (the h_max
+    # named-default pattern; review completeness finding).
+    assert "**entry_timing:** t+1" in text
+
+
+def test_legacy_artifact_without_structure_params_replays_reconciliation_free() -> None:
+    """Review finding: hypothesis_from_artifact None-set the five pricing keys
+    for a legacy artifact lacking structure_params, which the reconciliation
+    reads as an explicit None declaration vs the seed's real values -> a
+    spurious divergence. Absent structure_params must OMIT the keys (absent
+    passes; the h_max precedent)."""
+    from optionsr.agents.research.replication import hypothesis_from_artifact
+
+    legacy = {
+        "correlation_id": "CAMP-LEGACY01",
+        "edge_id": "EDGE-13-squeeze-ultra-system",
+        "hypothesis_id": "H-LEGACY",
+        "sleeve_id": "EDGE-13-squeeze-ultra-system",
+        "structure": "debit_vertical",
+        "trigger": "system:squeeze_ultra.system_score > 70.0",
+        "discovery_window": ["2023-01-01", "2023-06-30"],
+        "oos_window": ["2023-07-01", "2023-12-31"],
+        "n_events_discovery": 0,
+        "n_events_oos": 0,
+        "regime_conditioning": False,
+        "coverage": None,
+        # NO structure_params key — the legacy shape.
+    }
+    hyp = hypothesis_from_artifact(legacy)
+    for key in ("long_delta", "short_delta", "target_dte", "target_dte_low", "target_dte_high"):
+        assert key not in hyp.params
+
+
+def test_prereg_windows_runner_divergence_fails_loud(tmp_path: Path) -> None:
+    """The block claims the campaign runs EXACTLY these windows — a cfg whose
+    runner was constructed with different windows must fail loud, not commit
+    a false registration (review finding: the tie was trust-by-construction)."""
+    cfg = _cfg(tmp_path, windows=_windows("derived"))
+    cfg.campaign_runner = SimpleNamespace(
+        _discovery=(dt.date(2016, 1, 1), dt.date(2020, 1, 1)),
+        _oos=(dt.date(2024, 7, 1), dt.date(2025, 12, 31)),
+    )
+    with pytest.raises(ValueError, match="divergence"):
+        loop._write_prereg(cfg, _hyp({}), "CID-WD")  # type: ignore[arg-type]
 
 
 # --- LoopConfig threading -----------------------------------------------------

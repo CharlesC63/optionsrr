@@ -410,6 +410,25 @@ def _pre_registered_windows(cfg: LoopConfig) -> str:
     windows = getattr(cfg, "windows", None)
     if windows is None:
         return ""
+    # Fail-loud tie (review finding): the block claims the campaign runs
+    # EXACTLY these windows — when the runner exposes its constructed
+    # windows, assert identity rather than trusting the caller's threading.
+    # Tolerant of stub runners (hermetic fixtures) that expose neither.
+    runner = getattr(cfg, "campaign_runner", None)
+    runner_disc = getattr(runner, "_discovery", None)
+    runner_oos = getattr(runner, "_oos", None)
+    if runner_disc is not None and tuple(runner_disc) != tuple(windows.discovery):
+        raise ValueError(
+            f"prereg windows/runner divergence: cfg.windows.discovery={windows.discovery} "
+            f"but the campaign runner was constructed with {runner_disc} — the prereg "
+            "would register windows the campaign does not run (B2 fail-loud tie)."
+        )
+    if runner_oos is not None and tuple(runner_oos) != tuple(windows.oos):
+        raise ValueError(
+            f"prereg windows/runner divergence: cfg.windows.oos={windows.oos} but the "
+            f"campaign runner was constructed with {runner_oos} — the prereg would "
+            "register windows the campaign does not run (B2 fail-loud tie)."
+        )
     return (
         "## Pre-registered windows (B2 — the campaign runs EXACTLY these)\n"
         f"**Discovery:** {windows.discovery[0].isoformat()} .. "
@@ -449,6 +468,18 @@ def _pre_registered_priced_object(hypothesis: Hypothesis) -> str:
         if stops is not None
         else "**Exit policy:** none declared\n"
     )
+    # Review completeness fix: the fill-timing convention is registered even
+    # at its default (the h_max named-default pattern) — spec_to_params emits
+    # entry_timing only when non-default, so absent means t+1.
+    entry_timing = p.get("entry_timing")
+    entry_timing_line = (
+        "**entry_timing:** t+1 (default; declared only when a seed etches a "
+        "non-default fill timing — R9 dataset exemptions per the pinned "
+        "Repo HEAD above)\n"
+        if entry_timing is None
+        else f"**entry_timing:** {entry_timing} (declared; ruling: "
+        f"{p.get('entry_timing_ruling')})\n"
+    )
     return (
         "## Pre-registered priced object (B2 — what the sims will price)\n"
         f"**Structure:** {_field('structure')}\n"
@@ -457,6 +488,7 @@ def _pre_registered_priced_object(hypothesis: Hypothesis) -> str:
         f"**target_dte:** {_field('target_dte')}\n"
         f"**target_dte_low:** {_field('target_dte_low')}\n"
         f"**target_dte_high:** {_field('target_dte_high')}\n"
+        f"{entry_timing_line}"
         f"**Universe:** {p.get('universe')} (policy: {p.get('universe_policy')})\n"
         f"{stops_block}\n"
     )

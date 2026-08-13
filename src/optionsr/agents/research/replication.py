@@ -380,13 +380,23 @@ def hypothesis_from_artifact(
         "trigger_op": op,
         "structure": str(artifact.get("structure", "")),
         "universe": tuple(universe),
-        "long_delta": sp.get("long_delta"),
-        "short_delta": sp.get("short_delta"),
-        "target_dte": sp.get("target_dte"),
-        "target_dte_low": sp.get("target_dte_low"),
-        "target_dte_high": sp.get("target_dte_high"),
         "generated": bool(p.get("generated", False)),
     }
+    # B2 review fix: a LEGACY artifact without structure_params must OMIT the
+    # pricing keys — None-setting them read as an explicit None DECLARATION,
+    # which the seed reconciliation honestly rejects against a seed spec
+    # carrying real values (absent passes; the h_max precedent). Artifacts
+    # WITH the block declare exactly what they priced, Nones included.
+    if artifact.get("structure_params") is not None:
+        params.update(
+            {
+                "long_delta": sp.get("long_delta"),
+                "short_delta": sp.get("short_delta"),
+                "target_dte": sp.get("target_dte"),
+                "target_dte_low": sp.get("target_dte_low"),
+                "target_dte_high": sp.get("target_dte_high"),
+            }
+        )
     if thresholds is not None:
         params["trigger_threshold"] = None
         params["trigger_threshold_grid"] = thresholds
