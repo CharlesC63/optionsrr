@@ -15094,3 +15094,23 @@ the R1 package (per-system exit-policy values, post-landing disposition,
 capabilities CODEOWNERS); B-queue ratification as milestone
 preconditions; kill-criterion shape; freeze + managed-first + guardrail
 ratifications; exit-fill + cutover-gate rulings (this week, 8/21 clock).
+
+### SESSION-27 addendum 13 — R1 DESIGN PACKET DRAFTED (overnight; proposal only) (2026-08-13 ~00:05 ET)
+
+Per the panel plan (add.12 P6: the R1 BUILD is blocked by no ruling), the
+design packet is drafted for the operator's morning:
+memos/R1_MANAGED_EXIT_PRICING_DESIGN_2026-08-13_DRAFT.md. Contents: the
+three-family rule taxonomy (profit-target / time / underlying-state with
+fractional tranches) decomposing both etched exit policies verbatim
+(weekly_wires "80% buyback / out by Wednesday"; squeeze_ultra ATR ladder
++ EMA-stack conditions-stop); the EOD-marking honesty section
+(PRICED-AT-EOD-MARKS disclosure, exit fills cross the spread + CostModel
+at exit, B4 prerequisite, fail-honest mid-hold missing-mark ladder,
+delisting terminal convention as an operator blank); B4->B3->B2 landing
+INSIDE R1 with the unmanaged path golden-pinned; every exit VALUE an
+OPERATOR-SETS blank incl. the squeeze_ultra structure-mapping ruling
+(1-lot verticals cannot scale out 1/3 — options enumerated); the
+pre-landed:true ruling bundle restated per the critic ({windows,
+n_study/family, trial accounting} as ONE decision + post-landing
+disposition + CODEOWNERS). Zero session-set numbers; nothing builds
+until ratified. Change freeze otherwise held — docs only tonight.
