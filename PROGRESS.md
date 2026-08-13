@@ -15006,3 +15006,43 @@ routing, zero cemetery writes. Records: prereg e9095e9 + trial 2990dfc
 ledger this commit. Per the pre-commitment: the verdict falsifies the
 unmanaged variant only; the taught managed system (1/3-off ATR ladder)
 waits on R1.
+
+### SESSION-27 addendum 11 — EDGE-15 TEST AUDIT COMPLETE: verdict SOUND-WITH-ISSUES; addendum-9 POPULATION CORRECTION; DDS gap REGISTERED (2026-08-12 ~23:15 ET)
+
+OPERATOR DIRECTIVE (verbatim): "can you audit how edge 15 weekly wires
+was tested just now? to make sure we are on the right path". Four-lens
+adversarial audit executed (wf_ca7cde61-b1d, ~445k tokens, 207 probes;
+full synthesis EDGE15_TEST_AUDIT_2026-08-12.md + raw agent returns
+preserved beside it). Lens verdicts: fidelity ISSUES / population ISSUES
+/ encoding SOUND / gate ISSUES — all material findings checked against
+the FAIL's direction; THE VERDICT SURVIVES (ruled params priced exactly,
+windows bound exactly, Sharpe/DSR legs reproduce, all cells negative).
+
+**CORRECTION to addendum 9 (population honesty, this project's cardinal
+rule):** the EDGE-15 statistics describe the PRICED sub-population —
+21,889 of 62,734 discovery triggers (34.9%) and 9,756 of 32,796 OOS
+(29.7%); censoring is SYSTEMATIC (R5 per-leg liquidity gate 33.7%/41.6%,
+no-eligible-expiry calendar censoring ~25%, missing chains ~4-5%) and
+stable across cells. The artifact recorded every count; add.9's
+"POPULATION OF RECORD" paragraph and the memos did not state them. The
+priced slice is the MOST tradable slice and still lost decisively — the
+verdict stands as measured ON THAT SLICE.
+
+**STRUCTURAL HEADLINE (operator decision input, D4.5 — session resolves
+nothing):** delta-1 power reduces to OOS SPAN >= 1.4223 years at
+n_study=5 (event count cancels in minBTL); the ruled 1-year OOS makes
+delta-1 UNDERPOWERED for EVERY campaign — ADVANCE is structurally
+unreachable under current windows+n_study. FAILs are unaffected
+(stage-B vetoes at full power); any future PASS the fund would act on
+requires a longer-OOS ruling, a different n_study, or the D4.5 redesign.
+
+ACTED TONIGHT: DDS strikes cliff (ends 2023-05, lake runs to 2026-06;
+independently re-verified by session S3 probe) REGISTERED as
+orats-strikes-dds-post-2023-05 in config/data_coverage.yaml —
+window_covered(['strikes'],['DDS'],OOS) now correctly returns False.
+QUEUED (build list B1-B7 in the audit memo, operator prioritizes):
+memo population lines + universe-debt disclosure; curated-seed prereg
+completeness (deltas/DTE/windows + source stamp); persist edges/scores +
+ticker labels; cost double-count fix (output-identity bar); LOCK-027
+drift-null wiring; hygiene batch; IBIT ghost-bars / DDS re-mirror
+(operator/mirror side).

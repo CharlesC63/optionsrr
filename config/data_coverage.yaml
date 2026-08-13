@@ -603,6 +603,31 @@ gaps:
       re-derivation, or on an operator ruling excluding SPX from the
       iv_surface universe.
 
+  # Registered 2026-08-12 by the SESSION-27 EDGE-15 test audit (four-lens,
+  # wf_ca7cde61-b1d; EDGE15_TEST_AUDIT_2026-08-12.md finding 7): DDS strikes
+  # coverage ENDS 2023-05 in the lake (manifest months 2007-01..2023-05,
+  # n=197 — independently re-verified by session S3 listing) while the
+  # strikes lake overall runs to 2026-06-24 and DDS remains listed and
+  # optionable. The EDGE-15 dispatch log records 118 unique DDS no-chain
+  # trigger days (63 discovery, 55 OOS — DDS is absent from the ENTIRE
+  # ruled OOS window). Pricing-substrate hole: campaign coverage
+  # attestation reads the TRIGGER dataset only, so this never blocked a
+  # system campaign; affected events die as recorded missing_chain sim
+  # skips. Closes on an operator-run vendor re-mirror + transcode of the
+  # missing months, or an operator ruling excluding DDS.
+  - id: orats-strikes-dds-post-2023-05
+    dataset: strikes
+    tickers: ["DDS"]
+    gap_start: "2023-06-01"
+    gap_end: "2026-06-24"
+    status: open
+    source: "S3 manifest probe 2026-08-12 (historical/DDS/strikes last month 2023-05); dispatch_EDGE-15_20260812.log DDS missing-chain days"
+    note: >-
+      DDS strikes vanish from the lake after 2023-05 while the ticker stays
+      optionable — a per-ticker vendor-mirror hole, not a subscription
+      window. Registered from the EDGE-15 test audit; verified twice
+      (audit-agent manifest probe + independent session S3 listing).
+
   # LOCK-052 amendment 001 D2.1: the ORATS strikes subscription-pause tail.
   # Registers the 41-NYSE-session blind window that parked EDGE-13, so the
   # re-keyed [strikes, bars] retest condition can evaluate (window_covered is
