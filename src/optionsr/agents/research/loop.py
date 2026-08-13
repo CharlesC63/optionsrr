@@ -762,6 +762,16 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
         _log(cfg, "research.cemetery_skip", cid, signal=hypothesis.edge_id)
         return CycleOutcome(stage="skipped_cemetery", correlation_id=cid, hypothesis=hypothesis)
 
+    # B3 cid unification: hand THIS cycle's correlation id to the runner via
+    # the params seam it already honors (campaign_runner.run reads
+    # params["correlation_id"] before minting its own). Without this the
+    # artifact file was named by a SECOND uuid and linked to the
+    # prereg/memo/charts only through hypothesis_id (true of both live
+    # EDGE-13/15 records). Set BEFORE the prereg write so the pre-registered
+    # params and the params the runner receives are the SAME object state —
+    # one cycle, one id, everywhere.
+    hypothesis.params["correlation_id"] = cid
+
     # 4. write + commit the prereg FIRST (git-order discipline; the audit trail)
     prereg_path = _write_prereg(cfg, hypothesis, cid)
     # `research.prereg_committed` is the anti-HARKing attestation that
@@ -802,15 +812,9 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
             halt_reason=reason,
         )
 
-    # 5. run the campaign (regime-agnostic until the verdict is GREEN)
+    # 5. run the campaign (regime-agnostic until the verdict is GREEN); the
+    # hypothesis carries the cycle cid in params (set above, pre-prereg).
     regime_on = cfg.regime_verdict == "GREEN"
-    # B3 cid unification: hand THIS cycle's correlation id to the runner via
-    # the params seam it already honors (campaign_runner.run reads
-    # params["correlation_id"] before minting its own). Without this the
-    # artifact file was named by a SECOND uuid and linked to the
-    # prereg/memo/charts only through hypothesis_id (true of both live
-    # EDGE-13/15 records). Unconditional: one cycle, one id, everywhere.
-    hypothesis.params["correlation_id"] = cid
     campaign = cfg.campaign_runner.run(hypothesis, regime_conditioning=regime_on)
     _log(
         cfg,
