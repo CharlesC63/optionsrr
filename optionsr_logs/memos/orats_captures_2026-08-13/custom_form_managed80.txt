@@ -1,0 +1,8 @@
+ORATS Custom Backtester — AI-generated form, run #2 (managed, exit at 80% profit)
+Prompt typed: 'SPY put credit spread, sell the 50 delta put and buy the 30 delta put, 21 DTE, enter daily, exit at 80% profit'
+(Type again dropped chars — box shows "...and by the 30 delta put... exit at 80%profit" — AI parsed correctly.)
+
+AI confirmation (green check): "SPY short put spread (bull put spread / put credit spread): Sell the 50-delta put (Leg 1, higher strike) and buy the 30-delta put (Leg 2, lower strike) at 21 DTE. Enter daily and exit at 80% of max profit. ShortPutSpread leg ordering: Leg 1 = -1 PUT (higher strike, higher delta = 0.50), Leg 2 = +1 PUT (lower strike, lower delta = 0.30)."
+
+Populated form: Symbols = SPY; Strategy = Short Put Spread [BULLISH]; same DTE/delta scheme as run 1 (Dte 21,14,28; absDelta 0.5,0.4,0.6 / 0.3 leg2) plus the Exit Profit/Loss % threshold now set for 80% of max profit (AI writes it into Exit Thresholds).
+Recent counter incremented to "Recent (2)". Form layout identical to run 1 (see custom_form_unmanaged.txt).

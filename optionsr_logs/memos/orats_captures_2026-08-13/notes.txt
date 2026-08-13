@@ -1,0 +1,12 @@
+Wave3 run wall-clocks (local time, 2026-08-13 early AM; ORATS server shows Aug 12 ~10pm ET):
+- Custom run #1 (SPY ShortPutSpread 21 DTE 50/30 delta, daily entry, hold to expiration):
+  submitted 01:58:56, still Running at ~02:02, complete at 02:03:19 check -> ~3.5-4.5 min.
+- Custom run #2 (same + exit at 80% max profit):
+  submitted 02:04:58, complete at 02:08:21 check -> ~2.5-3.5 min.
+Both are full-history EOD runs (Jan 2007 - Aug 2026, daily entries). Status lifecycle in My Backtests: "Running" (title fills in as SPY:ShortPutSpread with param subtitle Dte:21,14,28,absDelta:0.5,0.4,0.6) -> row gets Date Created + Ann. Return + Sharpe when done. No entitlement errors.
+
+Misc observations:
+- The AI prompt textarea dropped occasional characters during automated typing ("bu the"/"expiation", "by the"/"80%profit") but the AI generator parsed intent correctly both times; its green confirmation line restates the parsed spec including leg ordering.
+- Trade Ideas first load pops a 6-step tour modal (skipped). Trade-idea "View" detail modal can take ~25s to load.
+- Optimizer stats "p" is a Permutation p-value; Apply slippage default ON; slippage worsened modified avg %/day 0.012%->0.009% and p 0.14->0.30 on the TLT curated strategy.
+- No Autotrade toggles, order buttons, Save buttons, or Positions items were clicked anywhere.

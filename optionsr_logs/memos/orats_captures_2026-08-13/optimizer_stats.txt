@@ -1,0 +1,32 @@
+ORATS Optimizer — "Improve backtest stats" panel (TLT ShortPutSpread 36 DTE 23/4 Delta, id=Aw09ZdeC7aRc)
+
+Header stat strip: "Stats  Avg %/day: 0.003% -> 0.009%  p=0.30" (original -> modified-with-indicator-signals; p in red) with expand chevron, "Apply slippage" toggle (+ gear for slippage settings), Save and Download buttons.
+
+EXPANDED STATS TABLE (Apply slippage ON) — Metric | Original | Modified:
+Avg %/day            0.003%  | 0.009% (green)
+Ann. Return          0.85    | 1.13
+Ann. Margin Return   24.81   | 26.48
+1Y Return            3.10    | 0.73 (red)
+5Y Return            -2.40   | 0.73
+Bull Return          -0.55   | 1.02
+Bear Return          -2.37   | 0.84
+Sharpe Ratio         0.31    | 0.76
+Sortino Ratio        0.28    | 0.80
+Annual Volatility    2.72    | 1.49
+Max Drawdown %       12.79   | 2.68
+Drawdown Days        1,448   | 64
+Best Month           1.87    | 2.56
+Worst Month          -3.39   | -1.67
+Best Year            4.48    | 3.31 (red)
+Worst Year           -9.35   | -1.49
+% Time In Market     96.63   | 49.98
+Total Trades         -       | 74
+Avg Hold Time (Days) -       | 33
+Permutation p-value  -       | 0.30 (red)
+
+SIGNIFICANCE LANGUAGE: the p-value is explicitly labeled "Permutation p-value" — i.e. ORATS runs a permutation test on the indicator-filtered strategy vs the unfiltered one. Displayed in red at 0.30 (not significant).
+
+APPLY SLIPPAGE TOGGLE EXPERIMENT:
+- Slippage ON  (default): Avg %/day 0.003% -> 0.009%, p=0.30
+- Slippage OFF:           Avg %/day 0.003% -> 0.012%, p=0.14
+So slippage costs ~0.003%/day on the modified strategy and worsens the permutation p-value from 0.14 to 0.30. Toggle restored to ON afterward.

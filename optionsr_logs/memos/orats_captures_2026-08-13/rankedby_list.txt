@@ -1,0 +1,28 @@
+ORATS Browse Backtests — "ranked by" dropdown options (transcribed 2026-08-13)
+An adjacent separate control offers Ascending / Descending.
+
+1. Best overall performance
+   "This ranking looks at the following columns and applies the following weights:
+    Annual Return % (Overall) (33.3%), P&L % / Day Avg. (16.6%), Sharpe Ratio (33.3%),
+    and Sortino Ratio (16.6%)."
+2. Best conservative winner
+   "This ranking looks at the following columns and applies the following weights:
+    Annual Return % (Overall) (18.2%), Max Drawdown % (9%), Strategy Win Rate % (9%),
+    P&L % / Day Avg. (18.2%), Worst Annual Return % (9%), Worst Monthly Return % (9%),
+    Sharpe Ratio (9%), and Annual Sortino (18.2%)."
+3. Best return on risk   [default; was selected]
+   "This ranking calculates the following metric: (P&L % / Day Avg.) / -1 * Average
+    (Worst Monthly Return %, Worst Annual Return %, Max Drawdown %)"
+4. Annual Return % (Overall)
+5. P&L % / Day Avg.
+6. Annual Return % (Last year)
+7. Annual Return % (During bear markets)
+8. Annual Return % (During bull markets)
+9. Annual Margin Return % (Overall)
+10. Sharpe Ratio
+11. Sortino Ratio
+12. Max Drawdown %
+13. Worst Monthly Return %
+14. Worst Annual Return %
+15. Strategy Win Rate %
+(end of list — no further options visible below Strategy Win Rate %)

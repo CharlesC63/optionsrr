@@ -1,0 +1,24 @@
+Trade Ideas — Backtest Details modal (opened via "View" on rank-1 row: QQQ Long Call Calendar 920C/920C)
+URL stays https://dashboard.orats.com/trade-ideas (modal overlay, took ~25s to load "Loading backtest details")
+
+Header actions: Find similar backtests (dropdown) | Optimize | Edit | Scan for options | Save | close (X)
+
+Summary chips:
+- Annual Return % (Overall): 2.54
+- Sharpe Ratio: 1.04
+- Max Drawdown %: -2.9
+- DTE: 444 | 222 (two-leg calendar DTEs)
+- DTE Diff: 2/–
+- Strike Deltas: 0.20
+- Strike Width: 0/0
+- Spread / Stock %: 2.39 [HIGH badge — liquidity/cost warning]
+- Entry Triggers: "VIX is Low", "IV Percentile 1y is Moderate"
+- Exit Triggers: "+150% Profit Target"
+
+Tabs inside modal: Graph | Performance Metrics | Monthly Returns | Trade Log
+
+Graph tab controls: Starting capital ($100,000 dropdown), Compounded toggle, Percent of starting capital per strategy trade (20% dropdown).
+Note under controls: "Returns are calculated using margin and are adjusted for commissions and dividends."
+Equity curves Apr 2013 -> May 2026: Stock Return $373,755 (blue) vs Strategy Return $438,570 (orange).
+
+Interpretation: each Trade Ideas row is backed by a full historical backtest (2013-2026) with entry/exit trigger definitions; the live row values (Price, POP%, Rwd:Risk, D%/F%/S% = delta/... greeks-style pcts, Margin/Notional Return, Drawdown, Sharpe) combine the live option scan with the backtest stats. The modal's Optimize button links into the optimizer; "Scan for options" bridges to live chains.

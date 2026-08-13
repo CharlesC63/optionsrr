@@ -1,0 +1,16 @@
+ORATS Optimizer deep view — reached via 'View optimizer' on Saved Backtests (curated) row "TLT ShortPutSpread 36 DTE 23/4 Delta"
+URL: https://dashboard.orats.com/backtesting/optimizer?id=Aw09ZdeC7aRc
+
+Saved Backtests page (backtesting/advanced -> "Saved Backtests") row anatomy first: Autotrade toggle (NOT touched) | Scan / Run scan button | Strategy name + 'curated' badge | View optimizer | View backtest | Indicators column (e.g. "slopeInf with 20d SMA", "clsHvXern5d_orHvXern5d with 20d SMA", "orFcst20d_orHvXern20d with 20d SMA", "orHv20d_orHv90d with 20d SMA, pxAtmIv with 10d SMA +1 more", "volOfIvol with 10d SMA, ivEtfRatioAvg1m_ivEtfRatio with 10d SMA", "orFcstInf_orIvXernInf with 20d SMA, orHvXern90d with 20d SMA +1 more") | Avg... (cut off).
+
+OPTIMIZER PAGE LAYOUT (3-step header workflow):
+1. "Choose a strategy" — TLT strategy [Change dropdown]
+2. "Add data set" — [+ Add data set] button (opens indicator/data-set family menu)
+3. "Improve backtest stats" — [Apply slippage toggle, ON by default, with gear] ; Stats row: "Avg %/day: 0.003% -> 0.009%  p=0.29" (before -> after in green, p-value in red) with expand chevron. Save / Download buttons.
+
+Chart legend: TLT stock price candles | TLT strategy equity line (orange) | TLT strategy with signals (green). Main pane: candles + equity curve with shaded (green) signal-active regions, 2021 -> Sep 2026.
+
+Lower pane (indicator workbench): chips "slopeInf [gear][eye][x]" OR/AND toggle "SMA [gear][eye][x]" + "Add Technical Indicator" button; sub-chart plots slopeInf vs its SMA (blue dashed) with values ~-2.0..+2.0.
+
+Raw page text:
+Choose a strategy / TLT strategy / Change / Add data set / Improve backtest stats / Apply slippage / Stats / Avg %/day: 0.003% 0.009% p= 0.29 / Save / Download / TLT stock price candles / TLT strategy equity line / TLT strategy with signals / slopeInf OR AND SMA / Add Technical Indicator

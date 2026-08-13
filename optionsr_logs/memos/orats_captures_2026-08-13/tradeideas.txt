@@ -1,0 +1,49 @@
+ORATS Trade Ideas — https://dashboard.orats.com/trade-ideas
+Captured 2026-08-13 (data "Results as of Wednesday at 3:55 PM", delayed feed)
+
+TABS: Backtest Finder [sentiment selector: NEUTRAL] | Curated Strategies | My Strategies | Option Scans (dropdown)
+Controls: Last updated / refresh; "Explain this page"; Watchlist.
+
+ROW SCHEMA (each idea row carries):
+Rank | Backtest (View link -> opens backtest detail) | Symbol | Strategy | Strikes (per-leg strike + C/P badges; D badge = dividend?) | Stock price | Expiration(s) (one per leg for calendars) | Price (structure price) | POP% | Rwd:Risk | D% | F% | S% | Margin Return % | Notional Return % | Drawdown % | Sharpe Ratio
+
+Note: rows appear duplicated in pairs (same idea listed twice consecutively).
+
+RAW PAGE TEXT:
+Rank Backtest Symbol Strategy Strikes Stock Expiration Price POP% Rwd:Risk D% F% S% Margin Return % Notional Return % Drawdown % Sharpe Ratio
+1 View QQQ Long Call Calendar 920C/920C 723.79 17-DEC`27 / 17-JUN`27 D 15.53 25.8 2.8:1 -31.0 -21.1 -0.4 125.9% 2.5% -2.9% 1.04
+2 View QQQ Long Call Calendar 920C/920C 723.79 17-DEC`27 / 17-JUN`27 D 15.53 25.8 2.8:1 -31.0 -21.1 -0.4 125.9% 2.5% -2.9% 1.04
+3 View IWM Long Put Calendar 275P/281P 303.06 30-SEP`26 / 18-SEP`26 D 0.03 37.1 1:2.8 -6.3 40.4 2.7 17.3% 0.8% -1.5% 1.03
+4 View IWM Long Put Calendar 275P/281P 303.06 30-SEP`26 / 18-SEP`26 D 0.03 37.1 1:2.8 -6.3 40.4 2.7 17.3% 0.8% -1.5% 1.03
+5 View QQQ Long Call Calendar 920C/920C 723.79 15.53 25.8 2.8:1 -31.0 -21.1 -0.4 124.4% 2.5% -2.9% 0.99
+6 View QQQ Long Call Calendar 920C/920C 723.79 17-DEC`27/17-JUN`27 15.53 25.8 2.8:1 -31.0 -21.1 -0.4 124.4% 2.5% -2.9% 0.99
+7 View QQQ Long Call Calendar 920C/920C 723.79 17-DEC`27/17-JUN`27 15.53 25.8 2.8:1 -31.0 -21.1 -0.4 123.7% 2.5% -2.9% 0.99
+8 View QQQ Long Call Calendar 920C/920C 723.79 17-DEC`27/17-JUN`27 15.53 25.8 2.8:1 -31.0 -21.1 -0.4 123.7% 2.5% -2.9% 0.99
+9 View QQQ Long Call Calendar 825C/825C 723.79 31-MAR`27/18-DEC`26 13.38 33.6 1.8:1 -20.5 -22.9 0.5 129.9% 2.5% -3.4% 0.99
+10 View QQQ Long Call Calendar 825C/825C 723.79 31-MAR`27/18-DEC`26 13.38 33.6 1.8:1 -20.5 -22.9 0.5 129.9% 2.5% -3.4% 0.99
+11 View SPY Long Put Calendar 750P/751P 772.96 26-AUG`26/21-AUG`26 0.50 21.3 3.5:1 -8.7 23.6 2.7 17.4% 0.5% -0.8% 0.87
+12 View XLK Long Call Calendar 215C/212.5C 188.63 16-APR`27/15-JAN`27 3.68 46.0 1.4:1 8.4 -12.6 0.5 73.6% 2.1% -2.8% 0.85
+13 View XLK Long Call Calendar 215C/212.5C 188.63 16-APR`27/15-JAN`27 3.68 46.0 1.4:1 8.4 -12.6 0.5 73.6% 2.1% -2.8% 0.85
+14 View IWM Long Put Calendar 280P/286P 303.06 30-SEP`26/18-SEP`26 -0.07 90.9 1:2.9 -4.9 57.6 2.7 18.6% 0.8% -1.8% 0.85
+15-18 View XLK Long Call Calendar 215C/212.5C 188.63 16-APR`27/15-JAN`27 3.68 46.0 1.4:1 8.4 -12.6 0.5 ~75-76% 2.2% -2.8% 0.84
+19 View IWM Long Put Calendar 280P/284P 303.06 25-SEP`26/18-SEP`26 -0.04 92.4 1:2.3 -3.3 27.2 0.0 18.9% 0.7% -1.8% 0.84
+20-21 View XLK Long Call Calendar 215C/212.5C 188.63 16-APR`27/15-JAN`27 3.68 46.0 1.4:1 8.4 -12.6 0.5 73.0% 2.0% -2.8% 0.83
+22 View SPY Long Put Calendar 746P/749P 772.96 31-AUG`26/28-AUG`26 0.03 30.9 1:1.2 2.5 30.7 -1.3 32.0% 0.6% -1.0% 0.82
+23 View SPY Long Put Calendar 746P/749P 772.96 31-AUG`26/28-AUG`26 0.03 30.9 1:1.2 2.5 30.7 -1.3 31.8% 0.6% -1.0% 0.81
+24-25 View XLK Long Call Calendar 215C/212.5C 188.63 16-APR`27/15-JAN`27 3.68 46.0 1.4:1 8.4 -12.6 0.5 66.2% 1.9% -2.8% 0.79
+26 View SPY Long Put Calendar 746P/752P 772.96 31-AUG`26/21-AUG`26 0.92 28.8 1:1.1 -16.0 -13.4 -1.1 23.9% 0.6% -1.0% 0.79
+27 View SPY Long Put Calendar 746P/752P 772.96 31-AUG`26/21-AUG`26 0.92 28.8 1:1.1 -16.0 -13.4 -1.1 23.5% 0.6% -1.0% 0.78
+28 View SPY Long Put Calendar 751P/758P 772.96 04-SEP`26/28-AUG`26 0.31 44.1 1:2.5 -20.7 -27.1 0.0 42.1% 0.7% -1.1% 0.76
+29 View SPY Long Put Calendar 751P/758P 772.96 04-SEP`26/28-AUG`26 0.31 44.1 1:2.5 -20.7 -27.1 0.0 43.1% 0.7% -1.1% 0.75
+30 View SPY Long Put Calendar 759P/764P 772.96 31-AUG`26/21-AUG`26 1.22 42.1 1:2.1 -14.3 -4.4 1.6 38.0% 0.7% -1.5% 0.75
+31 View SPY Long Put Calendar 759P/764P 772.96 31-AUG`26/21-AUG`26 1.22 42.1 1:2.1 -14.3 -4.4 1.6 37.9% 0.7% -1.5% 0.75
+32 View SPY Long Put Calendar 751P/758P 772.96 04-SEP`26/28-AUG`26 0.31 44.1 1:2.5 -20.7 -27.1 0.0 44.7% 0.7% -1.1% 0.73
+33 View DIA Iron Butterfly 558C/539C/539P/520P 537.77 21-AUG`26 -6.66 59.6 1:1.9 3.2 -6.3 0.2 40.4% 2.5% -4.4% 0.72
+34 View DIA Iron Butterfly 558C/539C/539P/520P 537.77 21-AUG`26 -6.66 59.6 1:1.9 3.2 -6.3 0.2 40.4% 2.5% -4.4% 0.72
+35 View QQQ Long Call Calendar 860C/860C 723.79 30-JUN`27/19-FEB`27 15.19 29.7 2.0:1 -25.9 -27.5 -0.6 94.1% 2.1% -3.7% 0.67
+36 View QQQ Long Call Calendar 860C/860C 723.79 30-JUN`27/19-FEB`27 15.19 29.7 2.0:1 -25.9 -27.5 -0.6 94.1% 2.1% -3.7% 0.67
+37-46 View SPY Long Call Calendar 783C/781C 772.96 11-SEP`26/28-AUG`26 2.77 45.3 1:1.3 -8.0 -3.7 1.1 Margin 71.8-92.5% 0.4-0.5% -0.8 to -1.1% Sharpe 0.53-0.58
+47 View SMH Long Straddle 600C/600P 584.77 15-JAN`27 125.38 36.3 2.8:1 -8.7 -3.8 0.0 46.5% 7.8% -14.9% 0.44
+48 View SMH Long Straddle 600C/600P 584.77 15-JAN`27 125.38 36.3 2.8:1 -8.7 -3.8 0.0 46.5% 7.8% -14.9% 0.44
+
+A "Welcome to Trade Ideas" 6-step tour modal appeared on first load ("Trade Ideas combines historical backtests with live market data to surface opportunities.") — skipped.

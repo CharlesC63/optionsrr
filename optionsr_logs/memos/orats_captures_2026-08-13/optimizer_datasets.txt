@@ -1,0 +1,91 @@
+ORATS Optimizer — "Add data set" menu (strategy: TLT ShortPutSpread 36 DTE 23/4 Delta, optimizer id=Aw09ZdeC7aRc)
+Modal header: "Add data set" with Single | Ratio toggle, and a "Search indicators..." box.
+Table columns: Best Technical Avg %/day (green/red, with SMA short/medium/long badge = best SMA smoothing found) | P-Value | Correlation | Indicator | Description
+Rows are grouped into three families: Popular, Ratios, All. Every row is pre-scored against THIS strategy (avg %/day uplift, p-value, correlation) before you add it.
+
+=== POPULAR ===
+0.025 SMA medium p=0.39 corr 0.97  pxAtmIv — Stock price
+0.016 SMA long  p=0.49 corr 0.25  ivEtfRatio — orIvXern divided by ETF 30 day ORATS implied volatility
+0.015 SMA long  p=0.55 corr -0.19 exErnIv20d — implied 20 calendar day interpolated IV with earnings effect out
+0.014 SMA long  p=0.51 corr 0.04  fbfexErn60_30 — flat forward ex-earnings vol / forward ex-earnings vol (60d/30d implied ex-earnings)
+0.013 SMA long  p=0.53 corr -0.06 contango — short-term contango of ATM implied volatilities ex-earnings
+0.009 SMA long  p=0.70 corr -0.03 etfIvHvXernRatio_etfIvHvXernRatio1m — Ratio of etfIvHvXernRatio / etfIvHvXernRatio1m
+0.007 SMA long  p=0.73 corr -0.04 orIvFcst20d_exErnIv30d — Ratio of orIvFcst20d / exErnIv30d
+0.007 SMA long  p=0.76 corr -0.04 orFcst20d_exErnIv30d — Ratio of orFcst20d / exErnIv30d
+
+=== RATIOS ===
+0.015 SMA long   p=0.49 corr -0.16 orFcstInf_exErnIv6m
+0.013 SMA medium p=0.49 corr -0.22 orHv20d_clsHv20d
+0.012 SMA long   p=0.58 corr -0.01 ivHvXernRatio1m_ivHvXernRatio
+0.011 SMA medium p=0.58 corr -0.21 orFcstInf_orIvXernInf
+0.011 SMA medium p=0.61 corr 0.21  orFcst20d_orHv20d
+0.011 SMA medium p=0.59 corr 0.21  orFcst20d_orHvXern20d
+0.011 SMA long   p=0.62 corr -0.01 orHv20d_orHv90d
+0.010 SMA long   p=0.67 corr -0.00 derivFcst_deriv
+0.010 SMA medium p=0.64 corr 0.10  clsHvXern5d_orHvXern5d
+0.009 SMA long   p=0.64 corr -0.10 orHv5d_clsHv5d
+0.009 SMA medium p=0.66 corr -0.01 orHv5d_orHv20d
+0.008 SMA long   p=0.70 corr -0.09 slopeFcst_slope
+0.008 SMA long   p=0.71 corr 0.00  ivEtfRatioAvg1m_ivEtfRatio
+0.007 SMA long   p=0.73 corr -0.08 orIvFcst20d_orIvXern20d
+0.007 SMA long   p=0.80 corr -0.04 etfSlopeRatio_etfSlopeRatioAvg1m
+
+=== ALL ===
+0.018 SMA medium p=0.79 corr -0.56 slopeFcstInf — slope forecast infinite
+0.017 SMA long p=0.51 corr -0.18 exErnIv90d — implied 90d interpolated IV ex-earnings
+0.017 SMA long p=0.71 corr -0.31 etfSlopeRatio — slope divided by ETF slope current
+0.016 SMA long p=0.49 corr 0.03 ivPctileEtf — percentile of current ETF orIvXern vs year range
+0.016 SMA long p=0.51 corr -0.20 exErnIv30d
+0.016 SMA long p=0.50 corr -0.14 exErnIv10d
+0.016 SMA long p=0.51 corr -0.20 orIvFcst20d — ORATS forecast of IV in 20 days, earnings taken out (built from ex-earnings HV, ex-earnings IV, IV-HV relationships, related ETF HV-IV relationships)
+0.016 SMA long p=0.51 corr -0.20 exErnIv60d
+0.016 SMA long p=0.51 corr -0.15 exErnIv6m
+0.015 SMA long p=0.47 corr 0.23 ivSpyRatio — orIvXern / SPY 30d ORATS IV
+0.015 SMA long p=0.75 corr -0.28 slope — best-fit regression through strike vols, tangent at 50 delta; change in IV per 10-delta increase in call delta
+0.015 SMA medium p=0.44 corr -0.10 volOfVol — annualized stdev of daily 1d ORATS intraday vol, one year
+0.015 SMA long p=0.52 corr -0.15 fexErn90_30 — forward ex-earnings vol from 90d/30d implied ex-earnings
+0.014 SMA medium p=0.50 corr -0.18 clsHvXern20d — 20d close-to-close HV ex-earnings
+0.014 SMA long p=0.55 corr -0.19 orFcst20d — ORATS 20d stat-vol forecast ex-earnings
+0.014 SMA long p=0.74 corr -0.01 slopepctile — one-year percentile for the slope
+0.014 SMA medium p=0.54 corr 0.15 beta1y — long-term price beta 365d
+0.014 SMA medium p=0.49 corr -0.31 borrow30 — implied hard-to-borrow rate at 30 DTE via put-call parity
+0.014 SMA long p=0.59 corr -0.22 orHv5d — 5d intraday HV
+0.014 SMA long p=0.59 corr -0.22 orHvXern5d
+0.013 SMA long p=0.56 corr -0.18 correlSpy1y — orIvXern correlation with SPY one year
+0.013 SMA long p=0.72 corr -0.35 slopeFcst — ORATS forecast of skew slope
+0.013 SMA long p=0.58 corr -0.13 clsHvXern5d
+0.013 SMA medium p=0.55 corr -0.20 orHvXern252d
+0.012 SMA long p=0.54 corr -0.58 fcstR2 — goodness of fit of 20d forecast to 20d future stat vol
+0.012 SMA long p=0.62 corr 0.19 fbfexErn180_90
+0.012 SMA medium p=0.60 corr -0.25 orHv20d
+0.012 SMA medium p=0.57 corr -0.25 orHvXern20d
+0.011 SMA medium p=0.56 corr -0.35 fcstR2Imp — fit of implied forecast vs actual implied in 20 days
+0.011 SMA long p=0.63 corr -0.04 ivPctile1y — percentile of current orIvXern vs year range
+0.011 SMA long p=0.61 corr -0.11 ffexErn90_30
+0.011 SMA long p=0.64 corr -0.15 orHv1d
+0.011 SMA medium p=0.61 corr 0.43 derivFcst — forecast derivative at 30d interpolated
+0.011 SMA short p=0.61 corr -0.30 orFcstInf — ORATS forecast of infinite IV
+0.011 SMA medium p=0.60 corr 0.12 confidence — weighted confidence from monthly IVs (option count + bid/ask width)
+0.011 SMA long p=0.65 corr 0.04 ivPctileSpy — percentile of orIvXern/SPY vs year range
+0.011 SMA long p=0.63 corr -0.15 mktWidthVolInf — market width in vol points at interpolated 2y
+0.010 SMA long p=0.60 corr -0.50 impliedR2 — fit of 30d IV to 20d future stat ex-earnings vol
+0.010 SMA long p=0.68 corr 0.05 correlSpy1m
+0.010 SMA medium p=0.66 corr 0.13 fbfexErn90_60
+0.010 SMA short p=0.63 corr -0.13 correlEtf1y — orIvXern corr with SPDR Sector ETF 30d IV, 1y
+0.010 SMA long p=0.69 corr 0.10 fbfexErn90_30
+0.010 SMA long p=0.69 corr 0.02 mktWidthVol — market width in vol points at interpolated 30d
+0.010 SMA long p=0.70 corr 0.10 beta1m — short-term price beta with SPY 30d
+0.009 SMA medium p=0.65 corr 0.22 ivHvXernRatio — orIvXern / orHvXern20d
+0.009 SMA long p=0.70 corr -0.20 clsHvXern90d
+0.009 SMA long p=0.60 corr -0.28 orHv90d
+0.009 SMA long p=0.61 corr -0.28 orHvXern90d
+0.009 SMA long p=0.30 corr -0.46 slopeInf — implied infinite slope (this is the indicator already in use on this strategy)
+0.009 SMA long p=0.57 corr 0.09 correlEtf1m — orIvXern corr with Best ETF 30d IV, 1 month
+0.009 SMA medium p=0.71 corr 0.02 ivPctile1m
+0.008 SMA long p=0.71 corr 0.05 volOfIvol — annualized stdev of ORATS ex-earnings 30d implied
+0.008 SMA medium p=0.71 corr 0.16 etfIvHvXernRatio — (orIvXern/orHvXern20d) / (ETF 30d implied/orHv20d)
+0.008 SMA short p=0.72 corr 0.45 deriv — curvature of monthly strikes at 30d interpolated
+0.007 SMA long p=0.74 corr -0.06 fbfexErn30_20
+0.000 SMA short p=- corr - rSlp30 — 30-day rolling slope measurement for intraday volatility analysis
+
+TAKEAWAY: the optimizer pre-computes, for every ORATS core indicator (and indicator ratios), the best SMA-smoothed signal's incremental avg %/day on the chosen strategy plus a p-value and correlation, i.e. a per-strategy feature-ranking table over ~60 single indicators + ~15 curated ratios, with a Single/Ratio builder toggle and free-text search.

@@ -15155,3 +15155,54 @@ statistics never imported as evidence (overlapping trades treated as
 independent — no HAC — anticonservative before selection). Experiment
 queue X1-X5/E1-E4 (all operator-run, zero trial charges, zero research-
 path vendor calls) ranked in the memo. All proposals; operator ratifies.
+
+### SESSION-27 addendum 15 — ORATS GRID MINING + OPTIMIZER/TRADE-IDEAS/PREVIEW-RUNS: three-wave exploration complete (2026-08-13 ~02:20 ET)
+
+OPERATOR DIRECTIVES (verbatim, three): grid mining "to perhaps inspire
+the loop quants"; "understand the optimizer... and trade ideas... find
+out how that can help"; "this page should help with backtest [custom]".
+Two workflows, nine agents (~1.03M tokens): five grid views + full
+vocabulary captured; public-docs methodology deep-dive; two pattern
+miners + governance gatekeeper; Trade Ideas + Optimizer menu captured;
+TWO LIVE PREVIEW RUNS on their custom backtester. Synthesis:
+memos/ORATS_GRID_AND_TOOLS_SYNTHESIS_2026-08-13.md; proposed standing
+rules: memos/EXTERNAL_SURFACE_PROTOCOL_2026-08-13.md; raw agent returns +
+all 18 page captures preserved beside them.
+
+HEADLINES: (1) GOVERNANCE VERDICT — charging the grid's own 1.65M-config
+search through our minbtl at SR*=1.0 demands 24.7 YEARS of data (> the
+lake): grid-top configs are structurally inadmissible as direct
+candidates; only no-trial feature derivations and mechanism-first
+re-derivations survive (five-stage admission pipeline drafted).
+(2) NINE CANDIDATES delivered under that discipline — three no-trial
+features (slope_pctile_1y derivation; SMA-state+RSI-14 bars columns;
+IVP-low confirmation feature), five mechanism-first edges (A1 low-IVP
+long-dated IC +25%PT; A2 momentum-conditioned PCS; A3 skew+IVP PCS;
+A4 moderate-IVP band — which EXTERNALLY CORROBORATES the
+GEN-ivstress-pcs-01 burial: IVP-HIGH short premium appears in ~0/100 of
+every top view; A5 +25%-of-credit exit-policy hypothesis for R1), one
+long-vol calendar candidate (B4, blocked_on_engine). Sharpe-ranked
+far-OTM condors DEMOTED as the canonical unpriced-tail trap.
+(3) METHODOLOGY COMPLETED — their p-value is a 3,000-run permutation
+test p<0.05; slippage ladder 75/66/56/53% by legs with exact formulas;
+$1/contract+$0.01/share (vs $0.01 in curated logs — documented
+discrepancy); worthless-expiry entry-cost-only; DAILY exit checks at the
+3:46pm marks (their stops gap like R1's will).
+(4) PREVIEW RUNS (X2 executed): SPY D50/D30 21DTE PCS daily-entry on
+THEIR engine — unmanaged Ann 1.73%/Sharpe 0.47/MaxDD 17.4%; with the
+naive 80% profit target 1.46%/0.38 — THE TARGET ALONE MADE IT WORSE on
+friendlier fills. Tempers the managed-rescue prior exactly as R1's draft
+warns; tests only the P-rule (no Wednesday exit, no conditioning) —
+R1 ratification input, never evidence.
+(5) OPTIMIZER = production P2 counterexample: ~75 indicators pre-scored
+per strategy (~450 effective trials) with zero family-wise correction;
+its own TLT demo's best overlay is p=0.30 WITH slippage. Feature map:
+1/3 of their menu already in our lake, 1/3 derivable, 1/3 blocks on an
+earnings-calendar ingest (one mirror unlocks ~20 rows + the audit's
+earnings-tail gap). Their forecast family is P2's job to build, not buy.
+(6) TRADE IDEAS ruling: backtest layer = grid-equivalent hypothesis
+surface (full-universe deflation); live-scan layer VOID for the fund
+(operator-never-hand-picks-trades).
+Operator menu (top: E2 intraday-vs-EOD exit-bias measurement) in the
+synthesis §7. Freeze intact; zero trials charged; zero research-path
+vendor calls; browser tab closed.

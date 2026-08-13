@@ -1,0 +1,14 @@
+Custom Backtester run #2 (managed, exit at 80% of max profit) — RESULT
+Row (My Backtests): Aug 12, 2026 10:05 PM | Title: SPY:ShortPutSpread | Subtitle: Dte:21,14,28,absDelta:0.5,0.4,0.6 | Ann. Return 1.46% | Sharpe 0.38
+Detail URL: https://dashboard.orats.com/backtesting/custom?id=14Vk3v661GYo6Ep1buQbuFMQETHQrrzzsj
+
+Wall clock: submitted 02:04:58 local, complete when checked at 02:08:21 -> ~2.5-3.5 min.
+
+Detail modal chips: Annual Return % (Overall) 1.46 | Sharpe Ratio 0.38 | Max Drawdown % 17.44 | DTE 21 | DTE Diff 0/0 | Strike Deltas 0.50 | 0.30 | Strike Width 2/– | Spread / Stock % None
+Graph ($100,000, non-compounded, 20%/trade, margin-based, commissions+dividends adjusted): Stock Return $342,746 vs Strategy Return $105,714, Jan 2007 - Aug 2026.
+
+COMPARISON vs run #1 (hold to expiration): the 80%-profit-target exit made things slightly WORSE on this population:
+  unmanaged: Ann. Return 1.73%, Sharpe 0.47, MaxDD 17.4, Strategy $106,772
+  managed80: Ann. Return 1.46%, Sharpe 0.38, MaxDD 17.44, Strategy $105,714
+(Both far under SPY buy-and-hold $342,746; note this is a DAILY-ENTRY overlapping-position backtest with $1/contract option commission, notional/average return accounting.)
+No tier/entitlement errors — both runs executed on this account.

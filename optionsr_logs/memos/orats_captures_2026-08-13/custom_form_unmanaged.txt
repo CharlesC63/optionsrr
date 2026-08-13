@@ -1,0 +1,32 @@
+ORATS Custom Backtester — AI-generated form, run #1 (unmanaged / hold to expiration)
+URL: https://dashboard.orats.com/backtesting/custom — data mode: End of Day (2007 to present, daily data); other mode: Intraday (Oct 2020 to present, 1-min data)
+
+AI prompt typed: 'SPY put credit spread, sell the 50 delta put and buy the 30 delta put, 21 DTE, enter daily, hold to expiration'
+(NOTE: browser type dropped chars so the box literally shows "...and bu the 30 delta put... hold to expiation" — the AI parsed it correctly anyway.)
+
+AI confirmation line (green check): "SPY short put spread (put credit spread): Sell the 50 delta put (Leg 1, higher strike) and buy the 30 delta put (Leg 2, lower strike). Target 21 DTE, enter daily, hold to expiration. ShortPutSpread leg order: Leg 1 = -1 PUT (higher strike/higher delta), Leg 2 = +1 PUT (lower strike/lower delta)."
+
+Populated: Symbols = SPY; Strategy = Short Put Spread [BULLISH badge].
+
+FULL FORM SECTIONS (End of Day custom backtester):
+1 Symbols & Strategy: Symbols (+Add, CSV upload advanced), Strategy dropdown
+2 DTE & Strikes: Days to Expiration (1w/2w/1m/3m/6m/1y chips; TARGET/MIN/MAX per leg -1 PUT / +1 PUT); Strike Selection — Absolute Delta (switch to Stock OTM %; +-5d nudge chips; TARGET/MIN/MAX per leg; RATIO per leg)
+3 Entry Parameters:
+  - General Settings: Start Date (Jan 03, 2007), End Date, Entry Days, Expiration Type (ALL/WEEKLY/MONTHLY), Stock Position (none/0), Return Type (notional/average), Commission (Option $ / Stock $), Signal Roll, Exit At Signal, Adjustment Max Count
+  - Spread Constraints: Spread Yield %, Spread Price, Spread Delta, Strike Diff % (each TARGET/MIN/MAX)
+  - Market & Pricing Filters: Market Width Ratio (MIN/MAX), CP Diff / Stock Price Ratio
+  - Per-Leg Option Constraints: Implied Bid Vol, Implied Ask Vol, Option Bid, Option Ask (MIN/MAX per leg)
+  - Re-Entry (per leg)
+  - Entry Date Triggers (Add Date Trigger), Entry Indicator Triggers (Add Indicator Trigger)
+  - Per-Leg Adjustment Settings (Leg 1 -1 PUT, Leg 2 +1 PUT)
+4 Exit Parameters:
+  - Exit Thresholds: Exit Profit/Loss % (MIN/MAX), Exit Hold Days, Exit DTE Days
+  - Exit Spread Constraints: Spread Delta / Abs Delta, Strike Diff %, Spread Price (MIN/MAX)
+  - Leg on Strike Trigger (Add Leg Trigger), Exit Date Triggers, Exit Indicator Triggers
+5 Leg Relationships: DTE Diff, Delta Total, Strike Width, Strike Width % (MIN/MAX, Legs 1 & 2)
+6 Hedge Parameters: Hedge Days, Hedge Delta Tolerance (MIN/MAX)
+
+Suggested example prompts shown ("Try:"): SPY long call calendar 60/30 DTE 0.30 delta exit 50% profit weekly; QQQ iron condor 30 DTE 0.20 delta wings exit 25% or 21 DTE; TSLA short put spread 45 DTE 0.30/0.10 exit 50% avoid earnings; AAPL long straddle 14 days before earnings; SPY long put spread calendar 90/30 DTE; IWM long put butterfly 30 DTE; SPY short call spread when RSI>70; SPY covered call 30 DTE monthly; QQQ long call 30 DTE 0.50 delta on golden cross.
+
+"My Backtests" table at bottom: columns Date Created | Backtest Info (Title/Subtitle/Notes) | Performance (Ann. Return, Sharpe); "Combine (0)"; currently "No backtests yet. Submit one using the form above."
+Bottom bar: Run backtest (full-width blue button).

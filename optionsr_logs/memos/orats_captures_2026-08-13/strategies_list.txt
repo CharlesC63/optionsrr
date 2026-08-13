@@ -1,0 +1,22 @@
+ORATS Browse Backtests — strategy dropdown options (transcribed from dropdown, 2026-08-13)
+Each entry shows strategy name and backtest count badge as displayed:
+
+Iron Butterfly      1.71m
+Iron Condor         1.65m
+Long Call           2.37m
+Long Call Calendar  4.18m
+Long Call Spread    2.22m
+Long Put            2.37m
+Long Put Calendar   4.18m
+Long Put Spread     2.22m
+Long Straddle       942k
+Short Call          1.36m
+Short Call Spread   1.27m
+Short Put           1.35m
+Short Put Spread    1.24m
+Short Straddle      403k
+Short Strangle      1.09m
+
+NOTE: There is no strategy literally named "Put Credit Spread". The closest
+short-premium put vertical is "Short Put Spread" (used for the requested
+put-credit-spread captures).

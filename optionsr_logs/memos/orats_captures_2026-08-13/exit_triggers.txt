@@ -1,0 +1,24 @@
+ORATS Browse Backtests — Exit Triggers dropdown, exact options (transcribed from open dropdown, 2026-08-13)
+
+The Exit Triggers filter opens a panel with TWO radio-button groups (filters on the
+backtest grid; default "0 selected", both groups defaulting to "All"):
+
+Stop Loss (radio group):
+  ( ) All      [selected by default]
+  ( ) None
+  ( ) -25%
+  ( ) -50%
+  ( ) -75%
+
+Profit Target (radio group):
+  ( ) All      [selected by default]
+  ( ) None
+  ( ) +25%
+  ( ) +50%
+  ( ) +75%
+  ( ) +100%
+  ( ) +150%
+  ( ) +300%
+
+These match the exit-trigger chips seen in grid rows (e.g. "-50% Stop Loss",
+"+25% Profit Target"); rows may carry one, both, or neither.

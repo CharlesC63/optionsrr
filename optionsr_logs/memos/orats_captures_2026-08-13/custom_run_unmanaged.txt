@@ -1,0 +1,14 @@
+Custom Backtester run #1 (unmanaged, hold to expiration) — RESULT
+Row (My Backtests): Aug 12, 2026 9:59 PM | Title: SPY:ShortPutSpread | Subtitle: Dte:21,14,28,absDelta:0.5,0.4,0.6 | Ann. Return 1.73% | Sharpe 0.47
+Detail URL: https://dashboard.orats.com/backtesting/custom?id=12jBMRSu4jxYyex1UVrvv3XfZ3PS2ZK86w (modal opened by clicking the title)
+
+Wall clock: submitted 01:58:56 local, status Running through polls, complete when checked at 02:03:19 -> roughly 3.5-4.5 min end-to-end for SPY daily-entry EOD backtest over Jan 2007 - Aug 2026.
+
+Detail modal (same layout as Trade Ideas backtest details):
+Header: SPY Short Put Spread; actions Find similar backtests | Optimize | Edit | Scan for options | Download | Save
+Chips: Annual Return % (Overall) 1.73 | Sharpe Ratio 0.47 | Max Drawdown % 17.4 | DTE 21 | DTE Diff 0/0 | Strike Deltas 0.50 | 0.30 | Strike Width 2/– | Spread / Stock % None
+Tabs: Graph | Performance Metrics | Monthly Returns | Trade Log
+Graph (Starting capital $100,000, non-compounded, 20% of capital per trade; "Returns are calculated using margin and are adjusted for commissions and dividends"):
+  Stock Return $342,746 vs Strategy Return $106,772, Jan 2007 -> Aug 2026 (strategy line nearly flat vs SPY buy-and-hold).
+
+Interpretation: the AI mapped the prompt to DTE target/min/max 21/14/28, absDelta leg1 0.50 (0.4-0.6 band), leg2 0.30, strike width min 2, DTE diff 0/0 — daily entries, held to expiration, no exit thresholds set.
