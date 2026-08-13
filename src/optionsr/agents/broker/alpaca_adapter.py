@@ -563,9 +563,16 @@ class _AlpacaHttpxGateway:
                 resp = await client.get(f"/options/snapshots/{symbol}", params=query)
                 resp.raise_for_status()
                 body = resp.json()
-                snapshots = body.get("snapshots", {}) if isinstance(body, dict) else {}
+                if not isinstance(body, dict):
+                    # Review adoption: a 200 with a non-dict body must not
+                    # silently truncate the chain mid-pagination.
+                    raise BrokerError(
+                        f"option chain page for {symbol} returned a non-dict body "
+                        f"({type(body).__name__}); refusing a truncated chain"
+                    )
+                snapshots = body.get("snapshots", {})
                 out.extend({"symbol": k, **v} for k, v in snapshots.items())
-                next_token = body.get("next_page_token") if isinstance(body, dict) else None
+                next_token = body.get("next_page_token")
                 if not next_token:
                     return out
                 page_token = str(next_token)
