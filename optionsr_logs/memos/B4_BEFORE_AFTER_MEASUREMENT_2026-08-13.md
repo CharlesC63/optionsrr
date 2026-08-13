@@ -1,0 +1,134 @@
+# B4 BEFORE/AFTER MEASUREMENT — the mid-fill convention, measured (2026-08-13)
+
+**Task:** R1 stage B4 (SESSION-27 add.18 B-queue; audit finding: sims filled
+sells at BID / buys at ASK — the full spread crossed — AND charged
+`CostModel.leg_cost`, which already includes `half_spread_dollars`, per leg:
+the spread was paid ~1.5x). B4 converts all seven Sleeve-A sims to the
+convention `config/costs.yaml` documents: **every leg fills at its own bid/ask
+MID; `leg_cost` (fees + half-spread) is charged on top.** This memo is the
+measured before/after for the PR record.
+
+**How measured (not inferred):** one harness
+(`b4_measurement/harness.py`) ran the seven sims over IDENTICAL hand-built
+fixture frames twice —
+
+- BEFORE: `PYTHONPATH=<main>/src`, main @ `e92ffdb` (docs-only ahead of the
+  branch fork point `6b7f095`; sims byte-identical to it) → `before.json`
+- AFTER: `PYTHONPATH=<worktree>/src`, `r1/b4-mid-fill-convention` @ `ae5ce32`
+  → `after.json`
+
+Both runs used `CostModel.from_yaml()` against byte-identical
+`config/costs.yaml` (sha256 `3cd35a87…f379` in both trees). Raw JSONs +
+harness + assembler preserved in `b4_measurement/`.
+
+**POPULATION (the cardinal rule):** every number below describes HAND-BUILT
+FIXTURE FRAMES chosen to exercise the convention arithmetic and its edge
+cases — the smoke-test five-strike chain plus targeted mutations. Nothing
+here estimates how OFTEN each case occurs in the lake. Lake-population
+effects (how many real events shift priced→skip, and the aggregate P&L
+delta) surface only when campaigns re-run — the first will be the ruled
+EDGE-13/15 managed re-runs post-R1.
+
+---
+
+## 1. Priced-in-both scenarios (per-event deltas, 1 contract)
+
+| scenario | entry pre | entry post | Δ entry | cost pre $ | cost post $ | Δ cost $ | net pre $ | net post $ | Δ net $ | note |
+|---|---|---|---|---|---|---|---|---|---|---|
+| call_credit_vertical_maxloss_S120 | 1.45 | 1.625 | +0.1750 | 4.0400 | 4.0403 | +0.0003 | -359.04 | -341.54 | +17.50 |  |
+| call_credit_vertical_otm_S100 | 1.45 | 1.625 | +0.1750 | 4.0400 | 4.0403 | +0.0003 | 140.96 | 158.46 | +17.50 |  |
+| debit_vertical_exit_mtm | 2.20 | 2.00 | -0.2000 | 8.0916 | 8.0923 | +0.0007 | 51.91 | 101.91 | +50.00 |  |
+| debit_vertical_hold_itm_S110 | 2.20 | 2.00 | -0.2000 | 4.0400 | 4.0403 | +0.0003 | 275.96 | 295.96 | +20.00 |  |
+| debit_vertical_hold_otm_S95 | 2.20 | 2.00 | -0.2000 | 4.0400 | 4.0403 | +0.0003 | -224.04 | -204.04 | +20.00 |  |
+| iron_condor_call_breach_S120 | 1.63 | 1.835 | +0.2050 | 7.1930 | 7.2033 | +0.0103 | -344.19 | -323.70 | +20.49 |  |
+| iron_condor_inside_S100 | 1.63 | 1.835 | +0.2050 | 7.1930 | 7.2033 | +0.0103 | 155.81 | 176.30 | +20.49 |  |
+| iron_condor_put_breach_S85 | 1.63 | 1.835 | +0.2050 | 7.1930 | 7.2033 | +0.0103 | -344.19 | -323.70 | +20.49 |  |
+| long_call_itm_S120 | 3.00 | 2.90 | -0.1000 | 1.9900 | 1.9900 | +0.0000 | 1198.01 | 1208.01 | +10.00 |  |
+| long_call_otm_S100 | 3.00 | 2.90 | -0.1000 | 1.9900 | 1.9900 | +0.0000 | -301.99 | -291.99 | +10.00 |  |
+| long_put_itm_S80 | 0.34 | 0.32 | -0.0200 | 1.6800 | 1.6600 | -0.0200 | 1464.32 | 1466.34 | +2.02 |  |
+| long_put_otm_S100 | 0.34 | 0.32 | -0.0200 | 1.6800 | 1.6600 | -0.0200 | -35.68 | -33.66 | +2.02 |  |
+| put_credit_vertical_maxgain_S100 | 0.18 | 0.21 | +0.0300 | 3.1530 | 3.1631 | +0.0101 | 14.85 | 17.84 | +2.99 |  |
+| put_credit_vertical_maxloss_S85 | 0.18 | 0.21 | +0.0300 | 3.1530 | 3.1631 | +0.0101 | -485.15 | -482.16 | +2.99 |  |
+| put_debit_vertical_maxgain_S80 | 0.24 | 0.21 | -0.0300 | 3.1725 | 3.1625 | -0.0100 | 472.83 | 475.84 | +3.01 |  |
+| put_debit_vertical_maxloss_S100 | 0.24 | 0.21 | -0.0300 | 3.1725 | 3.1625 | -0.0100 | -27.17 | -24.16 | +3.01 |  |
+| EDGE_dv_exit_one_sided | 2.20 | 2.00 | -0.2000 | 8.0916 | 4.0403 | -4.0514 | 51.91 | 195.96 | +144.05 | settle mtm_chain→intrinsic_exit |
+
+**Delta arithmetic verifies exactly.** In every priced scenario the entry
+delta equals the sum of the entered legs' quoted half-spreads, signed by
+structure (credits richer, debits cheaper): CCV +0.175 = 0.100(K105) +
+0.075(K110); condor +0.205 = 0.010(P95) + 0.100(C105) + 0.010(P90) +
+0.075(C110); PCV +0.03 = 0.020(P95) + 0.010(P90); DV −0.20 = 0.100(C100) +
+0.100(C105); LC −0.10; LP −0.02; PDV −0.03. That is the un-double-counted
+half-spread — `leg_cost` still charges the CONFIG half-spread on top, once,
+as documented. Net P&L per event improves by (|Δ entry| × 100) ∓ Δ cost in
+EVERY scenario, gain and loss branches symmetrically — the convention change
+shifts the level, not the shape.
+
+**Δ cost is basis-points noise, not the fix.** Only the price-dependent
+cost components move (SEC §31 notional fee on sells, the commission cap):
+≤ $0.0103 across all scenarios. The economic fix is in the fill price, by
+design.
+
+**The exit crossing too:** `debit_vertical_exit_mtm` gains +$50.00 =
++$20.00 entry (debit 2.20→2.00) + $30.00 exit (mtm value clip(long−short):
+bid/ask 7.00−4.20 = 2.80 → mids 7.15−4.05 = 3.10). This is the seam R1's
+managed exits will price through.
+
+## 2. Population / taxonomy shifts (the edge battery)
+
+| scenario | transition | detail |
+|---|---|---|
+| EDGE_pcv_zero_ask_long_wing | PRICED → SKIP | pre-B4 `_require_quote` allows 0: the long put wing priced as FREE, credit 0.30, net +$26.97 fantasy; B4 skips `missing_quote_side` |
+| EDGE_ic_zero_ask_put_wing | PRICED → SKIP | same defect in the condor's own validation (`v < 0` allowed 0): wing free, credit 1.75, net +$167.93 fantasy; B4 skips `missing_quote_side` |
+| EDGE_pcv_crossed_short_leg | PRICED → SKIP | pre-B4 sold at the crossed 0.40 bid (ask 0.30), net +$24.75; B4 skips `crossed_quote` |
+| EDGE_lc_negative_ask | SKIP → SKIP | reason label only: `missing_quote` → `missing_quote_side` |
+| EDGE_dv_exit_one_sided | PRICED → PRICED | exit chain missing the short leg's bid: pre-B4 marked `mtm_chain` off long-bid/short-ask; B4's both-sides requirement routes the TOLERANT intrinsic fallback (`intrinsic_exit`) — preserved by design |
+
+Three honest-direction consequences worth naming:
+
+1. **Two classes of fantasy pricing END.** A zero/absent quote side and a
+   crossed market both priced silently pre-B4 (the zero-ask case priced a
+   long leg as literally free money, inflating credits). The R5 liquidity
+   gate does NOT catch either (bid>0 passes; rel_spread goes negative), so
+   B4's both-sides validation is the only guard. Both now skip loudly.
+2. **The one-sided-EXIT case gets MORE tolerant, not less:** it falls back
+   to intrinsic (the pre-existing DV convention) rather than dying — but
+   note the intrinsic fallback charges NO exit transaction cost (Δ cost
+   −4.05 in the table: the pre-B4 path charged an mtm exit crossing, the
+   fallback charges entry legs only). That is the pre-existing fallback
+   convention, unchanged by B4 — flagged as an input to R1's exit-pricing
+   design, where exits become first-class.
+3. **Skip-frequency is unknown until re-run.** How much of the lake's
+   trigger population shifts priced→skip is NOT measurable on fixtures;
+   the EDGE-13/15 managed re-runs will carry the first honest count in
+   their sim-skip attrition tables (the EDGE-15 artifact pattern).
+
+## 3. Defect the measurement caught (fixed in `ae5ce32`)
+
+The AFTER run's condor edge case skipped with reason **`internal_error`**:
+`IronCondorSimSkip` predates and does NOT subclass `OptionSimSkip`, so
+`mid_fill_price`'s bare base-class raise fell through the condor loop's
+structured catch into the generic handler — fail-closed (the event still
+skipped) but taxonomy-polluting. Fix: `mid_fill_price` carries the same
+`skip_exc` seam as `r5_leg_liquidity_gate`; the condor passes its own class
+at all eight call sites. Failing-first
+(`TestCondorSkipTaxonomy` red on `internal_error` → green on
+`missing_quote_side`); measurement re-run confirms the structured reason.
+This is the measurement earning its place in the ceremony: 155/155 green had
+not caught it.
+
+## 4. Hygiene verification vs origin/main
+
+Sleeves-tree ruff findings: worktree 25 == main 25 (the handoff's
+"pre-existing docstring unicode-minus debt" plus N806/N803/N818 naming in
+untouched lines — DEFERRED explicitly, not B4's to sweep). B4 itself had
+introduced 5 findings, all fixed in `ae5ce32`: 4 orphaned `_require_quote`
+imports (F401) + 1 unicode minus in the new test docstring. Sleeve-A battery
+156/156 (155 carried + the new taxonomy pin).
+
+## 5. Reproduce
+
+```
+PYTHONPATH=<tree>/src .venv/bin/python optionsr_logs/memos/b4_measurement/harness.py > out.json
+.venv/bin/python optionsr_logs/memos/b4_measurement/assemble.py   # reads before.json/after.json beside it
+```

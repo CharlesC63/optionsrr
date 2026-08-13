@@ -1,0 +1,453 @@
+{
+ "optionsr_file": "/Users/charleslyding/Documents/Projects/optionsrr/src/optionsr/__init__.py",
+ "scenarios": {
+  "EDGE_dv_exit_one_sided": {
+   "description": "exit chain short leg callBid=NaN: pre-B4 the exit crossing read only long_bid/short_ask -> mtm_chain anyway; B4 requires both sides on both legs -> tolerant intrinsic fallback (settle_mode shifts).",
+   "pnl": [
+    {
+     "cost_dollars": 8.091624,
+     "dte": 41,
+     "entry_debit": 2.2,
+     "exit_date": "2024-01-20 00:00:00",
+     "exit_value": 2.8,
+     "expiry": "2024-02-12 00:00:00",
+     "long_K": 100.0,
+     "net_pnl": 51.90837599999996,
+     "pnl_dollars": 59.999999999999964,
+     "ret_on_debit": 0.23594716363636342,
+     "settle_mode": "mtm_chain",
+     "settlement_underlying": null,
+     "short_K": 105.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00",
+     "width": 5.0
+    }
+   ],
+   "skips": []
+  },
+  "EDGE_ic_zero_ask_put_wing": {
+   "description": "condor with putAsk(90)=0.0: pre-B4 validation allows v=0 -> the long put wing priced as FREE (credit inflated); B4 skips missing_quote_side.",
+   "pnl": [
+    {
+     "cost_dollars": 7.072998,
+     "dte": 41,
+     "entry_credit": 1.7499999999999996,
+     "expiry": "2024-02-12 00:00:00",
+     "long_call_K": 110.0,
+     "long_put_K": 90.0,
+     "net_pnl": 167.92700199999993,
+     "pnl_dollars": 174.99999999999994,
+     "pnl_pct_credit": 1.0,
+     "settlement": 100.0,
+     "short_call_K": 105.0,
+     "short_put_K": 95.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "EDGE_lc_negative_ask": {
+   "description": "callAsk(105)=-1.0 (negative print; slips past R5 spread arithmetic): skip in BOTH conventions \u2014 the reason label shifts missing_quote -> missing_quote_side.",
+   "pnl": [],
+   "skips": [
+    {
+     "detail": "long_call.callAskPrice=-1.0",
+     "reason": "missing_quote",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ]
+  },
+  "EDGE_pcv_crossed_short_leg": {
+   "description": "putBid(95)=0.40 > putAsk(95)=0.30 (crossed; R5 passes: rel_spread negative). Pre-B4 fills the sell at the crossed 0.40 bid; B4 skips crossed_quote.",
+   "pnl": [
+    {
+     "cost_dollars": 3.2533019999999997,
+     "dte": 41,
+     "entry_credit_or_debit": 0.28,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": true,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"sell\", \"strike\": 95.0, \"price\": 0.4}, {\"type\": \"P\", \"side\": \"buy\", \"strike\": 90.0, \"price\": 0.12}]",
+     "net_pnl": 24.746698000000002,
+     "pnl_dollars": 28.000000000000004,
+     "pnl_pct": 0.8838106428571428,
+     "settlement_underlying": 100.0,
+     "structure": "put_credit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "EDGE_pcv_zero_ask_long_wing": {
+   "description": "putAsk(90)=0.0 (zero-ask long leg; R5 passes: bid>0, rel_spread<0). Pre-B4 _require_quote allows 0 -> the long leg priced as FREE and the credit inflated; B4 skips missing_quote_side.",
+   "pnl": [
+    {
+     "cost_dollars": 3.033024,
+     "dte": 41,
+     "entry_credit_or_debit": 0.3,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": true,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"sell\", \"strike\": 95.0, \"price\": 0.3}, {\"type\": \"P\", \"side\": \"buy\", \"strike\": 90.0, \"price\": 0.0}]",
+     "net_pnl": 26.966976,
+     "pnl_dollars": 30.0,
+     "pnl_pct": 0.8988992,
+     "settlement_underlying": 100.0,
+     "structure": "put_credit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "call_credit_vertical_maxloss_S120": {
+   "description": "standard chain, settlement spot 120.0",
+   "pnl": [
+    {
+     "cost_dollars": 4.039974,
+     "dte": 41,
+     "entry_credit_or_debit": 1.4499999999999997,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": true,
+     "legs_json": "[{\"type\": \"C\", \"side\": \"sell\", \"strike\": 105.0, \"price\": 2.8}, {\"type\": \"C\", \"side\": \"buy\", \"strike\": 110.0, \"price\": 1.35}]",
+     "net_pnl": -359.039974,
+     "pnl_dollars": -355.0,
+     "pnl_pct": -2.476137751724138,
+     "settlement_underlying": 120.0,
+     "structure": "call_credit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "call_credit_vertical_otm_S100": {
+   "description": "standard chain, settlement spot 100.0",
+   "pnl": [
+    {
+     "cost_dollars": 4.039974,
+     "dte": 41,
+     "entry_credit_or_debit": 1.4499999999999997,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": true,
+     "legs_json": "[{\"type\": \"C\", \"side\": \"sell\", \"strike\": 105.0, \"price\": 2.8}, {\"type\": \"C\", \"side\": \"buy\", \"strike\": 110.0, \"price\": 1.35}]",
+     "net_pnl": 140.96002599999997,
+     "pnl_dollars": 144.99999999999997,
+     "pnl_pct": 0.9721381103448276,
+     "settlement_underlying": 100.0,
+     "structure": "call_credit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "debit_vertical_exit_mtm": {
+   "description": "exit_date 2024-01-20 with a two-sided exit chain -> the mtm_chain exit crossing",
+   "pnl": [
+    {
+     "cost_dollars": 8.091624,
+     "dte": 41,
+     "entry_debit": 2.2,
+     "exit_date": "2024-01-20 00:00:00",
+     "exit_value": 2.8,
+     "expiry": "2024-02-12 00:00:00",
+     "long_K": 100.0,
+     "net_pnl": 51.90837599999996,
+     "pnl_dollars": 59.999999999999964,
+     "ret_on_debit": 0.23594716363636342,
+     "settle_mode": "mtm_chain",
+     "settlement_underlying": null,
+     "short_K": 105.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00",
+     "width": 5.0
+    }
+   ],
+   "skips": []
+  },
+  "debit_vertical_hold_itm_S110": {
+   "description": "no exit_date -> intrinsic at expiry, S=110",
+   "pnl": [
+    {
+     "cost_dollars": 4.039974,
+     "dte": 41,
+     "entry_debit": 2.2,
+     "exit_date": "2024-02-12 00:00:00",
+     "exit_value": 5.0,
+     "expiry": "2024-02-12 00:00:00",
+     "long_K": 100.0,
+     "net_pnl": 275.960026,
+     "pnl_dollars": 280.0,
+     "ret_on_debit": 1.2543637545454545,
+     "settle_mode": "intrinsic_expiry",
+     "settlement_underlying": 110.0,
+     "short_K": 105.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00",
+     "width": 5.0
+    }
+   ],
+   "skips": []
+  },
+  "debit_vertical_hold_otm_S95": {
+   "description": "no exit_date -> intrinsic at expiry, S=95",
+   "pnl": [
+    {
+     "cost_dollars": 4.039974,
+     "dte": 41,
+     "entry_debit": 2.2,
+     "exit_date": "2024-02-12 00:00:00",
+     "exit_value": 0.0,
+     "expiry": "2024-02-12 00:00:00",
+     "long_K": 100.0,
+     "net_pnl": -224.03997400000003,
+     "pnl_dollars": -220.00000000000003,
+     "ret_on_debit": -1.0183635181818183,
+     "settle_mode": "intrinsic_expiry",
+     "settlement_underlying": 95.0,
+     "short_K": 105.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00",
+     "width": 5.0
+    }
+   ],
+   "skips": []
+  },
+  "iron_condor_call_breach_S120": {
+   "description": "standard chain, settlement spot 120.0",
+   "pnl": [
+    {
+     "cost_dollars": 7.192998,
+     "dte": 41,
+     "entry_credit": 1.6299999999999994,
+     "expiry": "2024-02-12 00:00:00",
+     "long_call_K": 110.0,
+     "long_put_K": 90.0,
+     "net_pnl": -344.1929980000001,
+     "pnl_dollars": -337.0000000000001,
+     "pnl_pct_credit": -2.0674846625766885,
+     "settlement": 120.0,
+     "short_call_K": 105.0,
+     "short_put_K": 95.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "iron_condor_inside_S100": {
+   "description": "standard chain, settlement spot 100.0",
+   "pnl": [
+    {
+     "cost_dollars": 7.192998,
+     "dte": 41,
+     "entry_credit": 1.6299999999999994,
+     "expiry": "2024-02-12 00:00:00",
+     "long_call_K": 110.0,
+     "long_put_K": 90.0,
+     "net_pnl": 155.80700199999995,
+     "pnl_dollars": 162.99999999999994,
+     "pnl_pct_credit": 1.0,
+     "settlement": 100.0,
+     "short_call_K": 105.0,
+     "short_put_K": 95.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "iron_condor_put_breach_S85": {
+   "description": "standard chain, settlement spot 85.0",
+   "pnl": [
+    {
+     "cost_dollars": 7.192998,
+     "dte": 41,
+     "entry_credit": 1.6299999999999994,
+     "expiry": "2024-02-12 00:00:00",
+     "long_call_K": 110.0,
+     "long_put_K": 90.0,
+     "net_pnl": -344.1929980000001,
+     "pnl_dollars": -337.0000000000001,
+     "pnl_pct_credit": -2.0674846625766885,
+     "settlement": 85.0,
+     "short_call_K": 105.0,
+     "short_put_K": 95.0,
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "long_call_itm_S120": {
+   "description": "standard chain, settlement spot 120.0",
+   "pnl": [
+    {
+     "cost_dollars": 1.99,
+     "dte": 41,
+     "entry_credit_or_debit": 3.0,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": false,
+     "legs_json": "[{\"type\": \"C\", \"side\": \"buy\", \"strike\": 105.0, \"price\": 3.0}]",
+     "net_pnl": 1198.01,
+     "pnl_dollars": 1200.0,
+     "pnl_pct": 3.9933666666666667,
+     "settlement_underlying": 120.0,
+     "structure": "long_call",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "long_call_otm_S100": {
+   "description": "standard chain, settlement spot 100.0",
+   "pnl": [
+    {
+     "cost_dollars": 1.99,
+     "dte": 41,
+     "entry_credit_or_debit": 3.0,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": false,
+     "legs_json": "[{\"type\": \"C\", \"side\": \"buy\", \"strike\": 105.0, \"price\": 3.0}]",
+     "net_pnl": -301.99,
+     "pnl_dollars": -300.0,
+     "pnl_pct": -1.0066333333333333,
+     "settlement_underlying": 100.0,
+     "structure": "long_call",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "long_put_itm_S80": {
+   "description": "standard chain, settlement spot 80.0",
+   "pnl": [
+    {
+     "cost_dollars": 1.6800000000000002,
+     "dte": 41,
+     "entry_credit_or_debit": 0.34,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": false,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"buy\", \"strike\": 95.0, \"price\": 0.34}]",
+     "net_pnl": 1464.32,
+     "pnl_dollars": 1466.0,
+     "pnl_pct": 43.06823529411764,
+     "settlement_underlying": 80.0,
+     "structure": "long_put",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "long_put_otm_S100": {
+   "description": "standard chain, settlement spot 100.0",
+   "pnl": [
+    {
+     "cost_dollars": 1.6800000000000002,
+     "dte": 41,
+     "entry_credit_or_debit": 0.34,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": false,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"buy\", \"strike\": 95.0, \"price\": 0.34}]",
+     "net_pnl": -35.68,
+     "pnl_dollars": -34.0,
+     "pnl_pct": -1.0494117647058823,
+     "settlement_underlying": 100.0,
+     "structure": "long_put",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "put_credit_vertical_maxgain_S100": {
+   "description": "standard chain, settlement spot 100.0",
+   "pnl": [
+    {
+     "cost_dollars": 3.1530240000000003,
+     "dte": 41,
+     "entry_credit_or_debit": 0.18,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": true,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"sell\", \"strike\": 95.0, \"price\": 0.3}, {\"type\": \"P\", \"side\": \"buy\", \"strike\": 90.0, \"price\": 0.12}]",
+     "net_pnl": 14.846976,
+     "pnl_dollars": 18.0,
+     "pnl_pct": 0.824832,
+     "settlement_underlying": 100.0,
+     "structure": "put_credit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "put_credit_vertical_maxloss_S85": {
+   "description": "standard chain, settlement spot 85.0",
+   "pnl": [
+    {
+     "cost_dollars": 3.1530240000000003,
+     "dte": 41,
+     "entry_credit_or_debit": 0.18,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": true,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"sell\", \"strike\": 95.0, \"price\": 0.3}, {\"type\": \"P\", \"side\": \"buy\", \"strike\": 90.0, \"price\": 0.12}]",
+     "net_pnl": -485.153024,
+     "pnl_dollars": -482.0,
+     "pnl_pct": -26.952945777777778,
+     "settlement_underlying": 85.0,
+     "structure": "put_credit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "put_debit_vertical_maxgain_S80": {
+   "description": "standard chain, settlement spot 80.0",
+   "pnl": [
+    {
+     "cost_dollars": 3.1724680000000003,
+     "dte": 41,
+     "entry_credit_or_debit": 0.24000000000000002,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": false,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"buy\", \"strike\": 95.0, \"price\": 0.34}, {\"type\": \"P\", \"side\": \"sell\", \"strike\": 90.0, \"price\": 0.1}]",
+     "net_pnl": 472.827532,
+     "pnl_dollars": 476.0,
+     "pnl_pct": 19.701147166666665,
+     "settlement_underlying": 80.0,
+     "structure": "put_debit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  },
+  "put_debit_vertical_maxloss_S100": {
+   "description": "standard chain, settlement spot 100.0",
+   "pnl": [
+    {
+     "cost_dollars": 3.1724680000000003,
+     "dte": 41,
+     "entry_credit_or_debit": 0.24000000000000002,
+     "expiry": "2024-02-12 00:00:00",
+     "is_credit": false,
+     "legs_json": "[{\"type\": \"P\", \"side\": \"buy\", \"strike\": 95.0, \"price\": 0.34}, {\"type\": \"P\", \"side\": \"sell\", \"strike\": 90.0, \"price\": 0.1}]",
+     "net_pnl": -27.172468000000002,
+     "pnl_dollars": -24.000000000000004,
+     "pnl_pct": -1.1321861666666666,
+     "settlement_underlying": 100.0,
+     "structure": "put_debit_vertical",
+     "ticker": "SPY",
+     "trade_date": "2024-01-02 00:00:00"
+    }
+   ],
+   "skips": []
+  }
+ }
+}
