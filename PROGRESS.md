@@ -15256,3 +15256,33 @@ runs to the 2026-09-11 expiry (the staged canary superseded the old
 re-enable is part of the operator's canary-cadence ruling. Migration
 Phase 3 gate: the fund is now IN A POSITION — flat-and-reconciled
 before any cutover.
+
+### SESSION-27 addendum 17 — FEEDBACK SEED BUILT: the first TCA artifact (D5 rung 5 OPEN) (2026-08-13 ~13:35 ET)
+
+Task #11 delivered same-day as the fill, full ceremony: worktree
+feat/feedback-seed-tca, failing-first (import-red), DUAL FIX review that
+earned its tokens FOUR TIMES (debit slippage sign INVERTED in the
+original — the branch was unnecessary, arrival_net_mid − realized_net is
+correct both directions; cumulative partial-fill rows would have
+triple-counted; the __package__ sentinel would have been mis-signed as a
+phantom buy; partial arrival coverage silently fabricated net slippage),
+independent verifier that confirmed all four closed AND caught three
+residuals (render crash on zero-arrival orders; sentinel-recency by
+fill_seq; spec-ratio spread count — a 2x3 package is ONE spread), all
+fixed. 15 hermetic tests off the REAL first-fill numbers; broker suite
+472 passed; §A6 sole-writer guard enforced mode=ro (a guard I learned
+exists by tripping it). Merged 7668574.
+
+THE FIRST TCA ARTIFACT (optionsr_logs/runtime/tca/tca_2026-08-13.md,
+population alpaca_paper_sim, n=1): NET credit — arrival net-mid 0.165 →
+realized 0.15, at limit, net slippage $1.50/spread (0.75x of the net
+half-spread); submit→fill 23.854 ms (sim fills marketable limits
+instantly); arrival snapshot 632 ms pre-submit. FIRST-CONTACT FACT of
+record: BOTH legs printed OUTSIDE their own arrival markets (short sold
+722P below its bid, long bought 717P below its bid) while the NET
+honored the limit exactly — mleg per-leg prices are venue
+NET-ALLOCATIONS, decomposition only; NET is the execution-quality fact.
+This vocabulary lesson binds R1's exit-pricing conventions and any
+future leg-level cost calibration. Rung 5 is now a standing channel:
+every future fill lands in this report; realized-vs-costs.yaml
+comparison rides the artifact unjudged (operator calibrates).
