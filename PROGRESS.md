@@ -15572,3 +15572,45 @@ rules per the ratified add.18 design — the last stage before the
 EDGE-13/15 managed re-runs; B1+B5 land before any managed verdict is
 READ). The managed re-runs' preregs will now commit the ruled windows,
 the full priced object, and the hashed exit policy BEFORE dispatch.
+
+### SESSION-28 addendum 5 — R1 CORE OPENED: the managed-exit engine (stage 1) built and pushed (2026-08-13 ~20:45 ET)
+
+The R1 core build is OPEN on r1/core-managed-exits (worktree
+.claude/worktrees/r1-core; stage 1 at c15a8c3, PUSHED — survives
+cutover). The ratified design (R1_MANAGED_EXIT_PRICING_DESIGN as amended
+by add.18 §2) governs; every exit value transcribes an operator ruling
+with citation. STAGE 1 (failing-first, 13 red → green):
+
+- src/optionsr/sleeves/_common/managed_exit.py — the P/T/S engine.
+  ProfitTargetRule is SIGNED (the add.14 stop-loss+target correction);
+  ExitAtDteRule is calendar-DTE (2 = the ruled Wednesday translation);
+  AtrTargetRule anchors on the ENTRY-DAY Wilder ATR from the audited
+  clean-room primitive (single ATR source, same as the sleeve);
+  EmaCrossStopRule is the ruled PRIMARY (state-based 8x21 stack-break);
+  EmaCloseStopRule the ruled 2-closes SENSITIVITY. Policies = ordered
+  rules with INTEGER-LOT tranches at reference size (3-lot makes the
+  squeeze_ultra thirds literal); first-eligible-per-day fires; fired
+  rules never re-fire; the remainder settles at expiry intrinsic.
+- Marking honesty as ratified: EOD marks only (PRICED-AT-EOD-MARKS
+  disclosure on every result); exits at the B4 mid convention + exit
+  leg_cost with closing sides reversed; unmarked days cannot
+  false-trigger P; fire-day-unmarked DEFERS to the next marked day
+  (deferral_days counted per tranche); unmarked-through-expiry and
+  missing settlement prints CENSOR into their own population buckets
+  (R-8 inheritance).
+- config/exit_policies.yaml — the add.18 §2 policy transcriptions with
+  per-value citations (weekly_wires 80%PT + Exit-at-2-DTE + full exit;
+  squeeze_ultra ATR(14) +1.5x/+2.5x thirds @ 3-lot + 8x21 cross-stop;
+  the 2-closes sensitivity policy for the report-only leg). D6.1: the
+  operator set every number at the sitting; the session transcribed.
+
+Suites: engine 13/13; full sleeves tree 448 passed; ruff clean. NEXT
+(same branch, before the ceremony): STAGE 2 — runner integration
+(policy resolution from config; the managed pricing path producing the
+NEW net_managed series; the unmanaged path golden-pinned
+byte-identical; bars access wiring; PRICED-AT-EOD-MARKS +
+deferral/censoring population lines into artifact and memo via B3's
+plumbing; the sensitivity leg priced report-only, no extra trial). Then
+the standing ceremony (dual adversarial review + independent verifier)
+over the whole branch, merge, and the B1+B5 items before any managed
+verdict is READ.
