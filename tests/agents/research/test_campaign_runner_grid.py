@@ -150,6 +150,8 @@ _BARE_THRESHOLD_PIN = (
 # "feature_snapshot" block (the at-trigger feature values; lake datasets
 # carry the trigger column only). Delta verified additive-only at re-pin:
 # every pre-existing key byte-identical, gate-input result pin untouched.
+# Amended once more in the B3 review round: feature_snapshot gained the
+# additive "population" honesty note (delta additive-only, re-verified).
 # Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "attrition": [
@@ -215,6 +217,7 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
     "columns": [
       "iv_pctile_1y"
     ],
+    "population": "deduped (ticker, trade_date) union of the campaign's trigger frames (all grid cells); a superset of any single cell's priced events",
     "ticker": [
       "SPY",
       "SPY",

@@ -259,6 +259,60 @@ def test_feature_snapshot_system_path_captures_all_feature_columns(tmp_path: Pat
     assert len(snap["values"]["trend_qual"]) == len(snap["ticker"]) == 3
 
 
+# --- the merge-collision regression (dual-review MAJOR, fixed) ----------------
+
+
+def test_colliding_feature_column_names_cannot_corrupt_the_series(tmp_path: Path) -> None:
+    """A system score frame with columns named net_pnl / exit_date /
+    settle_mode / exit_reason must NOT crash the campaign or corrupt the
+    persisted exit record: _series merges only the bookkeeping columns; the
+    full frame feeds the feature snapshot alone (review reproduction: pandas
+    suffix collisions crashed on net_pnl and silently nulled exit_times)."""
+
+    def _colliding_loader(
+        ticker: str, dataset: str, *, start: dt.date, end: dt.date
+    ) -> pd.DataFrame:
+        rows = [("2023-02-01", 72.0), ("2023-03-01", 80.0), ("2023-08-01", 75.0)]
+        return pd.DataFrame(
+            {
+                "trade_date": [r[0] for r in rows],
+                "system_score": [r[1] for r in rows],
+                "net_pnl": [999.0] * 3,
+                "exit_date": ["2099-01-01"] * 3,
+                "settle_mode": ["FEATURE_NOT_A_DISPOSITION"] * 3,
+                "exit_reason": ["FEATVAL"] * 3,
+            }
+        )
+
+    runner = _make_runner(tmp_path, system_loader=_colliding_loader, ic_sim=_sim_with_exits)
+    result = runner.run(
+        _hyp(
+            dataset="system:weekly_wires",
+            trigger_column="system_score",
+            universe=("SPY",),
+            threshold=70.0,
+        ),
+        regime_conditioning=False,
+    )
+    assert result.status == "ok"  # net_pnl collision no longer crashes
+    block = _artifact(result.artifact_uri)["per_trial"]["discovery"]
+    # The SIM's dispositions and exits survive; the feature values do not
+    # masquerade as them.
+    assert set(block["exit_reasons"]) <= {"mtm_chain", "intrinsic_exit"}
+    assert not any(t is None for t in block["exit_times"])
+    assert "2099-01-01" not in str(block["exit_times"])
+    # The colliding names still land where they belong: the feature snapshot.
+    snap = _artifact(result.artifact_uri)["feature_snapshot"]
+    assert "net_pnl" in snap["columns"] and snap["values"]["net_pnl"][0] == 999.0
+
+
+def test_feature_snapshot_carries_its_population_note(tmp_path: Path) -> None:
+    runner = _make_runner(tmp_path)
+    result = runner.run(_hyp(), regime_conditioning=False)
+    snap = _artifact(result.artifact_uri)["feature_snapshot"]
+    assert "population" in snap and "union" in snap["population"]
+
+
 # --- grid path ----------------------------------------------------------------
 
 

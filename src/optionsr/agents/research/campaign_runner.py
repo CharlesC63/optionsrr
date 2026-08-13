@@ -257,6 +257,16 @@ def _feature_snapshot_block(trigger_frames: list[Any]) -> dict[str, Any] | None:
         return float(v) if isinstance(v, int | float) else str(v)
 
     return {
+        # Population honesty (review finding): this block's rows are the
+        # deduped (ticker, trade_date) UNION of the campaign's trigger
+        # frames — for a grid, all cells' trigger sets — a SUPERSET of any
+        # one cell's priced events (rows below the gate cell's threshold
+        # are included, and priced-stage skips are not subtracted).
+        "population": (
+            "deduped (ticker, trade_date) union of the campaign's trigger "
+            "frames (all grid cells); a superset of any single cell's "
+            "priced events"
+        ),
         "columns": columns,
         "ticker": [str(t) for t in merged["ticker"]],
         "trade_date": [d.isoformat() for d in merged["trade_date"]],
@@ -1746,9 +1756,18 @@ class EdgeCampaignRunner:
             return ([], [], [], [], [], [])
         priced = pnl_df.copy()
         priced["trade_date"] = pd.to_datetime(priced["trade_date"]).dt.date
-        merged = priced.merge(triggers, on=["ticker", "trade_date"], how="left").sort_values(
-            "trade_date"
-        )
+        # B3 review fix (dual-review MAJOR, verified by reproduction): merge
+        # ONLY the bookkeeping columns. The trigger frame now also carries
+        # feature columns for the snapshot; merging the full frame made a
+        # score-frame column named net_pnl crash the campaign and one named
+        # exit_date/settle_mode/exit_reason silently corrupt the persisted
+        # exit record via pandas suffix collisions. The full frame feeds
+        # _feature_snapshot_block ONLY.
+        merged = priced.merge(
+            triggers[["ticker", "trade_date", "_edge"]],
+            on=["ticker", "trade_date"],
+            how="left",
+        ).sort_values("trade_date")
         net_pnls = [float(x) for x in merged["net_pnl"].to_numpy()]
         edges = [float(x) for x in merged["_edge"].fillna(0.0).to_numpy()]
         tickers = [str(t) for t in merged["ticker"]]

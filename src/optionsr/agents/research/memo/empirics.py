@@ -6,15 +6,16 @@ IS-vs-OOS coherence, a cost-sensitivity sweep, a capacity sketch, and the neares
 cemetery analog.
 
 Honesty boundary (the charter rule: never fabricate). ``CampaignResult`` carries
-FLAT per-event series (``net_pnls`` / ``oos_net_stopfill`` / ``event_times``) with
-**no per-event ticker label** and **no gross/notional** -- the runner already nets
-the per-leg CostModel costs (config/costs.yaml, LOCK-005) before it returns. So
-three layers are honest approximations, labelled as such here and in the memo,
-never silently invented:
+FLAT per-event series (``net_pnls`` / ``oos_net_stopfill`` / ``event_times``) and,
+since B3, per-event ``event_tickers`` labels — but still **no gross/notional** --
+the runner already nets the per-leg CostModel costs (config/costs.yaml, LOCK-005)
+before it returns. So two layers remain honest approximations, labelled as such
+here and in the memo, never silently invented:
 
-- ``per_ticker``: real only when the caller supplies ``event_tickers`` (a future
-  seam once the runner carries labels). With no labels we report a single
-  portfolio bucket keyed by the sleeve id -- not a fabricated per-name split.
+- ``per_ticker``: REAL for B3+ results (``campaign.event_tickers`` is
+  auto-consumed by :func:`compute_empirics`; an explicit ``event_tickers``
+  argument overrides). Only a pre-B3 result carrying neither reports the
+  single portfolio bucket keyed by the sleeve id -- never a fabricated split.
 - ``cost_sensitivity``: ``net_pnls`` is already at the 1.0x baseline; with no gross
   series we model an incremental per-event cost proxy and re-deduct it. Monotone by
   construction, clearly a sketch.
@@ -66,9 +67,11 @@ _CEMETERY_STOPWORDS = frozenset({"edge"})
 class EmpiricalSummary:
     """Per-campaign empirical summary. All fields are derived, never fabricated.
 
-    ``per_ticker`` is a single portfolio bucket unless the caller passes
-    ``event_tickers`` to :func:`compute_empirics`. ``cost_sensitivity`` and
-    ``capacity_sketch`` are documented sketches (see the module docstring).
+    ``per_ticker`` is a real per-name split for B3+ results
+    (``campaign.event_tickers`` auto-consumed; explicit ``event_tickers``
+    overrides) and a single sleeve-keyed portfolio bucket only for pre-B3
+    results carrying no labels. ``cost_sensitivity`` and ``capacity_sketch``
+    are documented sketches (see the module docstring).
     """
 
     per_ticker: dict[str, dict[str, float]]  # ticker -> {n, mean_pnl, hit_rate, sharpe}
