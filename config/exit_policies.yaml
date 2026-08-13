@@ -1,0 +1,70 @@
+# Operator-ratified managed exit policies (R1) — the SESSION-27 addendum 18
+# §2 transcription (PROGRESS.md, 2026-08-13 post-fill sitting).
+#
+# D6.1 provenance: EVERY value below was set by the operator at that sitting
+# (deck-confirmed transcriptions of the taught systems); the session
+# transcribes with citations, sets nothing. Config-tier per LOCK-052 D4.2 —
+# changes are ordinary PRs with a measured before/after, operator sets the
+# numbers. The prereg registers each campaign's exit policy verbatim + its
+# sha256 (B2) BEFORE dispatch, so any post-hoc edit is detectable
+# (un-HARKable exit parameters, R1 design §4).
+#
+# Tranches are INTEGER LOTS at the policy's reference_lots (add.18: the
+# squeeze_ultra retests price at a 3-LOT REFERENCE so the taught thirds
+# ladder is literal — highest fidelity to the taught system).
+
+policies:
+  weekly_wires:
+    # add.18 §2 (verbatim ruling): "weekly_wires 80% profit target +
+    # Exit-at-2-DTE (the ruled canonical translation of 'out by Wednesday of
+    # expiry week' for Friday expiries) + full exit".
+    # Deck source: JC Weekly Wires deck, March 2022 (etched exit_policy in
+    # src/optionsr/sleeves/H2/weekly_wires/spec.yaml).
+    reference_lots: 1
+    favorable_direction: 1
+    rules:
+      - kind: profit_target        # P family (signed; positive = target)
+        fraction: 0.80
+      - kind: exit_at_dte          # T family (calendar DTE)
+        dte_days: 2
+
+  squeeze_ultra:
+    # add.18 §2 (verbatim rulings): "squeeze_ultra ATR(14), scale-outs
+    # +1.5x/+2.5x, thirds" at "a 3-LOT REFERENCE so the thirds ladder is
+    # literal"; conditions-stop RESOLVED "PRIMARY = 8-EMA crossing below
+    # 21-EMA (the stack-break per the recorded stack=ordering usage)".
+    # Deck source: Squeeze Ultra lesson deck 2026-02-28 (etched exit_policy
+    # in src/optionsr/sleeves/H3/squeeze_ultra/spec.yaml).
+    reference_lots: 3
+    favorable_direction: 1         # bullish debit vertical (EDGE-13)
+    rules:
+      - kind: atr_target           # S family scale-out, 1/3
+        atr_period: 14
+        atr_multiple: 1.5
+        lots: 1
+      - kind: atr_target           # S family scale-out, 1/3
+        atr_period: 14
+        atr_multiple: 2.5
+        lots: 1
+      - kind: ema_cross_stop       # S family conditions-stop (PRIMARY)
+        fast_ema: 8
+        slow_ema: 21
+
+# add.18 §2 SENSITIVITY (priced report-only in the SAME campaign, no extra
+# trial): "2 consecutive closes below the 21-EMA".
+sensitivity_policies:
+  squeeze_ultra:
+    reference_lots: 3
+    favorable_direction: 1
+    rules:
+      - kind: atr_target
+        atr_period: 14
+        atr_multiple: 1.5
+        lots: 1
+      - kind: atr_target
+        atr_period: 14
+        atr_multiple: 2.5
+        lots: 1
+      - kind: ema_close_stop       # SENSITIVITY conditions-stop
+        ema: 21
+        consecutive_closes: 2
