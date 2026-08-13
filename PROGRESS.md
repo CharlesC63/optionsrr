@@ -15518,3 +15518,57 @@ NEXT: B2 (prereg round-trips the FULL priced object for curated seeds —
 deltas/DTE/windows + exit policy verbatim + hash; managed campaigns
 un-HARKable on exit parameters), then the R1 core engine (P/T/S rules
 per the ratified add.18 design; B1+B5 before any managed verdict READ).
+
+### SESSION-28 addendum 4 — B2 COMPLETE: the prereg registers everything the campaign prices; MERGED (2026-08-13 ~19:50 ET)
+
+R1 stage B2 is ON MAIN at 7bffbc1 (FF-merge of r1/b2-prereg-completeness,
+3 commits, branch pushed). The scope read proved the gap on the LIVE
+record: the EDGE-13/15 preregs carried trigger/structure/stops but
+OMITTED the deltas and DTE band the sims priced, and the discovery/OOS
+windows — the single most HARKable choice — appeared NOWHERE in the
+anti-HARKing document. THE BUILD (failing-first, 12 then 5 then 1 red):
+spec_to_params round-trips the FULL priced object (conditional per key —
+delta-less specs byte-identical, verified by a full seed-table sweep on
+both trees); _write_prereg gains "Pre-registered windows" (dates + the
+resolved windows.Windows.source: derived vs env-override, threaded from
+run_loop_cycle's single memoized resolve_windows object, with a
+FAIL-LOUD tie asserting the runner was constructed with the same
+windows) and "Pre-registered priced object" (full-line field:value
+rendering; absent fields NAMED as the sim's frozen default; entry_timing
+registered even at its t+1 default; the EXIT POLICY VERBATIM + sha256 —
+the un-HARKable anchor the R1 managed campaigns reconcile against); the
+curated-seed reconciliation family (h_max/entry_timing precedent)
+extends to deltas/DTE/structure/universe/universe_policy/stops — a
+divergent declaration fails LOUD with the named error, absent passes.
+
+THE CEREMONY EARNED ITS TOKENS A THIRD TIME — dual review
+(wf_ed954345, MERGE x2, two CONFIRMED majors): (1) the stage-1 commit
+message was SHELL-MANGLED (zsh backtick substitution ate the word
+"windows" — the review caught it in the only window it could be
+repaired; amended from a message file, 67a0b51). (2) The priced-object
+test assertions were VACUOUS — mutation-proven: a swapped long/short
+rendering and wholesale block deletion both passed (bare substrings
+matched the Params dict repr and the edge id). Tightened to full-line
+assertions; the verifier later re-injected every mutant and confirmed
+each caught. Verified minors fixed: structure/universe join the
+reconciliation; unparseable declarations raise the NAMED error;
+entry_timing named-default line; legacy artifacts without
+structure_params replay reconciliation-free; docstring no longer
+overclaims fail-before-prereg. VERIFIER (wf_0da869a5, 20 probe
+batteries): ONE major regression, reproduced A/B on the LIVE EDGE-15
+artifact — the new universe reconciliation read a replay's RESOLVED
+ticker set as divergent against a policy seed's registered universe=(),
+breaking replication of BOTH campaigns ever run. Fixed per the
+registration doctrine (universe [] + named policy IS the registration):
+the ticker list reconciles only on explicit-universe seeds; the POLICY
+reconciles on policy seeds. Regression test replays the live-artifact
+shape.
+
+Suites: research 875 + scripts 454 (only the pre-existing
+date-dependent retest-queue failure remains, identical on main); ruff
+clean. D6.1 clean — no value invented anywhere; the prereg RECORDS what
+the seed table/config/env declare. NEXT: the R1 CORE ENGINE (P/T/S
+rules per the ratified add.18 design — the last stage before the
+EDGE-13/15 managed re-runs; B1+B5 land before any managed verdict is
+READ). The managed re-runs' preregs will now commit the ruled windows,
+the full priced object, and the hashed exit policy BEFORE dispatch.
