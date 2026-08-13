@@ -94,6 +94,16 @@ class CampaignResult:
     # loaded real series. None (hermetic stubs / blocked results) means
     # coverage UNKNOWN -> the loop's FAIL branch buries exactly as pre-048.
     coverage: dict[str, object] | None = None
+    # B3 (SESSION-27 add.18 B-queue; EDGE-15 audit findings 3/9): per-event
+    # ticker labels for both legs — aligned with net_pnls /
+    # oos_net_stopfill — and the OOS edge series (previously discarded at
+    # the runner). The memo layer's per-ticker split (empirics) consumes
+    # event_tickers; the artifact persists all three. None on results built
+    # by pre-B3 constructors (hermetic fixtures) -> the empirics socket
+    # falls back to the single pooled bucket exactly as before.
+    event_tickers: list[str] | None = None
+    oos_event_tickers: list[str] | None = None
+    oos_edges: list[float] | None = None
     # PR-GATE-GLOBAL-MULTIPLICITY: provenance carried from the edge's
     # EdgeSpec.generated. Default False -> a curated/seed campaign whose n_study
     # is sourced exactly as today (byte-identical, golden-pinned). When True, the

@@ -142,7 +142,15 @@ _BARE_THRESHOLD_PIN = (
 # -> threshold_filter drops the one sub-90 row -> dedup 8 (all distinct
 # dates) -> window_partition 8 (both windows cover the sample); no
 # gate/ledger consumer — the CampaignResult pin above proves the gate inputs
-# are byte-identical). Every other byte is the pre-grid pin, unchanged.
+# are byte-identical). Amended again by B3 (SESSION-27
+# add.18 B-queue; EDGE-15 audit findings 3/9): per_trial legs gained the
+# additive aligned "edges" / "tickers" / "exit_reasons" arrays (AUC /
+# path-IC now recomputable from the artifact alone; concentration
+# auditable), and the artifact gained the campaign-level
+# "feature_snapshot" block (the at-trigger feature values; lake datasets
+# carry the trigger column only). Delta verified additive-only at re-pin:
+# every pre-existing key byte-identical, gate-input result pin untouched.
+# Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "attrition": [
     {
@@ -203,6 +211,43 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
     "2023-06-30"
   ],
   "edge_id": "EDGE-GOLDEN-PIN-bare-threshold",
+  "feature_snapshot": {
+    "columns": [
+      "iv_pctile_1y"
+    ],
+    "ticker": [
+      "SPY",
+      "SPY",
+      "SPY",
+      "SPY",
+      "SPY",
+      "SPY",
+      "SPY",
+      "SPY"
+    ],
+    "trade_date": [
+      "2023-02-01",
+      "2023-03-01",
+      "2023-04-03",
+      "2023-06-01",
+      "2023-08-01",
+      "2023-09-01",
+      "2023-10-02",
+      "2023-11-01"
+    ],
+    "values": {
+      "iv_pctile_1y": [
+        96.0,
+        91.0,
+        99.5,
+        93.0,
+        97.0,
+        92.5,
+        98.25,
+        90.5
+      ]
+    }
+  },
   "hypothesis_id": "H-GOLDEN-PIN",
   "n_events_discovery": 4,
   "n_events_oos": 4,
@@ -212,11 +257,23 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
   ],
   "per_trial": {
     "discovery": {
+      "edges": [
+        6.0,
+        1.0,
+        9.5,
+        3.0
+      ],
       "event_times": [
         "2023-02-01T00:00:00+00:00",
         "2023-03-01T00:00:00+00:00",
         "2023-04-03T00:00:00+00:00",
         "2023-06-01T00:00:00+00:00"
+      ],
+      "exit_reasons": [
+        null,
+        null,
+        null,
+        null
       ],
       "exit_times": [
         null,
@@ -230,14 +287,32 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
         10.0,
         30.0
       ],
-      "sharpe_per_event": 0.4522670168666454
+      "sharpe_per_event": 0.4522670168666454,
+      "tickers": [
+        "SPY",
+        "SPY",
+        "SPY",
+        "SPY"
+      ]
     },
     "oos": {
+      "edges": [
+        7.0,
+        2.5,
+        8.25,
+        0.5
+      ],
       "event_times": [
         "2023-08-01T00:00:00+00:00",
         "2023-09-01T00:00:00+00:00",
         "2023-10-02T00:00:00+00:00",
         "2023-11-01T00:00:00+00:00"
+      ],
+      "exit_reasons": [
+        null,
+        null,
+        null,
+        null
       ],
       "exit_times": [
         null,
@@ -251,7 +326,13 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
         10.0,
         -5.0
       ],
-      "sharpe_per_event": 0.4522670168666454
+      "sharpe_per_event": 0.4522670168666454,
+      "tickers": [
+        "SPY",
+        "SPY",
+        "SPY",
+        "SPY"
+      ]
     }
   },
   "regime_conditioning": false,

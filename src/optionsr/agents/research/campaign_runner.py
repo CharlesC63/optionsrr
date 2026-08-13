@@ -185,6 +185,10 @@ def _per_trial_leg(
     net_pnls: list[float],
     event_times: list[Any],
     exit_times: list[Any],
+    *,
+    edges: list[float] | None = None,
+    tickers: list[str] | None = None,
+    exit_reasons: list[str | None] | None = None,
 ) -> dict[str, Any]:
     """One leg (discovery or OOS) of an artifact's ``per_trial`` block.
 
@@ -192,12 +196,71 @@ def _per_trial_leg(
     timestamps (the gate's annualization input); ``exit_times`` align
     per-event and are null where the sim self-determines the hold and
     reports no ``exit_date`` (every wired sim except the debit vertical).
+
+    B3 (SESSION-27 add.18, EDGE-15 audit findings 3/9): ``edges`` persists
+    the per-event signal-strength series the gate's AUC/path-IC legs consume
+    (previously in-memory only — two of four ship-rule legs were
+    unrecomputable from the artifact); ``tickers`` persists per-event labels
+    so P&L concentration is auditable from the artifact alone;
+    ``exit_reasons`` aligns with ``exit_times`` (null where the sim reports
+    none). All three default to null-filled arrays when the caller carries
+    none, so the block's arrays are ALWAYS aligned with ``net_pnls``.
     """
+    n = len(net_pnls)
     return {
         "net_pnls": [float(x) for x in net_pnls],
+        "edges": ([float(x) for x in edges] if edges is not None else [None] * n),
+        "tickers": ([str(t) for t in tickers] if tickers is not None else [None] * n),
         "event_times": [t.isoformat() for t in event_times],
         "exit_times": [None if t is None else t.isoformat() for t in exit_times],
+        "exit_reasons": (
+            [None if r is None else str(r) for r in exit_reasons]
+            if exit_reasons is not None
+            else [None] * n
+        ),
         "sharpe_per_event": _per_event_sharpe(net_pnls),
+    }
+
+
+_TRIGGER_BOOKKEEPING_COLUMNS = ("ticker", "trade_date", "_edge")
+
+
+def _feature_snapshot_block(trigger_frames: list[Any]) -> dict[str, Any] | None:
+    """B3: the campaign-level per-event feature snapshot (thin, NOT a store).
+
+    Built from the deduped trigger frame(s) — the feature values AT trigger
+    time, one row per (ticker, trade_date), the P2 meta-labeler's future
+    training substrate. Column-oriented for compactness; grid campaigns pass
+    every cell's frame and the union is deduped here (cells threshold-slice
+    the same day rows). None when no non-bookkeeping columns were captured
+    (pre-B3 loaders / empty campaigns) so old artifacts' consumers see the
+    key only when it has content.
+    """
+    import pandas as pd
+
+    frames = [f for f in trigger_frames if f is not None and len(f)]
+    if not frames:
+        return None
+    merged = (
+        pd.concat(frames, ignore_index=True)
+        .drop_duplicates(subset=["ticker", "trade_date"], keep="first")
+        .sort_values(["ticker", "trade_date"], kind="stable")
+        .reset_index(drop=True)
+    )
+    columns = [c for c in merged.columns if c not in _TRIGGER_BOOKKEEPING_COLUMNS]
+    if not columns:
+        return None
+
+    def _cell(v: Any) -> Any:
+        if v is None or (isinstance(v, float) and v != v) or pd.isna(v):
+            return None
+        return float(v) if isinstance(v, int | float) else str(v)
+
+    return {
+        "columns": columns,
+        "ticker": [str(t) for t in merged["ticker"]],
+        "trade_date": [d.isoformat() for d in merged["trade_date"]],
+        "values": {c: [_cell(v) for v in merged[c]] for c in columns},
     }
 
 
@@ -467,8 +530,14 @@ class EdgeCampaignRunner:
             "oos": _skip_reason_counts(oos_skips),
         }
 
-        net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
-        oos_net, _oos_edges, oos_times, oos_exit_times = self._series(oos, oos_pnl)
+        # B3: tickers/exit_reasons now ride the series; OOS edges are KEPT
+        # (previously discarded — the audit's finding 3).
+        net_pnls, edges, event_times, exit_times, tickers, exit_reasons = self._series(
+            disc, disc_pnl
+        )
+        oos_net, oos_edges, oos_times, oos_exit_times, oos_tickers, oos_exit_reasons = self._series(
+            oos, oos_pnl
+        )
 
         # 4. binom_p: drift-null binomial input statistic on the OOS sample
         #    (NOT a gate verdict). evaluate_gate feeds campaign.binom_p into the
@@ -509,6 +578,13 @@ class EdgeCampaignRunner:
             exit_times=exit_times,
             oos_times=oos_times,
             oos_exit_times=oos_exit_times,
+            edges=edges,
+            oos_edges=oos_edges,
+            tickers=tickers,
+            oos_tickers=oos_tickers,
+            exit_reasons=exit_reasons,
+            oos_exit_reasons=oos_exit_reasons,
+            feature_snapshot=_feature_snapshot_block([triggers]),
         )
 
         return CampaignResult(
@@ -526,6 +602,12 @@ class EdgeCampaignRunner:
             cells=cells,
             status="ok",
             coverage=coverage,
+            # B3: per-event labels + the OOS edge series ride the result so the
+            # memo layer (empirics per-ticker split) reads them without
+            # re-parsing the artifact.
+            event_tickers=tickers,
+            oos_event_tickers=oos_tickers,
+            oos_edges=oos_edges,
             # PR-GATE-GLOBAL-MULTIPLICITY: carry the edge's generated-family
             # provenance to the loop (the n_study deflation owner). n_study above
             # stays the LOCAL count (1) — the loop sources the effective floor.
@@ -607,6 +689,10 @@ class EdgeCampaignRunner:
         end = max(self._discovery[1], self._oos[1])
 
         cell_rows: list[dict[str, Any]] = []
+        # B3: every cell's deduped trigger frame feeds the campaign-level
+        # feature snapshot (union, re-deduped at write time — cells
+        # threshold-slice the same day rows).
+        trigger_frames: list[Any] = []
         coverage_attrs: dict[str, str] = {}
         for cell_index, threshold in enumerate(grid, start=1):
             # Report-only progress heartbeat (addendum-47 lesson: a 1,110-ticker
@@ -669,8 +755,14 @@ class EdgeCampaignRunner:
             ]
             disc_pnl, disc_skips = self._price(cell_spec, disc)
             oos_pnl, oos_skips = self._price(cell_spec, oos)
-            net_pnls, edges, event_times, exit_times = self._series(disc, disc_pnl)
-            oos_net, _oos_edges, oos_times, oos_exit_times = self._series(oos, oos_pnl)
+            # B3: keep every aligned series; OOS edges are no longer discarded.
+            net_pnls, edges, event_times, exit_times, tickers, exit_reasons = self._series(
+                disc, disc_pnl
+            )
+            oos_net, oos_edges, oos_times, oos_exit_times, oos_tickers, oos_exit_reasons = (
+                self._series(oos, oos_pnl)
+            )
+            trigger_frames.append(triggers)
             cell_rows.append(
                 {
                     "threshold": float(threshold),
@@ -680,9 +772,14 @@ class EdgeCampaignRunner:
                     "edges": edges,
                     "event_times": event_times,
                     "exit_times": exit_times,
+                    "tickers": tickers,
+                    "exit_reasons": exit_reasons,
                     "oos_net": oos_net,
+                    "oos_edges": oos_edges,
                     "oos_times": oos_times,
                     "oos_exit_times": oos_exit_times,
+                    "oos_tickers": oos_tickers,
+                    "oos_exit_reasons": oos_exit_reasons,
                     # R-8: per-cell sim-skip reason counts (delisting-mid-hold
                     # disposition among them) — ledger-visible in the artifact.
                     "sim_skips_discovery": _skip_reason_counts(disc_skips),
@@ -771,6 +868,7 @@ class EdgeCampaignRunner:
             regime_conditioning=regime_conditioning,
             coverage=coverage,
             pbo=pbo,
+            feature_snapshot=_feature_snapshot_block(trigger_frames),
         )
 
         return CampaignResult(
@@ -788,6 +886,11 @@ class EdgeCampaignRunner:
             cells=cells,
             status="ok",
             coverage=coverage,
+            # B3: the gate cell's per-event labels + OOS edges ride the result
+            # (same cell whose series feed the gate above).
+            event_tickers=gate_row["tickers"],
+            oos_event_tickers=gate_row["oos_tickers"],
+            oos_edges=gate_row["oos_edges"],
             # PR-GATE-GLOBAL-MULTIPLICITY: n_study above stays len(grid) (the
             # LOCAL grid multiplicity); the loop raises it to the cumulative
             # generated-family floor when this edge is generated (LOCK-035).
@@ -813,6 +916,7 @@ class EdgeCampaignRunner:
         regime_conditioning: bool,
         coverage: dict[str, object] | None = None,
         pbo: dict[str, Any] | None = None,
+        feature_snapshot: dict[str, Any] | None = None,
     ) -> str:
         """Grid-campaign artifact: the single-threshold payload + the family."""
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -884,15 +988,26 @@ class EdgeCampaignRunner:
                         # #57: this cell's ordered intake cleaning-attrition
                         # waterfall (raw -> ... -> window_partition).
                         "attrition": row["attrition"],
-                        # P-1: EVERY configuration (grid cell) durably records
-                        # its raw per-event series + unrounded per-trial Sharpe
+                        # P-1 + B3: EVERY configuration (grid cell) durably
+                        # records its raw per-event series — now incl. edges,
+                        # tickers, exit reasons — + unrounded per-trial Sharpe
                         # (unrecoverable retroactively; E1 consumes them later).
                         "per_trial": {
                             "discovery": _per_trial_leg(
-                                row["net_pnls"], row["event_times"], row["exit_times"]
+                                row["net_pnls"],
+                                row["event_times"],
+                                row["exit_times"],
+                                edges=row["edges"],
+                                tickers=row["tickers"],
+                                exit_reasons=row["exit_reasons"],
                             ),
                             "oos": _per_trial_leg(
-                                row["oos_net"], row["oos_times"], row["oos_exit_times"]
+                                row["oos_net"],
+                                row["oos_times"],
+                                row["oos_exit_times"],
+                                edges=row["oos_edges"],
+                                tickers=row["oos_tickers"],
+                                exit_reasons=row["oos_exit_reasons"],
                             ),
                         },
                     }
@@ -900,6 +1015,9 @@ class EdgeCampaignRunner:
                 ],
             },
         }
+        # B3: same conditional feature-snapshot block as _write_artifact.
+        if feature_snapshot is not None:
+            payload["feature_snapshot"] = feature_snapshot
         # G2(a) stopfill honesty — same conditional flag as the
         # single-threshold artifact (see _write_artifact).
         unpriced = unpriced_management_artifact_block(spec.stops)
@@ -1365,6 +1483,22 @@ class EdgeCampaignRunner:
                     "_edge": edge.to_numpy(dtype=float),
                 }
             )
+            # B3 feature snapshot: carry the at-trigger feature values through
+            # the trigger frame (thin, NOT a feature store). ``system:``
+            # datasets carry their score frame's full feature set (the score +
+            # its registered FEATURE_COLUMNS — the P2 meta-labeler substrate);
+            # lake datasets carry only the trigger column (lake frames may
+            # hold arbitrarily many dataset columns — snapshotting those is a
+            # deliberate NON-goal). Names that collide with bookkeeping
+            # columns are skipped.
+            if "system_score" in df.columns:
+                capture = [c for c in df.columns if c not in ("ticker", "trade_date")]
+            else:
+                capture = [spec.trigger_column]
+            for c in capture:
+                if c in ("ticker", "trade_date", "_edge") or c not in hit.columns:
+                    continue
+                out[c] = hit[c].to_numpy()
             frames.append(out)
         if not frames:
             triggers = pd.DataFrame(columns=["ticker", "trade_date", "_edge"])
@@ -1598,12 +1732,18 @@ class EdgeCampaignRunner:
 
     def _series(
         self, triggers: Any, pnl_df: Any
-    ) -> tuple[list[float], list[float], list[Any], list[Any]]:
-        """Join priced events back to their edge magnitude; return aligned series."""
+    ) -> tuple[list[float], list[float], list[Any], list[Any], list[str], list[str | None]]:
+        """Join priced events back to their edge magnitude; return aligned series.
+
+        B3: also returns the per-event ``tickers`` (concentration
+        auditability) and ``exit_reasons`` (the priced frame's optional
+        ``exit_reason`` column, else its ``settle_mode`` — the debit
+        vertical's exit disposition — else null), aligned with ``net_pnls``.
+        """
         import pandas as pd
 
         if pnl_df is None or len(pnl_df) == 0:
-            return ([], [], [], [])
+            return ([], [], [], [], [], [])
         priced = pnl_df.copy()
         priced["trade_date"] = pd.to_datetime(priced["trade_date"]).dt.date
         merged = priced.merge(triggers, on=["ticker", "trade_date"], how="left").sort_values(
@@ -1611,6 +1751,13 @@ class EdgeCampaignRunner:
         )
         net_pnls = [float(x) for x in merged["net_pnl"].to_numpy()]
         edges = [float(x) for x in merged["_edge"].fillna(0.0).to_numpy()]
+        tickers = [str(t) for t in merged["ticker"]]
+        reason_col = next((c for c in ("exit_reason", "settle_mode") if c in merged.columns), None)
+        exit_reasons: list[str | None] = (
+            [None if pd.isna(r) else str(r) for r in merged[reason_col]]
+            if reason_col is not None
+            else [None] * len(net_pnls)
+        )
         event_times = [
             dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC) for d in merged["trade_date"]
         ]
@@ -1633,7 +1780,7 @@ class EdgeCampaignRunner:
             ]
         else:
             exit_times = [None] * len(net_pnls)
-        return (net_pnls, edges, event_times, exit_times)
+        return (net_pnls, edges, event_times, exit_times, tickers, exit_reasons)
 
     # -- statistics -----------------------------------------------------------
     def _binom_p(self, net_pnls: list[float]) -> float:
@@ -1673,6 +1820,13 @@ class EdgeCampaignRunner:
         exit_times: list[Any],
         oos_times: list[Any],
         oos_exit_times: list[Any],
+        edges: list[float] | None = None,
+        oos_edges: list[float] | None = None,
+        tickers: list[str] | None = None,
+        oos_tickers: list[str] | None = None,
+        exit_reasons: list[str | None] | None = None,
+        oos_exit_reasons: list[str | None] | None = None,
+        feature_snapshot: dict[str, Any] | None = None,
     ) -> str:
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
         path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
@@ -1715,14 +1869,35 @@ class EdgeCampaignRunner:
                 "target_dte_low": spec.target_dte_low,
                 "target_dte_high": spec.target_dte_high,
             },
-            # P-1: the trial's raw per-event evidence (net-PnL + event/exit
-            # times + unrounded per-trial Sharpe) — unrecoverable retroactively;
-            # additive persistence only (no gate/ledger consumer today).
+            # P-1 + B3: the trial's raw per-event evidence (net-PnL + edges +
+            # tickers + event/exit times + exit reasons + unrounded per-trial
+            # Sharpe) — unrecoverable retroactively; additive persistence only
+            # (no gate/ledger consumer today). B3 makes AUC/path-IC
+            # recomputable from the artifact alone (EDGE-15 audit finding 3)
+            # and P&L concentration auditable (finding 9).
             "per_trial": {
-                "discovery": _per_trial_leg(net_pnls, event_times, exit_times),
-                "oos": _per_trial_leg(oos_net, oos_times, oos_exit_times),
+                "discovery": _per_trial_leg(
+                    net_pnls,
+                    event_times,
+                    exit_times,
+                    edges=edges,
+                    tickers=tickers,
+                    exit_reasons=exit_reasons,
+                ),
+                "oos": _per_trial_leg(
+                    oos_net,
+                    oos_times,
+                    oos_exit_times,
+                    edges=oos_edges,
+                    tickers=oos_tickers,
+                    exit_reasons=oos_exit_reasons,
+                ),
             },
         }
+        # B3: the campaign-level per-event feature snapshot (thin; the P2
+        # meta-labeler's training substrate). Key present only with content.
+        if feature_snapshot is not None:
+            payload["feature_snapshot"] = feature_snapshot
         # G2(a) stopfill honesty (BACKTEST_WFV_AUDIT_2026-08-04): a spec that
         # pre-registers stop/management prose gets the loud UNPRICED-MANAGEMENT
         # block — the sims priced no stop path; the gate series is

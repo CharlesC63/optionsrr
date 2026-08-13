@@ -96,9 +96,14 @@ def compute_empirics(
 
     ``cemetery_path`` None (or a missing file) skips the nearest-analog lookup.
     ``event_tickers`` (len == len(net_pnls)) enables a real per-ticker split;
-    absent it, a single portfolio bucket keyed by the sleeve id is reported.
+    absent it, the campaign's own ``event_tickers`` (B3 — the runner now
+    labels every event) is consumed automatically, so BOTH memo callers get
+    the real split with no call-site change; only a result carrying neither
+    falls back to the single pooled sleeve bucket.
     ``seed`` makes the Sharpe bootstrap deterministic (memo §6).
     """
+    if event_tickers is None:
+        event_tickers = getattr(campaign, "event_tickers", None)
     pnls = np.asarray(campaign.net_pnls, dtype=float)
     oos = np.asarray(campaign.oos_net_stopfill, dtype=float)
 
@@ -138,8 +143,9 @@ def _per_ticker(
     """Per-ticker {n, mean_pnl, hit_rate, sharpe}.
 
     Real split when ``event_tickers`` aligns with the series; otherwise a single
-    portfolio bucket keyed by the sleeve id (CampaignResult has no per-event
-    ticker label -- the memo says so plainly rather than inventing a split).
+    portfolio bucket keyed by the sleeve id (a pre-B3 result carries no
+    per-event ticker label -- the memo says so plainly rather than inventing a
+    split; B3 results supply ``campaign.event_tickers`` via compute_empirics).
     """
     if pnls.size == 0:
         return {}

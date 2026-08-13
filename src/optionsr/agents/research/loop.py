@@ -804,6 +804,13 @@ def run_cycle(cfg: LoopConfig) -> CycleOutcome:
 
     # 5. run the campaign (regime-agnostic until the verdict is GREEN)
     regime_on = cfg.regime_verdict == "GREEN"
+    # B3 cid unification: hand THIS cycle's correlation id to the runner via
+    # the params seam it already honors (campaign_runner.run reads
+    # params["correlation_id"] before minting its own). Without this the
+    # artifact file was named by a SECOND uuid and linked to the
+    # prereg/memo/charts only through hypothesis_id (true of both live
+    # EDGE-13/15 records). Unconditional: one cycle, one id, everywhere.
+    hypothesis.params["correlation_id"] = cid
     campaign = cfg.campaign_runner.run(hypothesis, regime_conditioning=regime_on)
     _log(
         cfg,

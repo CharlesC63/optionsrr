@@ -72,10 +72,12 @@ class StubCampaignRunner:
     result: CampaignResult
     order: list[str] = field(default_factory=list)
     seen_regime: list[bool] = field(default_factory=list)
+    seen_hypotheses: list[Hypothesis] = field(default_factory=list)
 
     def run(self, hypothesis: Hypothesis, *, regime_conditioning: bool) -> CampaignResult:
         self.order.append("campaign")
         self.seen_regime.append(regime_conditioning)
+        self.seen_hypotheses.append(hypothesis)
         return self.result
 
 
@@ -190,6 +192,21 @@ def test_promotes_to_paper_on_passing_gate_and_unanimous_board(tmp_path: Path) -
     assert out.campaign.artifact_uri == "s3://optionsrr/art"
     assert out.prereg_path is not None
     assert Path(out.prereg_path).is_file()
+
+
+def test_loop_cid_reaches_the_campaign_runner(tmp_path: Path) -> None:
+    """B3 (scope-agent finding, verified): the loop minted its cycle cid for
+    the prereg/memo/charts but never handed it to the runner, which minted a
+    SECOND uuid to name the artifact file — memo CAMP-x and artifact
+    CAMPAIGN-CAMP-y were linked only by hypothesis_id (true of both live
+    EDGE-13/15 records). The loop must write its cid into
+    ``hypothesis.params["correlation_id"]`` (the seam the runner already
+    honors) so one cycle carries ONE id end-to-end."""
+    runner = StubCampaignRunner(_campaign())
+    cfg = _config(tmp_path, gate=FAIL, campaign=runner)
+    run_cycle(cfg)
+    assert len(runner.seen_hypotheses) == 1
+    assert runner.seen_hypotheses[0].params.get("correlation_id") == "CAMP-fixed"
 
 
 def test_cycle_outcome_carries_campaign_and_prereg_for_terminal_reports(tmp_path: Path) -> None:
