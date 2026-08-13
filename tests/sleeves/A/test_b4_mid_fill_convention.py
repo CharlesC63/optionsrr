@@ -8,7 +8,7 @@ per leg: the spread was paid ~1.5 times. ``config/costs.yaml`` documents the
 slippage model as ``half_spread_crossed`` FROM MID; these tests pin the
 convention the config documents: **fill every leg at its own bid/ask MID,
 then charge ``leg_cost`` (fees + half-spread) on top.** Empirical anchor:
-the fund's first real fill (TCA 2026-08-13) realized net-mid − 1.5c vs the
+the fund's first real fill (TCA 2026-08-13) realized net-mid - 1.5c vs the
 model's 2c/spread — the mid+half-spread convention is the honest one.
 
 A leg missing EITHER side of its quote can no longer price silently off one
@@ -72,6 +72,51 @@ class TestMidFillHelper:
         with pytest.raises(Exception) as exc:
             mid_fill_price(row, "putBidPrice", "putAskPrice", leg="short_put")
         assert "crossed_quote" in str(exc.value)
+
+
+class TestCondorSkipTaxonomy:
+    """B4 measurement finding (SESSION-28): ``IronCondorSimSkip`` predates and
+    does NOT subclass ``OptionSimSkip``, so a bare ``mid_fill_price`` raise
+    inside the condor fell through to the generic handler and was recorded as
+    ``internal_error`` — fail-closed but taxonomy-polluting. The helper must
+    raise the CONDOR'S OWN skip class there (the ``skip_exc`` pattern
+    ``r5_leg_liquidity_gate`` already carries for exactly this reason)."""
+
+    def test_zero_ask_wing_skips_with_structured_reason(self) -> None:
+        from optionsr.sleeves.A.iron_condor_sim import simulate_iron_condor_pnl
+
+        chain = pd.DataFrame(
+            {
+                "strike": [90, 95, 100, 105, 110],
+                "delta": [0.85, 0.70, 0.50, 0.30, 0.15],
+                "callBidPrice": [11.0, 7.5, 4.80, 2.80, 1.20],
+                "callAskPrice": [11.4, 7.8, 5.00, 3.00, 1.35],
+                # putAsk(90)=0.0: the long put wing has no ask. R5 still passes
+                # (bid>0, rel_spread negative); pre-B4 validation allowed v=0 and
+                # priced the wing as FREE. B4 must skip — with the STRUCTURED
+                # reason, not internal_error.
+                "putBidPrice": [0.10, 0.30, 0.90, 2.00, 4.10],
+                "putAskPrice": [0.0, 0.34, 1.00, 2.20, 4.40],
+                "expirDate": ["2024-02-12"] * 5,
+                "dte": [41] * 5,
+                "callOpenInterest": [500.0] * 5,
+                "callVolume": [40.0] * 5,
+                "putOpenInterest": [600.0] * 5,
+                "putVolume": [50.0] * 5,
+            }
+        )
+        import datetime as dt
+
+        triggers = pd.DataFrame({"ticker": ["SPY"], "trade_date": [dt.date(2024, 1, 2)]})
+        pnl, skips = simulate_iron_condor_pnl(
+            triggers,
+            orats_chain_loader=lambda _t, _d: chain,
+            underlying_loader=lambda _t, _d: 100.0,
+            cost_model=_COSTS,
+        )
+        assert len(pnl) == 0 and len(skips) == 1
+        assert skips.iloc[0]["reason"] == "missing_quote_side"
+        assert "long_put" in skips.iloc[0]["detail"]
 
 
 class TestCreditVerticalMidConvention:

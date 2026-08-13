@@ -22,7 +22,6 @@ from optionsr.sleeves._common.sim_helpers import (
     SKIP_COLUMNS,
     CostModel,
     OptionSimSkip,
-    _require_quote,
     load_entry_chain,
     mid_fill_price,
     pick_put_by_abs_delta,

@@ -231,11 +231,21 @@ def _entry_credit(
             if v is None or pd.isna(v) or v < 0:
                 raise IronCondorSimSkip("missing_quote", f"{label}.{px}={v}")
     # B4 mid-fill convention (SESSION-27 add.18): four mids + leg_cost on top.
+    # skip_exc: IronCondorSimSkip predates OptionSimSkip and is the only class
+    # this sim's event loop records structurally.
     credit = (
-        mid_fill_price(short_put, "putBidPrice", "putAskPrice", leg="short_put")
-        + mid_fill_price(short_call, "callBidPrice", "callAskPrice", leg="short_call")
-        - mid_fill_price(long_put, "putBidPrice", "putAskPrice", leg="long_put")
-        - mid_fill_price(long_call, "callBidPrice", "callAskPrice", leg="long_call")
+        mid_fill_price(
+            short_put, "putBidPrice", "putAskPrice", leg="short_put", skip_exc=IronCondorSimSkip
+        )
+        + mid_fill_price(
+            short_call, "callBidPrice", "callAskPrice", leg="short_call", skip_exc=IronCondorSimSkip
+        )
+        - mid_fill_price(
+            long_put, "putBidPrice", "putAskPrice", leg="long_put", skip_exc=IronCondorSimSkip
+        )
+        - mid_fill_price(
+            long_call, "callBidPrice", "callAskPrice", leg="long_call", skip_exc=IronCondorSimSkip
+        )
     )
     if credit <= 0:
         raise IronCondorSimSkip("non_positive_credit", f"credit={credit:.4f}")
@@ -446,25 +456,45 @@ def simulate_iron_condor_pnl(
             cost_dollars = (
                 cost_model.leg_cost(
                     ticker=ticker,
-                    price=mid_fill_price(short_put, "putBidPrice", "putAskPrice", leg="short_put"),
-                    side="sell",
-                )
-                + cost_model.leg_cost(
-                    ticker=ticker,
                     price=mid_fill_price(
-                        short_call, "callBidPrice", "callAskPrice", leg="short_call"
+                        short_put,
+                        "putBidPrice",
+                        "putAskPrice",
+                        leg="short_put",
+                        skip_exc=IronCondorSimSkip,
                     ),
                     side="sell",
                 )
                 + cost_model.leg_cost(
                     ticker=ticker,
-                    price=mid_fill_price(long_put, "putBidPrice", "putAskPrice", leg="long_put"),
+                    price=mid_fill_price(
+                        short_call,
+                        "callBidPrice",
+                        "callAskPrice",
+                        leg="short_call",
+                        skip_exc=IronCondorSimSkip,
+                    ),
+                    side="sell",
+                )
+                + cost_model.leg_cost(
+                    ticker=ticker,
+                    price=mid_fill_price(
+                        long_put,
+                        "putBidPrice",
+                        "putAskPrice",
+                        leg="long_put",
+                        skip_exc=IronCondorSimSkip,
+                    ),
                     side="buy",
                 )
                 + cost_model.leg_cost(
                     ticker=ticker,
                     price=mid_fill_price(
-                        long_call, "callBidPrice", "callAskPrice", leg="long_call"
+                        long_call,
+                        "callBidPrice",
+                        "callAskPrice",
+                        leg="long_call",
+                        skip_exc=IronCondorSimSkip,
                     ),
                     side="buy",
                 )
