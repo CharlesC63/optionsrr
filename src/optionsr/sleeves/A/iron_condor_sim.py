@@ -105,7 +105,7 @@ import numpy as np
 import pandas as pd
 
 from optionsr.sleeves._common.quote_filters import QuoteFilterConfig, filter_entry_chain
-from optionsr.sleeves._common.sim_helpers import CostModel, r5_leg_liquidity_gate
+from optionsr.sleeves._common.sim_helpers import CostModel, mid_fill_price, r5_leg_liquidity_gate
 
 __all__ = [
     "IronCondorSimSkip",
@@ -230,11 +230,12 @@ def _entry_credit(
             v = leg.get(px)
             if v is None or pd.isna(v) or v < 0:
                 raise IronCondorSimSkip("missing_quote", f"{label}.{px}={v}")
+    # B4 mid-fill convention (SESSION-27 add.18): four mids + leg_cost on top.
     credit = (
-        float(short_put["putBidPrice"])
-        + float(short_call["callBidPrice"])
-        - float(long_put["putAskPrice"])
-        - float(long_call["callAskPrice"])
+        mid_fill_price(short_put, "putBidPrice", "putAskPrice", leg="short_put")
+        + mid_fill_price(short_call, "callBidPrice", "callAskPrice", leg="short_call")
+        - mid_fill_price(long_put, "putBidPrice", "putAskPrice", leg="long_put")
+        - mid_fill_price(long_call, "callBidPrice", "callAskPrice", leg="long_call")
     )
     if credit <= 0:
         raise IronCondorSimSkip("non_positive_credit", f"credit={credit:.4f}")
@@ -438,23 +439,34 @@ def simulate_iron_condor_pnl(
                 settlement=float(settlement),
             )
             pnl_dollars = per_contract_pnl * CONTRACT_MULTIPLIER
-            # FOUR per-leg entry costs at the crossed fill prices (the same
-            # prices _entry_credit validated): sells at the short legs' bids,
-            # buys at the long wings' asks. Entry-only — intrinsic expiry
-            # settlement charges no exit transaction (sim_helpers convention,
-            # matching the vertical sims).
+            # FOUR per-leg entry costs at the B4 MID fills (the same mids
+            # _entry_credit priced): leg_cost adds fees + the config
+            # half-spread per leg. Entry-only — intrinsic expiry settlement
+            # charges no exit transaction (sim_helpers convention).
             cost_dollars = (
                 cost_model.leg_cost(
-                    ticker=ticker, price=float(short_put["putBidPrice"]), side="sell"
+                    ticker=ticker,
+                    price=mid_fill_price(short_put, "putBidPrice", "putAskPrice", leg="short_put"),
+                    side="sell",
                 )
                 + cost_model.leg_cost(
-                    ticker=ticker, price=float(short_call["callBidPrice"]), side="sell"
+                    ticker=ticker,
+                    price=mid_fill_price(
+                        short_call, "callBidPrice", "callAskPrice", leg="short_call"
+                    ),
+                    side="sell",
                 )
                 + cost_model.leg_cost(
-                    ticker=ticker, price=float(long_put["putAskPrice"]), side="buy"
+                    ticker=ticker,
+                    price=mid_fill_price(long_put, "putBidPrice", "putAskPrice", leg="long_put"),
+                    side="buy",
                 )
                 + cost_model.leg_cost(
-                    ticker=ticker, price=float(long_call["callAskPrice"]), side="buy"
+                    ticker=ticker,
+                    price=mid_fill_price(
+                        long_call, "callBidPrice", "callAskPrice", leg="long_call"
+                    ),
+                    side="buy",
                 )
             )
             net_pnl = pnl_dollars - cost_dollars

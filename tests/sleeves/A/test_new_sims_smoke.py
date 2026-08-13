@@ -124,8 +124,9 @@ def test_no_eligible_expiry_routes_to_skip(
 
 
 def test_long_call_intrinsic_payoff_itm() -> None:
-    # long call: target call delta 0.30 -> K=105, debit = callAsk(105) = 3.00.
-    # S=120 -> value max(120-105,0)=15 -> pnl_dollars = (15-3)*100 = 1200.
+    # B4 RE-PIN: long call K=105, debit = callMid(105) = 2.90 (old ask pin
+    # 3.00; the -0.10 is the un-double-counted half-spread — leg_cost still
+    # charges the config half-spread). S=120 -> (15-2.90)*100 = 1210.
     pnl, _ = simulate_long_call_pnl(
         _triggers(),
         chain_loader=_chain(),
@@ -133,9 +134,9 @@ def test_long_call_intrinsic_payoff_itm() -> None:
         cost_model=CostModel.from_yaml(),
     )
     row = pnl.iloc[0]
-    assert row["entry_credit_or_debit"] == pytest.approx(3.00)
-    assert row["pnl_dollars"] == pytest.approx(1200.0)
-    assert row["net_pnl"] == pytest.approx(1200.0 - row["cost_dollars"])
+    assert row["entry_credit_or_debit"] == pytest.approx(2.90)
+    assert row["pnl_dollars"] == pytest.approx(1210.0)
+    assert row["net_pnl"] == pytest.approx(1210.0 - row["cost_dollars"])
 
 
 def test_put_credit_vertical_max_loss_when_short_deep_itm() -> None:
@@ -168,12 +169,14 @@ def test_call_credit_vertical_keeps_credit_when_otm() -> None:
         cost_model=CostModel.from_yaml(),
     )
     row = pnl.iloc[0]
-    assert row["entry_credit_or_debit"] == pytest.approx(1.45)
-    assert row["pnl_dollars"] == pytest.approx(145.0)
+    # B4 RE-PIN: mids 2.90 - 1.275 = 1.625 (old bid/ask 1.45).
+    assert row["entry_credit_or_debit"] == pytest.approx(1.625)
+    assert row["pnl_dollars"] == pytest.approx(162.5)
 
 
 def test_missing_quote_routes_to_skip() -> None:
-    # An invalid (negative) ask on the long-call strike -> missing_quote skip.
+    # B4: an invalid (negative) ask on the long-call strike -> the both-sides
+    # validation skips missing_quote_side (old reason: missing_quote).
     # (A NaN quote on a liquidity-columned chain is caught EARLIER by the R5
     # gate as ``leg_liquidity`` — mid becomes non-positive so the rel-spread
     # check fails closed, exactly like the iron-condor sim; a negative print
@@ -190,7 +193,7 @@ def test_missing_quote_routes_to_skip() -> None:
         cost_model=CostModel.from_yaml(),
     )
     assert len(pnl) == 0 and len(skips) == 1
-    assert skips.iloc[0]["reason"] == "missing_quote"
+    assert skips.iloc[0]["reason"] == "missing_quote_side"
 
 
 def _price_at(fn: Callable[..., object], spot: float, **kw: object) -> pd.Series:
@@ -206,27 +209,29 @@ def _price_at(fn: Callable[..., object], spot: float, **kw: object) -> pd.Series
 
 
 def test_long_put_intrinsic_payoff() -> None:
-    # |put delta| 0.30 -> call delta 0.70 -> K=95, debit = putAsk(95) = 0.34.
+    # B4 RE-PIN: K=95, debit = putMid(95) = 0.32 (old ask pin 0.34).
     itm = _price_at(simulate_long_put_pnl, 80.0)  # value max(95-80,0)=15
-    assert itm["entry_credit_or_debit"] == pytest.approx(0.34)
-    assert itm["pnl_dollars"] == pytest.approx((15.0 - 0.34) * 100)
+    assert itm["entry_credit_or_debit"] == pytest.approx(0.32)
+    assert itm["pnl_dollars"] == pytest.approx((15.0 - 0.32) * 100)
     otm = _price_at(simulate_long_put_pnl, 100.0)  # value 0
-    assert otm["pnl_dollars"] == pytest.approx(-34.0)
+    assert otm["pnl_dollars"] == pytest.approx(-32.0)
 
 
 def test_put_debit_vertical_max_gain_and_loss() -> None:
-    # bear put: long95 / short90, width 5, debit = putAsk(95)-putBid(90) = 0.24.
+    # B4 RE-PIN: long95/short90, MID debit = 0.32 - 0.11 = 0.21 (old
+    # ask-bid 0.24).
     gain = _price_at(simulate_put_debit_vertical_pnl, 80.0)  # clip(15-10,0,5)=5
-    assert gain["entry_credit_or_debit"] == pytest.approx(0.24)
-    assert gain["pnl_dollars"] == pytest.approx((5.0 - 0.24) * 100)  # max gain
+    assert gain["entry_credit_or_debit"] == pytest.approx(0.21)
+    assert gain["pnl_dollars"] == pytest.approx((5.0 - 0.21) * 100)  # max gain
     loss = _price_at(simulate_put_debit_vertical_pnl, 100.0)  # value 0
-    assert loss["pnl_dollars"] == pytest.approx(-0.24 * 100)  # max loss = -debit
+    assert loss["pnl_dollars"] == pytest.approx(-0.21 * 100)  # max loss = -debit
 
 
 def test_call_credit_vertical_max_loss() -> None:
-    # bear call: short105 / long110, width 5, credit 1.45. S=120 -> liability clip 5.
+    # B4 RE-PIN: short105/long110, width 5, MID credit 1.625 (old 1.45).
+    # S=120 -> liability clip 5.
     loss = _price_at(simulate_call_credit_vertical_pnl, 120.0)
-    assert loss["pnl_dollars"] == pytest.approx((1.45 - 5.0) * 100)  # -(width-credit)*100
+    assert loss["pnl_dollars"] == pytest.approx((1.625 - 5.0) * 100)  # -(width-credit)*100
 
 
 def test_put_credit_vertical_max_gain() -> None:
@@ -243,10 +248,14 @@ def test_put_credit_vertical_max_gain() -> None:
 # gate — is what routes the skip (the gate runs before quote pricing).
 _NONPOS = {
     # name: ((column, strike, value), ...), expected reason
-    "long_call": ([("callAskPrice", 105, 0.0)], "non_positive_debit"),
-    "long_put": ([("putAskPrice", 95, 0.0)], "non_positive_debit"),
+    # B4: a positive-both-sides MID is always positive, so the single-leg
+    # non_positive_debit guard is structurally unreachable via quote data —
+    # a zeroed side now routes the both-sides validation skip instead.
+    "long_call": ([("callAskPrice", 105, 0.0)], "missing_quote_side"),
+    "long_put": ([("putAskPrice", 95, 0.0)], "missing_quote_side"),
+    # B4: inverted-but-uncrossed quotes force a negative MID debit.
     "put_debit_vertical": (
-        [("putAskPrice", 95, 0.05), ("putBidPrice", 90, 0.10)],
+        [("putBidPrice", 95, 0.04), ("putAskPrice", 95, 0.06)],
         "non_positive_debit",
     ),
     "call_credit_vertical": (

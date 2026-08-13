@@ -24,6 +24,7 @@ from optionsr.sleeves._common.sim_helpers import (
     OptionSimSkip,
     _require_quote,
     load_entry_chain,
+    mid_fill_price,
     pick_put_by_abs_delta,
     pnl_row,
     r5_leg_liquidity_gate,
@@ -123,15 +124,16 @@ def simulate_put_debit_vertical_pnl(
             skip_exc=PutDebitVerticalSimSkip,
         )
 
-        long_ask = _require_quote(long_leg, "putAskPrice", "long_put")
-        short_bid = _require_quote(short_leg, "putBidPrice", "short_put")
-        debit = long_ask - short_bid
+        # B4 mid-fill convention (SESSION-27 add.18): mids + leg_cost on top.
+        long_mid = mid_fill_price(long_leg, "putBidPrice", "putAskPrice", leg="long_put")
+        short_mid = mid_fill_price(short_leg, "putBidPrice", "putAskPrice", leg="short_put")
+        debit = long_mid - short_mid
         if debit <= 0:
             raise PutDebitVerticalSimSkip("non_positive_debit", f"debit={debit:.4f}")
 
         entry_cost = cost_model.leg_cost(
-            ticker=ticker, price=long_ask, side="buy"
-        ) + cost_model.leg_cost(ticker=ticker, price=short_bid, side="sell")
+            ticker=ticker, price=long_mid, side="buy"
+        ) + cost_model.leg_cost(ticker=ticker, price=short_mid, side="sell")
 
         settlement = settle_underlying_close(underlying_loader, ticker, expiry.date())
         value = float(
@@ -150,8 +152,8 @@ def simulate_put_debit_vertical_pnl(
             pnl_dollars=pnl_dollars,
             cost_dollars=entry_cost,
             legs=[
-                {"type": "P", "side": "buy", "strike": long_K, "price": long_ask},
-                {"type": "P", "side": "sell", "strike": short_K, "price": short_bid},
+                {"type": "P", "side": "buy", "strike": long_K, "price": long_mid},
+                {"type": "P", "side": "sell", "strike": short_K, "price": short_mid},
             ],
         )
 

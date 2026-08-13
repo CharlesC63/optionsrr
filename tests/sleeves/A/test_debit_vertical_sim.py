@@ -37,7 +37,7 @@ def _entry_chain() -> pd.DataFrame:
             "callBidPrice": [11.0, 7.5, 4.80, 2.80, 1.20],
             "callAskPrice": [11.4, 7.8, 5.00, 3.00, 1.35],
             "putBidPrice": [0.10, 0.30, 0.90, 2.00, 4.10],
-            "putAskPrice": [0.12, 0.34, 1.00, 2.20, 4.40],
+            "putAskPrice": [0.12, 0.34, 1.00, 2.00, 4.40],
             "expirDate": [EXPIRY_STR] * 5,
             "dte": [21] * 5,
             # R5 per-leg liquidity columns (shared fail-closed gate, hoisted
@@ -57,9 +57,9 @@ def _cost_model() -> CostModel:
 
 
 def _entry_cost(cm: CostModel, ticker: str) -> float:
-    # buy long @5.00 (ask), sell short @2.80 (bid)
-    return cm.leg_cost(ticker=ticker, price=5.00, side="buy") + cm.leg_cost(
-        ticker=ticker, price=2.80, side="sell"
+    # B4 mids: buy long @4.90, sell short @2.90 (old ask/bid 5.00/2.80)
+    return cm.leg_cost(ticker=ticker, price=4.90, side="buy") + cm.leg_cost(
+        ticker=ticker, price=2.90, side="sell"
     )
 
 
@@ -129,12 +129,12 @@ def test_intrinsic_expiry_capped_at_width() -> None:
     r = pnl.iloc[0]
     cm = _cost_model()
     assert r["settle_mode"] == "intrinsic_expiry"
-    assert r["entry_debit"] == pytest.approx(2.20)
+    assert r["entry_debit"] == pytest.approx(2.00)
     assert r["exit_value"] == pytest.approx(5.0)  # capped at width
-    assert r["pnl_dollars"] == pytest.approx((5.0 - 2.20) * 100)
+    assert r["pnl_dollars"] == pytest.approx((5.0 - 2.00) * 100)
     assert r["cost_dollars"] == pytest.approx(_entry_cost(cm, "SPY"))  # no exit cost
-    assert r["net_pnl"] == pytest.approx((5.0 - 2.20) * 100 - _entry_cost(cm, "SPY"))
-    assert r["ret_on_debit"] == pytest.approx(r["net_pnl"] / (2.20 * 100))
+    assert r["net_pnl"] == pytest.approx((5.0 - 2.00) * 100 - _entry_cost(cm, "SPY"))
+    assert r["ret_on_debit"] == pytest.approx(r["net_pnl"] / (2.00 * 100))
 
 
 def test_intrinsic_expiry_partial_and_zero() -> None:
@@ -144,7 +144,7 @@ def test_intrinsic_expiry_partial_and_zero() -> None:
     assert pnl_otm.iloc[0]["exit_value"] == pytest.approx(0.0)
     cm = _cost_model()
     # max loss = debit + entry costs (no exit cost on intrinsic settle).
-    assert pnl_otm.iloc[0]["net_pnl"] == pytest.approx(-2.20 * 100 - _entry_cost(cm, "SPY"))
+    assert pnl_otm.iloc[0]["net_pnl"] == pytest.approx(-2.00 * 100 - _entry_cost(cm, "SPY"))
 
 
 # --- Settlement: off-chain mark-to-market ------------------------------------
@@ -168,13 +168,14 @@ def test_mtm_chain_before_expiry() -> None:
     assert len(skips) == 0 and len(pnl) == 1
     r = pnl.iloc[0]
     cm = _cost_model()
-    # close: sell long @ bid 6.00, buy short @ ask 3.50 → 2.5 (within width 5).
+    # B4: close at MIDS — sell long @ 6.10, buy short @ 3.40 → 2.70 (old bid/ask 2.5).
     assert r["settle_mode"] == "mtm_chain"
-    assert r["exit_value"] == pytest.approx(2.5)
-    exit_cost = cm.leg_cost(ticker="SPY", price=6.00, side="sell") + cm.leg_cost(
-        ticker="SPY", price=3.50, side="buy"
+    assert r["exit_value"] == pytest.approx(2.70)
+    # B4 mids at exit: sell long @6.10, buy short @3.40 (old 6.00/3.50)
+    exit_cost = cm.leg_cost(ticker="SPY", price=6.10, side="sell") + cm.leg_cost(
+        ticker="SPY", price=3.40, side="buy"
     )
-    expected_net = (2.5 - 2.20) * 100 - (_entry_cost(cm, "SPY") + exit_cost)
+    expected_net = (2.70 - 2.00) * 100 - (_entry_cost(cm, "SPY") + exit_cost)
     assert r["cost_dollars"] == pytest.approx(_entry_cost(cm, "SPY") + exit_cost)
     assert r["net_pnl"] == pytest.approx(expected_net)
 
@@ -188,7 +189,7 @@ def test_intrinsic_exit_fallback_when_exit_chain_absent() -> None:
     assert r["settle_mode"] == "intrinsic_exit"
     assert r["exit_value"] == pytest.approx(3.0)  # clip(103-100,0,5)
     assert r["cost_dollars"] == pytest.approx(_entry_cost(cm, "SPY"))  # no exit trade
-    assert r["net_pnl"] == pytest.approx((3.0 - 2.20) * 100 - _entry_cost(cm, "SPY"))
+    assert r["net_pnl"] == pytest.approx((3.0 - 2.00) * 100 - _entry_cost(cm, "SPY"))
 
 
 # --- Skips -------------------------------------------------------------------
@@ -224,9 +225,10 @@ def test_skip_no_eligible_expiry() -> None:
 
 def test_skip_non_positive_debit() -> None:
     bad = _entry_chain()
-    # Make the long-strike ask cheaper than the short-strike bid → debit ≤ 0.
+    # B4: inverted-but-uncrossed quotes — long-100 MID (0.975) below the
+    # short-105 MID (2.90) → debit ≤ 0 at mid fills.
+    bad.loc[bad["strike"] == 100, "callBidPrice"] = 0.95
     bad.loc[bad["strike"] == 100, "callAskPrice"] = 1.00
-    bad.loc[bad["strike"] == 105, "callBidPrice"] = 2.80
     triggers = pd.DataFrame({"ticker": ["SPY"], "trade_date": [TRADE_DATE], "exit_date": [EXPIRY]})
     pnl, skips = simulate_debit_vertical_pnl(
         triggers,
@@ -420,7 +422,7 @@ def test_etched_delta_dte_params_select_etched_strikes_and_expiry() -> None:
     assert r["dte"] == 30
     assert r["long_K"] == pytest.approx(105.0)  # Δ 0.40 leg
     assert r["short_K"] == pytest.approx(115.0)  # Δ 0.20 leg, strictly above
-    assert r["entry_debit"] == pytest.approx(4.00 - 1.40)  # long ask - short bid
+    assert r["entry_debit"] == pytest.approx(2.45)  # B4: long MID - short MID (old ask-bid 2.60)
     assert r["exit_value"] == pytest.approx(10.0)  # clip(118-105, 0, width 10)
 
 

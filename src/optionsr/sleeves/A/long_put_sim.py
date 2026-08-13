@@ -23,6 +23,7 @@ from optionsr.sleeves._common.sim_helpers import (
     OptionSimSkip,
     _require_quote,
     load_entry_chain,
+    mid_fill_price,
     pick_put_by_abs_delta,
     pnl_row,
     r5_leg_liquidity_gate,
@@ -110,7 +111,8 @@ def simulate_long_put_pnl(
             max_leg_rel_spread=max_leg_rel_spread,
             skip_exc=LongPutSimSkip,
         )
-        debit = _require_quote(leg, "putAskPrice", "long_put")
+        # B4 mid-fill convention (SESSION-27 add.18): mid + leg_cost on top.
+        debit = mid_fill_price(leg, "putBidPrice", "putAskPrice", leg="long_put")
         if debit <= 0:
             raise LongPutSimSkip("non_positive_debit", f"debit={debit:.4f}")
         entry_cost = cost_model.leg_cost(ticker=ticker, price=debit, side="buy")

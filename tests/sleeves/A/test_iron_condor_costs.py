@@ -107,21 +107,34 @@ def _leg_price(chain: pd.DataFrame, strike: float, col: str) -> float:
     return float(chain.loc[chain["strike"] == strike, col].iloc[0])
 
 
+def _leg_mid(chain: pd.DataFrame, strike: float, bid_col: str, ask_col: str) -> float:
+    # B4 mid-fill convention (SESSION-27 add.18)
+    return (_leg_price(chain, strike, bid_col) + _leg_price(chain, strike, ask_col)) / 2.0
+
+
 def _expected_four_leg_cost(chain: pd.DataFrame, row: pd.Series, cm: CostModel) -> float:
-    """The chartered 4-leg entry cost, via the SAME CostModel the sim uses:
-    sells at the two short legs' bids, buys at the two long wings' asks."""
+    """The chartered 4-leg entry cost, via the SAME CostModel the sim uses —
+    B4: every leg at its own bid/ask MID (old: shorts at bids, longs at asks)."""
     return (
         cm.leg_cost(
-            ticker="XYZ", price=_leg_price(chain, row["short_put_K"], "putBidPrice"), side="sell"
+            ticker="XYZ",
+            price=_leg_mid(chain, row["short_put_K"], "putBidPrice", "putAskPrice"),
+            side="sell",
         )
         + cm.leg_cost(
-            ticker="XYZ", price=_leg_price(chain, row["short_call_K"], "callBidPrice"), side="sell"
+            ticker="XYZ",
+            price=_leg_mid(chain, row["short_call_K"], "callBidPrice", "callAskPrice"),
+            side="sell",
         )
         + cm.leg_cost(
-            ticker="XYZ", price=_leg_price(chain, row["long_put_K"], "putAskPrice"), side="buy"
+            ticker="XYZ",
+            price=_leg_mid(chain, row["long_put_K"], "putBidPrice", "putAskPrice"),
+            side="buy",
         )
         + cm.leg_cost(
-            ticker="XYZ", price=_leg_price(chain, row["long_call_K"], "callAskPrice"), side="buy"
+            ticker="XYZ",
+            price=_leg_mid(chain, row["long_call_K"], "callBidPrice", "callAskPrice"),
+            side="buy",
         )
     )
 

@@ -75,6 +75,7 @@ from optionsr.sleeves._common.sim_helpers import (
     _pick_expiry,
     _repo_config_path,
     _require_quote,
+    mid_fill_price,
     r5_leg_liquidity_gate,
 )
 
@@ -374,15 +375,16 @@ def _price_one_event(
         skip_exc=DebitVerticalSimSkip,
     )
 
-    long_ask = _require_quote(long_call, "callAskPrice", "long")
-    short_bid = _require_quote(short_call, "callBidPrice", "short")
-    entry_debit = long_ask - short_bid
+    # B4 mid-fill convention (SESSION-27 add.18): mids + leg_cost on top.
+    long_mid = mid_fill_price(long_call, "callBidPrice", "callAskPrice", leg="long")
+    short_mid = mid_fill_price(short_call, "callBidPrice", "callAskPrice", leg="short")
+    entry_debit = long_mid - short_mid
     if entry_debit <= 0:
         raise DebitVerticalSimSkip("non_positive_debit", f"debit={entry_debit:.4f}")
 
     entry_cost = cost_model.leg_cost(
-        ticker=ticker, price=long_ask, side="buy"
-    ) + cost_model.leg_cost(ticker=ticker, price=short_bid, side="sell")
+        ticker=ticker, price=long_mid, side="buy"
+    ) + cost_model.leg_cost(ticker=ticker, price=short_mid, side="sell")
 
     exit_value, settle_mode, settle_underlying, exit_cost = _settle(
         ticker=ticker,
@@ -471,20 +473,23 @@ def _settle(
         long_row = _leg_in_chain(ec, expiry=expiry, strike=long_K)
         short_row = _leg_in_chain(ec, expiry=expiry, strike=short_K)
         if long_row is not None and short_row is not None:
-            long_bid = long_row.get("callBidPrice")
-            short_ask = short_row.get("callAskPrice")
-            if (
-                long_bid is not None
-                and short_ask is not None
-                and not pd.isna(long_bid)
-                and not pd.isna(short_ask)
-                and float(long_bid) >= 0
-                and float(short_ask) >= 0
-            ):
-                value = float(np.clip(float(long_bid) - float(short_ask), 0.0, width))
+            # B4 mid-fill convention on the EXIT crossing too (add.18): both
+            # legs mark at their own mids + leg_cost; a leg missing either
+            # side falls back to the intrinsic path below (tolerance kept).
+            try:
+                long_mid = mid_fill_price(
+                    long_row, "callBidPrice", "callAskPrice", leg="exit_long"
+                )
+                short_mid = mid_fill_price(
+                    short_row, "callBidPrice", "callAskPrice", leg="exit_short"
+                )
+            except OptionSimSkip:
+                long_mid = None
+            if long_mid is not None:
+                value = float(np.clip(long_mid - short_mid, 0.0, width))
                 exit_cost = cost_model.leg_cost(
-                    ticker=ticker, price=float(long_bid), side="sell"
-                ) + cost_model.leg_cost(ticker=ticker, price=float(short_ask), side="buy")
+                    ticker=ticker, price=long_mid, side="sell"
+                ) + cost_model.leg_cost(ticker=ticker, price=short_mid, side="buy")
                 return value, "mtm_chain", None, exit_cost
 
     # Fallback: intrinsic at the exit-date underlying close.

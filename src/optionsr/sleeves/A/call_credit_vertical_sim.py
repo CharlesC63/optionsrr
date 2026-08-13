@@ -24,6 +24,7 @@ from optionsr.sleeves._common.sim_helpers import (
     OptionSimSkip,
     _require_quote,
     load_entry_chain,
+    mid_fill_price,
     pick_call_by_delta,
     pnl_row,
     r5_leg_liquidity_gate,
@@ -123,15 +124,16 @@ def simulate_call_credit_vertical_pnl(
             skip_exc=CallCreditVerticalSimSkip,
         )
 
-        short_bid = _require_quote(short_leg, "callBidPrice", "short_call")
-        long_ask = _require_quote(long_leg, "callAskPrice", "long_call")
-        credit = short_bid - long_ask
+        # B4 mid-fill convention (SESSION-27 add.18): mids + leg_cost on top.
+        short_mid = mid_fill_price(short_leg, "callBidPrice", "callAskPrice", leg="short_call")
+        long_mid = mid_fill_price(long_leg, "callBidPrice", "callAskPrice", leg="long_call")
+        credit = short_mid - long_mid
         if credit <= 0:
             raise CallCreditVerticalSimSkip("non_positive_credit", f"credit={credit:.4f}")
 
         entry_cost = cost_model.leg_cost(
-            ticker=ticker, price=short_bid, side="sell"
-        ) + cost_model.leg_cost(ticker=ticker, price=long_ask, side="buy")
+            ticker=ticker, price=short_mid, side="sell"
+        ) + cost_model.leg_cost(ticker=ticker, price=long_mid, side="buy")
 
         settlement = settle_underlying_close(underlying_loader, ticker, expiry.date())
         liability = float(
@@ -150,8 +152,8 @@ def simulate_call_credit_vertical_pnl(
             pnl_dollars=pnl_dollars,
             cost_dollars=entry_cost,
             legs=[
-                {"type": "C", "side": "sell", "strike": short_K, "price": short_bid},
-                {"type": "C", "side": "buy", "strike": long_K, "price": long_ask},
+                {"type": "C", "side": "sell", "strike": short_K, "price": short_mid},
+                {"type": "C", "side": "buy", "strike": long_K, "price": long_mid},
             ],
         )
 
