@@ -15352,3 +15352,29 @@ E2 scheduling at the operator's convenience. REMAINING OPERATOR ITEMS
 config/capabilities.yaml; system-8 ratification (sha pinned);
 EDGE-16/17/18 blanks; DDS re-mirror / IBIT identity split; refuel
 timing at R1-landing.
+
+### SESSION-27 addendum 19 — SESSION END: context-limit handoff (2026-08-13 ~15:35 ET)
+
+OPERATOR (verbatim): "can we pause. I am running out of context and need
+a fresh session with a bullet proof transition prompt." Handoff authored:
+optionsr_logs/memos/SESSION-27_HANDOFF_2026-08-13.md (read order, the
+day's record, SESSION-28 immediate items, standing rails incl. today's
+review-catch list and the 2-minute-shell-timeout lesson). B4 closed at a
+CLEAN CHECKPOINT before handoff: all seven sims converted to the
+mid-fill convention, sleeve-A 155/155 green, branch
+r1/b4-mid-fill-convention at bb8a790 (branch-local; measurement + dual
+review + merge = SESSION-28's first work). Session tally (addenda 1-19):
+clock completed 10/10; Alpaca venue validated; THE FIRST HONEST PAPER
+FILL (D5 rung 3 / the charter criterion MET) with a 34-minute G9
+pagination fix mid-morning; feedback seed built through a
+4-blocking-finding review cycle + 3-finding verifier round, first TCA
+artifact banked; the ENTIRE post-fill sitting ruled (windows bundle
+giving the gate its first yes-path, R1 package with deck-confirmed exit
+values, burial disposition, kill-criterion, exit-fill + cutover +
+standing bundle); R1/B4 conversion complete; plus overnight: migration
+Phase 1 executed+verified with ~455 GB reclaimed (laptop 96%->46%),
+P0-1(b) routing built+fired twice in production, EDGE-15/13 full-power
+unmanaged FAILs parked, the four-lens test audit, three ORATS
+exploration waves, and the strategy panel that set this plan. Trials
+spent: 2 (n=25, 26), both informative. Next session journals as
+SESSION-28.

@@ -2316,3 +2316,23 @@ close (next session's first act); ROUTE DAY Thu 8/13; migration blocked
 on operator transfers (SanDisk/creds/claude-mem/bundles); cutover after
 route day. Session ended on operator credit exhaustion; handoff =
 SESSION-26_HANDOFF_2026-08-11.md; next session = SESSION-27.
+
+
+## SESSION-27 (2026-08-12 evening -> 2026-08-13 afternoon) — THE FILL
+
+Charter success criterion MET: first honest paper fill 2026-08-13
+12:51:56 ET (canary SPY 9/11 722/717 PCS at limit 0.15; evidence
+0a17825; §4.3 four-part verification). Code: chain-pagination G9 fix
+(c3a6049); feedback-seed TCA channel (7668574 + first artifact); R1/B4
+mid-fill conversion complete on branch bb8a790 (unmerged). Rulings: the
+complete post-fill sitting (add.18) — OOS->2025-12-31 (gate yes-path),
+R1 package + exit values, managed-FAIL burial, kill-criterion K=5-zero-
+pass, exit-tier close + cutover gate + standing bundle. Also: migration
+Phase 1 complete (~455 GB reclaimed); P0-1(b) FAIL-DEFERRED routing
+live (fired twice); EDGE-15/13 unmanaged full-power FAILs parked (n=25,
+26); four-lens test audit (refuse-only-gate discovery); ORATS
+three-wave assessment + external-surface protocol. feature_registry:
+unchanged. Discovery inbox: unchanged. Hypotheses queued: EDGE-13/15
+managed re-runs (post-R1, ruled windows); 9 ORATS-derived candidates
+(memo-tier, deflation-charged). Handoff:
+memos/SESSION-27_HANDOFF_2026-08-13.md.
