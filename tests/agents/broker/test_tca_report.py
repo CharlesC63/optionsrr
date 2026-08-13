@@ -281,3 +281,74 @@ def test_report_counts_render(tmp_path: Path) -> None:
     md = render_markdown(report)
     assert "Orders reported: **1**" in md
     assert "skipped for missing fill/arrival evidence: 0" in md
+
+
+# --- verifier-round fixes (NEW-1/2/3) ----------------------------------------
+
+
+def test_zero_arrival_order_renders_without_crash(tmp_path: Path) -> None:
+    """NEW-1: an order with fills but NO arrival rows must render, not crash."""
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute("DELETE FROM arrival_quotes")
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    md = render_markdown(report)  # must not raise
+    assert "ARRIVAL COVERAGE PARTIAL" in md
+    assert "n/a" in md  # snapshot latency unavailable, rendered honestly
+
+
+def test_stale_perleg_superseded_by_later_sentinel(tmp_path: Path) -> None:
+    """NEW-2: a LATER legless package event supersedes stale per-leg state."""
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO fills VALUES (?,?,?,?,?,?,?)",
+        ("ord-1", 5, -1, "__package__", "2", "0.15", "2026-08-13T16:53:00+00:00"),
+    )
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    order = report["orders"][0]
+    assert order["evidence"] == "package_net_only"
+    assert "STALE" in order["package"]["note"]
+
+
+def test_earlier_sentinel_ignored_with_note(tmp_path: Path) -> None:
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO fills VALUES (?,?,?,?,?,?,?)",
+        ("ord-1", 0, -1, "__package__", "1", "0.15", "2026-08-13T16:51:00+00:00"),
+    )
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    order = report["orders"][0]
+    assert order["evidence"] == "per_leg"
+    assert Decimal(order["net"]["realized_net"]) == Decimal("0.15")
+    assert "superseded" in (order["sentinel_note"] or "")
+
+
+def test_ratio_spread_indeterminate_flags_totals_only(tmp_path: Path) -> None:
+    """NEW-3: a 2x3 ratio package must not fake a per-spread normalization."""
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    spec = {
+        "legs": [
+            {"occ_symbol": "SPY   260911P00722000", "action": "SELL_TO_OPEN", "quantity": 2},
+            {"occ_symbol": "SPY   260911P00717000", "action": "BUY_TO_OPEN", "quantity": 3},
+        ],
+        "limit_price": "0.15",
+    }
+    conn.execute("UPDATE orders SET spec_json=?", (json.dumps(spec),))
+    # fills: 2 and 3 -> ratio 1 for both legs (ONE package) -> determinate n=1
+    conn.execute("UPDATE fills SET quantity='2' WHERE occ_symbol LIKE '%722%'")
+    conn.execute("UPDATE fills SET quantity='3' WHERE occ_symbol LIKE '%717%'")
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    net = report["orders"][0]["net"]
+    assert net["ratio_determinate"] is True
+    assert net["n_spreads"] == "1"  # one 2x3 package, NOT min(qty)=2

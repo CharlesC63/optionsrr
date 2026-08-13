@@ -119,6 +119,21 @@ def build_tca_report(db_path: Path, *, costs: dict[str, Any] | None = None) -> d
                     final_by_leg[idx] = row
 
             package_row = final_by_leg.pop(_PACKAGE_LEG_INDEX, None)
+            sentinel_note: str | None = None
+            if package_row is not None and final_by_leg:
+                max_leg_seq = max(int(r["fill_seq"]) for r in final_by_leg.values())
+                if int(package_row["fill_seq"]) > max_leg_seq:
+                    # Legless TERMINAL event: per-leg cumulative state is stale.
+                    final_by_leg = {}
+                    sentinel_note = (
+                        "per-leg fill detail is STALE (superseded by a later "
+                        "legless package event); reporting package-net evidence"
+                    )
+                else:
+                    sentinel_note = (
+                        "an earlier package-sentinel fill event was superseded "
+                        "by later per-leg detail and is not counted"
+                    )
             if not final_by_leg and package_row is not None:
                 # Legless-event fallback: the package NET price is the best
                 # (and only) evidence. Report it verbatim; compute nothing.
@@ -131,7 +146,8 @@ def build_tca_report(db_path: Path, *, costs: dict[str, Any] | None = None) -> d
                         "package": {
                             "net_price": str(_dec(package_row["price"])),
                             "quantity": str(_dec(package_row["quantity"])),
-                            "note": (
+                            "note": sentinel_note
+                            or (
                                 "per-leg fill detail absent (recorder package "
                                 "sentinel); slippage NOT computed"
                             ),
@@ -206,7 +222,16 @@ def build_tca_report(db_path: Path, *, costs: dict[str, Any] | None = None) -> d
             complete = missing_arrivals == 0
             # ONE formula, both directions: cost = arrival_net_mid - realized_net.
             net_slip = (arrival_net_mid - realized_net) if complete else None
-            n_spreads = min(leg_quantities) if leg_quantities else Decimal(1)
+            # Package count from SPEC ratios (filled_qty / spec leg qty must be
+            # one constant); indeterminate ratios fall back to totals-only.
+            spec_qty = {str(leg["occ_symbol"]): _dec(leg.get("quantity", 1)) for leg in spec.get("legs", [])}
+            ratios = {
+                (_dec(f["quantity"]) / spec_qty[f["occ_symbol"]])
+                for f in final_by_leg.values()
+                if f["occ_symbol"] in spec_qty and spec_qty[f["occ_symbol"]] != 0
+            }
+            ratio_determinate = len(ratios) == 1
+            n_spreads = ratios.pop() if ratio_determinate else Decimal(1)
             per_spread_net = abs(realized_net) / n_spreads if n_spreads else abs(realized_net)
             limit_price = spec.get("limit_price")
             snapshot_at = min((r["snapshot_at"] for r in arrivals.values()), default=None)
@@ -218,6 +243,7 @@ def build_tca_report(db_path: Path, *, costs: dict[str, Any] | None = None) -> d
                     "arrival_coverage": (
                         "complete" if complete else f"partial ({missing_arrivals} leg(s) missing)"
                     ),
+                    "sentinel_note": sentinel_note,
                     "legs": legs,
                     "net": {
                         "direction": direction,
@@ -234,7 +260,10 @@ def build_tca_report(db_path: Path, *, costs: dict[str, Any] | None = None) -> d
                         "limit_price": limit_price,
                         "filled_at_limit": (
                             limit_price is not None and _dec(limit_price) == per_spread_net
+                            if ratio_determinate
+                            else None
                         ),
+                        "ratio_determinate": ratio_determinate,
                     },
                     "latency": {
                         "submit_to_fill_ms": (
@@ -288,6 +317,14 @@ def render_markdown(report: dict[str, Any]) -> str:
             continue
         net = order["net"]
         cov = order["arrival_coverage"]
+        if order.get("sentinel_note"):
+            lines += [f"_Note: {order['sentinel_note']}._", ""]
+        if net.get("ratio_determinate") is False:
+            lines += [
+                "**RATIO INDETERMINATE** — per-spread normalization undefined; "
+                "all numbers below are TOTALS and filled-at-limit is not judged.",
+                "",
+            ]
         if cov != "complete":
             lines += [
                 f"**ARRIVAL COVERAGE {cov.upper()}** — net slippage NOT computed "
@@ -318,10 +355,14 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"| {'**OUTSIDE**' if leg.get('outside_arrival_market') else 'no'} |"
             )
         lat = order["latency"]
+
+        def _fmt_ms(v: Any) -> str:
+            return f"{v:.3f} ms" if isinstance(v, int | float) else "n/a"
+
         lines += [
             "",
-            f"Latency: submit→fill {lat['submit_to_fill_ms']:.3f} ms; "
-            f"arrival snapshot preceded submit by {lat['snapshot_to_submit_ms']:.3f} ms.",
+            f"Latency: submit→fill {_fmt_ms(lat.get('submit_to_fill_ms'))}; "
+            f"arrival snapshot preceded submit by {_fmt_ms(lat.get('snapshot_to_submit_ms'))}.",
             "",
             "Per-leg prices above are the venue's **net-allocation** across the "
             "multi-leg package (legs can print outside their own arrival market "
