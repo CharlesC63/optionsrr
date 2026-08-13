@@ -171,3 +171,38 @@ probe via their width filters → X4 IBIT/DDS Ticker-Lineage evidence
 capture (feeds B7) → margin-overlay + regime-split backfills on frozen
 artifacts → X5 grid-seed deflation rehearsal (one candidate, governance
 drill). None charges a trial; none touches the research path.
+
+## ADDENDUM — documented methodology (fetched post-panel from orats.com/university/backtesting-methodology + docs.orats.io)
+
+- **Pricing basis (documented):** "quotes from 14 minutes before the close"
+  — chosen because closing quotes deteriorate; ~3:46 PM ET capture. This is
+  the SAME snapshot our lake's SMV mirrors (skill: EOD snapshot ~3:46 PM),
+  confirming engine-vs-engine comparisons share a mark basis and that R1
+  §2.1's "EOD marks" should be documented as ~15:46 vendor-snapshot marks.
+- **Slippage model (documented — NEW information):** "a slippage of 75% of
+  bid ask width for single legs all the way to 53% for four leg spreads" —
+  a LEG-COUNT-DEPENDENT %-of-width fill convention (multi-leg spreads
+  assumed to fill closer to mid). Comparison: our sims currently fill at
+  the full bid/ask cross (100% of width) PLUS half-spread cost again (the
+  B4 double-count) ≈ 150% effective; post-B4 single-cross (100%) remains
+  MORE conservative than ORATS's 53–75%. Implications: (a) the X1/E1
+  cross-engine diffs now have PREDICTABLE direction and magnitude — their
+  fills are 25–47% of width more favorable; (b) the B4 ruling could adopt
+  a %-of-width knob (their "Trade % Slippage") with the operator setting
+  the percentage — leg-count-dependence is a modeling idea the operator
+  may weigh against our flat convention, informed by route-day realized
+  fills (feedback seed #11's first real datapoint).
+- **Overlapping trades (documented):** one trade/day when entry criteria
+  met, up to 10 simultaneous — claimed to "eliminate statistical bias" of
+  single-trade-at-a-time paths. The AFML critique stands: overlap without
+  dependence-corrected statistics is anticonservative; the design point
+  (marginalizing entry-date path luck) remains valid.
+- **Return types (documented):** notional vs margin returns — confirming
+  the margin-overlay gap finding.
+- **P-value: NOT publicly documented anywhere** (neither University
+  lessons nor the Backtest API docs define the test behind the dashboard's
+  p-value column). An undefined statistical test is unverifiable —
+  hardens the "never import their statistics as evidence" rule.
+- University curriculum for operator reference: 301 methodology / 302
+  input parameters / 303 measuring performance / 304 custom backtesting /
+  305 optimizing.
