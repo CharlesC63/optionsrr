@@ -15286,3 +15286,69 @@ This vocabulary lesson binds R1's exit-pricing conventions and any
 future leg-level cost calibration. Rung 5 is now a standing channel:
 every future fill lands in this report; realized-vs-costs.yaml
 comparison rides the artifact unjudged (operator calibrates).
+
+### SESSION-27 addendum 18 — THE POST-FILL SITTING: every open ruling decided (2026-08-13 ~14:00 ET)
+
+OPERATOR DIRECTIVE (verbatim): "lets do the post-fill sitting packet".
+Four parts, all AskUserQuestion selections recorded; recommendation
+texts ratified where marked; two answers in the operator's own words.
+
+**1. THE BUNDLED WINDOWS RULING (one decision per the panel critic):**
+(a) OOS extends to 2024-07-01..2025-12-31 (1.5y >= the 1.4223y delta-1
+power bar) — discovery 2022-01-01..2024-04-27 and the 65-day embargo
+unchanged; wording constraint honored: algebra-motivated (the audit's
+cancellation proof), the window CONTAINS the observed unmanaged-FAIL
+year and is never called virgin; prereg-locks before any managed
+dispatch; 2026-H1 remains untouched runway. (b) FAMILY: n_study=5 grid
+family KEPT (no post-hoc redefinition). (c) TRIAL ACCOUNTING: managed
+re-runs charge NEW monotonic trials; n=25/26 stand unvacated
+(LOCK-011/036 preserved). THE GATE NOW HAS A YES-PATH.
+
+**2. THE R1 PACKAGE:** design RATIFIED as amended by the wave-3
+corrections, with E2 (intraday-vs-EOD exit-bias measurement,
+operator-run ~40 min) required BEFORE the first managed verdict is
+READ. Exit values CONFIRMED as deck-transcribed: weekly_wires 80%
+profit target + Exit-at-2-DTE (the ruled canonical translation of "out
+by Wednesday of expiry week" for Friday expiries) + full exit;
+squeeze_ultra ATR(14), scale-outs +1.5x/+2.5x, thirds. EMA
+conditions-stop (operator verbatim: "I am not sure about this. either
+2 closes below 21ema or cross of 8 and 21") RESOLVED: PRIMARY = 8-EMA
+crossing below 21-EMA (the stack-break per the recorded stack=ordering
+usage); SENSITIVITY = 2 consecutive closes below the 21-EMA, priced
+report-only in the same campaign, no extra trial. 1-LOT MAPPING:
+squeeze_ultra retests price at a 3-LOT REFERENCE so the thirds ladder
+is literal (highest fidelity to the taught system).
+
+**3. DISPOSITION + PRECONDITIONS + KILL-CRITERION:** post-R1 managed
+system FAILs BURY — honestly, finally (the taught expression was
+priced; ends the reviewer-proven livelock mechanically; P0-1's
+symmetric PASS rule still binds). B-QUEUE ratified as milestone
+preconditions (B4->B3->B2 inside R1; B1+B5 before any managed verdict
+read; B6 opportunistic; B7 operator mirror-side). KILL-CRITERION
+pre-committed BEFORE any managed result exists: the systems-roster
+line CLOSES at FIVE managed full-power FAILs with ZERO passes;
+remaining trials un-charged at closure; any full-power managed PASS
+suspends the criterion; pivot on closure = curated / meta-labeler /
+long-vol lines.
+
+**4. OPERATIONS:** the live canary CLOSES via the exit tier THIS WEEK
+(operator-run; banks the ROUND TRIP as the second operational
+milestone and goes flat). Shadow launchd job STAYS BOOTED OUT (its
+home moves to the mini at cutover; ad-hoc staging remains operator-run).
+MIGRATION CUTOVER GATE ratified: flat-and-reconciled + operator word,
+laptop bootout first, state.db rides the drive quiesced; intent =
+cutover shortly after the exit fill (likely the weekend). STANDING
+BUNDLE ratified: dispatch posture (only next dispatches = EDGE-13/15
+managed re-runs post-R1 under today's windows); managed-first doctrine
+for the remaining roster; route-eve change-freeze guardrail;
+EXTERNAL_SURFACE_PROTOCOL. CREDIT_HALT refuel stays deferred until R1
+lands.
+
+**EXECUTION ORDER FROM HERE (session):** R1 build opens with B4 (cost
+double-count fix, output-identity bar) — the multi-day ceremony;
+exit-fill walkthrough prepped for the operator's route (this week);
+E2 scheduling at the operator's convenience. REMAINING OPERATOR ITEMS
+(non-blocking, listed for the next sitting): CODEOWNERS line for
+config/capabilities.yaml; system-8 ratification (sha pinned);
+EDGE-16/17/18 blanks; DDS re-mirror / IBIT identity split; refuel
+timing at R1-landing.
