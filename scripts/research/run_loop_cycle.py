@@ -1606,11 +1606,16 @@ def _army_surface_precheck(inventory: Any) -> _SurfacePrecheck:
 
     backlog = set(load_edge_ids(_BACKLOG_PATH))
     dead = set(
+        # dead_signal_ids takes NO capabilities path: cemetery lifts are
+        # coverage-conditioned (LOCK-052 D2), capability conditions live on
+        # retest-queue entries (pending_retest_edge_ids below, which does
+        # take it). Passing it here TypeError'd the F3 army precheck when
+        # reached — found by the B3/B4 review rounds, red in the two
+        # dry-guard tests.
         dead_signal_ids(
             _CEMETERY_PATH,
             lifts_path=_CEMETERY_LIFTS_PATH,
             coverage_registry_path=_COVERAGE_REGISTRY_PATH,
-            capabilities_registry_path=_CAPABILITIES_REGISTRY_PATH,
             retest_queue_path=_RETEST_QUEUE_PATH,
         )
     )
