@@ -118,7 +118,7 @@ def test_net_level_is_primary_and_penny_exact(tmp_path: Path) -> None:
     assert Decimal(net["realized_net"]) == Decimal("0.15")
     # credit received 0.015 under net-mid -> cost +0.015 ($1.50 per spread)
     assert Decimal(net["net_slippage"]) == Decimal("0.015")
-    assert Decimal(net["net_slippage_usd"]) == Decimal("1.50")
+    assert Decimal(net["net_slippage_usd_total"]) == Decimal("1.50")
     assert net["direction"] == "credit"
     assert net["limit_price"] == "0.15"
     assert net["filled_at_limit"] is True
@@ -159,3 +159,125 @@ def test_unfilled_orders_excluded_and_empty_db_honest(tmp_path: Path) -> None:
     assert report["n_orders"] == 0
     md = render_markdown(report)
     assert "no filled orders" in md.lower()
+
+
+# --- review-fix cycle (dual FIX 2026-08-13): the four blocking classes -------
+
+
+def _insert_order(conn, oid: str, spec: dict, status: str = "filled") -> None:
+    conn.execute(
+        "INSERT INTO orders VALUES (?,?,?,?,?,?,?,NULL)",
+        (oid, "PA-TEST", "canary-spy-vertical-01", status,
+         "2026-08-13T16:51:56.175302+00:00", "2026-08-13T16:58:22+00:00", json.dumps(spec)),
+    )
+
+
+def test_debit_overpay_is_positive_cost(tmp_path: Path) -> None:
+    """The inverted-branch bug: paying MORE debit must report a POSITIVE cost."""
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    spec = {
+        "legs": [
+            {"occ_symbol": "SPY   260911C00780000", "action": "BUY_TO_OPEN", "quantity": 1},
+            {"occ_symbol": "SPY   260911C00785000", "action": "SELL_TO_OPEN", "quantity": 1},
+        ],
+        "limit_price": "0.53",
+    }
+    _insert_order(conn, "ord-debit", spec)
+    rows = [
+        ("SPY   260911C00780000", "0.98", "1.02", "1.00", "1.03", 0),  # buy: paid over mid
+        ("SPY   260911C00785000", "0.49", "0.51", "0.50", "0.50", 1),  # sell at mid
+    ]
+    for occ, bid, ask, mid, fill, idx in rows:
+        conn.execute("INSERT INTO arrival_quotes VALUES (?,?,?,?,?,?,?,?)",
+                     ("ord-debit", occ, bid, ask, mid, "2026-08-13T16:51:55.543417+00:00",
+                      "alpaca_paper_sim", "canary"))
+        conn.execute("INSERT INTO fills VALUES (?,?,?,?,?,?,?)",
+                     ("ord-debit", 1, idx, occ, "1", fill, "2026-08-13T16:51:56.199156+00:00"))
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    order = next(o for o in report["orders"] if o["broker_order_id"] == "ord-debit")
+    assert order["net"]["direction"] == "debit"
+    # realized -0.53 vs arrival net mid -0.50 -> cost +0.03, NOT improvement
+    assert Decimal(order["net"]["net_slippage"]) == Decimal("0.03")
+
+
+def test_partial_fill_cumulative_rows_not_double_counted(tmp_path: Path) -> None:
+    """fills rows are CUMULATIVE per event: only the max-fill_seq row counts."""
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    # add an EARLIER partial event (fill_seq 0, half quantity) per leg
+    for occ, price, idx in [
+        ("SPY   260911P00722000", "1.39", 0),
+        ("SPY   260911P00717000", "1.24", 1),
+    ]:
+        conn.execute("INSERT INTO fills VALUES (?,?,?,?,?,?,?)",
+                     ("ord-1", 0, idx, occ, "1", price, "2026-08-13T16:51:56.000000+00:00"))
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    order = report["orders"][0]
+    assert len(order["legs"]) == 2  # not four rows
+    # realized net still the FINAL cumulative state: 1.38 - 1.23 = 0.15
+    assert Decimal(order["net"]["realized_net"]) == Decimal("0.15")
+    assert order["net"]["filled_at_limit"] is True
+
+
+def test_package_sentinel_reported_not_missigned(tmp_path: Path) -> None:
+    """__package__ (leg_index -1) is package-net evidence, never a phantom buy."""
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute("DELETE FROM fills")  # leave only the sentinel
+    conn.execute("INSERT INTO fills VALUES (?,?,?,?,?,?,?)",
+                 ("ord-1", 1, -1, "__package__", "1", "0.15",
+                  "2026-08-13T16:51:56.199156+00:00"))
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    order = report["orders"][0]
+    assert order["evidence"] == "package_net_only"
+    assert order["package"]["net_price"] == "0.15"
+    assert order["net"]["filled_at_limit"] is True
+    md = render_markdown(report)
+    assert "PACKAGE-NET EVIDENCE ONLY" in md
+    assert "slippage NOT computed" in md
+
+
+def test_partial_arrival_coverage_never_fabricates_net_slippage(tmp_path: Path) -> None:
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute("DELETE FROM arrival_quotes WHERE occ_symbol LIKE '%717%'")
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    order = report["orders"][0]
+    assert order["arrival_coverage"].startswith("partial")
+    assert order["net"]["net_slippage"] is None
+    assert order["net"]["arrival_net_mid"] is None
+    md = render_markdown(report)
+    assert "ARRIVAL COVERAGE PARTIAL" in md
+    assert "not computed" in md.lower()
+
+
+def test_multi_lot_per_spread_normalization(tmp_path: Path) -> None:
+    db = _fixture_db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute("UPDATE fills SET quantity='2'")
+    conn.commit()
+    conn.close()
+    report = build_tca_report(db)
+    net = report["orders"][0]["net"]
+    assert net["n_spreads"] == "2"
+    assert Decimal(net["realized_net"]) == Decimal("0.30")  # total
+    assert Decimal(net["realized_net_per_spread"]) == Decimal("0.15")
+    assert net["filled_at_limit"] is True  # per-spread vs limit, not total
+    md = render_markdown(report)
+    assert "TOTAL across 2 spread(s)" in md
+
+
+def test_report_counts_render(tmp_path: Path) -> None:
+    report = build_tca_report(_fixture_db(tmp_path))
+    md = render_markdown(report)
+    assert "Orders reported: **1**" in md
+    assert "skipped for missing fill/arrival evidence: 0" in md
