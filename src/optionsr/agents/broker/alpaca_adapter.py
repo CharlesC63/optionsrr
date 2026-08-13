@@ -56,6 +56,9 @@ _DOMAIN = "broker"
 _REST_BASE = "https://paper-api.alpaca.markets/v2"
 _DATA_BASE = "https://data.alpaca.markets/v2"
 _OPTIONS_DATA_BASE = "https://data.alpaca.markets/v1beta1"
+# Chain pagination backstop: 50 pages x 1000 snapshots = 50k contracts, far
+# above any single-expiry chain; hitting it means a non-terminating token.
+_MAX_CHAIN_PAGES = 50
 _WS_EQUITY_QUOTES = "wss://stream.data.alpaca.markets/v2/{feed}"
 _WS_OPTIONS_INDICATIVE = "wss://stream.data.alpaca.markets/v1beta1/indicative"
 _WS_TRADE_UPDATES = "wss://paper-api.alpaca.markets/stream"
@@ -536,22 +539,40 @@ class _AlpacaHttpxGateway:
             body: list[dict[str, Any]] = resp.json()
         return body
 
-    async def get_option_chain(
-        self, symbol: str, expiration: date
-    ) -> list[dict[str, Any]]:  # pragma: no cover - network path
+    async def get_option_chain(self, symbol: str, expiration: date) -> list[dict[str, Any]]:
+        # ROUTE-DAY 2026-08-13 G9 fix: this endpoint returns SYMBOL-SORTED
+        # pages (calls sort before puts) with a next_page_token; a first-page-
+        # only read returned zero puts for any liquid expiry, breaking both
+        # chain-mode staging and the route path's arrival-quote snapshot.
+        # Paginate to exhaustion; a non-terminating token fails LOUD.
         import httpx
 
         params = {
             "feed": "indicative",
             "expiration_date_gte": expiration.isoformat(),
             "expiration_date_lte": expiration.isoformat(),
+            "limit": "1000",
         }
+        out: list[dict[str, Any]] = []
+        page_token: str | None = None
         async with httpx.AsyncClient(base_url=_OPTIONS_DATA_BASE, headers=self._headers) as client:
-            resp = await client.get(f"/options/snapshots/{symbol}", params=params)
-            resp.raise_for_status()
-            body = resp.json()
-        snapshots = body.get("snapshots", {}) if isinstance(body, dict) else {}
-        return [{"symbol": k, **v} for k, v in snapshots.items()]
+            for _page in range(_MAX_CHAIN_PAGES):
+                query = dict(params)
+                if page_token is not None:
+                    query["page_token"] = page_token
+                resp = await client.get(f"/options/snapshots/{symbol}", params=query)
+                resp.raise_for_status()
+                body = resp.json()
+                snapshots = body.get("snapshots", {}) if isinstance(body, dict) else {}
+                out.extend({"symbol": k, **v} for k, v in snapshots.items())
+                next_token = body.get("next_page_token") if isinstance(body, dict) else None
+                if not next_token:
+                    return out
+                page_token = str(next_token)
+        raise BrokerError(
+            f"option chain pagination for {symbol} {expiration.isoformat()} did not "
+            f"terminate within {_MAX_CHAIN_PAGES} pages; refusing a truncated chain"
+        )
 
     async def submit_order(
         self, account: str, order: OrderSpec, *, dry_run: bool
