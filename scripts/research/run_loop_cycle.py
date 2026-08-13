@@ -1272,6 +1272,10 @@ def build_loop_config(*, enabled: bool, hypothesis_agent: Any | None = None) -> 
         coverage_registry_path=_COVERAGE_REGISTRY_PATH,
         capabilities_registry_path=_CAPABILITIES_REGISTRY_PATH,
         retest_queue_path=_RETEST_QUEUE_PATH,
+        # B2: the SAME resolved windows the runner prices — _write_prereg
+        # commits them (dates + derived/env-override source) into the
+        # anti-HARKing document.
+        windows=_windows,
         auto_promo_dir=_AUTO_PROMO_DIR,
         needs_human_review_dir=_NEEDS_REVIEW_DIR,
         activity_root=_ACTIVITY_ROOT,

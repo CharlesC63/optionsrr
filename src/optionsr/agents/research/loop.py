@@ -152,6 +152,15 @@ class LoopConfig:
     capabilities_registry_path: Path | None = None
     retest_queue_path: Path | None = None
 
+    # B2 (SESSION-27 add.18 B-queue): the RESOLVED discovery/OOS windows the
+    # campaign will run, WITH provenance (windows.Windows.source: 'derived' |
+    # 'env-override'), so _write_prereg can commit them into the
+    # anti-HARKing document. None (hermetic fixtures, older callers) omits
+    # the prereg block rather than fabricating provenance — production
+    # callers (run_loop_cycle) thread the same resolve_windows() result the
+    # runner's windows come from.
+    windows: object | None = None
+
     # regime conditioning is OFF unless the verdict is GREEN (LOCK-030 D5)
     regime_verdict: str = "AMBER"
 
@@ -388,6 +397,71 @@ def _pre_registered_gate_parameters(hypothesis: Hypothesis) -> str:
     )
 
 
+def _pre_registered_windows(cfg: LoopConfig) -> str:
+    """B2: the discovery/OOS windows the campaign will run, WITH provenance.
+
+    The EDGE-15 audit found the committed pre-registration recorded the
+    windows NOWHERE — the anti-HARKing document omitted the single most
+    HARKable choice. Renders the resolved :class:`~.windows.Windows` (dates +
+    ``source``: ``derived`` vs ``env-override``) when the LoopConfig carries
+    it; a cfg without resolved windows (hermetic fixtures, older callers)
+    omits the block rather than fabricating provenance.
+    """
+    windows = getattr(cfg, "windows", None)
+    if windows is None:
+        return ""
+    return (
+        "## Pre-registered windows (B2 — the campaign runs EXACTLY these)\n"
+        f"**Discovery:** {windows.discovery[0].isoformat()} .. "
+        f"{windows.discovery[1].isoformat()}\n"
+        f"**OOS:** {windows.oos[0].isoformat()} .. {windows.oos[1].isoformat()}\n"
+        f"**Source:** {windows.source} (windows.resolve_windows provenance: "
+        "'derived' = registry-derived under the R10 inequalities; "
+        "'env-override' = the four RESEARCH_* env dates, validated by the "
+        "same inequalities)\n\n"
+    )
+
+
+def _pre_registered_priced_object(hypothesis: Hypothesis) -> str:
+    """B2: the FULL priced object, named field by field, + the exit policy
+    verbatim WITH its sha256.
+
+    The live EDGE-13/15 preregs carried trigger/structure/stops but omitted
+    the deltas and DTE band the sims actually priced. Absent fields are NAMED
+    as the sim's own frozen default — never a fabricated number (D6.1: the
+    values come from the seed table/params; this block only records them).
+    The stops hash is the anchor half of the managed-campaign reconciliation:
+    a managed artifact will record the exit-policy hash it priced, and any
+    post-hoc edit to the registered exit parameters becomes detectable
+    (un-HARKable exit parameters, R1 design §4).
+    """
+    p = hypothesis.params
+
+    def _field(key: str) -> str:
+        value = p.get(key)
+        return "sim's own frozen default (none declared)" if value is None else str(value)
+
+    stops = p.get("stops")
+    stops_block = (
+        "**Exit policy (verbatim):**\n"
+        f"{stops}\n"
+        f"**Exit-policy sha256:** {hashlib.sha256(str(stops).encode('utf-8')).hexdigest()}\n"
+        if stops is not None
+        else "**Exit policy:** none declared\n"
+    )
+    return (
+        "## Pre-registered priced object (B2 — what the sims will price)\n"
+        f"**Structure:** {_field('structure')}\n"
+        f"**long_delta:** {_field('long_delta')}\n"
+        f"**short_delta:** {_field('short_delta')}\n"
+        f"**target_dte:** {_field('target_dte')}\n"
+        f"**target_dte_low:** {_field('target_dte_low')}\n"
+        f"**target_dte_high:** {_field('target_dte_high')}\n"
+        f"**Universe:** {p.get('universe')} (policy: {p.get('universe_policy')})\n"
+        f"{stops_block}\n"
+    )
+
+
 def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
     cfg.prereg_dir.mkdir(parents=True, exist_ok=True)
     path = cfg.prereg_dir / f"PREREG-{cid}.md"
@@ -408,7 +482,9 @@ def _write_prereg(cfg: LoopConfig, hypothesis: Hypothesis, cid: str) -> Path:
         f"**Repo HEAD (campaign start):** {_repo_head_commit()}\n"
         f"**config/costs.yaml sha256 (LOCK-005):** {_costs_sha256()}\n\n"
         f"{_reproducibility_manifest(cfg)}"
+        f"{_pre_registered_windows(cfg)}"
         f"{_pre_registered_gate_parameters(hypothesis)}"
+        f"{_pre_registered_priced_object(hypothesis)}"
         f"## Mechanism (required)\n{hypothesis.mechanism}\n\n"
         f"{citation_block}"
         f"## Params\n{hypothesis.params}\n\n"

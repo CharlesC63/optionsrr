@@ -96,6 +96,16 @@ def spec_to_params(spec: EdgeSpec) -> dict[str, object]:
     # Conditional, so bare-threshold params stay byte-identical.
     if spec.trigger_threshold_grid is not None:
         params["trigger_threshold_grid"] = [float(t) for t in spec.trigger_threshold_grid]
+    # B2 (SESSION-27 add.18 B-queue; EDGE-15 audit): same verbatim-prereg rule
+    # for the PRICED OBJECT — the live EDGE-13/15 preregs omitted the deltas
+    # and DTE band the sims actually priced. Conditional per key, so every
+    # spec that leaves a field to the sim's own frozen default keeps
+    # byte-identical params (the prereg's priced-object section names the
+    # default in prose instead of fabricating a number).
+    for key in ("long_delta", "short_delta", "target_dte", "target_dte_low", "target_dte_high"):
+        value = getattr(spec, key)
+        if value is not None:
+            params[key] = value
     # SYSTEM_UNIVERSE_POLICY_AMENDMENT_2026-07-10: same verbatim-prereg rule
     # for a policy-declared universe -- the committed pre-registration must
     # carry the POLICY (universe [] + the named policy is the registration;

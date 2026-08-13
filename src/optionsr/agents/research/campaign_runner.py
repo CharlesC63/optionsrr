@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import logging
 import operator
@@ -109,6 +110,36 @@ class EntryTimingPreregDivergenceError(ValueError):
     omitting the key declare the default t+1); divergence fails LOUD naming
     both values. The dispatcher's ``spec_to_params`` path is identity by
     construction.
+    """
+
+
+class PricingParamsPreregDivergenceError(ValueError):
+    """B2 prereg/pricing reconciliation failure on a curated seed edge.
+
+    Raised when ``hypothesis.params`` declares a pricing field (long_delta /
+    short_delta / target_dte / target_dte_low / target_dte_high) that the
+    curated seed spec does not carry identically. The prereg's
+    "Pre-registered priced object" block renders from ``hypothesis.params``
+    while a seed edge PRICES the seed spec's values, so any divergence would
+    commit a pre-registration that misstates the object the sims price (the
+    exact incompleteness the EDGE-15 audit found — extended here from the
+    ``h_max`` precedent). Identity passes; a params dict declaring NONE of
+    the keys passes (reconciliation binds declarations; completeness binds
+    the dispatcher's ``spec_to_params``, which emits every spec-carried
+    field by construction). Divergence fails LOUD before any prereg/pricing
+    side effect.
+    """
+
+
+class StopsPreregDivergenceError(ValueError):
+    """B2 exit-policy reconciliation failure on a curated seed edge.
+
+    Raised when ``hypothesis.params`` declares a ``stops`` text that differs
+    from the curated seed spec's. The prereg commits the exit policy VERBATIM
+    plus its sha256 (the un-HARKable anchor, R1 design §4); a divergent
+    params text would register one exit policy while the seed's etched
+    policy governs the (future managed) pricing. Identity passes; absent
+    passes; divergence fails LOUD.
     """
 
 
@@ -1105,8 +1136,17 @@ class EdgeCampaignRunner:
     def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
         spec = spec_for(hypothesis.edge_id)
         if spec is not None:
+            # The curated-seed reconciliation chain (the PR #313 B2 shape):
+            # every params-declared value the prereg renders must equal the
+            # seed-spec value the campaign actually uses, or fail LOUD.
             return self._reconcile_seed_entry_timing(
-                self._reconcile_seed_h_max(spec, hypothesis), hypothesis
+                self._reconcile_seed_stops(
+                    self._reconcile_seed_pricing_params(
+                        self._reconcile_seed_h_max(spec, hypothesis), hypothesis
+                    ),
+                    hypothesis,
+                ),
+                hypothesis,
             )
         # The agent may propose an edge not in the seed table; build a spec from
         # its params (defaults to a blocked-on-engine structure if unparseable).
@@ -1211,6 +1251,68 @@ class EdgeCampaignRunner:
             "misstates the Newey-West bandwidth the gate actually uses (D1.3, "
             "STAGED LOCK-027 amendment 001; PR #313 B2). Declare the same value "
             "in both, or in neither, and re-propose."
+        )
+
+    @staticmethod
+    def _reconcile_seed_pricing_params(spec: EdgeSpec, hypothesis: Hypothesis) -> EdgeSpec:
+        """B2: params-declared pricing fields must equal the seed spec's.
+
+        Same discipline as :meth:`_reconcile_seed_h_max`: a DECLARED value
+        must be identical to the seed spec's (the prereg renders params, the
+        sims price the spec); an ABSENT key passes (hand-built hypotheses;
+        the dispatcher's ``spec_to_params`` emits every spec-carried field by
+        construction, so real dispatches always declare). Nothing is silently
+        overlaid in either direction.
+        """
+        for key in (
+            "long_delta",
+            "short_delta",
+            "target_dte",
+            "target_dte_low",
+            "target_dte_high",
+        ):
+            if key not in hypothesis.params:
+                continue
+            declared = hypothesis.params[key]
+            spec_value = getattr(spec, key)
+            if declared is not None and spec_value is not None:
+                if float(declared) == float(spec_value):
+                    continue
+            elif declared is None and spec_value is None:
+                continue
+            raise PricingParamsPreregDivergenceError(
+                f"{hypothesis.edge_id}: hypothesis.params declares {key}={declared!r} "
+                f"but the curated seed spec carries {key}={spec_value!r}. The prereg's "
+                "priced-object block renders the params value while the sims price the "
+                "seed spec's value, so running would commit a pre-registration that "
+                "misstates the priced object (B2; the EDGE-15 audit's incompleteness "
+                "finding). Declare the same value in both (spec_to_params does this by "
+                "construction) and re-propose."
+            )
+        return spec
+
+    @staticmethod
+    def _reconcile_seed_stops(spec: EdgeSpec, hypothesis: Hypothesis) -> EdgeSpec:
+        """B2: a params-declared exit policy must equal the seed spec's, verbatim.
+
+        The prereg commits the exit policy verbatim + sha256 (the un-HARKable
+        anchor); a divergent declaration would register one policy while the
+        seed's etched policy governs pricing. Declared-and-identical passes;
+        absent passes; divergence fails LOUD.
+        """
+        if "stops" not in hypothesis.params:
+            return spec
+        declared = str(hypothesis.params["stops"])
+        if declared == spec.stops:
+            return spec
+        raise StopsPreregDivergenceError(
+            f"{hypothesis.edge_id}: hypothesis.params declares an exit policy that "
+            f"differs from the curated seed spec's. declared sha256="
+            f"{hashlib.sha256(declared.encode('utf-8')).hexdigest()[:16]}… vs spec "
+            f"sha256={hashlib.sha256(spec.stops.encode('utf-8')).hexdigest()[:16]}…. "
+            "The prereg registers the exit policy verbatim + hash (B2, R1 design §4 — "
+            "un-HARKable exit parameters); declare the seed's text (spec_to_params "
+            "does this by construction) and re-propose."
         )
 
     @staticmethod

@@ -1,0 +1,228 @@
+"""B2 (R1 stage 3, SESSION-27 add.18 B-queue): curated-seed prereg completeness.
+
+The EDGE-15 test audit found the committed pre-registration records LESS than
+the campaign prices: the live EDGE-13/15 preregs carry trigger/structure/stops
+but OMIT the deltas and the DTE band the sims actually priced, and the
+discovery/OOS windows (and their env-vs-derived source) appear NOWHERE in the
+anti-HARKing document. B2 closes it:
+
+* ``spec_to_params`` round-trips the FULL priced object (deltas + DTE band),
+  conditional so delta-less specs stay byte-identical (the file's own
+  convention).
+* ``_write_prereg`` renders a "Pre-registered windows" block (dates + the
+  ``Windows.source`` provenance: derived vs env-override) when the LoopConfig
+  carries the resolved windows, and a "Pre-registered priced object" block —
+  structure, deltas, DTE band (named sim-default when absent), universe, and
+  the EXIT POLICY VERBATIM + its sha256 (the anchor half of the future
+  managed-campaign reconciliation: un-HARKable exit parameters).
+* the curated-seed reconciliation family (the ``h_max`` / ``entry_timing``
+  B2-shape) extends to the pricing params and the stops prose: a params
+  declaration that diverges from the seed spec fails LOUD before any prereg
+  side effect.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from optionsr.agents.research import loop
+from optionsr.agents.research.edge_backlog import spec_for
+from optionsr.agents.research.hypothesis import spec_to_params
+from optionsr.agents.research.types import Hypothesis
+from optionsr.agents.research.windows import Windows
+
+_NOW = datetime(2026, 8, 13, 12, 0, tzinfo=UTC)
+
+
+def _windows(source: str = "env-override") -> Windows:
+    return Windows(
+        discovery=(dt.date(2022, 1, 1), dt.date(2024, 4, 27)),
+        oos=(dt.date(2024, 7, 1), dt.date(2025, 12, 31)),
+        coverage_start=dt.date(2016, 7, 5),
+        coverage_end=dt.date(2026, 6, 24),
+        horizon_days=65,
+        binding_datasets=("strikes", "bars"),
+        source=source,
+    )
+
+
+def _cfg(tmp_path: Path, *, windows: Windows | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        prereg_dir=tmp_path / "prereg",
+        now_fn=lambda: _NOW,
+        coverage_registry_path=None,
+        windows=windows,
+    )
+
+
+def _hyp(params: dict) -> Hypothesis:
+    return Hypothesis(
+        hypothesis_id="H-B2",
+        sleeve_id="SIM-b2",
+        edge_id=str(params.get("edge_id", "edge-1")),
+        mechanism="mechanism text for the B2 prereg fixture",
+        as_of=_NOW,
+        params=params,
+    )
+
+
+# --- spec_to_params round-trips the priced object -----------------------------
+
+
+def test_spec_to_params_round_trips_deltas_and_dte() -> None:
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    params = spec_to_params(spec)
+    assert params["long_delta"] == spec.long_delta == 0.4
+    assert params["short_delta"] == spec.short_delta == 0.2
+    assert params["target_dte"] == 30
+    assert params["target_dte_low"] == 25
+    assert params["target_dte_high"] == 35
+
+
+def test_spec_to_params_stays_byte_identical_for_delta_less_specs() -> None:
+    spec = spec_for("EDGE-02-ivpctile-extreme-short")
+    assert spec.long_delta is None and spec.target_dte is None
+    params = spec_to_params(spec)
+    for key in ("long_delta", "short_delta", "target_dte", "target_dte_low", "target_dte_high"):
+        assert key not in params  # conditional emission (the file's convention)
+
+
+# --- the prereg windows block -------------------------------------------------
+
+
+def test_prereg_renders_windows_with_env_override_source(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, windows=_windows("env-override"))
+    path = loop._write_prereg(cfg, _hyp({}), "CID-W1")  # type: ignore[arg-type]
+    text = path.read_text(encoding="utf-8")
+    assert "Pre-registered windows" in text
+    assert "2022-01-01" in text and "2024-04-27" in text
+    assert "2024-07-01" in text and "2025-12-31" in text
+    assert "env-override" in text
+
+
+def test_prereg_renders_windows_derived_source(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, windows=_windows("derived"))
+    text = loop._write_prereg(cfg, _hyp({}), "CID-W2").read_text(encoding="utf-8")  # type: ignore[arg-type]
+    # The Source line states the provenance precisely (the block's legend
+    # explains both values in prose, so assert the line itself).
+    assert "**Source:** derived" in text
+    assert "**Source:** env-override" not in text
+
+
+def test_prereg_omits_windows_block_when_cfg_carries_none(tmp_path: Path) -> None:
+    """Byte-compat: a cfg without resolved windows (hermetic fixtures, older
+    callers) omits the block rather than fabricating window provenance."""
+    cfg = _cfg(tmp_path, windows=None)
+    text = loop._write_prereg(cfg, _hyp({}), "CID-W3").read_text(encoding="utf-8")  # type: ignore[arg-type]
+    assert "Pre-registered windows" not in text
+
+
+# --- the priced-object + exit-policy block ------------------------------------
+
+
+def test_prereg_renders_priced_object_with_exit_policy_hash(tmp_path: Path) -> None:
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    params = spec_to_params(spec)
+    cfg = _cfg(tmp_path)
+    text = loop._write_prereg(cfg, _hyp(params), "CID-P1").read_text(encoding="utf-8")  # type: ignore[arg-type]
+    assert "Pre-registered priced object" in text
+    # Deltas + DTE band of the object the sims will price (EDGE-15: 0.3/0.5,
+    # 21 in [15, 30]).
+    assert "0.3" in text and "0.5" in text
+    assert "21" in text and "15" in text and "30" in text
+    # The exit policy rides verbatim + hashed — the un-HARKable anchor.
+    assert spec.stops in text
+    assert hashlib.sha256(spec.stops.encode("utf-8")).hexdigest() in text
+
+
+def test_prereg_priced_object_names_sim_defaults_when_spec_is_silent(tmp_path: Path) -> None:
+    params = spec_to_params(spec_for("EDGE-02-ivpctile-extreme-short"))
+    cfg = _cfg(tmp_path)
+    text = loop._write_prereg(cfg, _hyp(params), "CID-P2").read_text(encoding="utf-8")  # type: ignore[arg-type]
+    assert "Pre-registered priced object" in text
+    # No fabricated numbers: absent deltas/DTE are NAMED as the sim's own
+    # frozen defaults, not invented values.
+    assert "sim default" in text.lower() or "sim's own frozen default" in text.lower()
+
+
+# --- the extended seed reconciliations (fail LOUD on divergence) --------------
+
+
+def _runner(tmp_path: Path):
+    """Hermetic runner; the reconciliation seam (_resolve_spec) runs BEFORE
+    any pricing/loader work, so these tests exercise it directly — a full
+    run() on a real system spec would walk unstubbed production paths."""
+    from optionsr.agents.research.campaign_runner import EdgeCampaignRunner
+
+    def _loader(_t: str, _d: str, **_k: object) -> pd.DataFrame:
+        return pd.DataFrame(columns=["trade_date", "sig"])
+
+    return EdgeCampaignRunner(
+        discovery_window=(dt.date(2023, 1, 1), dt.date(2023, 6, 30)),
+        oos_window=(dt.date(2023, 7, 1), dt.date(2023, 12, 31)),
+        iv_loader=_loader,
+        system_loader=_loader,
+        chain_loader=lambda _t, _d: None,
+        underlying_loader=lambda _t, _d: None,
+        binom_test=lambda _k, _n, _p: 0.5,
+        artifact_dir=tmp_path / "art",
+    )
+
+
+def test_declared_delta_divergence_fails_loud(tmp_path: Path) -> None:
+    from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
+
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    params = spec_to_params(spec)
+    params["long_delta"] = 0.5  # spec carries 0.4 — the prereg would lie
+    with pytest.raises(PricingParamsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(params))
+
+
+def test_declared_dte_divergence_fails_loud(tmp_path: Path) -> None:
+    from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
+
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    params = spec_to_params(spec)
+    params["target_dte_high"] = 45  # spec carries 30
+    with pytest.raises(PricingParamsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(params))
+
+
+def test_declared_stops_divergence_fails_loud(tmp_path: Path) -> None:
+    from optionsr.agents.research.campaign_runner import StopsPreregDivergenceError
+
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    params = spec_to_params(spec)
+    params["stops"] = "post-hoc edited exit policy"
+    with pytest.raises(StopsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(params))
+
+
+def test_identity_and_absence_both_pass_reconciliation(tmp_path: Path) -> None:
+    """spec_to_params identity passes by construction; a hand-built hypothesis
+    declaring NONE of the pricing keys also passes (the h_max precedent:
+    reconciliation binds declarations, completeness binds the dispatcher)."""
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    runner = _runner(tmp_path)
+    assert runner._resolve_spec(_hyp(spec_to_params(spec))).edge_id == spec.edge_id
+    assert (
+        runner._resolve_spec(_hyp({"edge_id": "EDGE-13-squeeze-ultra-system"})).edge_id
+        == spec.edge_id
+    )
+
+
+# --- LoopConfig threading -----------------------------------------------------
+
+
+def test_loop_config_has_a_windows_field() -> None:
+    from optionsr.agents.research.loop import LoopConfig
+
+    assert "windows" in {f.name for f in LoopConfig.__dataclass_fields__.values()}
