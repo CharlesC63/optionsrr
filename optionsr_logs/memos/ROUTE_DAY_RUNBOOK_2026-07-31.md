@@ -349,3 +349,24 @@ ROUTE day does to the clock is the operator's ruling to make, not this memo's.
   `PYTHONPATH=src .venv/bin/python -m pytest
   tests/agents/broker/test_alpaca_adapter.py
   tests/scripts/test_run_paper_cycle.py -q` → 69 passed (2026-07-31).
+
+## 7. AMENDMENT (2026-08-13, post-first-fill — SESSION-27 add.16 lessons)
+
+The first --route (2026-08-13, the fill day) surfaced two operational
+lessons that now bind every route invocation, entry OR exit:
+
+1. **Shell timeout kills the fill drain.** The `!`-prefix session shell
+   has a 2-MINUTE timeout; it killed the --route mid-fill-drain AFTER
+   order_ack (order unharmed; §5 no-blind-retry held; --reconcile banked
+   the fills). Route with a timeout comfortably exceeding the drain's
+   hard deadline of 10x --fill-wait (`run_paper_cycle.py:343`), or run
+   detached. NEVER through the 2-minute shell.
+2. **Block buffering ate the capture.** The tee'd stdout capture was
+   empty (block-buffered, never flushed at kill). Invoke with
+   `python -u`.
+3. Venue status vocabulary of record: parent order `received` → `filled`;
+   Alpaca renders an mleg fill as a "2-Leg Order" parent at the net price
+   with "0-Leg" children; per-leg prices are NET-ALLOCATIONS —
+   penny-reconcile the NET (SESSION-27 add.17 TCA first-contact fact).
+4. Exit-tier edition of this discipline:
+   `memos/EXIT_TIER_WALKTHROUGH_2026-08-13.md`.
