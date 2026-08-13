@@ -14983,3 +14983,26 @@ the unmanaged variant shows no edge at these windows; it says NOTHING
 about the taught managed system — that question waits on R1 (the P1
 headliner), where this cell re-arms. NEXT: EDGE-13 re-dispatch under the
 same ruled windows on the now-warm cache.
+
+### SESSION-27 addendum 10 — EDGE-13 RE-RUN VERDICT: FAIL (unmanaged) at full stage-B power (2026-08-12 ~22:50 ET)
+
+The ruled re-run (addendum 6) completed dispatch->verdict in 22 MINUTES
+on the warm cache (22:26 -> 22:48 ET; trigger builds ~30s/cell). VERDICT
+(CAMP-419977b8d2e34f2f): **FAIL — advanced=False**: AUC 0.5019, path-IC
+0.0072, DSR 0.0001, net Sharpe -1.6294, OOS -0.9072 (sign-coherent),
+minBTL 7,677.2; stage-B FAIL, delta-1 UNDERPOWERED. The add.49
+UNDERPOWERED (7,200 vs 7,808.6) is superseded: the extended discovery
+delivered a full-power stage-B verdict. POPULATION OF RECORD (per the
+audit's correction, addendum 11): the UNMANAGED frozen debit-vertical
+variant of squeeze_ultra on liquid_chain at the ruled windows; trigger
+pools per cell 46,131 / 22,457 / 8,917 / 1,901 / 21 (discovery) with
+recorded sim-skip attrition (discovery: no_eligible_expiry 18,047,
+leg_liquidity 12,280, missing_chain 3,315 — the artifact carries per-cell
+detail; the priced series is the liquidity-surviving subset). Mean
+-$53.28/event, median -$91.83. Parked FAIL-DEFERRED on capability
+managed-exit-pricing-r1 — second production firing of the P0-1(b)
+routing, zero cemetery writes. Records: prereg e9095e9 + trial 2990dfc
+(global manifest n=26, dispatcher auto-commits) + artifact/memos/queue/
+ledger this commit. Per the pre-commitment: the verdict falsifies the
+unmanaged variant only; the taught managed system (1/3-off ATR ladder)
+waits on R1.
