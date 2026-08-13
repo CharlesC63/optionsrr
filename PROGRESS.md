@@ -15461,3 +15461,60 @@ ruff finding-count parity 152==152 (src+scripts+tests). OPERATOR RESIDUE
 credit at crossed spread" — one-line amendments deferred as charter
 surface. NEXT: B3 (persist per-event scores/ticker labels/exit
 reasons/features), then B2, then the R1 core engine.
+
+### SESSION-28 addendum 3 — B3 COMPLETE: the artifact is now self-sufficient; MERGED (2026-08-13 ~18:15 ET)
+
+R1 stage B3 is ON MAIN at 85da901 (FF-merge of r1/b3-persist-artifacts,
+5 commits, branch pushed). Scope discovery ran as a dedicated agent map
+(writer functions, the P-1 comment's over-claim, the three edge-series
+death points, the empirics event_tickers socket "for a future caller",
+every artifact consumer). THE BUILD (failing-first, 9 red):
+per_trial legs now carry aligned edges/tickers/exit_reasons on BOTH
+writer paths — AUC/path-IC are RECOMPUTABLE FROM THE ARTIFACT ALONE
+(audit finding 3 closed; pinned by test) and P&L concentration is
+auditable (finding 9 closed); OOS edges stop being discarded;
+CampaignResult carries event_tickers/oos_event_tickers/oos_edges;
+compute_empirics auto-consumes them — the memo per-ticker split is REAL
+now, zero call-site changes; a campaign-level feature_snapshot block
+(thin, union-of-trigger-frames with a population honesty note; system:
+datasets carry their score frame's feature set — the P2 meta-labeler
+substrate; lake datasets the trigger column only); CID UNIFICATION —
+the loop's cycle cid now reaches the runner via params, set BEFORE the
+prereg write (pre-B3 the artifact filename was a SECOND uuid, linked to
+the memo only by hypothesis_id — true of both live EDGE-13/15 records);
+artifact pin re-pinned with a script-verified ADDITIVE-ONLY delta; the
+gate-input result pin byte-identical (persistence-only, proven).
+
+THE CEREMONY EARNED ITS TOKENS AGAIN — dual review (wf_2110969d,
+MERGE x2): one CONFIRMED major — riding feature columns into the
+trigger frame made _series's merge collision-prone (a score column
+named net_pnl CRASHED the campaign; exit_date silently NULLED the
+pre-existing P-1 exit_times) — latent (all seven registered systems
+enumerated clean) but fixed with a merge restriction + a
+four-colliding-names regression test. Verifier (wf_c96820d4): review
+fixes confirmed closed BY MUTATION PROBES, plus two new — ±inf wrote
+non-standard 'Infinity' tokens into the durable artifact (both exposure
+surfaces new in B3; now null per the NaN-is-not-JSON convention), and
+the memo composer printed the pre-B3 no-labels note under REAL
+single-ticker splits (now gated on the true pooled-fallback signature;
+my first gate attempt was itself caught wrong by the memo snapshot
+test and corrected). SIZE DISCLOSURE for the operator: fixture
+artifacts +15%; ~2x estimated at EDGE-15 scale (git-committed;
+gzip/LFS decision listed in residue).
+
+ALSO: the pre-existing F3 army-precheck TypeError (dead_signal_ids
+handed a kwarg it never accepted; found by BOTH builds' review rounds)
+fixed on main at 8e97541 — the two long-red dry-guard tests were the
+failing-first proof, now green.
+
+INCIDENT (disclosed): one commit was mistakenly made on MAIN from a
+stale cwd — git add -A swept the untracked local_dup2_quarantine dir
+into a commit with a B3 message (the B3 code was in the worktree). It
+was never pushed; main was reset to cec0ce2 and the quarantine dir
+restored to untracked, byte-identical state. The handoff's WATCH YOUR
+CWD warning proved itself; all subsequent git acts use explicit -C.
+
+NEXT: B2 (prereg round-trips the FULL priced object for curated seeds —
+deltas/DTE/windows + exit policy verbatim + hash; managed campaigns
+un-HARKable on exit parameters), then the R1 core engine (P/T/S rules
+per the ratified add.18 design; B1+B5 before any managed verdict READ).
