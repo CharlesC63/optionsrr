@@ -15046,3 +15046,51 @@ completeness (deltas/DTE/windows + source stamp); persist edges/scores +
 ticker labels; cost double-count fix (output-identity bar); LOCK-027
 drift-null wiring; hygiene batch; IBIT ghost-bars / DDS re-mirror
 (operator/mirror side).
+
+### SESSION-27 addendum 12 — STRATEGY PANEL: the path from here (2026-08-12 ~23:30 ET)
+
+OPERATOR DIRECTIVE (verbatim): "spawn a team of expterts and lets
+determine what to do from here". Five-agent panel executed
+(wf_2b625a27-a26, ~300k tokens: methodology/execution/governance/
+strategy experts + xhigh red-team critic over all four; raw returns
+preserved at memos/STRATEGY_PANEL_2026-08-12_raw.jsonl).
+
+UNANIMOUS CORE: (1) route day tomorrow is untouchable and comes first —
+hard change freeze until the fill's §4 verification; (2) DISPATCH FREEZE
+after it: no campaigns (EDGE-14 included), no EDGE-16/17/18 blank-fills,
+no CREDIT_HALT refuel until the windows question and R1 land — under
+P0-1 + the refuse-only gate every dispatch outcome is decision-null yet
+charges the monotonic ledger; (3) R1 is the sole research build and is
+blocked by NO ruling — build proceeds now; only landed:true and the
+managed re-runs wait on rulings; (4) B4 (cost double-count) then B3
+(persist scores/ticker labels/features) land INSIDE R1 before any
+managed verdict; B1/B5 before one is READ.
+
+RED-TEAM CORRECTIONS ADOPTED: (a) the windows ruling is a BUNDLE —
+{OOS span, n_study/family definition, managed-re-run trial accounting}
+decided together (the 1.4223y bar is computed AT n_study=5; family
+re-definition moves it — splitting the rulings forces a double-charge);
+(b) migration Phase 3 gates on FLAT-AND-RECONCILED, superseding the
+Fri 8/15 date — the canary position (SPY 8/21 vertical) would be OPEN
+then, and state.db (gitignored, the fund's only fill ledger) must ride
+the drive quiesced at cutover; (c) the only hard clock this week is the
+8/21 expiry -> exit-fill ruling needed (default proposed: let canary #1
+expire, round-trip canary #2 through the exit tier); (d) paper-sim fills
+are venue=alpaca_paper_sim SIMULATOR numbers — never cost-model
+calibration; (e) no "virgin data" framing in any windows ruling text
+(the composite OOS contains the observed FAIL year — honest wording:
+algebra-motivated, HARKing-mitigated by prereg-lock before managed
+dispatch). ALSO ADOPTED: managed-first doctrine proposal for the
+remaining roster (skip the unmanaged rung post-R1); roster kill-
+criterion pre-commitment BEFORE any managed result exists; route-eve
+change-freeze as a standing guardrail (operator ratifies shape);
+exit-tier round trip = second operational milestone; feedback seed #11
+as a read-only TCA report over state.db.
+
+SESSION POSTURE ADOPTED NOW: change freeze until post-fill verification;
+no dispatch proposals until the bundled ruling + R1 land. The operator
+decision packet (ONE post-fill sitting): the BUNDLED windows ruling;
+the R1 package (per-system exit-policy values, post-landing disposition,
+capabilities CODEOWNERS); B-queue ratification as milestone
+preconditions; kill-criterion shape; freeze + managed-first + guardrail
+ratifications; exit-fill + cutover-gate rulings (this week, 8/21 clock).
