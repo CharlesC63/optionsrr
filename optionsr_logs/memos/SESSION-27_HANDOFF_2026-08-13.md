@@ -134,3 +134,37 @@ add.18 rulings amend it) · ORATS_GRID_AND_TOOLS_SYNTHESIS +
 ORATS_TOOL_ASSESSMENT + EXTERNAL_SURFACE_PROTOCOL · STRATEGY_PANEL raw ·
 MIGRATION_RUNBOOK_2026-08-07 · ROUTE_DAY_RUNBOOK_2026-07-31 (amend with
 the timeout/python -u lesson when convenient).
+
+## THE TASK SEQUENCE (transitioned; audited 2026-08-13 ~15:45 ET)
+
+The native tracker is session-scoped. RECOVERY: this section is the
+authoritative mirror; the raw store also persists at
+`~/.claude/tasks/session-c53b0f46/` (9 files — recreate in the new
+session's tracker from THIS list, statuses included).
+
+| # | Status | Task |
+|---|--------|------|
+| 1 | DONE | Route day: first paper fill (D5 rung 3) — FILLED 2026-08-13 12:51:56 |
+| 2 | DONE | Feedback seed (D5 rung 5) — TCA channel live, first artifact banked |
+| 3 | pending | Portfolio layer BEFORE any second strategy (D5 rung 4) |
+| 4 | parked→R1 | Managed re-runs EDGE-13/15 — dispatch AFTER R1 lands, ruled windows (disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-12-31), $0 pattern, new trials n=27+; kill-criterion governs |
+| 5 | DONE | Operator decision batch — the post-fill sitting (add.18) resolved it; residue listed below |
+| 6 | parked | Repo reorg — after the machine question settles |
+| 7 | DONE | Migration Phase 1 (drive complete + ejected) |
+| 8 | IN PROGRESS | **R1 build** — B4 conversion complete on branch `r1/b4-mid-fill-convention` @ bb8a790 (**pushed to origin** — survives cutover); NEXT: before/after measurement → dual review + verifier → merge → B3 → B2 → R1 core |
+| 9 | pending (OPERATOR) | **Exit-fill round trip** — close SPY 9/11 722/717 via the exit tier THIS WEEK (`_EXIT_STRATEGY_ID="__exit__"` run_paper_cycle.py:110, exit ladder :675; route-day discipline; NOT via the 2-min `!` shell); then flat-and-reconciled → cutover on operator word |
+
+Operator residue (no task ids): E2 measurement (before first managed
+verdict READ) · CODEOWNERS line for config/capabilities.yaml · system-8
+ratification (sha f6cb2a37…be01) · EDGE-16/17/18 blanks · DDS re-mirror /
+IBIT identity split · Claude Desktop OAuth re-login.
+
+CRITICAL PATH: finish B4 → B3 → B2 → R1 core (session) ‖ exit fill →
+cutover (operator) → operator flips `landed: true` after the
+burial-disposition mechanics land → task #4 managed re-runs → the first
+possible ADVANCE in the fund's history.
+
+**Audit note (this handoff was itself audited):** exit-tier line refs
+verified against source; addenda 1–19 verified complete; task store
+verified (9 rows); B4 branch WAS local-only — pushed to origin during the
+audit precisely so cutover cannot orphan it; main == origin at 666291a+.
