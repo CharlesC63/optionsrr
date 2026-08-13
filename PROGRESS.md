@@ -15206,3 +15206,53 @@ surface (full-universe deflation); live-scan layer VOID for the fund
 Operator menu (top: E2 intraday-vs-EOD exit-bias measurement) in the
 synthesis §7. Freeze intact; zero trials charged; zero research-path
 vendor calls; browser tab closed.
+
+### SESSION-27 addendum 16 — THE FIRST HONEST PAPER FILL (2026-08-13 12:51:56 ET) — THE CHARTER'S SUCCESS CRITERION IS MET
+
+Eleven weeks, 27 sessions, 700+ commits, and one re-based charter after
+this project began: **canary-spy-vertical-01 FILLED at its limit.**
+SPY 2026-09-11 put credit vertical, SELL 722P @ 1.38 / BUY 717P @ 1.23,
+net credit 0.15, 1 lot, $485 max loss inside the operator's $500 rung.
+Operator-staged (chain mode, --otm-pct 0.07 --width 5 --spot 776.67 —
+every number operator-typed or quote-derived, D6.1 clean),
+operator-routed, venue-acked "received", filled 90 seconds later.
+§4.3 four-part verification MET: order row filled; 2 per-leg fill rows;
+2 pre-submit arrival-quote TCA rows; activity-log submit/ack corroborate
+the same order id. Penny-reconciled against the venue (parent −0.15 ==
+1.38 − 1.23; cash 10,014.95). Evidence bundle committed 0a17825
+(FIRST_FILL_EVIDENCE_2026-08-13.md + activity day file + intent +
+capture). LOCK-052 D5 rung 3 complete — the fill is an operational test
+of the plumbing, not a scientific claim, and the plumbing PASSED.
+
+THE MORNING'S FIRST-CONTACT DISCOVERY (the canary's whole purpose,
+G9 made empirical): the operator's first chain-mode staging failed loud —
+Alpaca's options-snapshots endpoint paginates symbol-sorted (calls before
+puts) and our adapter read page 1 only -> zero puts for any liquid
+expiry; the route path's arrival snapshot shared the fetch. Diagnosed
+via operator curl (page one all-calls + next_page_token), fixed with
+proportional ceremony IN 34 MINUTES mid-route-morning: failing-first
+(2 red), pagination to exhaustion with 50-page fail-loud backstop +
+limit=1000, 469 broker/cycle tests green, fast dual adversarial review
+(DUAL MERGE, zero blocking; adopted: non-dict page body raises instead
+of truncating), merged c3a6049. The fix's first production execution WAS
+the successful staging.
+
+INCIDENT (disclosed, harmless): the --route invocation died to the
+shell's 2-minute timeout mid-fill-drain, AFTER order_ack. §5 discipline
+held — no blind retry; venue checked first (operator dashboard showed
+the fill + Alpaca's mleg parent/child rendering: "2-Leg Order" parent at
+net −0.15 with two "0-Leg" children — first observation of their mleg
+vocabulary); --reconcile (the built backstop) wrote both fill rows,
+clean:true. Cost: the tee'd stdout capture only (block-buffered, never
+flushed). RUNBOOK FOLLOW-UPS: route with python -u / detached / a
+timeout exceeding fill-wait semantics; status sequence received->filled
+now on the record.
+
+POST-FILL STATE: change freeze LIFTS (per the panel plan); DISPATCH
+freeze stands until the bundled windows ruling + R1. Task #1 COMPLETE;
+task #2 (feedback seed, D5 rung 5) opens NOW. The exit-fill clock now
+runs to the 2026-09-11 expiry (the staged canary superseded the old
+8/21 fixture reference). The shadow launchd job remains booted out —
+re-enable is part of the operator's canary-cadence ruling. Migration
+Phase 3 gate: the fund is now IN A POSITION — flat-and-reconciled
+before any cutover.
