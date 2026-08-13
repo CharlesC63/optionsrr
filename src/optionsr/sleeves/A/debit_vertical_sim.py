@@ -29,9 +29,12 @@ Per-event flow
    - short call = strike with call delta closest to ``short_delta``
      (default 0.30), **strictly above** the long strike → a debit (long
      lower / short higher) call spread.
-4. **Entry debit** = ``long_call_ask − short_call_bid`` (buy the long at the
-   ask, sell the short at the bid). Skip if debit ≤ 0 or any crossed /
-   missing quote. Spread width = ``short_K − long_K``; max value = width.
+4. **Entry debit** = ``long_call_mid − short_call_mid`` — the B4 mid-fill
+   convention (SESSION-27 add.18): each leg fills at its own bid/ask MID
+   and ``leg_cost`` charges the config half-spread on top (the pre-B4
+   ask/bid crossing double-counted the spread). Skip if debit ≤ 0 or any
+   crossed / missing quote side. Spread width = ``short_K − long_K``; max
+   value = width.
 5. **Hold to the triple-barrier exit** ``t1`` (optional per event; when the
    ``exit_date`` column is absent — the campaign runner's LOCK-031
    one-row-per-(ticker, trade_date) trigger frame — the sim self-determines
@@ -40,10 +43,11 @@ Per-event flow
    - ``t1`` on/after the chosen expiry → **settle at intrinsic at expiry**
      against the underlying close: ``clip(S_exp − long_K, 0, width)``.
    - ``t1`` before expiry → **mark-to-market off the exit-date chain** for
-     the same (expiry, strikes): close by selling the long at its bid and
-     buying the short at its ask → ``long_bid(t1) − short_ask(t1)``,
-     clipped to ``[0, width]``. If the exit-date chain (or those exact
-     legs) is unavailable, fall back to **intrinsic at the exit-date
+     the same (expiry, strikes): close at the legs' MIDs →
+     ``long_mid(t1) − short_mid(t1)``, clipped to ``[0, width]``, with
+     exit ``leg_cost`` charged on top (B4 convention). If the exit-date
+     chain (or those exact legs, or EITHER side of either leg's quote)
+     is unavailable, fall back to **intrinsic at the exit-date
      underlying close** and record ``settle_mode = "intrinsic_exit"``.
 6. **Costs** — ``config/costs.yaml`` applied per leg per side: commission +
    exchange + clearing fees on every leg traded, a tier-based half-spread
@@ -477,9 +481,7 @@ def _settle(
             # legs mark at their own mids + leg_cost; a leg missing either
             # side falls back to the intrinsic path below (tolerance kept).
             try:
-                long_mid = mid_fill_price(
-                    long_row, "callBidPrice", "callAskPrice", leg="exit_long"
-                )
+                long_mid = mid_fill_price(long_row, "callBidPrice", "callAskPrice", leg="exit_long")
                 short_mid = mid_fill_price(
                     short_row, "callBidPrice", "callAskPrice", leg="exit_short"
                 )

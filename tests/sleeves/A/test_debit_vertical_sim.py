@@ -37,7 +37,7 @@ def _entry_chain() -> pd.DataFrame:
             "callBidPrice": [11.0, 7.5, 4.80, 2.80, 1.20],
             "callAskPrice": [11.4, 7.8, 5.00, 3.00, 1.35],
             "putBidPrice": [0.10, 0.30, 0.90, 2.00, 4.10],
-            "putAskPrice": [0.12, 0.34, 1.00, 2.00, 4.40],
+            "putAskPrice": [0.12, 0.34, 1.00, 2.20, 4.40],
             "expirDate": [EXPIRY_STR] * 5,
             "dte": [21] * 5,
             # R5 per-leg liquidity columns (shared fail-closed gate, hoisted

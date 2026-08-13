@@ -113,6 +113,8 @@ def simulate_long_put_pnl(
         # B4 mid-fill convention (SESSION-27 add.18): mid + leg_cost on top.
         debit = mid_fill_price(leg, "putBidPrice", "putAskPrice", leg="long_put")
         if debit <= 0:
+            # Defensive only: a both-sides-positive mid is strictly positive, so
+            # quote data cannot reach this raise (pinned in the smoke tests).
             raise LongPutSimSkip("non_positive_debit", f"debit={debit:.4f}")
         entry_cost = cost_model.leg_cost(ticker=ticker, price=debit, side="buy")
         settlement = settle_underlying_close(underlying_loader, ticker, expiry.date())

@@ -27,9 +27,11 @@ Per-event flow
      → call delta ≈ 0.30
    - long call  = strike with call delta closest to ``wing_delta``,
      strictly above short-call strike → call delta ≈ 0.16
-4. **Entry credit** = ``(short_put_bid + short_call_bid) -
-   (long_put_ask + long_call_ask)``. Skip if credit ≤ 0 or any
-   crossed/missing quote.
+4. **Entry credit** = ``(short_put_mid + short_call_mid) -
+   (long_put_mid + long_call_mid)`` — the B4 mid-fill convention
+   (SESSION-27 add.18): every leg fills at its own bid/ask MID and
+   ``leg_cost`` charges the config half-spread on top. Skip if credit
+   ≤ 0 or any crossed/missing quote side.
 5. **Hold to expiry.** Settle on the underlying close at the expiry
    date (Massive-loader OHLCV).
 6. **Per-event PnL (per contract)** =
@@ -37,8 +39,8 @@ Per-event flow
    short_call_K) + max(0, long_put_K - close) + max(0, close -
    long_call_K)``. Multiplied by 100 (contract multiplier).
 7. **Cost** = the sum of four ``CostModel.leg_cost`` charges at the
-   entry fill prices — ``sell`` on the two short legs (their bids),
-   ``buy`` on the two long wings (their asks). Entry-only: the sim
+   entry MID fills — ``sell`` on the two short legs, ``buy`` on the two
+   long wings (fees + config half-spread per leg). Entry-only: the sim
    settles to intrinsic at expiry, and the PR-SIM-01 convention charges
    no exit transaction cost on an intrinsic expiry settlement
    (``sim_helpers`` module docstring; OCC auto-exercise / worthless
@@ -52,10 +54,14 @@ event-level event coverage.
 REALISM SPEC (O-5, 2026-07-10 build — the red-team-mandated statement)
 ----------------------------------------------------------------------
 
-1. **Fill model — CROSSED SPREAD, never mid.** Entry credit =
-   (short_put_bid + short_call_bid) - (long_put_ask + long_call_ask).
-   Mid-fills overstate a premium-seller's edge; the crossed fill is the
-   conservative doctrine default.
+1. **Fill model — MID + half-spread charged ONCE** (amended by B4,
+   SESSION-27 add.18; the O-5 original read "CROSSED SPREAD, never
+   mid" — that idiom, combined with ``leg_cost``'s half-spread, paid
+   the spread ~1.5x and is retired). Entry credit = (short_put_mid +
+   short_call_mid) - (long_put_mid + long_call_mid); ``leg_cost``
+   charges fees + the config half-spread per leg on top — the
+   ``half_spread_crossed``-from-mid model ``config/costs.yaml``
+   documents. Spread friction is still paid in full, exactly once.
 2. **Expiry selection + management.** Calendar-DTE expiry closest to 30
    in ``[target_dte_low, target_dte_high]`` (defaults 25-45); HOLD TO
    EXPIRY, no management/rolling. Skips (no eligible expiry, crossed
@@ -219,7 +225,18 @@ def _entry_credit(
     short_call: pd.Series,
     long_call: pd.Series,
 ) -> float:
-    """Credit = (short bids) - (long asks). Skip on crossed / missing quotes."""
+    """Credit = (short mids) - (long mids); ``leg_cost`` charged on top (B4).
+
+    The pre-check loop below is the RETAINED pre-B4 admission rail: it
+    requires all four price fields present/non-negative on every leg —
+    including sides the structure never trades — and labels its skips
+    ``missing_quote``. B4 deliberately keeps it so the conversion changes
+    ONLY the fill convention, never the admitted population beyond the
+    both-sides/crossed checks ``mid_fill_price`` adds (whose skips carry
+    ``missing_quote_side`` / ``crossed_quote``, the shared taxonomy). The
+    resulting label split for NaN/negative vs zero sides is documented in
+    the B4 measurement memo; unifying it is a B3/R1-era cleanup, not B4's.
+    """
     for leg, label in (
         (short_put, "short_put"),
         (long_put, "long_put"),

@@ -56,7 +56,7 @@ EDGE-13/15 managed re-runs post-R1.
 **Delta arithmetic verifies exactly.** In every priced scenario the entry
 delta equals the sum of the entered legs' quoted half-spreads, signed by
 structure (credits richer, debits cheaper): CCV +0.175 = 0.100(K105) +
-0.075(K110); condor +0.205 = 0.010(P95) + 0.100(C105) + 0.010(P90) +
+0.075(K110); condor +0.205 = 0.020(P95) + 0.100(C105) + 0.010(P90) +
 0.075(C110); PCV +0.03 = 0.020(P95) + 0.010(P90); DV −0.20 = 0.100(C100) +
 0.100(C105); LC −0.10; LP −0.02; PDV −0.03. That is the un-double-counted
 half-spread — `leg_cost` still charges the CONFIG half-spread on top, once,
@@ -102,6 +102,16 @@ Three honest-direction consequences worth naming:
    trigger population shifts priced→skip is NOT measurable on fixtures;
    the EDGE-13/15 managed re-runs will carry the first honest count in
    their sim-skip attrition tables (the EDGE-15 artifact pattern).
+4. **Condor skip-label split (deliberate, retained).** The condor keeps
+   its pre-B4 admission rail (all four price fields present/non-negative
+   on every leg, skips labeled `missing_quote`) so B4 changes ONLY the
+   fill convention, never the condor's admitted population beyond the
+   both-sides/crossed checks — whose skips carry the shared
+   `missing_quote_side` / `crossed_quote` labels. Consequence: a
+   NaN/negative side skips as `missing_quote` in the condor but
+   `missing_quote_side` elsewhere; a ZERO side is `missing_quote_side`
+   everywhere. Attrition-table readers should treat the two labels as
+   one physical class for condors; unifying them is a B3/R1-era cleanup.
 
 ## 3. Defect the measurement caught (fixed in `ae5ce32`)
 
@@ -116,6 +126,18 @@ at all eight call sites. Failing-first
 `missing_quote_side`); measurement re-run confirms the structured reason.
 This is the measurement earning its place in the ceremony: 155/155 green had
 not caught it.
+
+## 3a. Dual-review round (post-measurement)
+
+Both lenses returned MERGE, zero blocking. One CONFIRMED major (fixed in the
+review-fix commit): the condor's normative REALISM SPEC block and the DV
+module docstring still pinned the retired crossed-fill convention — the spec
+a future sim would be cloned from said the opposite of the code. Amended
+in-place with the history marked. Verified minors fixed: this memo's condor
+half-spread itemization typo (0.010→0.020 on P95); an inert collateral edit
+in the DV test fixture reverted (putAsk 2.20 restored); harness UP038;
+unreachable single-leg `non_positive_debit` guards marked defensive-only;
+the condor label split documented above (§2.4).
 
 ## 4. Hygiene verification vs origin/main
 

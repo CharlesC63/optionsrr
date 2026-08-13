@@ -296,7 +296,7 @@ def _lc_negative_ask():
 
 
 def _jsonable(v: object) -> object:
-    if isinstance(v, (pd.Timestamp, dt.date, dt.datetime)):
+    if isinstance(v, pd.Timestamp | dt.date | dt.datetime):
         return str(v)
     if isinstance(v, float) and math.isnan(v):
         return None
