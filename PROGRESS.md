@@ -14955,3 +14955,31 @@ hand-corruption park-forever shapes (safe direction), queue-lint idea.
 
 Suites: research 843 passed; loop-cycle + backlog script tests 46
 passed; ruff clean. Post-rebase smoke 30 passed. NEXT: EDGE-15 dispatch.
+
+### SESSION-27 addendum 9 — EDGE-15 VERDICT: FAIL (unmanaged) — P0-1(b) FIRES IN PRODUCTION (2026-08-12 ~22:30 ET)
+
+The first system campaign under the ruled trio completed end-to-end
+(dispatch 17:46, verdict 22:24 ET; cell 1 paid the cold-cache toll ~2.5h
+of S3 first-touch — the read-through cache rebuilt data/cache/orats_lake
+to ~21 GB — cells 2-5 ran 20-28 min each on warm reads, trigger builds
+59s vs 40min). POPULATION OF RECORD: the UNMANAGED VARIANT (raw
+weekly_wires system_score grid [50..70], put_credit_vertical,
+hold-to-settlement, UNPRICED-MANAGEMENT flag verbatim in the memo) on
+liquid_chain (1,110 tickers) at the ruled windows (disc 2022-01-01..
+2024-04-27 / OOS 2024-07-01..2025-06-30).
+
+VERDICT (CAMP-87174b86b8ec48f2): **FAIL — advanced=False.** AUC 0.5074,
+path-IC 0.0069, DSR 0.0000, net Sharpe -1.6095, OOS -1.1603
+(sign-coherent), per-event Sharpe -0.134 (CI -0.196..-0.075), mean
+-$63.93/event; stage-B FAIL, delta-1 UNDERPOWERED (minBTL 13,472.8 at
+n_study=5). Records: prereg 452ecda + trial 367064a (global n=25, both
+auto-committed by the dispatcher) + artifact/memos/queue/ledger this
+commit. THE NEW ROUTING FIRED FIRST TIME IN PRODUCTION:
+stage=fail_deferred_system, retest-queue entry stamped FAIL-DEFERRED
+with capability managed-exit-pricing-r1 and the full resolved universe/
+window recorded; ZERO cemetery writes — the addendum-6 pre-commitment
+executed exactly as ruled, unattended. Per the ruling this verdict says
+the unmanaged variant shows no edge at these windows; it says NOTHING
+about the taught managed system — that question waits on R1 (the P1
+headliner), where this cell re-arms. NEXT: EDGE-13 re-dispatch under the
+same ruled windows on the now-warm cache.
