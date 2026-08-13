@@ -313,6 +313,77 @@ def test_feature_snapshot_carries_its_population_note(tmp_path: Path) -> None:
     assert "population" in snap and "union" in snap["population"]
 
 
+# --- verifier round: strict-JSON safety + memo-note truth ---------------------
+
+
+def test_non_finite_values_persist_as_null_and_artifact_is_strict_json(tmp_path: Path) -> None:
+    """B3 verifier finding: ±inf passed _cell's NaN-only guard and
+    _per_trial_leg's float() casts, writing non-standard 'Infinity' tokens —
+    the durable artifact was rejected by any strict JSON parser. Non-finite
+    floats now persist as null on BOTH new surfaces (the established
+    'NaN is not JSON' convention, _per_event_sharpe)."""
+
+    def _inf_loader(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+        rows = [("2023-02-01", float("inf")), ("2023-03-01", 97.5), ("2023-08-01", 99.0)]
+        return pd.DataFrame(
+            {
+                "trade_date": [r[0] for r in rows],
+                "sig": [r[1] for r in rows],
+            }
+        )
+
+    runner = _make_runner(tmp_path, iv_loader=_inf_loader)
+    result = runner.run(_hyp(universe=("SPY",)), regime_conditioning=False)
+    assert result.status == "ok"
+    raw = Path(result.artifact_uri.removeprefix("file://")).read_text(encoding="utf-8")
+
+    def _reject(token: str) -> float:
+        raise ValueError(f"non-standard JSON constant: {token}")
+
+    art = json.loads(raw, parse_constant=_reject)  # strict parse must succeed
+    disc = art["per_trial"]["discovery"]
+    # The inf-signal event's edge persists as null; the finite one is real.
+    assert None in disc["edges"]
+    assert any(isinstance(e, float) for e in disc["edges"])
+    # The feature snapshot's inf value is null too.
+    snap = art["feature_snapshot"]
+    assert None in snap["values"]["sig"]
+
+
+def test_memo_note_renders_only_for_labelless_results() -> None:
+    from optionsr.agents.research.memo.composer import _empirics_section
+    from optionsr.agents.research.memo.empirics import EmpiricalSummary
+
+    def _summary(per_ticker: dict) -> EmpiricalSummary:
+        return EmpiricalSummary(
+            per_ticker=per_ticker,
+            pnl_distribution={},
+            drawdown={},
+            sharpe_bootstrap_ci={},
+            is_oos_coherence={},
+            cost_sensitivity={},
+            capacity_sketch={},
+            nearest_cemetery=None,
+        )
+
+    class _Campaign:
+        def __init__(self, tickers: list[str] | None, sleeve_id: str = "SIM-b3") -> None:
+            self.event_tickers = tickers
+            self.sleeve_id = sleeve_id
+
+    real_single = _summary({"SPY": {"n": 3.0, "mean_pnl": 1.0, "hit_rate": 0.5, "sharpe": 0.1}})
+    labelled = "\n".join(
+        _empirics_section(real_single, None, "CID", campaign=_Campaign(["SPY"] * 3))
+    )
+    # A REAL one-name split must NOT carry the no-labels note.
+    assert "no per-event ticker label" not in labelled
+
+    # The pooled fallback (single bucket keyed by the SLEEVE id) keeps it.
+    pooled = _summary({"SIM-b3": {"n": 3.0, "mean_pnl": 1.0, "hit_rate": 0.5, "sharpe": 0.1}})
+    unlabelled = "\n".join(_empirics_section(pooled, None, "CID", campaign=_Campaign(None)))
+    assert "no per-event ticker labels" in unlabelled
+
+
 # --- grid path ----------------------------------------------------------------
 
 

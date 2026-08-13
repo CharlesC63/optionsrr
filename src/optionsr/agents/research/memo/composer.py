@@ -137,7 +137,7 @@ def compose_memo(
     out += _literature(literature)
     out += _edge_spec(hypothesis)
     out += _gate_section(campaign, gate)
-    out += _empirics_section(empirics, charts, correlation_id)
+    out += _empirics_section(empirics, charts, correlation_id, campaign=campaign)
     out += _spread_stress_section(spread_stress)
     out += _transport_section(transport)
     out += _bootstrap_section(empirics)
@@ -317,7 +317,11 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
 
 
 def _empirics_section(
-    empirics: EmpiricalSummary | None, charts: dict[str, Path] | None, cid: str
+    empirics: EmpiricalSummary | None,
+    charts: dict[str, Path] | None,
+    cid: str,
+    *,
+    campaign: CampaignResult | None = None,
 ) -> list[str]:
     lines = ["## 5. Empirical analysis", ""]
     if empirics is None:
@@ -362,10 +366,20 @@ def _empirics_section(
         ),
         "",
     ]
-    if len(empirics.per_ticker) <= 1:
+    # B3 verifier fix: the note belongs to the POOLED FALLBACK only — the
+    # single bucket _per_ticker keys by the SLEEVE id when no labels exist.
+    # Gating on bucket count alone rendered the false pre-B3 claim under a
+    # REAL single-ticker split (SPY-only universes: the golden pin, the
+    # canary). A real split's key is a ticker, never the sleeve id.
+    pooled_fallback = (
+        campaign is not None
+        and len(empirics.per_ticker) == 1
+        and next(iter(empirics.per_ticker)) == campaign.sleeve_id
+    )
+    if pooled_fallback:
         lines += [
-            "_Note: CampaignResult carries no per-event ticker label, so this is a single "
-            "portfolio bucket, not a fabricated per-name split._",
+            "_Note: this result carries no per-event ticker labels, so this is a "
+            "single portfolio bucket, not a fabricated per-name split._",
             "",
         ]
     c = empirics.is_oos_coherence

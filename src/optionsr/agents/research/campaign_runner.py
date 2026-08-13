@@ -206,10 +206,21 @@ def _per_trial_leg(
     none). All three default to null-filled arrays when the caller carries
     none, so the block's arrays are ALWAYS aligned with ``net_pnls``.
     """
+    import math
+
+    def _finite_or_null(x: Any) -> float | None:
+        # Verifier finding: ±inf survived the float() casts and wrote
+        # non-standard 'Infinity' JSON tokens (strict parsers reject the
+        # artifact). The established convention is null ('NaN is not JSON',
+        # _per_event_sharpe); a null edge marks a non-finite upstream signal
+        # — the in-memory gate consumed the raw value either way.
+        v = float(x)
+        return v if math.isfinite(v) else None
+
     n = len(net_pnls)
     return {
         "net_pnls": [float(x) for x in net_pnls],
-        "edges": ([float(x) for x in edges] if edges is not None else [None] * n),
+        "edges": ([_finite_or_null(x) for x in edges] if edges is not None else [None] * n),
         "tickers": ([str(t) for t in tickers] if tickers is not None else [None] * n),
         "event_times": [t.isoformat() for t in event_times],
         "exit_times": [None if t is None else t.isoformat() for t in exit_times],
@@ -251,10 +262,17 @@ def _feature_snapshot_block(trigger_frames: list[Any]) -> dict[str, Any] | None:
     if not columns:
         return None
 
+    import math
+
     def _cell(v: Any) -> Any:
         if v is None or (isinstance(v, float) and v != v) or pd.isna(v):
             return None
-        return float(v) if isinstance(v, int | float) else str(v)
+        if isinstance(v, int | float):
+            f = float(v)
+            # Verifier finding: ±inf must null like NaN — json.dumps would
+            # otherwise emit a non-standard 'Infinity' token.
+            return f if math.isfinite(f) else None
+        return str(v)
 
     return {
         # Population honesty (review finding): this block's rows are the
