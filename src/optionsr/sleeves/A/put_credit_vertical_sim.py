@@ -22,8 +22,8 @@ from optionsr.sleeves._common.sim_helpers import (
     SKIP_COLUMNS,
     CostModel,
     OptionSimSkip,
-    _require_quote,
     load_entry_chain,
+    mid_fill_price,
     pick_put_by_abs_delta,
     pnl_row,
     r5_leg_liquidity_gate,
@@ -50,6 +50,23 @@ DEFAULT_LONG_DELTA = 0.15  # |put delta| of the long (lower-strike) put
 DEFAULT_TARGET_DTE_LOW = 25
 DEFAULT_TARGET_DTE_HIGH = 45
 DEFAULT_TARGET_DTE = 35
+
+
+def _entry_credit_and_cost(
+    *, short_leg: pd.Series, long_leg: pd.Series, ticker: str, cost_model: CostModel
+) -> tuple[float, float, float, float]:
+    """B4 mid-fill convention (SESSION-27 add.18): each leg fills at its own
+    bid/ask MID; ``leg_cost`` (fees + half-spread) is charged on top — the
+    ``half_spread_crossed``-from-mid model config/costs.yaml documents."""
+    short_mid = mid_fill_price(short_leg, "putBidPrice", "putAskPrice", leg="short_put")
+    long_mid = mid_fill_price(long_leg, "putBidPrice", "putAskPrice", leg="long_put")
+    credit = short_mid - long_mid
+    if credit <= 0:
+        raise PutCreditVerticalSimSkip("non_positive_credit", f"credit={credit:.4f}")
+    entry_cost = cost_model.leg_cost(
+        ticker=ticker, price=short_mid, side="sell"
+    ) + cost_model.leg_cost(ticker=ticker, price=long_mid, side="buy")
+    return credit, entry_cost, short_mid, long_mid
 
 
 class PutCreditVerticalSimSkip(OptionSimSkip):
@@ -126,15 +143,9 @@ def simulate_put_credit_vertical_pnl(
             skip_exc=PutCreditVerticalSimSkip,
         )
 
-        short_bid = _require_quote(short_leg, "putBidPrice", "short_put")
-        long_ask = _require_quote(long_leg, "putAskPrice", "long_put")
-        credit = short_bid - long_ask
-        if credit <= 0:
-            raise PutCreditVerticalSimSkip("non_positive_credit", f"credit={credit:.4f}")
-
-        entry_cost = cost_model.leg_cost(
-            ticker=ticker, price=short_bid, side="sell"
-        ) + cost_model.leg_cost(ticker=ticker, price=long_ask, side="buy")
+        credit, entry_cost, short_mid, long_mid = _entry_credit_and_cost(
+            short_leg=short_leg, long_leg=long_leg, ticker=ticker, cost_model=cost_model
+        )
 
         settlement = settle_underlying_close(underlying_loader, ticker, expiry.date())
         liability = float(
@@ -153,8 +164,8 @@ def simulate_put_credit_vertical_pnl(
             pnl_dollars=pnl_dollars,
             cost_dollars=entry_cost,
             legs=[
-                {"type": "P", "side": "sell", "strike": short_K, "price": short_bid},
-                {"type": "P", "side": "buy", "strike": long_K, "price": long_ask},
+                {"type": "P", "side": "sell", "strike": short_K, "price": short_mid},
+                {"type": "P", "side": "buy", "strike": long_K, "price": long_mid},
             ],
         )
 

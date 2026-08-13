@@ -333,6 +333,29 @@ def _require_quote(leg: pd.Series, field: str, label: str) -> float:
     return float(v)
 
 
+def mid_fill_price(row: pd.Series, bid_field: str, ask_field: str, *, leg: str = "") -> float:
+    """The B4 fill convention (SESSION-27 add.18): every leg fills at its own
+    bid/ask MID; ``CostModel.leg_cost`` (fees + half-spread) is charged on top.
+
+    This implements the ``half_spread_crossed``-from-mid model that
+    ``config/costs.yaml`` documents — replacing the pre-B4 idiom (fill at
+    bid/ask AND charge half-spread again ≈ 1.5x the spread paid). A leg
+    missing EITHER side, a non-positive side, or a crossed market skips
+    LOUDLY — never a silent one-sided price. Population effects of the
+    both-sides requirement are part of the B4 before/after measurement.
+    """
+    bid = row.get(bid_field)
+    ask = row.get(ask_field)
+    if bid is None or pd.isna(bid) or float(bid) <= 0:
+        raise OptionSimSkip("missing_quote_side", f"{leg}.{bid_field}={bid}")
+    if ask is None or pd.isna(ask) or float(ask) <= 0:
+        raise OptionSimSkip("missing_quote_side", f"{leg}.{ask_field}={ask}")
+    bid_f, ask_f = float(bid), float(ask)
+    if bid_f > ask_f:
+        raise OptionSimSkip("crossed_quote", f"{leg}: bid {bid_f} > ask {ask_f}")
+    return (bid_f + ask_f) / 2.0
+
+
 def _leg_in_chain(
     exit_chain: pd.DataFrame, *, expiry: pd.Timestamp, strike: float
 ) -> pd.Series | None:

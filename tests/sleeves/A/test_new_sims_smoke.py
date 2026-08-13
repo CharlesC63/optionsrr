@@ -139,9 +139,12 @@ def test_long_call_intrinsic_payoff_itm() -> None:
 
 
 def test_put_credit_vertical_max_loss_when_short_deep_itm() -> None:
+    # B4 RE-PIN (SESSION-27 add.18 mid-fill convention; old pin 0.18):
     # bull put: short |put delta| 0.30 -> K=95, long 0.15 -> K=90, width 5,
-    # credit = putBid(95) - putAsk(90) = 0.30 - 0.12 = 0.18. S=85 -> both puts ITM,
-    # liability clipped to width 5 -> pnl_dollars = (0.18 - 5)*100 = -482 (max loss).
+    # credit = putMid(95) - putMid(90) = 0.32 - 0.11 = 0.21 (was bid-ask
+    # 0.30 - 0.12 = 0.18; the +0.03 IS the un-double-counted half-spreads —
+    # leg_cost still charges the config half-spread on top). S=85 -> both ITM,
+    # liability clipped to width 5 -> pnl_dollars = (0.21 - 5)*100 = -479.
     pnl, _ = simulate_put_credit_vertical_pnl(
         _triggers(),
         chain_loader=_chain(),
@@ -150,8 +153,8 @@ def test_put_credit_vertical_max_loss_when_short_deep_itm() -> None:
     )
     row = pnl.iloc[0]
     assert row["is_credit"]
-    assert row["entry_credit_or_debit"] == pytest.approx(0.18)
-    assert row["pnl_dollars"] == pytest.approx((0.18 - 5.0) * 100)
+    assert row["entry_credit_or_debit"] == pytest.approx(0.21)
+    assert row["pnl_dollars"] == pytest.approx((0.21 - 5.0) * 100)
 
 
 def test_call_credit_vertical_keeps_credit_when_otm() -> None:
@@ -227,10 +230,11 @@ def test_call_credit_vertical_max_loss() -> None:
 
 
 def test_put_credit_vertical_max_gain() -> None:
-    # bull put: short95 / long90, credit 0.18. S=100 -> both OTM -> full credit.
+    # B4 RE-PIN: short95/long90, MID credit 0.21 (old bid/ask pin 0.18).
+    # S=100 -> both OTM -> full credit.
     gain = _price_at(simulate_put_credit_vertical_pnl, 100.0)
     assert gain["is_credit"]
-    assert gain["pnl_dollars"] == pytest.approx(18.0)
+    assert gain["pnl_dollars"] == pytest.approx(21.0)
 
 
 # (structure-owned non-positive-premium skip) -> chain that inverts the picked legs.
