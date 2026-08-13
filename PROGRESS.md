@@ -15378,3 +15378,86 @@ unmanaged FAILs parked, the four-lens test audit, three ORATS
 exploration waves, and the strategy panel that set this plan. Trials
 spent: 2 (n=25, 26), both informative. Next session journals as
 SESSION-28.
+
+## SESSION-28 (2026-08-13) — arrival: B4 completion (measurement + ceremony + merge)
+
+### SESSION-28 addendum 1 — EXIT-TIER WALKTHROUGH PREPPED for the operator's round trip (2026-08-13 ~15:45 ET)
+
+Handoff immediate item 2 discharged ahead of the operator's route:
+memos/EXIT_TIER_WALKTHROUGH_2026-08-13.md (cb0128f, pushed). Mechanics
+verified against source this session: exit_queue dir + atomic drain to
+processed/ (intent.py Phase 4), exits route FIRST pre-sized with L2
+skipped and L3 still applied (run_paper_cycle.py:675, :99 exit in
+_ROUTABLE_TIERS, :110 __exit__ label). LOAD-BEARING for the staging: the
+OrderSpec limit_price SIGN convention (alpaca_adapter.py:162-168 —
+negative = debit, positive = credit; adapter sends abs() with sides
+encoding direction) — the closing order is a net debit and must carry a
+NEGATIVE limit, operator-typed (D6.1). Template JSON mirrors the filled
+entry intent verbatim (OCC symbols incl. 3-space padding);
+BUY_TO_CLOSE 722P / SELL_TO_CLOSE 717P. Route discipline restated: main
+checkout, never the 2-minute !-shell, python -u, timeout > 10x
+fill-wait drain deadline (:343), §5 no-blind-retry + --reconcile
+backstop, §4.3-pattern verification, then flat-and-reconciled = the
+Phase 3 cutover gate. Correction folded in pre-commit: verify_quotes.py
+is the tastytrade PROD DXLink smoke, NOT an Alpaca chain tool — exit
+pricing references the dashboard/snapshot curl instead.
+
+### SESSION-28 addendum 2 — B4 COMPLETE: measured, dual-reviewed, verified, MERGED (2026-08-13 ~16:20 ET)
+
+R1 stage B4 (the add.18 B-queue headliner) is ON MAIN at e64caa1
+(FF-merge of r1/b4-mid-fill-convention after rebase; branch pushed).
+The full ceremony ran and EVERY round caught something:
+
+**(a) BEFORE/AFTER MEASUREMENT** (memos/B4_BEFORE_AFTER_MEASUREMENT_
+2026-08-13.md + b4_measurement/ raw JSONs + committed harness): one
+harness, both trees via PYTHONPATH, identical costs.yaml (sha
+3cd35a87…f379). 21 scenarios: every priced scenario's entry delta
+equals the sum of leg half-spreads signed by structure (condor +0.205,
+CCV +0.175, DV −0.20 incl. the exit crossing +0.30, PCV +0.03…); Δcost
+is basis-points noise (≤$0.0103); net improves symmetrically on gain AND
+loss branches — level shift, not shape. Edge battery: TWO fantasy-priced
+classes END (zero-ask leg priced as FREE money pre-B4 — PCV credit 0.30
+/ condor 1.75 fantasies; crossed-bid fills), R5-invisible in both cases;
+one-sided/crossed EXIT marks fall back tolerant-intrinsic (no exit cost
+— disclosed, flagged as R1 exit-design input). POPULATION: fixture
+frames only; lake shift-frequency waits on the managed re-runs. THE
+MEASUREMENT CAUGHT A REAL DEFECT pre-review: IronCondorSimSkip is not an
+OptionSimSkip subclass, so the condor recorded mid_fill_price skips as
+internal_error — fixed via the skip_exc seam (r5 pattern), failing-first.
+
+**(b) DUAL ADVERSARIAL REVIEW** (wf_56a784d7, pricing + record lenses,
+findings adversarially verified): MERGE x2, zero blocking, one CONFIRMED
+major — the condor REALISM SPEC item 1 ("CROSSED SPREAD, never mid") and
+DV module flow items still pinned the RETIRED convention the code no
+longer implements (the cloned-from-spec reinstatement risk). Amended
+with history marked. Verified minors fixed: memo condor itemization typo
+(0.020 P95), inert DV fixture edit reverted, harness UP038, unreachable
+guards marked defensive-only, condor label split documented as
+deliberate (§2.4). Record lens independently re-ran the harness on both
+trees (byte-identical), re-verified every re-pin against origin/main
+(none weakened; 150→156 tests), ruff parity, scope cleanliness.
+
+**(c) INDEPENDENT VERIFIER** (wf_89eda135, 13 probe batteries): all six
+review fixes confirmed closed AND six new defects — ONE BLOCKING the
+sleeve-A-only ceremony had missed: tests/agents/research/
+test_campaign_runner_costs.py's expected-cost helper still priced
+bid/ask → 3 condor cost tests failing on the branch; converted to mids.
+MAJOR: economics_screen stamped the now-false "sims fill at CROSSED
+quotes" BASIS into every artifact — amended to the mid basis (+ adjacent
+stale "understatement defect" line updated to the FIXED-2026-07-30
+fact). Minors: DV _settle docstring, retest-script cost-realism prose
+(future GEN-ivstress record stays true ex-ante), R5 pd.NA
+TypeError→internal_error pd.isna-guarded with a failing-first pin.
+Verifier's full-tree sweep: only branch-caused failures were the 3
+fixed; dry-guard(2)/retest-queue/charter-drift fail identically on main
+(pre-existing); the vendor-imports non-vacuity failure is a
+worktree-under-.claude artifact (passes on main checkout, re-confirmed
+post-merge).
+
+**MERGED:** rebase onto cb0128f clean; suites 170 passed pre- and
+post-rebase; main smoke 160 + vendor-probe 2 passed; pushed. Sleeves
+ruff finding-count parity 152==152 (src+scripts+tests). OPERATOR RESIDUE
+(added by this build): EDGE_CHARTER_H2:19 / H3:22 still say "entry
+credit at crossed spread" — one-line amendments deferred as charter
+surface. NEXT: B3 (persist per-event scores/ticker labels/exit
+reasons/features), then B2, then the R1 core engine.
