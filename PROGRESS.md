@@ -15114,3 +15114,44 @@ pre-landed:true ruling bundle restated per the critic ({windows,
 n_study/family, trial accounting} as ONE decision + post-landing
 disposition + CODEOWNERS). Zero session-set numbers; nothing builds
 until ratified. Change freeze otherwise held — docs only tonight.
+
+### SESSION-27 addendum 14 — ORATS TRADER-TOOL EXPLORATION + FOUR-EXPERT ASSESSMENT (2026-08-13 ~00:45 ET)
+
+OPERATOR DIRECTIVE (verbatim): "please get a team of experts and explore
+ORATS trader tool on https://dashboard.orats.com/backtesting/all-backtests
+... determine how to improve our validation methodology (even use AFML?
+current setup?) what gaps we have. Please explore the site and see if
+parts can help with our project". Session drove the operator's logged-in
+browser (Browse/Saved Backtests, Custom Backtester EOD + 1-min intraday,
+Optimizer, curated backtest detail w/ trade log); captures verbatim in
+memos/ORATS_DASHBOARD_DOSSIER_2026-08-13.md. Four-expert panel
+(wf_a76d17b2-dc4: AFML methodologist / R1 engine comparator / charter-fit
+integrator / gap auditor) synthesized in
+memos/ORATS_TOOL_ASSESSMENT_2026-08-13.md (+ raw jsonl beside it).
+
+HEADLINES: (1) the dashboard runs on the SAME SMV data our lake mirrors —
+never confirmation, but a perfect independent-IMPLEMENTATION oracle: their
+signal-CSV upload prices OUR entry events on THEIR engine (top adoption;
+our engine has never had external validation). (2) Their 1-min intraday
+engine can MEASURE R1 §2.1's EOD-approximation bias before ratification.
+(3) R1 draft corrections adopted into the packet queue: P family must be
+SIGNED Exit P/L% (stop-loss AND target — draft was target-only);
+Exit-DTE-days as canonical T form (dissolves the Wednesday holiday blank);
+Max Hold Days blank; explicit v1 non-goals (adjustments/rolls/hedging/
+leg-touch); mark-capture-time (~15:46 vendor snapshot) documented.
+(4) Report-only memo diagnostics proposed: regime-split PnL, Sortino,
+DD-days, time-in-market, margin-normalized return. (5) AFML findings on
+OUR stack: average-uniqueness weights exist (lib/afml/weights.py:47) but
+are consumed by NOTHING on the campaign gate path; cpcv.py likewise
+promote-path-only — uniqueness-weighted re-reads + a CPCV prototype
+proposed report-only. (6) NEW GAPS registered in the assessment: no
+margin/return-on-capital dimension anywhere; no earnings-calendar
+awareness in any sim; expiration-type (weekly/monthly) undeclared — the
+cause-shape of the ~25% calendar censoring. (7) FORBIDDEN unanimity:
+Autotrade/scan-to-trade rejected outright (LOCK-029); Optimizer + 1.65M
+grid = HARKing channel unless the ratified deflation protocol (their
+n_trials charged via minbtl) precedes any grid-sourced hypothesis; ORATS
+statistics never imported as evidence (overlapping trades treated as
+independent — no HAC — anticonservative before selection). Experiment
+queue X1-X5/E1-E4 (all operator-run, zero trial charges, zero research-
+path vendor calls) ranked in the memo. All proposals; operator ratifies.
