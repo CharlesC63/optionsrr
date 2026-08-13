@@ -450,8 +450,14 @@ def r5_leg_liquidity_gate(
                 "leg_liquidity",
                 f"{label}: oi={oi} vol={vol} (need oi>={min_leg_oi}, vol>={min_leg_volume})",
             )
-        bid = float(leg.get(bid_col, float("nan")))
-        ask = float(leg.get(ask_col, float("nan")))
+        bid_raw = leg.get(bid_col)
+        ask_raw = leg.get(ask_col)
+        # pd.isna-guard BEFORE float(): a pd.NA on a nullable/object-dtype
+        # chain would raise TypeError inside float() and land as
+        # internal_error instead of a structured skip (B4 verifier finding;
+        # mirrors this gate's own oi/vol handling above).
+        bid = float("nan") if bid_raw is None or pd.isna(bid_raw) else float(bid_raw)
+        ask = float("nan") if ask_raw is None or pd.isna(ask_raw) else float(ask_raw)
         if not (bid > 0.0):
             raise skip_exc("leg_liquidity", f"{label}: bid={bid} (need bid>0)")
         mid = (bid + ask) / 2.0

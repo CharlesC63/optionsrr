@@ -139,6 +139,53 @@ in the DV test fixture reverted (putAsk 2.20 restored); harness UP038;
 unreachable single-leg `non_positive_debit` guards marked defensive-only;
 the condor label split documented above (§2.4).
 
+## 3b. Independent-verifier round (post-review-fix)
+
+The verifier (wf_89eda135, 13 executable probe batteries) confirmed all six
+review fixes CLOSED and earned its place again — **six new defects, one
+BLOCKING**, all fixed in the verifier-round commit:
+
+1. **BLOCKING — 3 condor cost tests failed outside the sleeve-A tree:**
+   `tests/agents/research/test_campaign_runner_costs.py`'s
+   `_expected_four_leg_cost` still computed expected costs at bid/ask while
+   the runner's condor dispatch prices mids. The ceremony had only run
+   `tests/sleeves/A/`. Converted to per-leg mids (mirroring
+   `test_iron_condor_costs.py`'s `_leg_mid`), delta documented in-docstring.
+2. **MAJOR — economics screen stamped a now-false basis:** the module BASIS
+   NOTE and the per-artifact "BASIS: the sims fill at CROSSED quotes…"
+   string asserted gross embeds the spread concession. Amended to the
+   mid-fill basis (gross embeds NO concession; friction charged once in
+   `lock005_cost`). Adjacent factual sweep in the same emit block: the
+   "registered understatement defect" line updated — that defect was FIXED
+   2026-07-30 at `ccc381f` (CLAUDE.md); pre-2026-07-30 condor artifacts
+   remain void as ranking inputs.
+3. DV `_settle` mode-list docstring converted (was "sell long at bid, buy
+   short at ask") and the crossed-exit-quote → intrinsic fallback now
+   documented everywhere (probe confirmed the behavior: crossed exit →
+   `intrinsic_exit`, entry-legs-only cost).
+4. `run_retest_campaign.py` cost-realism prose (stamped into the future
+   GEN-ivstress-pcs-01 retest record, which arms only post-B4) updated to
+   the mid convention — the ex-ante statement stays true when it runs.
+5. R5 gate `float(pd.NA)` TypeError → `internal_error` on nullable/object
+   dtype chains (pre-existing, B4-adjacent): pd.isna-guarded, failing-first
+   test pins the structured `leg_liquidity` skip.
+6. **DEFERRED to the operator (charter surface, not session-editable by
+   spirit):** `docs/charters/EDGE_CHARTER_H2_weekly.md:19` and
+   `EDGE_CHARTER_H3_position.md:22` still say "entry credit at crossed
+   spread" — one-line amendments to the mid+leg_cost convention needed;
+   listed in the operator residue.
+
+Verifier's full-tree sweep inventory (for the record): the only
+branch-caused failures anywhere in `tests/` were the 3 condor cost tests
+(fixed above); `test_retest_queue` (date-dependent),
+`test_run_loop_cycle_dry_guard` (2), and `test_strategy_charter_drift` fail
+identically on main (pre-existing); `test_retired_vendor_imports_banned`'s
+non-vacuity probe is an environment artifact of worktrees living under
+`.claude/` (passes on a normal checkout). Probes also confirmed: zero-width
+markets price sanely with the config half-spread still charged; near-zero
+uncrossed quotes produce no float pathology; committed harness reproduces
+`after.json` byte-identically at HEAD.
+
 ## 4. Hygiene verification vs origin/main
 
 Sleeves-tree ruff findings: worktree 25 == main 25 (the handoff's

@@ -74,13 +74,14 @@ Friction columns (all report-only; none gates anything)
     provenance verification (no published source) and is not used anywhere in
     this module.
 
-BASIS NOTE (read before netting anything): the sims fill at CROSSED quotes
-(buy at ask, sell at bid — the O-5 conservative doctrine), so the reported
-``gross_pnl_dollars`` already embeds the quoted-spread concession relative to
-mid. The three overlays are therefore PARALLEL measures/bases of entry
-friction — compare them to gross side by side; do not stack them on top of
-each other (only ``gross - lock005_cost`` reproduces the sims' own
-``net_pnl``).
+BASIS NOTE (read before netting anything; amended by B4, SESSION-27 add.18 —
+the pre-B4 text said the sims fill at CROSSED quotes): the sims fill every
+leg at its own bid/ask MID, so the reported ``gross_pnl_dollars`` embeds NO
+spread concession — the quoted-spread friction is charged exactly once,
+inside ``lock005_cost`` (fees + config half-spread per leg). The
+quote-derived overlays are therefore friction measures NOT already embedded
+in gross — compare them to ``lock005_cost`` side by side; do not stack them
+(only ``gross - lock005_cost`` reproduces the sims' own ``net_pnl``).
 
 Data contract (local mirror only — no network, ever)
 ----------------------------------------------------
@@ -1138,17 +1139,20 @@ def render_summary(
             'unsourced "53%" failed provenance verification and is not used).'
         )
         add(
-            "The iron-condor LOCK-005 column inherits the condor sim's cost "
-            "path, which carries a registered understatement defect "
-            "(CLAUDE.md, priority-2 fix); read it against the two "
-            "quote-derived overlays."
+            "The iron-condor LOCK-005 column uses the condor sim's per-leg "
+            "CostModel path (the understatement defect was FIXED 2026-07-30 "
+            "at ccc381f; condor artifacts priced BEFORE that date remain "
+            "void as ranking inputs); read it against the two quote-derived "
+            "overlays."
         )
         add(
-            "BASIS: the sims fill at CROSSED quotes (buy at ask / sell at "
-            "bid), so gross already embeds the quoted-spread concession vs "
-            "mid; the three overlays are PARALLEL bases for that friction — "
-            "compare side by side, never stack (only gross - lock005_cost "
-            "reproduces the sims' net_pnl)."
+            "BASIS (B4, SESSION-27 add.18): the sims fill every leg at its "
+            "bid/ask MID, so gross embeds NO spread concession; the "
+            "quoted-spread friction is charged once, inside lock005_cost. "
+            "The quote-derived overlays are friction measures NOT already "
+            "embedded in gross — compare to lock005_cost side by side, "
+            "never stack (only gross - lock005_cost reproduces the sims' "
+            "net_pnl)."
         )
     else:
         add("No events were priced in this run.")

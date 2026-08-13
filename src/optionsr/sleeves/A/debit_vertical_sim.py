@@ -47,7 +47,8 @@ Per-event flow
      ``long_mid(t1) − short_mid(t1)``, clipped to ``[0, width]``, with
      exit ``leg_cost`` charged on top (B4 convention). If the exit-date
      chain (or those exact legs, or EITHER side of either leg's quote)
-     is unavailable, fall back to **intrinsic at the exit-date
+     is unavailable — or an exit market is crossed — fall back to
+     **intrinsic at the exit-date
      underlying close** and record ``settle_mode = "intrinsic_exit"``.
 6. **Costs** — ``config/costs.yaml`` applied per leg per side: commission +
    exchange + clearing fees on every leg traded, a tier-based half-spread
@@ -445,9 +446,11 @@ def _settle(
       * ``"intrinsic_expiry"`` — exit on/after expiry → intrinsic vs the
         expiry-date underlying close; no exit trade cost.
       * ``"mtm_chain"`` — exit before expiry, exit-date chain has both legs
-        → sell long at bid, buy short at ask; 2-leg exit cost.
+        two-sided → close both legs at their MIDs + 2-leg exit ``leg_cost``
+        (B4, SESSION-27 add.18; old: sell long at bid / buy short at ask).
       * ``"intrinsic_exit"`` — exit before expiry but the exit-date chain /
-        legs are unavailable → intrinsic vs the exit-date underlying close;
+        legs are unavailable, a leg is missing either quote side, or its
+        market is crossed → intrinsic vs the exit-date underlying close;
         no exit trade cost (we could not transact).
 
     Delisting mid-hold — pinned convention (R-8): a missing settlement print
@@ -479,7 +482,8 @@ def _settle(
         if long_row is not None and short_row is not None:
             # B4 mid-fill convention on the EXIT crossing too (add.18): both
             # legs mark at their own mids + leg_cost; a leg missing either
-            # side falls back to the intrinsic path below (tolerance kept).
+            # side OR a crossed market falls back to the intrinsic path
+            # below (tolerance kept).
             try:
                 long_mid = mid_fill_price(long_row, "callBidPrice", "callAskPrice", leg="exit_long")
                 short_mid = mid_fill_price(

@@ -102,25 +102,39 @@ def _leg_price(chain: pd.DataFrame, strike: float, col: str) -> float:
     return float(chain.loc[chain["strike"] == strike, col].iloc[0])
 
 
+def _leg_mid(chain: pd.DataFrame, strike: float, bid_col: str, ask_col: str) -> float:
+    # B4 mid-fill convention (SESSION-27 add.18)
+    return (_leg_price(chain, strike, bid_col) + _leg_price(chain, strike, ask_col)) / 2.0
+
+
 def _expected_four_leg_cost(chain: pd.DataFrame, row: pd.Series, cm: CostModel) -> float:
     """The chartered 4-leg ENTRY cost via the SAME CostModel the runner is
-    given: sells at the two short legs' bids, buys at the two long wings'
-    asks — a plain sum of independent per-leg charges (no package discount).
-    The intrinsic-expiry settlement charges no exit transaction (the shared
-    sim_helpers convention), so this entry sum IS the event's whole cost.
+    given — B4: every leg at its own bid/ask MID (old: shorts at bids, longs
+    at asks) — a plain sum of independent per-leg charges (no package
+    discount). The intrinsic-expiry settlement charges no exit transaction
+    (the shared sim_helpers convention), so this entry sum IS the event's
+    whole cost.
     """
     return (
         cm.leg_cost(
-            ticker="SPY", price=_leg_price(chain, row["short_put_K"], "putBidPrice"), side="sell"
+            ticker="SPY",
+            price=_leg_mid(chain, row["short_put_K"], "putBidPrice", "putAskPrice"),
+            side="sell",
         )
         + cm.leg_cost(
-            ticker="SPY", price=_leg_price(chain, row["short_call_K"], "callBidPrice"), side="sell"
+            ticker="SPY",
+            price=_leg_mid(chain, row["short_call_K"], "callBidPrice", "callAskPrice"),
+            side="sell",
         )
         + cm.leg_cost(
-            ticker="SPY", price=_leg_price(chain, row["long_put_K"], "putAskPrice"), side="buy"
+            ticker="SPY",
+            price=_leg_mid(chain, row["long_put_K"], "putBidPrice", "putAskPrice"),
+            side="buy",
         )
         + cm.leg_cost(
-            ticker="SPY", price=_leg_price(chain, row["long_call_K"], "callAskPrice"), side="buy"
+            ticker="SPY",
+            price=_leg_mid(chain, row["long_call_K"], "callBidPrice", "callAskPrice"),
+            side="buy",
         )
     )
 

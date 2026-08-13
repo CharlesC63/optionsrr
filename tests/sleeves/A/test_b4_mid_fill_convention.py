@@ -119,6 +119,44 @@ class TestCondorSkipTaxonomy:
         assert "long_put" in skips.iloc[0]["detail"]
 
 
+class TestR5GateNullableDtypes:
+    """B4 verifier finding: a pd.NA quote side on an object-dtype chain
+    crashed the R5 gate (``float(pd.NA)`` raises TypeError) into
+    ``internal_error`` BEFORE mid_fill_price's structured validation could
+    run. The gate must pd.isna-guard bid/ask (as it already does oi/vol) and
+    skip structurally — fail-closed either way; this pins the label."""
+
+    def test_pd_na_quote_side_skips_structurally(self) -> None:
+        import datetime as dt
+
+        from optionsr.sleeves.A.put_credit_vertical_sim import simulate_put_credit_vertical_pnl
+
+        chain = pd.DataFrame(
+            {
+                "strike": [90, 95, 100, 105, 110],
+                "delta": [0.85, 0.70, 0.50, 0.30, 0.15],
+                "callBidPrice": [11.0, 7.5, 4.80, 2.80, 1.20],
+                "callAskPrice": [11.4, 7.8, 5.00, 3.00, 1.35],
+                "putBidPrice": [0.10, 0.30, 0.90, 2.00, 4.10],
+                "putAskPrice": pd.array([pd.NA, 0.34, 1.00, 2.20, 4.40], dtype=object),
+                "expirDate": ["2024-02-12"] * 5,
+                "dte": [41] * 5,
+                "callOpenInterest": [500.0] * 5,
+                "callVolume": [40.0] * 5,
+                "putOpenInterest": [600.0] * 5,
+                "putVolume": [50.0] * 5,
+            }
+        )
+        pnl, skips = simulate_put_credit_vertical_pnl(
+            pd.DataFrame({"ticker": ["SPY"], "trade_date": [dt.date(2024, 1, 2)]}),
+            chain_loader=lambda _t, _d: chain,
+            underlying_loader=lambda _t, _d: 100.0,
+            cost_model=_COSTS,
+        )
+        assert len(pnl) == 0 and len(skips) == 1
+        assert skips.iloc[0]["reason"] == "leg_liquidity"  # NOT internal_error
+
+
 class TestCreditVerticalMidConvention:
     """put_credit_vertical entry: credit = short MID - long MID (not bid-ask)."""
 
