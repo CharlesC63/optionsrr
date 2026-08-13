@@ -244,9 +244,13 @@ def test_declared_structure_divergence_fails_loud(tmp_path: Path) -> None:
 
 
 def test_declared_universe_divergence_fails_loud(tmp_path: Path) -> None:
+    """On an EXPLICIT-universe seed the ticker list reconciles (a policy seed
+    binds the POLICY instead — see the policy-replay test below)."""
     from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
 
-    params = spec_to_params(spec_for("EDGE-13-squeeze-ultra-system"))
+    spec = spec_for("EDGE-02-ivpctile-extreme-short")
+    assert spec.universe_policy is None and spec.universe  # explicit-universe seed
+    params = spec_to_params(spec)
     params["universe"] = ["TSLA"]
     with pytest.raises(PricingParamsPreregDivergenceError):
         _runner(tmp_path)._resolve_spec(_hyp(params))
@@ -309,6 +313,29 @@ def test_prereg_windows_runner_divergence_fails_loud(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="divergence"):
         loop._write_prereg(cfg, _hyp({}), "CID-WD")  # type: ignore[arg-type]
+
+
+def test_policy_universe_replay_passes_reconciliation(tmp_path: Path) -> None:
+    """B2 verifier regression (reproduced on the LIVE EDGE-15 artifact): a
+    policy-universe seed registers universe=() + the named policy; a replay's
+    params carry the policy's RESOLVED ticker set (or the coverage fallback),
+    which is the policy's OUTPUT, not a divergent declaration. The universe
+    reconciliation must bind the POLICY on policy seeds, never the resolved
+    set (SYSTEM_UNIVERSE_POLICY_AMENDMENT doctrine: universe [] + named
+    policy IS the registration)."""
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    assert spec.universe == () and spec.universe_policy == "liquid_chain"
+    params = spec_to_params(spec)
+    params["universe"] = ["A", "AA", "AAL", "SPY"]  # a resolved as-of set
+    resolved = _runner(tmp_path)._resolve_spec(_hyp(params))
+    assert resolved.universe_policy == "liquid_chain"
+    # The POLICY still reconciles on policy seeds: a divergent policy raises.
+    from optionsr.agents.research.campaign_runner import PricingParamsPreregDivergenceError
+
+    bad = spec_to_params(spec)
+    bad["universe_policy"] = "not_a_policy"
+    with pytest.raises(PricingParamsPreregDivergenceError):
+        _runner(tmp_path)._resolve_spec(_hyp(bad))
 
 
 # --- LoopConfig threading -----------------------------------------------------

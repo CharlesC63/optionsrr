@@ -1308,7 +1308,14 @@ class EdgeCampaignRunner:
             declared_structure = str(hypothesis.params["structure"])
             if declared_structure != spec.structure:
                 _diverged("structure", declared_structure, spec.structure)
-        if "universe" in hypothesis.params:
+        # Verifier fix (reproduced on the LIVE EDGE-15 artifact): on a
+        # POLICY-universe seed (universe=() + a named policy — the
+        # SYSTEM_UNIVERSE_POLICY_AMENDMENT registration form) the replay
+        # params legitimately carry the policy's RESOLVED as-of ticker set,
+        # which is the policy's OUTPUT, not a divergent declaration. The
+        # reconciliation binds the POLICY there (checked below); the ticker
+        # list reconciles only on explicit-universe seeds.
+        if "universe" in hypothesis.params and spec.universe_policy is None:
             declared_universe = tuple(str(t) for t in hypothesis.params["universe"] or ())
             if declared_universe != tuple(str(t) for t in spec.universe):
                 _diverged("universe", declared_universe, spec.universe)
