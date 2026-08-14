@@ -15807,3 +15807,39 @@ the memo-side twin of the artifact-side suppression fix), then B5
 (drift-aware null into grid _binom_p; gates.drift_null_prob is the
 ratified LOCK-027 §1 mechanism, the grid's fixed 0.5 sits at
 campaign_runner.py:79/989-1018). Full ceremony each.
+
+### SESSION-29 addendum 3 — B1 stage 1 built and pushed; dual review dispatched (2026-08-13 ~22:55 ET)
+
+B1 (task #10b — memo population lines + the managed disclosure) is OPEN on
+r1/b1-memo-populations (worktree .claude/worktrees/r1-b1-memo; stage 1 at
+418f8bc, PUSHED). Failing-first 12 red → green (7 runner + 5 composer).
+
+THE BUILD: CampaignResult gains two ADDITIVE report-only fields riding the
+result exactly as coverage/pbo do — `population` (per cell per phase:
+triggered / priced / sim_skipped / managed_censored /
+managed_deferred_tranches; the managed buckets None — honestly absent —
+on unmanaged campaigns) and `managed_memo` (system, policy sha,
+reference_lots, units, PRICED-AT-EOD-MARKS, censored/deferred counts —
+the GATE-consumed series' legs, the gate cell's on grids, and labeled as
+such in the rendering). Both runner paths populate them; NEW
+_deferred_tranche_count aggregate (deferral_days>0 per tranche — the scope
+map found NO aggregate existed anywhere); the duplicated units string
+unified into _MANAGED_UNITS_NOTE (byte-identical text). The composer
+renders the managed disclosure INSIDE §4 where the verdict is read, adds
+### 5.9 Population accounting (per cell per phase table +
+population-honesty legend), and SUPPRESSES the UNPRICED-MANAGEMENT flag
+when the campaign priced its management (the memo twin of the
+artifact-side R1 fix; unmanaged memos byte-identical — the snapshot pin
+holds).
+
+HONESTY CATCH DURING BUILD: my grid test fixture assumed score 80
+triggers only the 70-cell of a [70,75] grid — the code proved 80>75 also
+triggers (the existing R1 grid test's own comment carries the same wrong
+assumption, harmless there); fixture corrected to [70,85] where the
+populations genuinely differ. Suites: research+scripts 1374 passed (the
+retest-queue date failure pre-exists on main); memo snapshot
+BYTE-IDENTICAL; ruff clean. Trials spent: 0. CEREMONY IN FLIGHT: dual
+review (wf_86846dc4 — population-honesty + engineering/test-teeth lenses,
+per-finding adversarial verification); independent verifier next; B5
+opens only after B1 merges (same campaign_runner.py surface, sequential
+by design).
