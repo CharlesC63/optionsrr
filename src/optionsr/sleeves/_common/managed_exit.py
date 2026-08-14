@@ -339,6 +339,11 @@ def price_managed_exits(
         return atr_cache[period]
 
     hold = bars[(bars["trade_date"] > entry_date) & (bars["trade_date"] < expiry)]
+    # The never-hold-to-expiration backstop date (the decks' own etched
+    # clause): the LAST pre-expiry trading day. A weekend-gapped expiry
+    # (e.g. Monday) can have NO trading day with calendar DTE <= N — the T
+    # rule fires here instead of silently riding to settlement.
+    last_hold_date: dt.date | None = hold["trade_date"].iloc[-1] if len(hold) else None
 
     max_profit_dollars = (
         entry_net * CONTRACT_MULTIPLIER
@@ -449,7 +454,10 @@ def price_managed_exits(
                 elif rule.fraction < 0 and frac <= rule.fraction:
                     fire, reason = True, "stop_loss"
             elif isinstance(rule, ExitAtDteRule):
-                if (expiry - day).days <= rule.dte_days:
+                # Calendar-DTE threshold, OR the never-hold-to-expiration
+                # backstop (last pre-expiry trading day) for weekend-gapped
+                # expiries where no trading day satisfies the threshold.
+                if (expiry - day).days <= rule.dte_days or day == last_hold_date:
                     fire, reason = True, "exit_at_dte"
             elif isinstance(rule, AtrTargetRule):
                 anchor_atr = _entry_atr(rule.atr_period)

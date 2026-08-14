@@ -109,6 +109,15 @@ def _const_chain(short_mid: float, long_mid: float):
     return lambda _t, _d: _chain_for_marks(short_mid, long_mid)
 
 
+def _const_chain_expiry(short_mid: float, long_mid: float, expiry: dt.date):
+    def _load(_t, _d):
+        chain = _chain_for_marks(short_mid, long_mid)
+        chain["expirDate"] = expiry.isoformat()
+        return chain
+
+    return _load
+
+
 def _dated_chain(by_date: dict):
     return lambda _t, d: by_date.get(d)
 
@@ -216,6 +225,33 @@ class TestExitAtDte:
         )
         assert len(result.tranches) == 1
         assert result.tranches[0].exit_date == dt.date(2024, 1, 10)
+        assert result.tranches[0].reason == "exit_at_dte"
+        assert result.remainder_lots == 0
+
+    def test_never_hold_to_expiration_backstop_for_weekend_gapped_expiries(self) -> None:
+        # A MONDAY expiry has no trading day with calendar DTE <= 2 (the
+        # 2-DTE days are Sat/Sun) — without a backstop the T rule silently
+        # never fires and the position rides to settlement, contradicting
+        # the deck's own etched clause ("never hold to expiration",
+        # weekly_wires spec.yaml exit_policy verbatim). The rule fires on
+        # the LAST pre-expiry trading day when no day satisfies the DTE
+        # threshold.
+        monday_expiry = dt.date(2024, 1, 8)  # Monday
+        result = price_managed_exits(
+            ticker="SPY",
+            entry_date=_ENTRY,  # Tue 2024-01-02
+            expiry=monday_expiry,
+            legs=_pcs_legs(),
+            entry_net=1.00,
+            is_credit=True,
+            policy=ExitPolicy(rules=(ExitAtDteRule(dte_days=2),)),
+            chain_loader=_const_chain_expiry(0.60, 0.10, monday_expiry),
+            underlying_bars=_flat_bars_through_expiry(),
+            cost_model=_COSTS,
+            settlement_close=100.0,
+        )
+        assert len(result.tranches) == 1
+        assert result.tranches[0].exit_date == dt.date(2024, 1, 5)  # Friday
         assert result.tranches[0].reason == "exit_at_dte"
         assert result.remainder_lots == 0
 

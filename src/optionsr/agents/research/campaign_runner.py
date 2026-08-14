@@ -146,6 +146,42 @@ class StopsPreregDivergenceError(ValueError):
     """
 
 
+# R1: the structures with a ruled managed-entry mapping (the two ruled
+# systems' structures — weekly_wires put_credit_vertical, squeeze_ultra
+# debit_vertical). Anything else blocks LOUD on the managed path; extending
+# this set is part of transcribing a new system's ruled policy.
+_MANAGED_STRUCTURES = frozenset({"put_credit_vertical", "debit_vertical"})
+
+
+@dataclasses.dataclass(frozen=True)
+class _ManagedBundle:
+    """The resolved managed-pricing inputs for one campaign (R1)."""
+
+    system: str
+    policy_dict: dict[str, Any]
+    policy_sha256: str
+    policy: Any  # managed_exit.ExitPolicy (lazy import boundary)
+    sensitivity_dict: dict[str, Any] | None
+    sensitivity_sha256: str | None
+    sensitivity_policy: Any | None
+    eod_disclosure: str
+
+
+class ExitPolicyPreregDivergenceError(ValueError):
+    """R1 prereg/pricing reconciliation failure on a MANAGED campaign.
+
+    Raised when ``hypothesis.params`` declares an ``exit_policy`` dict that
+    differs from the operator-ratified config
+    (``config/exit_policies.yaml``, the add.18 transcription). The prereg
+    registers the declared policy verbatim (B2) while the engine prices the
+    CONFIG policy, so any divergence would commit a pre-registration that
+    misstates the exit parameters the campaign actually prices — the exact
+    HARKing channel R1's registration exists to close. Identity passes;
+    absent passes (the config the prereg was written from applies);
+    divergence fails LOUD before any pricing side effect.
+    """
+
+
 class HMaxPreregDivergenceError(ValueError):
     """D1.3 prereg/gate reconciliation failure on a curated seed edge (PR #313 B2).
 
@@ -434,6 +470,7 @@ class EdgeCampaignRunner:
         system_loader: Callable[..., Any] | None = None,
         chain_loader: Callable[[str, dt.date], Any | None] | None = None,
         underlying_loader: Callable[[str, dt.date], float | None] | None = None,
+        bars_loader: Callable[[str, dt.date, dt.date], Any] | None = None,
         cost_model: Any | None = None,
         ic_sim: Callable[..., Any] | None = None,
         dv_sim: Callable[..., Any] | None = None,
@@ -472,6 +509,10 @@ class EdgeCampaignRunner:
         self._system_loader = system_loader
         self._chain_loader = chain_loader
         self._underlying_loader = underlying_loader
+        # R1: daily-bars seam for the managed-exit engine's S rules
+        # ((ticker, start, end) -> OHLC frame); None -> the production
+        # load_daily_bars cache path, mirroring the other loader seams.
+        self._bars_loader = bars_loader
         self._cost_model = cost_model
         self._ic_sim = ic_sim
         self._dv_sim = dv_sim
@@ -536,13 +577,25 @@ class EdgeCampaignRunner:
                 coverage=self._blocked_coverage_report(spec),
             )
 
+        # R1: resolve the managed-exit bundle (params managed: true — the
+        # EDGE-13/15 re-run form). None -> the unmanaged path, byte-identical.
+        # An unruled system/structure blocks LOUD; a params-declared policy
+        # divergence raises (never a silent unmanaged fallback).
+        managed = self._resolve_managed(hypothesis, spec)
+        if isinstance(managed, tuple):
+            return self._blocked_result(hypothesis, correlation_id, *managed)
+
         # PR-GATE-GRID-045: a pre-registered threshold grid takes the grid path
         # (BH-FDR across the cell family, n_study = grid size). A bare
         # trigger_threshold continues below on the UNTOUCHED single-threshold
         # path (regression-pinned byte-identical).
         if spec.trigger_threshold_grid is not None:
             return self._run_grid(
-                spec, hypothesis, correlation_id, regime_conditioning=regime_conditioning
+                spec,
+                hypothesis,
+                correlation_id,
+                regime_conditioning=regime_conditioning,
+                managed=managed,
             )
 
         # 1. build the trigger event series across the full [discovery, OOS] span.
@@ -591,6 +644,54 @@ class EdgeCampaignRunner:
             "discovery": _skip_reason_counts(disc_skips),
             "oos": _skip_reason_counts(oos_skips),
         }
+
+        # R1 managed path: the SENSITIVITY leg prices first off the ORIGINAL
+        # frames (report-only; never touches the gate series), then the
+        # PRIMARY policy REPLACES each leg's net_pnl/exit columns — every
+        # downstream consumer (series build, per_trial, gate) then reads the
+        # managed series unchanged, preserving the B3 invariant that the
+        # artifact records what the gate consumed.
+        managed_block = None
+        managed_sensitivity_block = None
+        if managed is not None:
+            if managed.sensitivity_policy is not None:
+                s_disc, s_disc_block = self._price_managed(
+                    spec, disc_pnl, managed.sensitivity_policy
+                )
+                s_oos, s_oos_block = self._price_managed(spec, oos_pnl, managed.sensitivity_policy)
+                managed_sensitivity_block = {
+                    "system": managed.system,
+                    "policy": managed.sensitivity_dict,
+                    "policy_sha256": managed.sensitivity_sha256,
+                    "discovery": s_disc_block,
+                    "oos": s_oos_block,
+                    "eod_marks_disclosure": managed.eod_disclosure,
+                }
+            unmanaged_ref = {
+                "discovery": {"net_pnls": [float(x) for x in disc_pnl["net_pnl"]]}
+                if len(disc_pnl)
+                else {"net_pnls": []},
+                "oos": {"net_pnls": [float(x) for x in oos_pnl["net_pnl"]]}
+                if len(oos_pnl)
+                else {"net_pnls": []},
+            }
+            disc_pnl, disc_block = self._price_managed(spec, disc_pnl, managed.policy)
+            oos_pnl, oos_block = self._price_managed(spec, oos_pnl, managed.policy)
+            managed_block = {
+                "system": managed.system,
+                "policy": managed.policy_dict,
+                "policy_sha256": managed.policy_sha256,
+                "reference_lots": managed.policy.reference_lots,
+                "units": (
+                    "net_pnl is $ PER SPREAD (net_managed_total / reference_lots) "
+                    "so managed and unmanaged series share units; the taught "
+                    "position P&L is per-spread x reference_lots"
+                ),
+                "discovery": disc_block,
+                "oos": oos_block,
+                "unmanaged": unmanaged_ref,
+                "eod_marks_disclosure": managed.eod_disclosure,
+            }
 
         # B3: tickers/exit_reasons now ride the series; OOS edges are KEPT
         # (previously discarded — the audit's finding 3).
@@ -647,6 +748,8 @@ class EdgeCampaignRunner:
             exit_reasons=exit_reasons,
             oos_exit_reasons=oos_exit_reasons,
             feature_snapshot=_feature_snapshot_block([triggers]),
+            managed_block=managed_block,
+            managed_sensitivity_block=managed_sensitivity_block,
         )
 
         return CampaignResult(
@@ -704,6 +807,7 @@ class EdgeCampaignRunner:
         correlation_id: str,
         *,
         regime_conditioning: bool,
+        managed: _ManagedBundle | None = None,
     ) -> CampaignResult:
         """Run one campaign over a pre-registered threshold grid.
 
@@ -817,6 +921,35 @@ class EdgeCampaignRunner:
             ]
             disc_pnl, disc_skips = self._price(cell_spec, disc)
             oos_pnl, oos_skips = self._price(cell_spec, oos)
+            # R1 managed path (per cell, identical to the single path):
+            # sensitivity first off the ORIGINAL frames, then the PRIMARY
+            # policy replaces net_pnl/exit columns feeding everything below.
+            cell_managed_block = None
+            cell_sens_block = None
+            if managed is not None:
+                if managed.sensitivity_policy is not None:
+                    _sd, sd_block = self._price_managed(
+                        cell_spec, disc_pnl, managed.sensitivity_policy
+                    )
+                    _so, so_block = self._price_managed(
+                        cell_spec, oos_pnl, managed.sensitivity_policy
+                    )
+                    cell_sens_block = {"discovery": sd_block, "oos": so_block}
+                cell_unmanaged = {
+                    "discovery": {"net_pnls": [float(x) for x in disc_pnl["net_pnl"]]}
+                    if len(disc_pnl)
+                    else {"net_pnls": []},
+                    "oos": {"net_pnls": [float(x) for x in oos_pnl["net_pnl"]]}
+                    if len(oos_pnl)
+                    else {"net_pnls": []},
+                }
+                disc_pnl, md_block = self._price_managed(cell_spec, disc_pnl, managed.policy)
+                oos_pnl, mo_block = self._price_managed(cell_spec, oos_pnl, managed.policy)
+                cell_managed_block = {
+                    "discovery": md_block,
+                    "oos": mo_block,
+                    "unmanaged": cell_unmanaged,
+                }
             # B3: keep every aligned series; OOS edges are no longer discarded.
             net_pnls, edges, event_times, exit_times, tickers, exit_reasons = self._series(
                 disc, disc_pnl
@@ -828,6 +961,8 @@ class EdgeCampaignRunner:
             cell_rows.append(
                 {
                     "threshold": float(threshold),
+                    "managed_block": cell_managed_block,
+                    "sensitivity_block": cell_sens_block,
                     "n_triggers_discovery": len(disc),
                     "n_triggers_oos": len(oos),
                     "net_pnls": net_pnls,
@@ -931,6 +1066,7 @@ class EdgeCampaignRunner:
             coverage=coverage,
             pbo=pbo,
             feature_snapshot=_feature_snapshot_block(trigger_frames),
+            managed=managed,
         )
 
         return CampaignResult(
@@ -979,6 +1115,7 @@ class EdgeCampaignRunner:
         coverage: dict[str, object] | None = None,
         pbo: dict[str, Any] | None = None,
         feature_snapshot: dict[str, Any] | None = None,
+        managed: _ManagedBundle | None = None,
     ) -> str:
         """Grid-campaign artifact: the single-threshold payload + the family."""
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -1080,6 +1217,37 @@ class EdgeCampaignRunner:
         # B3: same conditional feature-snapshot block as _write_artifact.
         if feature_snapshot is not None:
             payload["feature_snapshot"] = feature_snapshot
+        # R1: the grid managed record — policy echo once, per-cell event
+        # detail (threshold-keyed, aligned with grid.cells). Conditional so
+        # unmanaged grid artifacts stay byte-identical.
+        if managed is not None:
+            payload["managed"] = {
+                "system": managed.system,
+                "policy": managed.policy_dict,
+                "policy_sha256": managed.policy_sha256,
+                "reference_lots": managed.policy.reference_lots,
+                "units": (
+                    "net_pnl is $ PER SPREAD (net_managed_total / reference_lots) "
+                    "so managed and unmanaged series share units; the taught "
+                    "position P&L is per-spread x reference_lots"
+                ),
+                "eod_marks_disclosure": managed.eod_disclosure,
+                "cells": [
+                    {"threshold": row["threshold"], **(row.get("managed_block") or {})}
+                    for row in cell_rows
+                ],
+            }
+            if managed.sensitivity_policy is not None:
+                payload["managed_sensitivity"] = {
+                    "system": managed.system,
+                    "policy": managed.sensitivity_dict,
+                    "policy_sha256": managed.sensitivity_sha256,
+                    "eod_marks_disclosure": managed.eod_disclosure,
+                    "cells": [
+                        {"threshold": row["threshold"], **(row.get("sensitivity_block") or {})}
+                        for row in cell_rows
+                    ],
+                }
         # G2(a) stopfill honesty — same conditional flag as the
         # single-threshold artifact (see _write_artifact).
         unpriced = unpriced_management_artifact_block(spec.stops)
@@ -1135,6 +1303,215 @@ class EdgeCampaignRunner:
         return dataclasses.replace(
             spec, universe=self._policy_universe_cache[policy], universe_policy=None
         )
+
+    # -- R1: the managed-exit pricing path ------------------------------------
+
+    def _default_bars_loader(self) -> Callable[..., Any]:  # pragma: no cover - cache path
+        from optionsr.sleeves._bars import load_daily_bars
+
+        def _load(ticker: str, start: dt.date, end: dt.date) -> Any:
+            return load_daily_bars(ticker, start, end)
+
+        return _load
+
+    def _resolve_managed(self, hypothesis: Hypothesis, spec: EdgeSpec) -> Any:
+        """None (unmanaged) | (status, reason) blocked | a _ManagedBundle.
+
+        Managed pricing is requested by ``params managed: true`` (the ruled
+        EDGE-13/15 re-run form). The policy resolves from
+        ``config/exit_policies.yaml`` by SYSTEM id; an unruled system or an
+        unsupported structure blocks LOUD (never a silent unmanaged
+        fallback); a params-declared ``exit_policy`` reconciles against the
+        config (the B2 divergence family — identity passes, absent passes).
+        """
+        if not hypothesis.params.get("managed"):
+            return None
+        import json as _json
+
+        from optionsr.agents.research.exit_policies import (
+            build_policy,
+            load_exit_policy_dict,
+        )
+        from optionsr.sleeves._common.managed_exit import EOD_MARKS_DISCLOSURE
+
+        system = system_id_for(spec.dataset)
+        if system is None:
+            return (
+                "blocked_on_engine",
+                f"managed pricing requires a system: dataset with a ruled exit policy; "
+                f"dataset={spec.dataset!r} resolves no system id",
+            )
+        try:
+            policy_dict, policy_sha = load_exit_policy_dict(system)
+        except KeyError as exc:
+            return (
+                "blocked_on_engine",
+                f"no ruled exit policy for system {system!r} in "
+                f"config/exit_policies.yaml (add.18 transcriptions): {exc}",
+            )
+        if spec.structure not in _MANAGED_STRUCTURES:
+            return (
+                "blocked_on_engine",
+                f"managed pricing supports structures {sorted(_MANAGED_STRUCTURES)}; "
+                f"structure={spec.structure!r} is not yet ruled/wired",
+            )
+        declared = hypothesis.params.get("exit_policy")
+        if declared is not None and _json.dumps(declared, sort_keys=True) != _json.dumps(
+            policy_dict, sort_keys=True
+        ):
+            raise ExitPolicyPreregDivergenceError(
+                f"{hypothesis.edge_id}: hypothesis.params declares an exit_policy that "
+                f"differs from the ratified config for system {system!r} "
+                "(config/exit_policies.yaml). The prereg registers the declared policy "
+                "while the engine prices the config policy — divergence would commit a "
+                "pre-registration that misstates the exit parameters (R1/B2). Declare "
+                "the config policy verbatim (the dispatcher does) and re-propose."
+            )
+        try:
+            sens_dict, sens_sha = load_exit_policy_dict(system, sensitivity=True)
+            sens_policy = build_policy(sens_dict)
+        except KeyError:
+            sens_dict, sens_sha, sens_policy = None, None, None
+        return _ManagedBundle(
+            system=system,
+            policy_dict=policy_dict,
+            policy_sha256=policy_sha,
+            policy=build_policy(policy_dict),
+            sensitivity_dict=sens_dict,
+            sensitivity_sha256=sens_sha,
+            sensitivity_policy=sens_policy,
+            eod_disclosure=EOD_MARKS_DISCLOSURE,
+        )
+
+    @staticmethod
+    def _managed_entry(structure: str, row: Any) -> tuple[list[dict[str, Any]], float, bool]:
+        """(legs, entry_net signed, is_credit) reconstructed from a priced row."""
+        import json as _json
+
+        if structure == "put_credit_vertical":
+            legs = [
+                {"type": leg["type"], "side": leg["side"], "strike": float(leg["strike"])}
+                for leg in _json.loads(row["legs_json"])
+            ]
+            return legs, float(row["entry_credit_or_debit"]), True
+        if structure == "debit_vertical":
+            legs = [
+                {"type": "C", "side": "buy", "strike": float(row["long_K"])},
+                {"type": "C", "side": "sell", "strike": float(row["short_K"])},
+            ]
+            return legs, -float(row["entry_debit"]), False
+        raise ValueError(f"managed pricing has no entry mapping for {structure!r}")
+
+    def _price_managed(self, spec: EdgeSpec, pnl_df: Any, policy: Any) -> tuple[Any, dict]:
+        """Price one leg's entries through ``policy``; return the REPLACED
+        frame (net_pnl = managed $ per spread; exit_date/exit_reason set;
+        censored rows EXCLUDED) + the leg's managed block.
+
+        Units: the gate series stays $ PER SPREAD
+        (``net_managed_total / reference_lots``) so managed and unmanaged
+        series are unit-comparable; the block records ``reference_lots`` and
+        the per-event tranche detail for the taught-position view.
+        """
+        import pandas as pd
+
+        from optionsr.sleeves._common.managed_exit import price_managed_exits
+
+        raw_chain_loader = self._chain_loader or self._default_chain_loader()
+
+        def chain_loader(tkr: str, day: dt.date) -> Any | None:
+            # The runner-level chain contract is the LONG lake format; the
+            # engine marks off the sims' WIDE shape — pivot per day exactly
+            # as the entry path does (_lake_long_to_wide_chain). An
+            # already-wide frame passes through (defensive: hermetic
+            # fixtures wired at the runner seam).
+            raw = raw_chain_loader(tkr, day)
+            if raw is None or len(raw) == 0:
+                return None
+            if "putBidPrice" in getattr(raw, "columns", ()):
+                return raw
+            return _lake_long_to_wide_chain(raw, day)
+
+        underlying = self._underlying_loader or self._default_underlying_loader()
+        bars_loader = self._bars_loader or self._default_bars_loader()
+        cost_model = self._cost_model or self._default_cost_model()
+        window_start = min(self._discovery[0], self._oos[0])
+
+        events: list[dict[str, Any]] = []
+        kept: list[Any] = []
+        censored_reasons: list[str] = []
+        bars_cache: dict[tuple[str, dt.date], Any] = {}
+
+        for _, row in pnl_df.iterrows():
+            ticker = str(row["ticker"])
+            expiry = pd.Timestamp(row["expiry"]).date()
+            entry_date = pd.Timestamp(row["trade_date"]).date()
+            legs, entry_net, is_credit = self._managed_entry(spec.structure, row)
+            key = (ticker, expiry)
+            if key not in bars_cache:
+                bars_cache[key] = bars_loader(ticker, window_start, expiry)
+            result = price_managed_exits(
+                ticker=ticker,
+                entry_date=entry_date,
+                expiry=expiry,
+                legs=legs,
+                entry_net=entry_net,
+                is_credit=is_credit,
+                policy=policy,
+                chain_loader=chain_loader,
+                underlying_bars=bars_cache[key],
+                cost_model=cost_model,
+                settlement_close=underlying(ticker, expiry),
+            )
+            if result.censored:
+                censored_reasons.append(
+                    f"{ticker}@{entry_date.isoformat()}: {result.censored_reason}"
+                )
+                continue
+            per_spread = result.net_managed_total / policy.reference_lots
+            if result.remainder_lots > 0:
+                final_date, final_reason = expiry, "settlement"
+            else:
+                final = result.tranches[-1]
+                final_date, final_reason = final.exit_date, final.reason
+            new_row = row.copy()
+            new_row["net_pnl"] = per_spread
+            new_row["exit_date"] = pd.Timestamp(final_date)
+            new_row["exit_reason"] = final_reason
+            kept.append(new_row)
+            events.append(
+                {
+                    "ticker": ticker,
+                    "trade_date": entry_date.isoformat(),
+                    "net_managed_per_spread": per_spread,
+                    "unmanaged_net_pnl": float(row["net_pnl"]),
+                    "remainder_lots": result.remainder_lots,
+                    "settlement_pnl_per_spread": result.settlement_pnl_per_spread,
+                    "tranches": [
+                        {
+                            "exit_date": t.exit_date.isoformat(),
+                            "reason": t.reason,
+                            "lots": t.lots,
+                            "exit_value": t.exit_value,
+                            "exit_cost": t.exit_cost,
+                            "pnl_per_spread": t.pnl_per_spread,
+                            "deferral_days": t.deferral_days,
+                        }
+                        for t in result.tranches
+                    ],
+                }
+            )
+
+        if kept:
+            replaced = pd.DataFrame(kept).reset_index(drop=True)
+        else:
+            replaced = pnl_df.iloc[0:0].copy()
+        block = {
+            "n_priced": len(kept),
+            "censored_count": len(censored_reasons),
+            "censored_reasons": censored_reasons,
+            "events": events,
+        }
+        return replaced, block
 
     def _resolve_spec(self, hypothesis: Hypothesis) -> EdgeSpec:
         spec = spec_for(hypothesis.edge_id)
@@ -2000,6 +2377,8 @@ class EdgeCampaignRunner:
         exit_reasons: list[str | None] | None = None,
         oos_exit_reasons: list[str | None] | None = None,
         feature_snapshot: dict[str, Any] | None = None,
+        managed_block: dict[str, Any] | None = None,
+        managed_sensitivity_block: dict[str, Any] | None = None,
     ) -> str:
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
         path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
@@ -2071,6 +2450,14 @@ class EdgeCampaignRunner:
         # meta-labeler's training substrate). Key present only with content.
         if feature_snapshot is not None:
             payload["feature_snapshot"] = feature_snapshot
+        # R1: the managed record (policy echo + sha, per-event tranche
+        # detail, unmanaged reference series, deferral/censoring populations,
+        # PRICED-AT-EOD-MARKS). Conditional — unmanaged artifacts are
+        # byte-identical (the golden pin proves it).
+        if managed_block is not None:
+            payload["managed"] = managed_block
+        if managed_sensitivity_block is not None:
+            payload["managed_sensitivity"] = managed_sensitivity_block
         # G2(a) stopfill honesty (BACKTEST_WFV_AUDIT_2026-08-04): a spec that
         # pre-registers stop/management prose gets the loud UNPRICED-MANAGEMENT
         # block — the sims priced no stop path; the gate series is
