@@ -345,3 +345,60 @@ def test_loop_config_has_a_windows_field() -> None:
     from optionsr.agents.research.loop import LoopConfig
 
     assert "windows" in {f.name for f in LoopConfig.__dataclass_fields__.values()}
+
+
+# --- the managed-dispatch prereg registration (R1; task #10a) -----------------
+
+
+def _managed_params(edge: str, system: str) -> dict:
+    from optionsr.agents.research.exit_policies import load_exit_policy_dict
+
+    params = spec_to_params(spec_for(edge))
+    params["managed"] = True
+    params["exit_policy"] = load_exit_policy_dict(system)[0]
+    return params
+
+
+def test_prereg_renders_managed_policy_verbatim_with_canonical_sha(tmp_path: Path) -> None:
+    """The managed dispatch's prereg registers the exit policy VERBATIM in
+    canonical JSON with the SAME sha256 canonicalization the artifact records
+    (exit_policies.policy_sha256) — prereg-hash == artifact-hash is checkable
+    end-to-end, the un-HARKable anchor the handoff names."""
+    import json
+
+    from optionsr.agents.research.exit_policies import load_exit_policy_dict, policy_sha256
+
+    params = _managed_params("EDGE-15-weekly-wires-system", "weekly_wires")
+    text = loop._write_prereg(_cfg(tmp_path), _hyp(params), "CID-M1").read_text(  # type: ignore[arg-type]
+        encoding="utf-8"
+    )
+    policy, sha = load_exit_policy_dict("weekly_wires")
+    assert "**Managed exit pricing (R1):** params managed: true" in text
+    assert json.dumps(policy, sort_keys=True) in text
+    assert f"**Managed exit-policy sha256:** {sha}" in text
+    assert sha == policy_sha256(policy)
+
+
+def test_prereg_managed_without_declared_policy_names_the_config_resolution(
+    tmp_path: Path,
+) -> None:
+    """managed:true with no declared exit_policy renders an HONEST note (the
+    runner resolves from config at run) — never a fabricated hash."""
+    params = spec_to_params(spec_for("EDGE-15-weekly-wires-system"))
+    params["managed"] = True
+    text = loop._write_prereg(_cfg(tmp_path), _hyp(params), "CID-M2").read_text(  # type: ignore[arg-type]
+        encoding="utf-8"
+    )
+    assert "**Managed exit pricing (R1):** params managed: true" in text
+    assert "config/exit_policies.yaml" in text
+    assert "**Managed exit-policy sha256:**" not in text
+
+
+def test_prereg_unmanaged_priced_object_has_no_managed_block(tmp_path: Path) -> None:
+    """Byte-compat: an unmanaged prereg carries NO managed rendering (the
+    conditional-emission rule — unmanaged preregs stay byte-identical)."""
+    params = spec_to_params(spec_for("EDGE-15-weekly-wires-system"))
+    text = loop._write_prereg(_cfg(tmp_path), _hyp(params), "CID-M3").read_text(  # type: ignore[arg-type]
+        encoding="utf-8"
+    )
+    assert "Managed exit" not in text

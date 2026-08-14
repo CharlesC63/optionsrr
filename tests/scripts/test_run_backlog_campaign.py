@@ -15,6 +15,7 @@ CHARGES A TRIAL) and is never exercised here.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import hashlib
 import importlib.util
@@ -329,3 +330,107 @@ def test_blocked_operator_system_seed_is_refused_naming_the_blanks(tmp_path: Pat
     ):
         with pytest.raises(mod.BacklogDispatchError, match="OPERATOR-SETS"):
             mod.resolve_edge_spec(edge_id, registry_path=registry, backlog_md_path=backlog_md)
+
+
+# ---------------------------------------------------------------------------
+# the managed-dispatch seam (R1; SESSION-28 handoff audit finding — task #10a)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_args_managed_defaults_false() -> None:
+    mod = _load()
+    assert mod._parse_args(["--edge-id", "EDGE-15-weekly-wires-system"]).managed is False
+    assert mod._parse_args(["--edge-id", "EDGE-15-weekly-wires-system", "--managed"]).managed
+
+
+def test_managed_dispatch_params_resolves_the_ruled_policy() -> None:
+    """The dispatcher loads the RULED policy for the spec's system verbatim
+    from config/exit_policies.yaml — the same loader + canonicalization the
+    runner and the artifact use (single source, zero mirrored values)."""
+    from optionsr.agents.research.exit_policies import load_exit_policy_dict
+
+    mod = _load()
+    resolved = mod.managed_dispatch_params(spec_for("EDGE-15-weekly-wires-system"))
+    expected_dict, expected_sha = load_exit_policy_dict("weekly_wires")
+    assert resolved.system == "weekly_wires"
+    assert resolved.policy_dict == expected_dict
+    assert resolved.policy_sha256 == expected_sha
+
+
+def test_managed_hypothesis_params_register_policy_and_flag() -> None:
+    """params managed:true + the exit_policy dict ride the Hypothesis, so the
+    prereg registers policy+hash BEFORE dispatch and the runner's B2 identity
+    reconciliation passes (declared == config, verbatim)."""
+    from optionsr.agents.research.exit_policies import load_exit_policy_dict
+
+    mod = _load()
+    spec = spec_for("EDGE-13-squeeze-ultra-system")
+    now = dt.datetime(2026, 8, 14, 9, 0, tzinfo=dt.UTC)
+    hyp = mod.build_backlog_hypothesis(
+        spec, now=now, managed_policy=mod.managed_dispatch_params(spec)
+    )
+    assert hyp.params["managed"] is True
+    assert hyp.params["exit_policy"] == load_exit_policy_dict("squeeze_ultra")[0]
+    # The seam ADDS exactly its two keys; everything else stays byte-identical
+    # to the unmanaged construction (the file's conditional-emission rule).
+    unmanaged = mod.build_backlog_hypothesis(spec, now=now).params
+    assert "managed" not in unmanaged and "exit_policy" not in unmanaged
+    assert {k: v for k, v in hyp.params.items() if k not in ("managed", "exit_policy")} == (
+        unmanaged
+    )
+
+
+def test_managed_dispatch_refuses_a_non_system_dataset() -> None:
+    """Fail-closed BEFORE any prereg/trial side effect: a lake dataset
+    resolves no system id, so there is no ruled policy to register."""
+    mod = _load()
+    with pytest.raises(mod.BacklogDispatchError, match="system"):
+        mod.managed_dispatch_params(spec_for("EDGE-02-ivpctile-extreme-short"))
+
+
+def test_managed_dispatch_refuses_an_unruled_system() -> None:
+    """EDGE-14 raf_full is runnable but has NO ruled exit policy — the
+    dispatcher refuses instead of dispatching a campaign doomed to
+    blocked_on_engine (and never invents a policy: D6.1)."""
+    mod = _load()
+    with pytest.raises(mod.BacklogDispatchError, match="exit_policies"):
+        mod.managed_dispatch_params(spec_for("EDGE-14-raf-full-system"))
+
+
+def test_managed_dispatch_refuses_an_unsupported_structure() -> None:
+    """The runner's managed-entry mapping covers _MANAGED_STRUCTURES only;
+    the dispatcher mirrors that refusal pre-dispatch via the SAME set."""
+    mod = _load()
+    spec = dataclasses.replace(spec_for("EDGE-15-weekly-wires-system"), structure="iron_condor")
+    with pytest.raises(mod.BacklogDispatchError, match="structure"):
+        mod.managed_dispatch_params(spec)
+
+
+def test_main_refuses_a_managed_non_system_edge_before_any_side_effect(monkeypatch, capsys) -> None:
+    """--managed on a non-system edge REFUSES (exit 2) after spec resolution
+    but BEFORE windows/coverage/activity-log/prereg — no side effect lands."""
+    mod = _load()
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(mod, "_worktree_refusal", lambda repo=None: None)
+
+    def _boom(*_a: object, **_kw: object) -> object:
+        raise AssertionError("managed refusal must precede the coverage/window path")
+
+    monkeypatch.setattr(mod, "coverage_refusal", _boom)
+    assert mod.main(["--edge-id", "EDGE-02-ivpctile-extreme-short", "--managed"]) == 2
+    err = capsys.readouterr().err
+    assert "REFUSED" in err and "managed" in err.lower()
+
+
+def test_dispatch_detail_discloses_the_managed_policy() -> None:
+    """The activity-ledger detail line names the managed dispatch, its system,
+    and the policy sha256 (the disclosure rides the ledger row); the
+    unmanaged detail stays byte-identical to the pre-seam wording."""
+    mod = _load()
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    managed = mod.managed_dispatch_params(spec)
+    detail = mod._dispatch_detail(spec, _DISC, _OOS, managed)
+    assert "MANAGED dispatch" in detail
+    assert "weekly_wires" in detail
+    assert managed.policy_sha256 in detail
+    assert "MANAGED" not in mod._dispatch_detail(spec, _DISC, _OOS, None)

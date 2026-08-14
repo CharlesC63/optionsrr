@@ -54,6 +54,15 @@ memo literature call degrades to an honest weak-prior note)::
     PYTHONPATH=src .venv/bin/python scripts/research/run_backlog_campaign.py \\
         --edge-id EDGE-02-ivpctile-extreme-short
 
+``--managed`` (R1, the ruled EDGE-13/15 re-run form) sets ``params managed:
+true`` + the ruled ``exit_policy`` dict verbatim from
+``config/exit_policies.yaml`` (``load_exit_policy_dict`` — the runner's own
+loader and sha256 canonicalization), so ``loop._write_prereg`` registers the
+policy + its hash BEFORE dispatch and the runner's B2 identity reconciliation
+passes. Fail-closed refusals BEFORE any side effect mirror the runner's
+blocked_on_engine conditions: no ``system:`` dataset, no ruled policy for the
+system, or a structure outside the runner's managed-entry mapping.
+
 Windows are the loop's own auto-derived, embargo-checked P2.5 windows
 (fail-LOUD on an unreadable registry); ``RESEARCH_*`` env overrides remain the
 operator's explicit act and are disclosed in the activity row either way.
@@ -75,6 +84,7 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 _REPO = Path(__file__).resolve().parents[2]
 _RESEARCH_DIR = _REPO / "optionsr_logs" / "research"
@@ -279,13 +289,76 @@ def coverage_refusal(
     return None
 
 
-def build_backlog_hypothesis(spec, *, now: datetime):
+class ManagedDispatchPolicy(NamedTuple):
+    """The resolved managed-dispatch registration surface (R1 / task #10a)."""
+
+    system: str
+    policy_dict: dict[str, object]
+    policy_sha256: str
+
+
+def managed_dispatch_params(spec) -> ManagedDispatchPolicy:
+    """The ruled exit policy a ``--managed`` dispatch registers, fail-closed.
+
+    Resolves the spec's system id and loads its RULED policy verbatim from
+    ``config/exit_policies.yaml`` via the SAME loader + sha256
+    canonicalization the runner and the managed artifact use (single source;
+    the dispatcher sets no value — D6.1). Refusals mirror the runner's
+    ``_resolve_managed`` blocked_on_engine conditions BEFORE any prereg/
+    activity side effect, so a doomed managed campaign never writes a prereg:
+    no system id, no ruled policy, or a structure outside the runner's
+    managed-entry mapping (``_MANAGED_STRUCTURES`` — imported, never
+    mirrored) all raise :class:`BacklogDispatchError`.
+    """
+    from optionsr.agents.research.campaign_runner import _MANAGED_STRUCTURES
+    from optionsr.agents.research.exit_policies import load_exit_policy_dict
+    from optionsr.sleeves.registry import system_id_for
+
+    system = system_id_for(spec.dataset)
+    if system is None:
+        raise BacklogDispatchError(
+            f"{spec.edge_id}: --managed requires a system: dataset with a ruled "
+            f"exit policy; dataset={spec.dataset!r} resolves no system id "
+            "(managed pricing is the ruled EDGE-13/15 re-run form)"
+        )
+    try:
+        policy_dict, policy_sha = load_exit_policy_dict(system)
+    except KeyError as exc:
+        raise BacklogDispatchError(
+            f"{spec.edge_id}: no ruled exit policy for system {system!r} in "
+            "config/exit_policies.yaml (add.18 transcriptions) — the dispatcher "
+            f"never invents one (D6.1): {exc}"
+        ) from exc
+    if spec.structure not in _MANAGED_STRUCTURES:
+        raise BacklogDispatchError(
+            f"{spec.edge_id}: managed pricing supports structures "
+            f"{sorted(_MANAGED_STRUCTURES)}; structure={spec.structure!r} is not "
+            "yet ruled/wired (extending the set is part of transcribing a new "
+            "system's ruled policy)"
+        )
+    return ManagedDispatchPolicy(system=system, policy_dict=policy_dict, policy_sha256=policy_sha)
+
+
+def build_backlog_hypothesis(
+    spec, *, now: datetime, managed_policy: ManagedDispatchPolicy | None = None
+):
     """The Hypothesis exactly as the retest driver / production paths build it:
     ``spec_to_params`` params, mechanism verbatim, sleeve==edge id, and a
-    deterministic ``H-<sha256(edge_id)[:8]>-BACKLOG`` id."""
+    deterministic ``H-<sha256(edge_id)[:8]>-BACKLOG`` id.
+
+    A managed dispatch (R1) additionally sets ``params managed: true`` + the
+    ruled ``exit_policy`` dict VERBATIM, so ``loop._write_prereg`` registers
+    the policy + its sha256 BEFORE the campaign runs and the runner's B2
+    identity reconciliation passes (declared == config). Conditional — an
+    unmanaged dispatch's params stay byte-identical (the file's convention).
+    """
     from optionsr.agents.research.hypothesis import spec_to_params
     from optionsr.agents.research.types import Hypothesis
 
+    params = spec_to_params(spec)
+    if managed_policy is not None:
+        params["managed"] = True
+        params["exit_policy"] = managed_policy.policy_dict
     digest = hashlib.sha256(spec.edge_id.encode("utf-8")).hexdigest()[:8]
     return Hypothesis(
         hypothesis_id=f"H-{digest}-BACKLOG",
@@ -293,8 +366,28 @@ def build_backlog_hypothesis(spec, *, now: datetime):
         edge_id=spec.edge_id,
         mechanism=spec.mechanism,
         as_of=now,
-        params=spec_to_params(spec),
+        params=params,
     )
+
+
+def _dispatch_detail(spec, discovery, oos, managed_policy: ManagedDispatchPolicy | None) -> str:
+    """The activity-ledger disclosure line (unmanaged wording unchanged; a
+    managed dispatch appends its system + registered policy sha256)."""
+    detail = (
+        f"operator-run backlog dispatch of {spec.edge_id} "
+        f"({'generated registry + EDGE_BACKLOG block' if spec.generated else 'curated EDGE_SPECS'}); "
+        f"trigger={spec.dataset}.{spec.trigger_column} {spec.trigger_op} {spec.trigger_display}; "
+        f"structure={spec.structure}; windows discovery={discovery[0]}..{discovery[1]} "
+        f"oos={oos[0]}..{oos[1]}; ANTHROPIC_API_KEY unset ($0 contract); "
+        "CHARGES A TRIAL (global manifest +1; generated-family rows for GEN edges)"
+    )
+    if managed_policy is not None:
+        detail += (
+            f"; MANAGED dispatch (R1): exit policy system={managed_policy.system} "
+            f"sha256={managed_policy.policy_sha256} registered in the prereg "
+            "BEFORE dispatch (B2)"
+        )
+    return detail
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -309,6 +402,17 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--edge-id",
         required=True,
         help="Admitted edge id: GEN-<slug> (generated registry) or EDGE-NN-<slug> (EDGE_SPECS)",
+    )
+    parser.add_argument(
+        "--managed",
+        action="store_true",
+        help=(
+            "Managed dispatch (R1, the ruled EDGE-13/15 re-run form): sets "
+            "params managed:true + the ruled exit_policy dict verbatim from "
+            "config/exit_policies.yaml, so the prereg registers policy+sha256 "
+            "BEFORE dispatch. Fail-closed refusal for any edge without a "
+            "ruled system policy / supported structure."
+        ),
     )
     return parser.parse_args(argv)
 
@@ -341,6 +445,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         spec = resolve_edge_spec(args.edge_id)
+        # R1 managed dispatch: resolve the ruled policy HERE, fail-closed,
+        # before windows/coverage/activity — a refused managed dispatch
+        # leaves zero side effects (the script's refusal doctrine).
+        managed_policy = managed_dispatch_params(spec) if args.managed else None
     except BacklogDispatchError as exc:
         sys.stderr.write(f"run_backlog_campaign: REFUSED — {exc}\n")
         return 2
@@ -361,15 +469,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write(f"run_backlog_campaign: REFUSED — {gap_refusal}\n")
         return 2
 
-    hyp = build_backlog_hypothesis(spec, now=datetime.now(UTC))
-    detail = (
-        f"operator-run backlog dispatch of {spec.edge_id} "
-        f"({'generated registry + EDGE_BACKLOG block' if spec.generated else 'curated EDGE_SPECS'}); "
-        f"trigger={spec.dataset}.{spec.trigger_column} {spec.trigger_op} {spec.trigger_display}; "
-        f"structure={spec.structure}; windows discovery={discovery[0]}..{discovery[1]} "
-        f"oos={oos[0]}..{oos[1]}; ANTHROPIC_API_KEY unset ($0 contract); "
-        "CHARGES A TRIAL (global manifest +1; generated-family rows for GEN edges)"
-    )
+    hyp = build_backlog_hypothesis(spec, now=datetime.now(UTC), managed_policy=managed_policy)
+    detail = _dispatch_detail(spec, discovery, oos, managed_policy)
     log_activity(
         "research.backlog_campaign_run",
         domain="research",

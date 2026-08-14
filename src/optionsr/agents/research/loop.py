@@ -480,6 +480,35 @@ def _pre_registered_priced_object(hypothesis: Hypothesis) -> str:
         else f"**entry_timing:** {entry_timing} (declared; ruling: "
         f"{p.get('entry_timing_ruling')})\n"
     )
+    # R1 managed dispatch (task #10a): the managed exit policy registers
+    # VERBATIM in canonical JSON with the SAME sha256 canonicalization the
+    # managed artifact records (exit_policies.policy_sha256), so
+    # prereg-hash == artifact-hash is checkable end-to-end. Conditional —
+    # unmanaged preregs stay byte-identical; a managed flag with no declared
+    # policy renders an honest config-resolution note, never a fabricated
+    # hash (D6.1: this block records what params declare, nothing more).
+    managed_block = ""
+    if p.get("managed"):
+        declared_policy = p.get("exit_policy")
+        if declared_policy is not None:
+            import json as _json
+
+            from optionsr.agents.research.exit_policies import policy_sha256
+
+            managed_block = (
+                "**Managed exit pricing (R1):** params managed: true\n"
+                "**Managed exit policy (verbatim, canonical JSON):**\n"
+                f"{_json.dumps(declared_policy, sort_keys=True)}\n"
+                f"**Managed exit-policy sha256:** {policy_sha256(declared_policy)}\n"
+            )
+        else:
+            managed_block = (
+                "**Managed exit pricing (R1):** params managed: true; no "
+                "exit_policy declared in params — the runner resolves the "
+                "ruled policy from config/exit_policies.yaml at run (B2 "
+                "identity reconciliation; the dispatcher's --managed path "
+                "always declares it)\n"
+            )
     return (
         "## Pre-registered priced object (B2 — what the sims will price)\n"
         f"**Structure:** {_field('structure')}\n"
@@ -490,7 +519,8 @@ def _pre_registered_priced_object(hypothesis: Hypothesis) -> str:
         f"**target_dte_high:** {_field('target_dte_high')}\n"
         f"{entry_timing_line}"
         f"**Universe:** {p.get('universe')} (policy: {p.get('universe_policy')})\n"
-        f"{stops_block}\n"
+        f"{stops_block}"
+        f"{managed_block}\n"
     )
 
 
