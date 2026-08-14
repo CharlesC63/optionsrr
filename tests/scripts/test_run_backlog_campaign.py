@@ -433,4 +433,70 @@ def test_dispatch_detail_discloses_the_managed_policy() -> None:
     assert "MANAGED dispatch" in detail
     assert "weekly_wires" in detail
     assert managed.policy_sha256 in detail
+    # Review fix (registration lens): the ledger row is written BEFORE
+    # run_cycle, which can halt before the prereg exists — the disclosure
+    # must state what params DECLARE (true at write time), never assert a
+    # registration that has not happened yet.
+    assert "registered in the prereg BEFORE dispatch" not in detail
+    assert "params declare" in detail
+    assert "at campaign start" in detail
     assert "MANAGED" not in mod._dispatch_detail(spec, _DISC, _OOS, None)
+
+
+def test_managed_dispatch_refuses_an_unbuildable_policy(tmp_path: Path) -> None:
+    """Review fix (both lenses): a policy that LOADS but cannot BUILD (unknown
+    rule kind / zero rules) must refuse at the dispatcher — never after the
+    prereg side effect ('a doomed managed campaign never writes a prereg')."""
+    mod = _load()
+    bad = tmp_path / "exit_policies.yaml"
+    bad.write_text(
+        "policies:\n"
+        "  weekly_wires:\n"
+        "    reference_lots: 1\n"
+        "    favorable_direction: 1\n"
+        "    rules:\n"
+        "      - kind: proft_target\n"  # typo'd kind: loads, cannot build
+        "        fraction: 0.80\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(mod.BacklogDispatchError, match="proft_target"):
+        mod.managed_dispatch_params(spec_for("EDGE-15-weekly-wires-system"), config_path=bad)
+
+
+def test_managed_dispatch_refuses_an_unbuildable_sensitivity_policy(tmp_path: Path) -> None:
+    """The runner builds the sensitivity policy OUTSIDE its KeyError catch, so
+    a malformed sensitivity entry would crash mid-run — the dispatcher
+    pre-flights it too (absent stays fine: KeyError -> no sensitivity leg)."""
+    mod = _load()
+    bad = tmp_path / "exit_policies.yaml"
+    bad.write_text(
+        "policies:\n"
+        "  weekly_wires:\n"
+        "    reference_lots: 1\n"
+        "    favorable_direction: 1\n"
+        "    rules:\n"
+        "      - kind: profit_target\n"
+        "        fraction: 0.80\n"
+        "sensitivity_policies:\n"
+        "  weekly_wires:\n"
+        "    reference_lots: 1\n"
+        "    favorable_direction: 1\n"
+        "    rules:\n"
+        "      - kind: not_a_rule\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(mod.BacklogDispatchError, match="not_a_rule"):
+        mod.managed_dispatch_params(spec_for("EDGE-15-weekly-wires-system"), config_path=bad)
+
+
+def test_managed_dispatch_refuses_a_missing_or_malformed_config(tmp_path: Path) -> None:
+    """Review fix (engineering lens): ExitPolicyConfigError becomes the clean
+    fail-closed refusal (exit-2 REFUSED path), never a raw traceback."""
+    mod = _load()
+    spec = spec_for("EDGE-15-weekly-wires-system")
+    with pytest.raises(mod.BacklogDispatchError, match="exit-policy config"):
+        mod.managed_dispatch_params(spec, config_path=tmp_path / "absent.yaml")
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text("- just\n- a\n- list\n", encoding="utf-8")
+    with pytest.raises(mod.BacklogDispatchError, match="exit-policy config"):
+        mod.managed_dispatch_params(spec, config_path=malformed)

@@ -297,21 +297,27 @@ class ManagedDispatchPolicy(NamedTuple):
     policy_sha256: str
 
 
-def managed_dispatch_params(spec) -> ManagedDispatchPolicy:
+def managed_dispatch_params(spec, *, config_path: Path | None = None) -> ManagedDispatchPolicy:
     """The ruled exit policy a ``--managed`` dispatch registers, fail-closed.
 
     Resolves the spec's system id and loads its RULED policy verbatim from
     ``config/exit_policies.yaml`` via the SAME loader + sha256
     canonicalization the runner and the managed artifact use (single source;
-    the dispatcher sets no value — D6.1). Refusals mirror the runner's
-    ``_resolve_managed`` blocked_on_engine conditions BEFORE any prereg/
+    the dispatcher sets no value — D6.1). Refusals fire BEFORE any prereg/
     activity side effect, so a doomed managed campaign never writes a prereg:
-    no system id, no ruled policy, or a structure outside the runner's
+    no system id, no ruled policy, a structure outside the runner's
     managed-entry mapping (``_MANAGED_STRUCTURES`` — imported, never
-    mirrored) all raise :class:`BacklogDispatchError`.
+    mirrored), a missing/malformed config, and a policy that loads but
+    cannot BUILD (``build_policy`` pre-flight, primary AND sensitivity — the
+    runner would crash on these AFTER the prereg commit, review fix) all
+    raise :class:`BacklogDispatchError`.
     """
     from optionsr.agents.research.campaign_runner import _MANAGED_STRUCTURES
-    from optionsr.agents.research.exit_policies import load_exit_policy_dict
+    from optionsr.agents.research.exit_policies import (
+        ExitPolicyConfigError,
+        build_policy,
+        load_exit_policy_dict,
+    )
     from optionsr.sleeves.registry import system_id_for
 
     system = system_id_for(spec.dataset)
@@ -322,12 +328,17 @@ def managed_dispatch_params(spec) -> ManagedDispatchPolicy:
             "(managed pricing is the ruled EDGE-13/15 re-run form)"
         )
     try:
-        policy_dict, policy_sha = load_exit_policy_dict(system)
+        policy_dict, policy_sha = load_exit_policy_dict(system, config_path=config_path)
     except KeyError as exc:
         raise BacklogDispatchError(
             f"{spec.edge_id}: no ruled exit policy for system {system!r} in "
             "config/exit_policies.yaml (add.18 transcriptions) — the dispatcher "
             f"never invents one (D6.1): {exc}"
+        ) from exc
+    except ExitPolicyConfigError as exc:
+        raise BacklogDispatchError(
+            f"{spec.edge_id}: managed dispatch refused — {exc} (fail-closed; fix "
+            "the config before dispatching)"
         ) from exc
     if spec.structure not in _MANAGED_STRUCTURES:
         raise BacklogDispatchError(
@@ -336,6 +347,28 @@ def managed_dispatch_params(spec) -> ManagedDispatchPolicy:
             "yet ruled/wired (extending the set is part of transcribing a new "
             "system's ruled policy)"
         )
+    # Pre-flight BUILD of the primary + (if ruled) sensitivity policy: the
+    # runner constructs both mid-run with ExitPolicyConfigError outside its
+    # KeyError catch, i.e. AFTER the prereg commit — a loadable-but-
+    # unbuildable transcription must refuse HERE instead (review fix, both
+    # lenses). The built objects are discarded; the registration surface
+    # stays the verbatim dict + sha.
+    try:
+        build_policy(policy_dict)
+        try:
+            sens_dict, _sens_sha = load_exit_policy_dict(
+                system, sensitivity=True, config_path=config_path
+            )
+        except KeyError:
+            sens_dict = None
+        if sens_dict is not None:
+            build_policy(sens_dict)
+    except ExitPolicyConfigError as exc:
+        raise BacklogDispatchError(
+            f"{spec.edge_id}: ruled exit policy for system {system!r} loads but "
+            f"cannot BUILD — {exc}; refusing before any prereg side effect "
+            "(the runner would crash on it mid-campaign)"
+        ) from exc
     return ManagedDispatchPolicy(system=system, policy_dict=policy_dict, policy_sha256=policy_sha)
 
 
@@ -382,10 +415,13 @@ def _dispatch_detail(spec, discovery, oos, managed_policy: ManagedDispatchPolicy
         "CHARGES A TRIAL (global manifest +1; generated-family rows for GEN edges)"
     )
     if managed_policy is not None:
+        # Prospective wording (review fix): this row is written BEFORE
+        # run_cycle, which can halt before the prereg exists — state what
+        # params DECLARE (true at write time), never a registration as fact.
         detail += (
-            f"; MANAGED dispatch (R1): exit policy system={managed_policy.system} "
-            f"sha256={managed_policy.policy_sha256} registered in the prereg "
-            "BEFORE dispatch (B2)"
+            f"; MANAGED dispatch (R1): params declare exit policy "
+            f"system={managed_policy.system} sha256={managed_policy.policy_sha256} "
+            "for prereg registration at campaign start (B2)"
         )
     return detail
 
