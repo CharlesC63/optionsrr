@@ -16008,3 +16008,72 @@ before/after measurement in addendum 5 remains valid AS DATA about the
 null mechanisms on the live artifacts; its "both directions move as
 LOCK-027 predicts" FRAMING is retracted — the EDGE-13 direction was the
 inversion, not a fix.
+
+### SESSION-29 addendum 7 — B5 DEEP RESEARCH COMPLETE: the operator decision packet is drafted (2026-08-14, operator-directed)
+
+OPERATOR (verbatim): "please spawn a team of experts and perform a deep
+research to determine how to proceed with b5"
+
+Executed as workflow wf_5b35defe (12 agents): five parallel experts
+(doctrine, gate-code, statistics — MC + live-artifact harness,
+literature, engineering) → five fully-specified candidates → a
+per-candidate adversarial ATTACK panel with executed probes → final
+synthesis. DELIVERABLE:
+optionsr_logs/memos/B5_NULL_DESIGN_DECISION_PACKET_2026-08-14_DRAFT.md
+(PROPOSAL-ONLY; every value a named operator decision, ND-1..ND-12).
+
+WHAT THE RESEARCH ESTABLISHED (key facts, populations stated):
+- LOCK-027 §1(a) verbatim binds: UNCONDITIONAL tape population,
+  direction-matched via sign-flip, computed once per (frame,window,hold),
+  and DUAL REPORTING (binom_p_vs_half retained — the record itself
+  mandates disclosure-alongside, not replacement). The ratified B5 target
+  is the SELECTION leg (BH over drift-null p's is the §1(c) pairing; the
+  0DTE precedent tests OOS against the OOS window's own tape).
+- Under the D4.5 gate-redesign candidate the delta-1 crit_binom conjunct
+  is SCAFFOLDING (survivability bars carry no p-values) while the
+  SELECTION null is LOAD-BEARING (BH selection is the ancestor of the
+  tournament ranking function).
+- THE ATTACK PANEL KILLED THE LITERAL TAPE-NULL BUILDS: C2/C3
+  NOT_VIABLE — the tape p0 is a noise-level ESTIMATE wired as an exact
+  null (day-clustered SE 0.0355 at h=21; the 95% CI spans no-op to
+  family-emptying); the event-space mismatch is operative, not residual
+  (EDGE-15's PCV passes every cell on structure CARRY under ANY tape p0
+  — verified: every cell has NEGATIVE OOS mean, −$47..−$51/lot, with
+  binom_p 2.2e-24..5.7e-55 — while EDGE-13's debit wins 0.26-0.35 are
+  unresolvable under every tape p0); the candidate holds span binom_p
+  0.0092→0.9649 on the live gate cell (the hold ruling would BE the
+  verdict). C5 NOT_VIABLE (measured same-day cross-ticker design effect
+  18 falsifies its calibration; fail-OPEN fallback worth ~23 orders of
+  magnitude). All calibration claims on the frozen artifacts are
+  UNMANAGED-era; the re-runs are MANAGED (profit-target exits inflate
+  win rates — no fixed-horizon tape population matches them).
+- SURVIVORS (both VIABLE_WITH_CONDITIONS): C1 defer+disclose (amended:
+  the "verdicts are underpowered anyway" defense RETRACTED — both
+  re-runs project POWERED on the 1.5y OOS; and NO strategy-vs-tape
+  comparator p may print — it spans [0,1] as a function of choices that
+  are the operator's) and C4 randomized-entry SAME-STRUCTURE null with
+  cluster-robust two-sample inference — the only family whose null
+  population matches the statistic's event space (structure-P&L wins vs
+  structure-P&L wins; dissolves the direction-mapping ruling; naive
+  two-proportion z falsified at FPR 0.203 under the measured
+  day-clustering, so the inference must be re-derived cluster-robust).
+
+RECOMMENDATION (proposal): a SEQUENCED COMPOSITE. Stage 1 now (S build):
+amended C1 — binom_null artifact versioning block (v0-half) +
+replication null-versioning seam (the addendum-6 confirmed major) + the
+population-labeled memo disclosure on every managed verdict (fixed
+printed hold set, pinned return convention, universe labeled as the
+1,110-ticker lake population, no comparator p) — explicitly framed
+B5-NOT-SATISFIED interim; ND-1 asks the operator to rule whether managed
+verdicts may be READ under it. Stage 2 (B5 proper, M-L): amended C4 on
+the BH SELECTION leg after the extended ruling packet (ND-6..ND-12).
+Interim safety verified: UNDERPOWERED routes no-burial; crit_delta1
+requires mean>0 (a money-loser can never falsely SURVIVE on a vacuous
+binomial pass); operator-run dispatches record FAIL but do NOT
+auto-bury (write_failed_cells is called only from the HARD-PAUSED
+loop). The honest interim exposure, disclosed: a powered EDGE-13
+records a mechanically guaranteed crit_binom FAIL, and EDGE-15's
+selected-cell identity is drift-blind.
+
+Trials spent: 0. Nothing built, nothing merged — the packet awaits the
+operator's ND rulings; Stage 1 is buildable on ND-1..ND-5 alone.
