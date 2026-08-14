@@ -651,3 +651,113 @@ class TestVerifierRoundTeeth:
         assert any(captured["oos_leg"] is b for b in primary_blocks)
         assert all(captured["discovery_leg"] is not b for b in sensitivity_blocks)
         assert all(captured["oos_leg"] is not b for b in sensitivity_blocks)
+
+
+# --- B5: the LOCK-027 drift-aware null on the delta-1 (OOS) binomial ----------
+
+
+class TestB5DriftAwareNull:
+    def test_is_drift_null_derivation(self) -> None:
+        """The null is the IN-SAMPLE win rate, clipped — the derivation copied
+        from falsification_audit._drift_null_binom_p ('exactly the LOCK-027 §1
+        null the real delta-1 consumes'). Empty IS -> 0.5 (drift_null_prob's
+        own empty-population fallback)."""
+        from optionsr.agents.research.campaign_runner import _is_drift_null
+
+        assert _is_drift_null([1.0, 2.0, -1.0, 3.0]) == 0.75
+        assert _is_drift_null([]) == 0.5
+        assert _is_drift_null([1.0, 2.0]) == 1.0 - 1e-6  # clip: never exactly 1
+        assert _is_drift_null([-1.0, -2.0]) == 1e-6  # clip: never exactly 0
+
+    def test_single_path_oos_binomial_uses_the_is_win_rate_null(self, tmp_path: Path) -> None:
+        """B5 wiring, single path: the OOS binomial's p0 is the campaign's own
+        IN-SAMPLE (gate-series) win rate — 'did OOS beat what discovery
+        delivered', not a 0.5 coin flip in a drifting tape. The fixture's
+        discovery series has 1 win / 0 losses -> p0 = 1 - 1e-6 (clipped)."""
+        captured: dict[str, float] = {}
+
+        def _rec(k: int, n: int, p: float) -> float:
+            captured["p"] = float(p)
+            return 0.5
+
+        oos_entry = dt.date(2024, 3, 4)
+        oos_fill = dt.date(2024, 3, 5)
+        oos_expiry = dt.date(2024, 4, 12)
+
+        def _scores(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "trade_date": [_ENTRY.isoformat(), oos_entry.isoformat()],
+                    "system_score": [80.0, 80.0],
+                }
+            )
+
+        def _loader(ticker: str, day: dt.date) -> pd.DataFrame | None:
+            if day in (_ENTRY, _FILL_DAY):
+                return _entry_chain()
+            if day in (oos_entry, oos_fill):
+                chain = _entry_chain().copy()
+                chain["expirDate"] = oos_expiry.isoformat()
+                chain["dte"] = 39
+                return chain
+            if day > oos_fill:
+                chain = _entry_chain().copy()
+                chain["expirDate"] = oos_expiry.isoformat()
+                chain["dte"] = 20
+                return chain
+            if day >= _TARGET_DAY:
+                return _exit_chain(0.04, 0.01)
+            return _exit_chain(0.20, 0.05)
+
+        result = _make_runner(
+            tmp_path, system_loader=_scores, chain_loader=_loader, binom_test=_rec
+        ).run(_hyp(), regime_conditioning=False)
+        assert result.status == "ok"
+        assert len(result.net_pnls) == 1 and result.net_pnls[0] > 0  # 1 IS win
+        assert captured["p"] == 1.0 - 1e-6  # the clipped IS win rate, NOT 0.5
+        # The record is self-describing: the null rides result + artifact.
+        assert result.binom_nulls == {"oos": 1.0 - 1e-6}
+        assert _artifact(result.artifact_uri)["binom_null_oos"] == 1.0 - 1e-6
+
+    def test_managed_null_derives_from_the_managed_series(self, tmp_path: Path) -> None:
+        """On a managed campaign the gate series IS the managed series, so the
+        IS-win-rate null derives from it — one series family across the test
+        and its null (population consistency)."""
+        captured: list[float] = []
+
+        def _rec(k: int, n: int, p: float) -> float:
+            captured.append(float(p))
+            return 0.5
+
+        result = _make_runner(tmp_path, binom_test=_rec).run(_hyp(), regime_conditioning=False)
+        assert result.status == "ok"
+        # Fixture: 1 managed discovery win, 0 OOS events -> the OOS binomial
+        # never runs (empty -> 1.0 without calling binom_test) BUT the null
+        # is still derived and recorded from the managed IS series.
+        assert result.binom_nulls == {"oos": 1.0 - 1e-6}
+
+    def test_grid_oos_null_is_per_cell_and_discovery_null_unchanged(self, tmp_path: Path) -> None:
+        """B5 wiring, grid path: each cell's OOS binomial tests against THAT
+        CELL's discovery win rate; the DISCOVERY (BH-selection) binomial keeps
+        the existing injectable null (its tape-drift-aware variant stays
+        STAGED — population/horizon are operator values, D6.1)."""
+        calls: list[tuple[int, int, float]] = []
+
+        def _rec(k: int, n: int, p: float) -> float:
+            calls.append((int(k), int(n), float(p)))
+            return 0.9
+
+        result = _make_runner(tmp_path, binom_test=_rec).run(
+            _hyp(extra={"trigger_threshold": None, "trigger_threshold_grid": [70.0, 85.0]}),
+            regime_conditioning=False,
+        )
+        assert result.status == "ok"
+        # Cell thr=70: 1 discovery event (win). Discovery binomial p0 = 0.5
+        # (unchanged); its OOS leg is EMPTY (no binom_test call, p=1.0).
+        # Cell thr=85: both legs empty -> no calls.
+        assert calls == [(1, 1, 0.5)]
+        cells = _artifact(result.artifact_uri)["grid"]["cells"]
+        assert cells[0]["binom_null_oos"] == 1.0 - 1e-6  # thr=70: 1/1 IS wins, clipped
+        assert cells[0]["binom_null_discovery"] == 0.5
+        assert cells[1]["binom_null_oos"] == 0.5  # thr=85: empty IS -> 0.5
+        assert result.binom_nulls == {"oos": 1.0 - 1e-6, "discovery": 0.5}

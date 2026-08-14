@@ -152,6 +152,12 @@ _BARE_THRESHOLD_PIN = (
 # every pre-existing key byte-identical, gate-input result pin untouched.
 # Amended once more in the B3 review round: feature_snapshot gained the
 # additive "population" honesty note (delta additive-only, re-verified).
+# Amended by B5 (LOCK-027 drift-aware null): the artifact gained the
+# additive top-level "binom_null_oos" (0.5 here — this fixture's IS series
+# is exactly half wins; the delta-1 binomial now tests OOS against the IS
+# win rate, disclosed beside its p-value). Delta verified additive-only at
+# re-pin: every pre-existing key-path byte-identical; the gate-input result
+# pin is untouched (the injected binom fake fixes binom_p at 0.04).
 # Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "attrition": [
@@ -186,6 +192,7 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
       "step": "window_partition"
     }
   ],
+  "binom_null_oos": 0.5,
   "correlation_id": "CAMP-GOLDENPIN045",
   "coverage": {
     "blind_trading_days": {

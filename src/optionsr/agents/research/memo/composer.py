@@ -321,11 +321,35 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
         f"_{SIGMA_SR_BASIS_NOTE}_",
     ]
     lines += _haircut_line(campaign)
+    lines += _binom_null_line(campaign)
     lines += _managed_pricing_lines(campaign)
     if gate.reason:
         lines.append(f"Gate note: {gate.reason}")
     lines.append("")
     return lines
+
+
+def _binom_null_line(campaign: CampaignResult | None) -> list[str]:
+    """B5: name the null the delta-1 binomial actually tested against —
+    a p-value without its null misstates its population. Splices ``[]``
+    when absent (pre-B5 results) so existing memos stay byte-identical."""
+    if campaign is None or campaign.binom_nulls is None:
+        return []
+    nulls = campaign.binom_nulls
+    disc = nulls.get("discovery")
+    disc_clause = (
+        f" Grid BH-selection null: {disc:g} (configured; the tape-drift-aware "
+        "selection null stays staged pending operator values)."
+        if disc is not None
+        else ""
+    )
+    return [
+        "",
+        f"**Delta-1 binomial null (LOCK-027 drift-aware, B5):** the OOS win-rate "
+        f"is tested against p0 = {nulls['oos']:.6g} — the campaign's own in-sample "
+        "(gate-series) win rate, clipped — not a 0.5 coin flip in a drifting "
+        f"tape.{disc_clause}",
+    ]
 
 
 def _managed_pricing_lines(campaign: CampaignResult | None) -> list[str]:

@@ -167,6 +167,13 @@ class CampaignResult:
     # / ``generated`` / ``pbo``).
     population: dict[str, object] | None = None
     managed_memo: dict[str, object] | None = None
+    # B5 (LOCK-027 drift-aware null): the binomial nulls the runner actually
+    # tested against — {"oos": <IS-win-rate drift null>, "discovery":
+    # <configured selection null>} (grid; single path records "oos" only).
+    # REPORT-ONLY disclosure riding beside ``binom_p`` (a p-value without its
+    # null misstates its population); the gate reads ``binom_p`` unchanged.
+    # None on pre-B5 constructors -> memo byte-identical.
+    binom_nulls: dict[str, float] | None = None
 
     @property
     def oos_net_unmanaged(self) -> list[float]:

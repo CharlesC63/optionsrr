@@ -79,6 +79,26 @@ _OPS: dict[str, Callable[[Any, Any], Any]] = {
 # Default drift-null for the binomial input statistic (no directional edge).
 _DRIFT_NULL = 0.5
 
+
+def _is_drift_null(net_pnls: list[float]) -> float:
+    """B5: the LOCK-027 §1 drift-aware null for the delta-1 (OOS) binomial —
+    the IN-SAMPLE (gate-series) win rate, clipped away from {0, 1}.
+
+    Derivation copied verbatim from
+    ``falsification_audit._drift_null_binom_p`` ("exactly the LOCK-027 §1
+    'did it beat doing-nothing-in-this-window' null the real delta-1
+    consumes"): ``p0 = clip(drift_null_prob(is_returns), 1e-6, 1 - 1e-6)``.
+    Empty IS series -> ``drift_null_prob``'s own 0.5 fallback. No value is
+    set here (D6.1) — the null is derived from the campaign's own series by
+    the ratified mechanism.
+    """
+    import numpy as np
+
+    from optionsr.lib.afml.gates import drift_null_prob
+
+    return float(np.clip(drift_null_prob(np.asarray(net_pnls, dtype=float)), 1e-6, 1.0 - 1e-6))
+
+
 # Default artifact sink for `_write_artifact`. Tests must NEVER inherit this
 # path: an autouse fixture in tests/agents/research/conftest.py repoints it at
 # tmp_path, so only production runners write into the real artifacts census.
@@ -780,7 +800,15 @@ class EdgeCampaignRunner:
         #    DISJOINT-OOS delta-1 verdict, so it MUST be computed on the OOS
         #    series (not discovery) — else an in-sample statistic leaks into the
         #    OOS confirmation and partially defeats #113 (auditor F2).
-        binom_p = self._binom_p(oos_net)
+        #    B5: the null is the IS-win-rate drift null (LOCK-027 §1 via the
+        #    falsification_audit derivation) — "did OOS beat what discovery
+        #    delivered", never a 0.5 coin flip in a drifting tape. Using the
+        #    IS series to SET H0 is the LOCK-027 doctrine, not an F2 leak
+        #    (the STATISTIC stays on the OOS sample). On managed campaigns
+        #    net_pnls is already the managed series — one series family
+        #    across the test and its null.
+        binom_null_oos = _is_drift_null(net_pnls)
+        binom_p = self._binom_p(oos_net, null=binom_null_oos)
 
         # 5. one structural cell (the cemetery burial target on an overall gate
         #    FAIL — the loop buries verdict=="FAIL" cells only when it FAILs).
@@ -823,6 +851,7 @@ class EdgeCampaignRunner:
             feature_snapshot=_feature_snapshot_block([triggers]),
             managed_block=managed_block,
             managed_sensitivity_block=managed_sensitivity_block,
+            binom_null_oos=binom_null_oos,
         )
 
         # B1: population accounting + the managed memo echo ride the RESULT
@@ -883,6 +912,9 @@ class EdgeCampaignRunner:
             coverage=coverage,
             population=population,
             managed_memo=managed_memo,
+            # B5: the delta-1 binomial's null is part of the record — a
+            # p-value without its null misstates its population.
+            binom_nulls={"oos": binom_null_oos},
             # B3: per-event labels + the OOS edge series ride the result so the
             # memo layer (empirics per-ticker split) reads them without
             # re-parsing the artifact.
@@ -1102,9 +1134,17 @@ class EdgeCampaignRunner:
                     # Selection statistic: the DISCOVERY leg's drift-null
                     # binomial p. The OOS p is computed per cell for the record
                     # but only the SELECTED cell's OOS p feeds the gate.
+                    # B5: the OOS leg tests against THIS CELL's IS-win-rate
+                    # drift null; the DISCOVERY (BH-selection) leg keeps the
+                    # injectable default — its tape-drift-aware variant stays
+                    # STAGED (population/horizon are operator values, D6.1;
+                    # see _binom_p's docstring).
                     "binom_p_discovery": self._binom_p(net_pnls),
-                    "binom_p_oos": self._binom_p(oos_net),
+                    "binom_null_oos": _is_drift_null(net_pnls),
                 }
+            )
+            cell_rows[-1]["binom_p_oos"] = self._binom_p(
+                oos_net, null=cell_rows[-1]["binom_null_oos"]
             )
 
         bh_pass = benjamini_hochberg([row["binom_p_discovery"] for row in cell_rows], q=BH_FDR_Q)
@@ -1249,6 +1289,12 @@ class EdgeCampaignRunner:
             coverage=coverage,
             population=population,
             managed_memo=managed_memo,
+            # B5: the gate cell's nulls (the series the gate consumes); the
+            # discovery entry is the BH-selection leg's configured default.
+            binom_nulls={
+                "oos": gate_row["binom_null_oos"],
+                "discovery": self._drift_null,
+            },
             # B3: the gate cell's per-event labels + OOS edges ride the result
             # (same cell whose series feed the gate above).
             event_tickers=gate_row["tickers"],
@@ -1346,6 +1392,11 @@ class EdgeCampaignRunner:
                         "n_events_oos": len(row["oos_net"]),
                         "binom_p_discovery": row["binom_p_discovery"],
                         "binom_p_oos": row["binom_p_oos"],
+                        # B5: each leg's null rides beside its p-value —
+                        # discovery keeps the configured default (staged),
+                        # OOS carries this cell's IS-win-rate drift null.
+                        "binom_null_discovery": self._drift_null,
+                        "binom_null_oos": row["binom_null_oos"],
                         "bh_fdr_pass": passed,
                         "sim_skips_discovery": row["sim_skips_discovery"],
                         "sim_skips_oos": row["sim_skips_oos"],
@@ -2515,25 +2566,29 @@ class EdgeCampaignRunner:
         return (net_pnls, edges, event_times, exit_times, tickers, exit_reasons)
 
     # -- statistics -----------------------------------------------------------
-    def _binom_p(self, net_pnls: list[float]) -> float:
+    def _binom_p(self, net_pnls: list[float], *, null: float | None = None) -> float:
         """One-sided drift-null binomial p (wins vs the drift null); 1.0 if empty.
 
-        The null is ``self._drift_null`` (default 0.5, the no-directional-edge
-        null) and is INJECTABLE: a tape-drift-aware null
-        (``lib.afml.gates.drift_null_prob`` over the unconditional underlying
-        forward-return population, per LOCK-027 §1) can be supplied once that
-        population is surfaced to the runner. This is an input statistic the OOS
-        delta-1 verdict consumes, never an advancement verdict.
+        ``null`` overrides the configured default for one call — B5 wires the
+        LOCK-027 §1 IS-win-rate drift null (``_is_drift_null``) into the OOS
+        (delta-1) leg this way. ``None`` -> ``self._drift_null`` (default 0.5),
+        which the DISCOVERY/BH-selection leg keeps: its tape-drift-aware
+        variant (``lib.afml.gates.drift_null_prob`` over the unconditional
+        underlying forward-return population) stays STAGED until the operator
+        sets that population's horizon/pooling (D6.1). This is an input
+        statistic the OOS delta-1 verdict consumes, never an advancement
+        verdict.
         """
+        p0 = self._drift_null if null is None else null
         if not net_pnls:
             return 1.0
         wins = sum(1 for p in net_pnls if p > 0)
         n = len(net_pnls)
         if self._binom_test is not None:
-            return float(self._binom_test(wins, n, self._drift_null))
+            return float(self._binom_test(wins, n, p0))
         from scipy import stats  # lazy; scipy is a first-party dependency
 
-        return float(stats.binomtest(wins, n, self._drift_null, alternative="greater").pvalue)
+        return float(stats.binomtest(wins, n, p0, alternative="greater").pvalue)
 
     # -- artifact -------------------------------------------------------------
     def _write_artifact(
@@ -2561,6 +2616,7 @@ class EdgeCampaignRunner:
         feature_snapshot: dict[str, Any] | None = None,
         managed_block: dict[str, Any] | None = None,
         managed_sensitivity_block: dict[str, Any] | None = None,
+        binom_null_oos: float | None = None,
     ) -> str:
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
         path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
@@ -2628,6 +2684,11 @@ class EdgeCampaignRunner:
                 ),
             },
         }
+        # B5: the delta-1 binomial's null is part of the durable record (a
+        # p-value without its null misstates its population). Conditional so
+        # legacy fixtures that omit it stay byte-identical.
+        if binom_null_oos is not None:
+            payload["binom_null_oos"] = binom_null_oos
         # B3: the campaign-level per-event feature snapshot (thin; the P2
         # meta-labeler's training substrate). Key present only with content.
         if feature_snapshot is not None:

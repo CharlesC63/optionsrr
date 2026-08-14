@@ -263,8 +263,12 @@ def test_runner_accepts_regime_conditioning_flag(tmp_path: Path) -> None:
 
 def test_binom_p_computed_on_oos_with_configured_drift_null(tmp_path: Path) -> None:
     # Auditor F2: binom_p feeds the disjoint-OOS delta-1 verdict, so it MUST be
-    # computed on the OOS series (2 events here), not discovery (3), with the
-    # configured drift null (not a hardcoded 0.5 buried in the function).
+    # computed on the OOS series (2 events here), not discovery (3). B5 amended
+    # this contract: the null is no longer the configured constant — it is the
+    # IS-win-rate drift null (LOCK-027 §1, _is_drift_null), derived from the
+    # campaign's own discovery gate series and disclosed on the result.
+    import numpy as np
+
     captured: dict[str, float] = {}
 
     def _rec_binom(k: int, n: int, p: float) -> float:
@@ -276,7 +280,13 @@ def test_binom_p_computed_on_oos_with_configured_drift_null(tmp_path: Path) -> N
     assert result.binom_p == 0.03
     assert captured["n"] == len(result.oos_net_stopfill)  # OOS sample...
     assert captured["n"] != len(result.net_pnls)  # ...not the discovery sample
-    assert captured["p"] == 0.5  # the injected/configured drift null
+    # B5: the null the binomial received is the clipped IS win rate — and the
+    # result DISCLOSES it (a p-value without its null misstates its population).
+    expected_null = float(
+        np.clip(np.mean(np.asarray(result.net_pnls) > 0), 1e-6, 1.0 - 1e-6)
+    )
+    assert captured["p"] == expected_null
+    assert result.binom_nulls == {"oos": expected_null}
 
 
 def test_overlapping_windows_rejected_reversed_order() -> None:

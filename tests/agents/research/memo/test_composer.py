@@ -423,3 +423,28 @@ def test_unmanaged_memo_carries_no_new_sections() -> None:
     memo = _compose()
     assert "### 5.9 Population accounting" not in memo
     assert "Managed exit pricing" not in memo
+
+
+def test_binom_null_line_renders_when_disclosed() -> None:
+    """B5: the §4 null-disclosure line names the p0 the delta-1 binomial
+    actually tested against; the grid clause renders only when a discovery
+    null rides along; absent binom_nulls -> byte-identical (snapshot)."""
+    memo = _compose_with(replace(_campaign(), binom_nulls={"oos": 0.75}))
+    assert "**Delta-1 binomial null (LOCK-027 drift-aware, B5):**" in memo
+    assert "p0 = 0.75" in memo
+    assert "Grid BH-selection null" not in memo
+    grid_memo = _compose_with(
+        replace(_campaign(), binom_nulls={"oos": 1.0 - 1e-6, "discovery": 0.5})
+    )
+    assert "p0 = 0.999999" in grid_memo
+    assert "Grid BH-selection null: 0.5 (configured" in grid_memo
+    # The line sits inside section 4.
+    assert (
+        grid_memo.index("## 4. Deterministic gate")
+        < grid_memo.index("Delta-1 binomial null")
+        < grid_memo.index("## 5. Empirical analysis")
+    )
+
+
+def test_memo_without_binom_nulls_has_no_null_line() -> None:
+    assert "Delta-1 binomial null" not in _compose()
