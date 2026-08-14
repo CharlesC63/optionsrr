@@ -15752,3 +15752,58 @@ dispatch). CEREMONY IN FLIGHT: dual adversarial review (wf_d7b2df73,
 registration/governance + engineering/test-teeth lenses, per-finding
 adversarial verification) dispatched; independent verifier next; merge
 only after both. B1 scope reconnaissance runs read-only meanwhile.
+
+### SESSION-29 addendum 2 — MANAGED-DISPATCH FLAG MERGED: the re-runs' dispatch seam exists (2026-08-13 ~22:20 ET)
+
+**TASK #10(a) COMPLETE.** The managed-dispatch flag is ON MAIN at 62d9a8a
+(FF-merge of r1/managed-dispatch-flag after rebase, 3 commits, branch
+pushed — survives cutover). The SESSION-28 audit finding is CLOSED: a
+production dispatcher can now set params managed:true, and the B2/R1
+registration chain runs end-to-end (dispatcher → prereg policy+sha →
+runner identity reconciliation → artifact sha, one canonicalization
+throughout).
+
+THE CEREMONY CAUGHT REAL DEFECTS AGAIN (the rail holds — never skim):
+
+- DUAL REVIEW (wf_d7b2df73, MERGE x2, four confirmed minors, every one
+  probe-verified by the adversarial verification stage): (1+2, both
+  lenses) no build_policy pre-flight — a loadable-but-unbuildable policy
+  transcription passed every refusal, committed the activity row AND the
+  prereg, then crashed mid-run in _resolve_managed (the runner builds the
+  sensitivity policy OUTSIDE its KeyError catch too); fixed with a
+  primary+sensitivity build pre-flight, ExitPolicyConfigError → clean
+  fail-closed REFUSED. (3) missing/malformed exit_policies.yaml escaped
+  as a raw traceback (exit 1) instead of REFUSED (exit 2); fixed. (4) the
+  fsync'd ledger row asserted "registered in the prereg BEFORE dispatch"
+  while run_cycle can halt (kill file / spend halt / promotion cap /
+  retest skip) before _write_prereg — a permanent row asserting a
+  registration that never happened; fixed to prospective wording ("params
+  declare … for prereg registration at campaign start"), true on every
+  path at write time.
+- INDEPENDENT VERIFIER (wf_c5fffcfe, 3 batteries): end-to-end chain
+  CLEAN (52/52 — EDGE-13/15 through the real prereg writer; EDGE-13
+  verified BY CONTENT as the squeeze_ultra PRIMARY not the sensitivity;
+  declared-policy identity passes / one-value mutation raises; the
+  replication round-trip sha-stable; key-order-invariant
+  canonicalization); byte-compat + refusals CLEAN (9 prereg/param
+  artifact pairs BYTE-IDENTICAL vs main across three edge shapes; all 10
+  refusal paths rc=2 single REFUSED line with boobytrapped
+  log_activity/run_cycle/coverage proven unreached); mutation battery:
+  M1–M9 KILLED, M10 survived (the unruled-system test didn't pin the
+  dispatcher's own system naming) — closed with a distinct-phrase pin
+  (the loader's chained text also names the system; the pin targets the
+  dispatcher's wording), kill re-verified by re-injection.
+
+Suites at merge: 61 managed-surface tests; post-merge main smoke 86;
+ruff clean. D6.1 clean throughout — the flag records the ratified config
+verbatim, sets nothing. Trials spent: 0. TASK #4's session-side blocker
+is GONE: the managed re-runs now wait ONLY on the operator's landed:true
+flip + CREDIT_HALT refuel (B1/B5 gate verdict-READ, not dispatch). NEXT:
+B1 (memo population lines + managed disclosure — scope map complete:
+CampaignResult carries NO managed fields, the managed block is
+artifact-only; no aggregate deferral count exists; the composer's
+UNPRICED-MANAGEMENT block renders unconditionally at composer.py:243 —
+the memo-side twin of the artifact-side suppression fix), then B5
+(drift-aware null into grid _binom_p; gates.drift_null_prob is the
+ratified LOCK-027 §1 mechanism, the grid's fixed 0.5 sits at
+campaign_runner.py:79/989-1018). Full ceremony each.
