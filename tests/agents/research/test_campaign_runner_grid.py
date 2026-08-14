@@ -152,6 +152,13 @@ _BARE_THRESHOLD_PIN = (
 # every pre-existing key byte-identical, gate-input result pin untouched.
 # Amended once more in the B3 review round: feature_snapshot gained the
 # additive "population" honesty note (delta additive-only, re-verified).
+# Amended by B5 STAGE 1 (SESSION-29 add.9): the artifact gained the
+# additive top-level "binom_null" CORE block ({null_version: "v0-half",
+# p0_discovery: 0.5, p0_oos: 0.5} — the null the runner ACTUALLY used;
+# ZERO gate change; no reported_drift on unmanaged campaigns — the bars
+# pass runs on managed campaigns only). Delta verified additive-only at
+# re-pin: every pre-existing key-path byte-identical; the gate-input
+# result pin is untouched.
 # Every other byte is the pre-grid pin, unchanged.
 _BARE_THRESHOLD_ARTIFACT_PIN = """{
   "attrition": [
@@ -186,6 +193,11 @@ _BARE_THRESHOLD_ARTIFACT_PIN = """{
       "step": "window_partition"
     }
   ],
+  "binom_null": {
+    "null_version": "v0-half",
+    "p0_discovery": 0.5,
+    "p0_oos": 0.5
+  },
   "correlation_id": "CAMP-GOLDENPIN045",
   "coverage": {
     "blind_trading_days": {

@@ -827,7 +827,21 @@ def _compare_grid_cells(recorded: dict[str, Any], fresh: dict[str, Any]) -> list
 
 
 def _compare_rerun(recorded: dict[str, Any], fresh: dict[str, Any]) -> list[MetricComparison]:
+    # B5 Stage 1: the recorded null fields are compared BY NAME first — a
+    # future null drift becomes a named finding, never a mystery 1e-6
+    # binom_p mismatch (absent blocks compare as v0 defaults).
+    rec_null = _recorded_binom_null(recorded)
+    fresh_null = _recorded_binom_null(fresh)
     out: list[MetricComparison] = [
+        MetricComparison(
+            name="binom_null.null_version_match",
+            recorded=1.0,
+            fresh=1.0 if rec_null["null_version"] == fresh_null["null_version"] else 0.0,
+            tol=_TOL_EXACT,
+            within_tol=rec_null["null_version"] == fresh_null["null_version"],
+        ),
+        _compare("binom_null.p0_discovery", rec_null["p0_discovery"], fresh_null["p0_discovery"], _TOL_EXACT),
+        _compare("binom_null.p0_oos", rec_null["p0_oos"], fresh_null["p0_oos"], _TOL_EXACT),
         _compare(
             "n_events_discovery",
             recorded.get("n_events_discovery"),
@@ -900,6 +914,21 @@ def replicate(
     rerun_status = "not_run"
     rerun_performed = False
     if do_rerun:
+        # B5 Stage 1: an artifact whose recorded null this replayer cannot
+        # forward is NOT re-run (fail closed; a silent 0.5 replay would be
+        # the anti-conservative direction) — a NAMED note, an honest
+        # INCONCLUSIVE, never a mystery binom_p mismatch.
+        _rec_null = _recorded_binom_null(artifact)
+        if _forwardable_null(_rec_null) is None:
+            do_rerun = False
+            rerun_status = "inconclusive"
+            notes.append(
+                f"re-run withheld: recorded null_version {_rec_null['null_version']!r} "
+                f"(p0_discovery={_rec_null['p0_discovery']}, p0_oos={_rec_null['p0_oos']}) "
+                "is not forwardable by this replayer's ctor drift_null seam — "
+                "fail-closed (B5 Stage 1 null-versioning)."
+            )
+    if do_rerun:
         try:
             fresh_artifact = _do_rerun(
                 artifact=artifact,
@@ -945,6 +974,32 @@ def replicate(
     )
 
 
+def _recorded_binom_null(artifact: dict[str, Any]) -> dict[str, Any]:
+    """The artifact's recorded null block, with absent ≡ v0-half (0.5/0.5) —
+    every pre-Stage-1 artifact replays unchanged (B5 Stage 1)."""
+    block = artifact.get("binom_null")
+    if not isinstance(block, dict):
+        return {"null_version": "v0-half", "p0_discovery": 0.5, "p0_oos": 0.5}
+    return {
+        "null_version": str(block.get("null_version", "v0-half")),
+        "p0_discovery": float(block.get("p0_discovery", 0.5)),
+        "p0_oos": float(block.get("p0_oos", 0.5)),
+    }
+
+
+def _forwardable_null(recorded: dict[str, Any]) -> float | None:
+    """The scalar this replayer can forward through the ctor ``drift_null``
+    seam, or None when it CANNOT (unknown version / per-leg nulls) — the
+    caller must then FAIL CLOSED (no rerun + a named note), never silently
+    replay at 0.5, which is the anti-conservative direction (packet ND-9's
+    fail-open lesson)."""
+    if recorded["null_version"] != "v0-half":
+        return None
+    if recorded["p0_discovery"] != recorded["p0_oos"]:
+        return None
+    return recorded["p0_discovery"]
+
+
 def _do_rerun(
     *,
     artifact: dict[str, Any],
@@ -967,13 +1022,28 @@ def _do_rerun(
     out_dir = scratch_dir / "artifacts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # B5 Stage 1: forward the RECORDED null through the ctor drift_null seam
+    # (v0 invariant checked by the caller's fail-closed gate; today always
+    # 0.5 -> byte-identical replays). A factory that accepts drift_null
+    # receives it; legacy 3-arg factories are called untouched.
+    recorded_p0 = _forwardable_null(_recorded_binom_null(artifact))
+    if recorded_p0 is None:  # guarded in replicate(); belt-and-suspenders
+        raise ValueError("non-forwardable recorded null reached _do_rerun")
     if runner_factory is not None:
-        runner = runner_factory(disc, oos, out_dir)
+        import inspect
+
+        accepts_null = "drift_null" in inspect.signature(runner_factory).parameters
+        runner = (
+            runner_factory(disc, oos, out_dir, drift_null=recorded_p0)
+            if accepts_null
+            else runner_factory(disc, oos, out_dir)
+        )
     else:  # pragma: no cover - production lake path (no data in CI)
         runner = EdgeCampaignRunner(
             discovery_window=disc,
             oos_window=oos,
             artifact_dir=out_dir,
+            drift_null=recorded_p0,
         )
 
     result = runner.run(hypo, regime_conditioning=bool(artifact.get("regime_conditioning", False)))

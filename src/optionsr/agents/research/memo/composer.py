@@ -18,6 +18,9 @@ import math
 from datetime import datetime
 from pathlib import Path
 
+from optionsr.agents.research.binom_null import (
+    disclosure_for_campaign as binom_null_disclosure_for_campaign,
+)
 from optionsr.agents.research.edge_backlog import spec_for
 from optionsr.agents.research.memo.critique import CritiqueBundle
 from optionsr.agents.research.memo.empirics import EmpiricalSummary
@@ -322,6 +325,9 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
     ]
     lines += _haircut_line(campaign)
     lines += _managed_pricing_lines(campaign)
+    # B5 Stage 1: the binomial-null disclosure, rendered where the verdict
+    # is read (shared renderer with the legacy report — one source).
+    lines += binom_null_disclosure_for_campaign(campaign)
     if gate.reason:
         lines.append(f"Gate note: {gate.reason}")
     lines.append("")

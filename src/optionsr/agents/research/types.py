@@ -167,6 +167,15 @@ class CampaignResult:
     # / ``generated`` / ``pbo``).
     population: dict[str, object] | None = None
     managed_memo: dict[str, object] | None = None
+    # B5 STAGE 1 (SESSION-29 add.9; decision packet §2.1): the binom_null
+    # versioning block — {null_version: "v0-half", p0_discovery, p0_oos,
+    # reported_drift?: <tape table, managed campaigns only>} — recording the
+    # null the runner ACTUALLY used (today: the injectable 0.5 default on
+    # both legs; ZERO gate change). REPORT-ONLY, rides the result exactly as
+    # coverage/pbo do (the memo renderers read it; the artifact persists
+    # it); None on pre-Stage-1 constructors -> every existing memo/report
+    # byte-identical.
+    binom_null: dict[str, object] | None = None
 
     @property
     def oos_net_unmanaged(self) -> list[float]:
