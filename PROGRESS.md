@@ -16118,3 +16118,46 @@ with zero main residue (add.5 framing retracted in add.6); the
 operator-directed 12-agent deep research delivered the ND-1..ND-12
 decision packet (add.7). Trials spent: 0. Main == origin/main at 45e815d
 + this checkpoint; quarantine dir untracked; stop-hook current.
+
+### SESSION-29 addendum 9 — B5 STAGE 1 SANCTIONED: the operator's proceed directive + the Stage-1 named-decision record (2026-08-14, operator-directed)
+
+OPERATOR (verbatim): "lets proceed" — given immediately after the
+checkpoint that presented the decision packet's recommendation and the
+statement "ND-1..ND-5 unlock the Stage-1 build (I can run it through the
+full ceremony on your word)". Recorded per packet ND-1(i)'s own
+requirement that the operator, not an LLM, sanctions amending the
+addendum-6 interim state ("no null disclosure") to "carry version +
+disclosure".
+
+STAGE-1 NAMED-DECISION RECORD (the packet's PROPOSED candidates adopted
+by the directive; all report-only/bookkeeping — the packet states none
+are gate-scored numbers; every one changeable by ordinary PR, D4.2):
+- ND-1(i): SANCTIONED (the verbatim directive above). ND-1(ii) — whether
+  EDGE-13/15 managed verdicts may be READ under the v0-half interim —
+  remains OPEN; it gates reads, not this build.
+- ND-2: binom_null block per packet §2.1 deliverable 1; null_version
+  "v0-half"; the population descriptor recomputable/hash-pinned.
+- ND-3: pooled-universe tape p0 at the FIXED printed hold set {5, 10, 21}
+  trading days, all printed, none chosen; universe labeled as the
+  artifact's own coverage universe (the lake population, NOT "the
+  campaign's liquid-ETF universe"); return convention PINNED strict
+  close-to-close P(fwd > 0) with ties counted as non-wins; NO
+  strategy-vs-tape comparator p; no LLM-assigned categorical labels.
+- ND-4: config home = config/drift_null.yaml (the packet's first-listed
+  candidate) carrying the report-only disclosure parameters with
+  per-value provenance citations; B2 sha256-prereg applies to any future
+  gate-facing values it ever carries.
+- ND-5: DEFERRED (optional item; zero value change; rides a later PR).
+
+BUILD SCOPE (packet §2.1, zero gate change — _DRIFT_NULL stays 0.5 on
+both legs): (1) the binom_null artifact block — core versioning on EVERY
+artifact; the reported_drift tape table computed on MANAGED campaigns
+(the bars seam is guaranteed present there; unmanaged/hermetic paths
+stay byte-identical apart from the small additive core block, golden
+pins re-pinned additive-only); (2) the replication null-versioning seam
+(recorded-p0 forwarding via the ctor drift_null; exact null-field
+comparison as a NAMED finding; absent-block ≡ v0); (3) the disclosure
+rendered on BOTH managed report surfaces (composer §4 AND the legacy
+report — the B1 lesson: one surface is never enough), content (a)-(e)
+per the packet with the live exhibits and the tape table, no comparator
+p. Full ceremony. Stage 2 remains blocked on ND-6..ND-12 (task #12).
