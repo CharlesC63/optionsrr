@@ -557,3 +557,97 @@ class TestB1ResultRecords:
         assert _deferred_tranche_count(block) == 2
         assert _deferred_tranche_count(None) == 0
         assert _deferred_tranche_count({"events": []}) == 0
+
+
+# --- verifier round: mutation survivors M5a/M5b closed ------------------------
+
+
+class TestVerifierRoundTeeth:
+    def test_managed_memo_attributes_censoring_to_the_true_phase(self, tmp_path: Path) -> None:
+        """Verifier M5b: every prior runner-level assertion used SYMMETRIC
+        {0, 0} counts, so a discovery<->oos swap in _managed_memo_record
+        survived. This fixture censors ONLY the OOS event (discovery prices
+        normally) — the counts are asymmetric and the phase attribution is
+        pinned end-to-end (population AND managed_memo)."""
+        oos_entry = dt.date(2024, 3, 4)
+        oos_fill = dt.date(2024, 3, 5)
+        oos_expiry = dt.date(2024, 4, 12)  # dte 39 from oos_entry, in [25, 45]
+
+        def _scores(ticker: str, dataset: str, *, start: dt.date, end: dt.date) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "trade_date": [_ENTRY.isoformat(), oos_entry.isoformat()],
+                    "system_score": [80.0, 80.0],
+                }
+            )
+
+        def _oos_entry_chain() -> pd.DataFrame:
+            chain = _entry_chain().copy()
+            chain["expirDate"] = oos_expiry.isoformat()
+            chain["dte"] = 39
+            return chain
+
+        def _loader(ticker: str, day: dt.date) -> pd.DataFrame | None:
+            if day in (_ENTRY, _FILL_DAY):
+                return _entry_chain()
+            if day in (oos_entry, oos_fill):
+                return _oos_entry_chain()  # entry chain on the FILL day (t+1 seam)
+            if day > oos_fill:
+                return None  # the OOS event is never marked again -> DDS censor
+            if day >= _TARGET_DAY:
+                return _exit_chain(0.04, 0.01)  # discovery: profit target fires
+            return _exit_chain(0.20, 0.05)
+
+        result = _make_runner(tmp_path, system_loader=_scores, chain_loader=_loader).run(
+            _hyp(), regime_conditioning=False
+        )
+        assert result.status == "ok"
+        assert len(result.net_pnls) == 1  # discovery priced
+        assert result.oos_net_stopfill == []  # OOS event censored out of the gate series
+        assert result.managed_memo["censored"] == {"discovery": 0, "oos": 1}
+        (cell,) = result.population["cells"]
+        assert cell["discovery"]["managed_censored"] == 0
+        assert cell["oos"]["managed_censored"] == 1
+        assert cell["oos"]["triggered"] == 1
+        assert cell["oos"]["priced"] == 0
+
+    def test_managed_memo_legs_are_the_primary_blocks(self, tmp_path: Path) -> None:
+        """Verifier M5a: the squeeze fixture's primary and sensitivity counts
+        coincide at 0/0, so rewiring the memo record to the SENSITIVITY legs
+        survived every content assertion. Object identity closes it: the
+        record's legs must BE the blocks priced with the PRIMARY policy."""
+        from unittest import mock
+
+        from optionsr.agents.research import campaign_runner as cr
+        from optionsr.sleeves._common.managed_exit import EmaCloseStopRule
+
+        real_price = cr.EdgeCampaignRunner._price_managed
+        primary_blocks: list[dict] = []
+        sensitivity_blocks: list[dict] = []
+
+        def _spy(self: object, spec: object, pnl_df: object, policy: object) -> tuple:
+            frame, block = real_price(self, spec, pnl_df, policy)
+            is_sens = any(isinstance(r, EmaCloseStopRule) for r in policy.rules)
+            (sensitivity_blocks if is_sens else primary_blocks).append(block)
+            return frame, block
+
+        real_record = cr._managed_memo_record
+        captured: dict = {}
+
+        def _rec(**kwargs: object) -> dict:
+            captured.update(kwargs)
+            return real_record(**kwargs)
+
+        with (
+            mock.patch.object(cr.EdgeCampaignRunner, "_price_managed", _spy),
+            mock.patch.object(cr, "_managed_memo_record", _rec),
+        ):
+            result = _make_runner(tmp_path).run(
+                _hyp(dataset="system:squeeze_ultra", extra=None), regime_conditioning=False
+            )
+        assert result.status == "ok"
+        assert len(primary_blocks) == 2 and len(sensitivity_blocks) == 2
+        assert any(captured["discovery_leg"] is b for b in primary_blocks)
+        assert any(captured["oos_leg"] is b for b in primary_blocks)
+        assert all(captured["discovery_leg"] is not b for b in sensitivity_blocks)
+        assert all(captured["oos_leg"] is not b for b in sensitivity_blocks)

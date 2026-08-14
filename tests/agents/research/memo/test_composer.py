@@ -349,6 +349,9 @@ def test_population_section_renders_per_cell_per_phase() -> None:
     # dropped bucket must fail, not just a missing number.
     assert "| primary (gate) | discovery | 3 | 2 | 1 (no_chain: 1) | 1 | 2 |" in memo
     assert "| primary (gate) | oos | 1 | 1 | 0 | 0 | 0 |" in memo
+    # Verifier M6: row ORDER pinned — discovery precedes oos (a swapped
+    # iteration passed the bare containment assertions above).
+    assert memo.index("| primary (gate) | discovery |") < memo.index("| primary (gate) | oos |")
     # The honesty legend states what "priced" is and where censored events go.
     assert "priced = the gate-consumed series" in memo
 
