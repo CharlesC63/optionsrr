@@ -16077,3 +16077,44 @@ selected-cell identity is drift-blind.
 
 Trials spent: 0. Nothing built, nothing merged — the packet awaits the
 operator's ND rulings; Stage 1 is buildable on ND-1..ND-5 alone.
+
+### SESSION-29 addendum 8 — CHECKPOINT: the task sequence, transitioned and logged (2026-08-14, operator-directed)
+
+OPERATOR (verbatim): "lets checkpoint and log into the task sequence"
+
+The native tracker is session-scoped; THIS TABLE is the authoritative
+mirror (recreate in any successor session's tracker from this list,
+statuses included — the SESSION-28 handoff recovery pattern):
+
+| # | Status | Task |
+|---|--------|------|
+| 1 | DONE | Route day: first paper fill (D5 rung 3) — FILLED 2026-08-13 12:51:56 ET |
+| 2 | DONE | Feedback seed (D5 rung 5) — TCA channel live, first artifact banked |
+| 3 | pending | Portfolio layer BEFORE any second strategy (D5 rung 4) |
+| 4 | pending (OPERATOR flips) | Managed re-runs EDGE-13/15 — R1 + dispatch flag (62d9a8a) + B1 (80fa8f3) ALL LANDED; dispatch waits ONLY on landed:true + CREDIT_HALT refuel; ruled windows; $0 pattern; n=27+; kill-criterion governs; operator-run dispatches record FAILs, do NOT auto-bury (verified add.7); VERDICT-READS separately gated by E2 + ND-1 |
+| 5 | DONE | Operator decision batch — resolved at the add.18 sitting |
+| 6 | parked | Repo reorg — after the machine question settles |
+| 7 | DONE | Migration Phase 1 (drive complete + ejected) |
+| 8 | DONE | R1 build COMPLETE — B4+B3+B2+core merged (SESSION-28) |
+| 9 | pending (OPERATOR) | Exit-fill round trip — close SPY 9/11 722/717 via the exit tier (walkthrough ready; limit_price NEGATIVE); then flat-and-reconciled → Phase 3 cutover on operator word |
+| 10 | DONE (disposition) | Managed-dispatch flag (a) MERGED 62d9a8a + B1 (b) MERGED 80fa8f3, both full-ceremony; B5 (c) first build ABANDONED pre-merge on 2 blocking wrong-population findings (add.6) → operator-directed deep research (add.7) → re-dispositioned into #11/#12 |
+| 11 | pending (OPERATOR ND-1..ND-5) | B5 STAGE 1 (amended C1): binom_null v0-half versioning + replication null-versioning seam + population-labeled verdict disclosure; ZERO gate change; B5-NOT-SATISFIED interim; lands before any managed verdict is READ; full ceremony |
+| 12 | pending (OPERATOR ND-6..ND-12; blocked by #11) | B5 STAGE 2 (amended C4): randomized-entry SAME-STRUCTURE null into BH SELECTION, cluster-robust two-sample inference, fail-closed floor; the ratified B5 sentence satisfied; full ceremony + measured before/after |
+
+Decision surfaces awaiting the operator (consolidated): the ND-1..ND-12
+packet (memos/B5_NULL_DESIGN_DECISION_PACKET_2026-08-14_DRAFT.md);
+landed:true + CREDIT_HALT refuel (task #4); the exit round trip + cutover
+call (task #9); E2 before any verdict READ; the standing smalls
+(CODEOWNERS line, system-8 sha, EDGE-16/17/18 blanks, DDS/IBIT,
+EDGE_CHARTER_H2:19/H3:22 one-liners, artifact-size gzip/LFS, warmup
+margin, EMA state-based reading, deferral-days convention, Claude
+Desktop OAuth).
+
+SESSION-29 TALLY THROUGH THIS CHECKPOINT (addenda 1–8): task #10(a)
+built+merged (62d9a8a) and #10(b) built+merged (80fa8f3), each through
+the full ceremony with real catches every round; the B5 first build
+caught WRONG BY DESIGN by its own dual review and abandoned pre-merge
+with zero main residue (add.5 framing retracted in add.6); the
+operator-directed 12-agent deep research delivered the ND-1..ND-12
+decision packet (add.7). Trials spent: 0. Main == origin/main at 45e815d
++ this checkpoint; quarantine dir untracked; stop-hook current.
