@@ -15681,3 +15681,28 @@ block dispatch); E2 before the first managed verdict READ. Then the
 EDGE-13/15 managed re-runs under the ruled windows — new trials n=27+,
 the kill-criterion governing — and the first possible ADVANCE in the
 fund's history.
+
+### SESSION-28 addendum 7 — SESSION END: context-limit handoff (2026-08-13 ~23:55 ET)
+
+OPERATOR (verbatim): "I am out of context. please generate a complete
+transition prompt and dont forget to include the task sequence."
+Handoff authored:
+optionsr_logs/memos/SESSION-28_HANDOFF_2026-08-13.md (read order with
+the new WHAT-EXISTS staleness note — R1 IS MERGED; the day's record;
+SESSION-29 immediates; standing rails incl. the cwd/commit-message-file
+lessons and the seam contracts; the audited 10-row TASK SEQUENCE).
+Also committed: the nightly CYCLES_LEDGER HALTED-CREDIT tick
+(2026-08-13T22:00Z, the live-ledger precedent).
+
+SESSION TALLY (addenda 1–7): the ENTIRE R1 ARC BUILT AND MERGED IN ONE
+SESSION — B4 (measured; 1 measurement catch + 1 confirmed major + 1
+BLOCKING verifier catch), B3 (scope-agent map; 1 confirmed major + 2
+verifier catches incl. invalid-JSON), B2 (2 confirmed majors incl. the
+shell-mangled provenance + 1 verifier regression on the LIVE artifact),
+R1 core (TWO BLOCKING arithmetic defects caught by review — entry-cost
+basis and the debit settlement sign — confirmed closed to 1e-9 by the
+verifier). Plus: exit-tier walkthrough prepped; runbook amendment 7;
+the F3 dry-guard TypeError fixed (two long-red tests green); cid
+unification; two cwd incidents caught with zero residue. Trials spent:
+0. The gate now has its yes-path AND the machinery to ask the managed
+question. Next session journals as SESSION-29.

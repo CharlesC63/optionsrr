@@ -2336,3 +2336,27 @@ unchanged. Discovery inbox: unchanged. Hypotheses queued: EDGE-13/15
 managed re-runs (post-R1, ruled windows); 9 ORATS-derived candidates
 (memo-tier, deflation-charged). Handoff:
 memos/SESSION-27_HANDOFF_2026-08-13.md.
+
+
+## SESSION-28 (2026-08-13 afternoon -> midnight) — R1 BUILT END TO END
+
+The entire managed-exit arc merged in one session: B4 mid-fill
+convention (measured before/after, memos/B4_BEFORE_AFTER_MEASUREMENT;
+fantasy-pricing classes ended), B3 per-event persistence (AUC/path-IC
+recomputable from the artifact; per-event tickers; feature snapshot;
+cid unification), B2 prereg completeness (full priced object + windows
+w/ provenance + exit policy verbatim+sha256; reconciliation family
+extended), R1 core (P/T/S engine + config/exit_policies.yaml add.18
+transcriptions + the runner's managed path, single AND grid). Every
+ceremony round caught real defects — headline: TWO BLOCKING arithmetic
+errors in the managed series (entry-cost basis dropped; debit
+settlement sign booking max-loss as gain), both closed and
+verifier-confirmed to 1e-9. Also: exit-tier walkthrough
+(memos/EXIT_TIER_WALKTHROUGH — limit_price NEGATIVE), runbook am.7, F3
+dry-guard TypeError fixed, two cwd incidents zero-residue. Code: main
+cec0ce2..dc18996+; branches r1/b4-*, r1/b3-*, r1/b2-*, r1/core-* all
+merged AND pushed. feature_registry: unchanged. Discovery inbox:
+unchanged. Trials spent: 0. Hypotheses queued: EDGE-13/15 MANAGED
+re-runs — now waiting ONLY on operator landed:true + CREDIT_HALT
+refuel (then B1+B5 + E2 before any verdict READ). Handoff:
+memos/SESSION-28_HANDOFF_2026-08-13.md.
