@@ -15885,3 +15885,44 @@ pre-exists); post-merge main smoke 100; ruff clean. Trials spent: 0.
 NEXT: B5 (LOCK-027 drift-aware null into grid _binom_p) from updated
 main — the last #10 item; then the session-side critical path is clear
 for the operator's flips.
+
+### SESSION-29 addendum 5 — B5 stage 1 built and pushed; dual review dispatched (2026-08-14 ~00:35 ET)
+
+B5 (task #10c — the LOCK-027 drift-aware null) is OPEN on
+r1/b5-drift-null (worktree .claude/worktrees/r1-b5-driftnull; stage 1 at
+ab48234, PUSHED). Failing-first 4 red → green (+2 composer, +1 contract
+amendment, + additive artifact re-pin).
+
+THE BUILD: the delta-1 (OOS) binomial no longer tests against a fixed
+0.5 coin flip — its null is now the IS-win-rate drift null
+(clip(P(IS gate-series wins), 1e-6, 1-1e-6)), the derivation COPIED from
+falsification_audit._drift_null_binom_p ("exactly the LOCK-027 §1 null
+the real delta-1 consumes") — zero new numbers (D6.1). Wired on BOTH
+runner paths (single binom_p; grid per-cell binom_p_oos vs each cell's
+own IS rate). On managed campaigns the null derives from the MANAGED
+series — one series family across test and null. The DISCOVERY/
+BH-selection leg keeps its injectable default: the tape-drift-aware
+SELECTION null stays STAGED (the unconditional underlying forward-return
+population's horizon/pooling are operator values — the pre-B5 docstring
+staged it the same way; recorded in the residue). The record is
+self-describing: CampaignResult.binom_nulls, artifact binom_null_oos
+(+ per-cell discovery/oos on grids), and a §4 memo line naming the p0
+actually tested. Golden artifact pin re-pinned with key-path-flattening
+ADDITIVE-ONLY proof (exactly one added path).
+
+MEASURED BEFORE/AFTER (D4.2), live EDGE-13/15 grid artifacts (pre-B4
+pricing era — illustrates the NULL mechanism, not tradability): EDGE-15
+(IS-wr ~0.54, drifting tape) p(0.5)=0.0000 → p(drift)=0.0004..0.0178 —
+the flattering coin-flip null is gone, the honest test is HARDER;
+EDGE-13 (IS-wr ~0.28) p(0.5)=1.0000 → p(drift)=0.0000..0.37 by cell —
+OOS consistency with the delivered IS rate now registers instead of
+being punished for a coin-flip claim never made. Both directions move
+exactly as LOCK-027 predicts.
+
+Suites: research+scripts 1383 passed (retest-queue date failure
+pre-exists); ruff touched-files clean, repo finding-count parity
+140==140. Trials spent: 0. CEREMONY IN FLIGHT: dual review (wf_f1657486
+— statistics/GOVERNANCE-AUTHORITY lens explicitly instructed to judge
+whether the OOS-leg interpretation of the ratified one-line B5 is
+defensible or an under-review overreach, + engineering/test-teeth lens;
+per-finding adversarial verification); independent verifier after.
