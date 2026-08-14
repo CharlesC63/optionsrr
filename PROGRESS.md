@@ -15614,3 +15614,70 @@ plumbing; the sensitivity leg priced report-only, no extra trial). Then
 the standing ceremony (dual adversarial review + independent verifier)
 over the whole branch, merge, and the B1+B5 items before any managed
 verdict is READ.
+
+### SESSION-28 addendum 6 — R1 CORE MERGED: the managed-exit capability is BUILT (2026-08-13 ~23:30 ET)
+
+**R1 IS COMPLETE.** The core is ON MAIN at 59ad1fa (FF-merge of
+r1/core-managed-exits, 4 commits, branch pushed) — the fund can now
+price the TAUGHT systems: B4 -> B3 -> B2 -> core, all four stages
+opened, built, ceremonied, and merged in ONE session.
+
+THE CORE: (stage 1) the P/T/S engine — signed profit targets, calendar
+Exit-at-DTE with the never-hold-to-expiration backstop (the fixture
+exposed a real gap: a Monday expiry has NO trading day at 2-DTE; the
+decks' own etched clause is now encoded), entry-day Wilder-ATR ladders
+off the audited primitive, the ruled 8x21 cross-stop + 2-closes
+sensitivity, integer-lot tranches at the 3-lot reference, the
+fail-honest ladder (defer counted / censor bucketed), exits at the B4
+mids + exit leg costs, and config/exit_policies.yaml transcribing every
+add.18 value with citations. (stage 2) the runner's managed path —
+params managed:true resolves the ruled policy by system id
+(blocked_on_engine for anything unruled, never a silent fallback;
+declared-policy divergence raises), the sensitivity leg prices
+report-only, the PRIMARY policy replaces the gate series on BOTH the
+single and GRID paths (per-cell), the artifact gains the managed record
+(policy+sha, per-event tranches, entry-cost decomposition, censoring
+populations, PRICED-AT-EOD-MARKS), and unmanaged artifacts stay
+byte-identical (golden pin).
+
+THE CEREMONY DID ITS BEST WORK OF THE ARC — dual review (wf_6663e1e6,
+FIX x2): TWO BLOCKING arithmetic defects my build had made, both
+probe-confirmed: (1) the managed gate series NEVER NETTED THE SIMS'
+ENTRY COSTS — every managed event inflated by exactly the entry cost,
+the exact defect class WHAT_OPTIONSRR_IS says governance cannot catch
+and pricing tests must; (2) the debit settlement sign error booked a
+MAX-LOSS EXPIRY AS A GAIN. Plus four majors: signal-vs-fill anchoring
+(the ATR ladder measured from the wrong day), the contradictory
+UNPRICED-MANAGEMENT block on managed artifacts, zero managed-GRID
+coverage with the units mutation escaping, and an unimplementable
+warmup-censor promise (the primitives seed from bar 1). ALL FIXED
+failing-first; the warmup floor now derives from the policy's own
+longest rule period (no invented margin). VERIFIER (wf_c0060246, 15
+probe batteries): both blockings confirmed closed TO 1e-9 (never-firing
+managed == unmanaged sim exactly, both structures, both settlement
+signs), every major confirmed, mutations die; two verified minors fixed
+(the anchor pin was toothless — now a differential ATR fixture where
+the mutation kills 18 tests; deferral_days' population label corrected
+to calendar days).
+
+OPERATOR ITEMS THE CEREMONY SURFACED (recorded, none blocking):
+optional pre-window bars warmup margin (the floor is the policy's
+longest period; a larger margin is your number, D6.1); the EMA
+cross-stop is STATE-based (enter-into-broken-stack exits on day one —
+the documented stack-break reading, yours to amend); B1 must render the
+managed disclosure into the MEMO (the artifact side is complete);
+deferral-days convention if you ever want marked-day counts.
+
+Suites at merge: managed 36/36; research 893; sleeves 453; ruff clean;
+CWD note: one merge attempted from a stale worktree cwd printed
+"Already up to date" against the wrong repo — caught immediately, the
+real merge ran with explicit -C (zero residue; the discipline holds).
+
+WHAT REMAINS BEFORE THE RE-RUNS: your landed:true flip in
+config/capabilities.yaml (+ CREDIT_HALT refuel at your timing); B1
+(memo population lines + managed disclosure) and B5 (LOCK-027
+drift-null wiring) land before any managed VERDICT IS READ (they do not
+block dispatch); E2 before the first managed verdict READ. Then the
+EDGE-13/15 managed re-runs under the ruled windows — new trials n=27+,
+the kill-criterion governing — and the first possible ADVANCE in the
+fund's history.
