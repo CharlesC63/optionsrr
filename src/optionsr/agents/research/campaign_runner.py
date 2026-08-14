@@ -834,7 +834,7 @@ class EdgeCampaignRunner:
             "cells": [
                 {
                     "cell": "primary",
-                    "selected": True,
+                    "gate": True,
                     "discovery": _phase_population(
                         triggered=len(disc),
                         priced=len(net_pnls),
@@ -1192,7 +1192,11 @@ class EdgeCampaignRunner:
             "cells": [
                 {
                     "cell": f"thr={row['threshold']:g}",
-                    "selected": i == gate_idx,
+                    # "gate" = the gate-consumed representative (gate_idx),
+                    # NOT the artifact cells' BH-survivor "selected" metric —
+                    # the two disagree on the no-BH-survivor branch (review
+                    # semantics-collision fix; the key name carries the claim).
+                    "gate": i == gate_idx,
                     "discovery": _phase_population(
                         triggered=int(row["n_triggers_discovery"]),
                         priced=len(row["net_pnls"]),

@@ -198,3 +198,44 @@ def test_prose_is_flagged_verbatim() -> None:
     assert block is not None and block["stops_declared"] == prose
     lines = unpriced_management_markdown_lines(prose)
     assert lines and UNPRICED_MANAGEMENT_FLAG in lines[0]
+
+
+def test_legacy_report_suppresses_flag_and_discloses_managed_pricing(tmp_path: Path) -> None:
+    """B1 review MAJOR (both lenses): the production loop wires the LEGACY
+    report path (run_loop_cycle report_fn passes no memo inputs), which
+    rendered the UNPRICED-MANAGEMENT flag unconditionally — a managed
+    campaign's durable edge report asserted the opposite of its own artifact
+    and memo. The legacy report now suppresses the flag when the campaign
+    priced its management AND discloses the managed pricing in its place."""
+    from dataclasses import replace
+
+    result = _run_campaign(tmp_path)
+    managed = replace(
+        result,
+        managed_memo={
+            "system": "weekly_wires",
+            "policy_sha256": "ab" * 32,
+            "reference_lots": 1,
+            "units": "net_pnl is $ PER SPREAD (net_managed_total / reference_lots)",
+            "eod_marks_disclosure": "PRICED-AT-EOD-MARKS: ORATS SMV marks are end-of-day.",
+            "censored": {"discovery": 0, "oos": 0},
+            "deferred_tranches": {"discovery": 0, "oos": 0},
+            "sensitivity_policy_sha256": None,
+        },
+    )
+    gate = evaluate_gate(managed)
+    path = write_edge_report(
+        reports_dir=tmp_path / "reports_managed",
+        hypothesis=_hyp(),
+        campaign=managed,
+        gate=gate,
+        board=None,
+        outcome="gate_fail",
+        correlation_id=managed.correlation_id,
+    )
+    text = Path(path).read_text(encoding="utf-8")
+    assert f"**{UNPRICED_MANAGEMENT_FLAG}:**" not in text
+    assert "**MANAGED (R1):**" in text
+    assert "weekly_wires" in text
+    assert f"policy sha256 `{'ab' * 32}`" in text
+    assert "PRICED-AT-EOD-MARKS" in text

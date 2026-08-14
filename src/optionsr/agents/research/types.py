@@ -151,9 +151,12 @@ class CampaignResult:
     # B1 (R1 follow-through; SESSION-28 handoff): REPORT-ONLY population
     # accounting + the managed-pricing disclosure, riding the result exactly
     # as ``coverage``/``pbo`` do so the memo composer renders them without
-    # re-parsing the artifact. ``population`` = {"cells": [{cell, selected,
+    # re-parsing the artifact. ``population`` = {"cells": [{cell, gate,
     # discovery: {triggered, priced, sim_skipped, managed_censored,
-    # managed_deferred_tranches}, oos: {...}}]} — the managed buckets are
+    # managed_deferred_tranches}, oos: {...}}]} — ``gate`` marks the
+    # GATE-CONSUMED representative cell (gate_idx; NOT the artifact cell
+    # metrics' BH-survivor "selected", which is 0 for every cell on the
+    # no-BH-survivor branch) and the managed buckets are
     # None (honestly absent) on unmanaged campaigns, never fabricated zeros.
     # ``managed_memo`` = the memo-facing echo of the artifact's managed
     # record (system, policy_sha256, reference_lots, units, censored/

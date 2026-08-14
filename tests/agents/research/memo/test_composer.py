@@ -290,7 +290,7 @@ _POPULATION = {
     "cells": [
         {
             "cell": "primary",
-            "selected": True,
+            "gate": True,
             "discovery": {
                 "triggered": 3,
                 "priced": 2,
@@ -358,7 +358,7 @@ def test_population_section_renders_dashes_for_unmanaged_buckets() -> None:
         "cells": [
             {
                 "cell": "primary",
-                "selected": True,
+                "gate": True,
                 "discovery": {
                     "triggered": 2,
                     "priced": 2,
@@ -401,6 +401,9 @@ def test_managed_disclosure_renders_the_sensitivity_sha_when_ruled() -> None:
     managed = dict(_MANAGED_MEMO, sensitivity_policy_sha256="cd" * 32)
     memo = _compose_with(replace(_campaign(), managed_memo=managed))
     assert f"Sensitivity policy (report-only): sha256 `{'cd' * 32}`" in memo
+    # Review fix (mutation Mf): the PRIMARY sha stays pinned alongside — a
+    # sha-confusion regression (sensitivity rendered as primary) must die.
+    assert f"policy sha256 `{'ab' * 32}`" in memo
 
 
 def test_unpriced_management_flag_suppressed_on_managed_memos_only() -> None:

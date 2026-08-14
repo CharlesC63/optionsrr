@@ -458,7 +458,7 @@ class TestB1ResultRecords:
         assert pop is not None
         (cell,) = pop["cells"]
         assert cell["cell"] == "primary"
-        assert cell["selected"] is True
+        assert cell["gate"] is True
         assert cell["discovery"] == {
             "triggered": 1,
             "priced": 1,
@@ -525,6 +525,8 @@ class TestB1ResultRecords:
 
     def test_grid_population_is_per_cell(self, tmp_path: Path) -> None:
         # Grid [70, 85] with score 80: cell 70 triggers, cell 85 does NOT —
+        # 'gate' = the gate-consumed representative (NOT a BH 'selected' claim;
+        # the review's semantics-collision fix — all BH fail here).
         # so the best-sampled gate representative is thr=70 (all BH fail at
         # binom 0.9) and the two cells carry DIFFERENT population lines.
         result = _make_runner(tmp_path, binom_test=lambda _k, _n, _p: 0.9).run(
@@ -533,7 +535,7 @@ class TestB1ResultRecords:
         )
         cells = result.population["cells"]
         assert [c["cell"] for c in cells] == ["thr=70", "thr=85"]
-        assert [c["selected"] for c in cells] == [True, False]
+        assert [c["gate"] for c in cells] == [True, False]
         assert cells[0]["discovery"]["triggered"] == 1
         assert cells[0]["discovery"]["priced"] == 1
         assert cells[1]["discovery"]["triggered"] == 0

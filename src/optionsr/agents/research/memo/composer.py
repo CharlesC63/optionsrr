@@ -397,7 +397,7 @@ def _population_section(campaign: CampaignResult | None) -> list[str]:
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for cell in cells:
-        label = f"{cell['cell']} (gate)" if cell.get("selected") else str(cell["cell"])
+        label = f"{cell['cell']} (gate)" if cell.get("gate") else str(cell["cell"])
         for phase in ("discovery", "oos"):
             p = cell[phase]
             lines.append(

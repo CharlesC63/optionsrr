@@ -250,6 +250,21 @@ def _memo_report(
     )
 
 
+def _managed_pricing_summary_lines(campaign: CampaignResult) -> list[str]:
+    """B1: the legacy report's managed disclosure — rendered in the
+    UNPRICED-MANAGEMENT flag's place when the campaign PRICED its management
+    (the flag would assert the opposite of the same campaign's artifact and
+    memo). Every value comes from ``campaign.managed_memo`` (D6.1)."""
+    m = campaign.managed_memo
+    assert m is not None  # caller gates on managed_memo
+    return [
+        f"> **MANAGED (R1):** the gate-read series IS the managed series — priced "
+        f"through the ruled exit policy for system `{m['system']}` "
+        f"(policy sha256 `{m['policy_sha256']}`). {m['eod_marks_disclosure']}",
+        "",
+    ]
+
+
 def _legacy_report(
     *,
     hypothesis: Hypothesis,
@@ -294,8 +309,16 @@ def _legacy_report(
         # UNPRICED-MANAGEMENT flag when the spec pre-registers stop/management
         # prose the sims never priced. [] when no prose — those reports stay
         # byte-identical. Flag-only; reject-mode is an operator option (see
-        # ``research.unpriced_management``).
-        *unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default="")),
+        # ``research.unpriced_management``). B1 review MAJOR: a MANAGED
+        # campaign PRICED its management — this durable report asserting the
+        # opposite of the same campaign's artifact and memo was a direct
+        # contradiction (the production loop wires THIS legacy path); the
+        # managed disclosure renders in the flag's place.
+        *(
+            _managed_pricing_summary_lines(campaign)
+            if campaign.managed_memo is not None
+            else unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default=""))
+        ),
     ]
 
     if campaign.status != "ok":
