@@ -393,7 +393,15 @@ def test_managed_dispatch_refuses_an_unruled_system() -> None:
     dispatcher refuses instead of dispatching a campaign doomed to
     blocked_on_engine (and never invents a policy: D6.1)."""
     mod = _load()
-    with pytest.raises(mod.BacklogDispatchError, match="exit_policies"):
+    # Verifier fix (mutation M10): pin the DISPATCHER'S OWN naming of the
+    # system. The chained {exc} interpolates the loader's KeyError, which
+    # also says "system 'raf_full'" — so the pin targets the dispatcher's
+    # distinct phrasing ("... in config/exit_policies.yaml", vs the
+    # loader's "... in policies (config/...)").
+    with pytest.raises(
+        mod.BacklogDispatchError,
+        match=r"for system 'raf_full' in config/exit_policies\.yaml",
+    ):
         mod.managed_dispatch_params(spec_for("EDGE-14-raf-full-system"))
 
 
