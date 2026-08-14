@@ -16161,3 +16161,42 @@ rendered on BOTH managed report surfaces (composer §4 AND the legacy
 report — the B1 lesson: one surface is never enough), content (a)-(e)
 per the packet with the live exhibits and the tape table, no comparator
 p. Full ceremony. Stage 2 remains blocked on ND-6..ND-12 (task #12).
+
+### SESSION-29 addendum 10 — B5 STAGE 1 built and pushed; dual review dispatched (2026-08-14 ~01:35 ET)
+
+Task #11 stage 1 is OPEN on r1/b5-stage1-null-versioning (worktree
+.claude/worktrees/r1-b5-stage1; 85ab8fb, PUSHED). Failing-first across
+four surfaces (module 7 red, runner 4, replication 4, renderers 3).
+
+THE BUILD (packet §2.1, ZERO gate change — _DRIFT_NULL stays 0.5 both
+legs): NEW binom_null.py — ONE module owns the whole surface (config
+loader fail-loud on an unpinned convention; the pooled tape-drift table
+with strict ties-are-non-wins, in-window pairs only, NAMED unloadable
+tickers, recomputable sha256 universe descriptor; the shared disclosure
+renderer BOTH report surfaces import — measured-win-rate keying, no
+LLM labels, NO strategy-vs-tape comparator p). NEW config/drift_null.yaml
+(ND-3/ND-4 values with provenance). The binom_null core block rides
+EVERY artifact + CampaignResult; reported_drift computes on MANAGED
+campaigns only (bars seam guaranteed there; unmanaged/hermetic/golden
+paths gain no bars dependency). Replication: recorded-p0 forwarding
+(signature-inspected null-aware factories; production ctor),
+non-forwardable nulls FAIL CLOSED with a NAMED note (never a silent 0.5
+replay), null fields compared BY NAME (absent ≡ v0) — the addendum-6
+confirmed major closed. Disclosure rendered in composer §4 AND the
+legacy report via the one shared renderer, managed-only.
+
+HONESTY CATCH DURING BUILD: my replication test tampered a recorded
+artifact into asymmetric per-leg p0s expecting a named COMPARISON row —
+the fail-closed gate correctly refuses to re-run that artifact at all,
+so the comparison never executes; the test was corrected to pin BOTH
+behaviors (the comparison teeth as a unit; the fail-closed path
+end-to-end). Golden artifact pin re-pinned with key-path-flattening
+additive-only proof (exactly three added paths: binom_null core).
+
+Suites: research+scripts 1395 passed (retest-queue date failure
+pre-exists); ruff clean. Trials spent: 0. CEREMONY IN FLIGHT: dual
+review (wf_5c936849 — population/spec-fidelity lens diffing the build
+deliverable-by-deliverable against the packet and the add.9 ND record,
+incl. the flagged config-pin governance-trap question + IS-null residue
+sweep; engineering lens with cross-tree byte-compat proofs and ten
+mutations); independent verifier next; merge only after both.
