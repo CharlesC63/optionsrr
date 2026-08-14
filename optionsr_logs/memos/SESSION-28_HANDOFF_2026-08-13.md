@@ -73,8 +73,18 @@ below). Journal new work as **SESSION-29 addendum 1** onward.
 
 ## IMMEDIATE FOR SESSION-29 (in order)
 
-1. **B1+B5** (task #10; before any managed verdict is READ — they do NOT
-   block dispatch): B1 = memo population lines
+1. **B1+B5 + the MANAGED-DISPATCH FLAG** (task #10; the flag BLOCKS
+   dispatch, B1/B5 block only verdict-READ). **AUDIT FINDING (this
+   handoff's own audit, four-probe verified): NO production dispatcher
+   can set params managed:true today** — the runner honors
+   params[managed]/[exit_policy] and replication rebuilds them, but
+   run_backlog_campaign, the loop, and spec_to_params carry zero managed
+   wiring. SESSION-29 builds the small dispatcher seam FIRST (a --managed
+   flag on run_backlog_campaign that sets params managed:true + the
+   exit_policy dict from exit_policies.load_exit_policy_dict(system), so
+   the prereg registers policy+hash BEFORE dispatch — the B2/R1
+   registration chain end-to-end); full ceremony, small build. THEN
+   B1+B5: B1 = memo population lines
    (triggered/priced/skipped/deferred/censored per phase per cell) + the
    MANAGED disclosure rendered into the memo (policy sha, censored/
    deferred counts, PRICED-AT-EOD-MARKS; the artifact side is complete —
@@ -168,20 +178,24 @@ list, statuses included.
 | 1 | DONE | Route day: first paper fill (D5 rung 3) — FILLED 2026-08-13 12:51:56 |
 | 2 | DONE | Feedback seed (D5 rung 5) — TCA channel live, first artifact banked |
 | 3 | pending | Portfolio layer BEFORE any second strategy (D5 rung 4) |
-| 4 | pending (unlocks on OPERATOR flips) | Managed re-runs EDGE-13/15 — **R1 IS LANDED**; dispatch waits ONLY on operator landed:true + CREDIT_HALT refuel; ruled windows (disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-12-31), $0 pattern, params managed:true + registered exit_policy, new trials n=27+, kill-criterion governs, managed FAILs BURY |
+| 4 | pending (unlocks on OPERATOR flips + the task-10 dispatch flag) | Managed re-runs EDGE-13/15 — **R1 IS LANDED**; dispatch waits on operator landed:true + CREDIT_HALT refuel AND the managed-dispatch flag (task #10 — audit finding: no dispatcher can set managed:true yet); ruled windows (disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-12-31), $0 pattern, params managed:true + registered exit_policy, new trials n=27+, kill-criterion governs, managed FAILs BURY |
 | 5 | DONE | Operator decision batch — resolved at the add.18 sitting |
 | 6 | parked | Repo reorg — after the machine question settles |
 | 7 | DONE | Migration Phase 1 (drive complete + ejected) |
 | 8 | DONE | **R1 build COMPLETE** — B4+B3+B2+core all merged (branches r1/b4-mid-fill-convention, r1/b3-persist-artifacts, r1/b2-prereg-completeness, r1/core-managed-exits — ALL PUSHED to origin, survive cutover) |
 | 9 | pending (OPERATOR) | **Exit-fill round trip** — close SPY 9/11 722/717 via the exit tier THIS WEEK (walkthrough ready; limit_price NEGATIVE; not via the 2-min shell); then flat-and-reconciled → cutover on operator word |
-| 10 | pending | **B1+B5 before any managed verdict is READ** — memo population lines + managed disclosure rendering (composer); LOCK-027 drift-null into grid selection. Do not block dispatch |
+| 10 | pending | **Managed-dispatch flag (BLOCKS dispatch; audit finding) + B1+B5 (before any managed verdict is READ)** — (a) run_backlog_campaign --managed seam setting params managed:true + registered exit_policy; (b) memo population lines + managed disclosure rendering (composer); (c) LOCK-027 drift-null into grid selection |
 
 CRITICAL PATH: B1+B5 (session) ‖ exit fill → cutover (operator) →
 operator flips landed:true + refuels → task #4 managed re-runs → E2
 before the first verdict READ → the first possible ADVANCE in the
 fund's history.
 
-**Audit note (this handoff was itself audited):** all four R1 branches
+**Audit note (this handoff was itself audited; one MATERIAL correction):**
+the original transition text implied the managed re-runs could dispatch on
+the operator flips alone — the audit's four-probe found the
+dispatcher-side managed wiring DOES NOT EXIST yet (see immediate item 1
+and tasks #4/#10, amended). Everything else verified: all four R1 branches
 verified pushed (`git ls-remote`); main == origin/main at the handoff
 commit; addenda 1–7 verified present; the task table matches the live
 tracker (10 rows); the quarantine dir verified untracked; both cwd
