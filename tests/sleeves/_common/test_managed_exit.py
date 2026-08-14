@@ -543,6 +543,137 @@ class TestFailHonestLadder:
         assert "settlement" in result.censored_reason
 
 
+# --- review round: settlement sign, gap-day GTC, warmup floor, degenerate P ---
+
+
+class TestReviewRoundFixes:
+    def test_debit_settlement_sign_matches_the_sim_convention(self) -> None:
+        # Review BLOCKING fix: buy-100C/sell-105C at debit 2.0. Deep ITM
+        # (close 110): value 5, P&L = (5-2)*100 = +300 (the old branch gave
+        # +700). OTM (close 95): P&L = -200 (the old branch gave +200).
+        from optionsr.sleeves._common.managed_exit import _intrinsic_settlement
+
+        legs = [
+            {"type": "C", "side": "buy", "strike": 100.0},
+            {"type": "C", "side": "sell", "strike": 105.0},
+        ]
+        itm = _intrinsic_settlement(legs, close=110.0, entry_net=-2.0, is_credit=False)
+        assert itm == pytest.approx(300.0)
+        otm = _intrinsic_settlement(legs, close=95.0, entry_net=-2.0, is_credit=False)
+        assert otm == pytest.approx(-200.0)
+        # Credit unchanged: short-100P/long-95P credit 1.0 at close 85 ->
+        # liability 5 -> (1.0 - 5)*100.
+        credit = _intrinsic_settlement(_pcs_legs(), close=85.0, entry_net=1.0, is_credit=True)
+        assert credit == pytest.approx(-400.0)
+
+    def test_gap_day_fills_every_resting_rung(self) -> None:
+        # GTC-faithful semantics (review-corrected registration): a single
+        # gap day through BOTH ATR rungs fills both resting orders that day.
+        warmup = [100.0 + ((-1) ** i) * 0.5 for i in range(60)]
+        post = [100.0, 100.5, 112.0, 112.5]  # one gap through +1.5x AND +2.5x
+        closes = warmup + post
+        dates = pd.bdate_range(dt.date(2023, 10, 9), periods=len(closes)).date
+        bars = pd.DataFrame(
+            {
+                "trade_date": dates,
+                "open": closes,
+                "high": [c + 1.0 for c in closes],
+                "low": [c - 1.0 for c in closes],
+                "close": closes,
+            }
+        )
+        chain = pd.DataFrame(
+            {
+                "strike": [100.0, 105.0],
+                "expirDate": [dates[-1].isoformat()] * 2,
+                "callBidPrice": [11.0, 7.0],
+                "callAskPrice": [11.2, 7.2],
+                "putBidPrice": [1.0, 2.0],
+                "putAskPrice": [1.1, 2.1],
+            }
+        )
+        result = price_managed_exits(
+            ticker="SPY",
+            entry_date=dates[59],
+            expiry=dates[-1],
+            legs=[
+                {"type": "C", "side": "buy", "strike": 100.0},
+                {"type": "C", "side": "sell", "strike": 105.0},
+            ],
+            entry_net=-2.0,
+            is_credit=False,
+            policy=ExitPolicy(
+                rules=(
+                    AtrTargetRule(atr_period=14, atr_multiple=1.5, lots=1),
+                    AtrTargetRule(atr_period=14, atr_multiple=2.5, lots=1),
+                ),
+                reference_lots=3,
+            ),
+            chain_loader=lambda _t, _d: chain,
+            underlying_bars=bars,
+            cost_model=_COSTS,
+            settlement_close=112.5,
+        )
+        gap_day_exits = [t for t in result.tranches if t.reason == "atr_target"]
+        assert len(gap_day_exits) == 2
+        assert gap_day_exits[0].exit_date == gap_day_exits[1].exit_date  # same gap day
+
+    def test_warmup_floor_censors_unseasoned_s_rules(self) -> None:
+        # Review fix: the primitives seed from bar 1 (min_periods=1) — an
+        # entry with fewer pre-entry bars than the policy's LONGEST rule
+        # period censors instead of firing off unseasoned EMA/ATR. The floor
+        # derives from the operator-set periods (21 here), no invented margin.
+        closes = [100.0] * 30  # entry at index 5 -> only 5 pre-entry bars
+        dates = pd.bdate_range(dt.date(2024, 1, 1), periods=len(closes)).date
+        bars = pd.DataFrame(
+            {
+                "trade_date": dates,
+                "open": closes,
+                "high": [c + 1.0 for c in closes],
+                "low": [c - 1.0 for c in closes],
+                "close": closes,
+            }
+        )
+        result = price_managed_exits(
+            ticker="SPY",
+            entry_date=dates[5],
+            expiry=dates[-1],
+            legs=_pcs_legs(),
+            entry_net=1.0,
+            is_credit=True,
+            policy=ExitPolicy(rules=(EmaCrossStopRule(fast_ema=8, slow_ema=21),)),
+            chain_loader=lambda _t, _d: None,
+            underlying_bars=bars,
+            cost_model=_COSTS,
+            settlement_close=100.0,
+        )
+        assert result.censored is True
+        assert "warmup floor" in result.censored_reason
+
+    def test_degenerate_max_profit_censors_instead_of_ignoring_the_stop(self) -> None:
+        # Review fix: a debit >= width makes the SIGNED P-rule (incl. a
+        # declared stop-loss) unpriceable — censor, never a silent ride to
+        # settlement past a registered stop.
+        result = price_managed_exits(
+            ticker="SPY",
+            entry_date=_ENTRY,
+            expiry=_EXPIRY,
+            legs=[
+                {"type": "C", "side": "buy", "strike": 100.0},
+                {"type": "C", "side": "sell", "strike": 105.0},
+            ],
+            entry_net=-5.0,  # debit == width -> max profit 0
+            is_credit=False,
+            policy=ExitPolicy(rules=(ProfitTargetRule(fraction=-0.5),)),
+            chain_loader=_const_chain(0.60, 0.10),
+            underlying_bars=_flat_bars_through_expiry(),
+            cost_model=_COSTS,
+            settlement_close=100.0,
+        )
+        assert result.censored is True
+        assert "max-profit basis" in result.censored_reason
+
+
 # --- accounting + disclosure ---------------------------------------------------
 
 

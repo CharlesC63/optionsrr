@@ -155,12 +155,15 @@ Rule = ProfitTargetRule | ExitAtDteRule | AtrTargetRule | EmaCrossStopRule | Ema
 class ExitPolicy:
     """An ordered set of rules with lot-denominated tranches.
 
-    ``rules`` evaluate in order each day; the first eligible rule fires its
-    tranche that day (policy order breaks same-day ties); a fired rule never
-    re-fires. ``reference_lots`` is the position size the policy prices at
-    (add.18: 3 for squeeze_ultra so the thirds ladder is literal; 1
-    otherwise). ``favorable_direction`` (+1 rise / -1 fall) orients
-    AtrTargetRule.
+    ``rules`` evaluate in order each day; EVERY rule that becomes eligible
+    on a given day fires its tranche that day, in policy order, until lots
+    exhaust — the GTC-faithful semantics (review-round correction: a gap
+    day through BOTH ATR rungs fills both resting GTC orders; the earlier
+    "first eligible rule per day" text misdescribed the code and the taught
+    ladder). A fired rule never re-fires. ``reference_lots`` is the
+    position size the policy prices at (add.18: 3 for squeeze_ultra so the
+    thirds ladder is literal; 1 otherwise). ``favorable_direction``
+    (+1 rise / -1 fall) orients AtrTargetRule.
     """
 
     rules: tuple[Rule, ...]
@@ -267,17 +270,24 @@ def _vertical_width(legs: list[dict[str, Any]]) -> float:
 def _intrinsic_settlement(
     legs: list[dict[str, Any]], *, close: float, entry_net: float, is_credit: bool
 ) -> float:
-    """$ per spread at expiry intrinsic (the sims' convention; no exit cost)."""
+    """$ per spread at expiry intrinsic (the sims' convention; no exit cost).
+
+    One formula for BOTH structures (review-round BLOCKING fix: the old
+    debit branch computed ``-liability - entry_net`` which, with entry_net
+    negative, ADDED the debit back — a max-loss expiry booked as a gain):
+    the position's expiry cash flow is ``-liability`` (sold legs owe their
+    intrinsic, bought legs pay theirs) and the entry cash flow is
+    ``entry_net`` (signed: +credit received, -debit paid), so
+    P&L = entry_net - liability for credit AND debit alike — verified
+    against both sims' own settlement arithmetic.
+    """
+    del is_credit  # one signed formula covers both structures
     liability = 0.0
     for leg in legs:
         strike = float(leg["strike"])
         intrinsic = max(strike - close, 0.0) if leg["type"] == "P" else max(close - strike, 0.0)
         liability += intrinsic if leg["side"] == "sell" else -intrinsic
-    if is_credit:
-        per_contract = entry_net - liability
-    else:
-        per_contract = -liability - entry_net  # entry_net is negative (debit paid)
-    return per_contract * CONTRACT_MULTIPLIER
+    return (entry_net - liability) * CONTRACT_MULTIPLIER
 
 
 def price_managed_exits(
@@ -298,9 +308,18 @@ def price_managed_exits(
 
     ``entry_net`` is signed per the OrderSpec convention (positive = credit
     received, negative = debit paid) per spread; ``legs`` carry
-    type ('P'/'C') / side ('sell'/'buy' AT ENTRY) / strike. ``underlying_bars``
-    must include enough pre-entry history for the policy's EMA/ATR warmup
-    (insufficient warmup censors honestly rather than firing blind).
+    type ('P'/'C') / side ('sell'/'buy' AT ENTRY) / strike.
+
+    Warmup (review-round correction — the clean-room EMA/ATR primitives
+    seed from the first bar with ``min_periods=1``, so an "undefined"
+    censor can never trigger): an S-rule policy CENSORS any entry with
+    fewer pre-entry bars than the policy's LONGEST rule period (derived
+    from the operator-set periods themselves — no invented margin). Beyond
+    that floor, indicator seasoning matches whatever span the caller
+    loads — the runner loads the campaign window, the same span the
+    system's own score EMAs see (signal-side consistency). A larger
+    pre-window margin is an operator blank (D6.1), recorded in the R1
+    journal.
     """
     bars = underlying_bars.copy()
     bars["trade_date"] = pd.to_datetime(bars["trade_date"]).dt.date
@@ -381,6 +400,47 @@ def price_managed_exits(
                     "taught ladder is unpriceable for this event"
                 )
 
+    # Warmup floor (review-round fix): the primitives seed from bar 1
+    # (min_periods=1), so a 3-bar "EMA(21)" is a defined-but-unseasoned
+    # number. An S-rule policy requires at least its LONGEST rule period of
+    # pre-entry bars — the floor derives from the operator-set periods, no
+    # invented margin (a larger margin is a recorded operator blank).
+    s_rule_periods = [
+        p
+        for rule in policy.rules
+        for p in (
+            (rule.atr_period,)
+            if isinstance(rule, AtrTargetRule)
+            else (rule.fast_ema, rule.slow_ema)
+            if isinstance(rule, EmaCrossStopRule)
+            else (rule.ema,)
+            if isinstance(rule, EmaCloseStopRule)
+            else ()
+        )
+    ]
+    if s_rule_periods and entry_idx is not None and entry_idx < max(s_rule_periods):
+        return _censored(
+            f"only {entry_idx} pre-entry bars for a policy whose longest S-rule "
+            f"period is {max(s_rule_periods)} — unseasoned EMA/ATR would fire "
+            "blind (warmup floor; the primitives seed from bar 1)"
+        )
+    if (
+        s_rule_periods
+        and entry_idx is None
+        and any(isinstance(r, EmaCrossStopRule | EmaCloseStopRule) for r in policy.rules)
+    ):
+        return _censored("entry bar absent from underlying_bars (EMA warmup floor unverifiable)")
+
+    # Review-round fix (pre-walk, so a markless hold cannot bypass it): a
+    # degenerate max-profit basis (e.g. a debit >= width) makes the SIGNED
+    # P-rule — including a declared STOP-LOSS — unpriceable; riding silently
+    # to settlement would ignore a registered stop. Censor.
+    if any(isinstance(r, ProfitTargetRule) for r in policy.rules) and max_profit_dollars <= 0:
+        return _censored(
+            f"max-profit basis {max_profit_dollars:.2f} <= 0 — the signed P-rule "
+            "(incl. any stop-loss) is unpriceable for this event"
+        )
+
     def _rule_lots(rule_lots: int | None) -> int:
         return remaining if rule_lots is None else min(rule_lots, remaining)
 
@@ -430,7 +490,9 @@ def price_managed_exits(
                 fired.add(rule_idx)
             pending = [p for p in pending if p[0] not in fired]
 
-        # 2. evaluate rules in policy order; first NEW fire per day.
+        # 2. evaluate rules in policy order; EVERY newly-eligible rule fires
+        # its tranche today (GTC-faithful: a gap day fills every resting
+        # order it gaps through), until lots exhaust.
         for rule_idx, rule in enumerate(policy.rules):
             if remaining <= 0 or rule_idx in fired or any(p[0] == rule_idx for p in pending):
                 continue
@@ -446,8 +508,6 @@ def price_managed_exits(
                     unrealized = (entry_net - close_value) * CONTRACT_MULTIPLIER
                 else:
                     unrealized = ((-close_value) - (-entry_net)) * CONTRACT_MULTIPLIER
-                if max_profit_dollars <= 0:
-                    continue
                 frac = unrealized / max_profit_dollars
                 if rule.fraction >= 0 and frac >= rule.fraction:
                     fire, reason = True, "profit_target"

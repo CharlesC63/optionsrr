@@ -382,6 +382,16 @@ def hypothesis_from_artifact(
         "universe": tuple(universe),
         "generated": bool(p.get("generated", False)),
     }
+    # R1 review-round fix: a MANAGED artifact's rerun must re-price the
+    # MANAGED expression — dropping the flag re-ran hold-to-settlement and
+    # would falsely report NOT_REPRODUCED against an honest record. The
+    # recorded policy rides too, so the B2 divergence check reconciles the
+    # rerun against the SAME policy the original priced.
+    managed_record = artifact.get("managed")
+    if managed_record is not None:
+        params["managed"] = True
+        if managed_record.get("policy") is not None:
+            params["exit_policy"] = managed_record["policy"]
     # B2 review fix: a LEGACY artifact without structure_params must OMIT the
     # pricing keys — None-setting them read as an explicit None DECLARATION,
     # which the seed reconciliation honestly rejects against a seed spec

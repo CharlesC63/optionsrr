@@ -1249,9 +1249,12 @@ class EdgeCampaignRunner:
                     ],
                 }
         # G2(a) stopfill honesty — same conditional flag as the
-        # single-threshold artifact (see _write_artifact).
+        # single-threshold artifact (see _write_artifact). R1 review-round
+        # fix: a MANAGED campaign PRICED its management — the unpriced flag
+        # would assert the opposite in the same durable artifact; the
+        # managed block IS the disclosure there.
         unpriced = unpriced_management_artifact_block(spec.stops)
-        if unpriced is not None:
+        if unpriced is not None and managed is None:
             payload["unpriced_management"] = unpriced
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return f"file://{path.resolve()}"
@@ -1441,10 +1444,20 @@ class EdgeCampaignRunner:
         censored_reasons: list[str] = []
         bars_cache: dict[tuple[str, dt.date], Any] = {}
 
+        # Review-round fix: the priced rows carry the SIGNAL date (the R9
+        # restore maps entries back for the record) while the position FILLED
+        # at the spec's entry timing — the engine's walk and its ATR anchor
+        # must start from the FILL day, exactly as _price computes it.
+        if spec.entry_timing == ENTRY_TIMING_SAME_CLOSE:
+            entry_shift = 0
+        else:
+            entry_shift = _entry_shift_days(spec.dataset)
+
         for _, row in pnl_df.iterrows():
             ticker = str(row["ticker"])
             expiry = pd.Timestamp(row["expiry"]).date()
-            entry_date = pd.Timestamp(row["trade_date"]).date()
+            signal_date = pd.Timestamp(row["trade_date"]).date()
+            entry_date = _next_weekday(signal_date, entry_shift) if entry_shift else signal_date
             legs, entry_net, is_credit = self._managed_entry(spec.structure, row)
             key = (ticker, expiry)
             if key not in bars_cache:
@@ -1467,7 +1480,14 @@ class EdgeCampaignRunner:
                     f"{ticker}@{entry_date.isoformat()}: {result.censored_reason}"
                 )
                 continue
-            per_spread = result.net_managed_total / policy.reference_lots
+            # Review-round BLOCKING fix: the engine's total nets EXIT costs
+            # only; the SIM's entry leg costs (row cost_dollars — entry-only
+            # for both wired structures, whose intrinsic-expiry settlement
+            # charges no exit transaction) must net here or every managed
+            # event is inflated by exactly the entry cost and the
+            # managed-vs-unmanaged comparison mixes cost bases.
+            entry_cost_per_spread = float(row["cost_dollars"])
+            per_spread = result.net_managed_total / policy.reference_lots - entry_cost_per_spread
             if result.remainder_lots > 0:
                 final_date, final_reason = expiry, "settlement"
             else:
@@ -1484,6 +1504,7 @@ class EdgeCampaignRunner:
                     "trade_date": entry_date.isoformat(),
                     "net_managed_per_spread": per_spread,
                     "unmanaged_net_pnl": float(row["net_pnl"]),
+                    "entry_cost_per_spread": entry_cost_per_spread,
                     "remainder_lots": result.remainder_lots,
                     "settlement_pnl_per_spread": result.settlement_pnl_per_spread,
                     "tranches": [
@@ -2465,8 +2486,11 @@ class EdgeCampaignRunner:
         # never a rejection (reject-mode is an operator option — see
         # ``research.unpriced_management``); conditional so artifacts of specs
         # without stops prose stay byte-identical.
+        # R1 review-round fix: a MANAGED campaign PRICED its management —
+        # the unpriced flag would assert the opposite in the same durable
+        # artifact; the managed block IS the disclosure there.
         unpriced = unpriced_management_artifact_block(spec.stops)
-        if unpriced is not None:
+        if unpriced is not None and managed_block is None:
             payload["unpriced_management"] = unpriced
         path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return f"file://{path.resolve()}"

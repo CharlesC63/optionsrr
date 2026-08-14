@@ -285,6 +285,105 @@ class TestSensitivityLeg:
         assert "managed_sensitivity" not in _artifact(result.artifact_uri)
 
 
+# --- review round: entry-cost basis, grid coverage, units teeth, fill anchor --
+
+
+class TestReviewRoundFixes:
+    def test_managed_series_nets_the_sims_entry_cost_basis(self, tmp_path: Path) -> None:
+        """The review's BLOCKING entry-cost finding, pinned: the managed
+        gate series must net the SIM'S entry leg costs (the engine nets exit
+        costs only), and the artifact's unmanaged reference must be the
+        actual unmanaged series — ONE cost basis across the whole record.
+        (weekly_wires always exits via T/backstop, so the identity is pinned
+        through the artifact's own recorded decomposition.)"""
+        managed = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        art = _artifact(managed.artifact_uri)
+        event = art["managed"]["discovery"]["events"][0]
+        taught_total = sum(t["pnl_per_spread"] * t["lots"] for t in event["tranches"])
+        taught_total += event["settlement_pnl_per_spread"] * event["remainder_lots"]
+        assert event["entry_cost_per_spread"] > 0  # the sim really charged entry legs
+        assert managed.net_pnls[0] == pytest.approx(
+            taught_total / 1 - event["entry_cost_per_spread"]
+        )
+        # Basis consistency: the recorded unmanaged reference IS the actual
+        # unmanaged run's series (net of the same entry costs).
+        unmanaged = _make_runner(tmp_path).run(_hyp(managed=False), regime_conditioning=False)
+        assert art["managed"]["unmanaged"]["discovery"]["net_pnls"] == pytest.approx(
+            unmanaged.net_pnls
+        )
+        assert event["unmanaged_net_pnl"] == pytest.approx(unmanaged.net_pnls[0])
+
+    def test_per_spread_units_have_numeric_teeth(self, tmp_path: Path) -> None:
+        """Kills the review's escaped M2 mutation: per_spread must equal
+        (tranche P&L + settlement x remainder) / reference_lots minus the
+        entry cost — asserted from the block's own recorded decomposition."""
+        result = _make_runner(tmp_path).run(
+            _hyp(dataset="system:squeeze_ultra"), regime_conditioning=False
+        )
+        assert result.status == "ok"
+        managed = _artifact(result.artifact_uri)["managed"]
+        assert managed["reference_lots"] == 3
+        event = managed["discovery"]["events"][0]
+        taught_total = sum(t["pnl_per_spread"] * t["lots"] for t in event["tranches"])
+        taught_total += event["settlement_pnl_per_spread"] * event["remainder_lots"]
+        expected_per_spread = taught_total / 3 - event["entry_cost_per_spread"]
+        assert event["net_managed_per_spread"] == pytest.approx(expected_per_spread)
+        assert result.net_pnls[0] == pytest.approx(expected_per_spread)
+
+    def test_exits_anchor_on_the_fill_day_not_the_signal_day(self, tmp_path: Path) -> None:
+        """Review fix: the engine walks from the FILL day (t+1), so marks
+        that would fire ON the fill day cannot exit before the day after."""
+
+        def _fire_from_fill(ticker: str, day: dt.date) -> pd.DataFrame | None:
+            if day in (_ENTRY, _FILL_DAY):
+                return _entry_chain()
+            return _exit_chain(0.04, 0.01)  # target-eligible from the first mark day
+
+        result = _make_runner(tmp_path, chain_loader=_fire_from_fill).run(
+            _hyp(), regime_conditioning=False
+        )
+        block = _artifact(result.artifact_uri)["per_trial"]["discovery"]
+        exit_day = dt.date.fromisoformat(block["exit_times"][0][:10])
+        assert exit_day > _FILL_DAY  # never on/before the fill itself
+
+    def test_managed_grid_path_covers_the_re_run_form(self, tmp_path: Path) -> None:
+        """The re-runs are GRID campaigns — pin the managed grid path:
+        per-cell B3 (per_trial == the managed series) and the
+        threshold-keyed managed cells beside grid.cells."""
+        result = _make_runner(tmp_path, binom_test=lambda _k, _n, _p: 0.9).run(
+            _hyp(extra={"trigger_threshold": None, "trigger_threshold_grid": [70.0, 75.0]}),
+            regime_conditioning=False,
+        )
+        assert result.status == "ok"
+        art = _artifact(result.artifact_uri)
+        assert len(art["grid"]["cells"]) == 2
+        managed = art["managed"]
+        assert [c["threshold"] for c in managed["cells"]] == [70.0, 75.0]
+        # The gate cell's per_trial records the managed series (B3 invariant
+        # per cell); the 75 cell has no trigger (score 80 > 70 only).
+        gate_cell = art["grid"]["cells"][0]
+        assert gate_cell["per_trial"]["discovery"]["exit_reasons"] == ["profit_target"]
+        assert "unpriced_management" not in art
+
+    def test_unpriced_block_suppressed_on_managed_artifacts_only(self, tmp_path: Path) -> None:
+        stops = {"stops": "deck: GTC buyback at 80% max profit"}
+        managed = _make_runner(tmp_path).run(_hyp(extra=stops), regime_conditioning=False)
+        assert "unpriced_management" not in _artifact(managed.artifact_uri)
+        unmanaged = _make_runner(tmp_path).run(
+            _hyp(managed=False, extra=stops), regime_conditioning=False
+        )
+        assert "unpriced_management" in _artifact(unmanaged.artifact_uri)
+
+    def test_replication_rebuild_keeps_the_managed_flag_and_policy(self, tmp_path: Path) -> None:
+        from optionsr.agents.research.replication import hypothesis_from_artifact
+
+        result = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        art = _artifact(result.artifact_uri)
+        hyp = hypothesis_from_artifact(art)
+        assert hyp.params.get("managed") is True
+        assert hyp.params.get("exit_policy") == art["managed"]["policy"]
+
+
 # --- populations --------------------------------------------------------------
 
 
