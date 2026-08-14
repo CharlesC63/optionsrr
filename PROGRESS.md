@@ -15706,3 +15706,49 @@ the F3 dry-guard TypeError fixed (two long-red tests green); cid
 unification; two cwd incidents caught with zero residue. Trials spent:
 0. The gate now has its yes-path AND the machinery to ask the managed
 question. Next session journals as SESSION-29.
+
+## SESSION-29 (2026-08-13/14) — arrival: the managed-dispatch flag (task #10a)
+
+### SESSION-29 addendum 1 — MANAGED-DISPATCH FLAG stage 1 built and pushed; dual review dispatched (2026-08-13 ~21:55 ET)
+
+Arrival per the SESSION-28 handoff AS AMENDED BY ITS AUDIT: reads done
+(CLAUDE.md order with the three staleness notes, handoff, addenda 1–7 with
+6 in full); tracker carries the 10-row task table verbatim; main verified
+== origin/main at 50d5357; quarantine dir verified untracked. Task #10(a)
+OPENED FIRST per the audit finding (no production dispatcher could set
+params managed:true).
+
+STAGE 1 (worktree .claude/worktrees/r1-dispatch, branch
+r1/managed-dispatch-flag, commit 4b72260, PUSHED — survives cutover;
+failing-first 10 red → green):
+
+- scripts/research/run_backlog_campaign.py: `--managed` (the ruled
+  EDGE-13/15 re-run form); managed_dispatch_params(spec) resolves system
+  id → ruled policy (exit_policies.load_exit_policy_dict — the runner's
+  own loader + sha256 canonicalization, zero mirrored values) → structure
+  support (_MANAGED_STRUCTURES imported from the runner), each refusal
+  fail-closed BacklogDispatchError BEFORE any prereg/activity side effect
+  (mirrors the runner's blocked_on_engine conditions — a doomed managed
+  campaign never writes a prereg); build_backlog_hypothesis gains
+  managed_policy= setting params managed:true + the exit_policy dict
+  VERBATIM (conditional — unmanaged params byte-identical);
+  _dispatch_detail extracted with the managed disclosure (system + policy
+  sha256) riding the activity-ledger row.
+- src/optionsr/agents/research/loop.py (_pre_registered_priced_object):
+  a managed hypothesis's prereg now registers the exit policy VERBATIM in
+  canonical JSON + the SAME policy_sha256 the managed artifact records —
+  prereg-hash == artifact-hash checkable end-to-end (the un-HARKable
+  anchor); managed-without-declared-policy renders an honest
+  config-resolution note (no fabricated hash, D6.1); unmanaged preregs
+  byte-identical (conditional emission).
+- Refusal fixtures are REAL edges: EDGE-02 (non-system dataset), EDGE-14
+  raf_full (runnable, no ruled policy), EDGE-15 structure-replaced.
+
+Suites: research+scripts 1358 passed; the single test_retest_queue
+failure reproduced IDENTICAL on main pre-branch (date-dependent,
+pre-existing). Ruff lint+format clean. D6.1 clean — records config
+verbatim, sets nothing. Trials spent: 0 (deterministic layer only; no
+dispatch). CEREMONY IN FLIGHT: dual adversarial review (wf_d7b2df73,
+registration/governance + engineering/test-teeth lenses, per-finding
+adversarial verification) dispatched; independent verifier next; merge
+only after both. B1 scope reconnaissance runs read-only meanwhile.
