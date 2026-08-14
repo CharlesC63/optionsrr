@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import os
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -281,3 +282,138 @@ def test_haircut_line_report_only_with_hand_computed_value() -> None:
     assert "report-only, it does NOT change the gate verdict" in memo
     # report-only: the binding verdict rendered above is unchanged (the gate's own).
     assert "**Verdict:** FAIL (advanced=False)" in memo
+
+
+# --- B1: population accounting + the managed disclosure ----------------------
+
+_POPULATION = {
+    "cells": [
+        {
+            "cell": "primary",
+            "selected": True,
+            "discovery": {
+                "triggered": 3,
+                "priced": 2,
+                "sim_skipped": {"no_chain": 1},
+                "managed_censored": 1,
+                "managed_deferred_tranches": 2,
+            },
+            "oos": {
+                "triggered": 1,
+                "priced": 1,
+                "sim_skipped": {},
+                "managed_censored": 0,
+                "managed_deferred_tranches": 0,
+            },
+        }
+    ]
+}
+
+_MANAGED_MEMO = {
+    "system": "weekly_wires",
+    "policy_sha256": "ab" * 32,
+    "reference_lots": 1,
+    "units": (
+        "net_pnl is $ PER SPREAD (net_managed_total / reference_lots) so managed "
+        "and unmanaged series share units"
+    ),
+    "eod_marks_disclosure": (
+        "PRICED-AT-EOD-MARKS: ORATS SMV marks are end-of-day; intraday touches "
+        "are invisible to this pricing."
+    ),
+    "censored": {"discovery": 1, "oos": 0},
+    "deferred_tranches": {"discovery": 2, "oos": 0},
+    "sensitivity_policy_sha256": None,
+}
+
+
+def _compose_with(campaign: CampaignResult) -> str:
+    return compose_memo(
+        hypothesis=_hyp(),
+        campaign=campaign,
+        gate=_gate(),
+        empirics=_empirics(),
+        charts=_charts(),
+        literature=_literature(),
+        critique=_critique(),
+        outcome="gate_fail",
+        correlation_id=_CID,
+        now=_NOW,
+    )
+
+
+def test_population_section_renders_per_cell_per_phase() -> None:
+    memo = _compose_with(replace(_campaign(), population=_POPULATION))
+    assert "### 5.9 Population accounting" in memo
+    # Full-line row assertions (the B2 vacuity lesson): a swapped column or a
+    # dropped bucket must fail, not just a missing number.
+    assert "| primary (gate) | discovery | 3 | 2 | 1 (no_chain: 1) | 1 | 2 |" in memo
+    assert "| primary (gate) | oos | 1 | 1 | 0 | 0 | 0 |" in memo
+    # The honesty legend states what "priced" is and where censored events go.
+    assert "priced = the gate-consumed series" in memo
+
+
+def test_population_section_renders_dashes_for_unmanaged_buckets() -> None:
+    pop = {
+        "cells": [
+            {
+                "cell": "primary",
+                "selected": True,
+                "discovery": {
+                    "triggered": 2,
+                    "priced": 2,
+                    "sim_skipped": {},
+                    "managed_censored": None,
+                    "managed_deferred_tranches": None,
+                },
+                "oos": {
+                    "triggered": 0,
+                    "priced": 0,
+                    "sim_skipped": {},
+                    "managed_censored": None,
+                    "managed_deferred_tranches": None,
+                },
+            }
+        ]
+    }
+    memo = _compose_with(replace(_campaign(), population=pop))
+    # Managed buckets HONESTLY absent (unmanaged campaign): dashes, not zeros.
+    assert "| primary (gate) | discovery | 2 | 2 | 0 | — | — |" in memo
+
+
+def test_managed_disclosure_renders_in_the_gate_section() -> None:
+    memo = _compose_with(replace(_campaign(), managed_memo=_MANAGED_MEMO))
+    assert "**Managed exit pricing (R1):**" in memo
+    assert "weekly_wires" in memo
+    assert f"policy sha256 `{'ab' * 32}`" in memo
+    assert "censored: discovery 1 / OOS 0" in memo
+    assert "deferred tranches: discovery 2 / OOS 0" in memo
+    assert "PRICED-AT-EOD-MARKS" in memo
+    assert "Sensitivity policy (report-only): none ruled" in memo
+    # The disclosure must sit INSIDE section 4 (where the verdict is read),
+    # before section 5 begins.
+    gate_idx = memo.index("## 4. Deterministic gate")
+    emp_idx = memo.index("## 5. Empirical analysis")
+    assert gate_idx < memo.index("**Managed exit pricing (R1):**") < emp_idx
+
+
+def test_managed_disclosure_renders_the_sensitivity_sha_when_ruled() -> None:
+    managed = dict(_MANAGED_MEMO, sensitivity_policy_sha256="cd" * 32)
+    memo = _compose_with(replace(_campaign(), managed_memo=managed))
+    assert f"Sensitivity policy (report-only): sha256 `{'cd' * 32}`" in memo
+
+
+def test_unpriced_management_flag_suppressed_on_managed_memos_only() -> None:
+    # The fixture hypothesis carries stops prose, so the unmanaged memo
+    # renders the UNPRICED-MANAGEMENT flag (the pre-B1 behavior, pinned by
+    # the snapshot). A campaign that PRICED its management must NOT carry a
+    # block asserting the opposite — the memo twin of the artifact-side fix.
+    assert "UNPRICED-MANAGEMENT" in _compose()
+    managed_memo = _compose_with(replace(_campaign(), managed_memo=_MANAGED_MEMO))
+    assert "UNPRICED-MANAGEMENT" not in managed_memo
+
+
+def test_unmanaged_memo_carries_no_new_sections() -> None:
+    memo = _compose()
+    assert "### 5.9 Population accounting" not in memo
+    assert "Managed exit pricing" not in memo

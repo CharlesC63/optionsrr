@@ -152,6 +152,83 @@ class StopsPreregDivergenceError(ValueError):
 # this set is part of transcribing a new system's ruled policy.
 _MANAGED_STRUCTURES = frozenset({"put_credit_vertical", "debit_vertical"})
 
+# R1 units disclosure — ONE string for the single-path block, the grid echo,
+# and the B1 managed memo record (drift here would let two surfaces describe
+# the same series differently).
+_MANAGED_UNITS_NOTE = (
+    "net_pnl is $ PER SPREAD (net_managed_total / reference_lots) "
+    "so managed and unmanaged series share units; the taught "
+    "position P&L is per-spread x reference_lots"
+)
+
+
+def _deferred_tranche_count(leg_block: dict[str, Any] | None) -> int:
+    """Tranches whose exit DEFERRED to a later marked day (deferral_days > 0)
+    across one managed leg block's events — the aggregate the B1 population
+    lines report (the per-tranche detail stays in the artifact)."""
+    if not leg_block:
+        return 0
+    return sum(
+        1
+        for event in leg_block.get("events") or []
+        for tranche in event.get("tranches") or []
+        if float(tranche.get("deferral_days") or 0) > 0
+    )
+
+
+def _phase_population(
+    *,
+    triggered: int,
+    priced: int,
+    sim_skipped: dict[str, int],
+    managed_leg: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """One phase's population line (B1). ``priced`` is the GATE-CONSUMED
+    series length (managed campaigns exclude censored events from it); the
+    managed buckets are None — honestly absent — when no managed path was
+    priced, never fabricated zeros."""
+    return {
+        "triggered": int(triggered),
+        "priced": int(priced),
+        "sim_skipped": dict(sim_skipped),
+        "managed_censored": (
+            None if managed_leg is None else int(managed_leg.get("censored_count") or 0)
+        ),
+        "managed_deferred_tranches": (
+            None if managed_leg is None else _deferred_tranche_count(managed_leg)
+        ),
+    }
+
+
+def _managed_memo_record(
+    *,
+    system: str,
+    policy_sha256: str,
+    reference_lots: int,
+    eod_marks_disclosure: str,
+    discovery_leg: dict[str, Any] | None,
+    oos_leg: dict[str, Any] | None,
+    sensitivity_policy_sha256: str | None,
+) -> dict[str, Any]:
+    """The memo-facing echo of the managed record (B1) — counts describe the
+    GATE-CONSUMED series' legs (for a grid, the gate cell's)."""
+    return {
+        "system": system,
+        "policy_sha256": policy_sha256,
+        "reference_lots": int(reference_lots),
+        "units": _MANAGED_UNITS_NOTE,
+        "eod_marks_disclosure": eod_marks_disclosure,
+        "censored": {
+            "discovery": int((discovery_leg or {}).get("censored_count") or 0),
+            "oos": int((oos_leg or {}).get("censored_count") or 0),
+        },
+        "deferred_tranches": {
+            "discovery": _deferred_tranche_count(discovery_leg),
+            "oos": _deferred_tranche_count(oos_leg),
+        },
+        "sensitivity_policy_sha256": sensitivity_policy_sha256,
+    }
+
 
 @dataclasses.dataclass(frozen=True)
 class _ManagedBundle:
@@ -682,11 +759,7 @@ class EdgeCampaignRunner:
                 "policy": managed.policy_dict,
                 "policy_sha256": managed.policy_sha256,
                 "reference_lots": managed.policy.reference_lots,
-                "units": (
-                    "net_pnl is $ PER SPREAD (net_managed_total / reference_lots) "
-                    "so managed and unmanaged series share units; the taught "
-                    "position P&L is per-spread x reference_lots"
-                ),
+                "units": _MANAGED_UNITS_NOTE,
                 "discovery": disc_block,
                 "oos": oos_block,
                 "unmanaged": unmanaged_ref,
@@ -752,6 +825,47 @@ class EdgeCampaignRunner:
             managed_sensitivity_block=managed_sensitivity_block,
         )
 
+        # B1: population accounting + the managed memo echo ride the RESULT
+        # (report-only, coverage/pbo pattern) so the memo composer renders
+        # them without re-parsing the artifact. ``priced`` is the length of
+        # the GATE-CONSUMED series built above (managed campaigns already
+        # excluded censored events from it).
+        population = {
+            "cells": [
+                {
+                    "cell": "primary",
+                    "selected": True,
+                    "discovery": _phase_population(
+                        triggered=len(disc),
+                        priced=len(net_pnls),
+                        sim_skipped=sim_skips["discovery"],
+                        managed_leg=None if managed_block is None else managed_block["discovery"],
+                    ),
+                    "oos": _phase_population(
+                        triggered=len(oos),
+                        priced=len(oos_net),
+                        sim_skipped=sim_skips["oos"],
+                        managed_leg=None if managed_block is None else managed_block["oos"],
+                    ),
+                }
+            ]
+        }
+        managed_memo = None
+        if managed_block is not None:
+            managed_memo = _managed_memo_record(
+                system=managed_block["system"],
+                policy_sha256=managed_block["policy_sha256"],
+                reference_lots=managed_block["reference_lots"],
+                eod_marks_disclosure=managed_block["eod_marks_disclosure"],
+                discovery_leg=managed_block["discovery"],
+                oos_leg=managed_block["oos"],
+                sensitivity_policy_sha256=(
+                    None
+                    if managed_sensitivity_block is None
+                    else managed_sensitivity_block["policy_sha256"]
+                ),
+            )
+
         return CampaignResult(
             hypothesis_id=hypothesis.hypothesis_id,
             sleeve_id=hypothesis.sleeve_id,
@@ -767,6 +881,8 @@ class EdgeCampaignRunner:
             cells=cells,
             status="ok",
             coverage=coverage,
+            population=population,
+            managed_memo=managed_memo,
             # B3: per-event labels + the OOS edge series ride the result so the
             # memo layer (empirics per-ticker split) reads them without
             # re-parsing the artifact.
@@ -1069,6 +1185,49 @@ class EdgeCampaignRunner:
             managed=managed,
         )
 
+        # B1: per-cell population accounting + the managed memo echo (the
+        # counts are the GATE cell's — the series the gate consumed; the
+        # per-cell table carries the rest).
+        population = {
+            "cells": [
+                {
+                    "cell": f"thr={row['threshold']:g}",
+                    "selected": i == gate_idx,
+                    "discovery": _phase_population(
+                        triggered=int(row["n_triggers_discovery"]),
+                        priced=len(row["net_pnls"]),
+                        sim_skipped=row["sim_skips_discovery"],
+                        managed_leg=(
+                            None
+                            if managed is None
+                            else (row.get("managed_block") or {}).get("discovery")
+                        ),
+                    ),
+                    "oos": _phase_population(
+                        triggered=int(row["n_triggers_oos"]),
+                        priced=len(row["oos_net"]),
+                        sim_skipped=row["sim_skips_oos"],
+                        managed_leg=(
+                            None if managed is None else (row.get("managed_block") or {}).get("oos")
+                        ),
+                    ),
+                }
+                for i, row in enumerate(cell_rows)
+            ]
+        }
+        managed_memo = None
+        if managed is not None:
+            gate_managed = gate_row.get("managed_block") or {}
+            managed_memo = _managed_memo_record(
+                system=managed.system,
+                policy_sha256=managed.policy_sha256,
+                reference_lots=managed.policy.reference_lots,
+                eod_marks_disclosure=managed.eod_disclosure,
+                discovery_leg=gate_managed.get("discovery"),
+                oos_leg=gate_managed.get("oos"),
+                sensitivity_policy_sha256=managed.sensitivity_sha256,
+            )
+
         return CampaignResult(
             hypothesis_id=hypothesis.hypothesis_id,
             sleeve_id=hypothesis.sleeve_id,
@@ -1084,6 +1243,8 @@ class EdgeCampaignRunner:
             cells=cells,
             status="ok",
             coverage=coverage,
+            population=population,
+            managed_memo=managed_memo,
             # B3: the gate cell's per-event labels + OOS edges ride the result
             # (same cell whose series feed the gate above).
             event_tickers=gate_row["tickers"],
@@ -1226,11 +1387,7 @@ class EdgeCampaignRunner:
                 "policy": managed.policy_dict,
                 "policy_sha256": managed.policy_sha256,
                 "reference_lots": managed.policy.reference_lots,
-                "units": (
-                    "net_pnl is $ PER SPREAD (net_managed_total / reference_lots) "
-                    "so managed and unmanaged series share units; the taught "
-                    "position P&L is per-spread x reference_lots"
-                ),
+                "units": _MANAGED_UNITS_NOTE,
                 "eod_marks_disclosure": managed.eod_disclosure,
                 "cells": [
                     {"threshold": row["threshold"], **(row.get("managed_block") or {})}

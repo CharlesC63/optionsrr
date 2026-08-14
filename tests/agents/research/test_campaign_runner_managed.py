@@ -443,3 +443,115 @@ class TestManagedPopulations:
         managed = _artifact(result.artifact_uri)["managed"]
         assert managed["discovery"]["censored_count"] == 1
         assert "unmarked" in managed["discovery"]["censored_reasons"][0]
+
+
+# --- B1: population + managed-memo records ride the RESULT (memo substrate) ---
+
+
+class TestB1ResultRecords:
+    def test_population_rides_the_single_result(self, tmp_path: Path) -> None:
+        """B1 substrate: the runner attaches per-cell/per-phase population
+        accounting to the RESULT (triggered/priced/sim-skipped/censored/
+        deferred) so the memo renders it without re-parsing the artifact."""
+        result = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        pop = result.population
+        assert pop is not None
+        (cell,) = pop["cells"]
+        assert cell["cell"] == "primary"
+        assert cell["selected"] is True
+        assert cell["discovery"] == {
+            "triggered": 1,
+            "priced": 1,
+            "sim_skipped": {},
+            "managed_censored": 0,
+            "managed_deferred_tranches": 0,
+        }
+        assert cell["oos"] == {
+            "triggered": 0,
+            "priced": 0,
+            "sim_skipped": {},
+            "managed_censored": 0,
+            "managed_deferred_tranches": 0,
+        }
+
+    def test_population_counts_the_censored_event(self, tmp_path: Path) -> None:
+        def _entry_only_chain(ticker: str, day: dt.date) -> pd.DataFrame | None:
+            return _entry_chain() if day in (_ENTRY, _FILL_DAY) else None
+
+        result = _make_runner(tmp_path, chain_loader=_entry_only_chain).run(
+            _hyp(), regime_conditioning=False
+        )
+        (cell,) = result.population["cells"]
+        # The censored event left the gate series (priced 0) and is COUNTED —
+        # the population line is where the shrinkage becomes visible.
+        assert cell["discovery"]["triggered"] == 1
+        assert cell["discovery"]["priced"] == 0
+        assert cell["discovery"]["managed_censored"] == 1
+
+    def test_unmanaged_population_carries_no_managed_counts(self, tmp_path: Path) -> None:
+        """Unmanaged campaigns get population lines too — with the managed
+        buckets HONESTLY absent (None), never fabricated zeros."""
+        result = _make_runner(tmp_path).run(_hyp(managed=False), regime_conditioning=False)
+        assert result.managed_memo is None
+        (cell,) = result.population["cells"]
+        assert cell["discovery"]["triggered"] == 1
+        assert cell["discovery"]["priced"] == 1
+        assert cell["discovery"]["managed_censored"] is None
+        assert cell["discovery"]["managed_deferred_tranches"] is None
+
+    def test_managed_memo_rides_the_result(self, tmp_path: Path) -> None:
+        result = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        art = _artifact(result.artifact_uri)
+        memo = result.managed_memo
+        assert memo is not None
+        assert memo["system"] == "weekly_wires"
+        assert memo["policy_sha256"] == art["managed"]["policy_sha256"]
+        assert memo["reference_lots"] == 1
+        assert memo["censored"] == {"discovery": 0, "oos": 0}
+        assert memo["deferred_tranches"] == {"discovery": 0, "oos": 0}
+        assert "PRICED-AT-EOD-MARKS" in memo["eod_marks_disclosure"]
+        assert "PER SPREAD" in memo["units"]
+        assert memo["sensitivity_policy_sha256"] is None  # weekly_wires: none ruled
+
+    def test_managed_memo_records_the_sensitivity_sha(self, tmp_path: Path) -> None:
+        result = _make_runner(tmp_path).run(
+            _hyp(dataset="system:squeeze_ultra", extra=None), regime_conditioning=False
+        )
+        art = _artifact(result.artifact_uri)
+        assert (
+            result.managed_memo["sensitivity_policy_sha256"]
+            == (art["managed_sensitivity"]["policy_sha256"])
+        )
+
+    def test_grid_population_is_per_cell(self, tmp_path: Path) -> None:
+        # Grid [70, 85] with score 80: cell 70 triggers, cell 85 does NOT —
+        # so the best-sampled gate representative is thr=70 (all BH fail at
+        # binom 0.9) and the two cells carry DIFFERENT population lines.
+        result = _make_runner(tmp_path, binom_test=lambda _k, _n, _p: 0.9).run(
+            _hyp(extra={"trigger_threshold": None, "trigger_threshold_grid": [70.0, 85.0]}),
+            regime_conditioning=False,
+        )
+        cells = result.population["cells"]
+        assert [c["cell"] for c in cells] == ["thr=70", "thr=85"]
+        assert [c["selected"] for c in cells] == [True, False]
+        assert cells[0]["discovery"]["triggered"] == 1
+        assert cells[0]["discovery"]["priced"] == 1
+        assert cells[1]["discovery"]["triggered"] == 0
+        assert cells[1]["discovery"]["priced"] == 0
+        # The managed memo's counts are the GATE (selected) cell's.
+        assert result.managed_memo is not None
+        assert result.managed_memo["censored"] == {"discovery": 0, "oos": 0}
+
+    def test_deferred_tranche_count_helper(self) -> None:
+        from optionsr.agents.research.campaign_runner import _deferred_tranche_count
+
+        block = {
+            "events": [
+                {"tranches": [{"deferral_days": 0}, {"deferral_days": 3}]},
+                {"tranches": [{"deferral_days": 1}]},
+                {"tranches": []},
+            ]
+        }
+        assert _deferred_tranche_count(block) == 2
+        assert _deferred_tranche_count(None) == 0
+        assert _deferred_tranche_count({"events": []}) == 0

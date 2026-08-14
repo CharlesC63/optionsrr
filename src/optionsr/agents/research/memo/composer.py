@@ -135,11 +135,12 @@ def compose_memo(
     out += _executive_summary(hypothesis, gate, empirics, outcome)
     out += _mechanism(hypothesis)
     out += _literature(literature)
-    out += _edge_spec(hypothesis)
+    out += _edge_spec(hypothesis, campaign)
     out += _gate_section(campaign, gate)
     out += _empirics_section(empirics, charts, correlation_id, campaign=campaign)
     out += _spread_stress_section(spread_stress)
     out += _transport_section(transport)
+    out += _population_section(campaign)
     out += _bootstrap_section(empirics)
     out += _cemetery_section(empirics)
     out += _board_section(critique)
@@ -224,7 +225,13 @@ def _literature(literature: LiteratureNote | None) -> list[str]:
     return lines
 
 
-def _edge_spec(hypothesis: Hypothesis) -> list[str]:
+def _edge_spec(hypothesis: Hypothesis, campaign: CampaignResult | None) -> list[str]:
+    # B1 (the memo twin of the artifact-side R1 fix, campaign_runner
+    # _write_artifact): a MANAGED campaign PRICED its management — the
+    # UNPRICED-MANAGEMENT flag would assert the opposite in the same memo;
+    # the §4 managed disclosure IS the honesty block there. Unmanaged memos
+    # keep the flag byte-identically (snapshot-pinned).
+    priced_management = campaign is not None and campaign.managed_memo is not None
     return [
         "## 3. Edge spec",
         "",
@@ -240,7 +247,11 @@ def _edge_spec(hypothesis: Hypothesis) -> list[str]:
         # UNPRICED-MANAGEMENT flag when the spec pre-registers stop/management
         # prose the sims never priced. [] when no prose. Flag-only; reject-mode
         # is an operator option (see ``research.unpriced_management``).
-        *unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default="")),
+        *(
+            []
+            if priced_management
+            else unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default=""))
+        ),
     ]
 
 
@@ -310,8 +321,90 @@ def _gate_section(campaign: CampaignResult | None, gate: GateOutcome | None) -> 
         f"_{SIGMA_SR_BASIS_NOTE}_",
     ]
     lines += _haircut_line(campaign)
+    lines += _managed_pricing_lines(campaign)
     if gate.reason:
         lines.append(f"Gate note: {gate.reason}")
+    lines.append("")
+    return lines
+
+
+def _managed_pricing_lines(campaign: CampaignResult | None) -> list[str]:
+    """B1: the managed-pricing disclosure, rendered INSIDE §4 where the
+    verdict is read (the gate series IS the managed series on a managed
+    campaign — R1). Splices ``[]`` when the campaign carries no managed
+    record, so unmanaged memos stay byte-identical. Every value comes from
+    ``campaign.managed_memo`` (the runner's echo of the artifact record) —
+    this function records, it sets nothing (D6.1)."""
+    if campaign is None or campaign.managed_memo is None:
+        return []
+    m = campaign.managed_memo
+    censored = m["censored"]
+    deferred = m["deferred_tranches"]
+    sens = m.get("sensitivity_policy_sha256")
+    sens_line = (
+        f"Sensitivity policy (report-only): sha256 `{sens}` — priced in the same "
+        "campaign, never gate-read, no extra trial."
+        if sens
+        else "Sensitivity policy (report-only): none ruled for this system."
+    )
+    return [
+        "",
+        f"**Managed exit pricing (R1):** the gate series IS the managed series — "
+        f"priced through the ruled exit policy for system `{m['system']}` "
+        f"(policy sha256 `{m['policy_sha256']}`; reference size {m['reference_lots']} lot(s)); "
+        f"censored: discovery {censored['discovery']} / OOS {censored['oos']}; "
+        f"deferred tranches: discovery {deferred['discovery']} / OOS {deferred['oos']} "
+        f"(counts describe the gate-consumed series). {m['units']}.",
+        "",
+        f"> {m['eod_marks_disclosure']}",
+        "",
+        sens_line,
+    ]
+
+
+def _skips_cell(skips: dict[str, int]) -> str:
+    """Render one sim-skip taxonomy cell: total + reason breakdown."""
+    total = sum(int(v) for v in skips.values())
+    if not total:
+        return "0"
+    detail = ", ".join(f"{k}: {v}" for k, v in sorted(skips.items()))
+    return f"{total} ({detail})"
+
+
+def _dash_if_absent(value: object) -> str:
+    return "—" if value is None else str(value)
+
+
+def _population_section(campaign: CampaignResult | None) -> list[str]:
+    """B1: population accounting per cell per phase (### 5.9). Splices ``[]``
+    when the campaign carries no population record (hermetic fixtures,
+    pre-B1 results) — existing memos stay byte-identical. Report-only."""
+    if campaign is None or campaign.population is None:
+        return []
+    cells = campaign.population.get("cells") or []
+    if not cells:
+        return []
+    lines = [
+        "### 5.9 Population accounting",
+        "",
+        "_Population honesty: triggered = signal rows entering pricing; "
+        "priced = the gate-consumed series (managed campaigns EXCLUDE censored "
+        "events from it); sim-skipped = the simulator skip taxonomy; the "
+        "managed buckets render — (absent) when no managed path was priced. "
+        "The (gate) cell is the one whose series the gate consumed._",
+        "",
+        "| cell | phase | triggered | priced | sim-skipped | managed-censored | deferred tranches |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for cell in cells:
+        label = f"{cell['cell']} (gate)" if cell.get("selected") else str(cell["cell"])
+        for phase in ("discovery", "oos"):
+            p = cell[phase]
+            lines.append(
+                f"| {label} | {phase} | {p['triggered']} | {p['priced']} | "
+                f"{_skips_cell(p['sim_skipped'])} | {_dash_if_absent(p['managed_censored'])} | "
+                f"{_dash_if_absent(p['managed_deferred_tranches'])} |"
+            )
     lines.append("")
     return lines
 

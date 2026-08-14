@@ -148,6 +148,22 @@ class CampaignResult:
     # and which of the two was used is published on every verdict
     # (``h_max_declared``).
     h_max: int | None = None
+    # B1 (R1 follow-through; SESSION-28 handoff): REPORT-ONLY population
+    # accounting + the managed-pricing disclosure, riding the result exactly
+    # as ``coverage``/``pbo`` do so the memo composer renders them without
+    # re-parsing the artifact. ``population`` = {"cells": [{cell, selected,
+    # discovery: {triggered, priced, sim_skipped, managed_censored,
+    # managed_deferred_tranches}, oos: {...}}]} — the managed buckets are
+    # None (honestly absent) on unmanaged campaigns, never fabricated zeros.
+    # ``managed_memo`` = the memo-facing echo of the artifact's managed
+    # record (system, policy_sha256, reference_lots, units, censored/
+    # deferred counts, PRICED-AT-EOD-MARKS, sensitivity sha). Neither feeds
+    # evaluate_gate or any verdict; None (hermetic fixtures, blocked
+    # results, pre-B1 constructors) -> the memo is byte-identical (the
+    # golden result pin never serializes these fields, same as ``coverage``
+    # / ``generated`` / ``pbo``).
+    population: dict[str, object] | None = None
+    managed_memo: dict[str, object] | None = None
 
     @property
     def oos_net_unmanaged(self) -> list[float]:
