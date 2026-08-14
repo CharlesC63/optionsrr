@@ -15926,3 +15926,85 @@ pre-exists); ruff touched-files clean, repo finding-count parity
 whether the OOS-leg interpretation of the ratified one-line B5 is
 defensible or an under-review overreach, + engineering/test-teeth lens;
 per-finding adversarial verification); independent verifier after.
+
+### SESSION-29 addendum 6 — B5 ABANDONED PRE-MERGE: the dual review caught a wrong-population design (TWO BLOCKING); B5 returns to STAGED, operator ruling required (2026-08-14 ~01:15 ET)
+
+**THE CEREMONY DID EXACTLY WHAT IT EXISTS FOR — before the merge.** The
+B5 build journaled in addendum 5 (branch r1/b5-drift-null, ab48234) is
+ABANDONED on its branch: the dual review (wf_f1657486) returned FIX x2
+with TWO BLOCKING + three major + three minor findings, every one
+independently probe-confirmed by the adversarial verification stage.
+Main was NEVER touched by B5 (verified: zero B5 symbols on main; main ==
+origin/main). The branch stays pushed, unmerged, as the review's
+evidence. Addendum 5's claims about the build stand as the record of
+what was believed at the time; THIS addendum is the correction.
+
+THE BLOCKINGS (this project's cardinal failure mode — correct
+arithmetic, unchecked population — caught in MY OWN build):
+
+1. WRONG POPULATION + WRONG TARGET (statistics/governance lens,
+   verifier-confirmed): LOCK-027 §1(a) defines the drift null as the
+   UNCONDITIONAL P(fwd_return>0) of the TAPE over the same (frame,
+   window, hold) population — "did the trigger beat doing nothing". I
+   fed gates.drift_null_prob the strategy's own CONDITIONAL IS net-P&L
+   series — a different population. The falsification_audit source I
+   "copied verbatim" is a PLACEBO HARNESS whose candidates are raw tape
+   series (there, IS win rate == unconditional drift — the
+   identification is harmless by construction; in production it is
+   false). AND the ratified sentence's target — the BH-selection leg's
+   anti-conservative 0.5 (the very defect LOCK-027 names; my own
+   addendum-4 journal cited campaign_runner.py:79/989-1018, the
+   SELECTION seam) — was left untouched. The D6.1 "zero new numbers"
+   defense covered the copied clip constants, not the null-POPULATION
+   choice, which is the operator's.
+2. STATISTICAL INVERSION (verifier Monte Carlo): testing OOS wins
+   'greater' against the IS win-rate point estimate makes a TRUE edge
+   that replicates its discovery rate exactly score binom_p ≈ 0.5 →
+   crit_binom False → delta-1 FAIL → cemetery burial. 20,000-rep MC
+   (true p=0.60, n_IS=300, n_OOS=100): confirmation power collapses to
+   0.068 ≈ alpha. My EDGE-13 "improvement" in the before/after was an
+   anti-conservative pass direction the substituted null created
+   (probe: a strategy WORSE than doing nothing passing at p=0.0064).
+
+Confirmed majors (recorded for the redraft): no IS-sample-size floor
+(tiny-n null degenerates to the clip boundary); replication has no
+null-versioning (_compare_grid_cells asserts binom_p_oos equality at
+1e-6 — every pre-B5 artifact would fail replay validation); the grid
+OOS wiring had zero mutation teeth. Minors: the empty-IS 0.5 fallback's
+memo line misstates its population; _DRIFT_NULL stays a code literal
+(LOCK-027 §7 single-source-gate candidate); NaN counted as loss in n
+but excluded from the null's population.
+
+DISPOSITION (redraft, no partial patches): the branch never merges; the
+worktree is removed; B5's state on main is EXACTLY the pre-B5 staged
+seam (the injectable null + the staged docstring). Task #10(c) is
+re-dispositioned BLOCKED-ON-OPERATOR-VALUES.
+
+OPERATOR DECISION PACKET — B5 ruling (what the ratified sentence needs
+before it can be built; derivations are the review's own probes):
+(a) the null POPULATION per LOCK-027 §1(a) — unconditional underlying
+    forward returns for the campaign's (frame=universe tickers,
+    window=discovery/OOS respectively, hold=?) — the HOLD horizon is
+    your value (candidates: pre-registered h_max; the structure's
+    target DTE; the Stage-A screen's own hold);
+(b) the DIRECTION MAPPING for premium structures — the binomial counts
+    P&L wins while the tape null counts up-moves; coherent only for
+    direction-matched structures (weekly_wires/squeeze are bullish;
+    condors are not) — rule the mapping or scope B5 to directional
+    structures;
+(c) WHICH LEG(S): the ratified text names grid SELECTION
+    (binom_p_discovery / BH); whether the delta-1 OOS leg also moves —
+    and against WHICH window's tape — is yours (the review's MC shows
+    the IS-win-rate variant is wrong for the OOS leg REGARDLESS);
+(d) the small-n floor for any derived null, and replication
+    null-versioning, ride whichever ruling lands.
+Until ruled: the delta-1 and selection binomials keep the existing
+0.5 null — anti-conservative in drifting tapes (LOCK-027's own words),
+which the review re-demonstrated on the live artifacts; the memo/
+artifact continue to carry no null disclosure (pre-B5 state).
+
+Trials spent: 0. Suites on main: untouched (no B5 code). The
+before/after measurement in addendum 5 remains valid AS DATA about the
+null mechanisms on the live artifacts; its "both directions move as
+LOCK-027 predicts" FRAMING is retracted — the EDGE-13 direction was the
+inversion, not a fix.
