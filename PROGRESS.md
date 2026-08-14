@@ -15843,3 +15843,45 @@ review (wf_86846dc4 — population-honesty + engineering/test-teeth lenses,
 per-finding adversarial verification); independent verifier next; B5
 opens only after B1 merges (same campaign_runner.py surface, sequential
 by design).
+
+### SESSION-29 addendum 4 — B1 MERGED: the memo now shows its populations and its managed pricing (2026-08-13 ~23:40 ET)
+
+**TASK #10(b) COMPLETE.** B1 is ON MAIN at 80fa8f3 (FF-merge of
+r1/b1-memo-populations after rebase, 3 commits, branch pushed). The memo
+renders ### 5.9 Population accounting (per cell per phase: triggered /
+priced / sim-skipped / managed-censored / deferred-tranches, with the
+population-honesty legend and the (gate) cell marked) and the §4 managed
+disclosure (policy sha, reference lots, censored/deferred counts labeled
+as gate-series counts, PRICED-AT-EOD-MARKS verbatim, units, the
+sensitivity report-only line) — riding CampaignResult as two additive
+report-only fields (coverage/pbo pattern), populated by both runner
+paths.
+
+THE CEREMONY'S CATCHES (every round again): DUAL REVIEW (wf_86846dc4,
+FIX x2): one MAJOR both lenses converged on — reports.py _legacy_report
+(the path the PRODUCTION loop actually wires; run_loop_cycle passes no
+memo inputs) rendered UNPRICED-MANAGEMENT unconditionally, so a managed
+re-run's durable edge report would assert "hold-to-settlement
+(unmanaged)" against its own artifact and memo; fixed with the
+suppression predicate + a MANAGED (R1) disclosure line in the flag's
+place. Plus: the population 'selected' key semantically collided with
+the artifact's BH-'selected' (they DISAGREE on the no-BH-survivor
+branch) — renamed 'gate' with semantics documented; and mutation Mf
+(sensitivity-sha-as-primary) had no pin — pinned, kill re-injected.
+INDEPENDENT VERIFIER (wf_175d2181): population-truth CLEAN (8 probes —
+skip-taxonomy identity, OOS censoring end-to-end, deferral counted as
+TRANCHES not days, both grid gate branches); byte-compat CLEAN (six
+scenarios byte-identical across trees incl. managed artifacts and
+gate-input identity; blocked runs safe on population=None); mutation
+battery 9 killed / 1 equivalent / THREE SURVIVED — M5b (phase swap
+invisible to symmetric fixtures), M5a (sensitivity-blocks-as-primary
+invisible when counts coincide), M6 (5.9 row order unpinned). All three
+closed: an asymmetric OOS-only-censor fixture, an object-identity pin
+(the memo record's legs must BE the primary-policy block objects), and
+a row-order pin — every kill proven by re-injection.
+
+Suites: research+scripts 1377 passed (the retest-queue date failure
+pre-exists); post-merge main smoke 100; ruff clean. Trials spent: 0.
+NEXT: B5 (LOCK-027 drift-aware null into grid _binom_p) from updated
+main — the last #10 item; then the session-side critical path is clear
+for the operator's flips.
