@@ -181,7 +181,11 @@ class ExitTranche:
     exit_value: float  # net per-spread close value at the B4 mids (cost to close for credit)
     exit_cost: float  # CostModel legs cost per spread at the exit snapshot
     pnl_per_spread: float  # realized $ per spread for this tranche (incl. exit cost)
-    deferral_days: int  # marked-day deferrals between fire and price (ladder §2.3(b))
+    # CALENDAR days between the rule's fire date and the marked day that
+    # priced it (0 = priced on the fire day; a Friday fire priced Monday
+    # records 3). Population note per the verifier: calendar days, NOT a
+    # count of marked-day deferrals. Disclosure-only (ladder §2.3(b)).
+    deferral_days: int
 
 
 @dataclass(frozen=True)

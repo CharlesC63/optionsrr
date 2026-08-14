@@ -346,6 +346,44 @@ class TestReviewRoundFixes:
         exit_day = dt.date.fromisoformat(block["exit_times"][0][:10])
         assert exit_day > _FILL_DAY  # never on/before the fill itself
 
+    def test_atr_anchor_uses_the_fill_day_close(self, tmp_path: Path) -> None:
+        """Verifier-round teeth (the exit-day pin alone couldn't catch a
+        signal-day revert): a differential fixture where the SIGNAL-day
+        anchor (close 100) would fire both ATR rungs on the rise to 105.2
+        while the FILL-day anchor (close 104, move 1.2 < 1.5 x ATR(2)) fires
+        none — the fill-day anchor must govern."""
+
+        def _step_bars(ticker: str, start: dt.date, end: dt.date) -> pd.DataFrame:
+            dates = [d for d in pd.bdate_range(dt.date(2023, 10, 2), dt.date(2024, 6, 28)).date]
+            closes = []
+            for d in dates:
+                if d < _FILL_DAY:
+                    closes.append(100.0)
+                elif d == _FILL_DAY:
+                    closes.append(104.0)
+                else:
+                    closes.append(105.2)
+            keep = [(d, c) for d, c in zip(dates, closes, strict=True) if start <= d <= end]
+            return pd.DataFrame(
+                {
+                    "trade_date": [d for d, _ in keep],
+                    "open": [c for _, c in keep],
+                    "high": [c + 1.0 for _, c in keep],
+                    "low": [c - 1.0 for _, c in keep],
+                    "close": [c for _, c in keep],
+                    "volume": [1e6] * len(keep),
+                }
+            )
+
+        result = _make_runner(tmp_path, bars_loader=_step_bars).run(
+            _hyp(dataset="system:squeeze_ultra"), regime_conditioning=False
+        )
+        assert result.status == "ok"
+        event = _artifact(result.artifact_uri)["managed"]["discovery"]["events"][0]
+        # Fill-day anchor: no ATR rung fires; the remainder settles.
+        assert [t for t in event["tranches"] if t["reason"] == "atr_target"] == []
+        assert event["remainder_lots"] == 3
+
     def test_managed_grid_path_covers_the_re_run_form(self, tmp_path: Path) -> None:
         """The re-runs are GRID campaigns — pin the managed grid path:
         per-cell B3 (per_trial == the managed series) and the
