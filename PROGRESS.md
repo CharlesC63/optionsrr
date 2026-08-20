@@ -16340,3 +16340,58 @@ mutants) + the INDEPENDENT VERIFIER's full-branch pre-merge pass
 (verdict lattice enumeration, both-surface memo composition read as
 the operator would, byte-compat proof vs main, golden-pin
 additive-only, gate-isolation grep). Merge only after it clears.
+
+### SESSION-29 addendum 13 — B5 STAGE 1 MERGED (task #11 DONE): ceremony cleared end-to-end (2026-08-20, 9e57772)
+
+wf_128878d0 returned: closure audit 8/8 CLOSED (Mv9 and Mv12 re-run as
+actual mutants against the new tests — both killed; round-1 closures
+spot-checked non-regressed) and the INDEPENDENT VERIFIER's full-branch
+verdict: PASS, with ONE confirmed minor — _forwardable_null enforced
+the tag/value invariant for v0-half only, so a v0-fixed record at
+exactly 0.5 (or a bare v0-fixed block whose absent p0 fields default
+to 0.5) forwarded as trusted despite being self-contradictory per the
+tag's own definition. CLOSED in fix round 3 (7ac540d, failing-first on
+the verifier's own probe shapes): v0-fixed at 0.5 now fails closed
+symmetrically with v0-half away from it — a strict tightening in the
+fail-closed direction (can only withhold more, never less), which is
+why it merged without a fourth review round; recorded here
+transparently.
+
+MERGED to main at 9e57772 (squash of 85ab8fb + 84e7ba6 + 7d4ca21 +
+7ac540d, the #10(a)/(b) single-commit pattern). Merged-tree suites
+re-run before the commit: 106/106 touched, full sweep 1410/1
+pre-existing. THE CEREMONY LEDGER for this task: review round 1 — 15
+confirmed findings (1 BLOCKING fail-open at the verdict layer); review
+round 2 — 15/15 closed + 8 fresh verifier-confirmed (headline: the
+round-1 cap was unreachable from the production do_rerun=False path);
+round 3 — 8/8 closed + independent PASS + 1 minor; every round caught
+something real. The record now cannot silently change its null: the
+artifact says which null produced its binomials, the replayer refuses
+what it cannot verify, and the A2 hard gate parks what the replayer
+refuses.
+
+THE 12-ROW TASK SEQUENCE, transitioned (authoritative mirror; add.8
+format):
+
+| # | Status | Task |
+|---|--------|------|
+| 1 | DONE | Route day: first paper fill — FILLED 2026-08-13 |
+| 2 | DONE | Feedback seed — TCA channel live |
+| 3 | pending | Portfolio layer BEFORE any second strategy (D5 rung 4) |
+| 4 | pending (OPERATOR flips) | Managed re-runs EDGE-13/15 — ALL code landed incl. B5 Stage 1; dispatch waits ONLY on landed:true + CREDIT_HALT deletion (credits restored 2026-08-20, marker still present); VERDICT-READS separately gated by E2 + ND-1(ii) |
+| 5 | DONE | Operator decision batch (add.18 sitting) |
+| 6 | parked | Repo reorg |
+| 7 | DONE | Migration Phase 1 |
+| 8 | DONE | R1 build (SESSION-28) |
+| 9 | pending (OPERATOR) | Exit-fill round trip: close SPY 9/11 722/717 via the exit tier; then Phase 3 cutover on operator word |
+| 10 | DONE | Dispatch flag (62d9a8a) + B1 (80fa8f3); B5 first build abandoned → re-dispositioned |
+| 11 | DONE | B5 STAGE 1 MERGED 9e57772 (this addendum) — v0-half interim, ZERO gate change, B5 sentence NOT yet satisfied; two open riders: the exhibits/band content ruling (one line) and ND-1(ii) verdict-read sanction |
+| 12 | pending (OPERATOR ND-6..ND-12) | B5 STAGE 2 (amended C4): randomized-entry SAME-STRUCTURE null into BH SELECTION, cluster-robust inference; #11 no longer blocks it |
+
+OPERATOR DECISION SURFACES (consolidated, current): (a) the exhibits +
+0.52–0.56-band content ruling (one line; both narrowings NAMED in
+binom_null.py's docstring); (b) ND-1(ii) — may EDGE-13/15 managed
+verdicts be READ under the v0-half interim; (c) ND-6..ND-12 for Stage
+2; (d) CREDIT_HALT marker deletion + landed:true to arm task #4
+dispatch; (e) the task-#9 exit round trip; (f) the standing smalls
+(add.8 list unchanged). Trials spent this session: 0.

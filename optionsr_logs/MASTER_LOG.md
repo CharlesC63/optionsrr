@@ -2360,3 +2360,41 @@ unchanged. Trials spent: 0. Hypotheses queued: EDGE-13/15 MANAGED
 re-runs — now waiting ONLY on operator landed:true + CREDIT_HALT
 refuel (then B1+B5 + E2 before any verdict READ). Handoff:
 memos/SESSION-28_HANDOFF_2026-08-13.md.
+
+## SESSION-29 continuation (2026-08-20) — credit halt recovered; B5 Stage 1 through the full ceremony and MERGED (task #11 DONE)
+
+The 2026-08-14 credit exhaustion had cut the session at the exact turn
+the B5 Stage 1 dual review completed; this sitting recovered the
+verdict from the persisted workflow journal and ran the task to
+ground. wf_5c936849: both lenses FIX, 15 confirmed findings — 1
+BLOCKING (the fail-closed rerun withhold composed to verdict
+REPRODUCED, clearing the A2 hard gate at loop.py:1336), 5 major
+(shared cross-leg unloaded set mislabeling per-leg populations;
+empty-population 0.0 sentinel indistinguishable from a measured
+all-ties tape; mutation survivors Mh/Mf/Mg2/Mb), 9 minor. Fix round 1
+(84e7ba6, failing-first, 17 new tests). Fix-round dual review
+wf_7272ade1: closure 15/15 via re-run probes + actual-mutant kills,
+but 8 fresh verifier-confirmed findings — headline: the round-1 cap
+sat inside `if do_rerun:` while production A2 calls
+replicate(do_rerun=False), and the disclosure prose hardcoded "0.5"
+beside interpolated v0-fixed values. Fix round 2 (7d4ca21): the
+recorded-null trust gate now runs on EVERY replication (artifact-only
+mode caps at CANNOT_VERIFY); version-honest prose; both content
+narrowings NAMED for one operator ruling. Round 3 (wf_128878d0):
+closure 8/8, independent full-branch verifier PASS, one confirmed
+minor (v0-fixed@0.5 self-contradiction trusted) closed in 7ac540d as
+a strict fail-closed tightening. MERGED to main 9e57772 (squash).
+Every ceremony round caught something real.
+
+Code: main 490851f..9e57772 (+3 docs addenda 11-13); new
+src/optionsr/agents/research/binom_null.py, config/drift_null.yaml,
+tests/agents/research/test_binom_null_stage1.py; replication.py
+verdict lattice hardened; campaign_runner version-honest stamping.
+ZERO gate change (_DRIFT_NULL 0.5 both legs; disclosure/table
+report-only; B5 sentence NOT satisfied — Stage 2 is task #12,
+ND-6..ND-12). feature_registry: unchanged. Discovery inbox: unchanged.
+Trials spent: 0. Hypotheses queued: EDGE-13/15 managed re-runs —
+dispatch waits on operator landed:true + CREDIT_HALT deletion (credits
+restored, marker still present); verdict-reads gated by E2 + ND-1(ii).
+Open operator lines: exhibits/band content ruling; ND-1(ii);
+ND-6..ND-12; task #9 exit round trip.
