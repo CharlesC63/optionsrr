@@ -1050,7 +1050,11 @@ def _forwardable_null(recorded: dict[str, Any]) -> float | None:
     if recorded["null_version"] == NULL_VERSION_V0:
         return 0.5 if recorded["p0_discovery"] == 0.5 else None
     if recorded["null_version"] == NULL_VERSION_V0_FIXED:
-        return recorded["p0_discovery"]
+        # The tag/value invariant cuts both ways: v0-fixed is DEFINED as a
+        # value that is NOT 0.5, so a v0-fixed record at exactly 0.5 (or a
+        # bare block whose absent p0 fields defaulted to 0.5) is as
+        # self-contradictory as a v0-half record away from it.
+        return None if recorded["p0_discovery"] == 0.5 else recorded["p0_discovery"]
     return None
 
 

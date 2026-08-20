@@ -795,10 +795,16 @@ def test_artifact_only_mode_fails_closed_on_an_unverifiable_null(tmp_path: Path)
         == "REPRODUCED"
     )
 
-    # The distrusted classes cap at CANNOT_VERIFY with a NAMED note.
+    # The distrusted classes cap at CANNOT_VERIFY with a NAMED note. The
+    # tag/value invariant cuts BOTH ways: v0-half away from 0.5 and v0-fixed
+    # AT 0.5 (the tag is defined as "not 0.5") are equally self-contradictory,
+    # and a bare v0-fixed block (p0 fields manufactured to the 0.5 default)
+    # collapses to the same inconsistency (independent-verifier finding).
     for bad in (
         {"null_version": "v9-future-unknown", "p0_discovery": 0.61, "p0_oos": 0.57},
         {"null_version": "v0-half", "p0_discovery": 0.7, "p0_oos": 0.7},
+        {"null_version": "v0-fixed", "p0_discovery": 0.5, "p0_oos": 0.5},
+        {"null_version": "v0-fixed"},
     ):
         tampered = copy.deepcopy(art)
         tampered["binom_null"] = bad
