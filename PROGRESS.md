@@ -16200,3 +16200,89 @@ deliverable-by-deliverable against the packet and the add.9 ND record,
 incl. the flagged config-pin governance-trap question + IS-null residue
 sweep; engineering lens with cross-tree byte-compat proofs and ten
 mutations); independent verifier next; merge only after both.
+
+### SESSION-29 addendum 11 — CREDIT HALT RECOVERED; the wf_5c936849 verdict read; B5 Stage 1 FIX ROUND built and pushed (2026-08-20, credits restored)
+
+THE GAP: the wf_5c936849 dual review COMPLETED 2026-08-14 ~01:35 ET and
+the session hit the Anthropic credit exhaustion on the very next turn —
+the verdict was never read. Six days of HALTED-CREDIT launchd rows
+accrued in CYCLES_LEDGER (2026-08-14..08-19, marker file
+optionsr_logs/research/CREDIT_HALT still present — the operator deletes
+it manually, per its own rule). On 2026-08-20 the operator restored
+credits ("We got credits again"); the verdict was recovered from the
+persisted workflow journal (wf_5c936849-ee3.json).
+
+THE VERDICT (both lenses FIX, 15 confirmed findings — every one
+probe-verified by the workflow's own adversarial verification pass):
+- BLOCKING (engineering): the fail-closed rerun withhold composed to
+  overall verdict REPRODUCED — provenance MATCH + artifact-only checks
+  (which verify NO null-dependent statistic) cleared the A2 hard gate
+  (loop.py:1336 routes solely on verdict == "REPRODUCED") for exactly
+  the artifact class the withhold distrusts. Fail-closed at the rerun
+  layer was fail-OPEN at the verdict layer; no test asserted the
+  verdict on either fail-closed branch.
+- MAJOR (population 1): the unloaded-ticker set was shared across legs
+  — a ticker loading for discovery but not OOS (a delisting between
+  windows; near-certain over the 1,110-ticker universe) was counted in
+  the discovery p0 while the descriptor named it unloaded; the printed
+  n was arithmetically impossible under the printed ticker count (I4).
+- MAJOR (population 2): an empty (ticker, day) population recorded
+  tape_p0 = 0.0 — byte-identical to a genuine all-ties measurement
+  under the strict convention; per-hold totals were recorded nowhere
+  (the "recoverable from frame lengths" comment was false for the
+  artifact).
+- MAJOR (engineering, mutation survivors Mh/Mf/Mg2): the record→forward
+  chain was never tested at any value other than 0.5 (hardcoding 0.5 in
+  either half survived the full suite), and the version gate had zero
+  independent teeth (its only fixture was doubly protected).
+- MAJOR (engineering, survivor Mb): n_population at the wrong hold was
+  undetectable while the renderer kept printing "at h=5" — the I4
+  printed-mislabel class.
+- 9 minors: v0-half value invariant unenforced (a tagged-but-false
+  record forwarded at its false value); **kwargs factories silently
+  skipped the forward; per-ticker except swallowed programming errors
+  into "unloaded" (code defect masquerading as missing data);
+  convention-pin and sorted-hash untested (Mj/Mc); ruff-format drift in
+  the three touched files; the exhibits omission (below); n_population
+  self-description; _forwardable_null comment overclaim.
+
+THE FIX ROUND (84e7ba6, failing-first — 17 new/strengthened tests red
+against 85ab8fb, then green): _overall_verdict caps a WITHHELD rerun at
+CANNOT_VERIFY (NOT_REPRODUCED still wins on any positive disagreement;
+rerun_status "withheld" names the state; all four fail-closed branches
+now pin report.verdict — the A2 gate parks these artifacts for human
+review, the conservative direction). Per-LEG load bookkeeping
+(n_tickers_loaded / tickers_unloaded keyed by leg, unload CAUSE
+recorded per ticker). Empty populations record None (never a 0.0
+sentinel), render "n/a" + a named DEGENERATE note; per-HOLD pair counts
+(n_population[leg][hold]) make the artifact self-describing and kill
+the Mb class structurally. Version-tag honesty: "v0-half" now CERTIFIES
+p0 == 0.5 — the runner stamps v0-fixed (value in the p0 fields) for any
+injected non-0.5 scalar; _forwardable_null enforces the value invariant
+and replication imports the version constants. The forward chain is
+pinned END-TO-END at 0.61 (record → v0-fixed stamp → forward → faithful
+REPRODUCED); unknown-version-with-symmetric-p0 pins the version gate
+alone; **kwargs factories receive the forward (VAR_KEYWORD detection);
+a factory that cannot receive a non-0.5 forward is withheld, never a
+silent 0.5 replay. ZERO GATE CHANGE preserved throughout.
+
+NAMED SPEC DELTA — OPERATOR RULING REQUESTED (one line): the rendered
+disclosure keys content (b)/(c) to the campaign's own MEASURED win
+rates per ND-3(iv) and omits the packet's exhibit numbers (EDGE-15
+−$47..−$51/lot at binom_p 2.2e-24..5.7e-55; EDGE-13 wr 0.26–0.35,
+binom_p≈1.0). Both lenses ruled the omission DEFENSIBLE (the exhibits'
+population is the frozen UNMANAGED artifacts — stamping them into every
+managed memo is itself an I4 hazard) but the call belongs to the
+operator: sanction the omission, or direct the exhibits added with
+their true population labels. The delta is now NAMED (84e7ba6 commit
+message + here); it was the silence, not the narrowing, that was the
+defect class.
+
+Suites: touched 103/103; research+scripts 1407 passed / 1 pre-existing
+retest-queue failure / 4 skipped (main parity); ruff check clean;
+ruff-format at exact parity with main (the same 4 unrelated files, zero
+B5 drift). Trials spent: 0. CEREMONY IN FLIGHT: fix-round dual review
+wf_7272ade1 (closure audit re-running the prior review's own probes on
+all 15 findings + fresh population and engineering lenses incl.
+mutation testing of the fix code itself + per-finding adversarial
+verification); independent verifier next; merge only after both.
