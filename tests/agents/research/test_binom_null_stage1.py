@@ -213,6 +213,19 @@ def test_cross_leg_unloaded_is_tracked_per_leg() -> None:
     )
     assert table["n_tickers_loaded"] == {"discovery": 2, "oos": 1}
     assert table["tickers_unloaded"] == {"discovery": {}, "oos": {"XYZ": "OSError"}}
+    # The IPO mirror — fails in the FIRST leg, loads in the second — is the
+    # direction a shared cross-leg dict cannot fake (an earlier-leg failure
+    # would leak into the later leg's count; fix-round 2: survivor Mv9).
+    ipo = bn.tape_drift_table(
+        universe=("NEWCO", "SPY"),
+        windows={"discovery": _DISC, "oos": _OOS},
+        bars_loader=lambda t, s, e: (_ for _ in ()).throw(OSError("not yet listed"))
+        if t == "NEWCO" and e <= _DISC[1]
+        else _rising_bars(t, s, e),
+        holds=(5,),
+    )
+    assert ipo["n_tickers_loaded"] == {"discovery": 1, "oos": 2}
+    assert ipo["tickers_unloaded"] == {"discovery": {"NEWCO": "OSError"}, "oos": {}}
     n_disc_days = len(_rising_bars("SPY", *_DISC))
     n_oos_days = len(_rising_bars("SPY", *_OOS))
     assert table["n_population"]["discovery"]["5"] == 2 * max(0, n_disc_days - 5)
@@ -333,6 +346,35 @@ def test_disclosure_lines_render_and_never_print_a_comparator_p() -> None:
     # the attack condition: NO comparator p against the strategy's wins
     assert "comparator" in text  # the explicit no-comparator statement...
     assert "vs tape" not in text  # ...and no p-value labeled against the tape
+
+
+def test_disclosure_prose_never_contradicts_a_nonhalf_null() -> None:
+    """A v0-fixed campaign's disclosure states the null it ACTUALLY used —
+    the prose may never claim 'a fixed 0.5 null' beside interpolated
+    p0=0.61 values, and the 0.5-specific premium/debit class statements
+    must not ride a non-0.5 null (fix-round 2: the confirmed major — an
+    I4 mislabel on both report surfaces for the record class the v0-fixed
+    tag legitimizes)."""
+    block = {"null_version": "v0-fixed", "p0_discovery": 0.61, "p0_oos": 0.61}
+    text = "\n".join(
+        bn.binom_null_disclosure_lines(block, discovery_win_rate=0.55, oos_win_rate=0.52)
+    )
+    assert "BINOMIAL-NULL DISCLOSURE (v0-fixed" in text
+    assert "a fixed 0.61 null" in text
+    assert "fixed 0.5 null" not in text  # the false claim the fix removes
+    # The 0.5-specific class statements are replaced by a version-honest one.
+    assert "crit_binom pass is NOT evidence of edge" not in text
+    assert "INJECTED" in text and "0.5 default" in text
+    # The generic statements (true for ANY fixed null) still render.
+    assert "drift-blind" in text
+    assert "comparator" in text and "vs tape" not in text
+    # And the v0-half rendering is unchanged (pinned elsewhere too).
+    half = {"null_version": "v0-half", "p0_discovery": 0.5, "p0_oos": 0.5}
+    half_text = "\n".join(
+        bn.binom_null_disclosure_lines(half, discovery_win_rate=0.55, oos_win_rate=0.52)
+    )
+    assert "fixed 0.5 null" in half_text
+    assert "crit_binom pass is NOT evidence of edge" in half_text
 
 
 def test_disclosure_without_drift_table_states_absence() -> None:

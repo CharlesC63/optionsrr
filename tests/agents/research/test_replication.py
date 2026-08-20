@@ -771,6 +771,70 @@ def test_kwargs_factory_receives_the_forward(tmp_path: Path) -> None:
     assert report.rerun_performed is True
 
 
+def test_artifact_only_mode_fails_closed_on_an_unverifiable_null(tmp_path: Path) -> None:
+    """The null trust gate runs WITHOUT a rerun too: the production A2
+    consumer calls replicate(do_rerun=False), and the artifact-only checks
+    (provenance, BH over RECORDED p-values, Sharpe/DSR recompute) verify no
+    null-dependent statistic — so an unverifiable recorded null must cap
+    the verdict at CANNOT_VERIFY on that path as well, never compose to
+    REPRODUCED with zero notes (fix-round 2: the confirmed major found by
+    both lenses)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+
+    # Baseline: absent block (pre-Stage-1) and a consistent v0-fixed record
+    # are TRUSTED in artifact-only mode — no cap, REPRODUCED as before.
+    base = replicate(artifact=art, prereg=None, repo_root=repo_root, do_rerun=False)
+    assert base.verdict == "REPRODUCED"
+    assert base.rerun_status == "not_run"
+    fixed = copy.deepcopy(art)
+    fixed["binom_null"] = {"null_version": "v0-fixed", "p0_discovery": 0.61, "p0_oos": 0.61}
+    assert (
+        replicate(artifact=fixed, prereg=None, repo_root=repo_root, do_rerun=False).verdict
+        == "REPRODUCED"
+    )
+
+    # The distrusted classes cap at CANNOT_VERIFY with a NAMED note.
+    for bad in (
+        {"null_version": "v9-future-unknown", "p0_discovery": 0.61, "p0_oos": 0.57},
+        {"null_version": "v0-half", "p0_discovery": 0.7, "p0_oos": 0.7},
+    ):
+        tampered = copy.deepcopy(art)
+        tampered["binom_null"] = bad
+        report = replicate(artifact=tampered, prereg=None, repo_root=repo_root, do_rerun=False)
+        assert report.verdict == "CANNOT_VERIFY"
+        assert report.rerun_performed is False
+        assert report.rerun_status == "not_run"  # no rerun was requested to withhold
+        assert any("not verifiable" in n for n in report.notes)
+
+
+def test_withheld_rerun_plus_failed_check_stays_not_reproduced(tmp_path: Path) -> None:
+    """Verdict-composition ORDER: a positive disagreement (tampered
+    bh_fdr_pass -> selection recompute FAIL) beats the fail-closed
+    CANNOT_VERIFY cap — a tampered artifact caught red-handed must stay
+    NOT_REPRODUCED even when its null is also unverifiable (fix-round 2:
+    mutation survivor Mv12; replicate_campaign.py exits 0 on
+    CANNOT_VERIFY, so the demotion would let a caught tamper exit
+    successfully)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    art["grid"]["cells"][0]["bh_fdr_pass"] = not bool(art["grid"]["cells"][0]["bh_fdr_pass"])
+    art["binom_null"] = {"null_version": "v9-alien", "p0_discovery": 0.55, "p0_oos": 0.55}
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.selection_recompute.status == "FAIL"
+    assert report.rerun_status == "withheld"
+    assert report.verdict == "NOT_REPRODUCED"
+
+
 def test_legacy_factory_cannot_receive_a_nonhalf_forward_fails_closed(tmp_path: Path) -> None:
     """A forwardable non-0.5 null with a factory that CANNOT accept it must
     be withheld — running anyway would silently replay at the 0.5 ctor

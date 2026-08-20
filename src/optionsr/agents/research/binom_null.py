@@ -19,6 +19,19 @@ labeled as the population it actually is, with a recomputable sha256
 descriptor; and NO comparator p-value against the strategy's wins is ever
 computed here — that number spans [0, 1] as a function of operator-owned
 choices.
+
+NAMED CONTENT DELTAS pending a one-line operator ruling (fix-round record,
+2026-08-20): relative to packet §2.1 deliverable 3, the rendered disclosure
+(1) keys content (b)/(c) to the campaign's own MEASURED win rates and omits
+the packet's frozen-UNMANAGED-artifact exhibit numbers (EDGE-15
+-$47..-$51/lot at binom_p 2.2e-24..5.7e-55; EDGE-13 wr 0.26-0.35,
+binom_p~=1.0), and (2) prints content (a)'s "0.52-0.56 drift tape" band as
+"a drifting tape" without the band. Both narrowings share one rationale:
+those numbers describe the frozen unmanaged artifacts / the LOCK-027-era
+tape, not the managed campaign the memo covers — stamping them into every
+future managed memo would itself be an I4 population hazard. The operator
+either sanctions the narrowings or directs the numbers added with their
+true population labels.
 """
 
 from __future__ import annotations
@@ -196,27 +209,47 @@ def binom_null_disclosure_lines(
     if not block:
         return []
     version = block.get("null_version", NULL_VERSION_V0)
+    p0_d = block.get("p0_discovery")
+    p0_o = block.get("p0_oos")
+    is_half = p0_d == 0.5 and p0_o == 0.5
     wr_d = "n/a" if discovery_win_rate is None else f"{discovery_win_rate:.4f}"
     wr_o = "n/a" if oos_win_rate is None else f"{oos_win_rate:.4f}"
-    lines = [
-        "",
+    # The prose states the null the campaign ACTUALLY used — never a
+    # hardcoded 0.5 beside interpolated non-0.5 values (I4), and the
+    # 0.5-specific class statements never ride a non-0.5 null.
+    null_desc = f"a fixed {p0_d} null" if p0_d == p0_o else "fixed per-leg nulls"
+    head = (
         f"> **BINOMIAL-NULL DISCLOSURE ({version}; B5 Stage 1 — the ratified "
         "B5 sentence, the LOCK-027 drift-aware null wired into grid "
         "selection, is NOT yet satisfied):** every binomial statistic in "
-        "this campaign is read against a fixed 0.5 null "
-        f"(p0_discovery={block.get('p0_discovery')}, p0_oos={block.get('p0_oos')}), "
-        "which LOCK-027 names anti-conservative on a drifting tape. This "
+        f"this campaign is read against {null_desc} "
+        f"(p0_discovery={p0_d}, p0_oos={p0_o}) — a FIXED null, the shape "
+        "LOCK-027 names anti-conservative on a drifting tape. This "
         f"campaign's measured gate-series win rates: discovery {wr_d}, OOS {wr_o}. "
-        "For premium-class structures (win rates structurally above 0.5) a "
-        "crit_binom pass is NOT evidence of edge; for low-win-rate "
-        "debit-class structures a crit_binom FAIL is structural, not "
-        "evidence against edge — the information is in the mean/Sharpe/DSR "
-        "legs. BH cell selection under the 0.5 null is drift-blind: the "
+    )
+    if is_half:
+        head += (
+            "For premium-class structures (win rates structurally above 0.5) a "
+            "crit_binom pass is NOT evidence of edge; for low-win-rate "
+            "debit-class structures a crit_binom FAIL is structural, not "
+            "evidence against edge — the information is in the mean/Sharpe/DSR "
+            "legs. "
+        )
+    else:
+        head += (
+            f"This campaign's binomials were computed against an INJECTED "
+            f"fixed null ({version}), NOT the 0.5 default — the "
+            "premium/debit class statements written for the 0.5 null do not "
+            "apply as written. "
+        )
+    head += (
+        "BH cell selection under a fixed null is drift-blind: the "
         "selected-cell identity on premium-class families may be "
         "unreliable. No comparator p-value against the strategy's wins is "
         "printed here — that number is a function of operator-owned "
-        "hold/universe/direction choices (decision packet ND-3).",
-    ]
+        "hold/universe/direction choices (decision packet ND-3)."
+    )
+    lines = ["", head]
     drift = block.get("reported_drift")
     if not drift:
         lines.append(

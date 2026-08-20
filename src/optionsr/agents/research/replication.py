@@ -40,11 +40,14 @@ available (no data mounted, or the artifact predates a provenance pin):
    the production default reads the read-only lake) and re-run ``.run()``, then
    compare the fresh per-cell statistics against the recorded artifact within
    tolerance. A re-run that comes back *blocked* / empty (data not mounted) is
-   reported INCONCLUSIVE, not a reproduction failure. A re-run WITHHELD by the
-   null-versioning fail-closed gate (a recorded null this replayer cannot
-   forward) caps the verdict at CANNOT_VERIFY — the artifact-only checks verify
-   no null-dependent statistic, so they may never compose to REPRODUCED around
-   a withheld rerun.
+   reported INCONCLUSIVE, not a reproduction failure. The null-versioning
+   fail-closed gate runs on EVERY replication, artifact-only mode included: a
+   recorded null this replayer cannot verify (unknown version, internally
+   inconsistent v0-half, per-leg split) caps the verdict at CANNOT_VERIFY
+   whether a rerun was requested (withheld) or not (the production A2 consumer
+   calls do_rerun=False) — the artifact-only checks verify no null-dependent
+   statistic, so they may never compose to REPRODUCED around an unverifiable
+   null.
 
 Everything here is read-only against the completed artifact/prereg + the
 validator's own scratch output. It NEVER writes a production artifact, ledger,
@@ -219,7 +222,7 @@ class ReplicationReport:
     selection_recompute: SelectionRecompute
     per_trial_crosscheck: PerTrialCrossCheck
     rerun_performed: bool
-    rerun_status: str  # ok | inconclusive | not_run | error
+    rerun_status: str  # ok | inconclusive | not_run | error | withheld
     metric_comparisons: list[MetricComparison] = field(default_factory=list)
     tolerance_policy: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
@@ -923,20 +926,21 @@ def replicate(
     metric_comparisons: list[MetricComparison] = []
     rerun_status = "not_run"
     rerun_performed = False
-    rerun_withheld = False
-    if do_rerun:
-        # B5 Stage 1: an artifact whose recorded null this replayer cannot
-        # forward is NOT re-run (fail closed; a silent 0.5 replay would be
-        # the anti-conservative direction) — a NAMED note, and the verdict
-        # caps at CANNOT_VERIFY (the artifact-only checks verify no
-        # null-dependent statistic; the withheld rerun was the only check
-        # that could, so composing them to REPRODUCED would be fail-OPEN at
-        # the exact layer the A2 gate routes on).
-        _rec_null = _recorded_binom_null(artifact)
-        _fwd_p0 = _forwardable_null(_rec_null)
-        if _fwd_p0 is None:
+    null_fail_closed = False
+    # B5 Stage 1 (fix round 2): the recorded-null trust gate runs on EVERY
+    # replication — artifact-only mode included. The artifact-only checks
+    # (provenance, BH over RECORDED p-values, Sharpe/DSR recompute) verify
+    # no null-dependent statistic, so an unverifiable recorded null caps
+    # the verdict at CANNOT_VERIFY even when no rerun was requested —
+    # composing those checks to REPRODUCED would be fail-OPEN at the exact
+    # layer the loop's A2 hard gate routes on, and the production A2
+    # consumer calls replicate(do_rerun=False).
+    _rec_null = _recorded_binom_null(artifact)
+    _fwd_p0 = _forwardable_null(_rec_null)
+    if _fwd_p0 is None:
+        null_fail_closed = True
+        if do_rerun:
             do_rerun = False
-            rerun_withheld = True
             rerun_status = "withheld"
             notes.append(
                 f"re-run withheld: recorded null_version {_rec_null['null_version']!r} "
@@ -944,20 +948,29 @@ def replicate(
                 "is not forwardable by this replayer's ctor drift_null seam — "
                 "fail-closed (B5 Stage 1 null-versioning)."
             )
-        elif (
-            _fwd_p0 != 0.5
-            and runner_factory is not None
-            and not _factory_accepts_drift_null(runner_factory)
-        ):
-            do_rerun = False
-            rerun_withheld = True
-            rerun_status = "withheld"
+        else:
             notes.append(
-                f"re-run withheld: recorded p0 {_fwd_p0} cannot reach the supplied "
-                "runner_factory (no drift_null parameter and no **kwargs) — a rerun "
-                "would silently replay at the 0.5 ctor default, the anti-conservative "
-                "direction. Fail-closed (B5 Stage 1 null-versioning)."
+                f"recorded null_version {_rec_null['null_version']!r} "
+                f"(p0_discovery={_rec_null['p0_discovery']}, p0_oos={_rec_null['p0_oos']}) "
+                "is not verifiable by this replayer, and the artifact-only checks "
+                "verify no null-dependent statistic — verdict capped at "
+                "CANNOT_VERIFY (fail-closed, B5 Stage 1 null-versioning)."
             )
+    elif (
+        do_rerun
+        and _fwd_p0 != 0.5
+        and runner_factory is not None
+        and not _factory_accepts_drift_null(runner_factory)
+    ):
+        null_fail_closed = True
+        do_rerun = False
+        rerun_status = "withheld"
+        notes.append(
+            f"re-run withheld: recorded p0 {_fwd_p0} cannot reach the supplied "
+            "runner_factory (no drift_null parameter and no **kwargs) — a rerun "
+            "would silently replay at the 0.5 ctor default, the anti-conservative "
+            "direction. Fail-closed (B5 Stage 1 null-versioning)."
+        )
     if do_rerun:
         try:
             fresh_artifact = _do_rerun(
@@ -988,7 +1001,7 @@ def replicate(
         per_trial,
         rerun_performed,
         metric_comparisons,
-        rerun_withheld=rerun_withheld,
+        null_fail_closed=null_fail_closed,
     )
 
     return ReplicationReport(
@@ -1121,20 +1134,21 @@ def _overall_verdict(
     rerun_performed: bool,
     metric_comparisons: list[MetricComparison],
     *,
-    rerun_withheld: bool = False,
+    null_fail_closed: bool = False,
 ) -> str:
     """Fold the layered checks into REPRODUCED / NOT_REPRODUCED / CANNOT_VERIFY.
 
-    Any performed check that FAILED -> NOT_REPRODUCED (a positive disagreement).
-    A WITHHELD re-run (the fail-closed null gate) caps the verdict at
-    CANNOT_VERIFY: the artifact-only checks verify no null-dependent statistic
-    (selection re-runs BH over RECORDED p-values; per-trial recomputes
-    Sharpe/DSR), and the withheld rerun was the only check that could — a
-    REPRODUCED here would be fail-open at the exact layer the loop's A2 hard
-    gate routes on. Otherwise, a MATCHed provenance with at least one performed
-    check that PASSED -> REPRODUCED. A provenance that is UNKNOWN/MISMATCH (or
-    nothing substantive ran) with no failures -> CANNOT_VERIFY: honest, never a
-    false PASS.
+    Any performed check that FAILED -> NOT_REPRODUCED (a positive disagreement
+    beats the cap: a tampered artifact caught red-handed must never be demoted
+    to CANNOT_VERIFY, which the replicate CLI exits 0 on). A fail-closed null
+    gate (an unverifiable recorded null — rerun withheld, or artifact-only
+    mode) caps the verdict at CANNOT_VERIFY: the artifact-only checks verify
+    no null-dependent statistic (selection re-runs BH over RECORDED p-values;
+    per-trial recomputes Sharpe/DSR), so a REPRODUCED here would be fail-open
+    at the exact layer the loop's A2 hard gate routes on. Otherwise, a MATCHed
+    provenance with at least one performed check that PASSED -> REPRODUCED. A
+    provenance that is UNKNOWN/MISMATCH (or nothing substantive ran) with no
+    failures -> CANNOT_VERIFY: honest, never a false PASS.
     """
     failed = (
         selection.status == "FAIL"
@@ -1143,7 +1157,7 @@ def _overall_verdict(
     )
     if failed:
         return "NOT_REPRODUCED"
-    if rerun_withheld:
+    if null_fail_closed:
         return "CANNOT_VERIFY"
 
     passed_something = (
