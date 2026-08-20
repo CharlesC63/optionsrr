@@ -16395,3 +16395,46 @@ verdicts be READ under the v0-half interim; (c) ND-6..ND-12 for Stage
 2; (d) CREDIT_HALT marker deletion + landed:true to arm task #4
 dispatch; (e) the task-#9 exit round trip; (f) the standing smalls
 (add.8 list unchanged). Trials spent this session: 0.
+
+### SESSION-29 addendum 14 — task #4 ARMED: landed:true flipped + CREDIT_HALT cleared, with the KILL anomaly found and closed (2026-08-20, operator-directed)
+
+OPERATOR (verbatim): "lets proceed Delete optionsr_logs/research/CREDIT_HALT
+(credits are restored; six stale HALTED-CREDIT rows have accrued) and flip
+landed:true — together they arm the task-#4 EDGE-13/15 managed dispatch."
+
+THE FLIP (eeddef6): config/capabilities.yaml now carries
+managed-exit-pricing-r1: {landed: true} (canonical spelling per the file's
+tripwire 2; tripwire 1 — the post-landing FAIL disposition — was already
+ruled at the add.18 sitting: post-R1 managed system FAILs BURY, kill-
+criterion pre-committed at five full-power FAILs / zero passes).
+Consumer probe: retest_queue.capability_landed -> True for the slug,
+False (fail-closed) for unknown slugs.
+
+THE ANOMALY (found during pre-deletion verification, surfaced to the
+operator before acting): the KILL file was GONE — removed 2026-08-06
+between 15:39Z ("kill file present" ledger rows) and 17:58Z, unexplained
+and unrecorded anywhere (the file was never git-tracked). With ENABLED
+present, the loop then RAN two quant_army ticks (~$15.7 each, ~$31) until
+the vendor credit death at 18:49Z wrote CREDIT_HALT — i.e. the Aug-6
+credit exhaustion was partly the un-KILLed loop's own spend, and since
+then CREDIT_HALT has been the ONLY thing pausing the nightly 22:00Z tick.
+Deleting it alone would have resumed the AUTONOMOUS loop tonight,
+contradicting LOCK-052 D1.2 and the add.18 standing bundle ("only next
+dispatches = EDGE-13/15 managed re-runs post-R1").
+
+THE RULING (operator, via the presented options): "Restore KILL, then
+delete." Executed in that order: KILL restored with a provenance note
+(lift = operator-only, by deleting the file, LOCK-052 D1.2); CREDIT_HALT
+deleted. Next tick will log HALTED (kill file present) — proven by the
+Aug-6 morning rows — never an autonomous run. CREDIT_HALT_NOTICE.md left
+in place as the historical record of the 2026-08-06 billing death.
+
+STATE AFTER THIS ADDENDUM: task #4's dispatch conditions are MET
+(landed:true + credit halt cleared + dispatch flag 62d9a8a + R1 + B1 +
+B5 Stage 1 all merged). The EDGE-13/15 MANAGED dispatches fire on the
+operator's word (each charges NEW monotonic trials per the add.18
+trial-accounting ruling — dispatch is deliberate, never a side effect).
+VERDICT-READS remain separately gated: E2 (intraday-vs-EOD exit-bias
+measurement, operator-run) + ND-1(ii) (may managed verdicts be read
+under the v0-half interim). The loop stays HARD-PAUSED via the restored
+KILL; lifting it is a separate operator decision on its own day.
