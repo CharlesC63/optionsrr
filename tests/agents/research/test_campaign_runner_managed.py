@@ -670,6 +670,9 @@ class TestB5Stage1NullBlock:
         assert drift["holds_trading_days"] == [5, 10, 21]
         assert drift["return_convention"] == "close_to_close_strict"
         assert drift["n_tickers_requested"] == 1
+        # Per-LEG loaded counts + per-HOLD pair counts (self-describing record).
+        assert drift["n_tickers_loaded"] == {"discovery": 1, "oos": 1}
+        assert set(drift["n_population"]["discovery"]) == {"5", "10", "21"}
         # The result carries the block for the memo renderers (B1 pattern).
         assert result.binom_null == block
 
@@ -694,8 +697,17 @@ class TestB5Stage1NullBlock:
 
     def test_p0_records_the_injected_ctor_value(self, tmp_path: Path) -> None:
         """The block records the null the runner ACTUALLY used (the ctor
-        seam), not a constant — the replication forward depends on it."""
-        result = _make_runner(tmp_path, drift_null=0.5).run(
+        seam), not a constant — the replication forward depends on it. The
+        injected value is deliberately NOT the 0.5 ctor default: at 0.5 a
+        hardcoded constant is indistinguishable from the seam (fix-round:
+        mutation survivor Mh)."""
+        result = _make_runner(tmp_path, drift_null=0.61).run(
             _hyp(managed=False), regime_conditioning=False
         )
-        assert _artifact(result.artifact_uri)["binom_null"]["p0_discovery"] == 0.5
+        block = _artifact(result.artifact_uri)["binom_null"]
+        assert block["p0_discovery"] == 0.61
+        assert block["p0_oos"] == 0.61
+        # The version tag never contradicts the value fields: "v0-half"
+        # certifies p0 == 0.5 exactly; any other injected scalar is tagged
+        # "v0-fixed" with the value carried by the p0 fields.
+        assert block["null_version"] == "v0-fixed"

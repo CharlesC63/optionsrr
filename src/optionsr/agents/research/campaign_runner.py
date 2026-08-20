@@ -1492,9 +1492,7 @@ class EdgeCampaignRunner:
 
     # -- R1: the managed-exit pricing path ------------------------------------
 
-    def _binom_null_block(
-        self, *, universe: list[str], managed_active: bool
-    ) -> dict[str, Any]:
+    def _binom_null_block(self, *, universe: list[str], managed_active: bool) -> dict[str, Any]:
         """B5 Stage 1: the null-versioning block (packet §2.1 deliverable 1).
 
         Core fields on EVERY campaign: the version tag + the p0 the runner
@@ -1506,14 +1504,19 @@ class EdgeCampaignRunner:
         """
         from optionsr.agents.research.binom_null import (
             NULL_VERSION_V0,
+            NULL_VERSION_V0_FIXED,
             load_drift_null_config,
             tape_drift_table,
         )
 
+        # The tag never contradicts the value fields: "v0-half" certifies
+        # p0 == 0.5 exactly; any injected symmetric scalar is "v0-fixed"
+        # with the value carried by p0_discovery/p0_oos.
+        p0 = float(self._drift_null)
         block: dict[str, Any] = {
-            "null_version": NULL_VERSION_V0,
-            "p0_discovery": float(self._drift_null),
-            "p0_oos": float(self._drift_null),
+            "null_version": NULL_VERSION_V0 if p0 == 0.5 else NULL_VERSION_V0_FIXED,
+            "p0_discovery": p0,
+            "p0_oos": p0,
         }
         if managed_active:
             cfg = load_drift_null_config()

@@ -74,6 +74,19 @@ def test_config_missing_fails_loud(tmp_path: Path) -> None:
         bn.load_drift_null_config(config_path=tmp_path / "absent.yaml")
 
 
+def test_config_rejects_an_unpinned_return_convention(tmp_path: Path) -> None:
+    """The convention pin refuses ANY unpinned value — 'close_to_close' (no
+    tie rule) is the exact unpinned convention behind the packet §5.2
+    0.5125-vs-0.5170 population defect (fix-round: mutation survivor Mj)."""
+    bad = tmp_path / "drift_null.yaml"
+    bad.write_text(
+        "disclosure:\n  holds_trading_days: [5, 10, 21]\n" "  return_convention: close_to_close\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(bn.DriftNullConfigError, match="close_to_close"):
+        bn.load_drift_null_config(config_path=bad)
+
+
 def test_tape_drift_table_strict_convention_and_descriptor() -> None:
     """Rising closes -> p0 == 1.0 at every hold; flat closes -> p0 == 0.0
     (ties are NON-wins under the pinned strict convention — the unpinned
@@ -87,7 +100,7 @@ def test_tape_drift_table_strict_convention_and_descriptor() -> None:
     for leg in ("discovery", "oos"):
         for hold in ("5", "10", "21"):
             assert table["tape_p0"][leg][hold] == 1.0
-        assert table["n_population"][leg] > 0
+            assert table["n_population"][leg][hold] > 0
     flat = bn.tape_drift_table(
         universe=("SPY",),
         windows={"discovery": _DISC, "oos": _OOS},
@@ -100,7 +113,7 @@ def test_tape_drift_table_strict_convention_and_descriptor() -> None:
     expected_sha = hashlib.sha256(b"SPY").hexdigest()
     assert table["universe_sha256"] == expected_sha
     assert table["n_tickers_requested"] == 1
-    assert table["n_tickers_loaded"] == 1
+    assert table["n_tickers_loaded"] == {"discovery": 1, "oos": 1}
     assert table["return_convention"] == "close_to_close_strict"
     assert table["holds_trading_days"] == [5, 10, 21]
     assert table["windows"]["discovery"] == [_DISC[0].isoformat(), _DISC[1].isoformat()]
@@ -121,7 +134,26 @@ def test_tape_drift_table_population_counts_in_window_pairs_only() -> None:
         for d in pd.bdate_range(dt.date(2023, 10, 2), dt.date(2024, 6, 28)).date
         if _DISC[0] <= d <= _DISC[1]
     ]
-    assert table["n_population"]["discovery"] == max(0, len(dates) - 5)
+    assert table["n_population"]["discovery"]["5"] == max(0, len(dates) - 5)
+
+
+def test_per_hold_population_counts_are_self_describing() -> None:
+    """The recorded block carries the pair count PER HOLD — no single-hold
+    count a consumer could attribute to the wrong column (fix-round: pop
+    finding 5 + mutation survivor Mb; the artifact is self-describing, no
+    bars reload needed to recover any hold's n)."""
+    table = bn.tape_drift_table(
+        universe=("SPY",),
+        windows={"discovery": _DISC},
+        bars_loader=_rising_bars,
+        holds=(5, 10, 21),
+    )
+    n_days = len(_rising_bars("SPY", *_DISC))
+    assert table["n_population"]["discovery"] == {
+        "5": max(0, n_days - 5),
+        "10": max(0, n_days - 10),
+        "21": max(0, n_days - 21),
+    }
 
 
 def test_tape_drift_table_skips_unloadable_tickers_honestly() -> None:
@@ -137,8 +169,140 @@ def test_tape_drift_table_skips_unloadable_tickers_honestly() -> None:
         holds=(5,),
     )
     assert table["n_tickers_requested"] == 2
-    assert table["n_tickers_loaded"] == 1
-    assert "BAD" in table["tickers_unloaded"]
+    assert table["n_tickers_loaded"] == {"discovery": 1}
+    # The unload CAUSE is recorded per ticker — a programming error can
+    # never masquerade as missing data (fix-round: engineering finding 7).
+    assert table["tickers_unloaded"] == {"discovery": {"BAD": "OSError"}}
+
+
+def test_unload_reason_names_the_exception_type_and_empty_frames() -> None:
+    def _broken(ticker: str, start: dt.date, end: dt.date) -> pd.DataFrame:
+        if ticker == "BUGGY":
+            raise TypeError("unexpected keyword argument 'foo'")
+        return _rising_bars(ticker, start, end).iloc[:0]
+
+    table = bn.tape_drift_table(
+        universe=("BUGGY", "EMPTY"),
+        windows={"discovery": _DISC},
+        bars_loader=_broken,
+        holds=(5,),
+    )
+    assert table["tickers_unloaded"]["discovery"] == {
+        "BUGGY": "TypeError",
+        "EMPTY": "empty_frame",
+    }
+
+
+def test_cross_leg_unloaded_is_tracked_per_leg() -> None:
+    """A ticker that loads for one leg but not the other (a delisting
+    between discovery-end and OOS-start) is counted in the leg where it
+    loaded and named unloaded ONLY in the leg where it failed — the
+    per-leg populations never contradict the printed counts (fix-round:
+    population finding 1, the confirmed major)."""
+
+    def _delisted(ticker: str, start: dt.date, end: dt.date) -> pd.DataFrame:
+        if ticker == "XYZ" and start >= _OOS[0]:
+            raise OSError("delisted before the OOS window")
+        return _rising_bars(ticker, start, end)
+
+    table = bn.tape_drift_table(
+        universe=("SPY", "XYZ"),
+        windows={"discovery": _DISC, "oos": _OOS},
+        bars_loader=_delisted,
+        holds=(5,),
+    )
+    assert table["n_tickers_loaded"] == {"discovery": 2, "oos": 1}
+    assert table["tickers_unloaded"] == {"discovery": {}, "oos": {"XYZ": "OSError"}}
+    n_disc_days = len(_rising_bars("SPY", *_DISC))
+    n_oos_days = len(_rising_bars("SPY", *_OOS))
+    assert table["n_population"]["discovery"]["5"] == 2 * max(0, n_disc_days - 5)
+    assert table["n_population"]["oos"]["5"] == 1 * max(0, n_oos_days - 5)
+    # And the rendered per-leg counts state each leg's own population.
+    lines = bn.binom_null_disclosure_lines(
+        {"null_version": "v0-half", "p0_discovery": 0.5, "p0_oos": 0.5, "reported_drift": table},
+        discovery_win_rate=0.5,
+        oos_win_rate=0.5,
+    )
+    text = "\n".join(lines)
+    assert "2 of 2 tickers loaded" in text
+    assert "1 of 2 tickers loaded" in text
+    assert "XYZ (OSError)" in text
+
+
+def test_empty_population_records_none_never_a_measured_zero() -> None:
+    """Zero (ticker, day) pairs record tape_p0 = None and render as not
+    measured — under the strict convention 0.0 is a legitimate MEASURED
+    value (an all-ties tape), so a 0.0 sentinel would be indistinguishable
+    from a measurement (fix-round: population finding 2, the confirmed
+    major)."""
+
+    def _all_fail(ticker: str, start: dt.date, end: dt.date) -> pd.DataFrame:
+        raise OSError("lake outage")
+
+    table = bn.tape_drift_table(
+        universe=("SPY", "QQQ"),
+        windows={"discovery": _DISC, "oos": _OOS},
+        bars_loader=_all_fail,
+        holds=(5, 10, 21),
+    )
+    for leg in ("discovery", "oos"):
+        assert table["n_tickers_loaded"][leg] == 0
+        for hold in ("5", "10", "21"):
+            assert table["tape_p0"][leg][hold] is None
+            assert table["n_population"][leg][hold] == 0
+    text = "\n".join(
+        bn.binom_null_disclosure_lines(
+            {
+                "null_version": "v0-half",
+                "p0_discovery": 0.5,
+                "p0_oos": 0.5,
+                "reported_drift": table,
+            },
+            discovery_win_rate=0.5,
+            oos_win_rate=0.5,
+        )
+    )
+    assert "n/a" in text
+    assert "NOT measured" in text
+    assert "0 of 2 tickers loaded" in text
+    # The measured all-ties tape stays a real 0.0 — distinguishable by value.
+    flat = bn.tape_drift_table(
+        universe=("SPY",),
+        windows={"discovery": _DISC},
+        bars_loader=_flat_bars,
+        holds=(5,),
+    )
+    assert flat["tape_p0"]["discovery"]["5"] == 0.0
+
+
+def test_short_frame_hold_is_none_while_longer_samples_measure() -> None:
+    """A frame shorter than a hold yields n=0 at THAT hold only — the
+    unmeasurable cell is None while the measurable holds stay measured."""
+
+    def _short(ticker: str, start: dt.date, end: dt.date) -> pd.DataFrame:
+        return _rising_bars(ticker, start, end).iloc[:12]
+
+    table = bn.tape_drift_table(
+        universe=("SPY",),
+        windows={"discovery": _DISC},
+        bars_loader=_short,
+        holds=(5, 21),
+    )
+    assert table["tape_p0"]["discovery"]["5"] == 1.0
+    assert table["n_population"]["discovery"]["5"] == 7
+    assert table["tape_p0"]["discovery"]["21"] is None
+    assert table["n_population"]["discovery"]["21"] == 0
+
+
+def test_universe_descriptor_is_order_invariant() -> None:
+    """ND-2's recomputability guarantee: the sha256 is over the SORTED
+    ticker list, so the same population hashes identically whatever order
+    the spec's universe tuple arrives in (fix-round: mutation survivor Mc)."""
+    kwargs = {"windows": {"discovery": _DISC}, "bars_loader": _rising_bars, "holds": (5,)}
+    fwd = bn.tape_drift_table(universe=("AAA", "BBB"), **kwargs)
+    rev = bn.tape_drift_table(universe=("BBB", "AAA"), **kwargs)
+    assert fwd["universe_sha256"] == hashlib.sha256(b"AAA,BBB").hexdigest()
+    assert fwd == rev
 
 
 def test_disclosure_lines_render_and_never_print_a_comparator_p() -> None:

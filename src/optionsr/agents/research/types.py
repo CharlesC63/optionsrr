@@ -168,7 +168,8 @@ class CampaignResult:
     population: dict[str, object] | None = None
     managed_memo: dict[str, object] | None = None
     # B5 STAGE 1 (SESSION-29 add.9; decision packet §2.1): the binom_null
-    # versioning block — {null_version: "v0-half", p0_discovery, p0_oos,
+    # versioning block — {null_version: "v0-half" (0.5) | "v0-fixed"
+    # (injected symmetric scalar), p0_discovery, p0_oos,
     # reported_drift?: <tape table, managed campaigns only>} — recording the
     # null the runner ACTUALLY used (today: the injectable 0.5 default on
     # both legs; ZERO gate change). REPORT-ONLY, rides the result exactly as

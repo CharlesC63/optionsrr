@@ -31,6 +31,7 @@ from typing import Any
 __all__ = [
     "DriftNullConfigError",
     "NULL_VERSION_V0",
+    "NULL_VERSION_V0_FIXED",
     "binom_null_disclosure_lines",
     "disclosure_for_campaign",
     "load_drift_null_config",
@@ -38,8 +39,16 @@ __all__ = [
 ]
 
 # The version tag for "the fixed 0.5 null on both legs" — the state every
-# pre-Stage-1 artifact is in (absent block ≡ this version).
+# pre-Stage-1 artifact is in (absent block ≡ this version). The tag CERTIFIES
+# the value: a "v0-half" record whose p0 fields are not exactly 0.5 is
+# internally inconsistent and the replication seam fails it closed.
 NULL_VERSION_V0 = "v0-half"
+
+# A fixed symmetric scalar null whose value is NOT 0.5 — produced only when a
+# runner is constructed with an injected ``drift_null`` (test seams,
+# operator-directed reruns). The value rides p0_discovery/p0_oos; the tag can
+# therefore never contradict the value fields.
+NULL_VERSION_V0_FIXED = "v0-fixed"
 
 _RETURN_CONVENTION = "close_to_close_strict"
 
@@ -90,47 +99,52 @@ def tape_drift_table(
     Population: (ticker, day) pairs whose BOTH endpoints (day and day+hold
     trading days) fall inside the loaded window's bar frame — no forward
     return reaches beyond the window. Convention: STRICT close-to-close
-    (ties are non-wins). Tickers whose bars fail to load are skipped and
-    NAMED (``tickers_unloaded``) — the descriptor states the loaded
-    population, never pretends to the requested one. REPORT-ONLY: nothing
-    here feeds any gate statistic.
+    (ties are non-wins). Load bookkeeping is PER LEG — a ticker can load
+    for one leg and fail for the other (a delisting between windows), and
+    the leg where it loaded counts it while the leg where it failed names
+    it (``tickers_unloaded[leg][ticker] -> cause``) — so no leg's stated
+    population ever contradicts its true one. An empty (ticker, day)
+    population records p0 = None, never 0.0: under the strict convention
+    0.0 is a legitimate MEASURED value (an all-ties tape), so a sentinel
+    would be indistinguishable from a measurement. Pair counts are
+    recorded PER HOLD (self-describing; no field a consumer could
+    attribute to the wrong column). REPORT-ONLY: nothing here feeds any
+    gate statistic.
     """
     sorted_universe = sorted(str(t) for t in universe)
-    tape_p0: dict[str, dict[str, float]] = {}
-    n_population: dict[str, int] = {}
-    unloaded: set[str] = set()
+    tape_p0: dict[str, dict[str, float | None]] = {}
+    n_population: dict[str, dict[str, int]] = {}
+    n_tickers_loaded: dict[str, int] = {}
+    tickers_unloaded: dict[str, dict[str, str]] = {}
     for leg, (start, end) in windows.items():
         wins: dict[int, int] = dict.fromkeys(holds, 0)
         totals: dict[int, int] = dict.fromkeys(holds, 0)
+        unloaded: dict[str, str] = {}
         for ticker in sorted_universe:
             try:
                 frame = bars_loader(ticker, start, end)
-            except Exception:
-                unloaded.add(ticker)
+            except Exception as exc:  # report-only pass: the CAUSE is recorded, never masked
+                unloaded[ticker] = type(exc).__name__
                 continue
             if frame is None or len(frame) == 0:
-                unloaded.add(ticker)
+                unloaded[ticker] = "empty_frame"
                 continue
             closes = [float(c) for c in frame["close"].tolist()]
             for hold in holds:
                 n_pairs = max(0, len(closes) - int(hold))
                 totals[hold] += n_pairs
                 wins[hold] += sum(1 for i in range(n_pairs) if closes[i + int(hold)] > closes[i])
-        tape_p0[leg] = {str(h): (wins[h] / totals[h]) if totals[h] else 0.0 for h in holds}
-        # One population count per leg (holds shift it by only the tail):
-        # record the LARGEST-hold pair count? No — record the smallest-hold
-        # population (the largest sample) would overstate the others.
-        # Honest choice: the per-leg count at the FIRST configured hold,
-        # with the per-hold totals recoverable from the frame lengths; the
-        # renderer prints per-hold p0 only, never a pooled n across holds.
-        n_population[leg] = totals[holds[0]] if holds else 0
+        tape_p0[leg] = {str(h): (wins[h] / totals[h]) if totals[h] else None for h in holds}
+        n_population[leg] = {str(h): totals[h] for h in holds}
+        n_tickers_loaded[leg] = len(sorted_universe) - len(unloaded)
+        tickers_unloaded[leg] = dict(sorted(unloaded.items()))
     return {
         "tape_p0": tape_p0,
         "n_population": n_population,
         "universe_sha256": hashlib.sha256(",".join(sorted_universe).encode("utf-8")).hexdigest(),
         "n_tickers_requested": len(sorted_universe),
-        "n_tickers_loaded": len(sorted_universe) - len(unloaded),
-        "tickers_unloaded": sorted(unloaded),
+        "n_tickers_loaded": n_tickers_loaded,
+        "tickers_unloaded": tickers_unloaded,
         "windows": {leg: [_iso(start), _iso(end)] for leg, (start, end) in windows.items()},
         "holds_trading_days": [int(h) for h in holds],
         "return_convention": _RETURN_CONVENTION,
@@ -212,22 +226,41 @@ def binom_null_disclosure_lines(
         )
         return lines
     holds = drift.get("holds_trading_days") or []
-    header = " · ".join(f"h={h}" for h in holds)
+    n_requested = drift.get("n_tickers_requested")
     lines.append(
         f"> Population-labeled tape drift (report-only; {drift.get('return_convention')}; "
-        f"{drift.get('n_tickers_loaded')} of {drift.get('n_tickers_requested')} tickers "
-        f"loaded from the campaign's coverage universe, sha256 "
-        f"`{str(drift.get('universe_sha256'))[:12]}…`): {header}"
+        f"the campaign's coverage universe of {n_requested} tickers, sha256 "
+        f"`{str(drift.get('universe_sha256'))[:12]}…`; per-leg loaded counts and "
+        "per-hold (ticker, day) pair counts printed beside each value):"
     )
     for leg in ("discovery", "oos"):
         leg_p0 = (drift.get("tape_p0") or {}).get(leg)
         if leg_p0 is None:
             continue
-        values = " · ".join(f"{leg_p0.get(str(h), 'n/a')}" for h in holds)
         window = (drift.get("windows") or {}).get(leg, ["?", "?"])
-        n_pop = (drift.get("n_population") or {}).get(leg, "?")
+        n_loaded = (drift.get("n_tickers_loaded") or {}).get(leg, "?")
+        n_pop = (drift.get("n_population") or {}).get(leg) or {}
+        cells = []
+        for h in holds:
+            value = leg_p0.get(str(h))
+            rendered = "n/a" if value is None else f"{value:.4f}"
+            cells.append(f"h={h}: {rendered} (n={n_pop.get(str(h), '?')})")
         lines.append(
             f"> — {leg} window {window[0]}..{window[1]} "
-            f"(n≈{n_pop} (ticker, day) pairs at h={holds[0] if holds else '?'}): {values}"
+            f"({n_loaded} of {n_requested} tickers loaded): " + " · ".join(cells)
         )
+        unloaded = (drift.get("tickers_unloaded") or {}).get(leg) or {}
+        if unloaded:
+            named = [f"{t} ({cause})" for t, cause in list(unloaded.items())[:8]]
+            overflow = len(unloaded) - 8
+            lines.append(
+                f">   unloaded ({leg}): "
+                + ", ".join(named)
+                + (f" [+{overflow} more]" if overflow > 0 else "")
+            )
+        if holds and all(leg_p0.get(str(h)) is None for h in holds):
+            lines.append(
+                f">   DEGENERATE ({leg}): zero (ticker, day) pairs at every hold — "
+                "tape p0 NOT measured (missing data, not an all-ties tape)."
+            )
     return lines
