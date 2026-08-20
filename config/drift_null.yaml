@@ -1,0 +1,22 @@
+# B5 Stage 1 — binomial-null DISCLOSURE parameters (report-only).
+#
+# Provenance: SESSION-29 addendum 9 (the operator's verbatim proceed
+# directive adopting the decision packet's proposed candidates —
+# optionsr_logs/memos/B5_NULL_DESIGN_DECISION_PACKET_2026-08-14_DRAFT.md,
+# ND-3/ND-4). Config-tier per LOCK-052 D4.2: changed by ordinary PR with a
+# measured before/after; the operator sets the values.
+#
+# NOTHING HERE IS GATE-SCORED. The gate's binomial null stays the runner's
+# injectable default (0.5, "v0-half") — this file only parameterizes the
+# population-labeled tape-drift table printed in the disclosure. Any FUTURE
+# gate-facing null parameter (Stage 2, ND-6..ND-12) lands here under its own
+# operator ruling with B2 sha256 pre-registration.
+disclosure:
+  # ND-3(i): the FIXED printed hold set — ALL printed, NONE chosen, to remove
+  # the hold-shopping surface the attack panel flagged. Trading days.
+  holds_trading_days: [5, 10, 21]
+  # ND-3(iii): the pinned return convention — strict close-to-close
+  # P(close[t+h] > close[t]); TIES COUNT AS NON-WINS. Two experts measured
+  # 0.5125 vs 0.5170 on the identical n=641,600 population from an unpinned
+  # convention (packet §5.2) — the pin is the fix.
+  return_convention: close_to_close_strict

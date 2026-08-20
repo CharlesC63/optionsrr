@@ -800,6 +800,15 @@ class EdgeCampaignRunner:
         ]
 
         coverage = self._coverage_report(spec, coverage_attrs)
+        # B5 Stage 1: the null-versioning block — the null the runner ACTUALLY
+        # used (the injectable ctor default; ZERO gate change) on EVERY
+        # artifact; managed campaigns add the population-labeled tape drift
+        # table (their bars seam is guaranteed; unmanaged/hermetic paths never
+        # touch a bars loader).
+        binom_null_block = self._binom_null_block(
+            universe=[str(u) for u in coverage.get("universe", [])],
+            managed_active=managed is not None,
+        )
         artifact_uri = self._write_artifact(
             spec=spec,
             hypothesis=hypothesis,
@@ -823,6 +832,7 @@ class EdgeCampaignRunner:
             feature_snapshot=_feature_snapshot_block([triggers]),
             managed_block=managed_block,
             managed_sensitivity_block=managed_sensitivity_block,
+            binom_null=binom_null_block,
         )
 
         # B1: population accounting + the managed memo echo ride the RESULT
@@ -883,6 +893,7 @@ class EdgeCampaignRunner:
             coverage=coverage,
             population=population,
             managed_memo=managed_memo,
+            binom_null=binom_null_block,
             # B3: per-event labels + the OOS edge series ride the result so the
             # memo layer (empirics per-ticker split) reads them without
             # re-parsing the artifact.
@@ -1165,6 +1176,11 @@ class EdgeCampaignRunner:
             )
 
         coverage = self._coverage_report(spec, coverage_attrs)
+        # B5 Stage 1: the null-versioning block (see the single-path note).
+        binom_null_block = self._binom_null_block(
+            universe=[str(u) for u in coverage.get("universe", [])],
+            managed_active=managed is not None,
+        )
         # P-2: CSCV PBO across the grid family's cells — REPORTED DIAGNOSTIC
         # (never feeds the gate; the value or null-reason rides the artifact and
         # the result exactly as ``coverage`` does).
@@ -1183,6 +1199,7 @@ class EdgeCampaignRunner:
             pbo=pbo,
             feature_snapshot=_feature_snapshot_block(trigger_frames),
             managed=managed,
+            binom_null=binom_null_block,
         )
 
         # B1: per-cell population accounting + the managed memo echo (the
@@ -1249,6 +1266,7 @@ class EdgeCampaignRunner:
             coverage=coverage,
             population=population,
             managed_memo=managed_memo,
+            binom_null=binom_null_block,
             # B3: the gate cell's per-event labels + OOS edges ride the result
             # (same cell whose series feed the gate above).
             event_tickers=gate_row["tickers"],
@@ -1281,6 +1299,7 @@ class EdgeCampaignRunner:
         pbo: dict[str, Any] | None = None,
         feature_snapshot: dict[str, Any] | None = None,
         managed: _ManagedBundle | None = None,
+        binom_null: dict[str, Any] | None = None,
     ) -> str:
         """Grid-campaign artifact: the single-threshold payload + the family."""
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -1382,6 +1401,9 @@ class EdgeCampaignRunner:
         # B3: same conditional feature-snapshot block as _write_artifact.
         if feature_snapshot is not None:
             payload["feature_snapshot"] = feature_snapshot
+        # B5 Stage 1: the null-versioning block (see _write_artifact).
+        if binom_null is not None:
+            payload["binom_null"] = binom_null
         # R1: the grid managed record — policy echo once, per-cell event
         # detail (threshold-keyed, aligned with grid.cells). Conditional so
         # unmanaged grid artifacts stay byte-identical.
@@ -1469,6 +1491,42 @@ class EdgeCampaignRunner:
         )
 
     # -- R1: the managed-exit pricing path ------------------------------------
+
+    def _binom_null_block(self, *, universe: list[str], managed_active: bool) -> dict[str, Any]:
+        """B5 Stage 1: the null-versioning block (packet §2.1 deliverable 1).
+
+        Core fields on EVERY campaign: the version tag + the p0 the runner
+        ACTUALLY used on each leg (the injectable ctor ``drift_null`` — the
+        replication forward reads these back). The tape drift table is
+        computed ONLY on managed campaigns: their bars seam is guaranteed
+        present, and unmanaged/hermetic/golden paths must never grow a bars
+        dependency. REPORT-ONLY throughout — no gate statistic reads this.
+        """
+        from optionsr.agents.research.binom_null import (
+            NULL_VERSION_V0,
+            NULL_VERSION_V0_FIXED,
+            load_drift_null_config,
+            tape_drift_table,
+        )
+
+        # The tag never contradicts the value fields: "v0-half" certifies
+        # p0 == 0.5 exactly; any injected symmetric scalar is "v0-fixed"
+        # with the value carried by p0_discovery/p0_oos.
+        p0 = float(self._drift_null)
+        block: dict[str, Any] = {
+            "null_version": NULL_VERSION_V0 if p0 == 0.5 else NULL_VERSION_V0_FIXED,
+            "p0_discovery": p0,
+            "p0_oos": p0,
+        }
+        if managed_active:
+            cfg = load_drift_null_config()
+            block["reported_drift"] = tape_drift_table(
+                universe=universe,
+                windows={"discovery": self._discovery, "oos": self._oos},
+                bars_loader=self._bars_loader or self._default_bars_loader(),
+                holds=tuple(int(h) for h in cfg["disclosure"]["holds_trading_days"]),
+            )
+        return block
 
     def _default_bars_loader(self) -> Callable[..., Any]:  # pragma: no cover - cache path
         from optionsr.sleeves._bars import load_daily_bars
@@ -2561,6 +2619,7 @@ class EdgeCampaignRunner:
         feature_snapshot: dict[str, Any] | None = None,
         managed_block: dict[str, Any] | None = None,
         managed_sensitivity_block: dict[str, Any] | None = None,
+        binom_null: dict[str, Any] | None = None,
     ) -> str:
         self._artifact_dir.mkdir(parents=True, exist_ok=True)
         path = self._artifact_dir / f"CAMPAIGN-{correlation_id}.json"
@@ -2628,6 +2687,10 @@ class EdgeCampaignRunner:
                 ),
             },
         }
+        # B5 Stage 1: the null-versioning block (absent on results written by
+        # legacy fixtures that omit it — those replay as v0 by default).
+        if binom_null is not None:
+            payload["binom_null"] = binom_null
         # B3: the campaign-level per-event feature snapshot (thin; the P2
         # meta-labeler's training substrate). Key present only with content.
         if feature_snapshot is not None:

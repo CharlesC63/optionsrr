@@ -25,6 +25,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from optionsr.agents.research.binom_null import (
+    disclosure_for_campaign as binom_null_disclosure_for_campaign,
+)
 from optionsr.agents.research.edge_backlog import spec_for
 from optionsr.agents.research.types import (
     BoardOutcome,
@@ -319,6 +322,9 @@ def _legacy_report(
             if campaign.managed_memo is not None
             else unpriced_management_markdown_lines(_spec_field(hypothesis, "stops", default=""))
         ),
+        # B5 Stage 1: the binomial-null disclosure (shared renderer with the
+        # memo composer — one source; [] on unmanaged/pre-Stage-1 results).
+        *binom_null_disclosure_for_campaign(campaign),
     ]
 
     if campaign.status != "ok":

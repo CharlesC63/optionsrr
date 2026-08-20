@@ -651,3 +651,63 @@ class TestVerifierRoundTeeth:
         assert any(captured["oos_leg"] is b for b in primary_blocks)
         assert all(captured["discovery_leg"] is not b for b in sensitivity_blocks)
         assert all(captured["oos_leg"] is not b for b in sensitivity_blocks)
+
+
+# --- B5 Stage 1: the binom_null block rides every artifact --------------------
+
+
+class TestB5Stage1NullBlock:
+    def test_managed_artifact_records_core_and_drift(self, tmp_path: Path) -> None:
+        result = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        block = _artifact(result.artifact_uri)["binom_null"]
+        assert block["null_version"] == "v0-half"
+        assert block["p0_discovery"] == 0.5
+        assert block["p0_oos"] == 0.5
+        drift = block["reported_drift"]
+        # The fixture bars have CONSTANT closes -> ties -> strict convention
+        # scores zero wins at every hold (population-honest determinism).
+        assert drift["tape_p0"]["discovery"]["5"] == 0.0
+        assert drift["holds_trading_days"] == [5, 10, 21]
+        assert drift["return_convention"] == "close_to_close_strict"
+        assert drift["n_tickers_requested"] == 1
+        # Per-LEG loaded counts + per-HOLD pair counts (self-describing record).
+        assert drift["n_tickers_loaded"] == {"discovery": 1, "oos": 1}
+        assert set(drift["n_population"]["discovery"]) == {"5", "10", "21"}
+        # The result carries the block for the memo renderers (B1 pattern).
+        assert result.binom_null == block
+
+    def test_unmanaged_artifact_records_core_only(self, tmp_path: Path) -> None:
+        """Unmanaged campaigns get the core versioning block (universal) but
+        NO drift table (no bars pass runs — honest absence, and the
+        hermetic/golden paths never touch a bars loader)."""
+        result = _make_runner(tmp_path).run(_hyp(managed=False), regime_conditioning=False)
+        block = _artifact(result.artifact_uri)["binom_null"]
+        assert block["null_version"] == "v0-half"
+        assert "reported_drift" not in block
+        assert result.binom_null == block
+
+    def test_grid_artifact_records_the_block_once(self, tmp_path: Path) -> None:
+        result = _make_runner(tmp_path, binom_test=lambda _k, _n, _p: 0.9).run(
+            _hyp(extra={"trigger_threshold": None, "trigger_threshold_grid": [70.0, 85.0]}),
+            regime_conditioning=False,
+        )
+        block = _artifact(result.artifact_uri)["binom_null"]
+        assert block["null_version"] == "v0-half"
+        assert block["reported_drift"]["universe_sha256"]  # managed grid: drift present
+
+    def test_p0_records_the_injected_ctor_value(self, tmp_path: Path) -> None:
+        """The block records the null the runner ACTUALLY used (the ctor
+        seam), not a constant — the replication forward depends on it. The
+        injected value is deliberately NOT the 0.5 ctor default: at 0.5 a
+        hardcoded constant is indistinguishable from the seam (fix-round:
+        mutation survivor Mh)."""
+        result = _make_runner(tmp_path, drift_null=0.61).run(
+            _hyp(managed=False), regime_conditioning=False
+        )
+        block = _artifact(result.artifact_uri)["binom_null"]
+        assert block["p0_discovery"] == 0.61
+        assert block["p0_oos"] == 0.61
+        # The version tag never contradicts the value fields: "v0-half"
+        # certifies p0 == 0.5 exactly; any other injected scalar is tagged
+        # "v0-fixed" with the value carried by the p0 fields.
+        assert block["null_version"] == "v0-fixed"

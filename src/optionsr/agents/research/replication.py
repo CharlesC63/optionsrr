@@ -40,7 +40,14 @@ available (no data mounted, or the artifact predates a provenance pin):
    the production default reads the read-only lake) and re-run ``.run()``, then
    compare the fresh per-cell statistics against the recorded artifact within
    tolerance. A re-run that comes back *blocked* / empty (data not mounted) is
-   reported INCONCLUSIVE, not a reproduction failure.
+   reported INCONCLUSIVE, not a reproduction failure. The null-versioning
+   fail-closed gate runs on EVERY replication, artifact-only mode included: a
+   recorded null this replayer cannot verify (unknown version, internally
+   inconsistent v0-half, per-leg split) caps the verdict at CANNOT_VERIFY
+   whether a rerun was requested (withheld) or not (the production A2 consumer
+   calls do_rerun=False) — the artifact-only checks verify no null-dependent
+   statistic, so they may never compose to REPRODUCED around an unverifiable
+   null.
 
 Everything here is read-only against the completed artifact/prereg + the
 validator's own scratch output. It NEVER writes a production artifact, ledger,
@@ -68,6 +75,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from optionsr.agents.research.binom_null import NULL_VERSION_V0, NULL_VERSION_V0_FIXED
 from optionsr.agents.research.types import Hypothesis
 from optionsr.lib.afml.dsr import SIGMA_SR_BASIS_NOTE
 
@@ -214,7 +222,7 @@ class ReplicationReport:
     selection_recompute: SelectionRecompute
     per_trial_crosscheck: PerTrialCrossCheck
     rerun_performed: bool
-    rerun_status: str  # ok | inconclusive | not_run | error
+    rerun_status: str  # ok | inconclusive | not_run | error | withheld
     metric_comparisons: list[MetricComparison] = field(default_factory=list)
     tolerance_policy: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
@@ -827,7 +835,26 @@ def _compare_grid_cells(recorded: dict[str, Any], fresh: dict[str, Any]) -> list
 
 
 def _compare_rerun(recorded: dict[str, Any], fresh: dict[str, Any]) -> list[MetricComparison]:
+    # B5 Stage 1: the recorded null fields are compared BY NAME first — a
+    # future null drift becomes a named finding, never a mystery 1e-6
+    # binom_p mismatch (absent blocks compare as v0 defaults).
+    rec_null = _recorded_binom_null(recorded)
+    fresh_null = _recorded_binom_null(fresh)
     out: list[MetricComparison] = [
+        MetricComparison(
+            name="binom_null.null_version_match",
+            recorded=1.0,
+            fresh=1.0 if rec_null["null_version"] == fresh_null["null_version"] else 0.0,
+            tol=_TOL_EXACT,
+            within_tol=rec_null["null_version"] == fresh_null["null_version"],
+        ),
+        _compare(
+            "binom_null.p0_discovery",
+            rec_null["p0_discovery"],
+            fresh_null["p0_discovery"],
+            _TOL_EXACT,
+        ),
+        _compare("binom_null.p0_oos", rec_null["p0_oos"], fresh_null["p0_oos"], _TOL_EXACT),
         _compare(
             "n_events_discovery",
             recorded.get("n_events_discovery"),
@@ -899,6 +926,51 @@ def replicate(
     metric_comparisons: list[MetricComparison] = []
     rerun_status = "not_run"
     rerun_performed = False
+    null_fail_closed = False
+    # B5 Stage 1 (fix round 2): the recorded-null trust gate runs on EVERY
+    # replication — artifact-only mode included. The artifact-only checks
+    # (provenance, BH over RECORDED p-values, Sharpe/DSR recompute) verify
+    # no null-dependent statistic, so an unverifiable recorded null caps
+    # the verdict at CANNOT_VERIFY even when no rerun was requested —
+    # composing those checks to REPRODUCED would be fail-OPEN at the exact
+    # layer the loop's A2 hard gate routes on, and the production A2
+    # consumer calls replicate(do_rerun=False).
+    _rec_null = _recorded_binom_null(artifact)
+    _fwd_p0 = _forwardable_null(_rec_null)
+    if _fwd_p0 is None:
+        null_fail_closed = True
+        if do_rerun:
+            do_rerun = False
+            rerun_status = "withheld"
+            notes.append(
+                f"re-run withheld: recorded null_version {_rec_null['null_version']!r} "
+                f"(p0_discovery={_rec_null['p0_discovery']}, p0_oos={_rec_null['p0_oos']}) "
+                "is not forwardable by this replayer's ctor drift_null seam — "
+                "fail-closed (B5 Stage 1 null-versioning)."
+            )
+        else:
+            notes.append(
+                f"recorded null_version {_rec_null['null_version']!r} "
+                f"(p0_discovery={_rec_null['p0_discovery']}, p0_oos={_rec_null['p0_oos']}) "
+                "is not verifiable by this replayer, and the artifact-only checks "
+                "verify no null-dependent statistic — verdict capped at "
+                "CANNOT_VERIFY (fail-closed, B5 Stage 1 null-versioning)."
+            )
+    elif (
+        do_rerun
+        and _fwd_p0 != 0.5
+        and runner_factory is not None
+        and not _factory_accepts_drift_null(runner_factory)
+    ):
+        null_fail_closed = True
+        do_rerun = False
+        rerun_status = "withheld"
+        notes.append(
+            f"re-run withheld: recorded p0 {_fwd_p0} cannot reach the supplied "
+            "runner_factory (no drift_null parameter and no **kwargs) — a rerun "
+            "would silently replay at the 0.5 ctor default, the anti-conservative "
+            "direction. Fail-closed (B5 Stage 1 null-versioning)."
+        )
     if do_rerun:
         try:
             fresh_artifact = _do_rerun(
@@ -924,7 +996,12 @@ def replicate(
                 metric_comparisons = _compare_rerun(artifact, fresh_artifact)
 
     verdict = _overall_verdict(
-        provenance, selection, per_trial, rerun_performed, metric_comparisons
+        provenance,
+        selection,
+        per_trial,
+        rerun_performed,
+        metric_comparisons,
+        null_fail_closed=null_fail_closed,
     )
 
     return ReplicationReport(
@@ -943,6 +1020,55 @@ def replicate(
         tolerance_policy={"tolerances": default_tolerances(), "rationale": _TOL_RATIONALE},
         notes=notes,
     )
+
+
+def _recorded_binom_null(artifact: dict[str, Any]) -> dict[str, Any]:
+    """The artifact's recorded null block, with absent ≡ v0-half (0.5/0.5) —
+    every pre-Stage-1 artifact replays unchanged (B5 Stage 1)."""
+    block = artifact.get("binom_null")
+    if not isinstance(block, dict):
+        return {"null_version": NULL_VERSION_V0, "p0_discovery": 0.5, "p0_oos": 0.5}
+    return {
+        "null_version": str(block.get("null_version", NULL_VERSION_V0)),
+        "p0_discovery": float(block.get("p0_discovery", 0.5)),
+        "p0_oos": float(block.get("p0_oos", 0.5)),
+    }
+
+
+def _forwardable_null(recorded: dict[str, Any]) -> float | None:
+    """The scalar this replayer can forward through the ctor ``drift_null``
+    seam, or None when it CANNOT — the caller must then FAIL CLOSED (no
+    rerun + a named note), never silently replay at 0.5, which is the
+    anti-conservative direction (packet ND-9's fail-open lesson).
+
+    "v0-half" certifies p0 == 0.5 EXACTLY (the value invariant — a v0-half
+    record at any other value is internally inconsistent); "v0-fixed"
+    forwards its recorded symmetric scalar; unknown versions and per-leg
+    splits are never forwardable."""
+    if recorded["p0_discovery"] != recorded["p0_oos"]:
+        return None
+    if recorded["null_version"] == NULL_VERSION_V0:
+        return 0.5 if recorded["p0_discovery"] == 0.5 else None
+    if recorded["null_version"] == NULL_VERSION_V0_FIXED:
+        # The tag/value invariant cuts both ways: v0-fixed is DEFINED as a
+        # value that is NOT 0.5, so a v0-fixed record at exactly 0.5 (or a
+        # bare block whose absent p0 fields defaulted to 0.5) is as
+        # self-contradictory as a v0-half record away from it.
+        return None if recorded["p0_discovery"] == 0.5 else recorded["p0_discovery"]
+    return None
+
+
+def _factory_accepts_drift_null(factory: Callable[..., Any]) -> bool:
+    """Whether the injected factory can receive the forwarded null — an
+    explicit ``drift_null`` parameter or a ``**kwargs`` catch-all both
+    count (a kwargs-style null-aware factory must never silently miss the
+    forward)."""
+    import inspect
+
+    params = inspect.signature(factory).parameters
+    if "drift_null" in params:
+        return True
+    return any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
 def _do_rerun(
@@ -967,13 +1093,30 @@ def _do_rerun(
     out_dir = scratch_dir / "artifacts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # B5 Stage 1: forward the RECORDED null through the ctor drift_null seam
+    # (forwardability + the factory's ability to receive a non-0.5 value are
+    # both gated in replicate(); today's production records are always 0.5
+    # -> byte-identical replays). A factory that accepts drift_null —
+    # explicitly or via **kwargs — receives it; legacy 3-arg factories are
+    # called untouched only when the forward is the 0.5 ctor default anyway.
+    recorded_p0 = _forwardable_null(_recorded_binom_null(artifact))
+    if recorded_p0 is None:  # guarded in replicate(); belt-and-suspenders
+        raise ValueError("non-forwardable recorded null reached _do_rerun")
     if runner_factory is not None:
-        runner = runner_factory(disc, oos, out_dir)
+        if _factory_accepts_drift_null(runner_factory):
+            runner = runner_factory(disc, oos, out_dir, drift_null=recorded_p0)
+        elif recorded_p0 != 0.5:  # guarded in replicate(); belt-and-suspenders
+            raise ValueError(
+                f"recorded p0 {recorded_p0} cannot reach a factory without a drift_null seam"
+            )
+        else:
+            runner = runner_factory(disc, oos, out_dir)
     else:  # pragma: no cover - production lake path (no data in CI)
         runner = EdgeCampaignRunner(
             discovery_window=disc,
             oos_window=oos,
             artifact_dir=out_dir,
+            drift_null=recorded_p0,
         )
 
     result = runner.run(hypo, regime_conditioning=bool(artifact.get("regime_conditioning", False)))
@@ -994,13 +1137,22 @@ def _overall_verdict(
     per_trial: PerTrialCrossCheck,
     rerun_performed: bool,
     metric_comparisons: list[MetricComparison],
+    *,
+    null_fail_closed: bool = False,
 ) -> str:
     """Fold the layered checks into REPRODUCED / NOT_REPRODUCED / CANNOT_VERIFY.
 
-    Any performed check that FAILED -> NOT_REPRODUCED (a positive disagreement).
-    Otherwise, a MATCHed provenance with at least one performed check that PASSED
-    -> REPRODUCED. A provenance that is UNKNOWN/MISMATCH (or nothing substantive
-    ran) with no failures -> CANNOT_VERIFY: honest, never a false PASS.
+    Any performed check that FAILED -> NOT_REPRODUCED (a positive disagreement
+    beats the cap: a tampered artifact caught red-handed must never be demoted
+    to CANNOT_VERIFY, which the replicate CLI exits 0 on). A fail-closed null
+    gate (an unverifiable recorded null — rerun withheld, or artifact-only
+    mode) caps the verdict at CANNOT_VERIFY: the artifact-only checks verify
+    no null-dependent statistic (selection re-runs BH over RECORDED p-values;
+    per-trial recomputes Sharpe/DSR), so a REPRODUCED here would be fail-open
+    at the exact layer the loop's A2 hard gate routes on. Otherwise, a MATCHed
+    provenance with at least one performed check that PASSED -> REPRODUCED. A
+    provenance that is UNKNOWN/MISMATCH (or nothing substantive ran) with no
+    failures -> CANNOT_VERIFY: honest, never a false PASS.
     """
     failed = (
         selection.status == "FAIL"
@@ -1009,6 +1161,8 @@ def _overall_verdict(
     )
     if failed:
         return "NOT_REPRODUCED"
+    if null_fail_closed:
+        return "CANNOT_VERIFY"
 
     passed_something = (
         selection.status == "PASS"

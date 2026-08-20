@@ -514,3 +514,350 @@ def test_blocked_rerun_is_inconclusive(tmp_path: Path) -> None:
     assert report.rerun_performed is False
     assert report.selection_recompute.status == "PASS"
     assert report.verdict == "CANNOT_VERIFY"
+
+
+# --- B5 Stage 1: null-versioning in the replay path ---------------------------
+
+
+def test_rerun_forwards_the_recorded_p0_to_a_null_aware_factory(tmp_path: Path) -> None:
+    """The recorded p0 is forwarded through the ctor drift_null seam. A
+    factory that accepts drift_null receives the RECORDED value (absent
+    block ≡ v0 ≡ 0.5); legacy 3-arg factories keep working untouched
+    (test_faithful_rerun_reproduces above is that pin)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    seen: dict[str, float] = {}
+
+    def _null_aware_factory(disc, oos, out_dir, *, drift_null):
+        seen["drift_null"] = drift_null
+        return _make_runner(disc, oos, out_dir)
+
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_null_aware_factory,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.rerun_performed is True
+    assert seen["drift_null"] == 0.5  # v0-half recorded (or absent-≡-v0)
+
+
+def test_unknown_null_version_fails_closed_no_rerun(tmp_path: Path) -> None:
+    """A future null_version this replayer cannot forward must fail CLOSED:
+    the rerun is NOT attempted (never silently replayed at 0.5 — the
+    anti-conservative direction), the report carries a NAMED note, and the
+    VERDICT caps at CANNOT_VERIFY — the artifact-only checks verify no
+    null-dependent statistic, so composing them to REPRODUCED would clear
+    the A2 hard gate for exactly the artifacts the withhold distrusts
+    (fix-round: the confirmed BLOCKING fail-open)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    art["binom_null"] = {
+        "null_version": "v9-future-unknown",
+        "p0_discovery": 0.61,
+        "p0_oos": 0.57,
+    }
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.rerun_performed is False
+    assert report.rerun_status == "withheld"
+    assert any("v9-future-unknown" in n for n in report.notes)
+    assert report.verdict == "CANNOT_VERIFY"
+
+
+def test_unknown_version_with_symmetric_p0_fails_closed(tmp_path: Path) -> None:
+    """The VERSION check has independent teeth: an unknown version whose
+    per-leg p0s are SYMMETRIC (the Stage-2 one-reference-per-family shape)
+    is withheld on the version alone — the leg-symmetry check cannot save
+    it (fix-round: mutation survivor Mg2)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    art["binom_null"] = {
+        "null_version": "v1-structref",
+        "p0_discovery": 0.61,
+        "p0_oos": 0.61,
+    }
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.rerun_performed is False
+    assert report.rerun_status == "withheld"
+    assert any("v1-structref" in n for n in report.notes)
+    assert report.verdict == "CANNOT_VERIFY"
+
+
+def test_v0_half_value_invariant_fails_closed(tmp_path: Path) -> None:
+    """ "v0-half" is DEFINED as the fixed 0.5 null on both legs — a record
+    tagged v0-half at any other value is internally inconsistent and must
+    be withheld, never forwarded at the tagged-but-false value (fix-round:
+    population finding 4)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    art["binom_null"] = {"null_version": "v0-half", "p0_discovery": 0.7, "p0_oos": 0.7}
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.rerun_performed is False
+    assert report.rerun_status == "withheld"
+    assert any("not forwardable" in n for n in report.notes)
+    assert report.verdict == "CANNOT_VERIFY"
+
+
+def test_null_field_drift_is_a_named_comparison() -> None:
+    """A recorded-vs-fresh null mismatch is a NAMED finding — never a
+    mystery 1e-6 binom_p mismatch (unit: the comparison rows themselves;
+    the end-to-end asymmetric tamper is caught EARLIER by the fail-closed
+    gate, pinned below)."""
+    from optionsr.agents.research.replication import _compare_rerun
+
+    recorded = {
+        "binom_p": 0.04,
+        "n_study": 1,
+        "net_pnls": [],
+        "oos_net_stopfill": [],
+        "binom_null": {"null_version": "v0-half", "p0_discovery": 0.5, "p0_oos": 0.5},
+    }
+    fresh = dict(
+        recorded, binom_null={"null_version": "v1-future", "p0_discovery": 0.6, "p0_oos": 0.5}
+    )
+    rows = {c.name: c for c in _compare_rerun(recorded, fresh) if c.name.startswith("binom_null.")}
+    assert set(rows) == {
+        "binom_null.null_version_match",
+        "binom_null.p0_discovery",
+        "binom_null.p0_oos",
+    }
+    assert not rows["binom_null.null_version_match"].within_tol
+    assert not rows["binom_null.p0_discovery"].within_tol
+    assert rows["binom_null.p0_oos"].within_tol
+    # Absent blocks compare as v0 defaults (pre-Stage-1 artifacts).
+    bare = {"binom_p": 0.04}
+    clean = {c.name: c for c in _compare_rerun(bare, bare) if c.name.startswith("binom_null.")}
+    assert all(c.within_tol for c in clean.values())
+
+
+def test_asymmetric_recorded_p0_fails_closed(tmp_path: Path) -> None:
+    """A v0 artifact whose recorded per-leg p0s DIFFER is not forwardable
+    through the single-scalar ctor seam — the rerun is withheld with a
+    named note (fail closed; never a silent 0.5 replay)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    art["binom_null"] = {"null_version": "v0-half", "p0_discovery": 0.5, "p0_oos": 0.499999}
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.rerun_performed is False
+    assert report.rerun_status == "withheld"
+    assert any("not forwardable" in n for n in report.notes)
+    assert report.verdict == "CANNOT_VERIFY"
+
+
+# --- fix-round: the record -> forward chain at a value that is NOT 0.5 --------
+
+
+def _make_null_aware_runner(
+    disc: tuple[dt.date, dt.date],
+    oos: tuple[dt.date, dt.date],
+    art_dir: Path,
+    *,
+    drift_null: float,
+) -> EdgeCampaignRunner:
+    """The null-aware twin of :func:`_make_runner` — same loaders/sim, with
+    the ctor ``drift_null`` seam exposed."""
+    return EdgeCampaignRunner(
+        discovery_window=disc,
+        oos_window=oos,
+        iv_loader=_grid_loader,
+        chain_loader=lambda _t, _d: None,
+        underlying_loader=lambda _t, _d: None,
+        ic_sim=_fake_sim,
+        artifact_dir=art_dir,
+        coverage_registry_path=art_dir / "absent_registry.yaml",
+        drift_null=drift_null,
+    )
+
+
+def _record_campaign_at(tmp_path: Path, drift_null: float) -> dict:
+    """Record the deterministic campaign under an injected non-default null."""
+    runner = _make_null_aware_runner(_DISC, _OOS, tmp_path / "recorded", drift_null=drift_null)
+    result = runner.run(_grid_hyp("CAMP-REPLTEST0061"), regime_conditioning=False)
+    return load_artifact(result.artifact_uri.removeprefix("file://"))
+
+
+def test_rerun_forwards_a_nonhalf_recorded_p0_end_to_end(tmp_path: Path) -> None:
+    """The whole deliverable-2 chain at a value where a hardcoded 0.5 would
+    be WRONG: a campaign recorded under an injected 0.61 null stamps
+    v0-fixed/0.61, the replayer forwards exactly 0.61 to a null-aware
+    factory, and the faithful rerun REPRODUCES (fix-round: mutation
+    survivors Mh + Mf — at 0.5 the seam and a constant are
+    indistinguishable)."""
+    recorded = _record_campaign_at(tmp_path, 0.61)
+    assert recorded["binom_null"] == {
+        "null_version": "v0-fixed",
+        "p0_discovery": 0.61,
+        "p0_oos": 0.61,
+    }
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    seen: dict[str, float] = {}
+
+    def _factory(disc, oos, out_dir, *, drift_null):
+        seen["drift_null"] = drift_null
+        return _make_null_aware_runner(disc, oos, out_dir, drift_null=drift_null)
+
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_factory,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert seen["drift_null"] == 0.61
+    assert report.rerun_performed is True
+    assert report.verdict == "REPRODUCED"
+
+
+def test_kwargs_factory_receives_the_forward(tmp_path: Path) -> None:
+    """A factory that is null-aware via ``**kwargs`` receives the recorded
+    p0 too — signature detection covers VAR_KEYWORD, so the forward is
+    never silently dropped on a kwargs seam (fix-round: engineering
+    finding 8)."""
+    recorded = _record_campaign_at(tmp_path, 0.61)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    seen: dict[str, object] = {}
+
+    def _kw_factory(disc, oos, out_dir, **kwargs):
+        seen["drift_null"] = kwargs.get("drift_null")
+        return _make_null_aware_runner(disc, oos, out_dir, drift_null=kwargs["drift_null"])
+
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_kw_factory,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert seen["drift_null"] == 0.61
+    assert report.rerun_performed is True
+
+
+def test_artifact_only_mode_fails_closed_on_an_unverifiable_null(tmp_path: Path) -> None:
+    """The null trust gate runs WITHOUT a rerun too: the production A2
+    consumer calls replicate(do_rerun=False), and the artifact-only checks
+    (provenance, BH over RECORDED p-values, Sharpe/DSR recompute) verify no
+    null-dependent statistic — so an unverifiable recorded null must cap
+    the verdict at CANNOT_VERIFY on that path as well, never compose to
+    REPRODUCED with zero notes (fix-round 2: the confirmed major found by
+    both lenses)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+
+    # Baseline: absent block (pre-Stage-1) and a consistent v0-fixed record
+    # are TRUSTED in artifact-only mode — no cap, REPRODUCED as before.
+    base = replicate(artifact=art, prereg=None, repo_root=repo_root, do_rerun=False)
+    assert base.verdict == "REPRODUCED"
+    assert base.rerun_status == "not_run"
+    fixed = copy.deepcopy(art)
+    fixed["binom_null"] = {"null_version": "v0-fixed", "p0_discovery": 0.61, "p0_oos": 0.61}
+    assert (
+        replicate(artifact=fixed, prereg=None, repo_root=repo_root, do_rerun=False).verdict
+        == "REPRODUCED"
+    )
+
+    # The distrusted classes cap at CANNOT_VERIFY with a NAMED note. The
+    # tag/value invariant cuts BOTH ways: v0-half away from 0.5 and v0-fixed
+    # AT 0.5 (the tag is defined as "not 0.5") are equally self-contradictory,
+    # and a bare v0-fixed block (p0 fields manufactured to the 0.5 default)
+    # collapses to the same inconsistency (independent-verifier finding).
+    for bad in (
+        {"null_version": "v9-future-unknown", "p0_discovery": 0.61, "p0_oos": 0.57},
+        {"null_version": "v0-half", "p0_discovery": 0.7, "p0_oos": 0.7},
+        {"null_version": "v0-fixed", "p0_discovery": 0.5, "p0_oos": 0.5},
+        {"null_version": "v0-fixed"},
+    ):
+        tampered = copy.deepcopy(art)
+        tampered["binom_null"] = bad
+        report = replicate(artifact=tampered, prereg=None, repo_root=repo_root, do_rerun=False)
+        assert report.verdict == "CANNOT_VERIFY"
+        assert report.rerun_performed is False
+        assert report.rerun_status == "not_run"  # no rerun was requested to withhold
+        assert any("not verifiable" in n for n in report.notes)
+
+
+def test_withheld_rerun_plus_failed_check_stays_not_reproduced(tmp_path: Path) -> None:
+    """Verdict-composition ORDER: a positive disagreement (tampered
+    bh_fdr_pass -> selection recompute FAIL) beats the fail-closed
+    CANNOT_VERIFY cap — a tampered artifact caught red-handed must stay
+    NOT_REPRODUCED even when its null is also unverifiable (fix-round 2:
+    mutation survivor Mv12; replicate_campaign.py exits 0 on
+    CANNOT_VERIFY, so the demotion would let a caught tamper exit
+    successfully)."""
+    recorded = _record_campaign(tmp_path)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    art["grid"]["cells"][0]["bh_fdr_pass"] = not bool(art["grid"]["cells"][0]["bh_fdr_pass"])
+    art["binom_null"] = {"null_version": "v9-alien", "p0_discovery": 0.55, "p0_oos": 0.55}
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.selection_recompute.status == "FAIL"
+    assert report.rerun_status == "withheld"
+    assert report.verdict == "NOT_REPRODUCED"
+
+
+def test_legacy_factory_cannot_receive_a_nonhalf_forward_fails_closed(tmp_path: Path) -> None:
+    """A forwardable non-0.5 null with a factory that CANNOT accept it must
+    be withheld — running anyway would silently replay at the 0.5 ctor
+    default, the exact anti-conservative direction the seam forbids
+    (fix-round: engineering finding 8, the fail-loud half)."""
+    recorded = _record_campaign_at(tmp_path, 0.61)
+    repo_root = tmp_path / "repo"
+    art = _with_matching_provenance(recorded, repo_root)
+    report = replicate(
+        artifact=art,
+        prereg=None,
+        repo_root=repo_root,
+        runner_factory=_make_runner,  # legacy 3-arg: no drift_null seam
+        do_rerun=True,
+        scratch_dir=tmp_path / "scratch",
+    )
+    assert report.rerun_performed is False
+    assert report.rerun_status == "withheld"
+    assert any("drift_null" in n for n in report.notes)
+    assert report.verdict == "CANNOT_VERIFY"
