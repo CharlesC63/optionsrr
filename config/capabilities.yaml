@@ -22,4 +22,15 @@
 #      ruling before re-arm day.
 #   2. Spelling: PyYAML is YAML 1.1 — `yes`/`on` also read as boolean true.
 #      Use the canonical `landed: true` only.
-capabilities: {}
+capabilities:
+  # OPERATOR-FLIPPED 2026-08-20 (directive verbatim: "lets proceed Delete
+  # optionsr_logs/research/CREDIT_HALT (credits are restored; six stale
+  # HALTED-CREDIT rows have accrued) and flip landed:true — together they
+  # arm the task-#4 EDGE-13/15 managed dispatch"). Tripwire 1 above is
+  # satisfied by the SESSION-27/28 add.18 ruling (PROGRESS.md:15322-15332):
+  # post-R1 managed system FAILs BURY (ends the reviewer-proven livelock
+  # mechanically); kill-criterion pre-committed (closes at FIVE managed
+  # full-power FAILs with ZERO passes). R1 merged SESSION-28; B5 Stage 1
+  # (null-versioning interim) merged 9e57772.
+  managed-exit-pricing-r1:
+    landed: true
