@@ -16286,3 +16286,57 @@ wf_7272ade1 (closure audit re-running the prior review's own probes on
 all 15 findings + fresh population and engineering lenses incl.
 mutation testing of the fix code itself + per-finding adversarial
 verification); independent verifier next; merge only after both.
+
+### SESSION-29 addendum 12 — fix-round dual review returned: 15/15 CLOSED but 8 fresh findings (all verifier-confirmed); FIX ROUND 2 built and pushed (2026-08-20)
+
+wf_7272ade1 (11 agents, closure audit + two fresh lenses + per-finding
+adversarial verification): the closure audit re-ran the first review's
+own probes and confirmed ALL 15 original findings closed at 84e7ba6 —
+including actual-mutant re-runs (Mh 4 kills, Mf 2, Mg2 1, Mb-analogs 2
+each, Mj 1, Mc 1). But both fresh lenses returned FIX with 8 new
+findings, every one confirmed by an independent adversarial verifier
+with its own probes:
+
+- MAJOR (found independently by BOTH lenses): the round-1 fail-closed
+  cap sat entirely inside `if do_rerun:` — and the PRODUCTION A2
+  consumer (run_loop_cycle.py:393) calls replicate(do_rerun=False), so
+  a distrusted-null artifact still composed verdict REPRODUCED with
+  zero notes on the exact path loop.py:1336 routes. The round-1 fix
+  was correct at the layer it touched and unreachable from the layer
+  that matters.
+- MAJOR (population): the disclosure prose hardcoded "read against a
+  fixed 0.5 null" while interpolating the true p0 beside it — on a
+  v0-fixed campaign (p0=0.61, the record class round 1 legitimized
+  end-to-end) that sentence is FALSE about the gate statistic, an I4
+  mislabel on both report surfaces.
+- 6 minors: the (a) "0.52–0.56 band" narrowing named nowhere (the
+  round-1 naming covered only the (b)/(c) exhibits); rerun_status
+  contract comment missing the new "withheld" state (x2, both lenses);
+  mutation survivor Mv9 (the cross-leg test covered only the delisting
+  direction — a re-shared unloaded dict passes it); mutation survivor
+  Mv12 (verdict-composition ORDER unpinned — hoisting the fail-closed
+  cap above the failed-check branch would demote a caught tamper from
+  NOT_REPRODUCED to CANNOT_VERIFY, which replicate_campaign.py exits
+  0 on).
+
+FIX ROUND 2 (7d4ca21, failing-first): the recorded-null trust gate now
+runs on EVERY replication — in artifact-only mode an unverifiable null
+caps the verdict at CANNOT_VERIFY with a named note (trusted classes —
+absent block ≡ v0, consistent v0-fixed — compose exactly as before);
+the disclosure prose states the null ACTUALLY used and the
+0.5-specific class statements render only at p0=0.5 (a version-honest
+line replaces them otherwise); both content narrowings are now NAMED
+in the module docstring (one operator ruling covers both); the
+rerun_status contract comment enumerates "withheld"; the cross-leg
+test gains the IPO direction (kills Mv9); the composition order is
+pinned (withheld + tampered bh_fdr_pass stays NOT_REPRODUCED; kills
+Mv12). ZERO gate change still. Suites: touched 106/106;
+research+scripts 1410 passed / 1 pre-existing / 4 skipped; ruff clean;
+format parity unchanged.
+
+Trials spent: 0. CEREMONY IN FLIGHT: wf_128878d0 — closure audit of
+the 8 (re-running each finding's own probe, incl. Mv9/Mv12 as actual
+mutants) + the INDEPENDENT VERIFIER's full-branch pre-merge pass
+(verdict lattice enumeration, both-surface memo composition read as
+the operator would, byte-compat proof vs main, golden-pin
+additive-only, gate-isolation grep). Merge only after it clears.
