@@ -16693,3 +16693,45 @@ Next: read both runs' outputs when complete, compute and journal the
 bias, then the VERDICT READS of CAMP-8c00c20719e543e5 (EDGE-15) and
 CAMP-02b0d137a5b04649 (EDGE-13) under the Stage-1 disclosure with
 add.18 burial for full-power FAILs.
+
+### SESSION-29 addendum 20 — E2 MEASURED: the EOD-checked exit is OPTIMISTIC by ~$22.5/trade on the bundled measurement (2026-08-21 ~12:30 PM ET)
+
+Both legs completed on the operator's ORATS account (intraday run id
+wav2ddwtakch; EOD run id 1Ebg7Y3UuYpSidjMc1zoELpU1vAcvoRyY2). The
+identical SPY PCV 0.30/0.15Δ, DTE 25-45 target-30, +80%-PT-only spec,
+2022-01-03..2025-06-30:
+
+| metric | INTRADAY-checked | EOD-checked | delta (EOD bias) |
+|---|---|---|---|
+| trades | 60 | 63 | +3 |
+| win rate | 76.67% | 77.78% | +1.1 pt |
+| P&L / trade avg | -$70.05 | -$47.51 | **+$22.54 (~8.4% of the ~$266 avg credit)** |
+| total P&L (1 lot) | -$4,203.0 | -$2,992.9 | +$1,210 |
+| Sharpe | -0.48 | -0.43 | +0.05 |
+| max drawdown | 11.37% | 11.38% | ~0 |
+| avg credit / days-in-trade | $267.54 / 20d | $265.69 / 20d | ~0 |
+
+READING (R1 §2.1's approximation bias, measured instead of
+disclosed-unknown): EOD-checked exit monitoring OVERSTATES the managed
+premium-seller's per-trade P&L by ~$22.5/trade (~+0.05 Sharpe, ~+1pt
+win rate) relative to 1-minute monitoring on this spec — the
+anti-conservative direction for R1's EOD-marks pricing. The R1
+disclosure ("PRICED-AT-EOD-MARKS") now carries a measured magnitude.
+
+BUNDLING CAVEATS (population honesty, per add.19): the delta bundles
+exit-check frequency with the two engines' fill/mark conventions (the
+intraday engine's 66% trade-slippage knob has no EOD counterpart);
+DTE target 30 (engine cap) vs the ruled 40; SPY single-name vs the
+1,110-ticker campaign universe. It is a BUNDLED, order-of-magnitude
+measurement — not a pure exit-check isolate, and NEVER evidence in any
+gate or verdict (EXTERNAL_SURFACE_PROTOCOL).
+
+Context echo, recorded without adjudication: BOTH legs lose money on a
+~77% win rate; the EOD leg's -$47.51/trade sits inside the frozen
+EDGE-15 attack-panel exhibit band (-$47..-$51/lot, unmanaged
+population). The resonance is noted; no ORATS statistic is evidence.
+
+E2 IS SATISFIED. Per the add.18 rulings the verdict reads of
+CAMP-8c00c20719e543e5 (EDGE-15) and CAMP-02b0d137a5b04649 (EDGE-13)
+are now UNLOCKED: read under the v0-half interim with the Stage-1
+disclosure governing interpretation; full-power managed FAILs BURY.
