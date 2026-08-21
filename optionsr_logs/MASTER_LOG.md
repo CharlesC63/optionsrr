@@ -2426,3 +2426,37 @@ inbox: unchanged. Trials spent: 2 (n=27, n=28; reads spent 0).
 Hypotheses queued: NONE dispatched-pending — the roster question
 (remaining 4 systems vs pivot) is the operator's next ruling. Handoff:
 memos/SESSION-29_HANDOFF_2026-08-21.md (audited; corrections folded).
+
+## SESSION-30 first sitting (2026-08-21) — roster ruling held; expert panel + full doctrine sanity audit; the executed-OOS-window defect found
+
+The arc: arrival per the audited SESSION-29 handoff (all headline
+claims re-verified against the tree; 12-row tracker recreated; 22:00Z
+KILL-halt watch armed). The operator ruled "dispatch all four managed
+re-runs" (add.1), then HELD it for checkpoint+audit and floated the
+single-indicator pivot (add.2). Recon + a 16-agent audit (wf_8be37201)
+established zero of the four are dispatchable today (exit_policies.yaml
+holds only weekly_wires/squeeze_ultra; EDGE-16/18 long_call outside
+_MANAGED_STRUCTURES; EDGE-16/17/18 BLOCKED_OPERATOR) and mapped the
+pivot's three verified doctrine bars (LOCK-034 D2, LOCK-051 D6/D4) plus
+the 0-for-1,160 intraday record. Operator then directed an expert team
++ "verify if all doctrines are sane" (add.5): wf_0c2038a7, 25 agents —
+5-lens panel + 8 doctrine auditors over the COMPLETE binding surface,
+10 verified material findings, judge synthesis. HEADLINE: the
+executed-OOS-window defect — add.18 ruled OOS to 2025-12-31 ("THE GATE
+NOW HAS A YES-PATH") but the executed EDGE-13/15 preregs ran to
+2025-06-30 (~0.997y < the 1.4223y delta-1 bar), so the kill-criterion's
+PASS-suspension branch had probability ZERO as executed (the two FAILs
+stand; window re-affirmation is a hard precondition to n=29). Doctrine
+verdict: operative statistical core SANE (trial/cemetery/coverage
+machinery clean); 18 verified majors at the edges (CLAUDE.md stale on
+the fill; unenforced allowlist sole-writer / KILL presence /
+data-ingress / LOCK-005 costs; LOCK-049-vs-052 KILL-lift conflict;
+LOCK-051 roster-anchor decay); two suspected blockers REFUTED. Panel
+5/0: ops-core first (task #9's REAL clock = leg expiry 2026-09-11),
+option (b) rejected this cycle (indicator instinct -> meta-labeler),
+"all four" rejected (at most EDGE-14 alone after rulings). Memo:
+memos/SESSION-30_EXPERT_PANEL_AND_DOCTRINE_SANITY_2026-08-21.md (+ raw
+JSON). Code: main 9aa0071..82a7649 + checkpoint — docs only, zero code
+changes. feature_registry: unchanged. Discovery inbox: unchanged.
+Trials spent: 0. Hypotheses queued: none — six consolidated decision
+asks await the operator (memo §6); task #13 ON HOLD.

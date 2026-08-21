@@ -17159,3 +17159,66 @@ memos/SESSION-30_EXPERT_DOCTRINE_wf_0c2038a7_raw.json). Headlines:
 Presented to the operator as six consolidated decision asks (memo §6).
 No ruling made by the session; task #13 remains ON HOLD; trials spent
 this session: 0.
+
+### SESSION-30 addendum 7 — CHECKPOINT: the task sequence, transitioned and logged (2026-08-21 ~17:35 ET, operator-directed)
+
+OPERATOR (verbatim): "lets log and checkpoint"
+
+The native tracker is session-scoped; THIS TABLE is the authoritative
+mirror (recreate in any successor session's tracker from this list,
+statuses included — the add.8 / SESSION-29-handoff recovery pattern):
+
+| # | Status | Task |
+|---|--------|------|
+| 1 | DONE | First paper fill (2026-08-13) |
+| 2 | DONE | Feedback seed — TCA channel live |
+| 3 | pending | Portfolio layer BEFORE any second strategy (D5 rung 4) — panel: queued BEHIND B5 Stage 2; red-team dissent: do not start until a strategy exists as edge |
+| 4 | DONE | EDGE-13/15 managed re-runs: dispatched (n=27/28), READ, BURIED (cemetery 20-21, moratorium 2027-08-10) |
+| 5 | DONE | Operator decision batch (add.18 sitting) |
+| 6 | parked | Repo reorg |
+| 7 | DONE | Migration Phase 1 |
+| 8 | DONE | R1 (SESSION-28) |
+| 9 | pending (OPERATOR) | Exit-fill round trip SPY 9/11 722/717 via the exit tier — REAL clock: the position's LEGS EXPIRE 2026-09-11 (tighter than the 2026-09-15 allowlist void); panel: route by ~2026-08-28 with >=2 spare route days; limit_price NEGATIVE; walkthrough memos/EXIT_TIER_WALKTHROUGH_2026-08-13.md; then flat-and-reconciled -> Phase 3 cutover |
+| 10 | DONE | Dispatch flag (62d9a8a) + B1 (80fa8f3) |
+| 11 | DONE | B5 Stage 1 merged 9e57772 (open rider: exhibits/band one-liner) |
+| 12 | pending (OPERATOR ND-6..ND-12) | B5 Stage 2: randomized-entry SAME-STRUCTURE null into BH selection, cluster-robust inference (packet: memos/B5_NULL_DESIGN_DECISION_PACKET_2026-08-14_DRAFT.md) — panel: highest-value zero-trial build; red-team: possibly a precondition of READING n=29 |
+| 13 | ON HOLD (OPERATOR) | The add.1 "dispatch all four" roster ruling — held at add.2; panel 5/0: at most EDGE-14 ALONE (n=29) after the window / read-basis / raf_full-transcription rulings; EDGE-17 deferred 4/5 (C7 hold-band confound); long_call _MANAGED_STRUCTURES build = explicit decision point (literal 5/0 unreachable without it) |
+| 14 | DONE | Checkpoint + audit (wf_8be37201, 16 agents; add.4) |
+| 15 | DONE | Expert panel + doctrine sanity verification (wf_0c2038a7, 25 agents; memo + raw JSON in memos/; add.6) |
+
+OPERATOR DECISION SURFACES (consolidated, current — memo §6 + standing):
+(a) this week's acts: task #9 route day by ~2026-08-28; evidence-lineage
+join (refs re-verified 612d030/d531e7b) + permanent -s ours NEVER-SQUASH
+PR before any new trial commit; 268MB artifact gzip/LFS; watchdog
+EXPECTED_DORMANT_LABELS one-liner. (b) one batched ruling sitting: OOS
+window re-affirmation to 2025-12-31 for all n=29+ preregs + record the
+executed-window deviation (HARD precondition to any further trial);
+read-basis extension for n=29+ (ND-1(ii) is scoped to EDGE-13/15) or
+B5-Stage-2-first; raf_full exit-policy transcription numbers (D6.1);
+disposition of the held add.1 ruling. (c) EDGE-14 dispatch yes/no after
+(b). (d) pre-written EDGE-14-read checkpoint language:
+close-by-labeled-ELECTION vs fund the long_call build. (e) ND-6..ND-12.
+(f) doctrine hygiene bundle (memo §2): CLAUDE.md fill-staleness fix
+(operator-only), KILL-lift reconciliation (LOCK-049 D2.2 vs LOCK-052
+D1.2), enforcement holes (allowlist sole-writer / KILL presence /
+data-ingress / LOCK-005 costs / LOCK-006 quarantine / LOCK-045 facade +
+bucket lint / LOCK-048 am-004), LOCK-051 roster-anchor decay. Standing
+smalls: B5 Stage-1 exhibits/band rider; RBC splice + IBIT bars
+escalations; add.8 list.
+
+SESSION-30 TALLY THROUGH THIS CHECKPOINT (addenda 1-7): arrival +
+handoff verification (all §1/§7 claims checked); 12-row tracker
+recreated; roster ruling journaled (add.1) then HELD at the operator's
+checkpoint (add.2); dispatch-path recon — zero of four dispatchable
+today (add.3); checkpoint audit 16 agents (add.4); expert panel +
+complete doctrine sanity audit 25 agents (add.5-6, memo +
+raw preserved). Headline discoveries: the executed-OOS-window defect
+(kill-criterion PASS branch probability zero as executed; FAILs stand);
+doctrine core SANE, 18 verified majors at the edges. Commits this
+sitting: 13dc656, 82a7649, + this checkpoint. Trials spent: 0. Nothing
+dispatched, buried, lifted, or ruled. KILL intact (809 bytes); the
+first post-restore 22:00Z tick fires ~25 min after this writing —
+session watch armed on the ledger (expect HALTED kill-file-present;
+alert if no row by 22:20Z). Main == origin/main at this commit;
+residue: the 268MB EDGE-15 artifact (awaits §4d ruling) + the
+quarantine dir.
