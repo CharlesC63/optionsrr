@@ -50,6 +50,31 @@ policies:
         fast_ema: 8
         slow_ema: 21
 
+  raf_full:
+    # SESSION-30 addendum 9 ruling 4 (operator-selected via the presented
+    # decision set, verbatim option: "Pure-ATR proxy") — every number below
+    # is thereby OPERATOR-SET (D6.1). Deck exit ("half off at mean-reversion
+    # to the 21 EMA; remainder toward +1 to +2 ATR"; NO stop printed)
+    # transcribed as: atr_target ATR(14)x1.0 lots 1 — a NAMED PROXY for the
+    # 21-EMA half-off at the deck's +1 ATR bound (no ruled ema-target kind
+    # exists; the proxy carries into every downstream disclosure); atr_target
+    # ATR(14)x2.0 lots 1 — the deck's "+2 ATR" remainder; nothing invented
+    # (no stop rule — the remainder rides to the sim's own settlement).
+    # ATR window 14 per the squeeze_ultra transcription convention.
+    # Deck source: RAF Pro deck (etched exit_policy documentation note in
+    # src/optionsr/sleeves/H2/raf_full/spec.yaml).
+    reference_lots: 2
+    favorable_direction: 1         # bullish OTM call debit vertical (EDGE-14)
+    rules:
+      - kind: atr_target           # half off — 21-EMA mean-reversion PROXY
+        atr_period: 14
+        atr_multiple: 1.0
+        lots: 1
+      - kind: atr_target           # remainder — deck "+2 ATR"
+        atr_period: 14
+        atr_multiple: 2.0
+        lots: 1
+
 # add.18 §2 SENSITIVITY (priced report-only in the SAME campaign, no extra
 # trial): "2 consecutive closes below the 21-EMA".
 sensitivity_policies:

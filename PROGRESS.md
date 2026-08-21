@@ -17206,6 +17206,87 @@ bucket lint / LOCK-048 am-004), LOCK-051 roster-anchor decay. Standing
 smalls: B5 Stage-1 exhibits/band rider; RBC splice + IBIT bars
 escalations; add.8 list.
 
+### SESSION-30 addendum 8 — THE REC ADOPTED (operator, 2026-08-21 ~17:40 ET)
+
+OPERATOR (verbatim): "lets proceed with your rec"
+
+Given immediately after the checkpoint that presented the judge's
+recommended course (memo §4) and the six decision asks (memo §6).
+Recorded per the add.9/SESSION-29 precedent as adoption of the
+RECOMMENDED COURSE as the working plan, with these boundaries: every
+D6.1 number and every ruling named in Lane C still lands as an
+explicit operator selection (the session presents them as a decision
+set and journals the answers verbatim); operator-hands acts (task #9
+route day, the three evidence-join commands, CLAUDE.md staleness fix)
+remain operator-run. Consequences journaled now:
+- The add.1 "dispatch all four" ruling is SUPERSEDED by this adoption:
+  the roster line proceeds as AT MOST EDGE-14 alone (n=29) after the
+  Lane-C preconditions, with the close-vs-fund-long_call decision
+  point pre-written for the EDGE-14 read. EDGE-17 declined absent an
+  explicit C7 ruling; EDGE-16/18 not dispatched (no long_call build
+  funded at this time).
+- Option (b) (LOCK-051 amendment) stands rejected this cycle; the
+  indicator instinct routes to the meta-labeler leg.
+- Session begins the sanctioned zero-ruling acts immediately:
+  watchdog EXPECTED_DORMANT_LABELS one-liner (provenance: the add.18
+  paper-shadow boot-out ruling + this adoption; light ceremony scaled
+  to a one-line change, journaled honestly), evidence-ref
+  re-verification, and the Lane-C decision-set presentation.
+
+### SESSION-30 addendum 9 — THE LANE-C RULINGS (operator, via the presented decision set, 2026-08-21 ~17:50 ET)
+
+Acts executed before the sitting: watchdog fix MERGED cdadf79
+(failing-first 2 reds at HEAD~, 24/24 file suite, ruff+format clean,
+live run GREEN exit 0 with per-label provenance strings — the standing
+false-RED is dead). Evidence-join refs RE-VERIFIED unchanged
+(research-evidence 612d030 / origin d531e7b — the §4d commands remain
+valid as written).
+
+THE RULINGS (AskUserQuestion selections, verbatim option text; every
+number below is thereby OPERATOR-SET per D6.1):
+
+1. OOS WINDOW for all n=29+ managed preregs: "Re-affirm 2025-12-31
+   (Recommended)" — RESEARCH_OOS_END=2025-12-31 (1.5y >= the 1.4223y
+   delta-1 bar; the PASS-suspension branch becomes reachable).
+   EXECUTED-WINDOW DEVIATION RECORDED per the same ruling: the
+   EDGE-13/15 managed preregs ran OOS 2024-07-01..2025-06-30 (~0.997y)
+   against the add.18-ruled ..2025-12-31; on that template `advanced`
+   was unreachable (delta-1 UNDERPOWERED at n_study=5). The two FAILs
+   STAND — their Stage-B veto legs were powered. Root cause of the
+   deviation: not established this sitting (the SESSION-28 handoff
+   prescribed 2025-12-31; the dispatch env evidently carried
+   2025-06-30); any future dispatch checklist pins the four RESEARCH_*
+   values in the tee'd log header.
+2. READ BASIS for n=29+ managed verdicts: "B5 Stage 2 first
+   (Recommended)" — dispatch may precede, but the VERDICT READ waits
+   until B5 Stage 2 lands (ND-6..12 + build), INCLUDING the
+   retrospective randomized-entry same-structure null scored against
+   EDGE-13/15. ND-1(ii)'s scope is not extended.
+3. EDGE-15 268MB ARTIFACT: "gzip into the repo (Recommended)" —
+   commit CAMPAIGN-CAMP-8c00c20719e543e5.json.gz with the original's
+   sha256 recorded; raw stays local; S3 fallback if >100MB gzipped.
+4. RAF_FULL EXIT-POLICY TRANSCRIPTION: "Pure-ATR proxy (Recommended)"
+   — config/exit_policies.yaml gains raf_full: reference_lots 2,
+   favorable_direction 1, rules: atr_target ATR(14)x1.0 lots 1
+   (PROXY for the deck's "half off at mean-reversion to the 21 EMA",
+   at the deck's +1 ATR bound), atr_target ATR(14)x2.0 lots 1 (the
+   deck's "+2 ATR" remainder), NO stop rule (the deck prints none).
+   No sensitivity policy (weekly_wires precedent). ATR window 14 per
+   the squeeze_ultra transcription convention. The proxy is named in
+   the config comment and every downstream disclosure. The CI pin
+   that asserts raf_full has no ruled policy flips to assert the
+   ruled policy resolves (same commit, failing-first).
+
+EDGE-14 DISPATCH PRECONDITIONS AFTER THIS SITTING (all must hold
+before n=29 is charged): (a) the evidence-lineage one-shot join run by
+the operator + the permanent -s ours PR merged (NEVER squashed) — the
+join precedes any new trial commit; (b) tonight's 22:00Z ledger row
+verified HALTED kill-file-present; (c) the raf_full transcription
+merged (this sitting's build); (d) an operator-ruled transactional
+KILL-lift window not spanning 22:00Z, with the four RESEARCH_* env
+values (disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-12-31)
+echoed into the tee'd log at dispatch.
+
 SESSION-30 TALLY THROUGH THIS CHECKPOINT (addenda 1-7): arrival +
 handoff verification (all §1/§7 claims checked); 12-row tracker
 recreated; roster ruling journaled (add.1) then HELD at the operator's

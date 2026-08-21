@@ -389,20 +389,39 @@ def test_managed_dispatch_refuses_a_non_system_dataset() -> None:
 
 
 def test_managed_dispatch_refuses_an_unruled_system() -> None:
-    """EDGE-14 raf_full is runnable but has NO ruled exit policy — the
-    dispatcher refuses instead of dispatching a campaign doomed to
-    blocked_on_engine (and never invents a policy: D6.1)."""
+    """EDGE-17 monster_momo has NO ruled exit policy — the dispatcher refuses
+    instead of dispatching a campaign doomed to blocked_on_engine (and never
+    invents a policy: D6.1). (Moved off EDGE-14 when raf_full's policy was
+    ruled — SESSION-30 add.9 ruling 4.)"""
     mod = _load()
-    # Verifier fix (mutation M10): pin the DISPATCHER'S OWN naming of the
-    # system. The chained {exc} interpolates the loader's KeyError, which
-    # also says "system 'raf_full'" — so the pin targets the dispatcher's
-    # distinct phrasing ("... in config/exit_policies.yaml", vs the
-    # loader's "... in policies (config/...)").
+    # Verifier fix (mutation M10) preserved: pin the DISPATCHER'S OWN naming
+    # of the system. The chained {exc} interpolates the loader's KeyError,
+    # which also names the system — so the pin targets the dispatcher's
+    # distinct phrasing ("... in config/exit_policies.yaml", vs the loader's
+    # "... in policies (config/...)").
     with pytest.raises(
         mod.BacklogDispatchError,
-        match=r"for system 'raf_full' in config/exit_policies\.yaml",
+        match=r"for system 'monster_momo' in config/exit_policies\.yaml",
     ):
-        mod.managed_dispatch_params(spec_for("EDGE-14-raf-full-system"))
+        mod.managed_dispatch_params(spec_for("EDGE-17-monster-momo-system"))
+
+
+def test_managed_dispatch_resolves_the_ruled_raf_full_policy() -> None:
+    """SESSION-30 add.9 ruling 4 (operator-selected, D6.1): raf_full's ruled
+    pure-ATR-proxy policy resolves for EDGE-14 — system id, the verbatim
+    operator-set dict pinned VALUE-BY-VALUE, and the sha256 the B2 prereg
+    registration will carry. The 21-EMA half-off leg is transcribed as its
+    ruled +1.0-ATR PROXY; no stop rule (the deck prints none)."""
+    mod = _load()
+    policy = mod.managed_dispatch_params(spec_for("EDGE-14-raf-full-system"))
+    assert policy.system == "raf_full"
+    assert policy.policy_dict["reference_lots"] == 2
+    assert policy.policy_dict["favorable_direction"] == 1
+    assert policy.policy_dict["rules"] == [
+        {"kind": "atr_target", "atr_period": 14, "atr_multiple": 1.0, "lots": 1},
+        {"kind": "atr_target", "atr_period": 14, "atr_multiple": 2.0, "lots": 1},
+    ]
+    assert len(policy.policy_sha256) == 64
 
 
 def test_managed_dispatch_refuses_an_unsupported_structure() -> None:
