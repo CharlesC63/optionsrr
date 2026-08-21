@@ -88,3 +88,54 @@ def test_release_never_removes_a_foreign_lock(tmp_path: Path) -> None:
     p["lock"].write_text(json.dumps({"pid": 999, "token": "foreign"}), encoding="utf-8")
     lease.release()
     assert json.loads(p["lock"].read_text(encoding="utf-8"))["token"] == "foreign"
+
+
+def test_stale_cleanup_never_destroys_a_concurrently_created_live_lock(tmp_path: Path) -> None:
+    """Review wf_94d97615 confirmed MAJOR (TOCTOU): between one acquirer's
+    read of a stale payload and its removal, ANOTHER acquirer can clean the
+    stale lock and O_EXCL-create its own LIVE lock at the same path — a
+    blind unlink then destroys the live lock and BOTH callers hold leases
+    (fail-open in the mutual-exclusion seam itself). The steal must be
+    atomic-and-verified: on discovering the path no longer holds the exact
+    stale payload it read, the acquirer restores it and REFUSES."""
+    import json as _json
+
+    p = _paths(tmp_path)
+    p["lock"].write_text(_json.dumps({"pid": 4242, "token": "stale"}), encoding="utf-8")
+    live = {"pid": os.getpid(), "token": "live-winner", "hostname": "x"}
+
+    def _swap_then_dead(_pid: int) -> bool:
+        # The reviewer's interleaving hook: the OTHER acquirer wins the
+        # cleanup race inside our read->remove window.
+        p["lock"].write_text(_json.dumps(live), encoding="utf-8")
+        return False  # the stale pid 4242 is genuinely dead
+
+    lease, reason = _acquire(p, pid_alive_fn=_swap_then_dead)
+    assert lease is None
+    assert reason is not None
+    # The concurrently-created LIVE lock survives untouched.
+    assert _json.loads(p["lock"].read_text(encoding="utf-8"))["token"] == "live-winner"
+    # And no stolen residue is left claiming the path.
+    strays = [f for f in p["lock"].parent.iterdir() if f.name != p["lock"].name]
+    assert [f for f in strays if "CYCLES_LEDGER" not in f.name] == []
+
+
+def test_dispatch_lock_events_carry_the_dispatch_actor(tmp_path: Path) -> None:
+    """Review wf_94d97615 confirmed minor (x2): lock events routed through
+    the dispatch seam were attributed to actor 'research_loop' — an
+    OPERATOR dispatch refusal landing on the permanent activity record as
+    autonomous-loop activity (§8a provenance). The seam's events carry the
+    dispatch actor."""
+    import json as _json
+
+    p = _paths(tmp_path)
+    p["lock"].write_text(_json.dumps({"pid": 4242, "token": "t"}), encoding="utf-8")
+    lease, _ = _acquire(p, pid_alive_fn=lambda _pid: True)
+    assert lease is None
+    rows = [
+        _json.loads(line)
+        for f in sorted(p["activity"].rglob("*.jsonl"))
+        for line in f.read_text(encoding="utf-8").splitlines()
+    ]
+    assert rows, "the refusal must be disclosed on the activity record"
+    assert all(r["actor"] == "backlog_dispatch_operator" for r in rows)
