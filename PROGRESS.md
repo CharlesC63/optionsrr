@@ -17072,3 +17072,90 @@ D2-sanctioned home for the operator's indicator instinct remains the
 meta-labeler confirmation layer (also one of the three add.18
 pre-committed pivot directions). Presented to the operator alongside
 the staged task-#13 options; awaiting the operator's word.
+
+### SESSION-30 addendum 5 — EXPERT PANEL + DOCTRINE SANITY VERIFICATION dispatched (operator-directed, 2026-08-21 ~17:00 ET)
+
+OPERATOR (verbatim): "please spawn a team of experts lets determine
+the next course of actions. please verify if all doctrines are sane"
+
+Dispatched as one workflow, two tracks:
+- TRACK 1 (experts): five independent lenses — head-of-research
+  (information per trial), fund-PM (D5 mission sequencing incl. the
+  2026-09-15 canary expiry), statistician (trial budget / value of
+  information on 4 more system trials at 2/5-zero-passes),
+  governance-risk (per-option operator-act ledger), red-team
+  (strongest case AGAINST each option, incl. against the session's
+  own audit framing — the operator OWNS doctrine; "barred" means
+  "needs an operator act," never "impossible"). A judge stage maps
+  convergence/divergence/cruxes. Recommendations are decision
+  support; the course of action remains the operator's.
+- TRACK 2 (doctrine sanity): eight read-only auditors covering the
+  COMPLETE binding surface — all 24 LOCK-052 Appendix A.1 files, all
+  41 A.2 keep-clause files, every post-re-basing decision file NOT in
+  Appendix A (LOCK-027 amendments, LOCK-052 am-001, any later), and
+  the live tier (LOCK-052, CLAUDE.md, WHAT_OPTIONSRR_IS, KILL,
+  ship_rule / generated_multiplicity / exit_policies / capabilities /
+  costs / data_coverage configs, lock_manifest.txt hash spot-check).
+  Sanity = internal coherence, cross-doctrine contradiction,
+  enforcement-surface reality (does code/CI actually enforce it),
+  dead references, dangerous ambiguity, and D5 mission-fitness flags
+  (labeled observations, not compliance defects). §4/§4a of
+  WHAT_OPTIONSRR_IS is NOT re-litigated. Material findings
+  adversarially verified before reporting.
+
+### SESSION-30 addendum 6 — THE PANEL AND THE DOCTRINE AUDIT RETURNED (wf_0c2038a7: 25 agents, 0 errors; memo written; 2026-08-21 ~17:30 ET)
+
+Full packet: memos/SESSION-30_EXPERT_PANEL_AND_DOCTRINE_SANITY_2026-08-21.md
+(+ raw 25-agent output preserved as
+memos/SESSION-30_EXPERT_DOCTRINE_wf_0c2038a7_raw.json). Headlines:
+
+1. THE EXECUTED-OOS-WINDOW DEFECT (both tracks converged; session
+   re-verified at the primary sources): add.18 ruled OOS
+   2024-07-01..2025-12-31 (1.5y >= the 1.4223y delta-1 bar) — "THE GATE
+   NOW HAS A YES-PATH" (PROGRESS.md:15297/:15305) — but the executed
+   EDGE-13/15 preregs ran OOS ..2025-06-30 (~0.997y): delta-1
+   UNDERPOWERED by construction, `advanced` unreachable, the
+   kill-criterion's PASS-suspension branch probability ZERO as
+   executed. The two banked FAILs STAND (Stage-B leg powered). Window
+   re-affirmation is a hard precondition to charging n=29.
+2. DOCTRINE SANITY: operative statistical core SANE (trial
+   monotonicity / cemetery / coverage fail-closed all audited clean);
+   144 findings, 18 major, 0 confirmed live blocking incoherence; two
+   suspected blockers REFUTED on verification (ship-rule channel
+   coherent via LOCK-040 am-004 re-pin route; LOCK-029-vs-034 Alpaca
+   clash historical). Confirmed majors: CLAUDE.md still says zero
+   orders ever placed (stale vs the 2026-08-13 fill; operator-only
+   fix); unenforced binding rules (strategy_allowlist sole-writer,
+   KILL presence, research data-ingress, LOCK-005 single-source costs
+   violated by compute_ship_metrics.py, LOCK-006 quarantine
+   unimplemented, LOCK-045 facade + bucket-lint holes, LOCK-048
+   am-004 channel bypassed); cross-doctrine reconciliations needed
+   (LOCK-049 D2.2 DF-6 KILL-lift gate vs LOCK-052 D1.2
+   operator-deletion — house practice follows the latter; LOCK-035
+   am-001 "spend wins" vs LOCK-052 D3 vacations uncited; LOCK-029 D3
+   httpx ordering overtaken); LOCK-051's D1 roster anchor decayed
+   (catalog now 15/246 vs the pinned 13+8/337).
+3. EXPERT PANEL 5/0 PILLARS: (d)-core FIRST — task #9 exit round trip
+   on the REAL clock (position legs expire 2026-09-11, tighter than
+   the 2026-09-15 allowlist void; route by ~2026-08-28), evidence join
+   + permanent -s ours never-squash PR BEFORE any new trial commit,
+   gzip/LFS ruling, watchdog one-liner. Option (b) (LOCK-051
+   indicator amendment) REJECTED 5/0 this cycle — the indicator
+   instinct routes to the meta-labeler layer at zero LOCK cost. Full
+   "dispatch all four" REJECTED 5/0 — at most EDGE-14 alone (n=29)
+   after the window/read-basis/transcription rulings; EDGE-17
+   deferred 4/5 (C7 confound); long_call build deferred (without it,
+   literal 5/0 is mechanically unreachable). Early closure at 2/5 is
+   legitimate ONLY as an explicitly labeled operator ELECTION, never
+   criterion-closure.
+4. JUDGE'S COURSE (phases 0-4) + minority report (red-team: portfolio
+   layer is avoidance until a strategy exists; the Stage-2 null may be
+   a precondition of READING n=29 — the E2 echo makes
+   "baseline-is-negative" a live explanation for any absolute-EV
+   FAIL; statistician: if attention binds, close now by election).
+   Shared caveat: all lenses trust the same ORATS-mark monoculture —
+   the task #9 exit fill is the only vendor-independent datum.
+
+Presented to the operator as six consolidated decision asks (memo §6).
+No ruling made by the session; task #13 remains ON HOLD; trials spent
+this session: 0.
