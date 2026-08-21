@@ -67,6 +67,12 @@ __all__ = ["EdgeCampaignRunner"]
 
 logger = logging.getLogger("optionsr.agents.research.campaign_runner")
 
+# Managed exit-walk progress heartbeat interval, in entries (audit
+# wf_5fba81c9: the walk was a per-cell logging black hole — ~75% of a real
+# dispatch's wall-clock elapsed with zero lines). REPORT-ONLY logging;
+# nothing statistical reads it.
+_MANAGED_LOG_EVERY = 10_000
+
 # Operator-dispatch table: keeps the trigger comparison out of source as a code
 # literal (LOCK-027 §7 tripwire) AND keeps thresholds tunable as DATA.
 _OPS: dict[str, Callable[[Any, Any], Any]] = {
@@ -733,9 +739,11 @@ class EdgeCampaignRunner:
         if managed is not None:
             if managed.sensitivity_policy is not None:
                 s_disc, s_disc_block = self._price_managed(
-                    spec, disc_pnl, managed.sensitivity_policy
+                    spec, disc_pnl, managed.sensitivity_policy, log_label="sensitivity discovery"
                 )
-                s_oos, s_oos_block = self._price_managed(spec, oos_pnl, managed.sensitivity_policy)
+                s_oos, s_oos_block = self._price_managed(
+                    spec, oos_pnl, managed.sensitivity_policy, log_label="sensitivity oos"
+                )
                 managed_sensitivity_block = {
                     "system": managed.system,
                     "policy": managed.sensitivity_dict,
@@ -752,8 +760,12 @@ class EdgeCampaignRunner:
                 if len(oos_pnl)
                 else {"net_pnls": []},
             }
-            disc_pnl, disc_block = self._price_managed(spec, disc_pnl, managed.policy)
-            oos_pnl, oos_block = self._price_managed(spec, oos_pnl, managed.policy)
+            disc_pnl, disc_block = self._price_managed(
+                spec, disc_pnl, managed.policy, log_label="primary discovery"
+            )
+            oos_pnl, oos_block = self._price_managed(
+                spec, oos_pnl, managed.policy, log_label="primary oos"
+            )
             managed_block = {
                 "system": managed.system,
                 "policy": managed.policy_dict,
@@ -1054,12 +1066,19 @@ class EdgeCampaignRunner:
             cell_managed_block = None
             cell_sens_block = None
             if managed is not None:
+                cell_label = f"cell {cell_index}/{len(grid)}"
                 if managed.sensitivity_policy is not None:
                     _sd, sd_block = self._price_managed(
-                        cell_spec, disc_pnl, managed.sensitivity_policy
+                        cell_spec,
+                        disc_pnl,
+                        managed.sensitivity_policy,
+                        log_label=f"{cell_label} sensitivity discovery",
                     )
                     _so, so_block = self._price_managed(
-                        cell_spec, oos_pnl, managed.sensitivity_policy
+                        cell_spec,
+                        oos_pnl,
+                        managed.sensitivity_policy,
+                        log_label=f"{cell_label} sensitivity oos",
                     )
                     cell_sens_block = {"discovery": sd_block, "oos": so_block}
                 cell_unmanaged = {
@@ -1070,8 +1089,12 @@ class EdgeCampaignRunner:
                     if len(oos_pnl)
                     else {"net_pnls": []},
                 }
-                disc_pnl, md_block = self._price_managed(cell_spec, disc_pnl, managed.policy)
-                oos_pnl, mo_block = self._price_managed(cell_spec, oos_pnl, managed.policy)
+                disc_pnl, md_block = self._price_managed(
+                    cell_spec, disc_pnl, managed.policy, log_label=f"{cell_label} primary discovery"
+                )
+                oos_pnl, mo_block = self._price_managed(
+                    cell_spec, oos_pnl, managed.policy, log_label=f"{cell_label} primary oos"
+                )
                 cell_managed_block = {
                     "discovery": md_block,
                     "oos": mo_block,
@@ -1624,10 +1647,16 @@ class EdgeCampaignRunner:
             return legs, -float(row["entry_debit"]), False
         raise ValueError(f"managed pricing has no entry mapping for {structure!r}")
 
-    def _price_managed(self, spec: EdgeSpec, pnl_df: Any, policy: Any) -> tuple[Any, dict]:
+    def _price_managed(
+        self, spec: EdgeSpec, pnl_df: Any, policy: Any, *, log_label: str = "managed"
+    ) -> tuple[Any, dict]:
         """Price one leg's entries through ``policy``; return the REPLACED
         frame (net_pnl = managed $ per spread; exit_date/exit_reason set;
         censored rows EXCLUDED) + the leg's managed block.
+
+        ``log_label`` names the leg (and grid cell) in the progress lines —
+        REPORT-ONLY logging (audit wf_5fba81c9: the walk dominated real
+        dispatch wall-clock in silence); nothing statistical changes.
 
         Units: the gate series stays $ PER SPREAD
         (``net_managed_total / reference_lots``) so managed and unmanaged
@@ -1672,7 +1701,20 @@ class EdgeCampaignRunner:
         else:
             entry_shift = _entry_shift_days(spec.dataset)
 
-        for _, row in pnl_df.iterrows():
+        import time as _time
+
+        n_entries = len(pnl_df)
+        logger.info("managed pricing [%s]: %d entries — walking exits", log_label, n_entries)
+        walk_started = _time.monotonic()
+        for walked, (_, row) in enumerate(pnl_df.iterrows(), start=1):
+            if _MANAGED_LOG_EVERY and walked % _MANAGED_LOG_EVERY == 0:
+                logger.info(
+                    "managed pricing [%s]: %d/%d walked (%.0fs elapsed)",
+                    log_label,
+                    walked,
+                    n_entries,
+                    _time.monotonic() - walk_started,
+                )
             ticker = str(row["ticker"])
             expiry = pd.Timestamp(row["expiry"]).date()
             signal_date = pd.Timestamp(row["trade_date"]).date()
@@ -1741,6 +1783,13 @@ class EdgeCampaignRunner:
                 }
             )
 
+        logger.info(
+            "managed pricing [%s]: done: %d priced, %d censored in %.0fs",
+            log_label,
+            len(kept),
+            len(censored_reasons),
+            _time.monotonic() - walk_started,
+        )
         if kept:
             replaced = pd.DataFrame(kept).reset_index(drop=True)
         else:

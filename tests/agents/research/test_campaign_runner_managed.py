@@ -625,8 +625,10 @@ class TestVerifierRoundTeeth:
         primary_blocks: list[dict] = []
         sensitivity_blocks: list[dict] = []
 
-        def _spy(self: object, spec: object, pnl_df: object, policy: object) -> tuple:
-            frame, block = real_price(self, spec, pnl_df, policy)
+        def _spy(
+            self: object, spec: object, pnl_df: object, policy: object, **kwargs: object
+        ) -> tuple:
+            frame, block = real_price(self, spec, pnl_df, policy, **kwargs)
             is_sens = any(isinstance(r, EmaCloseStopRule) for r in policy.rules)
             (sensitivity_blocks if is_sens else primary_blocks).append(block)
             return frame, block
@@ -711,3 +713,78 @@ class TestB5Stage1NullBlock:
         # certifies p0 == 0.5 exactly; any other injected scalar is tagged
         # "v0-fixed" with the value carried by the p0 fields.
         assert block["null_version"] == "v0-fixed"
+
+
+# --- audit wf_5fba81c9 follow-up: the managed walk logs its progress ----------
+
+
+class TestManagedPricingProgressLogging:
+    def test_managed_legs_log_start_heartbeat_and_done(
+        self, tmp_path: Path, monkeypatch, caplog
+    ) -> None:
+        """The managed exit-walk was a logging black hole (~75% of a real
+        dispatch's wall-clock elapsed with zero lines). Every managed leg
+        now logs a labeled start line, a periodic heartbeat, and a done
+        summary — REPORT-ONLY: the artifact and gate series are untouched
+        (the suite's other pins prove that)."""
+        import logging as _logging
+
+        from optionsr.agents.research import campaign_runner as cr
+
+        monkeypatch.setattr(cr, "_MANAGED_LOG_EVERY", 1)
+        with caplog.at_level(_logging.INFO, logger="optionsr.agents.research.campaign_runner"):
+            result = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        assert result.status == "ok"
+        text = caplog.text
+        assert "managed pricing [primary discovery]" in text
+        assert "managed pricing [primary oos]" in text
+        # start line names the entry count; done line names priced/censored.
+        assert "walking exits" in text
+        assert "done:" in text
+        # heartbeat fires at the patched interval.
+        assert "walked" in text
+
+    def test_unmanaged_run_logs_no_managed_lines(self, tmp_path: Path, caplog) -> None:
+        import logging as _logging
+
+        with caplog.at_level(_logging.INFO, logger="optionsr.agents.research.campaign_runner"):
+            result = _make_runner(tmp_path).run(_hyp(managed=False), regime_conditioning=False)
+        assert result.status == "ok"
+        assert "managed pricing" not in caplog.text
+
+    def test_grid_cells_log_their_own_labels(self, tmp_path: Path, caplog) -> None:
+        """Review wf_94d97615 confirmed minor: the per-grid-cell labels were
+        unpinned (deleting log_label from the grid call site survived all 80
+        tests) — the exact 6h-silent-grid scenario the logging exists for.
+        Each cell's walk must be attributable to its cell."""
+        import logging as _logging
+
+        with caplog.at_level(_logging.INFO, logger="optionsr.agents.research.campaign_runner"):
+            result = _make_runner(tmp_path, binom_test=lambda _k, _n, _p: 0.9).run(
+                _hyp(extra={"trigger_threshold": None, "trigger_threshold_grid": [70.0, 85.0]}),
+                regime_conditioning=False,
+            )
+        assert result.status == "ok"
+        text = caplog.text
+        assert "managed pricing [cell 1/2 primary discovery]" in text
+        assert "managed pricing [cell 1/2 primary oos]" in text
+        assert "managed pricing [cell 2/2 primary discovery]" in text
+
+    def test_heartbeat_is_one_based_on_the_true_cadence(
+        self, tmp_path: Path, monkeypatch, caplog
+    ) -> None:
+        """Review wf_94d97615 confirmed minor: the heartbeat pin was
+        substring-weak — a 0-based enumerate (firing on the first row as
+        '0/N' and missing the true every-N cadence) survived. Pin the
+        1-based counter exactly."""
+        import logging as _logging
+
+        from optionsr.agents.research import campaign_runner as cr
+
+        monkeypatch.setattr(cr, "_MANAGED_LOG_EVERY", 1)
+        with caplog.at_level(_logging.INFO, logger="optionsr.agents.research.campaign_runner"):
+            result = _make_runner(tmp_path).run(_hyp(), regime_conditioning=False)
+        assert result.status == "ok"
+        text = caplog.text
+        assert ": 1/" in text  # the first walked entry heartbeats as 1-based
+        assert ": 0/" not in text  # never a zeroth-row phantom heartbeat

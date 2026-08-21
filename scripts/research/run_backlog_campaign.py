@@ -87,6 +87,18 @@ from pathlib import Path
 from typing import NamedTuple
 
 _REPO = Path(__file__).resolve().parents[2]
+
+
+def acquire_dispatch_cycle_lock(**kwargs: object) -> tuple[object | None, str | None]:
+    """Module-level seam over the crash_recovery lock acquisition (lazy
+    import per this script's style; module-level so tests patch it here)."""
+    from optionsr.agents.research.crash_recovery import (
+        acquire_dispatch_cycle_lock as _acquire,
+    )
+
+    return _acquire(**kwargs)  # type: ignore[arg-type]
+
+
 _RESEARCH_DIR = _REPO / "optionsr_logs" / "research"
 _GENERATED_EDGES_REGISTRY = _RESEARCH_DIR / "generated_edges.json"
 _EDGE_BACKLOG_MD = _RESEARCH_DIR / "EDGE_BACKLOG.md"
@@ -489,38 +501,60 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write(f"run_backlog_campaign: REFUSED — {exc}\n")
         return 2
 
-    sys.path.insert(0, str(_REPO / "scripts" / "research"))
-    from run_loop_cycle import _loop_windows, build_loop_config
-
-    from optionsr.agents.research.loop import run_cycle
-    from optionsr.agents.research.quant_runner import PrebuiltHypothesisAgent
-    from optionsr.lib.activity_log import log_activity
-
-    # P2.5: the loop's own auto-derived, embargo-checked windows (fail-LOUD on
-    # an unreadable registry) — the same windows run_cycle will resolve.
-    windows = _loop_windows()
-    discovery, oos = windows.discovery, windows.oos
-    gap_refusal = coverage_refusal(spec, discovery, oos)
-    if gap_refusal is not None:
-        sys.stderr.write(f"run_backlog_campaign: REFUSED — {gap_refusal}\n")
+    # Audit wf_5fba81c9: the dispatcher takes the TICK'S OWN cycle lock —
+    # mutual exclusion in both directions (a live tick refuses this dispatch
+    # exactly as this dispatch makes the tick SKIPPED_LOCKED). The 2026-08-20
+    # transactional window needed an ad-hoc pid-watcher precisely because
+    # this seam was missing. Acquired BEFORE window resolution / the activity
+    # row / run_cycle so a lock refusal leaves zero side effects; released in
+    # the finally so a crashed cycle never leaks a lock that would
+    # SKIPPED_LOCKED every future tick.
+    research_dir = _REPO / "optionsr_logs" / "research"
+    lease, lock_reason = acquire_dispatch_cycle_lock(
+        lock_path=research_dir / "CYCLE.lock",
+        repo_root=_REPO,
+        cycle_ledger_path=research_dir / "CYCLES_LEDGER.md",
+        cid=f"DISPATCH-{args.edge_id}",
+    )
+    if lease is None:
+        sys.stderr.write(f"run_backlog_campaign: REFUSED — {lock_reason}\n")
         return 2
+    try:
+        sys.path.insert(0, str(_REPO / "scripts" / "research"))
+        from run_loop_cycle import _loop_windows, build_loop_config
 
-    hyp = build_backlog_hypothesis(spec, now=datetime.now(UTC), managed_policy=managed_policy)
-    detail = _dispatch_detail(spec, discovery, oos, managed_policy)
-    log_activity(
-        "research.backlog_campaign_run",
-        domain="research",
-        env="research",
-        actor="backlog_dispatch_operator",
-        correlation_id=hyp.hypothesis_id,
-        detail=detail,
-    )
-    print(f"run_backlog_campaign: {detail}")
-    outcome = run_cycle(
-        build_loop_config(enabled=True, hypothesis_agent=PrebuiltHypothesisAgent(hyp))
-    )
-    print(f"backlog outcome: stage={outcome.stage} cid={outcome.correlation_id}")
-    return 0
+        from optionsr.agents.research.loop import run_cycle
+        from optionsr.agents.research.quant_runner import PrebuiltHypothesisAgent
+        from optionsr.lib.activity_log import log_activity
+
+        # P2.5: the loop's own auto-derived, embargo-checked windows
+        # (fail-LOUD on an unreadable registry) — the same windows run_cycle
+        # will resolve.
+        windows = _loop_windows()
+        discovery, oos = windows.discovery, windows.oos
+        gap_refusal = coverage_refusal(spec, discovery, oos)
+        if gap_refusal is not None:
+            sys.stderr.write(f"run_backlog_campaign: REFUSED — {gap_refusal}\n")
+            return 2
+
+        hyp = build_backlog_hypothesis(spec, now=datetime.now(UTC), managed_policy=managed_policy)
+        detail = _dispatch_detail(spec, discovery, oos, managed_policy)
+        log_activity(
+            "research.backlog_campaign_run",
+            domain="research",
+            env="research",
+            actor="backlog_dispatch_operator",
+            correlation_id=hyp.hypothesis_id,
+            detail=detail,
+        )
+        print(f"run_backlog_campaign: {detail}")
+        outcome = run_cycle(
+            build_loop_config(enabled=True, hypothesis_agent=PrebuiltHypothesisAgent(hyp))
+        )
+        print(f"backlog outcome: stage={outcome.stage} cid={outcome.correlation_id}")
+        return 0
+    finally:
+        lease.release()
 
 
 if __name__ == "__main__":

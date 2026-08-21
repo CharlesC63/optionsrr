@@ -175,6 +175,7 @@ def _record_event(
     cycle_ledger_path: Path,
     activity_root: Path | None,
     cid: str,
+    actor: str = "research_loop",
 ) -> None:
     events.append(event)
     _append_cycle_ledger(cycle_ledger_path, cid=cid, event=event)
@@ -182,7 +183,7 @@ def _record_event(
         "research.crash_recovery",
         domain="research",
         env="research",
-        actor="research_loop",
+        actor=actor,
         correlation_id=cid,
         activity_root=activity_root,
         cleanup_event=event.event,
@@ -201,6 +202,7 @@ def _acquire_cycle_lock(
     activity_root: Path | None,
     cid: str,
     pid_alive_fn: PidAliveFn,
+    actor: str = "research_loop",
 ) -> tuple[CycleLockLease | None, str | None]:
     """Acquire the cycle lock, cleaning dead-pid stale state if needed.
 
@@ -221,15 +223,39 @@ def _acquire_cycle_lock(
                 cycle_ledger_path=cycle_ledger_path,
                 activity_root=activity_root,
                 cid=cid,
+                actor=actor,
             )
             return None, reason
         detail = f"removed stale cycle lock {lock_path}" + (
             f" (dead pid {pid})" if pid is not None else " (no live pid recorded)"
         )
+        # TOCTOU fix (review wf_94d97615 confirmed major): between our read
+        # of the stale payload and the removal, ANOTHER acquirer may have
+        # cleaned the stale lock and O_EXCL-created its own LIVE lock at
+        # this path — a blind unlink would destroy it and BOTH callers
+        # would hold leases (fail-open in the mutual-exclusion seam). The
+        # steal is made atomic: rename the path to a unique quarantine name
+        # (only one racer can win the rename of a given inode), then VERIFY
+        # the stolen file still carries the exact stale payload we read. A
+        # mismatch means we stole a concurrently-created fresh lock:
+        # restore it and refuse — fail closed, never fail open.
+        steal_path = lock_path.with_name(f"{lock_path.name}.stale-{uuid.uuid4().hex[:8]}")
         try:
-            lock_path.unlink()
+            os.rename(lock_path, steal_path)
         except OSError as exc:
-            return None, f"unable to remove stale cycle lock {lock_path}: {exc}"
+            return None, f"cycle lock state changed during stale cleanup: {exc}"
+        if _read_json_file(steal_path) != payload:
+            try:
+                os.rename(steal_path, lock_path)
+            except OSError:
+                # The path was re-created in the interim; the quarantined
+                # copy stays behind for forensics. Still refuse.
+                pass
+            return None, f"cycle lock was replaced concurrently during stale cleanup: {lock_path}"
+        try:
+            steal_path.unlink()
+        except OSError as exc:
+            return None, f"unable to remove stale cycle lock {steal_path}: {exc}"
         _record_event(
             events,
             CleanupEvent("stale_cycle_lock_removed", detail),
@@ -237,6 +263,7 @@ def _acquire_cycle_lock(
             cycle_ledger_path=cycle_ledger_path,
             activity_root=activity_root,
             cid=cid,
+            actor=actor,
         )
 
     token = uuid.uuid4().hex
@@ -258,6 +285,7 @@ def _acquire_cycle_lock(
             cycle_ledger_path=cycle_ledger_path,
             activity_root=activity_root,
             cid=cid,
+            actor=actor,
         )
         return None, reason
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -439,6 +467,42 @@ def _cleanup_orphan_promo_branches(
                 activity_root=activity_root,
                 cid=cid,
             )
+
+
+def acquire_dispatch_cycle_lock(
+    *,
+    lock_path: Path,
+    repo_root: Path,
+    cycle_ledger_path: Path,
+    activity_root: Path | None = None,
+    cid: str,
+    pid_alive_fn: PidAliveFn = _pid_alive,
+    actor: str = "backlog_dispatch_operator",
+) -> tuple[CycleLockLease | None, str | None]:
+    """Acquire the tick's cycle lock for an OPERATOR DISPATCH (audit
+    wf_5fba81c9 follow-up: run_backlog_campaign held no lock, so the
+    2026-08-20 transactional window needed an ad-hoc watcher to keep the
+    22:00Z tick from racing a live dispatch).
+
+    A thin public seam over the tick's own :func:`_acquire_cycle_lock` —
+    identical semantics in both directions: a lock held by a live pid
+    refuses THIS dispatch (``(None, reason)``, SKIPPED_LOCKED disclosed on
+    the cycle ledger exactly as a tick's refusal is); a stale dead-pid lock
+    is cleaned and acquired; release is token-checked (never clobbers a
+    lock some other process re-wrote). No cleanup sweeps run here — those
+    are tick preflight territory (:func:`preflight_crash_recovery`).
+    """
+    events: list[CleanupEvent] = []
+    return _acquire_cycle_lock(
+        Path(lock_path),
+        events=events,
+        repo_root=Path(repo_root),
+        cycle_ledger_path=Path(cycle_ledger_path),
+        activity_root=activity_root,
+        cid=cid,
+        pid_alive_fn=pid_alive_fn,
+        actor=actor,
+    )
 
 
 def preflight_crash_recovery(
