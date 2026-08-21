@@ -16623,3 +16623,33 @@ origin/research-evidence into main, operator-merged PR, NEVER
 squashed — awaits the operator's word); (5) paper-shadow silence:
 dispositioned as the add.18 ruling itself, not a fault. Trials spent
 this sitting: 0.
+
+### SESSION-29 addendum 18 — THE READ-UNLOCK RULINGS (operator, via the presented decision set, 2026-08-21)
+
+The operator ruled the read-unlock package (AskUserQuestion selections,
+recorded as the named decisions they resolve):
+
+- ND-1(ii): RESOLVED — "Yes — read under the interim." The EDGE-13/15
+  managed verdicts MAY be read under the v0-half interim once E2 lands;
+  the B5 Stage 1 disclosure governs interpretation (a premium-structure
+  crit_binom pass is NOT evidence of edge; a low-win-rate FAIL is
+  structural).
+- DEFERRAL DISPOSITION: RESOLVED — "Bury per add.18." A managed
+  full-power FAIL read under the sanctioned interim BURIES (cemetery
+  row; the kill-criterion counter advances; five full-power FAILs with
+  zero passes closes the roster line). The fail_deferred_system stamps
+  were the pre-landing state; landing + read completes them.
+- E2 EXECUTION: "I drive it via Chrome" — the session drives the ORATS
+  1-minute engine through the operator's logged-in browser; the PCV +
+  80%-profit-target spec runs twice (intraday-checked vs EOD-checked
+  exits); the measured delta IS R1 §2.1's approximation bias and is
+  journaled before the first verdict READ.
+- EVIDENCE JOIN: the operator runs the three verified commands (add.16)
+  via the !-shell; the session verifies and journals after.
+
+READ-DAY SEQUENCE THEREFORE: E2 measurement (browser, this sitting if
+the operator is logged in) → journal the bias → THEN the verdict reads
+of CAMP-8c00c20719e543e5 (EDGE-15) and CAMP-02b0d137a5b04649 (EDGE-13)
+under the Stage-1 disclosure, with add.18 burial applying to full-power
+FAILs. Trials spent by reads: 0 (reads adjudicate already-charged
+trials).
