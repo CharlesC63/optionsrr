@@ -628,6 +628,113 @@ gaps:
       window. Registered from the EDGE-15 test audit; verified twice
       (audit-agent manifest probe + independent session S3 listing).
 
+  # Registered 2026-08-21 from the EDGE-15 dispatch-window gap probe (audit
+  # wf_5fba81c9 follow-up 1; agent evidence packet, DDS-control-validated:
+  # the probe reproduced the registered DDS entry's exact month count n=197
+  # and 63/55 day split before classifying anything). Both the 2026-08-12
+  # unmanaged and 2026-08-20 managed EDGE-15 runs logged byte-identical
+  # missing-day sets for six unregistered tickers; every logged absence
+  # maps to a genuinely absent S3 month partition (loader-defect
+  # intersection check EMPTY for all six). Honest absences are registered
+  # truthfully per the LOCK-051 vendor-floor precedent — window_covered is
+  # fail-closed on never-described datasets, so an unregistered honest
+  # absence is as re-arm-blocking as an unregistered mirror hole.
+  - id: orats-strikes-ftai-2022-06-2022-07
+    dataset: strikes
+    tickers: ["FTAI"]
+    gap_start: "2022-06-01"
+    gap_end: "2022-07-31"
+    status: open
+    source: "S3 listing probe 2026-08-21 (historical/FTAI/strikes interior months 2022-06,2022-07 absent; 2022-05 and 2022-08 present); dispatch_EDGE-15_20260812.log + dispatch_EDGE-15_managed_20260820.log FTAI missing-chain days (5 discovery, 0 OOS)"
+    note: >-
+      Cleanest DDS-shaped mirror hole in the set: exactly 2 interior months
+      missing inside an otherwise unbroken 2015-06..2026-06 run (131
+      months); equity bars present in all four surrounding months with zero
+      bars interior gaps. No rename, no delisting; the FTAI LLC conversion
+      and FIP spinoff land at 2022-08, immediately AFTER the hole. Closes
+      on an operator-run vendor re-mirror + transcode of the two months.
+  - id: orats-strikes-gpor-2021-05-2022-05
+    dataset: strikes
+    tickers: ["GPOR"]
+    gap_start: "2021-05-01"
+    gap_end: "2022-05-31"
+    status: open
+    source: "S3 listing probe 2026-08-21 (historical/GPOR/strikes absent 2020-12..2022-05, resumes 2022-06; historical/GPOR/underlying_features present 2021-05..2022-05); dispatch_EDGE-15 logs, 29 GPOR no-chain trigger days all in 2022-01..2022-05"
+    note: >-
+      The registerable HALF of an 18-month strikes hole: 2020-12..2021-04
+      is a full blackout (no strikes AND no bars; GPORQ zero lake coverage
+      — Chapter 11 delisting, honest absence, no campaign days). From
+      2021-05 bars are present while strikes stay absent through 2022-05;
+      all 29 lost trigger days fall here. Indeterminable from the lake
+      whether the post-emergence equity had no listed options (honest) or
+      the chain was unmirrored (hole) — registered either way, fail-closed.
+      POPULATION CAVEAT: GPOR spans a bankruptcy in which the old equity
+      was cancelled; pre-2020-12 and post-2022-06 GPOR are not the same
+      claim on cash flows.
+  - id: orats-strikes-rbc-symbol-unassigned-2021-11-2022-09
+    dataset: strikes
+    tickers: ["RBC"]
+    gap_start: "2021-11-01"
+    gap_end: "2022-09-30"
+    status: open
+    source: "S3 listing probe 2026-08-21 (RBC strikes end 2021-10, resume 2022-10; RRX strikes+bars begin 2021-10; ROLL strikes+bars end 2022-09); dispatch_EDGE-15 logs, 1 RBC no-chain trigger day 2022-09-28"
+    note: >-
+      Not a mirror hole — a ticker-symbol reassignment interval: Regal
+      Beloit (RBC->RRX rename, 2021-10) vacates the symbol; RBC Bearings
+      (NASDAQ:ROLL -> NYSE:RBC) claims it 2022-10. The missing day sits in
+      the transition month. ESCALATED SEPARATELY: the lake's RBC strikes
+      series concatenates TWO UNRELATED ISSUERS (Regal Beloit
+      2007-05..2021-10; RBC Bearings 2022-10..2026-06) under one symbol —
+      an unchecked-population hazard for any study treating RBC as one
+      instrument across 2021-22. A registry row does NOT fix the splice;
+      see the SESSION-29 addendum 16 escalation.
+  - id: orats-strikes-do-2020-05-2022-03
+    dataset: strikes
+    tickers: ["DO"]
+    gap_start: "2020-05-01"
+    gap_end: "2022-03-31"
+    status: open
+    source: "S3 listing probe 2026-08-21 (DO strikes absent 2020-05..2022-03, resume 2022-04; bars absent 2020-05..2022-02; DOFSQ zero lake coverage); dispatch_EDGE-15 logs, 1 DO no-chain trigger day 2022-03-31"
+    note: >-
+      Honest absence: Diamond Offshore Chapter 11 (Apr 2020) delisting; the
+      single missing campaign day 2022-03-31 sits on the one-month
+      relisting boundary (bars resumed 2022-03, chain 2022-04). Same
+      bankruptcy-splice population caveat as GPOR.
+  - id: orats-strikes-do-post-2024-10
+    dataset: strikes
+    tickers: ["DO"]
+    gap_start: "2024-11-01"
+    gap_end: "2026-06-24"
+    status: open
+    source: "S3 listing probe 2026-08-21 (DO strikes terminate 2024-10, bars 2024-09, while the lake runs to 2026-06; NE coverage continuous 2007-01..2026-06)"
+    note: >-
+      Honest absence: the Noble acquisition ends DO as a listed instrument.
+      Registered proactively — no campaign days fell here, but any future
+      DO study's window_covered must see it.
+  - id: orats-strikes-ibit-pre-2024-11
+    dataset: strikes
+    tickers: ["IBIT"]
+    gap_start: "2023-04-13"
+    gap_end: "2024-10-31"
+    status: open
+    source: "S3 listing probe 2026-08-21 (IBIT strikes begin 2024-11, zero interior gaps); dispatch_EDGE-15 logs, 50 IBIT no-chain days all predating first coverage"
+    note: >-
+      Honest absence: IBIT options began ~Nov 2024; every missing day
+      predates first coverage. SEPARATE FLAG (bars-side, escalated in the
+      SESSION-29 addendum 16): IBIT underlying_features BEGIN 2022-09, ~16
+      months before the iShares Bitcoin Trust traded (Jan 2024) — the
+      2023-04-13 trigger day came from that impossible bars population.
+  - id: orats-strikes-nvdl-pre-2023-09
+    dataset: strikes
+    tickers: ["NVDL"]
+    gap_start: "2023-07-01"
+    gap_end: "2023-08-31"
+    status: open
+    source: "S3 listing probe 2026-08-21 (NVDL strikes begin 2023-09, zero interior gaps; bars begin 2022-12, matching the ETF's Dec-2022 launch); dispatch_EDGE-15 logs, 9 NVDL no-chain days all predating first coverage"
+    note: >-
+      Honest absence: the fund traded from Dec 2022 but had no mirrored
+      chain until 2023-09; the trigger days are legitimate trading days.
+
   # LOCK-052 amendment 001 D2.1: the ORATS strikes subscription-pause tail.
   # Registers the 41-NYSE-session blind window that parked EDGE-13, so the
   # re-keyed [strikes, bars] retest condition can evaluate (window_covered is
