@@ -16735,3 +16735,54 @@ E2 IS SATISFIED. Per the add.18 rulings the verdict reads of
 CAMP-8c00c20719e543e5 (EDGE-15) and CAMP-02b0d137a5b04649 (EDGE-13)
 are now UNLOCKED: read under the v0-half interim with the Stage-1
 disclosure governing interpretation; full-power managed FAILs BURY.
+
+### SESSION-29 addendum 21 — THE FIRST MANAGED VERDICT READS: both full-power FAILs, both BURIED; kill-criterion 2 of 5 (2026-08-21 ~12:45 PM ET)
+
+With E2 measured (add.20) and the add.18 rulings in force, the first
+managed verdicts in the fund's history were READ under the B5 Stage-1
+v0-half interim:
+
+EDGE-15-weekly-wires-system (CAMP-8c00c20719e543e5, put_credit_vertical,
+MANAGED 80% PT + 2-DTE + full exit): gate FAIL. Discovery EV after
+costs -$34.09/event (hit 0.4967, n=52,104); OOS EV -$40.62/event (hit
+0.4870, n=18,859, OOS Sharpe -1.3829); AUC 0.4931, DSR 0.0013 (upper
+bound), net Sharpe -1.1395; minBTL 32,070 < n; coverage CLEAN (0 blind
+weekdays). Disclosure lens: measured win rates sit BELOW 0.5, so the
+premium-class crit_binom caveat is moot — the FAIL stands on the mean/
+Sharpe legs at full power. E2 direction check: the EOD-priced managed
+number is, if anything, OPTIMISTIC (~$22/trade bundled measurement) —
+the true managed loss is likely WORSE; the FAIL is a fortiori.
+
+EDGE-13-squeeze-ultra-system (CAMP-02b0d137a5b04649, debit_vertical,
+MANAGED ATR thirds + EMA conditions-stop): gate FAIL. Discovery EV
+-$18.83/event (hit 0.3259, n=10,748); OOS EV -$10.04/event (hit
+0.3627, n=4,786, OOS Sharpe -0.6302); AUC 0.4753, DSR 0.0051 (upper
+bound), net Sharpe -0.9236; minBTL 6,851 < n; coverage CLEAN.
+Disclosure lens applied as written: debit-class — the crit_binom FAIL
+(binom_p 1.0) is STRUCTURAL and carries no information; the FAIL
+stands on the mean/Sharpe/DSR legs, which are negative on both windows
+at full power.
+
+DISPOSITIONS (add.18 ruling, operator-confirmed at the add.18/SESSION-29
+sitting: "Bury per add.18"): BOTH BURIED. data/cemetery.parquet rows
+20-21 (19 -> 21), retirement 2026-08-21, moratorium until 2027-08-10
+(252 trading days, the module's own math), triggering_detector
+operator_read_add18_managed_burial (honest attribution — NOT the
+loop; P0-1(b) still binds the loop, which is why both runs recorded
+fail_deferred_system). dead_signal_ids verified: both edges now under
+live moratorium; 34/34 cemetery tests pass on the appended parquet.
+The Aug-12 FAIL-DEFERRED retest-queue entries are CONSUMED by these
+reads (the managed re-runs were the entries' purpose); the queue file
+is untouched (append-only) — enforcement flows through the cemetery,
+per the LOCK-052 Appendix A doctrine.
+
+KILL-CRITERION STATE: 2 of 5 full-power managed FAILs, ZERO passes.
+Three more full-power managed FAILs with no pass CLOSES the
+systems-roster line (remaining trials un-charged at closure; any
+full-power managed PASS suspends). Per the add.18 standing bundle the
+dispatch posture covered ONLY EDGE-13/15 — dispatching further managed
+system re-runs (raf_full, true_momentum, monster_momo, tenx) is a NEW
+operator decision.
+
+Trials spent by the reads: 0 (reads adjudicate the already-charged
+n=27/n=28).
