@@ -16786,3 +16786,20 @@ operator decision.
 
 Trials spent by the reads: 0 (reads adjudicate the already-charged
 n=27/n=28).
+
+### SESSION-29 addendum 22 — context-limit handoff written (2026-08-21)
+
+OPERATOR (verbatim): "I am running out of context. please generate a
+complete transition prompt for a new session"
+
+memos/SESSION-29_HANDOFF_2026-08-21.md written: headline state (main
+a35fd14; loop HARD-PAUSED via restored KILL; kill-criterion 2/5;
+canary expiry 2026-09-15), the second sitting's record (addenda
+11-21), the authoritative 12-row task table, the consolidated operator
+decision surfaces (roster question; task #9; B5 rider; the evidence
+join commands verbatim with re-verify note; RBC/IBIT escalations;
+ND-6..12; smalls), the standing rails (ceremony, I4, $0 pattern,
+four-probe, operator-only surfaces), and worktree residue. An
+adversarial audit of the handoff's factual claims against the working
+tree dispatched per the SESSION-28 precedent (whose audit caught a
+blocking gap); corrections land on the memo file directly.
