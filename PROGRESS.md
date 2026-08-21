@@ -16517,3 +16517,71 @@ artifacts + edge reports + memos written). The loop remains HARD-PAUSED
 Awaiting the operator: E2 + ND-1(ii) before any verdict READ; the
 deferral-disposition question above; the exhibits/band content ruling;
 ND-6..ND-12 (B5 Stage 2); the task-#9 exit round trip.
+
+### SESSION-29 addendum 16 — follow-up queue: 7 gaps registered (2 escalations), the evidence-lineage break quantified, dispatch hardening in ceremony (2026-08-21 ~04:00 ET)
+
+OPERATOR (verbatim): "lets proceed with the follow-up queue"
+
+GAP REGISTRATIONS (001200d): the audit's four unregistered missing-chain
+tickers probed by agent against S3 (DDS-control-validated: the probe
+reproduced the registered DDS entry's n=197 months and 63/55 split
+before classifying anything; loader-defect check NEGATIVE for all six —
+every logged absence is a genuinely absent month partition). Registered:
+FTAI 2022-06..07 (cleanest DDS-shaped mirror hole); GPOR 2021-05..
+2022-05 (the bars-present half of an 18-month hole; all 29 lost trigger
+days); RBC 2021-11..2022-09 (a symbol-REASSIGNMENT interval, below);
+DO 2020-05..2022-03 + DO post-2024-10 (Chapter 11 / Noble acquisition
+honest absences); IBIT pre-2024-11 and NVDL pre-2023-09 (pre-listing
+honest absences). All per the LOCK-051 vendor-floor precedent: honest
+absences register truthfully because window_covered is fail-closed on
+never-described datasets.
+
+ESCALATION 1 — THE RBC TWO-ISSUER SPLICE (operator attention): the
+lake's RBC strikes series concatenates Regal Beloit (2007-05..2021-10;
+renamed RRX) and RBC Bearings (ex-ROLL, 2022-10..2026-06) under ONE
+symbol. Two independent vendors corroborate on both predecessor and
+successor symbols. Any study treating RBC as one instrument across
+2021-22 carries an unchecked population — the exact failure class every
+retracted claim in this project shared. A registry row does NOT fix it;
+fixing it is lake-writer territory (LOCK-048, operator-only writes) or
+a universe/identity ruling. No current campaign verdict depends on it
+(1 RBC trigger day, honest-absent).
+
+ESCALATION 2 — THE IBIT BARS-SIDE ANOMALY: IBIT underlying_features
+begin 2022-09, ~16 months before the iShares Bitcoin Trust traded
+(Jan 2024); the campaigns' impossible 2023-04-13 IBIT trigger day came
+from that population. Flagged not proven (the probe was LIST/HEAD-only);
+needs a contents look at historical/IBIT/underlying_features 2022-09..
+2023-12 and either a purge (operator lake-write) or a documented
+explanation.
+
+THE EVIDENCE-LINEAGE BREAK (agent investigation, four-probe complete):
+origin/research-evidence — the off-machine witness for the monotonic
+trial counters — has been unpushable since PR #297's REBASE-merge gave
+the eight R13-era trial commits new SHAs on main: every evidence push
+since 2026-08-06 rejected non-fast-forward (14 rejects), so TRIALS
+n=23..28 (including last night's n=27/28) HAVE NO OFF-MACHINE WITNESS.
+The documented fix is the R13 runbook's "-s ours durability join, never
+force" (~/optionsrr_tranche2_bundles/R13_RECONCILIATION_RUNBOOK.md
+D-R13-3; executed twice with the never-force property proven). The
+record assigns the one-shot join to sessions; THIS session's execution
+was blocked by the harness permission classifier, so the exact
+verified commands (join tree bfb29c92, parents 612d030 + d531e7b) are
+staged for the operator to run or authorize. NOTE: the one-shot join
+re-breaks at the next trial commit; the PERMANENT fix is a -s ours
+merge of origin/research-evidence INTO main via an operator-merged PR
+that must NEVER be squash-merged (a squash destroys the parent link).
+
+DISPATCH HARDENING (branch ops/dispatch-hardening, c15aa9e, in dual-
+review ceremony): the operator dispatcher now takes the tick's own
+CYCLE.lock (live-pid refusal + SKIPPED_LOCKED disclosure + token-checked
+finally-release; a lock refusal leaves zero side effects) — no future
+dispatch window needs an ad-hoc watcher; and the managed exit-walk logs
+labeled start/heartbeat/done lines (was silent for ~75% of a real
+dispatch's wall-clock). Failing-first, 8 new pins, suites 1418/1
+pre-existing, ruff clean. Merge after the ceremony clears.
+
+Also for the smalls: worktree creation is slow (~10 min) because a
+GLOBAL per-file git-lfs smudge filter spawns a subprocess for each of
+the 2,345 tracked files — belongs with the standing artifact-size/LFS
+item.
