@@ -16585,3 +16585,41 @@ Also for the smalls: worktree creation is slow (~10 min) because a
 GLOBAL per-file git-lfs smudge filter spawns a subprocess for each of
 the 2,345 tracked files — belongs with the standing artifact-size/LFS
 item.
+
+### SESSION-29 addendum 17 — follow-up queue CLOSED (except the operator-gated join): dispatch hardening MERGED 2d83c61 after full ceremony (2026-08-21 ~05:15 ET)
+
+The dispatch-hardening branch merged through the complete ceremony:
+build (c15aa9e, failing-first, 8 pins) → dual adversarial review
+wf_94d97615 (both lenses FIX; 1 major + 4 minors, every finding
+verifier-confirmed by independent reproduction) → fix round (92eb592)
+→ closure verification wf_11eb267f (6/6 closed WITH TEETH — each probe
+re-run against the pre-fix commit reproduces the original defect, on
+both the dispatch and tick routes).
+
+THE REVIEW'S MAJOR, worth the record: the SHARED stale-lock cleanup
+(under both the tick preflight and the new dispatch seam) was a TOCTOU
+— read payload, blind unlink — so two concurrent acquirers with a
+stale-lock precondition could BOTH lease (one destroying the other's
+freshly created live lock; concurrent run_cycle races on the trial
+manifest; a false "removed stale lock" ledger disclosure). Latent for
+as long as the tick was the sole acquirer; the branch's two-writer
+surface made it attributable and the review caught it before merge.
+Fixed as an atomic steal: rename-quarantine (one racer wins the
+inode), payload verify, restore-and-refuse on mismatch — fail closed
+in every probed interleaving including a sabotaged restore. Minors
+closed: operator-actor attribution on dispatch lock events (§8a),
+grid-cell label + 1-based heartbeat mutation pins. Noted, not fixed
+(pre-existing): run_retest_campaign.py — the frozen historical
+dispatcher — holds no lock.
+
+FOLLOW-UP QUEUE FINAL STATE: (1) gap probe DONE — 7 entries registered
+(001200d + the 47dac42 fail-closed widening), RBC splice + IBIT bars
+anomaly escalated (add.16); (2) dispatcher cycle-lock DONE (2d83c61);
+(3) managed-walk progress logging DONE (2d83c61); (4) evidence-lineage
+join: investigation DONE, execution OPERATOR-GATED (the classifier
+blocked the session's ref surgery; exact verified commands in add.16 /
+the session transcript; the PERMANENT fix — a -s ours merge of
+origin/research-evidence into main, operator-merged PR, NEVER
+squashed — awaits the operator's word); (5) paper-shadow silence:
+dispositioned as the add.18 ruling itself, not a fault. Trials spent
+this sitting: 0.
