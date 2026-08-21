@@ -16653,3 +16653,43 @@ of CAMP-8c00c20719e543e5 (EDGE-15) and CAMP-02b0d137a5b04649 (EDGE-13)
 under the Stage-1 disclosure, with add.18 burial applying to full-power
 FAILs. Trials spent by reads: 0 (reads adjudicate already-charged
 trials).
+
+### SESSION-29 addendum 19 — E2 DISPATCHED: both exit-bias legs submitted on the ORATS engines (2026-08-21 ~12:15 PM ET, operator-present browser session)
+
+Per the add.18 ruling ("I drive it via Chrome"), the session drove the
+operator's logged-in ORATS dashboard through the E2 spec. TWO runs
+submitted on the Custom Backtester:
+
+- RUN 1 (INTRADAY-checked): Intraday engine (Oct 2020+, 1-min), SPY
+  Put Credit Spread, short put 0.30Δ (0.2-0.5), long put 0.15Δ
+  (0.05-0.2), DTE target 30 band 25-45, entry 15:45, exit +80% profit
+  target ONLY (min blank), Trade % Slippage 66 (engine default),
+  commission $0.65/contract, 2022-01-03..2025-06-30. Submitted 12:09
+  PM, status Queued.
+- RUN 2 (EOD-checked): End of Day engine (2007+, daily), identical
+  structure/DTE/deltas/window/exit/commission ("Short Put Spread" in
+  the EOD form's taxonomy). Submitted ~12:14 PM, status Running.
+
+DISCLOSED SPEC DELTAS (population honesty, recorded before any number
+is read):
+1. DTE TARGET 30, not the ruled 40 — the intraday engine hard-caps
+   leg-1 DTE target at 30 days ("Leg 1: DTE target cannot exceed 30
+   days"); the 25-45 BAND is preserved. The bias is therefore measured
+   at a shorter-dated population than the EDGE-15 campaign's target.
+2. ENGINE ASYMMETRY: the intraday engine exposes Trade % Slippage
+   (66 default) while the EOD engine exposes no slippage knob (its own
+   documented fill convention). The measured delta therefore BUNDLES
+   exit-check frequency with engine mark/fill-convention differences —
+   it is a bundled upper-bound on the pure exit-check bias, and will
+   be written as such.
+3. SPY single-name vs the campaigns' 1,110-ticker universe; the
+   window is the ruled discovery+OOS span INCLUDING the embargo gap
+   (their form takes one range).
+4. EXTERNAL_SURFACE_PROTOCOL observed: operator-present browser act;
+   no ORATS statistic is ever evidence in any gate or verdict — E2
+   feeds R1 §2.1's approximation-bias DISCLOSURE only.
+
+Next: read both runs' outputs when complete, compute and journal the
+bias, then the VERDICT READS of CAMP-8c00c20719e543e5 (EDGE-15) and
+CAMP-02b0d137a5b04649 (EDGE-13) under the Stage-1 disclosure with
+add.18 burial for full-power FAILs.
