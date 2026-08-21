@@ -714,7 +714,7 @@ gaps:
   - id: orats-strikes-ibit-pre-2024-11
     dataset: strikes
     tickers: ["IBIT"]
-    gap_start: "2023-04-13"
+    gap_start: "2007-01-03"
     gap_end: "2024-10-31"
     status: open
     source: "S3 listing probe 2026-08-21 (IBIT strikes begin 2024-11, zero interior gaps); dispatch_EDGE-15 logs, 50 IBIT no-chain days all predating first coverage"
@@ -727,7 +727,7 @@ gaps:
   - id: orats-strikes-nvdl-pre-2023-09
     dataset: strikes
     tickers: ["NVDL"]
-    gap_start: "2023-07-01"
+    gap_start: "2007-01-03"
     gap_end: "2023-08-31"
     status: open
     source: "S3 listing probe 2026-08-21 (NVDL strikes begin 2023-09, zero interior gaps; bars begin 2022-12, matching the ETF's Dec-2022 launch); dispatch_EDGE-15 logs, 9 NVDL no-chain days all predating first coverage"
