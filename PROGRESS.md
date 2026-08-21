@@ -16803,3 +16803,272 @@ four-probe, operator-only surfaces), and worktree residue. An
 adversarial audit of the handoff's factual claims against the working
 tree dispatched per the SESSION-28 precedent (whose audit caught a
 blocking gap); corrections land on the memo file directly.
+
+## SESSION-30 (2026-08-21, second session of the day)
+
+### SESSION-30 opening — arrival, handoff verification, tracker recreated (2026-08-21 ~16:15 ET)
+
+OPERATOR (verbatim, session brief): "You are arriving as the SESSION-30
+lead for OptionsRR. Follow CLAUDE.md's read order (WHAT_OPTIONSRR_IS.md
+-> LOCK-052 -> the tail of PROGRESS.md), then read
+optionsr_logs/memos/SESSION-29_HANDOFF_2026-08-21.md in full [...]
+Recreate the 12-row task sequence in your tracker from the memo's
+table, statuses included. Then summarize in three sentences [...] and
+present me the decision surfaces from the memo's §4 [...] Also verify
+tonight's 22:00Z ledger row shows the restored KILL actually halting
+(memo §7). Do not dispatch, bury, lift, or rule anything without my
+word; verbatim-journal my directives to the main checkout's
+PROGRESS.md; keep the full ceremony on any substantive build; keep the
+shell in the main checkout for the stop-hook."
+
+READS DONE in order: WHAT_OPTIONSRR_IS.md, LOCK-052, PROGRESS.md tail
+(addenda 11-22), the SESSION-29 handoff memo in full.
+
+HANDOFF VERIFICATION (against the working tree, this sitting):
+- main 9aa0071 == origin/main; tree residue exactly as memo §1
+  (quarantine dir + the uncommitted 268MB EDGE-15 artifact).
+- KILL present (809 bytes, content matches the restore ruling);
+  ENABLED present; CREDIT_HALT deleted (notice file remains by
+  design); no CYCLE.lock; launchd com.optionsrr.research-cycle
+  loaded; paper-shadow job absent (add.18 boot-out, per memo §7).
+- CYCLES_LEDGER tail: daily 22:00Z HALTED-CREDIT rows through
+  2026-08-19; the 2026-08-20T22:00:06Z tick wrote SKIPPED_LOCKED
+  (cycle lock held by live pid 62433 — the dispatch window), as the
+  memo records. The restored KILL's halt therefore remains a
+  PREDICTION until tonight's 22:00Z tick; a session watch is armed on
+  the ledger for the first 2026-08-21T row (alert if none by 22:20Z).
+- Cemetery 21 rows; rows 20-21 = EDGE-15/EDGE-13, retirement
+  2026-08-21, moratorium 2027-08-10, detector
+  operator_read_add18_managed_burial. Gap registry: 25 ids.
+- Evidence-join preconditions RE-VERIFIED: refs/heads/research-evidence
+  == 612d030, origin/research-evidence == d531e7b — the memo §4d
+  commands are valid as written.
+
+TRACKER: the 12-row task table recreated verbatim, statuses included
+(8 DONE, #3 pending, #6 parked, #9 pending-OPERATOR, #12
+pending-OPERATOR ND-6..ND-12).
+
+STATE: awaiting the operator's rulings on the §4 decision surfaces
+(roster question first; task #9; evidence join; EDGE-15 artifact
+gzip/LFS; B5 Stage-1 rider; RBC/IBIT escalations; ND-6..ND-12).
+Nothing dispatched, buried, lifted, or ruled. Trials spent: 0.
+
+### SESSION-30 addendum 1 — THE ROSTER RULING: dispatch all four managed re-runs (operator, 2026-08-21 ~16:20 ET)
+
+OPERATOR (verbatim): "lets proceed"
+
+The session asked for disambiguation (AskUserQuestion — the roster
+surface charges permanent trials and needs a ruled KILL-lift window;
+a general go-ahead was not treated as that word). The operator
+selected, verbatim option text: "Dispatch all four managed re-runs" —
+i.e. roster surface (a), measurement path: raf_full, true_momentum,
+monster_momo, tenx through managed re-runs, prereg-first, $0 pattern,
+operator-ruled transactional KILL-lift window, charging trials
+n=29..32. On current form the line closes at 5/0 and the add.18
+closure pivot follows; any full-power managed PASS suspends closure.
+
+Pre-dispatch recon already on record this sitting: none of the four
+systems appear in data/cemetery.parquet (no moratorium blocks); all
+four hold etched hash-pinned specs (sleeves/H2/raf_full,
+sleeves/H3/true_momentum, sleeves/H1/monster_momo, sleeves/H2/tenx)
+and EDGE backlog entries (tenx = EDGE-18).
+
+Sequencing note (session judgment, to be confirmed with the operator
+at window time): tonight's 22:00Z tick is the FIRST post-restore
+KILL-halt verification (memo §7). A dispatch window spanning 22:00Z
+would consume the tick as SKIPPED_LOCKED again. Preregs are prepared
+and committed FIRST; the dispatch window opens AFTER tonight's tick
+writes its row, so the KILL-halt verification lands before the lift.
+
+### SESSION-30 addendum 2 — CHECKPOINT + AUDIT called; task #13 ON HOLD; the single-indicator pivot floated (operator, 2026-08-21 ~16:25 ET)
+
+OPERATOR (verbatim): "can we checkpoint and audit. Perhaps we need to
+find edge using one simplertrading indicator at a time."
+
+CHECKPOINT (state at the directive):
+- NOTHING dispatched under the addendum-1 roster ruling; 0 trials
+  spent this session; task #13 placed ON HOLD pending this audit and
+  the operator's post-audit word.
+- Pre-dispatch recon findings so far (from the dispatcher's own
+  docstring/source + EDGE_BACKLOG, pre-audit): (i) of the four ruled
+  systems only EDGE-14-raf-full-system is readiness-runnable;
+  EDGE-16/17/18 are BLOCKED_OPERATOR hard static blocks with named
+  OPERATOR-SETS blanks (deltas, DTE, sample_target, universe policy,
+  campaign windows — LOCK-040 D6.1 numbers). (ii) --managed loads the
+  ruled exit policy verbatim from config/exit_policies.yaml,
+  fail-closed — the dispatcher never invents one (D6.1); which systems
+  hold ruled policies is under verification. (iii) EDGE-16/18 are
+  long_call — the managed-entry structure mapping likely excludes
+  them (extension = a code build under the full ceremony).
+  (iv) Windows: auto-derived embargo-checked P2.5, RESEARCH_* env as
+  the operator's explicit override (the EDGE-13/15 ruled-window form).
+- The 22:00Z KILL-halt verification watch remains armed (no
+  2026-08-21 ledger row yet at this writing).
+
+THE AUDIT (dispatched, wf_8be37201): three read-only lenses, material
+findings adversarially verified — (A) session-state claims vs the
+working tree; (B) doctrine lens on single-indicator-as-trigger:
+LOCK-034 D2 as written holds indicator sub-parts to meta-labeler
+confirmation only, never standalone triggers — the lens maps the
+binding wording, the sanctioned adjacent paths (LOCK-051 IND10
+discovery charter, Stage-A, meta-labeler), and the operator acts a
+compliant version would need; (C) statistical-record lens: the
+indicator-level evidence already in the record (the 0DTE
+single-indicator cemetery rows and study results), the multiplicity/
+DSR arithmetic a 21-indicator/337-sub-part line would face, minBTL,
+and whether the existing dispatcher could even carry an indicator
+trigger without new plumbing. Output is a decision packet; the pivot
+question is the operator's to rule, not the session's.
+
+### SESSION-30 addendum 3 — task #13 dispatch-path recon COMPLETE (two read-only agents, citations verified in-source; 2026-08-21 ~16:30 ET)
+
+THE FOUR RULED DISPATCHES ARE NOT UNIFORMLY DISPATCHABLE. Findings
+(read-only; probe-confirmed against resolve_edge_spec /
+managed_dispatch_params, no side effects):
+
+1. RULED EXIT POLICIES: config/exit_policies.yaml holds exactly TWO —
+   weekly_wires (80% PT + 2-DTE full exits) and squeeze_ultra (ATR
+   thirds + EMA cross-stop; sole sensitivity variant). NONE of
+   raf_full / true_momentum / monster_momo / tenx has one; --managed
+   refuses fail-closed BEFORE any prereg/trial side effect
+   (run_backlog_campaign.py:344-349, "the dispatcher never invents
+   one (D6.1)"); CI pins the raf_full absence
+   (tests/scripts/test_run_backlog_campaign.py:391-405). The spec.yaml
+   exit_policy strings are documentation, NOT executable policy
+   (src/optionsr/sleeves/_spec.py:21-25). A new policy needs no
+   pre-registered sha — B2 derives it at dispatch (loop.py:490-503).
+2. STRUCTURE SET: _MANAGED_STRUCTURES = {put_credit_vertical,
+   debit_vertical} (campaign_runner.py:159). EDGE-16/18 are long_call
+   — managed dispatch needs a code extension (+ managed-entry mapping,
+   campaign_runner.py:1632-1648) = ceremony-grade build, on top of
+   their blanks.
+3. READINESS: EDGE-14 RUNNABLE (unmanaged-runnable TODAY;
+   managed-blocked only on the missing policy transcription).
+   EDGE-16/17/18 BLOCKED_OPERATOR — enforced as a readiness flag
+   (edge_backlog.py:975-976; dispatcher refusal
+   run_backlog_campaign.py:246-251), deliberately NOT a missing-field
+   check so sim defaults can never substitute for operator numbers.
+   Unblock = ordinary PR over three files each (edge_backlog.py seed +
+   test pins incl. _RUNNABLE_EDGES + EDGE_BACKLOG.md prose). Blanks:
+   EDGE-16 short_delta + all DTE fields + the [45,21] grid-mechanism
+   ruling (one scalar DTE triple per seed — two cells means two seed
+   entries); EDGE-17 both deltas + calendar-DTE translation of the
+   ruled 2-10 trading-day hold band (+ the R9 same-close item);
+   EDGE-18 long_delta + DTE + the H2-vs-H3 book decision.
+4. WINDOWS: auto-derived P2.5 today = disc 2016-07-05..2023-02-15 /
+   OOS 2023-04-22..2026-04-20; the EDGE-13/15 ruled system-line
+   windows (disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-06-30)
+   are RESEARCH_* env overrides, all-four-or-none (windows.py:392-437),
+   provenance PROGRESS.md:14879-14884. INCONSISTENCY FLAGGED: the
+   SESSION-28 handoff prescribed RESEARCH_OOS_END=2025-12-31 but the
+   executed EDGE-13/15 campaigns used 2025-06-30 (artifact-confirmed).
+5. STALE DOC: the "22-ETF chain universe" prose in EDGE_BACKLOG.md
+   (:102/:128/:165) is retired reality — seeds carry
+   universe_policy=liquid_chain resolving to the 1,110-ticker cached
+   universe (as_of 2024-04-27); the 22-ETF fallback is gone by
+   LOCK-048 D2 (universe.py:220-224, fail-LOUD).
+
+NET FOR TASK #13 (held): raf_full + monster_momo need only
+operator-set YAML transcriptions (+ EDGE-17's seed unblock PR);
+true_momentum + tenx additionally need the long_call managed-entry
+build. All numbers are the operator's to set (D6.1); the session
+drafts transcriptions/PRs with provenance on the operator's word.
+
+### SESSION-30 addendum 4 — THE CHECKPOINT AUDIT RETURNED (wf_8be37201: 16 agents, 3 lenses, every material finding adversarially verified, 0 refuted; 2026-08-21 ~16:50 ET)
+
+A. SESSION-STATE LENS: 9 of 10 claim groups verified exactly against
+the tree (git state incl. the 268.0MiB artifact byte count; KILL
+byte-identical to its durable backup; four-probe absences of
+CREDIT_HALT and CYCLE.lock; launchd states; ledger tail; cemetery
+rows 20-21; 25 gap ids; evidence-refs; backlog readiness; all five
+dispatcher guards). Two minors: (i) the audit's claim list predated
+addendum 2 (benign staleness of the claim list itself, not the tree);
+(ii) NEW HYGIENE DEFECT — the preflight-watchdog REDs every 30 min
+solely on the deliberately booted-out paper-shadow job
+(com.optionsrr.paper-shadow-cycle is checked at
+preflight_watchdog.py:91 but absent from EXPECTED_DORMANT_LABELS
+:101-102), so its standing exit-1 can no longer discriminate a real
+fault. Operator surface: add it to EXPECTED_DORMANT_LABELS while the
+boot-out ruling stands, or re-load the job. VERIFIED MAJOR: the
+addendum-3 recon findings confirmed independently (zero of the four
+ruled dispatches can fire today; CI itself pins the raf_full refusal,
+tests/scripts/test_run_backlog_campaign.py:391-405).
+
+B. DOCTRINE LENS on "one simplertrading indicator at a time" (3
+blocking + 3 major, all verifier-confirmed):
+- LOCK-034 D2 verbatim: the 337 sub-parts "are meta-labeler
+  confirmation features only — they size and filter system triggers,
+  they never originate them" (LOCK-034_charter_v2.md:68-78; "never
+  standalone triggers" is CLAUDE.md's paraphrase). Kept binding by
+  LOCK-052 A.2.
+- LOCK-051 ALREADY moved D2 "in part" — sub-parts are
+  discovery-eligible in principle — but its D6 forbids ANY IND-10
+  campaign (and any multiplicity counting) until P1-P9 are ratified
+  in an amendment; four-probe: NO amendment exists; D8: "zero
+  campaigns are unblocked." Both post-LOCK-051 gate amendments
+  (LOCK-027 am-001/am-002) explicitly reaffirm the block.
+- LOCK-051 D4: discovery-only, NO ADVANCE path (Board/registry/
+  cemetery-on-verdict all barred) until P9 resolves it; mandatory
+  no-ADVANCE disclosure on every packet.
+- The add.18 dispatch posture is EXHAUSTED (it covered only
+  EDGE-13/15); any next dispatch of any kind needs fresh operator
+  word; the loop stays KILLed (LOCK-052 D1.2).
+- The amendment channel is the LOCK-049 ceremony (new file,
+  operator-only decisions/**, manifest sha, operator squash-merge);
+  the natural instrument is a LOCK-051 amendment resolving P1-P9.
+- IND-10 = EXACTLY the 337-sub-part family; nothing under it has
+  ever run (four-probe); the LOCK supplies budget rules and
+  disclosures but no run-now template.
+
+C. STATISTICAL-RECORD LENS (1 blocking + 5 major, all
+verifier-confirmed; populations stated):
+- THE EXPERIMENT ALREADY RAN, four times, intraday: 1,160
+  pre-registered single-indicator Stage-A cells (840 I:SPX 5m + 320
+  SPY 3m/5m/15m, 2024-06-03..2026-06-03) -> 2 passers (both
+  KdeSupportResistance), 0 Stage-B advancers (N_study=844, net Sharpe
+  -4.3..-18.1), and 12/12 OOS-tested cells FAILED POWERED on disjoint
+  2017-2024 SPY data ("regime-local selection artifacts"; MomCont
+  family CLOSED by ruling). HONEST CAVEAT: every one of those
+  populations is intraday — no daily-timeframe indicator campaign
+  has ever been adjudicated.
+- The 16 0dte_* cemetery rows have BLANK moratorium dates = dead
+  FOREVER under the fail-safe (cemetery.py:97, executed:
+  dead_signal_ids(2026-08-21) returns all 16). Exact-id matching
+  only — a daily campaign under a new id is not mechanically
+  blocked, but cemetery_ack governance and the family-CLOSED ruling
+  apply. (This supersedes the doctrine lens's summary line "no
+  active moratoria" — the executed probe is authoritative.)
+- TRIAL ARITHMETIC (from the repo's own formulas, verifier-recomputed
+  exactly): one-at-a-time curated dispatches would deflate each
+  campaign at only its local n_study=5 while the honest cumulative
+  count is N=105 (21 campaigns x 5 cells: minBTL 6.49y span PER LEG,
+  DSR>0.95 needs ~4.2 annualized Sharpe on a 1y record) or N=1,685
+  (337x5: 11.56y, ~5.05) — precisely the under-deflation LOCK-051's
+  budget rule exists to forbid. The ~1y OOS leg is the binding
+  ceiling (N<=3 at the LOCK's dated snapshot).
+- minBTL's event count CANCELS — only calendar span buys power
+  (EDGE-15 passed discovery at 2.31y > 1.42y, not because n=52,104);
+  pooling tickers/sub-parts buys zero budget.
+- NO DISPATCH PATH EXISTS: triggers resolve only via ORATS-lake
+  datasets or the 7-entry system: registry; no "indicator:" dataset
+  kind (four-probe); the sub-parts are not materialized in the lake
+  (IND-10's own DF-4 title is "materialize the 21 indicators into
+  the lake").
+- Harvey & Liu (~0.1% true-anomaly base rate): expected true
+  positives from mining 337 sub-parts ~ 0.3.
+- Housekeeping minors: WHAT_OPTIONSRR_IS §8a's "cemetery = 18 rows"
+  is stale (21 today) — operator amendment candidate; any future
+  indicator packet must name WHICH trial counter each DSR was
+  deflated against (three populations coexist: local n_study,
+  generated-family floor = 4 post-vacation, global n=28 advisory).
+
+NET (decision support, no ruling): the pivot as floated is barred
+today by three verified blocking clauses; its compliant form is a
+LOCK-051 amendment (P1-P9 + the P9 ADVANCE-path choice) plus lake
+materialization plumbing, facing a record whose every prior
+indicator test failed OOS and a multiplicity wall that makes a broad
+sweep unpowered by construction on the current windows. The
+D2-sanctioned home for the operator's indicator instinct remains the
+meta-labeler confirmation layer (also one of the three add.18
+pre-committed pivot directions). Presented to the operator alongside
+the staged task-#13 options; awaiting the operator's word.
