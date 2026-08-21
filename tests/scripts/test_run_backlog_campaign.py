@@ -508,3 +508,90 @@ def test_managed_dispatch_refuses_a_missing_or_malformed_config(tmp_path: Path) 
     malformed.write_text("- just\n- a\n- list\n", encoding="utf-8")
     with pytest.raises(mod.BacklogDispatchError, match="exit-policy config"):
         mod.managed_dispatch_params(spec, config_path=malformed)
+
+
+# --- audit wf_5fba81c9 follow-up: the dispatcher takes the tick's cycle lock --
+
+
+def _lockable_main(monkeypatch):
+    """Load the script with the environment guards stubbed for a main() run."""
+    mod = _load()
+    monkeypatch.setattr(mod, "_worktree_refusal", lambda repo=None: None)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    return mod
+
+
+def test_lock_refusal_precedes_windows_activity_and_cycle(monkeypatch) -> None:
+    """A lock held by a live pid refuses the dispatch BEFORE window
+    resolution, the activity row, and run_cycle — mirror of the tick's
+    SKIPPED_LOCKED, zero side effects (the script's refusal doctrine)."""
+    import sys as _sys
+    from types import ModuleType as _Mod
+
+    mod = _lockable_main(monkeypatch)
+    monkeypatch.setattr(
+        mod,
+        "acquire_dispatch_cycle_lock",
+        lambda **_kw: (None, "cycle lock held by live pid 4242: X"),
+    )
+    poisoned = _Mod("run_loop_cycle")
+
+    def _boom() -> None:
+        raise AssertionError("window resolution reached past a lock refusal")
+
+    poisoned._loop_windows = _boom
+    poisoned.build_loop_config = _boom
+    monkeypatch.setitem(_sys.modules, "run_loop_cycle", poisoned)
+    import optionsr.lib.activity_log as _al
+
+    activity_calls: list = []
+    monkeypatch.setattr(_al, "log_activity", lambda *a, **k: activity_calls.append(a))
+    assert mod.main(["--edge-id", "EDGE-13-squeeze-ultra-system"]) == 2
+    assert activity_calls == []
+
+
+def test_lease_is_held_across_run_cycle_and_always_released(monkeypatch) -> None:
+    """The lease wraps run_cycle (held while the cycle runs) and releases on
+    the way out — success AND raise paths both release (a leaked lock would
+    SKIPPED_LOCKED every future tick until manual cleanup)."""
+    import sys as _sys
+    from types import ModuleType as _Mod
+    from types import SimpleNamespace
+
+    mod = _lockable_main(monkeypatch)
+    state = {"released": 0, "held_during_cycle": None}
+
+    class _Lease:
+        def release(self) -> None:
+            state["released"] += 1
+
+    monkeypatch.setattr(mod, "acquire_dispatch_cycle_lock", lambda **_kw: (_Lease(), None))
+    monkeypatch.setattr(mod, "coverage_refusal", lambda *a, **k: None)
+    stub = _Mod("run_loop_cycle")
+    stub._loop_windows = lambda: SimpleNamespace(discovery=_DISC, oos=_OOS)
+    stub.build_loop_config = lambda **kw: {"cfg": "stub"}
+    monkeypatch.setitem(_sys.modules, "run_loop_cycle", stub)
+    import optionsr.agents.research.loop as _loop
+    import optionsr.lib.activity_log as _al
+
+    monkeypatch.setattr(_al, "log_activity", lambda *a, **k: None)
+
+    def _fake_run_cycle(_cfg):
+        state["held_during_cycle"] = state["released"] == 0
+        return SimpleNamespace(stage="stub-ok", correlation_id="CAMP-STUB")
+
+    monkeypatch.setattr(_loop, "run_cycle", _fake_run_cycle)
+    assert mod.main(["--edge-id", "EDGE-13-squeeze-ultra-system"]) == 0
+    assert state["held_during_cycle"] is True
+    assert state["released"] == 1
+
+    # The raise path releases too.
+    state["released"] = 0
+
+    def _raising_run_cycle(_cfg):
+        raise RuntimeError("cycle exploded")
+
+    monkeypatch.setattr(_loop, "run_cycle", _raising_run_cycle)
+    with pytest.raises(RuntimeError, match="cycle exploded"):
+        mod.main(["--edge-id", "EDGE-13-squeeze-ultra-system"])
+    assert state["released"] == 1

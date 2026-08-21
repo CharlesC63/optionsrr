@@ -441,6 +441,40 @@ def _cleanup_orphan_promo_branches(
             )
 
 
+def acquire_dispatch_cycle_lock(
+    *,
+    lock_path: Path,
+    repo_root: Path,
+    cycle_ledger_path: Path,
+    activity_root: Path | None = None,
+    cid: str,
+    pid_alive_fn: PidAliveFn = _pid_alive,
+) -> tuple[CycleLockLease | None, str | None]:
+    """Acquire the tick's cycle lock for an OPERATOR DISPATCH (audit
+    wf_5fba81c9 follow-up: run_backlog_campaign held no lock, so the
+    2026-08-20 transactional window needed an ad-hoc watcher to keep the
+    22:00Z tick from racing a live dispatch).
+
+    A thin public seam over the tick's own :func:`_acquire_cycle_lock` —
+    identical semantics in both directions: a lock held by a live pid
+    refuses THIS dispatch (``(None, reason)``, SKIPPED_LOCKED disclosed on
+    the cycle ledger exactly as a tick's refusal is); a stale dead-pid lock
+    is cleaned and acquired; release is token-checked (never clobbers a
+    lock some other process re-wrote). No cleanup sweeps run here — those
+    are tick preflight territory (:func:`preflight_crash_recovery`).
+    """
+    events: list[CleanupEvent] = []
+    return _acquire_cycle_lock(
+        Path(lock_path),
+        events=events,
+        repo_root=Path(repo_root),
+        cycle_ledger_path=Path(cycle_ledger_path),
+        activity_root=activity_root,
+        cid=cid,
+        pid_alive_fn=pid_alive_fn,
+    )
+
+
 def preflight_crash_recovery(
     *,
     repo_root: Path,
