@@ -17287,6 +17287,74 @@ KILL-lift window not spanning 22:00Z, with the four RESEARCH_* env
 values (disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-12-31)
 echoed into the tee'd log at dispatch.
 
+### SESSION-30 addendum 10 — OPERATOR CLARIFICATION: the ToS indicators are SIGNALS, not strategies (2026-08-21 ~18:00 ET)
+
+OPERATOR (verbatim): "the think or swim indicators are signals rather
+than a pure strategy. are you sure you understand the entire optionsrr
+and the indicators. can we please make sure we are on the same page"
+
+Recorded as an intent clarification, no ruling changed. Consequence
+for the record: the add.2 float ("find edge using one simplertrading
+indicator at a time") is RE-READ under this clarification as
+per-signal VALUE evaluation in the confirmation role — the LOCK-034
+D2-sanctioned home (indicators size and filter triggers; they never
+originate them) — NOT as indicator-as-standalone-trigger, which is the
+reading the add.4/add.6 audits appraised (and which doctrine bars).
+Under the signal reading, the operator's instinct and the doctrine
+AGREE, and it is exactly where the panel routed it (the meta-labeler
+program, a pre-committed pivot leg). The open dependency stands: a
+confirmation layer needs a BASE to confirm — the B5 Stage-2
+randomized-entry same-structure null builds precisely the neutral
+base a per-signal conditional-expectancy study conditions against,
+which is one more reason Stage 2 (ND-6..12) is the next gating work.
+The session restated its full-stack understanding to the operator for
+confirmation; any correction the operator gives will be journaled
+verbatim.
+
+### SESSION-30 addendum 11 — THE WHY-NO-STRATEGY AUDIT dispatched (operator-directed, 2026-08-21 ~18:05 ET)
+
+OPERATOR (verbatim): "can we spawn a team of experts and audit this. I
+just dont understand how we cant finish this project. When backtesting
+im assuming the tests inside the computer imagines how my think or
+swim set up looks with OHLCV bars and simpler trading indicators and
+it trades. I dont want overfit but we cant get one single strategy"
+
+Dispatched as a four-lens expert audit + verification + judge, aimed
+at the operator's exact question: (1) FIDELITY — does the backtest
+actually reproduce the operator's ThinkOrSwim setup (bars, indicators,
+system scores, threshold grids vs textbook-setup scores, timeframes,
+entry timing, structures/deltas/DTE vs the decks, universe, exits) or
+does it test a different population than the one the operator trades;
+(2) ECONOMICS — what the rung-1 econ screen actually concluded; gross
+vs net expectancy by structure; the "everything loses including
+generic baselines" signature (E2); cost-model calibration vs the one
+real fill; (3) FAILURE DECOMPOSITION — every campaign ever
+adjudicated, classified by WHY it failed (negative EV vs multiplicity
+vs power vs data-readiness vs mechanical), plus whether ANY plausible
+strategy could pass the current bar and where the D4.5 gate redesign
+stands; (4) DEFECT HUNT — adversarial sweep for silent mechanical
+defects that would systematically depress P&L, building on the known
+defect history (37-220x condor costs, R1 entry-cost fix, the executed
+-OOS-window defect). Judge ranks the candidate explanations for "zero
+strategies" by evidence weight and names the single highest-leverage
+change. Material claims adversarially verified before reporting.
+
+### SESSION-30 addendum 12 — THE RESTORED KILL'S HALT IS VERIFIED (2026-08-21T22:00:20Z tick observed live)
+
+The first post-restore 22:00Z tick fired and the session's armed
+ledger watch caught the row as written:
+
+| 2026-08-21T22:00:20Z | SKIP-20260821T220020Z | 0 | 1 | month=2026-08;
+known_usd=45.25; ceiling_usd=200.00; entries=137; unknown_cost_entries=0
+| HALTED | cycle_tick | kill file present: .../optionsr_logs/research/KILL |
+
+HALTED on kill-file-present, zero spend, no autonomous run — the
+SESSION-29 handoff §7 verification item ("the restored KILL's halt is
+a PREDICTION until the 2026-08-21T22:00Z tick fires") is CLOSED as
+verified. EDGE-14 dispatch precondition (b) is now MET; preconditions
+outstanding: (a) the operator-run evidence join + permanent -s ours
+PR, and (d) the operator-ruled KILL-lift window.
+
 SESSION-30 TALLY THROUGH THIS CHECKPOINT (addenda 1-7): arrival +
 handoff verification (all §1/§7 claims checked); 12-row tracker
 recreated; roster ruling journaled (add.1) then HELD at the operator's
