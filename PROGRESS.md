@@ -16438,3 +16438,82 @@ VERDICT-READS remain separately gated: E2 (intraday-vs-EOD exit-bias
 measurement, operator-run) + ND-1(ii) (may managed verdicts be read
 under the v0-half interim). The loop stays HARD-PAUSED via the restored
 KILL; lifting it is a separate operator decision on its own day.
+
+### SESSION-29 addendum 15 — TASK #4 DISPATCHES EXECUTED: EDGE-15 + EDGE-13 managed re-runs complete, trials n=27/n=28, window closed clean (2026-08-21 ~02:40 ET)
+
+OPERATOR (verbatim): "lets proceed fire the dispatches"
+
+THE KILL COLLISION AND THE RULING: the first firing halted INSTANTLY on
+both edges — reason "kill file present": run_cycle's preflight honors
+the KILL for EVERY caller, operator dispatcher included (the Aug-12
+dispatches only ran because the KILL was anomalously absent then).
+Clean fail-closed halts: zero preregs, zero trials, both disclosed in
+the activity ledger. Operator ruled (option presented): TRANSACTIONAL
+LIFT — lift KILL, run both serially, restore unconditionally by trap.
+
+THE WINDOW (lifted 2026-08-20T17:49:33Z → closed 2026-08-21T06:36:02Z):
+- EDGE-15-weekly-wires-system MANAGED (put_credit_vertical, ruled P0-3
+  windows disc 2022-01-01..2024-04-27 / OOS 2024-07-01..2025-06-30,
+  ANTHROPIC_API_KEY unset): prereg 814b867 committed+pushed FIRST
+  (CAMP-8c00c20719e543e5), 5/5 grid cells, trigger counts IDENTICAL to
+  the Aug-12 unmanaged run at every cell (243217/197811/163699/137931/
+  103066 — determinism held), ~10.4h wall (the managed exit-walk
+  reprices every holding day; the unmanaged run priced two points),
+  ZERO errors, edge report written 00:14 ET, TRIAL n=27 (abd2016,
+  pushed). Recorded routing stage, verbatim: fail_deferred_system.
+- EDGE-13-squeeze-ultra-system MANAGED (debit_vertical, same ruled
+  windows/pattern): prereg 7a0c8ed committed FIRST
+  (CAMP-02b0d137a5b04649), 5/5 cells (72050/35113/... triggers),
+  ~2.3h, ZERO errors, edge report written 02:35 ET, TRIAL n=28
+  (612d030, pushed). Recorded routing stage, verbatim:
+  fail_deferred_system.
+- NO VERDICT IS READ OR ADJUDICATED HERE: the stage strings are quoted
+  as operational routing facts only. Reads remain gated by E2 (the
+  operator-run exit-bias measurement) + ND-1(ii). NOTE for the eventual
+  read: both re-runs were stamped fail-deferred conditioned on
+  managed-exit-pricing-r1, which is NOW LANDED — the deferral
+  disposition of a managed run recorded after landing is itself an
+  adjudication question for the operator, not this session.
+- $0 CONTRACT HELD: the LLM spend ledger gained zero rows across the
+  entire window (last entry remains 2026-08-06).
+
+THE 22:00Z TICK COLLISION, FOUND AND NEUTRALIZED: the dispatcher takes
+no CYCLE.lock, ENABLED was present, KILL lifted — the daily tick would
+have run an autonomous cycle CONCURRENT with the dispatch. A watcher
+kept CYCLE.lock naming the LIVE dispatcher pid; the ledger shows
+2026-08-20T22:00:06Z SKIPPED_LOCKED "cycle lock held by live pid
+62433". The day's only tick was consumed harmlessly.
+
+MID-WINDOW ADVERSARIAL AUDIT (wf_5fba81c9, 3 read-only lenses, run
+because the operator asked "there are no issues?"): 12 findings.
+Closed LIVE: the watcher's 8h timeout expiring mid-run + no crash-safe
+KILL restore (both majors) → guard v2 (no fixed timeout; 3-poll
+dispatcher-gone confirmation; restore-of-last-resort from a DURABLE
+backup committed at df018ec; verified-by-content restore) — its pid
+handoff 62433→91110 at 04:14:47Z and its verified close-out at
+06:36:02Z both executed exactly as designed. Also closed live: the
+dispatcher's failed prereg/trial pushes (main pushed at each step —
+off-machine witness of prereg-before-results preserved).
+HONESTY CONSTRAINT RECORDED: today's run prices slightly MORE events
+than Aug-12 (+117/+19/+92/+15 across the four completed sims checked)
+— the R1 fix round corrected entry-cost arithmetic between the runs.
+THE AUG-12 ARTIFACTS ARE NOT A VALID COMPARISON BASELINE for these
+managed campaigns; only the in-run unmanaged reference block
+(campaign_runner unmanaged_ref) shares the population. Any future
+comparison memo must carry this disclosure.
+FOLLOW-UP QUEUE (small, none blocking): (1) probe + register/
+disposition the GPOR/DO/FTAI/RBC missing-chain windows (observed in
+both runs; only DDS is registered); (2) PR: the operator dispatcher
+should take CYCLE.lock itself; (3) PR: managed pricing phase progress
+logging (~75% of wall-clock is currently silent); (4) reconcile the
+diverged origin/research-evidence lineage via the documented join
+(never force); (5) the paper-shadow ledger silence since 2026-08-13 is
+the add.18 ruling (shadow job booted out pending mini cutover), NOT a
+fault — audit flag dispositioned.
+
+STATE: task #4 DISPATCH is DONE (trials 27/28 on the permanent record,
+artifacts + edge reports + memos written). The loop remains HARD-PAUSED
+(KILL restored, verified by content; tomorrow's tick will halt on it).
+Awaiting the operator: E2 + ND-1(ii) before any verdict READ; the
+deferral-disposition question above; the exhibits/band content ruling;
+ND-6..ND-12 (B5 Stage 2); the task-#9 exit round trip.
