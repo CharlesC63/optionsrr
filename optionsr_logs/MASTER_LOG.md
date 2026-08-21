@@ -2398,3 +2398,31 @@ dispatch waits on operator landed:true + CREDIT_HALT deletion (credits
 restored, marker still present); verdict-reads gated by E2 + ND-1(ii).
 Open operator lines: exhibits/band content ruling; ND-1(ii);
 ND-6..ND-12; task #9 exit round trip.
+
+## SESSION-29 second sitting, part 2 (2026-08-20/21) — task #4 executed and READ; B5 interim live; kill-criterion 2/5
+
+The arc: landed:true flipped (eeddef6) + CREDIT_HALT cleared with the
+KILL restored FIRST (the file had been removed unexplained 2026-08-06,
+letting the loop run unattended into the credit death — found, surfaced,
+operator-ruled, add.14). The EDGE-15/EDGE-13 MANAGED re-runs executed in
+an operator-ruled transactional KILL window ($0, ruled P0-3 windows,
+trigger determinism verified against Aug-12 at every cell; trials n=27/
+n=28; the 22:00Z tick neutralized SKIPPED_LOCKED). Mid-window
+adversarial audit → dispatch hardening MERGED 2d83c61 (dispatcher takes
+CYCLE.lock; TOCTOU in the shared stale-lock cleanup caught by review and
+fixed as an atomic verified steal; managed-walk progress logging) + 7
+coverage gaps registered (001200d, 47dac42) + RBC two-issuer splice and
+IBIT pre-launch bars anomaly ESCALATED. Read-unlock rulings recorded
+(ND-1(ii) RESOLVED: read under the B5 interim; managed full-power FAILs
+bury). E2 MEASURED via the operator's ORATS account (EOD-checked exits
+optimistic ~$22.5/trade bundled, add.20). THE FIRST MANAGED VERDICT
+READS: both full-power FAILs (EDGE-15 EV -$34/-$41 per event at 52k/19k
+n; EDGE-13 -$19/-$10 at 11k/5k n; coverage clean) — BOTH BURIED
+(cemetery rows 20-21, moratorium 2027-08-10, operator-attributed
+detector). KILL-CRITERION: 2 of 5, zero passes. Evidence-lineage break
+quantified (trials n=23..28 unwitnessed; join staged, operator-gated).
+Code: main 490851f..47713f5. feature_registry: unchanged. Discovery
+inbox: unchanged. Trials spent: 2 (n=27, n=28; reads spent 0).
+Hypotheses queued: NONE dispatched-pending — the roster question
+(remaining 4 systems vs pivot) is the operator's next ruling. Handoff:
+memos/SESSION-29_HANDOFF_2026-08-21.md (audited; corrections folded).

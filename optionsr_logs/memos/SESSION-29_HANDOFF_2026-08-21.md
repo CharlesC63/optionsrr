@@ -10,9 +10,15 @@ working tree at handoff time; re-verify before relying on anything stale.
 
 ## 1. THE HEADLINE STATE
 
-- **Main:** `a35fd14`, pushed, == origin/main. Working tree residue: modified
-  `optionsr_logs/research/CYCLES_LEDGER.md` (launchd tick rows, benign) +
-  untracked `optionsr_logs/local_dup2_quarantine_2026-08-03/` (pre-existing).
+- **Main:** `47713f5` (or later), pushed, == origin/main. Working tree
+  residue: untracked `optionsr_logs/local_dup2_quarantine_2026-08-03/`
+  (pre-existing) + ONE deliberately uncommitted file:
+  `optionsr_logs/research/artifacts/CAMPAIGN-CAMP-8c00c20719e543e5.json`
+  (the EDGE-15 managed artifact, 268MB — exceeds GitHub's 100MB hard
+  limit; its off-machine durability WAITS on the operator's standing
+  artifact-size gzip/LFS ruling, §4g). All other campaign evidence
+  (EDGE-13 artifact, both gate memos, charts, queue, ledger) is
+  committed and pushed at `47713f5`.
 - **Research loop: HARD-PAUSED.** `optionsr_logs/research/KILL` is PRESENT
   (809 bytes, restored 2026-08-20 by operator ruling after its unexplained
   2026-08-06 removal let the loop run unattended and burn the credit balance
@@ -47,7 +53,11 @@ working tree at handoff time; re-verify before relying on anything stale.
    the Aug-12 unmanaged runs at every cell). The 22:00Z autonomous tick was
    neutralized mid-window (SKIPPED_LOCKED on a live-pid CYCLE.lock). Trials
    n=27 (CAMP-8c00c20719e543e5) and n=28 (CAMP-02b0d137a5b04649) charged,
-   preregs committed BEFORE campaigns, all pushed to origin/main.
+   preregs committed BEFORE campaigns; preregs, trial commits, burials,
+   and campaign evidence pushed (EXCEPT the 268MB EDGE-15 artifact — §1).
+   The edge reports under optionsr_logs/reports/ are GITIGNORED local-only
+   by design; their numbers are preserved in the pushed gate memos and
+   PROGRESS addendum 21.
 3. **Dispatch hardening MERGED** (`2d83c61`) after ceremony: the operator
    dispatcher now takes the tick's own CYCLE.lock (the review caught and
    fixed a TOCTOU fail-open in the SHARED stale-lock cleanup — atomic
@@ -175,3 +185,34 @@ Merged and safe to prune: `.claude/worktrees/r1-b5-stage1`
 at 2d83c61). The older r1/* worktrees (b1..b4, core, dispatch) were merged in
 SESSION-28/29 and also prunable. `git worktree remove` + branch deletion by
 ordinary hygiene when convenient (mind the LFS slowness).
+
+---
+
+## 7. AUDIT ADDENDUM (handoff-audit findings folded in, 2026-08-21)
+
+- **NEW retest-queue entries:** the managed runs queued TWO new
+  FAIL-DEFERRED entries (EDGE-15/EDGE-13, queued 2026-08-21, capability
+  managed-exit-pricing-r1 — which is ALREADY landed). The only thing holding
+  them from re-proposal is the 2027-08-10 cemetery moratorium. Do not treat
+  their presence as pending work; do not lift the moratorium.
+- **Paper-shadow launchd job is BOOTED OUT deliberately** (add.18 ruling:
+  its home moves to the mini at the Phase-3 cutover). CLAUDE.md's WHAT EXISTS
+  still describes it as staging daily — the ledger silence since 2026-08-13
+  is NOT a breakage.
+- **The restored KILL's halt is a PREDICTION until the 2026-08-21T22:00Z
+  tick fires** (the 08-20 tick was consumed as SKIPPED_LOCKED by the dispatch
+  window). Verify the first post-restore ledger row reads HALTED
+  kill-file-present; the Aug-6 rows are the precedent.
+- **KILL-file four-probe residue, all deliberate:**
+  `optionsr_logs/research/KILL_RESTORE_CONTENT_20260820.md` (the durable
+  restore backup, committed df018ec) and
+  `optionsr_logs/research/CREDIT_HALT_NOTICE.md` (historical record of the
+  Aug-6 billing death) both remain by design.
+- **Worktrees, complete picture:** ~20 worktrees exist; only
+  `r1-b5-stage1` and `ops-dispatch-hardening` were verified fully merged
+  (diff-clean vs main). **`r1/b5-drift-null` is an UNMERGED branch with no
+  worktree — the abandoned B5 first build; do NOT blanket-prune r1/*.**
+  Everything else: verify merged before pruning, per ordinary hygiene.
+- **MASTER_LOG:** the second sitting's append was written at handoff time
+  (same commit as these corrections); future sessions keep the CLAUDE.md
+  carry-forward mechanic current rather than deferring it.
