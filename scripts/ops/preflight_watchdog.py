@@ -93,15 +93,29 @@ LAUNCHD_LABELS: tuple[str, ...] = (
     "com.optionsrr.zerodte.capture.eod",
 )
 
-#: Jobs the operator has RULED dormant (unloaded) — PROGRESS.md SESSION-26
-#: addendum 17 item 1: zerodte plists unloaded pending UW renewal. Unloaded is
-#: their CORRECT state; loaded-and-failing is the anomaly worth a RED.
+#: Jobs the operator has RULED dormant (unloaded) — unloaded is their CORRECT
+#: state; loaded-and-failing is the anomaly worth a RED. Per-label provenance
+#: lives in DORMANT_PROVENANCE so each GREEN cites its own ruling: the zerodte
+#: pair per PROGRESS.md SESSION-26 addendum 17 item 1 (unloaded pending UW
+#: renewal); paper-shadow per the add.18 boot-out ruling (job re-homes to the
+#: mini at the Phase-3 cutover) — entry sanctioned SESSION-30 add.8 after the
+#: doctrine audit found its standing RED made watchdog exit-1 unable to
+#: discriminate a real fault.
 EXPECTED_DORMANT_LABELS: frozenset[str] = frozenset(
     {
         "com.optionsrr.zerodte.capture.intraday",
         "com.optionsrr.zerodte.capture.eod",
+        "com.optionsrr.paper-shadow-cycle",
     }
 )
+
+#: The ruling each dormant label's GREEN detail cites (per-label so the
+#: disclosure names the actual ruling, never a sibling's — the I4 class).
+DORMANT_PROVENANCE: dict[str, str] = {
+    "com.optionsrr.zerodte.capture.intraday": "addendum 17 item 1",
+    "com.optionsrr.zerodte.capture.eod": "addendum 17 item 1",
+    "com.optionsrr.paper-shadow-cycle": ("add.18 boot-out; re-homes at the Phase-3 cutover"),
+}
 
 #: launchd EX_CONFIG — the "job is DEAD, not idling" exit (TCC denial etc.).
 EX_CONFIG = 78
@@ -156,7 +170,9 @@ def check_launchd_job(label: str, uid: int, runner: Runner = _run) -> CheckResul
     if proc.returncode != 0:
         if label in EXPECTED_DORMANT_LABELS:
             return CheckResult(
-                name, True, "not loaded — RULED DORMANT (addendum 17 item 1), correct state"
+                name,
+                True,
+                f"not loaded — RULED DORMANT ({DORMANT_PROVENANCE[label]}), correct state",
             )
         return CheckResult(
             name, False, f"job NOT LOADED (launchctl print exited {proc.returncode})"

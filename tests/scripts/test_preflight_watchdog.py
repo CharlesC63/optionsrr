@@ -116,12 +116,34 @@ def test_launchd_red_when_job_not_loaded(wd: ModuleType) -> None:
     assert "NOT LOADED" in result.detail
 
 
-def test_launchd_dormant_zerodte_is_green_when_not_loaded(wd: ModuleType) -> None:
-    """Addendum-17 ruling: unloaded zerodte jobs are the CORRECT state, not a RED."""
+def test_launchd_dormant_labels_are_green_when_not_loaded(wd: ModuleType) -> None:
+    """Every ruled-dormant label: unloaded is the CORRECT state, not a RED."""
     for label in sorted(wd.EXPECTED_DORMANT_LABELS):
         result = wd.check_launchd_job(label, 501, lambda argv: _proc(113))
         assert result.ok
         assert "RULED DORMANT" in result.detail
+
+
+def test_launchd_dormant_paper_shadow_is_green_when_not_loaded(wd: ModuleType) -> None:
+    """add.18 boot-out ruling: paper-shadow is deliberately unloaded until the
+    Phase-3 mini cutover — unloaded is its CORRECT state, not a RED. Entry
+    sanctioned SESSION-30 add.8 after the doctrine audit found the standing
+    false-alarm made watchdog exit-1 unable to flag a real fault."""
+    result = wd.check_launchd_job("com.optionsrr.paper-shadow-cycle", 501, lambda argv: _proc(113))
+    assert result.ok
+    assert "RULED DORMANT" in result.detail
+    assert "add.18" in result.detail
+
+
+def test_dormant_details_cite_per_label_provenance(wd: ModuleType) -> None:
+    """Each dormant GREEN must cite THAT label's ruling, never a sibling's —
+    a wrong provenance string is the printed-mislabel class (I4)."""
+    zerodte = wd.check_launchd_job(
+        "com.optionsrr.zerodte.capture.eod", 501, lambda argv: _proc(113)
+    )
+    shadow = wd.check_launchd_job("com.optionsrr.paper-shadow-cycle", 501, lambda argv: _proc(113))
+    assert "addendum 17" in zerodte.detail
+    assert "add.18" in shadow.detail
 
 
 def test_launchd_dormant_zerodte_still_red_when_loaded_and_failing(wd: ModuleType) -> None:
